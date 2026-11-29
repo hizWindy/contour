@@ -7,7 +7,7 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 - **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Being built since 30 Nov 2026 (`implement v29`), on `plan-v29`. Not on GitHub yet: the push is refused (S0).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 30 Nov 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 1 of 27 (T3-1; T1-1 built, waiting for A6). M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 2 of 27 (T1-2 and T3-1; T1-1 built, waiting for A6). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -367,8 +367,9 @@ At claude.ai/code, in the environment's settings:
     - the reworded searches no longer ask for signed leases, and the run's feed counts what was left out;
     - `lead-finder forms` passes.
   - **Built on 30 Nov 2026** (`e3d6723`), **waiting for one OK** (A6): REL doesn't mark a company in the market yet. The rest of "Done when" passes.
-- [ ] **T1-2. Competitors out.** (`criteria.yaml`, the prompts.) Choice 8.
+- [x] **T1-2. Competitors out.** (`criteria.yaml`, the prompts.) Choice 8.
   - **Done when:** tests pass: a fitout, interior design, architecture or commercial building firm is a Drop, with "A competitor: …"; a company with "design" in its name in another industry (like "Sample Design Software") stays; and the rules' own checks pass.
+  - **Done on 30 Nov 2026** (`4a8c27b`).
 - [ ] **T1-3. Growth first.** (`criteria.yaml` signs and points, `scoring.py`.) Choice 9.
   - **Done when:** tests pass: a lead with only office signs can't be A or B; growth plus lease news scores above growth alone; a decided move never scores; and the points table is in the Log, before and after.
 - [ ] **T1-4. Would call and Wouldn't call.** (`0031_v29_lead_marks`, `api_leads.py`, `lead_store.py`, the card's actions, the Results row, the run summary.) Choice 10.
@@ -571,3 +572,11 @@ In the order the build reaches them. None of them stops the build.
   - **Checks:** fast tests 3,859 passed; Companies' integration 529 passed (its speed test needs `ANALYZE` on a new database); core's integration fails only the same 20 memory-model tests; website 3,560 passed.
   - **Found:** the V19 test `test_every_api_route_has_an_explicit_access_guard` sees 0 routes on FastAPI 0.162, so it checks nothing. A proper walk finds all 152 routes guarded today. T3-2 fixes the test first.
   - **Next:** T1-2 and T1-3 here, and T3-2 on `plan-v29-b`.
+- 30 Nov 2026, T1-2 (`4a8c27b`), built by the rules-agent.
+  - A new exclusion, `competitor` (kind `industry`): "Fitout, interior design, workplace design, architecture and commercial builders". The card says "A competitor: interior design" (its industry), with the link, and a person can override it.
+  - A competitor never counts as Other corporate professional services, even after an override, and never starts the rivals sweep. Discovery's prompt skips these firms. Sample Design Software stays.
+  - The group now matches however Claude writes its case, commas and "and". This holds for the four older industry exclusions too, but only changes near-miss spellings. The competitor exclusion comes before "office incidental" and "tender only", so it wins when several apply.
+  - **Versions:** rules 9a0e660b754f → 511f5f39d8bf, discover fe3e37b63ce3 → 777e0e87c632. The extract prompt's file is the same, but its text follows the rules (suffix 511f5f). research and why are unchanged.
+  - **Checks:** fast tests 3,907 passed, 45 skipped; `lead-finder forms` ok, no form changed; the gates 3 passed; website types clean. The Lead Finder's integration tests pass, apart from the memory model and the older `top_up` test.
+  - **TBC with Levi (L2):** our reading includes a commercial builder that builds or fits out offices. It leaves out a civil builder, and a company that only has "design" in its name. Is a builder of base buildings a competitor too?
+  - **An idea, not in the plan (for Al-khair):** the HubSpot watchlist (`watchlist.yaml`) still sends companies in HubSpot industries like "Architecture & Planning" to research, and then they are dropped as competitors. Mapping those industries there would leave them out before research, for free.
