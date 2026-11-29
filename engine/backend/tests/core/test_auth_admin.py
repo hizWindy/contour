@@ -304,7 +304,7 @@ def conninfo(database_url: str) -> Iterator[str]:
         connection.execute(
             "TRUNCATE companies.script_edits, companies.script_styles, companies.script_prefs, "
             "companies.preps, core.hubspot_meetings, core.hubspot_meeting_reads, "
-            "core.hubspot_owner_teams, "
+            "core.hubspot_owner_teams, core.hubspot_deal_stages, core.hubspot_deal_contacts, "
             "companies.call_notes, "
             "companies.meeting_forms, companies.learned_names, companies.voice_sessions, "
             "companies.research_reports, "

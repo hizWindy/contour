@@ -6,6 +6,11 @@ Contacts are never stored here, and neither is an owner's email.
   them with `source` "export"; the sync (sync.py) with "api". A company from either is replaced
   by the next one with the same `hubspot_id`. Offices are company fields in HubSpot, one group
   per city, so an office has no id of its own and is replaced with its company.
+- `hubspot_deal_stages`: every stage of every deal pipeline, with HubSpot's own closed flag
+  (PLAN-V29 T5-1). The sync replaces them all each time. A deal is active when its stage isn't
+  closed (`core.hubspot.deals`).
+- `hubspot_deal_contacts`: which contacts are on each deal, ids only (PLAN-V29 T5-1), saved once
+  the key may read contacts.
 - `hubspot_owners`: who owns records, so a company shows a name instead of an owner id.
 - `hubspot_owner_teams`: the HubSpot team each owner is in (PLAN-V18 T1-3), for Meetings' "My
   team". Ids and the team's name only. The sync replaces them all each time.
@@ -165,7 +170,8 @@ class HubSpotDeal(Base):
     amount_aud: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     close_date: Mapped[date | None] = mapped_column(Date)
     owner: Mapped[str | None] = mapped_column(String(120))
-    owner_id: Mapped[str | None] = mapped_column(String(32))
+    # The Deals tab lists one owner's deals (PLAN-V29 choice 29).
+    owner_id: Mapped[str | None] = mapped_column(String(32), index=True)
     created_in_hubspot: Mapped[date | None] = mapped_column(Date)
     last_contacted: Mapped[date | None] = mapped_column(Date)
     next_step: Mapped[str | None] = mapped_column(Text)
@@ -173,6 +179,61 @@ class HubSpotDeal(Base):
     hubspot_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     source: Mapped[str] = mapped_column(String(16), server_default="export")
     imported_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    # PLAN-V29 T5-1, for the Deals tab's checks. API rows only: an export has none of these.
+    # The pipeline's id, which with `stage_id` finds the stage's closed flag (hubspot_deal_stages).
+    pipeline_id: Mapped[str | None] = mapped_column(String(64))
+    # When it entered the stage it is in (HubSpot's hs_v2_date_entered_current_stage).
+    stage_entered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # HubSpot's "Last activity date" and "Next activity date" on the deal.
+    last_activity: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_activity_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    contacts_count: Mapped[int | None] = mapped_column(Integer)  # HubSpot's own count
+    # Contour's own deal fields (fields.yaml `deal_custom`), by our name for each, as HubSpot's
+    # screen shows them: {"decision_maker_tagged": "Yes", "deal_overview": "..."}. A text has its
+    # emails and phone numbers left out. An empty field isn't listed.
+    custom_fields: Mapped[dict[str, str]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb")
+    )
+
+
+class HubSpotDealStage(Base):
+    """A stage of a deal pipeline, as HubSpot lists it (PLAN-V29 T5-1): its labels, its place in
+    the pipeline, and whether HubSpot marks it closed (won or lost). The sync replaces every row
+    each time, so a stage HubSpot renames or closes is right after the next sync. A deal finds its
+    stage by `pipeline_id` and `stage_id`, with no foreign key: a stage HubSpot removes must not
+    stop a sync."""
+
+    __tablename__ = "hubspot_deal_stages"
+    __table_args__ = ({"schema": CORE_SCHEMA},)
+
+    pipeline_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    stage_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    pipeline: Mapped[str] = mapped_column(String(120))  # the pipeline's label
+    label: Mapped[str] = mapped_column(String(120))  # the stage's label, like "Qualified Deal"
+    display_order: Mapped[int] = _zero()
+    closed: Mapped[bool] = mapped_column(Boolean)  # HubSpot's own flag (metadata.isClosed)
+    synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+
+
+class HubSpotDealContact(Base):
+    """A contact on a deal (PLAN-V29 T5-1), as HubSpot links them: two ids, nothing else. It
+    goes with its deal. The contact is a soft link: our copy of contacts is replaced at each
+    sync, and is empty until the key may read contacts."""
+
+    __tablename__ = "hubspot_deal_contacts"
+    __table_args__ = ({"schema": CORE_SCHEMA},)
+
+    hubspot_deal_id: Mapped[str] = mapped_column(
+        String(32),
+        ForeignKey(f"{CORE_SCHEMA}.hubspot_deals.hubspot_deal_id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    hubspot_contact_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    synced_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )
 

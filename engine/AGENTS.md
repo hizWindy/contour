@@ -31,6 +31,7 @@ From `engine/backend/`:
 | Load a HubSpot export | `uv run engine import-hubspot ../../projects/leads/research/COMPANIES.xlsx` |
 | Which permissions the HubSpot key has, and what each project can do (free, changes nothing) | `uv run engine hubspot-check` |
 | Copy HubSpot into our database now (free; `--full` reads everything and finds deleted records, about 10 minutes) | `uv run engine hubspot-sync` |
+| Count what our copy of HubSpot's deals holds, for the Deals tab (free, read only, numbers only and never a name; PLAN-V29 T5-1) | `uv run --no-sync python scripts/deal_check.py` |
 | Research one company (costs money) | `uv run lead-finder research "Culture Amp" --city Melbourne` |
 | Run the test set of 10 companies (costs money) | `uv run lead-finder testset --yes` |
 | Read Signal Hire's headcount for one company (1 company credit, no database) | `uv run lead-finder headcount "Culture Amp" --city Melbourne --yes` |
@@ -97,7 +98,7 @@ backend/
     claude/            Claude with web search and fetch (client.py), prices (pricing.py), caps (budget.py)
     searches/          the search log: every Claude request and its cost
     memory/            pgvector memory and FastEmbed
-    hubspot/           HubSpot for every project: client.py, check.py, needs.py, sync.py (+ fields.yaml, mapping.py), writer.py; the export import, matching.py, profiles.py
+    hubspot/           HubSpot for every project: client.py, check.py, needs.py, sync.py (+ fields.yaml, mapping.py), writer.py; the export import, matching.py, profiles.py; deals.py (which deals are active, and the deal check's counts)
     signalhire/        Signal Hire (client.py): company details, staff and people counts, senior people's names and job titles; details.py is the saved company record
     runs/              the run engine: start, stop, resume, live events, caps (manager.py, events.py, budget.py)
     prefs/             the settings a person can change on the Settings page
@@ -237,6 +238,10 @@ One connection in `backend/core/hubspot/` serves every project ([PLAN-V5](../pla
 
 1. **Say what it needs.** In its `AppSpec`, set `hubspot_needs=HubSpotNeeds(read=(...), write=(...), uses="...")` with the scopes. The Admin HubSpot page then shows it as ready, or waiting for a named scope.
 2. **Read our copy.** Use the `core.hubspot_*` tables (`HubSpotCompany`, `HubSpotOffice`, `HubSpotDeal`, `HubSpotOwner`, and `HubSpotOwnerTeam`: each owner's HubSpot teams, ids and names only, PLAN-V18 T1-3). The sync fills them. Pick lists and deal stages are saved as their labels, like the export.
+   - **Deals** ([PLAN-V29](../plan/PLAN-V29.md) T5-1): a deal also has its pipeline's id, when it entered its stage, its last and next activity dates, HubSpot's count of its contacts, and Contour's own deal fields in `custom_fields`, by our name for each (`deal_custom` in `fields.yaml`; the list is TBC with Levi, and a new line needs no migration). They are saved as HubSpot's screen shows them, and a text has its emails and phone numbers left out.
+   - **Active** means HubSpot doesn't mark the deal's stage closed: `active_deals()` in `core/hubspot/deals.py`. `HubSpotDealStage` holds every pipeline stage with HubSpot's closed flag, replaced at each sync. A deal whose stage our copy doesn't know (an export row) isn't active. The Companies page and the matcher keep their own rules for now (L7).
+   - **Contacts on a deal** are `HubSpotDealContact`, two ids each, read with the deals. They need the key's contacts scope: without it, or when HubSpot fails there, the sync goes on with one warning and keeps the links it had (none at first). A changes sync reads the contacts of the deals it reads only (whether HubSpot marks a deal changed when a contact is added to it is TBC); a full sync reads them all.
+   - **After the deploy**, run one full sync (Full copy on the Admin HubSpot page): until then, only the deals changed since have the new fields. Then `scripts/deal_check.py` counts what came in.
 3. **Write through the core.** Build a `WriteRequest` (the company, the fields, a note, a list), then call `preview_write` and, after a person confirms, `apply_write` (`core/hubspot/writer.py`). The core fills empty fields only, writes once only, and logs it in `core.hubspot_writes`. Example: `apps/lead_finder/hubspot_send.py`.
 4. **Act after a write.** Set `hubspot_written` in its `AppSpec`; the core calls it when one of its writes is done (the Lead Finder marks the lead as sent).
 5. **Show it.** Use `SendToHubSpotDialog`, `InHubSpotBadge` and `useHubSpotStatus` from `frontend/src/components/hubspot/`.

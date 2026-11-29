@@ -20,7 +20,7 @@ from openpyxl import load_workbook
 from openpyxl.cell.cell import Cell, MergedCell
 from openpyxl.utils.exceptions import InvalidFileException
 from openpyxl.worksheet.worksheet import Worksheet
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 COMPANY_SHEET = "Companies"
 OFFICE_SHEET = "Office Locations"
@@ -80,6 +80,9 @@ class OfficeRow(BaseModel):
 
 
 class DealRow(BaseModel):
+    """One deal, from the export or the API. The fields from `stage_id` on come from the API
+    only, so an export row leaves them empty."""
+
     hubspot_deal_id: str
     hubspot_company_id: str
     name: str
@@ -95,6 +98,13 @@ class DealRow(BaseModel):
     pipeline: str | None = None
     owner_id: str | None = None
     hubspot_updated_at: datetime | None = None
+    # PLAN-V29 T5-1, for the Deals tab: see the columns in core/hubspot/models.py.
+    pipeline_id: str | None = None
+    stage_entered_at: datetime | None = None
+    last_activity: datetime | None = None
+    next_activity_at: datetime | None = None
+    contacts_count: int | None = None
+    custom_fields: dict[str, str] = Field(default_factory=dict)  # our name -> HubSpot's text
 
 
 class HubSpotExport(BaseModel):

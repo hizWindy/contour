@@ -9,20 +9,26 @@ exactly like export rows:
 - a deal's stage is its label in its own pipeline ("Dissolved"), never guessed from the id;
 - the state is VIC, SA, WA ... and the website a plain domain, as the importer cleans them;
 - a text longer than its column is cut to fit, so one odd record can't stop a whole sync.
+
+PLAN-V29 T5-1 adds what the Deals tab's checks read: each deal's time in stage, last and next
+activity, HubSpot's count of its contacts, its pipeline's id, and Contour's own deal fields
+(`deal_custom` in fields.yaml, saved as text by our name for each). It also turns each pipeline's
+stages into rows with HubSpot's closed flag (`stage_rows`), and a deal's links to contacts into
+rows of two ids (`deal_contact_rows`).
 """
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import String
 
 from core.hubspot.client import HubSpotObject, Pipeline, PropertyInfo, primary_company
@@ -33,12 +39,28 @@ from core.hubspot.importer import (
     normalize_domain,
     normalize_state,
 )
-from core.hubspot.models import HubSpotCompany, HubSpotDeal, HubSpotOffice
+from core.hubspot.meetings import without_contact_details
+from core.hubspot.models import (
+    HubSpotCompany,
+    HubSpotDeal,
+    HubSpotDealContact,
+    HubSpotDealStage,
+    HubSpotOffice,
+)
+from core.hubspot.people import plain
 from core.hubspot.profiles import PLACEHOLDER_NAME
 
 FIELDS_FILE = Path(__file__).with_name("fields.yaml")
 DEFAULT_TIME_ZONE = "Australia/Melbourne"  # Contour's HubSpot account (read 4 Nov 2026)
 FIELD_NAME = re.compile(r"[a-z0-9_]{1,100}")
+# Our name for one of Contour's own deal fields, like decision_maker_tagged.
+CUSTOM_NAME = re.compile(r"[a-z][a-z0-9_]{0,63}")
+CUSTOM_TEXT_CHARS = 4_000  # a custom field's text is cut to this, like a meeting's notes
+# The most of a custom text the email and phone blanking reads, so one huge field can't hold up
+# a sync. The cut to CUSTOM_TEXT_CHARS after it drops anything this first cut split.
+CUSTOM_READ_CHARS = 4 * CUSTOM_TEXT_CHARS
+# A yes/no field HubSpot sent without its choices.
+YES_NO: Mapping[str, str] = {"true": "Yes", "false": "No"}
 
 CompanyColumn = Literal[
     "name",
@@ -88,6 +110,10 @@ DealColumn = Literal[
     "last_contacted",
     "next_step",
     "hubspot_updated_at",
+    "stage_entered_at",
+    "last_activity",
+    "next_activity_at",
+    "contacts_count",
 ]
 # Our columns that hold a pick list's label, not HubSpot's stored code.
 LABELLED = frozenset({"industry", "lifecycle_stage"})
@@ -116,13 +142,15 @@ class OfficeMap(BaseModel):
 
 
 class FieldMap(BaseModel):
-    """fields.yaml, checked: every column is one we have, every value a HubSpot field name."""
+    """fields.yaml, checked: every column is one we have, every value a HubSpot field name.
+    `deal_custom` is Contour's own deal fields, by our name for each (PLAN-V29 T5-1)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     companies: dict[CompanyColumn, str]
     offices: list[OfficeMap]
     deals: dict[DealColumn, str]
+    deal_custom: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("companies")
     @classmethod
@@ -139,6 +167,17 @@ class FieldMap(BaseModel):
                 raise ValueError(f"deals needs a field for {needed}")
         return _field_names(value)
 
+    @field_validator("deal_custom")
+    @classmethod
+    def _deal_custom(cls, value: dict[str, str]) -> dict[str, str]:
+        for name in value:
+            if not CUSTOM_NAME.fullmatch(name):
+                raise ValueError(
+                    f"deal_custom: {name!r} must start with a letter and hold only small "
+                    "letters, digits and _"
+                )
+        return _field_names(value)
+
     @field_validator("offices")
     @classmethod
     def _labels_differ(cls, value: list[OfficeMap]) -> list[OfficeMap]:
@@ -147,6 +186,14 @@ class FieldMap(BaseModel):
             raise ValueError("two offices have the same label")
         return value
 
+    @model_validator(mode="after")
+    def _read_once(self) -> Self:
+        """A HubSpot field fills one thing: a custom field can't be one `deals` reads already."""
+        twice = sorted(set(self.deal_custom.values()) & set(self.deals.values()))
+        if twice:
+            raise ValueError(f"deal_custom repeats a field deals reads: {', '.join(twice)}")
+        return self
+
     def company_properties(self) -> list[str]:
         """Every HubSpot field a company read asks for."""
         names = [*self.companies.values()]
@@ -154,7 +201,8 @@ class FieldMap(BaseModel):
         return list(dict.fromkeys(names))
 
     def deal_properties(self) -> list[str]:
-        return list(dict.fromkeys(self.deals.values()))
+        """Every HubSpot field a deal read asks for: ours, then Contour's own."""
+        return list(dict.fromkeys([*self.deals.values(), *self.deal_custom.values()]))
 
 
 @lru_cache
@@ -177,6 +225,8 @@ class Lookups:
     )  # (pipeline, stage) -> label
     choices: Mapping[str, Mapping[str, str]] = field(default_factory=dict)  # field -> code -> label
     time_zone: str = DEFAULT_TIME_ZONE
+    # Contour's own deal fields, by HubSpot's name: each one's kind and choices (PLAN-V29 T5-1).
+    deal_fields: Mapping[str, PropertyInfo] = field(default_factory=dict)
 
     @classmethod
     def build(
@@ -186,6 +236,7 @@ class Lookups:
         pipelines: Iterable[Pipeline],
         company_fields: Iterable[PropertyInfo],
         time_zone: str | None,
+        deal_fields: Iterable[PropertyInfo] = (),
     ) -> "Lookups":
         pipes = list(pipelines)
         return cls(
@@ -198,6 +249,7 @@ class Lookups:
                 if item.choices
             },
             time_zone=time_zone or DEFAULT_TIME_ZONE,
+            deal_fields={item.name: item for item in deal_fields},
         )
 
     def stage_label(self, pipeline_id: str | None, stage_id: str | None) -> str | None:
@@ -319,11 +371,7 @@ class Converter:
 
     def label(self, field_name: str, value: str | None) -> str | None:
         """A pick list's label for its stored code. Several codes (a checkbox list) are joined."""
-        if value is None or not value.strip():
-            return None
-        choices = self.lookups.choices.get(field_name, {})
-        codes = [code.strip() for code in value.split(";") if code.strip()]
-        return ", ".join(choices.get(code, code) for code in codes) or None
+        return _labels(self.lookups.choices.get(field_name, {}), value)
 
     def owner(self, owner_id: str | None) -> str | None:
         if not owner_id:
@@ -332,6 +380,51 @@ class Converter:
             self.problems.unknown_owner += 1
             return None
         return self.lookups.owners[owner_id]
+
+    def custom(self, field_name: str, value: str | None) -> str | None:
+        """One of Contour's own deal fields (PLAN-V29 T5-1) as HubSpot's screen shows it, by the
+        field's kind in HubSpot: a pick list or a yes/no as its label, a date as YYYY-MM-DD (a
+        date and time as its day in Contour's time zone), a number as written, and a text with
+        every email and phone number left out, cut to `CUSTOM_TEXT_CHARS`. A field whose kind we
+        weren't told is read as text. None when it is empty or can't be read."""
+        if value is None or not value.strip():
+            return None
+        info = self.lookups.deal_fields.get(field_name)
+        kind = info.type if info is not None else "string"
+        if kind in ("enumeration", "bool"):
+            choices = {choice.value: choice.label for choice in info.choices} if info else {}
+            if kind == "bool" and not choices:
+                choices = dict(YES_NO)
+            return self._custom_text(_labels(choices, value))
+        if kind in ("date", "datetime"):
+            day = self.day(value)
+            return day.isoformat() if day else None
+        if kind == "number":
+            number = self.decimal(value, places=6, below=10**15)
+            return None if number is None else format(number.normalize() + 0, "f")
+        html = info is not None and info.field_type == "html"
+        return self._custom_text(plain(value) if html else value)
+
+    def _custom_text(self, value: str | None) -> str | None:
+        """A text as our copy keeps it: emails and phone numbers left out, spaces tidied on each
+        line, empty lines dropped, and cut to `CUSTOM_TEXT_CHARS`."""
+        if value is None:
+            return None
+        blanked = without_contact_details(value[:CUSTOM_READ_CHARS])
+        lines = (" ".join(line.split()) for line in blanked.splitlines())
+        text = "\n".join(line for line in lines if line)
+        if len(text) > CUSTOM_TEXT_CHARS:
+            self.problems.cut_to_fit += 1
+            text = text[:CUSTOM_TEXT_CHARS].rstrip()
+        return text or None
+
+
+def _labels(choices: Mapping[str, str], value: str | None) -> str | None:
+    """The labels for a pick list's stored codes, joined. A code with no label stays as it is."""
+    if value is None or not value.strip():
+        return None
+    codes = [code.strip() for code in value.split(";") if code.strip()]
+    return ", ".join(choices.get(code, code) for code in codes) or None
 
 
 # --- Records to rows -------------------------------------------------------------------------
@@ -478,9 +571,96 @@ def deal_row(
         next_step=convert.text(raw("next_step"), HubSpotDeal, "next_step"),
         hubspot_url=record.url,
         hubspot_updated_at=convert.moment(raw("hubspot_updated_at")) or record.updated_at,
+        pipeline_id=convert.text(pipeline_id, HubSpotDeal, "pipeline_id"),
+        stage_entered_at=convert.moment(raw("stage_entered_at")),
+        last_activity=convert.moment(raw("last_activity")),
+        next_activity_at=convert.moment(raw("next_activity_at")),
+        contacts_count=convert.whole(raw("contacts_count")),
+        custom_fields=custom_fields(record, fields, convert),
     )
+
+
+def custom_fields(record: HubSpotObject, fields: FieldMap, convert: Converter) -> dict[str, str]:
+    """Contour's own fields on a deal, by our name for each, the empty ones left out."""
+    found = {
+        ours: convert.custom(name, record.properties.get(name))
+        for ours, name in fields.deal_custom.items()
+    }
+    return {ours: value for ours, value in found.items() if value is not None}
 
 
 def labelled_fields(fields: FieldMap) -> list[str]:
     """The HubSpot company fields whose choices the sync must read, to save labels."""
     return [name for column, name in fields.companies.items() if column in LABELLED]
+
+
+# --- Stages and a deal's contacts (PLAN-V29 T5-1) -------------------------------------------
+
+
+class DealStageRow(BaseModel):
+    """One stage of a deal pipeline, with HubSpot's closed flag (`core.hubspot_deal_stages`)."""
+
+    pipeline_id: str
+    stage_id: str
+    pipeline: str
+    label: str
+    display_order: int = 0
+    closed: bool
+
+
+class DealContactRow(BaseModel):
+    """A contact on a deal: two ids (`core.hubspot_deal_contacts`)."""
+
+    hubspot_deal_id: str
+    hubspot_contact_id: str
+
+
+def _fits(value: str, model: type[Any], column: str) -> bool:
+    limit = _limit(model, column)
+    return bool(value) and (limit is None or len(value) <= limit)
+
+
+def _cut(value: str, model: type[Any], column: str) -> str:
+    limit = _limit(model, column)
+    text = " ".join(value.split())
+    return text if limit is None else text[:limit].rstrip()
+
+
+def stage_rows(pipelines: Iterable[Pipeline]) -> list[DealStageRow]:
+    """Every stage of every pipeline, once, as HubSpot lists them. A stage with an id too long
+    for our column is left out: no deal of ours can name it."""
+    rows: dict[tuple[str, str], DealStageRow] = {}
+    for pipe in pipelines:
+        if not _fits(pipe.id, HubSpotDealStage, "pipeline_id"):
+            continue
+        for stage in pipe.stages:
+            if not _fits(stage.id, HubSpotDealStage, "stage_id"):
+                continue
+            rows.setdefault(
+                (pipe.id, stage.id),
+                DealStageRow(
+                    pipeline_id=pipe.id,
+                    stage_id=stage.id,
+                    pipeline=_cut(pipe.label, HubSpotDealStage, "pipeline"),
+                    label=_cut(stage.label, HubSpotDealStage, "label"),
+                    display_order=stage.order,
+                    closed=stage.closed,
+                ),
+            )
+    return list(rows.values())
+
+
+def deal_contact_rows(
+    links: Mapping[str, Sequence[str]], deal_ids: Collection[str]
+) -> list[DealContactRow]:
+    """The contacts on each of these deals, once each, from `links` (deal id -> contact ids).
+    A deal that isn't in `deal_ids` is left out, and so is an id too long for our column."""
+    rows: dict[tuple[str, str], DealContactRow] = {}
+    for deal_id in dict.fromkeys(deal_ids):
+        for contact_id in links.get(deal_id, ()):
+            if _fits(contact_id, HubSpotDealContact, "hubspot_contact_id"):
+                rows.setdefault(
+                    (deal_id, contact_id),
+                    DealContactRow(hubspot_deal_id=deal_id, hubspot_contact_id=contact_id),
+                )
+    return list(rows.values())

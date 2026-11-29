@@ -111,6 +111,8 @@ TEST_TABLES = (
     "core.hubspot_syncs",
     "core.hubspot_owner_teams",
     "core.hubspot_owners",
+    "core.hubspot_deal_contacts",  # PLAN-V29 T5-1
+    "core.hubspot_deal_stages",  # PLAN-V29 T5-1
     "core.hubspot_deals",
     "core.hubspot_offices",
     "core.hubspot_companies",

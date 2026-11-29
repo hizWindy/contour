@@ -44,6 +44,8 @@ from core.hubspot.models import (
     HubSpotCompany,
     HubSpotContact,
     HubSpotDeal,
+    HubSpotDealContact,
+    HubSpotDealStage,
     HubSpotMeeting,
     HubSpotMeetingRead,
     HubSpotOffice,
@@ -101,6 +103,13 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
                 HubSpotCompany(hubspot_id="1", name="Acme", source="export"),
                 HubSpotOwner(owner_id="11", name="Pat Lee"),
                 HubSpotOwnerTeam(owner_id="11", team_id="214430", team_name="Sample Sales"),
+                HubSpotDealStage(
+                    pipeline_id="default",
+                    stage_id="presentationscheduled",
+                    pipeline="Sales Pipeline",
+                    label="Qualified Deal",
+                    closed=False,
+                ),
                 HubSpotSync(mode="full", trigger="command", status="running"),
                 HubSpotWrite(app="lead_finder", subject="lead:1", plan={}),
                 HubSpotMeeting(hubspot_id="401", title="Fitout chat", starts_at=datetime.now(UTC)),
@@ -221,17 +230,20 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
         )
         await db_session.flush()
         lead_id = await db_session.scalar(select(Lead.id).where(Lead.company_key == "acme"))
-        db_session.add(
-            Rival(
-                lead_id=lead_id,
-                lead_company="Acme",
-                name="Rival Co",
-                company_key="rival co",
-                city="Melbourne",
-                url="https://example.com",
-                why="It competes with Acme.",
-                found_at=datetime.now(UTC),
-            )
+        db_session.add_all(
+            [
+                Rival(
+                    lead_id=lead_id,
+                    lead_company="Acme",
+                    name="Rival Co",
+                    company_key="rival co",
+                    city="Melbourne",
+                    url="https://example.com",
+                    why="It competes with Acme.",
+                    found_at=datetime.now(UTC),
+                ),
+                HubSpotDealContact(hubspot_deal_id="9", hubspot_contact_id="c1"),
+            ]
         )
         await db_session.commit()
 
