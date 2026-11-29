@@ -4,10 +4,10 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 
 **TBC** means to be confirmed.
 
-- **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Waits for `implement v29`.
+- **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Being built since 30 Nov 2026 (`implement v29`), on `plan-v29`. Not on GitHub yet: the push is refused (S0).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 30 Nov 2026.
-- **Progress:** not started. Before the build: 0 of 1. Parts 1 to 5: 0 of 27. M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 1 of 27 (T3-1; T1-1 built, waiting for A6). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -354,6 +354,7 @@ At claude.ai/code, in the environment's settings:
   - Run the baseline: ruff, mypy and the fast backend tests; the website's lint, types and tests; and the integration tests if the database came up. Write the counts in the Log.
   - Check that the newest migration is still `0030_v28_live_voice`. If not, shift this plan's numbers.
   - **Done when:** `plan-v29` is on GitHub, the fast backend tests and the website tests pass, and the Log has the baseline and which database worked.
+  - **Built on 30 Nov 2026** (`481a2f0`), **waiting for GitHub access** (At the laptop, 1). The baseline is in the Log.
 
 ## Part 1: better leads (quality)
 
@@ -365,6 +366,7 @@ At claude.ai/code, in the environment's settings:
     - a Property Daily SC, DT, DD or FT record marks the company past the lead stage, REL marks it in the market, and a future office is no longer a `lease_ending` sign;
     - the reworded searches no longer ask for signed leases, and the run's feed counts what was left out;
     - `lead-finder forms` passes.
+  - **Built on 30 Nov 2026** (`e3d6723`), **waiting for one OK** (A6): REL doesn't mark a company in the market yet. The rest of "Done when" passes.
 - [ ] **T1-2. Competitors out.** (`criteria.yaml`, the prompts.) Choice 8.
   - **Done when:** tests pass: a fitout, interior design, architecture or commercial building firm is a Drop, with "A competitor: …"; a company with "design" in its name in another industry (like "Sample Design Software") stays; and the rules' own checks pass.
 - [ ] **T1-3. Growth first.** (`criteria.yaml` signs and points, `scoring.py`.) Choice 9.
@@ -396,12 +398,13 @@ At claude.ai/code, in the environment's settings:
 
 ## Part 3: Research
 
-- [ ] **T3-1. The report store and the hook.** (`apps/companies/research/`, `0033_v29_research`, `core/company_leads.py`, `apps/lead_finder/company_leads.py`, and the ticks in `core/auth/features.py`, `core/api/access.py` and F `auth/can.ts`.) Choices 2, 16 and 17.
+- [x] **T3-1. The report store and the hook.** (`apps/companies/research/`, `0033_v29_research`, `core/company_leads.py`, `apps/lead_finder/company_leads.py`, and the ticks in `core/auth/features.py`, `core/api/access.py` and F `auth/can.ts`.) Choices 2, 16 and 17.
   - **Done when:** tests pass:
     - a run of one company fills its report when it ends, even with nobody watching;
     - the current report is the newest finished one, and the three kinds of company key work;
     - a person with `companies.research` but without the Lead Finder tick gets a report;
     - a Viewer can't start one, and the eight old ticks still work.
+  - **Done on 30 Nov 2026** (`957b35f`, on `plan-v29-b`, which joins `plan-v29` after Part 2).
 - [ ] **T3-2. The routes:** start (with an idempotency key), a company's current report, the list, one report, and the relayed findings. Choices 18, 19 and 21.
   - **Done when:** the API tests pass, the contract and types are made again, and every route has its guard.
 - [ ] **T3-3. The tab.** (F `apps/research/`, `modules.ts` with Research out of `PLANNED`, the Home card, the menu order, the `router.tsx` fix, made-up reports in the e2e fake backend.) Choice 18.
@@ -472,15 +475,17 @@ At claude.ai/code, in the environment's settings:
 ## At the laptop (for Al-khair)
 
 In the order the build reaches them. None of them stops the build.
-1. **Screens to look at:** T1-4, T3-3, T4-2 and T5-5.
-2. **Free checks:** T1-5 (rejudge), T4-3 (the free pass) and T5-7 (`hubspot-check` and `deal_check.py`).
-3. **Paid checks, on your word:** T1-5 (the test set and one run, about US$24), T3-6 (one research, about US$0.40) and T4-3 (20 news checks, about US$1).
-4. **Then** `merge v29` (M1) and `deploy v29` (M2).
+1. **GitHub access (S0), first.** The cloud session's push is refused (403), so the work is only on the cloud computer until it is pushed. Reconnect GitHub at claude.ai (Settings, Connectors), or install the Claude GitHub App on `hizWindy/contour`. The session tries the push again after each step.
+2. **Answers:** A6 (REL's column, T1-1).
+3. **Screens to look at:** T1-4, T3-3, T4-2 and T5-5, and the People tab's Research and Deals ticks (T3-1).
+4. **Free checks:** T1-5 (rejudge), T4-3 (the free pass) and T5-7 (`hubspot-check` and `deal_check.py`).
+5. **Paid checks, on your word:** T1-5 (the test set and one run, about US$24), T3-6 (one research, about US$0.40) and T4-3 (20 news checks, about US$1).
+6. **Then** `merge v29` (M1) and `deploy v29` (M2). M1 also looks at T3-1's core change (`AppSpec.run_finished`, see the Log).
 
 ## Waiting on
 
 **Al-khair**
-- **A1.** Approve this plan, or change it (`implement v29`).
+- **A1.** Approve this plan, or change it (`implement v29`). Done: `implement v29` on 30 Nov 2026.
 - **A2.** The new limits:
   - `research_reuse_days`: 30.
   - The account scan: off, then a month cap (US$40 suggested, TBC).
@@ -489,6 +494,7 @@ In the order the build reaches them. None of them stops the build.
 - **A3.** The paid checks: about US$26 in all.
 - **A4.** HubSpot scopes, in the HubSpot app the key belongs to: `crm.objects.contacts.read` (for the contact checks) and `crm.objects.deals.write` (for filling deal fields).
 - **A5.** The cloud set-up (optional).
+- **A6.** REL in the market (T1-1). A saved Property Daily record can't keep its report's category, so REL (relocation planning) can't mark a company `in_market`. It needs one new column, `category` on `core.property_records`. Recommended: add it in T1-4's migration `0031_v29_lead_marks`, so no number moves.
 
 **Levi, on the Lead Finder**
 - **L1.** Past the lead stage: leave it out (Drop), or keep it as Watch?
@@ -528,3 +534,40 @@ In the order the build reaches them. None of them stops the build.
 ## Log
 
 - 30 Nov 2026: drafted from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against `master` (`eded4f04`) by four read-only helpers: the Lead Finder's rules, research and Today, HubSpot deals, and Claude Code's cloud docs. Added to the plan list in `AGENTS.md`, with PLAN-V25 to V28, which were missing. Pushed to `master` on Al-khair's word ("Push the plans"), so a cloud session can start it.
+- 30 Nov 2026, S0 (`481a2f0`), the cloud session.
+  - `plan-v29` was made from `master` (`9e66833`). GitHub refuses the push (403: Claude has no GitHub access to `hizWindy/contour` for this organization), so the work stays on the cloud computer until At the laptop, 1, is done.
+  - **The database:** Docker started, but Docker Hub refused the image (429, too many requests). So it is the computer's PostgreSQL 16 with pgvector, on port 5433.
+  - **Two fixes for the cloud:**
+    - The system's Python 3.12.3 couldn't load the tests (a typing error at `core/runs/types.py:315`), so the backend uses uv's Python 3.12.13.
+    - mypy failed on Linux at `core/browser/worker.py` (`ProactorEventLoop`), fixed in `481a2f0`.
+  - **Baseline:**
+    - Backend: ruff and the format check clean; mypy clean (509 files); fast tests 3,825 passed, 45 skipped.
+    - Website: lint and types clean; 3,557 tests passed.
+    - Integration: core 703 passed, 20 failed; companies 515 passed; e2e 1 failed.
+    - The Lead Finder's folder ran past its 50 minutes, because each test that needs the memory model waits on the blocked download. On T1-1's code with `HF_HUB_OFFLINE=1`, so the model fails fast, it gave 303 passed and 113 failed: 112 need the memory model.
+    - The other failure is older: `test_runs_api.py::test_the_run_options_have_everything_the_start_page_draws` expects no `top_up`, but PLAN-V27 M1 kept it.
+    - Every other failure is the memory model (Hugging Face is blocked). M1 runs them on the laptop.
+  - The newest migration is still `0030_v28_live_voice`.
+  - **Keys:** none of Contour's keys (Claude, HubSpot, Signal Hire, Core Signal, Google) are in the environment. The cloud computer has its own tokens, for GitHub, Google Cloud and AWS. They were neither used nor printed.
+  - **Two lanes:** Parts 1 and 2 are built here, on `plan-v29`. Parts 3 to 5 are built in a second worktree, `.worktrees/v29-b`, on `plan-v29-b`. That branch joins `plan-v29` in plan order after Part 2, and its migrations then move after 0032. Each lane has its own test database (`LEADFINDER_TEST_DB_SUFFIX`).
+- 30 Nov 2026, T1-1 (`e3d6723`), built by the rules-agent.
+  - `expected_move` has a stage (none, thinking, in_market, committed, under_way, moved, unknown) with its evidence. It moved to the second answer form, which had room. The first form went from 7,697 to 7,632 of 8,000 characters, the second from 4,393 to 6,116.
+  - committed or under_way is a Drop, recorded like an exclusion (`reason_id: past_stage`). So the card shows the reason, the link and Override, with no website change. Example: "Past the lead stage: signed a lease at 1 Sample Street (October 2026)".
+  - Discovery's `office_news_only` leaves such a company out before research. The feed says "Skipped N companies: past the lead stage (only news of a signed lease or a move)". A run counts `past_stage_before` and `past_stage_after`.
+  - Six searches are reworded: the plan's four, and two more that asked for done deals (`queries.yaml:277` and `:293`).
+  - **Versions:** rules 4e2de69bfb52 → 9a0e660b754f, research ddaed66e1380 → bf6e9d6e47d8, extract 7a8450ca3ba5 → 7878fcac449b, discover 32adca3bc135 → fe3e37b63ce3. Why now is unchanged.
+  - **Checks:** fast tests 3,889 passed, 45 skipped; `lead-finder forms` ok; the gates 3 passed; the Lead Finder's integration tests pass, apart from the memory model and the older `top_up` test; website types clean, and the Lead Finder's 506 website tests pass.
+  - **TBC with Levi (L1):**
+    - news over 18 months old doesn't count;
+    - a commitment for the office the company has moved into since doesn't count;
+    - a Property Daily fitout given to a firm in the last 18 months now drops the lead (before, it was the strong dampener and a Watch);
+    - discovery lists too-late companies last, flagged, instead of skipping them.
+  - **Not done:** REL in the market (A6). rejudge waits for the laptop (T1-5).
+  - **For T1-3:** `tenant_advisor` (high, a main sign) still covers "looking for space", and the `lease_ending` label still says "or a relocation".
+- 30 Nov 2026, T3-1 (`957b35f`, on `plan-v29-b`), built by the backend-agent.
+  - `companies.research_reports` (migration `0033_v29_research`). Its `down_revision` is 0030 for now. At the join it moves after 0032, and `SCHEMA-0033.md` is made again.
+  - **A core change the plan doesn't name,** for choice 16 ("filled when its run ends, even with nobody watching"): the run engine calls each project's new `AppSpec.run_finished` after a run ends for good. Each gets a minute, and a failure is only logged. For Al-khair's look at M1.
+  - The People tab shows the Research and Deals ticks (a look).
+  - **Checks:** fast tests 3,859 passed; Companies' integration 529 passed (its speed test needs `ANALYZE` on a new database); core's integration fails only the same 20 memory-model tests; website 3,560 passed.
+  - **Found:** the V19 test `test_every_api_route_has_an_explicit_access_guard` sees 0 routes on FastAPI 0.162, so it checks nothing. A proper walk finds all 152 routes guarded today. T3-2 fixes the test first.
+  - **Next:** T1-2 and T1-3 here, and T3-2 on `plan-v29-b`.
