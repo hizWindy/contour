@@ -382,6 +382,9 @@ def test_run_counts_start_at_zero() -> None:
         "sweeps": 0,
         "sweeps_done": 0,
         "topped_up": 0,
+        # PLAN-V29 T1-1: companies past the lead stage, before and after research
+        "past_stage_before": 0,
+        "past_stage_after": 0,
     }
 
 

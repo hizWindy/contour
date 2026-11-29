@@ -11,6 +11,7 @@ from core.sources.property_daily.parse import (
     parse_report,
     parse_search,
     read_area,
+    read_category,
     read_date,
 )
 from tests.core.property_daily_pages import DAILY, LEASES, REPORT, SEARCH
@@ -127,6 +128,107 @@ def test_search_rows_give_each_report_and_its_market() -> None:
         ("355", "Sample Logistics", "Melbourne"),
     ]
     assert found[1].published_on == date(2019, 10, 19)
+    assert [row.category for row in found] == ["ASR", "SC"]  # PLAN-V29 T1-1
+
+
+# --- A report's category (PLAN-V29 T1-1) --------------------------------------------------------
+
+REPORT_URL = "https://www.spatialgroup.com.au/cgi-bin/report.cgi?id=901"
+
+
+def report_filed_as(words: str, html: str = REPORT) -> list[tuple[str, str]]:
+    """The made-up report, filed under another category: its records' kinds and summaries."""
+    report = parse_report(
+        html.replace("Active Space Requirement", words), url=REPORT_URL, read_at=READ_AT
+    )
+    assert report is not None
+    return [(item.record.kind, item.record.summary) for item in report.records]
+
+
+@pytest.mark.parametrize(
+    ("words", "code"),
+    [
+        ("Active Space Requirement", "ASR"),
+        ("Space Commitment", "SC"),
+        ("Design Tender", "DT"),
+        ("Design & Documentation", "DD"),
+        ("Fit-out Tenders", "FT"),
+        ("Fitout Tender", "FT"),
+        ("Relocation Planning", "REL"),
+        ("Merger/Acquisition", "MA"),
+        ("SC", "SC"),
+        ("PERTH", None),
+        ("Space commitment to 600sqm in Melbourne", None),
+        ("", None),
+    ],
+)
+def test_a_category_reads_from_its_words_or_its_code(words: str, code: str | None) -> None:
+    assert read_category(words) == code
+
+
+def test_a_report_keeps_its_category() -> None:
+    report = parse_report(REPORT, url=REPORT_URL, read_at=READ_AT)
+    assert report is not None and report.category == "ASR"
+    kinds = [item.record.kind for item in report.records]
+    assert kinds == ["requirement", "lease", "lease", "lease"]  # an ASR adds nothing
+
+
+def test_a_space_commitment_is_a_future_office() -> None:
+    records = report_filed_as("Space Commitment")
+    assert records[-1] == (
+        "move",
+        "Sample Logistics Pty Ltd has committed to new office space in Perth.",
+    )
+    report = parse_report(
+        REPORT.replace("Active Space Requirement", "Space Commitment"),
+        url=REPORT_URL,
+        read_at=READ_AT,
+    )
+    assert report is not None
+    move = report.records[-1].record
+    assert (move.city, move.published_on, move.happened_on) == ("Perth", date(2026, 11, 13), None)
+
+
+def test_a_space_commitment_with_a_future_office_of_its_own_adds_none() -> None:
+    future = REPORT.replace(
+        "NOT YET DETERMINED - WITHIN PERTH CBD",
+        "Level 3, (1,400sqm),<br>9 Sample Way,<br>PERTH, WA, 6000",
+    )
+    records = report_filed_as("Space Commitment", future)
+    moves = [summary for kind, summary in records if kind == "move"]
+    assert moves == ["Sample Logistics Pty Ltd is moving to 9 Sample Way, Perth WA 6000."]
+
+
+@pytest.mark.parametrize(
+    ("words", "stage"),
+    [
+        ("Design Tender", "design tender"),
+        ("Design and Documentation", "design and documentation"),
+        ("Fit-out Tenders", "fit-out tender"),
+    ],
+)
+def test_a_design_or_fitout_stage_is_a_fitout_under_way(words: str, stage: str) -> None:
+    records = report_filed_as(words)
+    assert records[-1] == (
+        "fitout",
+        f"Sample Logistics Pty Ltd's office project in Perth is at the {stage} stage.",
+    )
+
+
+@pytest.mark.parametrize("words", ["Relocation Planning", "Lease Expiry", "Growth/Restructuring"])
+def test_the_other_categories_add_no_record(words: str) -> None:
+    """Relocation planning should mark the company in the market (PLAN-V29 T1-1), but a record
+    can't hold the category yet (TBC: it needs a column of its own), so it adds nothing."""
+    assert report_filed_as(words) == report_filed_as("Active Space Requirement")
+
+
+def test_the_same_category_report_read_twice_gives_the_same_keys() -> None:
+    html = REPORT.replace("Active Space Requirement", "Design Tender")
+    first = parse_report(html, url=REPORT_URL, read_at=READ_AT)
+    later = parse_report(html, url=REPORT_URL, read_at=datetime.now(UTC))
+    assert first is not None and later is not None
+    assert [item.key for item in first.records] == [item.key for item in later.records]
+    assert len({item.key for item in first.records}) == len(first.records)
 
 
 def test_lease_rows_give_one_lease_each() -> None:

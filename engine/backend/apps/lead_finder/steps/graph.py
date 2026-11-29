@@ -60,7 +60,7 @@ from langchain_core.runnables import RunnableConfig  # noqa: E402
 from langgraph.graph import END, START, StateGraph  # noqa: E402
 from langgraph.runtime import Runtime  # noqa: E402
 from langgraph.types import Send  # noqa: E402
-from sqlalchemy import func, select  # noqa: E402
+from sqlalchemy import and_, func, or_, select  # noqa: E402
 
 from apps.lead_finder.context import CreditMeter  # noqa: E402
 from apps.lead_finder.goal import goal_for_run, good_of  # noqa: E402
@@ -72,16 +72,18 @@ from apps.lead_finder.rivals import (  # noqa: E402
     pending_for_run,
     rival_found,
 )
-from apps.lead_finder.rules import LeadFinderRules, load_rules  # noqa: E402
+from apps.lead_finder.rules import PAST_STAGE_ID, LeadFinderRules, load_rules  # noqa: E402
 from apps.lead_finder.run_sources import (  # noqa: E402
     feed_candidates,
     picked_tools,
     read_new_emails,
 )
+from apps.lead_finder.scoring import PAST_STAGE_CHECK  # noqa: E402
 from apps.lead_finder.sources import tool_of  # noqa: E402
 from apps.lead_finder.steps.choose import (  # noqa: E402
     IN_HUBSPOT_REASON,
     OVER_LIMIT_REASON,
+    PAST_STAGE_REASON,
     ExistingLead,
     decide,
 )
@@ -364,6 +366,7 @@ def _task_of_merged(company: Merged, today: str, recheck: bool) -> CompanyTask:
                 "url": s.url,
                 "date": s.date,
                 "published": s.published,
+                "office_news_only": s.office_news_only,
             }
             for s in company.signals
         ],
@@ -449,6 +452,7 @@ async def choose(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
     recheck = bool(getattr(ctx.params, "recheck", False))
     skipped: list[tuple[str, str]] = []
     in_hubspot: list[str] = []
+    past_stage: list[str] = []
     chosen_keys: list[str] = []
     if mode in ("company", "testset"):  # researched as asked, up to the limit
         chosen = list(state["known"][:limit])
@@ -476,6 +480,7 @@ async def choose(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
         )
         skipped = decision.skipped
         in_hubspot = decision.left_out_hubspot
+        past_stage = decision.left_out_past_stage
         over = decision.over_limit_count
         chosen_keys = [company.key for company in decision.chosen]
         chosen = [
@@ -489,6 +494,7 @@ async def choose(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
         "decision": {
             "skipped": [[name, reason] for name, reason in skipped],
             "in_hubspot": in_hubspot,
+            "past_stage": past_stage,
             "over": over,
             "chosen_keys": chosen_keys,
         },
@@ -582,6 +588,19 @@ async def settle(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
                 count=len(in_hubspot),
             )
         )
+    # The companies whose only news is a signed lease or a move, in one line (PLAN-V29 T1-1)
+    past_stage = [str(name) for name in decision.get("past_stage") or []]
+    counts.past_stage_before = len(past_stage)
+    if past_stage:
+        counts.skipped += len(past_stage)
+        word = "company" if len(past_stage) == 1 else "companies"
+        await ctx.emit_event(
+            CompanySkippedData(
+                name=f"{len(past_stage)} {word}",
+                reason=PAST_STAGE_REASON,
+                count=len(past_stage),
+            )
+        )
     over = int(decision.get("over") or 0)
     if over:
         counts.skipped += over
@@ -595,7 +614,11 @@ async def settle(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
             run.rules.criteria.rivals.sign,
             merged,
             list(decision.get("chosen_keys") or []),
-            [*(str(pair[0]) for pair in decision.get("skipped") or []), *in_hubspot],
+            [
+                *(str(pair[0]) for pair in decision.get("skipped") or []),
+                *in_hubspot,
+                *past_stage,
+            ],
             run_cities(ctx.params, run.rules),
         )
         await _say_if_short(run, len(chosen))
@@ -692,8 +715,21 @@ def build_graph() -> Any:
 # --- Running it -------------------------------------------------------------------------------
 
 
+# A lead the rules left out, or held at Watch, as past the lead stage (PLAN-V29 T1-1): its card's
+# exclusion is that one and nobody overrode it, or a check says so (`scoring.is_past_stage`)
+_CARD: Any = Lead.card  # `Mapped[dict]`, but here it is indexed like JSON
+PAST_STAGE_LEAD: Any = or_(
+    and_(
+        _CARD[("excluded", "reason_id")].as_string() == PAST_STAGE_ID,
+        _CARD[("excluded", "overridden_by")].as_string().is_(None),
+    ),
+    _CARD["checks"].contains([{"rule": PAST_STAGE_CHECK}]),
+)
+
+
 async def _counts_from_leads(ctx: RunContext[Any]) -> None:
-    """Researched and by_result from the run's own leads: the truth after a crash or a resume."""
+    """Researched and by_result from the run's own leads: the truth after a crash or a resume.
+    So is how many of them the research found past the lead stage (PLAN-V29 T1-1)."""
     async with ctx.session() as session:
         rows = (
             await session.execute(
@@ -702,11 +738,15 @@ async def _counts_from_leads(ctx: RunContext[Any]) -> None:
                 .group_by(Lead.result)
             )
         ).all()
+        past_stage = await session.scalar(
+            select(func.count()).where(Lead.run_id == ctx.run_id, PAST_STAGE_LEAD)
+        )
     by_result = {str(result): int(count) for result, count in rows}
     counts: RunCounts = ctx.totals.counts
     counts.by_result = by_result
     counts.researched = sum(by_result.values())
     counts.good = good_of({"by_result": by_result})
+    counts.past_stage_after = int(past_stage or 0)
 
 
 async def _leads_by_source(
@@ -760,4 +800,18 @@ async def run_graph(
     if ctx.mode == "discovery":
         counts.goal = values.get("goal")  # only an automatic run has one
         counts.by_source = await _leads_by_source(ctx, values.get("chosen") or [], run.rules)
+        await _say_past_stage(ctx, run.rules)
     return RunOutcome(stop_reason=run.stop_reason)
+
+
+async def _say_past_stage(ctx: RunContext[Any], rules: LeadFinderRules) -> None:
+    """How many leads the research still found past the lead stage, in one line (PLAN-V29 T1-1):
+    "Left out after research: 2, past the lead stage." T1-5 reads it to see whether more must be
+    caught before research."""
+    found = ctx.totals.counts.past_stage_after
+    if not found:
+        return
+    what = "Left out" if rules.criteria.move_stage.past_stage == "drop" else "Held at Watch"
+    await ctx.emit_event(
+        RunProblemData(message=f"{what} after research: {found}, past the lead stage.")
+    )

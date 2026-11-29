@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import SplitResult, urlsplit
 
-from apps.lead_finder.fields import CompanyFacts, DampenerFinding, Fact
+from apps.lead_finder.fields import CompanyFacts, DampenerFinding, ExpectedMove, Fact
 from apps.lead_finder.rules import Criteria
 from apps.lead_finder.sanitize import clean_domain, one_line, safe_http_url
 
@@ -183,6 +183,8 @@ def check_sources(
 
     update: dict[str, Any] = {}
     for name in FACT_FIELDS:
+        if name == "expected_move":
+            continue  # it claims a stage too, so it is checked below
         fact: Fact[Any] = getattr(facts, name)
         if fact.value is None:
             # Nothing is claimed, so no link is kept either (it could be any text at all).
@@ -197,6 +199,17 @@ def check_sources(
         elif issue:
             dropped.append(f"{name}: {issue}. Marked unknown.")
             update[name] = _unknown(fact)
+
+    # The expected move claims its stage too (PLAN-V29 T1-1): a stage, like a date, stands only
+    # with a page we read. Without one it is unknown, so no page can make a lead "past the lead
+    # stage" on its own say.
+    move = facts.expected_move
+    if move.value is None and move.stage == "unknown":
+        if move.source_url is not None or move.source_date is not None or move.evidence:
+            update["expected_move"] = ExpectedMove.unknown()
+    elif (issue := problem(move.source_url)) is not None:
+        dropped.append(f"expected_move: {issue}. Marked unknown.")
+        update["expected_move"] = ExpectedMove.unknown()
 
     trigger_ids = {t.id for t in criteria.triggers.every}
     triggers = []

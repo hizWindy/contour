@@ -84,6 +84,7 @@ def _order(found: Found) -> tuple[str, ...]:
         found.website or "",
         found.city or "",
         found.slice_id,
+        str(found.office_news_only),
     )
 
 
@@ -109,7 +110,14 @@ def _signals(group: Sequence[Found]) -> list[Signal]:
     unique = {found.signal for found in group}  # a signal found twice, exactly, is one
     return sorted(
         unique,
-        key=lambda s: (s.trigger_id, s.url, s.date or "", s.published or "", s.what_happened),
+        key=lambda s: (
+            s.trigger_id,
+            s.url,
+            s.date or "",
+            s.published or "",
+            s.what_happened,
+            s.office_news_only,
+        ),
     )
 
 

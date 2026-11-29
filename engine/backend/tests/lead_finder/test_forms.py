@@ -44,7 +44,8 @@ def test_every_form_stays_well_under_the_limits(form: type[BaseModel]) -> None:
 
 def test_only_a_facts_value_can_be_null_in_the_company_forms() -> None:
     assert form_size(CompanyCoreForm).union_fields == 3  # Fact[str], Fact[int] and Fact[bool]
-    assert form_size(CompanyExtrasForm).union_fields == 2  # Fact[int] and Fact[bool]
+    # Fact[int], Fact[bool] and the expected move (PLAN-V29 T1-1), whose value is a Fact[str]'s
+    assert form_size(CompanyExtrasForm).union_fields == 3
 
 
 def test_a_form_like_the_one_that_broke_on_30_oct_fails_the_check() -> None:
@@ -157,7 +158,7 @@ def test_the_forms_command_prints_each_form_and_spends_nothing(
     assert cli._forms(forms_args()) == 0
     out = capsys.readouterr().out
     assert "company facts: 3 of 16 null-or-value fields" in out
-    assert "company extras: 2 of 16 null-or-value fields" in out
+    assert "company extras: 3 of 16 null-or-value fields" in out
     assert "TOO COMPLEX" not in out
 
 

@@ -370,8 +370,11 @@ def test_the_event_union_is_in_the_file_with_all_nineteen_types(schema: dict[str
 def test_a_field_with_a_default_is_still_required_in_an_answer(schema: dict[str, Any]) -> None:
     """The website reads answers as complete: RunOut.stop_reason is always there (maybe null)."""
     components = schema["components"]["schemas"]
+    # PLAN-V29 T1-1's two run counts are left out of `required` on purpose (`optional_in_types`):
+    # the website's own counts were written before them. The API always sends them.
+    later = {"RunCounts": {"past_stage_before", "past_stage_after"}}
     for name in ("RunOut", "RunCaps", "RunCounts", "RunEstimate", "SettingField", "ImportResult"):
-        properties = set(components[name]["properties"])
+        properties = set(components[name]["properties"]) - later.get(name, set())
         assert set(components[name]["required"]) == properties, name
     for name in ("LeadCard", "HubSpotOut", "LeadFinderRunParams", "SourceOut"):
         properties = set(components[name]["properties"])

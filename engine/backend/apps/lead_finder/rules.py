@@ -312,6 +312,27 @@ class DampenerRule(Strict):
         return self
 
 
+# The reason id of a lead left out as past the lead stage (PLAN-V29 T1-1), like an exclusion's id:
+# a person can override it. No exclusion in criteria.yaml may use it.
+PAST_STAGE_ID = "past_stage"
+
+
+class MoveStageRules(Strict):
+    """Past the lead stage (PLAN-V29 T1-1, Levi 23 Nov: "probably beyond a lead"). The research's
+    `expected_move` has a stage (`fields.MoveStage`). The code is `scoring.past_stage`.
+
+    - `past_stage`: what a company that has picked its next office (committed or under_way) is.
+      `drop`: left out like an exclusion, with its reason and source, and a person can override
+      it. `watch`: a Watch. TBC with Levi (L1).
+    - `label`: the reason's words on the card.
+    - `in_market_sign`: the supporting sign a company looking for space gets. Never a main sign.
+    """
+
+    past_stage: Literal["drop", "watch"]
+    label: str = Field(min_length=1)
+    in_market_sign: str = Field(pattern=r"^[a-z][a-z_]*$")
+
+
 class OfficeAge(Strict):
     due_years: int = Field(gt=0)
     recent_move_years: int = Field(gt=0)
@@ -602,6 +623,7 @@ class Criteria(Strict):
     dampeners: list[DampenerRule]
     fit: Fit
     office_age: OfficeAge
+    move_stage: MoveStageRules  # PLAN-V29 T1-1
     triggers: Triggers
     rivals: Rivals
     boosters: list[Item]
@@ -624,6 +646,10 @@ class Criteria(Strict):
         repeated = sorted({i for i in ids if ids.count(i) > 1})
         if repeated:
             raise ValueError(f"Exclusion ids appear twice: {', '.join(repeated)}")
+        if PAST_STAGE_ID in ids:
+            raise ValueError(
+                f"The exclusion id {PAST_STAGE_ID!r} is taken: a lead past the lead stage uses it"
+            )
         for kind in ("office_incidental", "tender_only"):
             if sum(1 for rule in self.exclusions if rule.kind == kind) > 1:
                 raise ValueError(f"At most one exclusion has the kind {kind}")
@@ -693,18 +719,42 @@ class Criteria(Strict):
             )
         return self
 
+    @model_validator(mode="after")
+    def check_in_market_sign(self) -> Self:
+        """The sign of a company looking for space supports other signs, never a main one
+        (PLAN-V29 choice 6). The code adds it from the move stage, so it is no other code sign."""
+        sign = self.move_stage.in_market_sign
+        supporting = {trigger.id for trigger in (*self.triggers.other, *self.triggers.weak)}
+        if sign not in supporting:
+            raise ValueError(
+                f"move_stage.in_market_sign {sign!r} must be an other or weak trigger, never a "
+                "main one"
+            )
+        if sign in (self.rivals.sign, self.office_age.tenure_sign):
+            raise ValueError(f"move_stage.in_market_sign {sign!r} is another rule's sign")
+        return self
+
+    @property
+    def made_by_code(self) -> set[str]:
+        """The signs the code adds, never a search or Claude: the rivals' own (from the rivals
+        table), the old office's (from the office dates) and the one of a company looking for
+        space (from the move stage, PLAN-V29 T1-1)."""
+        return {self.rivals.sign, self.office_age.tenure_sign, self.move_stage.in_market_sign}
+
     @property
     def searchable_triggers(self) -> list[Item]:
-        """The signs a discovery search can look for: every sign but the rivals' own (it comes
-        from the rivals table) and the old office's (the code adds it from the office dates)."""
-        made_elsewhere = {self.rivals.sign, self.office_age.tenure_sign}
+        """The signs a discovery search can look for: every sign but the ones the code adds
+        (`made_by_code`)."""
+        made_elsewhere = self.made_by_code
         return [trigger for trigger in self.triggers.every if trigger.id not in made_elsewhere]
 
     @property
     def claude_triggers(self) -> list[Item]:
         """The signs Claude may report: every sign but the old office's, which the code adds from
-        the office dates (PLAN-V11 C1)."""
-        return [t for t in self.triggers.every if t.id != self.office_age.tenure_sign]
+        the office dates (PLAN-V11 C1), and the one of a company looking for space, which the
+        code adds from the move stage (PLAN-V29 T1-1)."""
+        made_elsewhere = {self.office_age.tenure_sign, self.move_stage.in_market_sign}
+        return [t for t in self.triggers.every if t.id not in made_elsewhere]
 
     @model_validator(mode="after")
     def check_stages(self) -> Self:

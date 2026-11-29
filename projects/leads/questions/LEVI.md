@@ -4,7 +4,7 @@ On 23 Oct 2026, Levi asked for the questions and information needed to build the
 
 Written up for Levi on 24 Oct 2026: [SUMMARY.pdf](../../../documents/SUMMARY.pdf) to read, and [QUESTIONS.docx](../../../documents/QUESTIONS.docx) to fill in. SUMMARY.docx is the editable copy of the PDF. This file is the source for the questions. Keep its numbering the same as QUESTIONS.docx.
 
-Last updated 2026-10-24.
+Last updated 2026-11-29 (the Lead Finder questions from PLAN-V29 at the end of "The questions").
 
 ## Summary of our discussion
 
@@ -75,6 +75,15 @@ Section 1 of QUESTIONS.docx.
 19. What would success look like after 3 months?
 
 **Dropped:** "What does the Property Daily access include?" Levi sent the logins, so we check this ourselves.
+
+### Lead Finder, from the 23 Nov meeting (PLAN-V29)
+
+Added 29 Nov 2026. These use the plan's numbers (L1 to L11 in [PLAN-V29](../../../plan/PLAN-V29.md)), not QUESTIONS.docx's. Each is **TBC** until Levi answers.
+
+- **L1. Past the lead stage.** A company that has picked its next office (a lease signed, a space committed, a new office announced, a design or fitout started): leave it out (Drop, as now), or keep it as a Watch? It is one setting, `move_stage.past_stage`. Three of our readings go with it:
+  - News of a signed lease older than 18 months doesn't count, unless the move is still to come. 18 months is the age limit Levi gave for a sign.
+  - A fitout given to a firm in the last 18 months is "under way", so past the lead stage too.
+  - A company looking for space, with nothing chosen, gets a supporting sign of medium strength, never a main one.
 
 ## Answers
 

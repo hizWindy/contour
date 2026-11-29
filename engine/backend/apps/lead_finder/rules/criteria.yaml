@@ -238,6 +238,24 @@ office_age:
   # result or a score.
   lease_guess_years: [5, 7]
 
+# Past the lead stage (PLAN-V29 T1-1, Levi 23 Nov: a company that has just signed a new lease is
+# "probably beyond a lead"; "we want publications about major growth but not where it's yet
+# translated to physical office changes"). The research's expected_move says how far a company has
+# got with its next office, with its date and source: none, thinking, in_market, committed,
+# under_way, moved or unknown. committed (a lease signed, a space committed, a new office announced)
+# and under_way (design or fitout started) are past the lead stage, and so is a Property Daily
+# space commitment, design tender, design and documentation or fit-out tender, or a future office
+# (property.py). past_stage says what that makes the lead: drop (left out like an exclusion, with
+# its reason and source; a person can override it) or watch. Such news older than triggers.
+# recent_months doesn't count, unless the move is still to come, and nor does news about the office
+# the company has moved into since. in_market (looking for space, nothing chosen) adds the
+# supporting sign in_market_sign. moved keeps the just-moved rules above. The code is
+# scoring.past_stage.
+move_stage:
+  past_stage: drop # drop or watch (TBC with Levi, L1)
+  label: Past the lead stage
+  in_market_sign: in_market
+
 triggers:
   window_years: 3
   best_window_years: [1, 3]
@@ -296,6 +314,9 @@ triggers:
     - id: underperforming_workplace
       label: Underperforming workplace, or a major business or industry change
       strength: medium
+    - id: in_market # PLAN-V29 T1-1. Added by the code from the move stage (move_stage.in_market_sign), so it has no search
+      label: In the market for space, with no new office chosen yet
+      strength: medium # PLAN-V29 choice 6: a supporting sign, never a main one (TBC with Levi)
   weak:
     - id: culture_change
       label: Culture change
@@ -497,6 +518,10 @@ tbc:
     note: Levi, 9 Nov, a second search for companies 8+ years at the same address with no known office project (PLAN-V11 C1). Open with Levi, the 8 years, and whether an old office alone is a Pass (a main sign, as now) or a Director review.
   - key: office_age.lease_guess_years
     note: Our proposal (PLAN-V12 B1). Office leases often run 5, 7 or 10 years, with options, so the guess is often wrong. It shows only on the lead card's Why now, marked estimated, and never changes a result or a score. Levi to confirm 5 to 7.
+  - key: move_stage.past_stage
+    note: PLAN-V29 T1-1, from Levi's 23 Nov meeting (a company that has just signed a new lease is "probably beyond a lead") and choice 6. A company that has picked its next office (a lease signed, a space committed, a new office announced, a design or fitout started) is a Drop, with its reason and source, and a person can override it. watch makes it a Watch instead. Open with Levi (L1). Our readings, also TBC. (1) Such news counts while its page is at most triggers.recent_months (18) old, or while the move is still to come, the same age limit as a sign. (2) News about the office the company has moved into since doesn't count, so the just-moved rules decide. (3) A Property Daily fitout given to a firm, or a report it files as a design tender, design and documentation or a fit-out tender, in the last 18 months, is a fitout under way. Older, it is the last fitout, as before.
+  - key: move_stage.in_market_sign
+    note: PLAN-V29 choice 6. A company looking for space with nothing chosen gets a supporting sign of medium strength, never a main one. Levi to confirm. Property Daily's relocation planning (REL) should give it too, but a record can't hold the report's category yet (TBC), so a Property Daily search for space is still tenant_advisor, as before.
   - key: triggers.consultant_window_months
     note: From the Profile and DEAL.md. Shown as text on the lead card. The tool can't see when a consultant is appointed.
   - key: triggers

@@ -15,10 +15,12 @@ card:
   date follow `data_sources.office_m2`, `lease_end` and `office_since` in criteria.yaml: the tools
   first, then HubSpot, then the web research (`sourcing.choose_office_value`). The others stay on
   the card (`fact_sources`), and values far apart raise a flag.
-- **Signs and a dampener from records** (code, never Claude): a lease that ends in 12 to 36 months
-  is `lease_ending`, and so is a move still to come (the sign's label says "or a relocation"). A
-  search for space is `tenant_advisor`. A fitout (done, or already given to a firm) is the last
-  fitout, which feeds the dampener `recent_fitout`. The move-in date feeds `long_tenure`.
+- **Signs, the move stage and a dampener from records** (code, never Claude): a lease that ends in
+  12 to 36 months is `lease_ending`. A search for space is `tenant_advisor`. A future office (a move
+  still to come) means the company has picked its next office, so it is past the lead stage
+  (`committed`, PLAN-V29 T1-1), and no longer a `lease_ending` sign. A fitout given to a firm in
+  the last 18 months is `under_way`, past the lead stage too; done or older, it is the last fitout,
+  which feeds the dampener `recent_fitout`. The move-in date feeds `long_tenure`.
 - **What Claude may read** (`office_hint_lines`, `hidden_sources`): records only from a tool whose
   `..._to_claude_ok` switch is on, and never HubSpot's values in the Why now. The rest never
   enters a prompt (tests/lead_finder/test_property.py proves it).
@@ -33,11 +35,18 @@ from datetime import date
 from typing import Any
 
 from apps.lead_finder.context import Signal
-from apps.lead_finder.fields import CompanyFacts, Fact, TriggerFound
+from apps.lead_finder.fields import (
+    PAST_STAGES,
+    CompanyFacts,
+    ExpectedMove,
+    Fact,
+    MoveStage,
+    TriggerFound,
+)
 from apps.lead_finder.office_numbers import OfficeNumbers, hubspot_link
 from apps.lead_finder.rules import LeadFinderRules
 from apps.lead_finder.sanitize import json_line, one_line
-from apps.lead_finder.scoring import city_of, month_year, parse_date
+from apps.lead_finder.scoring import city_of, month_year, parse_date, still_past
 from apps.lead_finder.sources import tool_of, url_key
 from apps.lead_finder.sourcing import (
     FactSource,
@@ -488,6 +497,64 @@ def _sign(record: PropertyRecord, sign_id: str, day: date | None) -> TriggerFoun
     )
 
 
+def _stage_mark(
+    record: PropertyRecord, metro: str | None, rules: LeadFinderRules, today: date
+) -> ExpectedMove | None:
+    """The move stage one record shows (PLAN-V29 T1-1), or None: a future office (a move still to
+    come, or with no date) is `committed`, and a fitout given to a firm, or one the tool files as a
+    design tender, design and documentation or a fit-out tender, is `under_way`. A move that has
+    happened is the office now, not a stage. Its date is the move's, when it has one, and the page's
+    date is when the tool published it (else the record's own date, so an old fitout ages)."""
+    if not _here(record, metro, rules):
+        return None
+    stage: MoveStage
+    if record.kind == "move" and (record.happened_on is None or record.happened_on > today):
+        stage = "committed"
+    elif record.kind == "fitout":
+        stage = "under_way"
+    else:
+        return None
+    happened = record.happened_on if record.kind == "move" else None
+    page = record.published_on or record.happened_on  # a record with no page date: its own
+    return ExpectedMove(
+        value=happened.isoformat() if happened else None,
+        source_url=record.url,
+        source_date=page.isoformat() if page else None,
+        label="confirmed",
+        stage=stage,
+        evidence=f"{record.summary.strip().rstrip('.')}, says {SOURCE_NAMES[record.source]}",
+    )
+
+
+def _with_stage(
+    facts: CompanyFacts,
+    found: CompanyProperty | None,
+    metro: str | None,
+    rules: LeadFinderRules,
+    today: date,
+) -> CompanyFacts:
+    """The facts with the stage the records show, when the company has picked its next office and
+    the research hasn't said so (PLAN-V29 T1-1). A record that no longer counts (`still_past`: news
+    older than 18 months, or about the office it moved into since) changes nothing. A fitout is
+    further along than a future office, and of two the same, the newer counts. The research's own
+    committed or under_way stands, and so does its moved while the move-in date isn't known: a
+    record can't be told to be newer than the move then."""
+    stage = facts.expected_move.stage
+    moved_in = parse_date(facts.office_since.value)
+    if stage in PAST_STAGES or (stage == "moved" and moved_in is None):
+        return facts
+    marks = [
+        mark
+        for record in records_in_use(found)
+        if (mark := _stage_mark(record, metro, rules, today)) is not None
+        and still_past(mark, moved_in, rules, today)
+    ]
+    if not marks:
+        return facts
+    best = max(marks, key=lambda mark: (mark.stage == "under_way", mark.source_date or ""))
+    return facts.model_copy(update={"expected_move": best})
+
+
 def record_signs(
     facts: CompanyFacts,
     found: CompanyProperty | None,
@@ -496,22 +563,24 @@ def record_signs(
     rules: LeadFinderRules,
     today: date,
 ) -> CompanyFacts:
-    """The facts with the signs the records show, added by code (never by Claude):
+    """The facts with the signs and the move stage the records show, added by code (never by
+    Claude):
 
-    - a move still to come, or with no date, in the lead's city: `lease_ending` (a relocation);
     - a search for space in the lead's city: `tenant_advisor`, dated when the tool published it;
     - discovery's signs from a tool in use (the feed item that brought the company in), so the
-      sign stays even when the lookup's records don't hold that item.
+      sign stays even when the lookup's records don't hold that item;
+    - a future office or a fitout under way in the lead's city: the company is past the lead stage
+      (`_with_stage`, PLAN-V29 T1-1). A future office is no longer a `lease_ending` sign: the
+      company has picked its next office.
 
     The scoring then decides whether each counts (18 months, the 3-year window). A sign already on
     the facts, with the same id, link and date, isn't added twice."""
+    facts = _with_stage(facts, found, metro, rules, today)
     added: list[TriggerFound] = []
     for record in records_in_use(found):
         if not _here(record, metro, rules):
             continue
-        if record.kind == "move" and (record.happened_on is None or record.happened_on > today):
-            added.append(_sign(record, LEASE_SIGN, record.happened_on))
-        elif record.kind == "requirement":
+        if record.kind == "requirement":
             added.append(_sign(record, SPACE_SIGN, _when(record)))
     tools = tools_in_use(found) if found is not None else set(SOURCE_IDS)
     known = {item.id for item in rules.criteria.triggers.every}

@@ -315,7 +315,7 @@ export function makeLead(changes: Partial<LeadDetail> = {}): LeadDetail {
       healthy: fact(true),
       triggers: [],
       boosters: [],
-      expected_move: fact('2027', 'estimated'),
+      expected_move: { ...fact('2027', 'estimated'), stage: 'thinking', evidence: null },
       growth_plan: fact(null),
       size_needed_m2: fact(null),
       growth_by: fact(null),

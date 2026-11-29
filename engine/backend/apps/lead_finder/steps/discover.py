@@ -18,7 +18,9 @@ reason (a person sees it in the run feed). The checks are pure code (`check_cand
 - the date (or the page's date when there is none) is not older than `since_days`. A company with
   no date at all is kept, and one summary line says so;
 - the city is one of the run's cities, else it is left empty;
-- the website is a bare domain that was among the pages read, else it is left empty.
+- the website is a bare domain that was among the pages read, else it is left empty;
+- Claude's word that the only news is a signed lease or a move (`office_news_only`, PLAN-V29 T1-1)
+  is kept: `choose` leaves such a company out before research, and the run counts it.
 
 Discovery has no side effect on the database. The caller logs `DiscoverResult.reply` in the
 search log, and keeps the signals in the run state.
@@ -99,6 +101,9 @@ class Found(BaseModel):
     url: str  # a plain web link among the pages read, never on a blocked site
     published: str | None  # YYYY-MM-DD, YYYY-MM or YYYY
     slice_id: str  # the slice that found it
+    # PLAN-V29 T1-1: Claude says the only news is that it has already picked its next office. False
+    # for a company a property tool's feed or the rivals table brought in
+    office_news_only: bool = False
 
     @property
     def dated(self) -> bool:
@@ -114,6 +119,7 @@ class Found(BaseModel):
             url=self.url,
             date=self.date,
             published=self.published,
+            office_news_only=self.office_news_only,
         )
 
 
@@ -343,6 +349,7 @@ def check_candidates(
                 url=company.url,
                 published=published,
                 slice_id=slice_.id,
+                office_news_only=company.office_news_only is True,
             )
         )
 

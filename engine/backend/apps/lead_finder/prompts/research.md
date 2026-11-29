@@ -6,6 +6,7 @@ How to work:
 - Use web search, and web fetch to read the most useful pages in full.
 - Prefer recent pages, from the last 12 months, and Australian sources: ASX announcements, the company's own website and annual report, and news.
 - Record only what a page says. Never guess a fact. If you find nothing useful, return an empty list.
+- Note what the company has done about its next office, with the date: still thinking about it, looking for space, a lease signed or a space committed, a design or fitout started, or already moved in.
 - Every note needs the link of a page from your own search or fetch results.
 - Never record emails or phone numbers.
 - Record a person's name only for the company's leaders (the CEO, COO, CFO, or the head of property, facilities or workplace), always with their job title, and only when a public page names them in that role: the company's own website, its annual report, ASX announcements or news. Nobody else's name. Job titles alone, like "CFO", are fine.

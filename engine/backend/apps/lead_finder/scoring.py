@@ -19,8 +19,17 @@ from typing import Any, Literal, NamedTuple
 
 from pydantic import BaseModel, Field
 
-from apps.lead_finder.fields import CompanyFacts, DampenerFinding, Fact, TriggerFound
+from apps.lead_finder.fields import (
+    PAST_STAGES,
+    STAGE_WORDS,
+    CompanyFacts,
+    DampenerFinding,
+    ExpectedMove,
+    Fact,
+    TriggerFound,
+)
 from apps.lead_finder.rules import (
+    PAST_STAGE_ID,
     SEARCHED_DAMPENER_IDS,
     DampenerId,
     DampenerRule,
@@ -30,7 +39,7 @@ from apps.lead_finder.rules import (
     Result,
     Strength,
 )
-from apps.lead_finder.sources import host_of, source_kind
+from apps.lead_finder.sources import host_of, source_kind, url_key
 from core.hubspot.matching import CandidateReason, HubSpotMatch
 
 Outcome = Literal["ok", "fail", "director", "unknown", "flag"]
@@ -54,6 +63,9 @@ DAYS_PER_MONTH = 30.44
 JUST_MOVED = "Just moved"
 # The rule check of the tier, when it holds a lead at Watch or drops it
 TIER_CHECK = "Tier"
+# The rule check of a company past the lead stage when it isn't its exclusion (PLAN-V29 T1-1): a
+# Watch while `move_stage.past_stage` is watch, or a Drop behind an exclusion a person overrode
+PAST_STAGE_CHECK = "Past the lead stage"
 # The flag on a Tier A lead whose facts are mostly estimated (Levi's section 6)
 VERIFY_CHECK = "Verify before outreach"
 STRENGTH_RANK: dict[str, int] = {"very_high": 4, "high": 3, "medium": 2, "low": 1}
@@ -265,15 +277,23 @@ def judge(
     checks += _never_suggest(facts, hubspot, rules, today)
     excluded, exclusion_checks = _exclusion(facts, rules, overrides or {})
     checks += exclusion_checks
+    history = office_history(facts, rules, today)
+    # A company that has picked its next office is past the lead stage (PLAN-V29 T1-1)
+    past_excluded, past_checks, held_past = _past_stage_rule(
+        past_stage(facts, history, rules, today), excluded, rules, overrides or {}
+    )
+    excluded = excluded or past_excluded
+    checks += past_checks
     city_check = _city(facts, rules)
     checks.append(city_check)
     sized = _size(facts, rules, today)
     checks.append(sized.check)
     checks.append(_office(facts, rules))
     checks += _local_and_healthy(facts)
-    history = office_history(facts, rules, today)
-    # The old office's sign comes from the office dates, not from Claude (PLAN-V11 C1)
-    triggers = _triggers(with_tenure_sign(facts, history, rules), rules, today)
+    # The old office's sign comes from the office dates, not from Claude (PLAN-V11 C1), and the
+    # sign of a company looking for space from its move stage (PLAN-V29 T1-1)
+    signed = with_in_market_sign(with_tenure_sign(facts, history, rules), rules)
+    triggers = _triggers(signed, rules, today)
     checks.append(
         RuleCheck(rule="Trigger", outcome="ok", detail=triggers[0].trigger.what_happened)
         if triggers
@@ -292,6 +312,8 @@ def judge(
         result = "watch"
     elif history.just_moved:
         result = "watch"  # it has probably just set up its office (PLAN-V11 B3), sign or not
+    elif held_past:
+        result = "watch"  # past the lead stage, while `move_stage.past_stage` is watch (T1-1)
     elif sized.basis == "small":
         result = "watch"  # between the floor and the hint, not growing: check the office size
     elif "director" in outcomes:
@@ -864,6 +886,126 @@ def with_tenure_sign(facts: CompanyFacts, history: History, rules: LeadFinderRul
         date=None,
         source_url=since.source_url or "",
         label=since.label or "confirmed",
+    )
+    return facts.model_copy(update={"triggers": [*others, sign]})
+
+
+# --- Past the lead stage (PLAN-V29 T1-1) ---------------------------------------------------------
+
+
+def past_stage(
+    facts: CompanyFacts, history: History, rules: LeadFinderRules, today: date
+) -> ExpectedMove | None:
+    """The company's move stage when it has picked its next office, else None (Levi, 23 Nov: such a
+    company is "probably beyond a lead"). committed is a lease signed, a space committed or a new
+    office announced; under_way is the design or fitout started. Like any fact, it needs the page
+    that says so. `still_past` says when it no longer counts."""
+    move = facts.expected_move
+    return move if still_past(move, history.since, rules, today) else None
+
+
+def still_past(
+    move: ExpectedMove, moved_in: date | None, rules: LeadFinderRules, today: date
+) -> bool:
+    """True when `move` shows a company past the lead stage today: committed or under_way, with the
+    page that says so. Two things mean it is about the office the company is in now, so it doesn't
+    count, and the just-moved rules decide instead: the company moved in (`moved_in`) on or after
+    the office change, or after the news when the change has no date; or the news is older than
+    `triggers.recent_months` (the age limit of a sign) and the move isn't still to come (both TBC
+    with Levi)."""
+    if move.stage not in PAST_STAGES or not move.source_url:
+        return False
+    when = parse_date(move.value)
+    page = parse_date(move.source_date)
+    if when is not None and when > today:
+        return True  # the move is still to come
+    happened = when or page
+    if moved_in is not None and happened is not None and moved_in >= happened:
+        return False  # it has moved in since: the office it is in now
+    limit = timedelta(days=round(rules.criteria.triggers.recent_months * DAYS_PER_MONTH))
+    return page is None or today - page <= limit
+
+
+def _stage_phrase(move: ExpectedMove) -> str:
+    """What the company did, in a few words with the page's date: "signed a lease at 1 Sample
+    Street (March 2026)". Claude's own words when it gave some, else the stage's."""
+    phrase = (move.evidence or STAGE_WORDS[move.stage]).strip().rstrip(".")
+    when = f" ({month_year(move.source_date)})" if parse_date(move.source_date) else ""
+    return f"{phrase}{when}"
+
+
+def _sentence(phrase: str) -> str:
+    return f"{phrase[:1].upper()}{phrase[1:]}."
+
+
+def _past_stage_rule(
+    move: ExpectedMove | None,
+    excluded: Excluded | None,
+    rules: LeadFinderRules,
+    overrides: Mapping[str, Override],
+) -> tuple[Excluded | None, list[RuleCheck], bool]:
+    """What being past the lead stage does to the lead: its exclusion (or None), its rule checks,
+    and whether it holds the lead at Watch.
+
+    With `move_stage.past_stage` drop, it is left out like an exclusion: a Drop that shows its
+    reason and source, and a person can override it (`overrides`). When another exclusion is
+    already the card's, it adds nothing while that one stands, and it is a plain fail once a person
+    has overridden that one, since a card keeps one exclusion. With watch, it is a flag and a
+    Watch."""
+    if move is None:
+        return None, [], False
+    setting = rules.criteria.move_stage
+    phrase = _stage_phrase(move)
+    detail = f"{setting.label}: {phrase}"
+    if setting.past_stage == "watch":
+        words = f"{setting.label}: {phrase}, so a Watch"
+        return None, [RuleCheck(rule=PAST_STAGE_CHECK, outcome="flag", detail=words)], True
+    if excluded is not None:
+        if excluded.overridden_by is None:
+            return None, [], False  # a Drop already, for its own reason
+        return None, [RuleCheck(rule=PAST_STAGE_CHECK, outcome="fail", detail=detail)], False
+    override = overrides.get(PAST_STAGE_ID)
+    record = Excluded(
+        reason_id=PAST_STAGE_ID,
+        label=setting.label,
+        evidence=_sentence(phrase),
+        url=move.source_url,
+        overridden_by=override.by if override else None,
+        overridden_at=override.at if override else None,
+    )
+    if override is not None:
+        words = f"{setting.label}. {override.by} overrode this exclusion"
+        return record, [RuleCheck(rule="Excluded", outcome="flag", detail=words)], False
+    return record, [RuleCheck(rule="Excluded", outcome="fail", detail=detail)], False
+
+
+def is_past_stage(checks: list[RuleCheck], excluded: Excluded | None) -> bool:
+    """True for a lead the rules left out, or held at Watch, as past the lead stage."""
+    if excluded is not None and excluded.reason_id == PAST_STAGE_ID:
+        return excluded.overridden_by is None
+    return any(check.rule == PAST_STAGE_CHECK for check in checks)
+
+
+def with_in_market_sign(facts: CompanyFacts, rules: LeadFinderRules) -> CompanyFacts:
+    """The facts with the supporting sign of a company looking for space, when its move stage says
+    so (PLAN-V29 choice 6): `move_stage.in_market_sign`, of medium strength, never a main one. The
+    code adds it, never Claude, so a sign with that id from Claude is left out. Its date is the
+    page's, so it ages like any sign. A sign that already cites the same page isn't doubled."""
+    sign_id = rules.criteria.move_stage.in_market_sign
+    others = [trigger for trigger in facts.triggers if trigger.id != sign_id]
+    move = facts.expected_move
+    cited = {url_key(trigger.source_url) for trigger in others}
+    if move.stage != "in_market" or not move.source_url or url_key(move.source_url) in cited:
+        if len(others) == len(facts.triggers):
+            return facts
+        return facts.model_copy(update={"triggers": others})
+    phrase = (move.evidence or STAGE_WORDS["in_market"]).strip().rstrip(".")
+    sign = TriggerFound(
+        id=sign_id,
+        what_happened=_sentence(phrase),
+        date=move.source_date,
+        source_url=move.source_url,
+        label=move.label or "estimated",
     )
     return facts.model_copy(update={"triggers": [*others, sign]})
 

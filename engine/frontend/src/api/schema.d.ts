@@ -4642,8 +4642,8 @@ export interface components {
              * @description Up to 3 people a note names as the company's current leaders, best first: the head of property, facilities or workplace, then the COO, the CFO, the CEO. Name and job title only, never an email or phone number. Can be empty.
              */
             decision_makers: components["schemas"]["DecisionMaker"][];
-            /** @description When an office change might happen, like 2027 */
-            expected_move: components["schemas"]["Fact_str_"];
+            /** @description How far the company has got with its next office, and when the change happens */
+            expected_move: components["schemas"]["ExpectedMove"];
             /**
              * Fitout Contractors
              * @description Names of design or fitout firms that did this company's office, only if a note names them. Firm names only. Can be empty.
@@ -5082,6 +5082,7 @@ export interface components {
             industries: components["schemas"]["Industries"];
             /** Label */
             label: string;
+            move_stage: components["schemas"]["MoveStageRules"];
             never_suggest: components["schemas"]["NeverSuggest"];
             office_age: components["schemas"]["OfficeAge"];
             /** Results */
@@ -5663,6 +5664,45 @@ export interface components {
             meaning?: string | null;
             /** Unless */
             unless?: string[];
+        };
+        /**
+         * ExpectedMove
+         * @description When the company's next office change happens (`value`, as before PLAN-V29), and how far it
+         *     has got (`stage`, PLAN-V29 T1-1), with the note that says so. Like any fact, it stands only
+         *     with a page we read: without one the stage is `unknown` (`sources.check_sources`).
+         */
+        ExpectedMove: {
+            /**
+             * Evidence
+             * @description What the note says, as a short phrase like 'signed a lease at a new address'. Empty for none and unknown.
+             */
+            evidence: string | null;
+            /**
+             * Label
+             * @description confirmed: a source says it. estimated: worked out from sources. guessed: a reasonable guess. Empty when the value is null.
+             */
+            label: ("confirmed" | "estimated" | "guessed") | null;
+            /**
+             * Source Date
+             * @description The page's date: YYYY-MM-DD. Empty when it isn't known.
+             */
+            source_date: string | null;
+            /**
+             * Source Url
+             * @description The page it comes from, from the notes. Empty when the value is null.
+             */
+            source_url: string | null;
+            /**
+             * Stage
+             * @description How far it has got with its next office: one of the stages in the instructions. unknown when no note says.
+             * @enum {string}
+             */
+            stage: "none" | "thinking" | "in_market" | "committed" | "under_way" | "moved" | "unknown";
+            /**
+             * Value
+             * @description When the office change happens or happened, like 2027 or 2026-03: the move, or the end of the refit. null when it isn't known
+             */
+            value: string | null;
         };
         /** FacetValue */
         FacetValue: {
@@ -8048,6 +8088,28 @@ export interface components {
             title: string;
         };
         /**
+         * MoveStageRules
+         * @description Past the lead stage (PLAN-V29 T1-1, Levi 23 Nov: "probably beyond a lead"). The research's
+         *     `expected_move` has a stage (`fields.MoveStage`). The code is `scoring.past_stage`.
+         *
+         *     - `past_stage`: what a company that has picked its next office (committed or under_way) is.
+         *       `drop`: left out like an exclusion, with its reason and source, and a person can override
+         *       it. `watch`: a Watch. TBC with Levi (L1).
+         *     - `label`: the reason's words on the card.
+         *     - `in_market_sign`: the supporting sign a company looking for space gets. Never a main sign.
+         */
+        MoveStageRules: {
+            /** In Market Sign */
+            in_market_sign: string;
+            /** Label */
+            label: string;
+            /**
+             * Past Stage
+             * @enum {string}
+             */
+            past_stage: "drop" | "watch";
+        };
+        /**
          * MyLastNote
          * @description The asking person's newest note on a company that isn't in HubSpot yet (PLAN-V17 T2-7).
          */
@@ -9674,6 +9736,16 @@ export interface components {
              * @default 0
              */
             good: number;
+            /**
+             * Past Stage After
+             * @description Leads the research found past the lead stage: left out, or held at Watch, as the Lead Finder's rules say. Worked out from the run's leads when it ends.
+             */
+            past_stage_after?: number;
+            /**
+             * Past Stage Before
+             * @description Companies left out before research as past the lead stage: discovery found only news of a signed lease or a move. They are in `skipped` too.
+             */
+            past_stage_before?: number;
             /**
              * Researched
              * @description Companies researched and saved as leads

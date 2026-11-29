@@ -4336,8 +4336,8 @@
             "type": "array"
           },
           "expected_move": {
-            "$ref": "#/components/schemas/Fact_str_",
-            "description": "When an office change might happen, like 2027"
+            "$ref": "#/components/schemas/ExpectedMove",
+            "description": "How far the company has got with its next office, and when the change happens"
           },
           "fitout_contractors": {
             "description": "Names of design or fitout firms that did this company's office, only if a note names them. Firm names only. Can be empty.",
@@ -5473,6 +5473,9 @@
             "title": "Label",
             "type": "string"
           },
+          "move_stage": {
+            "$ref": "#/components/schemas/MoveStageRules"
+          },
           "never_suggest": {
             "$ref": "#/components/schemas/NeverSuggest"
           },
@@ -5550,6 +5553,7 @@
           "dampeners",
           "fit",
           "office_age",
+          "move_stage",
           "triggers",
           "rivals",
           "boosters",
@@ -6891,6 +6895,100 @@
           "kind"
         ],
         "title": "ExclusionRule",
+        "type": "object"
+      },
+      "ExpectedMove": {
+        "description": "When the company's next office change happens (`value`, as before PLAN-V29), and how far it\nhas got (`stage`, PLAN-V29 T1-1), with the note that says so. Like any fact, it stands only\nwith a page we read: without one the stage is `unknown` (`sources.check_sources`).",
+        "properties": {
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the note says, as a short phrase like 'signed a lease at a new address'. Empty for none and unknown.",
+            "title": "Evidence"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "estimated",
+                  "guessed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "confirmed: a source says it. estimated: worked out from sources. guessed: a reasonable guess. Empty when the value is null.",
+            "title": "Label"
+          },
+          "source_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The page's date: YYYY-MM-DD. Empty when it isn't known.",
+            "title": "Source Date"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The page it comes from, from the notes. Empty when the value is null.",
+            "title": "Source Url"
+          },
+          "stage": {
+            "description": "How far it has got with its next office: one of the stages in the instructions. unknown when no note says.",
+            "enum": [
+              "none",
+              "thinking",
+              "in_market",
+              "committed",
+              "under_way",
+              "moved",
+              "unknown"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the office change happens or happened, like 2027 or 2026-03: the move, or the end of the refit. null when it isn't known",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "source_url",
+          "source_date",
+          "label",
+          "stage",
+          "evidence"
+        ],
+        "title": "ExpectedMove",
         "type": "object"
       },
       "FacetValue": {
@@ -12561,6 +12659,37 @@
         "title": "ModeOption",
         "type": "object"
       },
+      "MoveStageRules": {
+        "additionalProperties": false,
+        "description": "Past the lead stage (PLAN-V29 T1-1, Levi 23 Nov: \"probably beyond a lead\"). The research's\n`expected_move` has a stage (`fields.MoveStage`). The code is `scoring.past_stage`.\n\n- `past_stage`: what a company that has picked its next office (committed or under_way) is.\n  `drop`: left out like an exclusion, with its reason and source, and a person can override\n  it. `watch`: a Watch. TBC with Levi (L1).\n- `label`: the reason's words on the card.\n- `in_market_sign`: the supporting sign a company looking for space gets. Never a main sign.",
+        "properties": {
+          "in_market_sign": {
+            "pattern": "^[a-z][a-z_]*$",
+            "title": "In Market Sign",
+            "type": "string"
+          },
+          "label": {
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "past_stage": {
+            "enum": [
+              "drop",
+              "watch"
+            ],
+            "title": "Past Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "past_stage",
+          "label",
+          "in_market_sign"
+        ],
+        "title": "MoveStageRules",
+        "type": "object"
+      },
       "MyLastNote": {
         "description": "The asking person's newest note on a company that isn't in HubSpot yet (PLAN-V17 T2-7).",
         "properties": {
@@ -16361,6 +16490,16 @@
             "default": 0,
             "description": "Good leads saved so far: a Pass or a Director review",
             "title": "Good",
+            "type": "integer"
+          },
+          "past_stage_after": {
+            "description": "Leads the research found past the lead stage: left out, or held at Watch, as the Lead Finder's rules say. Worked out from the run's leads when it ends.",
+            "title": "Past Stage After",
+            "type": "integer"
+          },
+          "past_stage_before": {
+            "description": "Companies left out before research as past the lead stage: discovery found only news of a signed lease or a move. They are in `skipped` too.",
+            "title": "Past Stage Before",
             "type": "integer"
           },
           "researched": {

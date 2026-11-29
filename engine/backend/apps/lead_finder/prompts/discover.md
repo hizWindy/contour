@@ -13,7 +13,9 @@ How to work:
 - website: the company's own website, like acme.com.au, only if you saw it. Otherwise null.
 - city: the Australian city of the office, only if the page says it. Otherwise null. An overseas or interstate company that announces an office in an Australian city counts for that city.
 - Prefer recent pages and Australian sources: ASX announcements, the company's own website, and news.
-- Prefer news about plans: a company that plans to move, open, expand, grow or hire, before it happens. Skip a company whose new office in that city is already open or already moved into: it has probably chosen its fitout, so it is too late for Contour.
+- Prefer news about plans: a company that plans to expand, grow or hire, or is thinking about its office (outgrowing it, reviewing its options, a lease ending soon), before it picks its next office.
+- A company that has already picked its next office is too late for Contour: a lease signed, a space committed, a new office announced, a design or fitout started, or a move made. List such companies only after the others.
+- office_news_only: true when that is the only news you found about the company. false when there is other news too, like growth, hiring, a merger, a big contract, or a lease ending with no new office chosen. Made-up examples: "Northwind signed a lease at 1 Sample Street and moves in next year", and nothing else, is true. "Northwind will double its staff and is reviewing its office options" is false.
 - Don't record people's names, emails or phone numbers.
 - Don't try to read pages behind a login, like LinkedIn profiles or paid property sites.
 - If you find nothing, return an empty list.

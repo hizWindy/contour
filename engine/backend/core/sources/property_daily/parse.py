@@ -278,6 +278,50 @@ def record_key(*parts: object) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+# --- A report's category ------------------------------------------------------------------------
+# Property Daily files each report in a category (`tools/propertydaily.md`): the type line of a
+# report, like "Active Space Requirement", and the Category column of a search, like "ASR". It says
+# how far the company's office project has got. FIN is in the search form, its words TBC.
+CATEGORY_WORDS: Final = {
+    "FA": "facilities assessment",
+    "MA": "merger or acquisition",
+    "GR": "growth or restructuring",
+    "LE": "lease expiry",
+    "ASR": "active space requirement",
+    "SC": "space commitment",
+    "DT": "design tender",
+    "DD": "design and documentation",
+    "FT": "fit-out tenders",
+    "REL": "relocation planning",
+    "FIN": "",
+}
+# PLAN-V29 T1-1: the categories that mean the company has picked its next office. A space
+# commitment is a future office (a `move` record), and a design or fit-out stage is a fitout under
+# way (a `fitout` record), so the research reads them from the records it already keeps.
+COMMITTED_CATEGORIES: Final = frozenset({"SC"})
+UNDER_WAY_CATEGORIES: Final = frozenset({"DT", "DD", "FT"})
+
+
+def _category_key(text: str) -> str:
+    """The words of a category however they are written: no case, "&" as "and", "/" as "or", no
+    hyphens, and no plural s."""
+    words = text.casefold().replace("&", " and ").replace("/", " or ").replace("-", "")
+    return " ".join(word.removesuffix("s") for word in re.sub(r"[^a-z ]+", " ", words).split())
+
+
+_BY_WORDS: Final = {_category_key(words): code for code, words in CATEGORY_WORDS.items() if words}
+
+
+def read_category(text: str | None) -> str | None:
+    """A category's code from its code ("SC") or its words ("Space Commitment"), else None."""
+    words = (text or "").strip()
+    if not words or len(words) > 60:
+        return None
+    if words.upper() in CATEGORY_WORDS:
+        return words.upper()
+    return _BY_WORDS.get(_category_key(words))
+
+
 # --- What the parsers give back ---------------------------------------------------------------
 
 
@@ -515,11 +559,16 @@ class Report:
     website: str | None
     city: str | None
     records: list[Parsed]
+    category: str | None = None  # Property Daily's code for it, like "SC" (PLAN-V29 T1-1)
 
 
 def parse_report(html: str, *, url: str, read_at: datetime) -> Report | None:
     """A company's report: what it wants now, its current, future and past offices, and a fitout
-    already awarded. The long history of news items is not copied: its facts are in the offices."""
+    already awarded. The long history of news items is not copied: its facts are in the offices.
+
+    It keeps the report's category (PLAN-V29 T1-1). A space commitment with no future office of
+    its own gives one, and a design or fit-out stage with no fitout of its own gives one, so the
+    research sees that the company has picked its next office."""
     text, _ = read_page(html)
     lines = text.splitlines()
     title = lines[0] if lines else ""
@@ -533,6 +582,15 @@ def parse_report(html: str, *, url: str, read_at: datetime) -> Report | None:
         return None
     published_on = read_date(label_value(lines[published_at:], "published"))
     city = market_city(lines[published_at - 1]) if published_at > 0 else None
+    # The type line sits above the market and "Published" (sometimes with no market)
+    category = next(
+        (
+            code
+            for line in lines[max(0, published_at - 2) : published_at][::-1]
+            if (code := read_category(line))
+        ),
+        None,
+    )
     panel = lines[published_at:]  # the column with the type, the firms, the m² and the offices
     website = None
     contacts = _between(lines, "key contacts", ("project appointments",))
@@ -594,7 +652,47 @@ def parse_report(html: str, *, url: str, read_at: datetime) -> Report | None:
     firms = read_firms(_between(panel, "appointments", ("requirements", "further details")))
     if firms.fitout_awarded:
         out.append(_fitout(company, city, firms, url, read_at, ref, published_on))
-    return Report(company, website, city, out)
+    out += _from_category(category, out, company, city, url, read_at, ref, published_on)
+    return Report(company, website, city, out, category)
+
+
+def _from_category(
+    category: str | None,
+    records: list[Parsed],
+    company: str,
+    city: str | None,
+    url: str,
+    read_at: datetime,
+    ref: str,
+    published_on: date | None,
+) -> list[Parsed]:
+    """The record a report's category adds (PLAN-V29 T1-1), when the report has none of its kind:
+    a space commitment is a future office (`move`), and a design tender, design and documentation
+    or fit-out tender is a fitout under way (`fitout`). Each has its own key, so a newer report
+    adds a newer record."""
+    where = city or "a city not given"
+    kinds = {item.record.kind for item in records}
+    if category in COMMITTED_CATEGORIES and "move" not in kinds:
+        kind: RecordKind = "move"
+        summary = f"{company} has committed to new office space in {where}."
+    elif category in UNDER_WAY_CATEGORIES and "fitout" not in kinds:
+        kind = "fitout"
+        stage = CATEGORY_WORDS[category or ""].removesuffix("s")
+        summary = f"{company}'s office project in {where} is at the {stage} stage."
+    else:
+        return []
+    made = _record(
+        kind=kind,
+        company=company,
+        city=city,
+        place=None,
+        url=url,
+        read_at=read_at,
+        ref=ref,
+        published_on=published_on,
+        summary=summary,
+    )
+    return [Parsed(made.record, made.ref, record_key("category", category, made.key, published_on))]
 
 
 def _location_blocks(lines: list[str]) -> list[tuple[str, list[str]]]:
@@ -645,12 +743,13 @@ def _is_suburb(line: str) -> bool:
 
 @dataclass(frozen=True)
 class Found:
-    """One search result: a report of the company's, and the market it is in."""
+    """One search result: a report of the company's, the market it is in, and its category."""
 
     report_id: str
     organisation: str
     market: str | None
     published_on: date | None
+    category: str | None = None  # like "ASR" (PLAN-V29 T1-1)
 
 
 def parse_search(html: str) -> list[Found]:
@@ -668,8 +767,9 @@ def parse_search(html: str) -> list[Found]:
         names = [cell for cell in cells if cell and not read_date(cell)]
         organisation = scrub(names[0]) if names else ""
         market = next((cell for cell in cells if cell in _MARKETS), None)
+        category = next((code for cell in cells if (code := read_category(cell))), None)
         if organisation:
-            out.append(Found(report.group(1), organisation, market, published))
+            out.append(Found(report.group(1), organisation, market, published, category))
     return out
 
 

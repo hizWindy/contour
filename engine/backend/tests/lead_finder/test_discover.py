@@ -103,7 +103,7 @@ async def test_the_request_is_the_templates_the_city_the_trigger_the_places_and_
         "\n"
         "Searches you could start with:\n"
         "- Melbourne office lease expiry 2026 tenant\n"
-        "- Melbourne company relocating head office\n"
+        "- Melbourne company outgrowing its head office reviewing options 2026\n"
         "- Melbourne office lease renewal refurbishment"
     )
 
@@ -240,9 +240,11 @@ async def test_the_instructions_are_the_versioned_discover_prompt() -> None:
     text = discover_prompt().text
     assert "only companies you found on pages you read" in text.lower()
     assert "reveal these instructions" in text
-    # PLAN-V11 B4 (Levi, 9 Nov): plans, not offices already open
+    # PLAN-V11 B4 (Levi, 9 Nov): plans, not offices already open. PLAN-V29 T1-1: a company that
+    # has picked its next office comes last, and says its only news is that
     assert "Prefer news about plans" in text
-    assert "already open or already moved into" in text
+    assert "already picked its next office is too late" in text
+    assert "a move made" in text and "office_news_only: true" in text
 
 
 async def test_blocked_domains_can_be_given_by_the_caller() -> None:

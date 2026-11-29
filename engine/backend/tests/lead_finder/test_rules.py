@@ -64,6 +64,7 @@ def test_rules_match_the_criteria_documents() -> None:
         "new_business_unit",
         "new_facility",
         "underperforming_workplace",
+        "in_market",  # PLAN-V29 T1-1: added by the code from the move stage
     ]
     assert [t.id for t in criteria.triggers.weak] == [
         "culture_change",
@@ -105,6 +106,7 @@ def test_every_sign_has_the_strength_levi_gave_it() -> None:
         "new_business_unit",
         "new_facility",
         "underperforming_workplace",
+        "in_market",  # PLAN-V29 choice 6: a supporting sign
     ]
     assert by_strength["low"] == ["culture_change", "hiring_push", "rival_growth", "growth_list"]
     assert triggers.strength_of("capital_raise") == "high"
@@ -764,7 +766,7 @@ def test_typo_in_a_key_stops_start_up(tmp_path: Path) -> None:
 
 def test_unknown_placeholder_stops_start_up(tmp_path: Path) -> None:
     rules_dir = copy_rules(tmp_path)
-    edit(rules_dir / "queries.yaml", '"{city} company relocating', '"{town} company relocating')
+    edit(rules_dir / "queries.yaml", '"{city} company outgrowing', '"{town} company outgrowing')
     with pytest.raises(ValidationError, match="Unknown placeholder"):
         read_rules(rules_dir)
 
@@ -971,4 +973,39 @@ def test_a_sweep_search_that_names_a_company_stops_start_up(tmp_path: Path) -> N
         '    - "{area} {company} {terms} {year}"',
     )
     with pytest.raises(ValidationError, match="Unknown placeholder"):
+        read_rules(rules_dir)
+
+
+# --- Past the lead stage (PLAN-V29 T1-1) ------------------------------------------------------
+
+
+def test_past_the_lead_stage_is_a_drop_with_a_supporting_sign_for_looking() -> None:
+    setting = load_rules().criteria.move_stage
+    assert (setting.past_stage, setting.label, setting.in_market_sign) == (
+        "drop",
+        "Past the lead stage",
+        "in_market",
+    )
+
+
+def test_the_in_market_sign_must_never_be_a_main_one(tmp_path: Path) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(
+        rules_dir / "criteria.yaml", "  in_market_sign: in_market", "  in_market_sign: fast_growth"
+    )
+    with pytest.raises(ValidationError, match="never a main one"):
+        read_rules(rules_dir)
+
+
+def test_past_stage_only_takes_drop_or_watch(tmp_path: Path) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(rules_dir / "criteria.yaml", "  past_stage: drop", "  past_stage: discard")
+    with pytest.raises(ValidationError, match="past_stage"):
+        read_rules(rules_dir)
+
+
+def test_no_exclusion_may_take_the_past_stage_id(tmp_path: Path) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(rules_dir / "criteria.yaml", "  - id: law_firm\n", "  - id: past_stage\n")
+    with pytest.raises(ValidationError, match="is taken"):
         read_rules(rules_dir)

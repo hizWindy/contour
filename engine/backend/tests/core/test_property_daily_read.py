@@ -130,7 +130,8 @@ async def test_sign_in_needs_a_login() -> None:
     [
         ("lease", date(2028, 6, 30), ("lease_ending", None)),
         ("lease", date(2027, 1, 31), (None, None)),
-        ("move", None, ("lease_ending", None)),
+        # A future office: past the lead stage, never a reason to look (PLAN-V29 T1-1)
+        ("move", None, (None, None)),
         ("requirement", None, ("tenant_advisor", None)),
         ("fitout", None, (None, "recent_fitout")),
         ("news", None, (None, None)),

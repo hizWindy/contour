@@ -55,10 +55,12 @@ areas:
 # Discovery: one slice is one trigger in one city.
 # PLAN-V11 B4 (Levi, 9 Nov): search for plans, not openings. News of an office that has already
 # opened comes too late: the company has probably chosen its fitout (Budget Direct, 6 Nov).
+# PLAN-V29 T1-1 (Levi, 23 Nov): look for companies thinking about space (outgrowing it, reviewing
+# options, a lease ending, hiring), never for ones that have signed a lease or moved.
 discovery:
   lease_ending:
     - "{city} office lease expiry {year} tenant"
-    - "{city} company relocating head office"
+    - "{city} company outgrowing its head office reviewing options {year}"
     - "{city} office lease renewal refurbishment"
   merger_or_takeover:
     - "{city} company merger announced {month_year}"
@@ -194,10 +196,10 @@ source_groups:
       - "how long has {company} been at its {city} office address"
       - "{company} contact page {city} address Wayback Machine"
     discovery:
-      - "The Urban Developer {city} office lease signed or expiring {year}"
-      - "AFR Commercial Real Estate {city} tenant relocating {year}"
+      - "The Urban Developer {city} office lease expiring tenant reviewing options {year}"
+      - "AFR Commercial Real Estate {city} tenant considering a move as its lease nears end {year}"
       - "{city} building redevelopment approval office tenants {year}"
-      - "{city} landlord leasing announcement office tenant {year}"
+      - "{city} company running out of office space as it hires {year}"
   recent_fitouts:
     label: Recent fitouts
     angles: [dampeners, property]
@@ -272,7 +274,7 @@ sweeps:
       - "AFR Most Innovative Companies {year} {city}"
     office_consolidation:
       - "AFR Commercial Real Estate {city} company consolidating offices one headquarters {year}"
-      - "The Urban Developer {city} tenant consolidates into one building {year}"
+      - "The Urban Developer {city} company plans to consolidate offices into one building {year}"
     return_to_office:
       - "AFR {city} company return to office mandate more desks {year}"
     restructure:
@@ -288,7 +290,7 @@ sweeps:
       - "{city} company workplace transformation program trade press {year}"
   # Each sign in a few words, for {terms} in sweeps 3 and 4. Every sign a run can search needs one.
   terms:
-    lease_ending: office lease expiry or relocation
+    lease_ending: office lease expiry or outgrowing its office
     merger_or_takeover: merger or takeover
     big_new_contract: wins a major contract
     fast_growth: expansion and hiring

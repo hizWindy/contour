@@ -875,7 +875,8 @@ async def test_a_filled_form_is_not_marked(session: AsyncSession) -> None:
 async def test_the_second_form_failing_keeps_the_facts_of_the_first(
     session: AsyncSession,
 ) -> None:
-    """Only the dampener checks and four more facts are unknown. The card is not a failed form."""
+    """Only the dampener checks, the expected move and four more facts are unknown. The card is not
+    a failed form."""
     busy = ClaudeError("Claude is busy right now", "Try again in a minute.")
     claude = FakeClaude(extras_error=busy)
     card = await research(session, claude)
@@ -888,9 +889,10 @@ async def test_the_second_form_failing_keeps_the_facts_of_the_first(
         card.problems
     )
     assert (
-        "The dampener checks and four more facts couldn't be filled, so they are unknown."
-        in card.problems
+        "The dampener checks, the expected move and four more facts couldn't be filled, so they "
+        "are unknown." in card.problems
     )
+    assert card.facts.expected_move.stage == "unknown"  # asked in the second form (PLAN-V29)
     assert "The form couldn't be filled. Every fact is unknown." not in card.problems
     assert card.research.claude_requests == 4 + 1  # four angles and the first form
 
