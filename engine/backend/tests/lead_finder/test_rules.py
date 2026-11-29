@@ -82,23 +82,25 @@ def test_rules_match_the_criteria_documents() -> None:
 
 
 def test_every_sign_has_the_strength_levi_gave_it() -> None:
-    """Levi's section 4 (PLAN-V16 T1-4): very high, high, medium or low. The ids stay."""
+    """Levi's section 4 (PLAN-V16 T1-4): very high, high, medium or low. The ids stay. Growth
+    first (PLAN-V29 T1-3, TBC with Levi, L3) moved four: lease_ending down from very high to
+    medium, fast_growth and merger_or_takeover up from high to very high, and hot_industry_growth
+    up from medium to high."""
     triggers = load_rules().criteria.triggers
     by_strength = {
         strength: [sign.id for sign in triggers.every if sign.strength == strength]
         for strength in ("very_high", "high", "medium", "low")
     }
-    assert by_strength["very_high"] == ["lease_ending", "long_tenure"]
+    assert by_strength["very_high"] == ["merger_or_takeover", "fast_growth", "long_tenure"]
     assert by_strength["high"] == [
-        "merger_or_takeover",
         "big_new_contract",
-        "fast_growth",
         "new_to_australia",
+        "hot_industry_growth",
         "capital_raise",
-        "tenant_advisor",
+        "tenant_advisor",  # an office sign: it can't make Tier A or B alone (T1-3)
     ]
     assert by_strength["medium"] == [
-        "hot_industry_growth",
+        "lease_ending",
         "office_consolidation",
         "return_to_office",
         "restructure",
@@ -1048,4 +1050,49 @@ def test_an_exclusions_not_sectors_must_be_priority_sectors(tmp_path: Path) -> N
         "not_sectors: [Professional services]",
     )
     with pytest.raises(ValidationError, match="not_sectors are not priority sectors"):
+        read_rules(rules_dir)
+
+
+# --- Growth first (PLAN-V29 T1-3, TBC with Levi, L3) ---------------------------------------------
+
+# The list as criteria.yaml has it (test_growth_first.py checks the signs)
+GROWTH_BLOCK = (
+    "  growth_signs:\n"
+    "    - fast_growth\n"
+    "    - merger_or_takeover\n"
+    "    - big_new_contract\n"
+    "    - new_to_australia\n"
+    "    - capital_raise\n"
+    "    - hot_industry_growth\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("growth", "words"),
+    [
+        ("", "score.growth_signs needs at least one sign"),  # left out
+        ("  growth_signs: []\n", "score.growth_signs needs at least one sign"),
+        (
+            GROWTH_BLOCK + "    - capital_raise\n",
+            "score.growth_signs lists a sign twice",
+        ),
+        (
+            GROWTH_BLOCK + "    - moon_base\n",
+            "score.growth_signs has signs that aren't triggers: moon_base",
+        ),
+        (
+            GROWTH_BLOCK + "    - long_tenure\n    - in_market\n",
+            "score.growth_signs can't hold a sign the code adds: in_market, long_tenure",
+        ),
+        (
+            GROWTH_BLOCK + "    - rival_growth\n",
+            "score.growth_signs can't hold a sign the code adds: rival_growth",
+        ),
+    ],
+    ids=["left out", "empty", "twice", "unknown", "the office's own", "a rival's"],
+)
+def test_wrong_growth_signs_stop_start_up(tmp_path: Path, growth: str, words: str) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(rules_dir / "criteria.yaml", GROWTH_BLOCK, growth)
+    with pytest.raises(ValidationError, match=re.escape(words)):
         read_rules(rules_dir)

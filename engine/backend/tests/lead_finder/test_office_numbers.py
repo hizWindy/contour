@@ -61,7 +61,8 @@ def test_hubspot_now_comes_before_the_web_research_and_the_research_stays_on_the
     found = make_facts(office_since=fact("2019"))  # and a lease sign of its own: March 2028
     out = apply_office_sources(found, None, NUMBERS, "Melbourne", RULES, TODAY)
     assert out.facts.office_since.value == "2016-03-01"
-    (lease,) = out.facts.triggers  # HubSpot's lease sign in place of the research's
+    # HubSpot's lease sign in place of the research's
+    (lease,) = [sign for sign in out.facts.triggers if sign.id == "lease_ending"]
     assert (lease.date, lease.source_url) == ("2028-03-31", LINK)
     since, ends = out.entries
     assert since == FactSource(
@@ -141,7 +142,10 @@ def test_nothing_changes_without_numbers_or_when_the_rules_leave_hubspot_out() -
 
 
 def test_the_staff_from_hubspot_goes_through_the_size_rule() -> None:
-    facts, _ = fill(NOTHING_FOUND, NUMBERS)  # adds the lease trigger
+    # The sample's big new contract: a lead needs a growth sign to pass (PLAN-V29 T1-3)
+    contract = [sign for sign in make_facts().triggers if sign.id == "big_new_contract"]
+    growing = NOTHING_FOUND.model_copy(update={"triggers": contract})
+    facts, _ = fill(growing, NUMBERS)  # adds the lease trigger
     facts = choose_staff(facts, [hubspot_staff(NUMBERS, RULES)], RULES).facts
     result = judge(facts, HubSpotMatch(status="in_hubspot"), RULES, TODAY)
     assert result.office_m2 == 60 * 2 * 10  # 60 on LinkedIn is about 120 staff

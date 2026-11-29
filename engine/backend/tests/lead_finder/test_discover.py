@@ -96,7 +96,7 @@ async def test_the_request_is_the_templates_the_city_the_trigger_the_places_and_
     await discover(claude)
     assert claude.requests[0].prompt == (
         'City: "Melbourne"\n'
-        'Trigger: "lease_ending" (Lease ending in 1 to 3 years, or a relocation)\n'
+        'Trigger: "lease_ending" (Lease ending in 1 to 3 years, no new office chosen)\n'
         "Focus on: Melbourne CBD, Docklands, Southbank, St Kilda Road, Richmond, Cremorne, "
         "Collingwood, South Melbourne\n"
         "Only events from the last 30 days (today is 2026-10-26).\n"

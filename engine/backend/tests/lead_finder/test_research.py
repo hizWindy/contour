@@ -110,8 +110,8 @@ async def test_research_searches_four_angles_and_saves_everything(session: Async
     ]
     assert card.result == "pass"
     # see test_scoring: a good lead with nothing found for sector or rivals, and half the warm path
-    assert card.score == 74
-    assert (card.score_before_dampeners, card.tier, card.confidence) == (74, "B", "high")
+    assert card.score == 75
+    assert (card.score_before_dampeners, card.tier, card.confidence) == (75, "A", "high")
     assert card.confidence_why.startswith("High:")  # type: ignore[union-attr]
     assert (card.score_checked, card.band) == (None, None)  # the six-part score's fields
     assert [part.id for part in card.score_parts] == ["fit", "change", "access"]
@@ -125,7 +125,7 @@ async def test_research_searches_four_angles_and_saves_everything(session: Async
     assert await count(session, SearchLog, job_id=card.id) == 6
     assert await count(session, Lead) == 1
     lead = await session.scalar(select(Lead))
-    assert lead is not None and (lead.tier, lead.confidence) == ("B", "high")  # the columns
+    assert lead is not None and (lead.tier, lead.confidence) == ("A", "high")  # the columns
     assert await count(session, MemoryItem, kind="source_note") == 5
     assert await count(session, MemoryItem, kind="company_profile") == 1
 
@@ -146,14 +146,14 @@ async def test_saving_a_rejudge_fills_in_the_tier_and_the_confidence_of_a_saved_
 
     done = await save_rejudged(session, load_rules(), TODAY)
 
-    assert [(item.company, item.now.tier) for item in done] == [("Acme Software", "B")]
+    assert [(item.company, item.now.tier) for item in done] == [("Acme Software", "A")]
     session.expire_all()
     saved = await session.get(Lead, card.id)
     assert saved is not None
-    assert (saved.tier, saved.confidence, saved.score, saved.result) == ("B", "high", 74, "pass")
+    assert (saved.tier, saved.confidence, saved.score, saved.result) == ("A", "high", 75, "pass")
     assert saved.rules_version == load_rules().version
     assert (saved.note, saved.status) == (note, status)
-    assert saved.card["tier"] == "B" and saved.card["score_before_dampeners"] == 74
+    assert saved.card["tier"] == "A" and saved.card["score_before_dampeners"] == 75
     assert saved.card["band"] is None and saved.card["rules_version"] == load_rules().version
 
 
@@ -207,8 +207,8 @@ async def test_the_card_lists_every_dampener_and_what_the_answer_found(
         "JLL names it as a client.",
         ASX,
     )
-    # No rule fails and nothing is excluded, but it costs points: 72 - 10 (the lock-in check) - 20
-    assert (card.score, card.tier, card.result) == (44, "C", "watch")
+    # No rule fails and nothing is excluded, but it costs points: 75 - 10 (the lock-in check) - 20
+    assert (card.score, card.tier, card.result) == (45, "C", "watch")
     saved = await session.scalar(select(Lead.card).where(Lead.id == card.id))
     assert saved is not None
     assert [(item["id"], item["state"]) for item in saved["dampeners"]][:2] == [
@@ -283,9 +283,9 @@ async def test_a_company_that_just_moved_is_a_watch_and_says_why(session: AsyncS
     """PLAN-V11 B3: it moved in 4 months ago, so it has probably just set up its office."""
     card = await research(session, FakeClaude(facts=make_facts(office_since=fact("2026-06"))))
     assert card.result == "watch"
+    # Tier B after the strong dampener (75 - 20), and held at Watch all the same
     assert card.why_it_fits.endswith(
-        "Result: Watch. Because: Moved in June 2026, so probably not in the market yet; "
-        "Tier C, a score of 54 (from 40 to 54): watch for a new sign."
+        "Result: Watch. Because: Moved in June 2026, so probably not in the market yet."
     )
 
 

@@ -64,7 +64,7 @@ from core.sources.types import (
     SourceId,
 )
 
-LEASE_SIGN = "lease_ending"  # a lease ending, or a relocation (its label says so)
+LEASE_SIGN = "lease_ending"  # a lease ending in 1 to 3 years, no new office chosen (PLAN-V29 T1-3)
 SPACE_SIGN = "tenant_advisor"  # in the market for space (PLAN-V16 T1-4)
 OFFICE_KINDS = frozenset({"lease", "occupier", "move"})
 MAX_CARD_RECORDS = 30  # records kept on a lead card, newest first

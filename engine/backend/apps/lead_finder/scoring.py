@@ -11,7 +11,7 @@ sourced.
 """
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -337,7 +337,10 @@ def judge(
         unchecked = any(
             item.state == "not_checked" for item in dampeners if item.id in SEARCHED_DAMPENER_IDS
         )
-        result, tier_check = _by_tier(result, tier, score, unknown_core, unchecked, rules)
+        growth = has_growth_sign(triggers, rules)
+        result, tier, tier_check = _by_tier(
+            result, tier, score, unknown_core, unchecked, growth, rules
+        )
         if tier_check is not None:
             checks.append(tier_check)
     confidence, confidence_why = _confidence(facts, sized, triggers, dampeners)
@@ -1374,29 +1377,47 @@ def tier_of(score: int, rules: LeadFinderRules) -> Tier:
     return "discard"
 
 
+def has_growth_sign(triggers: Sequence[TriggerScore], rules: LeadFinderRules) -> bool:
+    """True when a sign that counts is a growth sign (`score.growth_signs`, PLAN-V29 T1-3): hiring
+    and headcount growth, a merger or takeover, a big new contract, new to Australia, a capital
+    raise or growth in a hot industry."""
+    growth = set(rules.criteria.score.growth_signs)
+    return any(item.trigger.id in growth for item in triggers)
+
+
 def _by_tier(
     result: Result,
     tier: Tier,
     score: int,
     unknown_core: bool,
     unchecked: bool,
+    growth: bool,
     rules: LeadFinderRules,
-) -> tuple[Result, RuleCheck | None]:
-    """The tier sets the result (PLAN-V16 choice 1). A and B keep a Pass or a Director review. C is
-    a Watch. Discard is a Drop. A rule that already holds a lead at Watch (it just moved, or its
-    size isn't clear) wins over A and B. An unknown fact never fails a lead (choice 3), so a
-    Discard stays a Watch for a person to check while the city or the size isn't known
-    (`unknown_core`), or the dampener checks haven't run (`unchecked`): the score is missing
-    points that a research would find."""
+) -> tuple[Result, Tier, RuleCheck | None]:
+    """The tier sets the result (PLAN-V16 choice 1): the result, the tier and the check that says
+    why. A and B keep a Pass or a Director review. C is a Watch. Discard is a Drop. A rule that
+    already holds a lead at Watch (it just moved, or its size isn't clear) wins over A and B. An
+    unknown fact never fails a lead (choice 3), so a Discard stays a Watch for a person to check
+    while the city or the size isn't known (`unknown_core`), or the dampener checks haven't run
+    (`unchecked`): the score is missing points that a research would find.
+
+    Growth first (PLAN-V29 T1-3, TBC with Levi): with no growth sign (`growth`), a lead is Tier C
+    at most, so a Watch, whatever its score. The score stays as it is, and the check says why."""
     tiers = rules.criteria.score.tiers
+    held: Result = "watch" if result in ("pass", "director_review") else result
+    if tier in ("A", "B") and not growth:
+        detail = (
+            f"Tier C at most, a score of {score} with no growth sign yet (like hiring, a merger or "
+            "a big contract): watch for one"
+        )
+        return held, "C", RuleCheck(rule=TIER_CHECK, outcome="flag", detail=detail)
     if tier in ("A", "B"):
-        return result, None
+        return result, tier, None
     if tier == "C":
         detail = (
             f"Tier C, a score of {score} (from {tiers.c} to {tiers.b - 1}): watch for a new sign"
         )
-        held: Result = "watch" if result in ("pass", "director_review") else result
-        return held, RuleCheck(rule=TIER_CHECK, outcome="flag", detail=detail)
+        return held, tier, RuleCheck(rule=TIER_CHECK, outcome="flag", detail=detail)
     if unknown_core or unchecked:
         missing = (
             "the city or the size isn't known"
@@ -1406,10 +1427,9 @@ def _by_tier(
         detail = (
             f"A score of {score} is under {tiers.c} (Discard), but {missing}, so a person checks it"
         )
-        held = "watch" if result in ("pass", "director_review") else result
-        return held, RuleCheck(rule=TIER_CHECK, outcome="flag", detail=detail)
+        return held, tier, RuleCheck(rule=TIER_CHECK, outcome="flag", detail=detail)
     detail = f"A score of {score} is under {tiers.c}: Discard"
-    return "drop", RuleCheck(rule=TIER_CHECK, outcome="fail", detail=detail)
+    return "drop", tier, RuleCheck(rule=TIER_CHECK, outcome="fail", detail=detail)
 
 
 def _staff_for_score(sized: SizeJudgement, rules: LeadFinderRules) -> tuple[int | None, str]:
@@ -1547,10 +1567,18 @@ def _score_parts(
     years = history.years_at
     lease = any(item.trigger.id == "lease_ending" for item in triggers)
     old_office = years is not None and years >= criteria.office_age.tenure_years
-    if lease:
-        constrained_detail = "Lease timing: the lease ends within 3 years"
+    # Growth first (PLAN-V29 T1-3): the office's limits only add to a growth sign
+    growth = has_growth_sign(triggers, rules)
+    constrained_known = not growth or lease or years is not None
+    if not growth:
+        constrained_points = 0
+        constrained_detail = "No growth sign yet: the office's limits only add to one"
     else:
-        constrained_detail = f"{years:.1f} years at this address" if years is not None else ""
+        constrained_points = score.office_constrained if lease or old_office else 0
+        if lease:
+            constrained_detail = "Lease timing: the lease ends within 3 years"
+        else:
+            constrained_detail = f"{years:.1f} years at this address" if years is not None else ""
 
     # --- Access (20)
     outsourcing, tie = states["outsourcing"], states["competitor_tie"]
@@ -1622,9 +1650,9 @@ def _score_parts(
             ),
             check(
                 "office_constrained",
-                score.office_constrained if lease or old_office else 0,
+                constrained_points,
                 score.office_constrained,
-                known=lease or years is not None,
+                known=constrained_known,
                 detail=constrained_detail,
             ),
         ],

@@ -85,6 +85,11 @@ Added 29 Nov 2026. These use the plan's numbers (L1 to L11 in [PLAN-V29](../../.
   - A fitout given to a firm in the last 18 months is "under way", so past the lead stage too.
   - A company looking for space, with nothing chosen, gets a supporting sign of medium strength, never a main one.
 - **L2. Competitors.** Which firms count as competitors, and are left out? Today: fitout and refurbishment firms, interior and workplace designers, architects, and commercial builders that build or fit out offices. Not: a company that only has design in its name, like a design software maker, or a builder of roads, mines or other civil works. They never count as professional services, the priority sector. Is a commercial builder of base buildings a competitor too?
+- **L3. Growth first.** May a lead with only lease or office news never be Tier A or B? Today it is Tier C at most, a Watch, until a growth sign comes. The growth signs are hiring or headcount growth, a merger or takeover, a big new contract, new to Australia, a capital raise, and growth in a booming industry. The points moved: a lease ending 10 (was 25), a merger and fast growth 25 (were 18), a booming industry 18 (was 10). The office's limits earn their 9 only beside a growth sign. Our readings go with it:
+  - A tenant advisor (an agent appointed to find space) is an office sign, not growth. It stays high (18), so beside a growth sign it still adds.
+  - A hiring push, a growth list, a new business unit and a new facility aren't growth signs.
+  - The strongest sign is still picked by strength. So an old office (very high) beside a big contract (high) earns 25, and the contract 8. Should the growth sign always lead instead?
+  - On 15 Nov, an old office of 8+ years was a lead even without growth. Growth first makes it a Watch on its own. Which holds?
 
 ## Answers
 

@@ -95,7 +95,7 @@ async def test_an_override_judges_the_lead_again_and_says_who_did_it(
     )
     await session.refresh(lead)  # the row's own columns follow the card
     assert (lead.result, lead.score) == ("pass", body["score"])
-    assert lead.trigger_id == "lease_ending"
+    assert lead.trigger_id == "big_new_contract"  # the sample's strongest sign (PLAN-V29 T1-3)
 
 
 async def test_a_signed_in_person_is_named_on_the_card(

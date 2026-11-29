@@ -168,7 +168,8 @@ def test_the_tools_come_first_then_hubspot_then_the_research() -> None:
     assert (facts.office_m2.value, facts.office_m2.source_url) == (2400, PD)
     assert facts.office_m2.label == "confirmed"
     assert facts.office_since.value == "2016-07-01"
-    (lease,) = facts.triggers  # the research's lease sign gave way to Property Daily's
+    # The research's lease sign gave way to Property Daily's
+    (lease,) = [sign for sign in facts.triggers if sign.id == "lease_ending"]
     assert (lease.id, lease.date, lease.source_url, lease.label) == (
         "lease_ending",
         "2028-06-30",

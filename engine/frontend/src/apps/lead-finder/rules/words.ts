@@ -94,6 +94,10 @@ export const KEY_WORDS: Record<string, string> = {
   'staff.staff_max_applies_to_director': 'Watchlist: a big Director company',
   director_industries: 'Watchlist: the Director industries',
   not_office_based: 'Watchlist: industries skipped as not office based',
+  // PLAN-V29
+  'move_stage.past_stage': 'Past the lead stage: a Drop or a Watch',
+  'move_stage.in_market_sign': 'In the market for space: a supporting sign',
+  'score.growth_signs': 'Growth first: the growth signs',
 }
 
 export function keyWords(key: string): string {

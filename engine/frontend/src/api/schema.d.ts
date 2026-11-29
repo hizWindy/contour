@@ -10513,6 +10513,8 @@ export interface components {
             };
             city: components["schemas"]["CityPoints"];
             dampeners: components["schemas"]["DampenerPoints"];
+            /** Growth Signs */
+            growth_signs?: string[];
             /** Lease In Best Window */
             lease_in_best_window: number;
             /** Local Staff */

@@ -18132,6 +18132,13 @@
           "dampeners": {
             "$ref": "#/components/schemas/DampenerPoints"
           },
+          "growth_signs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Growth Signs",
+            "type": "array"
+          },
           "lease_in_best_window": {
             "minimum": 0.0,
             "title": "Lease In Best Window",

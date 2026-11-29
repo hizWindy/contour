@@ -183,8 +183,9 @@ def with_dampeners(*found: DampenerFinding) -> list[DampenerFinding]:
 
 
 def make_facts(**changes: Any) -> CompanyFacts:
-    """A company that passes every rule: Melbourne, 2,500 m², a fresh lease trigger. All four
-    dampener checks were answered, and none shows anything."""
+    """A company that passes every rule: Melbourne, 2,500 m², a big new contract (a growth sign,
+    which a lead needs to be Tier A or B since PLAN-V29 T1-3) and a lease that ends in 2028. All
+    four dampener checks were answered, and none shows anything."""
     base = CompanyFacts(
         name="Acme Software",
         website=fact("acme.com.au", SITE),
@@ -205,7 +206,14 @@ def make_facts(**changes: Any) -> CompanyFacts:
                 date="2028-03",
                 source_url=NEWS,
                 label="confirmed",
-            )
+            ),
+            TriggerFound(
+                id="big_new_contract",
+                what_happened="Acme won a $50M contract that needs about 100 more staff.",
+                date="2026-09-20",
+                source_url=ASX,
+                label="confirmed",
+            ),
         ],
         boosters=[
             BoosterFound(

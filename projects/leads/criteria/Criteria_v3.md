@@ -1,6 +1,6 @@
 # Company criteria, version 3
 
-**Draft.** Levi to confirm. Last updated 2026-11-29 (competitors left out, [PLAN-V29](../../../plan/PLAN-V29.md) T1-2; before that [PLAN-V16](../../../plan/PLAN-V16.md), Track 1). This is Levi's refinement notes of 15 Nov 2026 (`documents/lead-finder-docs/LEVI_LEAD_FINDER_REFINEMENT.MD`, kept off GitHub), in plain words and with his section numbers. [Version 2](Criteria_v2.md) stays as the old version. The engine follows version 3 only after PLAN-V16 is merged. It reads every number from `criteria.yaml`, so a change from Levi is an edit to that file.
+**Draft.** Levi to confirm. Last updated 2026-11-29 (competitors left out and growth first, [PLAN-V29](../../../plan/PLAN-V29.md) T1-2 and T1-3; before that [PLAN-V16](../../../plan/PLAN-V16.md), Track 1). This is Levi's refinement notes of 15 Nov 2026 (`documents/lead-finder-docs/LEVI_LEAD_FINDER_REFINEMENT.MD`, kept off GitHub), in plain words and with his section numbers. [Version 2](Criteria_v2.md) stays as the old version. The engine follows version 3 only after PLAN-V16 is merged. It reads every number from `criteria.yaml`, so a change from Levi is an edit to that file.
 
 **TBC** means to be confirmed. It marks what Levi's notes don't say, where we had to choose. The questions for Levi are at the end.
 
@@ -88,18 +88,18 @@ A sign is evidence that a property decision is coming. One strong sign earns a l
 
 | Strength | Sign | What to look for |
 |---|---|---|
-| Very high | Lease ending | Lease signed 6 to 9 years ago, or a known end within 36 months. Building being sold, redeveloped or refurbished. |
+| Very high | Hiring surge | Open roles in one city equal to 25%+ of current local headcount, mostly office-based. Was high (growth first, below, **TBC**). |
+| Very high | Merger or acquisition | Two businesses with offices in the same city combining. Integration or consolidation announced. Was high (growth first, **TBC**). |
 | Very high | Long tenure | At the current address 8+ years (10+ is strongest), with no known fitout there since. See "Long tenure" below. |
-| High | Hiring surge | Open roles in one city equal to 25%+ of current local headcount, mostly office-based |
-| High | Merger or acquisition | Two businesses with offices in the same city combining. Integration or consolidation announced. |
 | High | Capital raise (new) | Series B+, private equity, an IPO or a major debt raise, with stated growth plans |
 | High | New market entry | An overseas or interstate company announcing an office or hub in Melbourne, Adelaide or Perth |
 | High | Major contract or program win | A large defence, energy, infrastructure or government program that needs a project team |
+| High | Sector tailwind | Government or industry news driving growth across a sector, like renewable energy zones, AUKUS or grid investment. It also starts a competitor check. Was medium (growth first, **TBC**). |
 | High | Tenant advisor (new) | The company appoints a tenant representation agent, or appears in leasing news as looking for space |
+| Medium | Lease ending | Lease signed 6 to 9 years ago, or a known end within 36 months, with no new office chosen. Building being sold, redeveloped or refurbished. Was very high (growth first, **TBC**). |
 | Medium | New CEO or C-suite | A new leader with a stated growth, culture or transformation agenda |
 | Medium | Restructure or consolidation | Merging several local sites, bringing teams in-house, a new operating model |
 | Medium | Workplace policy change | A return-to-office rule, a new hybrid policy, a stated culture or talent problem |
-| Medium | Sector tailwind | Government or industry news driving growth across a sector, like renewable energy zones, AUKUS or grid investment. It also starts a competitor check. |
 | Medium | Version 2's other signs | New business unit, new facility, underperforming workplace (**TBC**: Levi's notes don't list them) |
 | Low | Awards and growth lists (new) | AFR Fast 100, Deloitte Technology Fast 50, industry growth rankings. Low on its own. It supports other signs. |
 | Low | Culture change, hiring push, rival growth | Version 2's weak signs (**TBC**: Levi's notes don't list them) |
@@ -111,7 +111,7 @@ A sign is evidence that a property decision is coming. One strong sign earns a l
 - it is stable or growing (no layoffs, losses or contraction);
 - it has no known fitout at that address in the last 5 years.
 
-Tenure is a very high sign on its own. Any growth sign on top makes it a strong lead. An exact move-in date isn't needed. Evidence that the company has been at the address for at least 8 years is enough. Write it as "at this address since at least 2017".
+Tenure is a very high sign on its own. Any growth sign on top makes it a strong lead. Since 29 Nov (growth first, below), tenure alone is Tier C at most, a Watch, until a growth sign comes (**TBC**, L3). An exact move-in date isn't needed. Evidence that the company has been at the address for at least 8 years is enough. Write it as "at this address since at least 2017".
 
 **How we apply this (TBC):**
 - **Search signs.** A run searches the main signs by default. They are now 8: lease ending, merger or acquisition, big contract, fast growth, new market entry, sector tailwind, capital raise and tenant advisor. Long tenure has no search: the code adds it from the office dates. Version 2 searched 6, so each city's run does 2 more searches.
@@ -119,6 +119,12 @@ Tenure is a very high sign on its own. Any growth sign on top makes it a strong 
 - **Long tenure** needs a fitout longer ago than 5 years, or none known. In version 2 any fitout after the move-in stopped it. A company that is cutting staff fast or in administration is not stable, so it gets no tenure sign.
 - **The competitor check** runs for a good lead in a priority sector, and now for a good lead with a sector tailwind sign, whatever its sector.
 - **Signs his notes don't list** keep their version 2 groups and get the strength we judged: new business unit, new facility and underperforming workplace are medium. Culture change, hiring push and rival growth are low.
+- **Growth first (Levi, 23 Nov, TBC, added in PLAN-V29 T1-3).** His rule: "we want publications about major growth but not where it's yet translated to physical office changes." So a lead needs a growth sign to be Tier A or B (section 6).
+  - The growth signs: a hiring surge or fast growth, a merger or acquisition, a major contract, a new market entry, a capital raise and a sector tailwind.
+  - The office signs only add to one: lease ending, long tenure, tenant advisor and looking for space. So do the other signs.
+  - Four strengths moved to match (the table above). The tenant advisor stays high, as an office sign.
+  - A lease ending now means one with no new office chosen. A company that has picked one is past the lead stage.
+  - Which signs count as growth is for Levi (L3). Our reading leaves out a hiring push, a growth list, a new business unit and a new facility.
 
 ## 5. Dampeners
 
@@ -197,16 +203,17 @@ The Director rules that stay: an office over 6,000 m² or over 600 staff (a poss
 - **Priority sectors** are 7 of Claude's industry groups: energy and infrastructure, defence, engineering, insurance and mid-tier finance, technology, other professional services, and mining and resources. Life sciences and medtech was a tier 2 industry. His list doesn't name it, so it earns no sector points now.
 - **Office relevance** is the research's answer to "does the office matter to how it works" (true earns 5).
 - **Favourable procurement** is the evidence that it buys directly and talks about culture, hybrid work or green ratings. A red flag from the dampener check cancels it.
-- **Constrained or ending** is 8+ years at the address, or a lease that ends within 3 years. Overflow space and split sites can't be judged yet.
-- **A warm path in** can't be judged yet (it needs HubSpot contacts and board lists), so its 4 points are never earned. The best score is 96.
+- **Constrained or ending** is 8+ years at the address, or a lease that ends within 3 years. Overflow space and split sites can't be judged yet. Since 29 Nov it counts only beside a growth sign (growth first, **TBC**).
+- **A warm path in** can't be judged yet (it needs HubSpot contacts and board lists), so it earns half its 4 points, like any check not known yet (PLAN-V21 T2-2). The best score is 98.
 - **Other independent signs** are signs other than the strongest, each of a different kind, dated in the last 12 months or still to come, or with no date. Two count at most.
 - **No outsourcing deal or lock-in** earns its 10 only when both checks ran and found nothing. A lead researched before the dampener check hasn't been checked, so it earns 0 there until it is researched again.
 - **Source points are gone.** Version 2 gave a sign points for its source (Property Daily 10, official news 8, other news 5, job ads 2). They no longer count in the score. Source quality is in the confidence now.
 - **Dampeners.** Each found dampener takes its points off (20 or 10), unless it is waived. The score doesn't go below 0.
 - **Confidence.** *High:* the headcount and the signs are confirmed on a named source, and the four dampener checks all ran. *Medium:* one of those three isn't true. *Low:* two or more aren't. A LinkedIn count (doubled) is an estimate. A fact a property tool confirms counts as confirmed. A Tier A lead with low confidence gets the flag "Verify before outreach".
 - **A rule that holds a lead at Watch** (it just moved in the last 12 months, or its size isn't clear) wins over Tier A or B.
+- **Growth first (PLAN-V29 T1-3, TBC).** With no growth sign (section 4), a lead is Tier C at most, a **Watch**, whatever its score. The score stays, and the card says why: "Tier C at most, a score of 66 with no growth sign yet (like hiring, a merger or a big contract): watch for one". The strongest sign is still picked by strength. So an old office (very high, 25) beside a major contract (high) earns 25, and the contract 8 as another sign.
 - **An unknown fact never fails a lead.** A Discard stays a **Watch** while the city or the size isn't known, or while the dampener checks haven't run. The card says why.
-- **No sign yet.** A company with no sign is a Watch whatever its tier, because the rules need a sign for a Pass. Its score can't pass 55 (fit 30, a tight office 9, access 16), and most are under 40. Those are a Discard: a Drop, hidden by default. If it gets a sign later, a new run finds it again.
+- **No sign yet.** A company with no sign is a Watch whatever its tier, because the rules need a sign for a Pass. Its score can't pass 48 (fit 30, and access 18 with half the warm path), since a tight office counts only beside a growth sign. Most are under 40. Those are a Discard: a Drop, hidden by default. If it gets a sign later, a new run finds it again.
 - **Financial stress** was a Drop in version 2. It is a strong dampener now.
 - **Saved leads.** `uv run lead-finder rejudge` shows what the new rules say about the saved leads, and saves nothing. `rejudge --save --yes` saves it: the result, score, tier and confidence of each lead. Do it after the merge, once Levi has seen the table.
 
@@ -314,3 +321,4 @@ These are marked **TBC** above. Each is our proposal until he confirms it.
 8. What happens to version 2's other and weak signs that his notes don't list.
 9. Property Daily's 20 years of history, and which Arealytics cities our licence covers.
 10. Which firms count as competitors (L2, PLAN-V29): fitout, interior design, workplace design and architecture firms, and commercial builders? Is a commercial builder of base buildings one, or only one that builds or fits out offices?
+11. Growth first (L3, PLAN-V29): may a lead with only lease or office news never be Tier A or B? On 15 Nov, long tenure alone was a lead (section 4). Which signs count as growth, and is a tenant advisor one?

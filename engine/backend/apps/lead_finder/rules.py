@@ -555,6 +555,10 @@ class Score(Strict):
     unknown_share: float = Field(0.5, ge=0, le=1)
     dampeners: DampenerPoints
     tiers: Tiers
+    # PLAN-V29 T1-3, growth first (TBC with Levi, L3): a lead needs one of these signs to be Tier A
+    # or B, and office_constrained needs one too. The default only keeps it out of `required` in
+    # the website's types: `Criteria` refuses an empty list.
+    growth_signs: list[str] = Field(default_factory=list)
 
     @property
     def recency_max(self) -> int:
@@ -748,6 +752,28 @@ class Criteria(Strict):
             )
         if sign in (self.rivals.sign, self.office_age.tenure_sign):
             raise ValueError(f"move_stage.in_market_sign {sign!r} is another rule's sign")
+        return self
+
+    @model_validator(mode="after")
+    def check_growth_signs_of_the_score(self) -> Self:
+        """Growth first (PLAN-V29 T1-3): the signs that let a lead be Tier A or B. Each is a sign
+        the rules know, listed once, and none is one the code adds from the office or the rivals
+        table: those are office signs, or someone else's growth."""
+        growth = self.score.growth_signs
+        if not growth:
+            raise ValueError("score.growth_signs needs at least one sign")
+        if len(set(growth)) != len(growth):
+            raise ValueError("score.growth_signs lists a sign twice")
+        unknown = sorted(set(growth) - {trigger.id for trigger in self.triggers.every})
+        if unknown:
+            raise ValueError(
+                f"score.growth_signs has signs that aren't triggers: {', '.join(unknown)}"
+            )
+        made = sorted(set(growth) & self.made_by_code)
+        if made:
+            raise ValueError(
+                f"score.growth_signs can't hold a sign the code adds: {', '.join(made)}"
+            )
         return self
 
     @property

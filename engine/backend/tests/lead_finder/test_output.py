@@ -102,7 +102,7 @@ def card(
             card("A", "pass", 80, "new_ceo", "lease_ending"),
             card("B", "pass", 60, "new_ceo"),
             "upgraded",
-            "Up from B to A: a new sign, lease ending in 1 to 3 years, or a relocation.",
+            "Up from B to A: a new sign, lease ending in 1 to 3 years, no new office chosen.",
         ),
         (
             card("C", "watch", 45, "new_ceo", damped=True),

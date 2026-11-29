@@ -35,7 +35,7 @@ $triggers
 
 For a trigger's date, give when it happened. For lease_ending, give when the lease ends.
 
-lease_ending is a lease that ends in 1 to 3 years, or a relocation the company is planning with no new office chosen. A lease signed for a new office, a space committed, a design or fitout started, or a move already made is expected_move's stage, never a trigger.
+lease_ending is a lease that ends in 1 to 3 years, with no new office chosen. A move the company is planning, with nothing chosen, is expected_move's stage (thinking or in_market). It is lease_ending too only when a note says the lease ends in 1 to 3 years. A lease signed for a new office, a space committed, a design or fitout started, or a move already made is expected_move's stage, never a trigger.
 
 Boosters make a lead stronger. Use these ids only:
 $boosters

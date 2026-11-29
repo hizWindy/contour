@@ -59,6 +59,9 @@ WHEN = datetime(2026, 11, 29, 9, 30, tzinfo=UTC)
 SIGNED = "signed a lease at 1 Sample Street, moving in early 2027"
 PD = "https://www.spatialgroup.com.au/cgi-bin/report.cgi?id=101"
 READ_AT = datetime(2026, 10, 20, tzinfo=UTC)
+# A page of its own: the sample's signs cite NEWS and ASX, and a page that a sign cites isn't
+# counted twice
+AGENT = "https://news.example.com/acme-appoints-an-agent"
 
 
 def judged(facts: CompanyFacts, rules: LeadFinderRules = RULES, **more: Any) -> Verdict:
@@ -83,7 +86,7 @@ def check_of(verdict: Verdict, rule: str) -> Any:
 
 def test_a_signed_lease_drops_the_lead_with_its_reason_and_source() -> None:
     good = judged(make_facts())
-    assert good.result == "pass"  # the sample lead, a Tier B, before it signs
+    assert good.result == "pass"  # the sample lead, a Tier A, before it signs
     verdict = judged(make_facts(expected_move=move("committed", "2027", evidence=SIGNED)))
     assert (verdict.result, verdict.stage, verdict.score, verdict.parts) == (
         "drop",
@@ -247,22 +250,26 @@ def test_without_the_second_answer_the_stage_is_unknown() -> None:
 
 
 def test_in_the_market_is_a_medium_supporting_sign_never_a_main_one() -> None:
-    looking = move("in_market", evidence="appointed an agent to find 3,000 m² in Perth", url=ASX)
+    looking = move("in_market", evidence="appointed an agent to find 3,000 m² in Perth", url=AGENT)
     alone = judged(make_facts(triggers=[], expected_move=looking))
     (sign,) = alone.triggers
     assert (sign.trigger.id, sign.strength, sign.group) == ("in_market", "medium", "other")
     assert sign.trigger.what_happened == "Appointed an agent to find 3,000 m² in Perth."
-    assert (sign.trigger.source_url, sign.trigger.date) == (ASX, "2026-10-01")
+    assert (sign.trigger.source_url, sign.trigger.date) == (AGENT, "2026-10-01")
     strongest = alone.parts[1].checks[0]
     assert (strongest.id, strongest.earned) == ("strongest_sign", 10)  # medium
     assert "in_market" not in {item.id for item in RULES.criteria.triggers.main}
     assert "in_market" not in {item.id for item in RULES.criteria.searchable_triggers}
     assert "in_market" not in {item.id for item in RULES.criteria.claude_triggers}
 
-    beside = judged(make_facts(expected_move=looking))  # with the sample's lease ending
-    assert [score.trigger.id for score in beside.triggers] == ["lease_ending", "in_market"]
+    beside = judged(make_facts(expected_move=looking))  # with the sample's contract and lease
+    assert [score.trigger.id for score in beside.triggers] == [
+        "big_new_contract",
+        "lease_ending",
+        "in_market",
+    ]
     others = beside.parts[1].checks[1]
-    assert (others.id, others.earned) == ("other_signs", 8)
+    assert (others.id, others.earned) == ("other_signs", 16)  # the lease and in the market
     assert beside.score == judged(make_facts()).score + 8
 
 
@@ -280,7 +287,7 @@ def test_claude_cant_report_the_in_market_sign_itself() -> None:
         label="confirmed",
     )
     verdict = judged(make_facts(triggers=[*make_facts().triggers, claimed]))
-    assert [score.trigger.id for score in verdict.triggers] == ["lease_ending"]
+    assert [score.trigger.id for score in verdict.triggers] == ["big_new_contract", "lease_ending"]
 
 
 def test_a_past_move_keeps_todays_rules() -> None:
@@ -482,7 +489,8 @@ def test_a_space_commitment_from_property_daily_is_past_the_lead_stage() -> None
         "Acme Software has committed to new office space in Melbourne, says Property Daily "
         "(October 2026)."
     )
-    assert [score.trigger.id for score in verdict.triggers] == ["lease_ending"]  # its own lease
+    # The research's own signs: the future office adds no lease sign
+    assert [score.trigger.id for score in verdict.triggers] == ["big_new_contract", "lease_ending"]
 
 
 @pytest.mark.parametrize(
