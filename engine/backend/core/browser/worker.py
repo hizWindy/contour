@@ -158,11 +158,13 @@ class BrowserWorker:
 
             def main() -> None:
                 # The proactor loop on Windows can start a program; the selector loop can't.
-                loop: asyncio.AbstractEventLoop = (
-                    asyncio.ProactorEventLoop()
-                    if sys.platform == "win32"
-                    else asyncio.new_event_loop()
-                )
+                # An if, not a ternary: mypy skips a sys.platform branch only in an if, so the
+                # check passes on Linux (the cloud) as well as on Windows.
+                loop: asyncio.AbstractEventLoop
+                if sys.platform == "win32":
+                    loop = asyncio.ProactorEventLoop()
+                else:
+                    loop = asyncio.new_event_loop()
                 asyncio.set_event_loop(loop)
                 holder["loop"] = loop
                 ready.set()
