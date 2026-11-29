@@ -7,8 +7,12 @@
   `viewer_read_only`; anyone missing every listed feature gets 403 `feature_not_allowed` naming
   the primary feature and the Platform admin's name.
 - `require_app(name)`: guards a whole project router so no route inside it can open to someone
-  with no tick for that project.
-- `AppAccessDep`: for core routes shared across projects (`/runs`, `/searches`).
+  with no tick for that project. Research and Deals (PLAN-V29) are Companies' ticks, so they pass
+  this guard; each of their routes still names its own tick with `need`, like every other
+  Companies route: `need("companies.research")` to read a report and
+  `need("companies.research", write=True)` to start one, so a Viewer reads but never starts.
+- `AppAccessDep`: for core routes shared across projects (`/runs`, `/searches`). Its basic tick
+  for Companies stays `companies.companies`: Research or Deals alone don't open those lists.
 """
 
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence

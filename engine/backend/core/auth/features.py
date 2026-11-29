@@ -1,5 +1,11 @@
-"""Roles and feature ticks (`features`): the four roles, the role ladder, and the eight ticks
-across Lead Finder and Relationships (PLAN-V19 T1-3 and T1-4).
+"""Roles and feature ticks (`features`): the four roles, the role ladder, and the ten ticks
+across Lead Finder and Relationships: eight from PLAN-V19 (T1-3 and T1-4), and Research and Deals
+from PLAN-V29 (choice 2).
+
+Research (`companies.research`, which also opens My accounts) and Deals (`companies.deals`) are
+ticked by hand: no role starts with them, and an old `apps` list never brings them. An Admin has
+them, as every tick. Staff and Viewers get them only when a Platform admin ticks them (TBC with
+Levi). A Viewer with Research may read reports, never start one (the routes' `write` guard).
 
 Everything here is pure data and helpers with zero imports from any app module.
 """
@@ -30,6 +36,8 @@ Feature = Literal[
     "companies.call_logs",
     "companies.meetings",
     "companies.call_prep",
+    "companies.research",
+    "companies.deals",
 ]
 
 FEATURES: tuple[Feature, ...] = (
@@ -41,6 +49,8 @@ FEATURES: tuple[Feature, ...] = (
     "companies.call_logs",
     "companies.meetings",
     "companies.call_prep",
+    "companies.research",
+    "companies.deals",
 )
 
 FEATURE_SET: frozenset[str] = frozenset(FEATURES)
@@ -54,6 +64,8 @@ FEATURE_LABELS: dict[str, str] = {
     "companies.call_logs": "Call logs",
     "companies.meetings": "Meetings",
     "companies.call_prep": "Call prep",
+    "companies.research": "Research",
+    "companies.deals": "Deals",
 }
 
 APPS_ORDER: tuple[str, ...] = ("lead_finder", "companies")
@@ -70,10 +82,17 @@ APP_FEATURES: dict[str, tuple[Feature, ...]] = {
         "companies.call_logs",
         "companies.meetings",
         "companies.call_prep",
+        "companies.research",
+        "companies.deals",
     ),
 }
 
-# Starting ticks for each role (PLAN-V19 Question 2 and Contract 1).
+# PLAN-V29 choice 2: the ticks a Platform admin gives one person at a time. No role starts with
+# them (`ROLE_DEFAULT_FEATURES`), and an old `apps` list never brings them (`features_from_apps`).
+OPT_IN_FEATURES: tuple[Feature, ...] = ("companies.research", "companies.deals")
+
+# Starting ticks for each role (PLAN-V19 Question 2 and Contract 1). Staff and Viewers keep the
+# same starting ticks after PLAN-V29: never Research or Deals.
 ROLE_DEFAULT_FEATURES: dict[str, tuple[Feature, ...]] = {
     "platform_admin": FEATURES,
     "admin": FEATURES,
@@ -131,9 +150,16 @@ def default_features(role: str) -> list[str]:
 
 
 def features_from_apps(apps: Iterable[str]) -> list[str]:
-    """Expands legacy module-level `apps` into all ticks of each module (Choice 3)."""
+    """Expands legacy module-level `apps` into the ticks of each module (Choice 3): every tick it
+    had then, never one of `OPT_IN_FEATURES` (PLAN-V29)."""
     selected = set(apps)
-    return [feature for app in APPS_ORDER if app in selected for feature in APP_FEATURES[app]]
+    return [
+        feature
+        for app in APPS_ORDER
+        if app in selected
+        for feature in APP_FEATURES[app]
+        if feature not in OPT_IN_FEATURES
+    ]
 
 
 def apps_from_features(features: Sequence[str]) -> list[str]:
@@ -143,7 +169,7 @@ def apps_from_features(features: Sequence[str]) -> list[str]:
 
 
 def effective_features(role: str, features: Sequence[str] | None) -> list[str]:
-    """What a user can use: Platform admin and Admin get all eight; others keep their ticks."""
+    """What a user can use: Platform admin and Admin get every tick; others keep their own."""
     if is_admin(role):
         return list(FEATURES)
     return normalize_features(features or ())

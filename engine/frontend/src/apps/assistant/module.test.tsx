@@ -387,7 +387,7 @@ describe('the People tab (choice 4)', () => {
     const legends = [...sheet.querySelectorAll('fieldset > legend')].map(
       (legend) => legend.textContent,
     )
-    expect(legends).toEqual(['Companies', 'Assistant', 'Lead Finder'])
+    expect(legends).toEqual(['Companies', 'Research', 'Deals', 'Assistant', 'Lead Finder'])
     const ticks = (name: string) =>
       within(dialog.getByRole('group', { name }))
         .getAllByRole('checkbox')
@@ -395,6 +395,8 @@ describe('the People tab (choice 4)', () => {
     expect(ticks('Companies')).toEqual(['Companies', 'Call prep'])
     expect(ticks('Assistant')).toEqual(['Call logs', 'Meetings'])
     expect(FEATURE_GROUPS.map((group) => group.app)).toEqual([
+      'companies',
+      'companies',
       'companies',
       'companies',
       'lead_finder',

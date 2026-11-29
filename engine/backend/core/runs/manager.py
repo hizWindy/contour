@@ -18,6 +18,9 @@ How it behaves (section 4 of the design has the details):
 - `resume` continues an `interrupted` or `failed` run from its checkpoint (`resume=True`).
 - `recover` runs once at start-up and marks runs the last process left going as `interrupted`.
 - `subscribe` replays the events after a number, then follows live ones (`core.runs.events`).
+- After a run ends for good, its kind's `finished` hook runs, then each of `watchers`: what other
+  projects do when any run ends (PLAN-V29 T3-1, `AppSpec.run_finished`), like Companies filling a
+  research's report with nobody watching. Each has its own minute, and none can change the run.
 
 A task that dies with something that is not an `Exception` or a cancel (a `SimulatedCrash` in a
 test, `KeyboardInterrupt`, `SystemExit`) is treated like a dead process: nothing more is written,
@@ -40,6 +43,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
+from fastapi import FastAPI
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import String, func, select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -80,6 +84,7 @@ from core.runs.types import (
     CheckpointerSource,
     ClaudeProvider,
     EventStream,
+    FinishedFn,
     KindKey,
     RunContext,
     RunKind,
@@ -113,7 +118,7 @@ UNEXPECTED_ERROR = (
 )
 MAX_RESUMES = 3
 CANCEL_WAIT_SECONDS = 10
-FINISHED_HOOK_SECONDS = 60  # the most a kind's `finished` hook (an email) may take
+FINISHED_HOOK_SECONDS = 60  # the most a `finished` hook (an email) or a watcher may take
 SHUTDOWN_WAIT_SECONDS = 10
 CHECKPOINT_CLOSE_SECONDS = 5
 IDEMPOTENCY_KEY_MAX = 64
@@ -169,6 +174,20 @@ def kinds_from_specs(specs: Sequence[AppSpec]) -> dict[KindKey, RunKind[Any]]:
                 raise RuntimeError(f"{spec.name} lists the run mode {kind.mode!r} twice")
             kinds[key] = kind
     return kinds
+
+
+def watchers_from_specs(app: FastAPI, specs: Sequence[AppSpec]) -> list[FinishedFn]:
+    """Each project's `run_finished`, with the app given to it (PLAN-V29 T3-1)."""
+
+    def bound(
+        hook: Callable[[FastAPI, RunOut, AsyncSession, Settings], Awaitable[None]],
+    ) -> FinishedFn:
+        async def watch(run: RunOut, session: AsyncSession, settings: Settings) -> None:
+            await hook(app, run, session, settings)
+
+        return watch
+
+    return [bound(spec.run_finished) for spec in specs if spec.run_finished is not None]
 
 
 # --- What the manager keeps for each run ---------------------------------------------------
@@ -285,13 +304,15 @@ class RunManager:
         release_lock: Callable[[], Awaitable[None]] | None = None,
         progress_interval: float = DEFAULT_PROGRESS_SECONDS,
         lock_alive: Callable[[], Awaitable[bool]] | None = None,
+        watchers: Sequence[FinishedFn] = (),
     ) -> None:
         """`acquire_lock` tries the Postgres advisory lock that keeps a second backend from
         running on the same database (True when taken). `release_lock` lets it go. Both are
         hooks so a test can pass fakes, or nothing. `progress_interval` is how often a running
         run saves its totals and emits `progress` (only when they changed). `lock_alive` says
         whether the lock is still held (its connection answers); `lifecycle` asks it every 30
-        seconds (PLAN-V15 T1-6)."""
+        seconds (PLAN-V15 T1-6). `watchers` are called once any run has ended for good, after
+        its kind's own `finished` hook (PLAN-V29 T3-1, `watchers_from_specs`)."""
         self.session_factory = session_factory
         self.embedder = embedder
         self.claude_provider = claude_provider
@@ -302,6 +323,7 @@ class RunManager:
         self.release_lock = release_lock
         self.lock_alive = lock_alive
         self.progress_interval = progress_interval
+        self.watchers: tuple[FinishedFn, ...] = tuple(watchers)
         self.events = EventBus(session_factory, is_active=self.is_active)
         self._active: dict[UUID, _Entry] = {}
         self._keys: dict[str, _Key] = {}
@@ -905,21 +927,24 @@ class RunManager:
         await self._after_finish(entry, job, final)
 
     async def _after_finish(self, entry: _Entry, job: _Job, final: _Final) -> None:
-        """The kind's `finished` hook, for a run that ended for good. It is given at most
-        `FINISHED_HOOK_SECONDS`, and whatever goes wrong is logged: the run is already written."""
-        hook = job.kind.finished
-        if hook is None or final.status not in ("done", "failed", "cancelled"):
+        """The kind's `finished` hook, then each watcher, for a run that ended for good. Each is
+        given at most `FINISHED_HOOK_SECONDS` and a session of its own, one after the other, and
+        whatever goes wrong is logged: the run is already written, and the next one still runs."""
+        if final.status not in ("done", "failed", "cancelled"):
             return
-        try:
-            async with asyncio.timeout(FINISHED_HOOK_SECONDS):
-                run = await self._out(entry.run_id)
-                async with self.session_factory() as session:
-                    await hook(run, session, job.settings)
-        except Exception as error:
-            log.warning(
-                "run_finished_hook_failed",
-                extra={"run_id": str(entry.run_id), "reason": type(error).__name__},
-            )
+        for hook in (job.kind.finished, *self.watchers):
+            if hook is None:
+                continue
+            try:
+                async with asyncio.timeout(FINISHED_HOOK_SECONDS):
+                    run = await self._out(entry.run_id)
+                    async with self.session_factory() as session:
+                        await hook(run, session, job.settings)
+            except Exception as error:
+                log.warning(
+                    "run_finished_hook_failed",
+                    extra={"run_id": str(entry.run_id), "reason": type(error).__name__},
+                )
 
     @staticmethod
     async def _write_final(

@@ -13338,7 +13338,9 @@
                     "companies.companies",
                     "companies.call_logs",
                     "companies.meetings",
-                    "companies.call_prep"
+                    "companies.call_prep",
+                    "companies.research",
+                    "companies.deals"
                   ],
                   "type": "string"
                 },
@@ -13597,7 +13599,9 @@
                     "companies.companies",
                     "companies.call_logs",
                     "companies.meetings",
-                    "companies.call_prep"
+                    "companies.call_prep",
+                    "companies.research",
+                    "companies.deals"
                   ],
                   "type": "string"
                 },

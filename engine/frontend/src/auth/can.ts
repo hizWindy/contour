@@ -16,9 +16,22 @@ export const ALL_FEATURES = [
   'companies.call_logs',
   'companies.meetings',
   'companies.call_prep',
+  'companies.research',
+  'companies.deals',
 ] as const
 
 export type Feature = (typeof ALL_FEATURES)[number]
+
+/**
+ * Research (with My accounts) and Deals (PLAN-V29 choice 2): a Platform admin ticks them one
+ * person at a time. No role starts with them and an old `apps` list never brings them, as on the
+ * server (`OPT_IN_FEATURES` in `core/auth/features.py`). An Admin has them, as every tick.
+ */
+export const OPT_IN_FEATURES: readonly Feature[] = ['companies.research', 'companies.deals']
+
+function isOptIn(feature: Feature): boolean {
+  return OPT_IN_FEATURES.includes(feature)
+}
 
 export interface FeatureItem {
   key: Feature
@@ -27,7 +40,7 @@ export interface FeatureItem {
 
 export interface FeatureGroup {
   /** A short name for code and tests, like "assistant". */
-  id: 'companies' | 'assistant' | 'lead_finder'
+  id: 'companies' | 'research' | 'deals' | 'assistant' | 'lead_finder'
   /** The backend's project the ticks belong to: the Assistant's are still Companies'. */
   app: 'lead_finder' | 'companies'
   label: string
@@ -35,10 +48,11 @@ export interface FeatureGroup {
 }
 
 /**
- * The ticks on the People tab, grouped as the menu shows the projects: Companies, the Assistant,
- * then the Lead Finder. Call logs and Meetings are the Assistant's pages, so their ticks sit under
- * "Assistant", though they keep their names (`companies.*`) and need no change on the server
- * (PLAN-V22 choice 4).
+ * The ticks on the People tab, grouped as the menu shows the projects: Companies, Research, Deals,
+ * the Assistant, then the Lead Finder (PLAN-V29's menu, TBC with Levi). Call logs and Meetings are
+ * the Assistant's pages, so their ticks sit under "Assistant", though they keep their names
+ * (`companies.*`) and need no change on the server (PLAN-V22 choice 4). Research and Deals are
+ * Companies' ticks on the server too.
  */
 export const FEATURE_GROUPS: readonly FeatureGroup[] = [
   {
@@ -49,6 +63,19 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       { key: 'companies.companies', label: 'Companies' },
       { key: 'companies.call_prep', label: 'Call prep' },
     ],
+  },
+  {
+    id: 'research',
+    app: 'companies',
+    label: 'Research',
+    // Research and My accounts (PLAN-V29 Part 4) share this tick.
+    features: [{ key: 'companies.research', label: 'Research' }],
+  },
+  {
+    id: 'deals',
+    app: 'companies',
+    label: 'Deals',
+    features: [{ key: 'companies.deals', label: 'Deals' }],
   },
   {
     id: 'assistant',
@@ -79,7 +106,7 @@ export const FEATURE_LABELS: Readonly<Record<Feature, string>> = Object.fromEntr
 export const DEFAULT_FEATURES_BY_ROLE: Readonly<Record<Role, readonly Feature[]>> = {
   platform_admin: ALL_FEATURES,
   admin: ALL_FEATURES,
-  staff: ALL_FEATURES.filter((feature) => feature !== 'lead_finder.rules'),
+  staff: ALL_FEATURES.filter((feature) => feature !== 'lead_finder.rules' && !isOptIn(feature)),
   viewer: [
     'lead_finder.results',
     'companies.companies',
@@ -89,7 +116,7 @@ export const DEFAULT_FEATURES_BY_ROLE: Readonly<Record<Role, readonly Feature[]>
 }
 
 export function appsToFeatures(apps: readonly string[]): Feature[] {
-  return ALL_FEATURES.filter((feature) => apps.includes(appOf(feature)))
+  return ALL_FEATURES.filter((feature) => !isOptIn(feature) && apps.includes(appOf(feature)))
 }
 
 const ROLE_RANK: Readonly<Record<Role, number>> = {
@@ -127,8 +154,9 @@ export function hasFeature(
   const features = user.features ?? []
   const apps = user.apps ?? []
   if (features.includes(feature)) return true
-  // Fallback only for stripped legacy test fixtures that set `apps` without `features`.
-  if (features.length === 0 && apps.length > 0) {
+  // Fallback only for stripped legacy test fixtures that set `apps` without `features`. An old
+  // `apps` list never brings Research or Deals.
+  if (features.length === 0 && apps.length > 0 && !isOptIn(feature)) {
     const app = feature.split('.')[0]
     return app !== undefined && apps.includes(app)
   }

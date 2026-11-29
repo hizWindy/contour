@@ -15,25 +15,39 @@ show.
 - **The Assistant's research** (PLAN-V27 Part 4, `RESEARCH`): the newest card of a company since a
   day (by its HubSpot id, its key or the lead asked for), and the params of a `company` run of one
   company marked `from_assistant`, so it runs in the background in the People lane.
+- **The report** (PLAN-V29 choice 17, `lead_report`): a saved card as core's `CompanyReport`, for
+  the Research tab. Free, and pure past the one read (`card_report`). The card is read as saved
+  JSON, so a card from before a field existed still makes a report: a part it lacks is left out.
+  The facts come with their source and link, the signs with their words from the rules, and every
+  note as a finding. A HubSpot id goes in only for a sure match (`KNOWN`, as a HubSpot send uses).
+  Leaders' and Signal Hire's people (names) stay on the card: the report has no person's name.
 """
 
 import uuid
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Final
 
 from sqlalchemy import Text, cast, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.lead_finder.hubspot_send import KNOWN
 from apps.lead_finder.property import hidden_link, hidden_sources
 from apps.lead_finder.rules import LeadFinderRules, load_rules
+from apps.lead_finder.sources import tool_of
 from apps.lead_finder.tables import Lead, company_key
 from core.company_leads import (
     AnySelect,
     CompanyLeadInfo,
     CompanyLeads,
+    CompanyReport,
     CompanyResearch,
     RecentCard,
+    ReportFact,
+    ReportFinding,
+    ReportSign,
+    ReportSource,
+    ReportWhyNow,
 )
 from core.prefs.service import effective_settings
 
@@ -210,7 +224,241 @@ def research_params(name: str, city: str | None) -> dict[str, Any]:
     return {"companies": [company], "from_assistant": True}
 
 
-RESEARCH = CompanyResearch(mode="company", params=research_params, recent=recent_card)
+# --- The report (PLAN-V29 choice 17) -----------------------------------------------------------
+
+# The facts a report shows, in this order, with their words. A fact the research didn't find is
+# left out. The other facts on the card are the rules' own checks (healthy, office matters ...).
+REPORT_FACTS: Final = (
+    ("website", "Website"),
+    ("industry", "Industry"),
+    ("owner", "Owner"),
+    ("staff_in_city", "Staff in the city"),
+    ("staff_projected", "Staff expected in about 2 years"),
+    ("office_m2", "Office size (m²)"),
+    ("size_needed_m2", "Office it says it will need (m²)"),
+    ("growth_by", "When it needs that office"),
+    ("expected_move", "When an office change might happen"),
+    ("office_since", "In its office since"),
+    ("last_fitout", "Last move or fitout"),
+)
+FINDINGS_MAX: Final = 60  # a card's notes: four angles of up to 12 each, and the gap search
+# How the card names a fact's source (`fact_sources[].used`, the office's `source`)
+SOURCE_WORDS: Final[dict[str, ReportSource]] = {
+    "claude": "web",
+    "web_research": "web",
+    "hubspot": "hubspot",
+    "signalhire": "signalhire",
+    "property_daily": "property_daily",
+    "arealytics": "arealytics",
+}
+CERTAINTIES: Final = ("confirmed", "estimated", "guessed")
+STRENGTHS: Final = ("very_high", "high", "medium", "low")
+CONFIDENCES: Final = ("high", "medium", "low")
+TIERS: Final = ("A", "B", "C", "discard")
+
+
+def _line(value: Any) -> str | None:
+    """One line of text with its spaces tidied, or None for anything else or nothing."""
+    if not isinstance(value, str):
+        return None
+    return " ".join(value.split()) or None
+
+
+def _pick(value: Any, allowed: tuple[str, ...]) -> str | None:
+    """`value` when it is one of `allowed`, else None (a card from before the word existed)."""
+    return value if isinstance(value, str) and value in allowed else None
+
+
+def _dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _dicts(value: Any) -> list[dict[str, Any]]:
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _lines(value: Any) -> list[str]:
+    return (
+        [line for line in (_line(item) for item in value) if line]
+        if isinstance(value, list)
+        else []
+    )
+
+
+def _words(value: Any) -> str | None:
+    """A fact's value in words: 1,200 for a number, Yes or No, or the text."""
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    if isinstance(value, int):
+        return f"{value:,}"
+    return _line(value)
+
+
+def _source_of(url: str | None, used: str | None, rules: LeadFinderRules) -> ReportSource:
+    """Where a value came from: the source the card says it used, else a property tool's own
+    site, else the web research."""
+    if used is not None and used in SOURCE_WORDS:
+        return SOURCE_WORDS[used]
+    tool = tool_of(url, rules.criteria) if url else None
+    return SOURCE_WORDS.get(tool or "", "web")
+
+
+def _facts(card: dict[str, Any], rules: LeadFinderRules) -> list[ReportFact]:
+    facts = _dict(card.get("facts"))
+    used = {entry.get("fact"): entry.get("used") for entry in _dicts(card.get("fact_sources"))}
+    found: list[ReportFact] = []
+    for key, label in REPORT_FACTS:
+        fact = _dict(facts.get(key))
+        value = _words(fact.get("value"))
+        if value is None:
+            continue
+        url = _line(fact.get("source_url"))
+        found.append(
+            ReportFact.model_validate(
+                {
+                    "key": key,
+                    "label": label,
+                    "value": value,
+                    "source": _source_of(url, used.get(key), rules),
+                    "source_url": url,
+                    "source_date": _line(fact.get("source_date")),
+                    "certainty": _pick(fact.get("label"), CERTAINTIES),
+                }
+            )
+        )
+    office = _dict(card.get("office"))
+    lease_end = _line(office.get("lease_end"))
+    if lease_end is not None:  # from a property tool or the research (PLAN-V16 T1-10)
+        basis = office.get("lease_end_basis")
+        found.append(
+            ReportFact.model_validate(
+                {
+                    "key": "lease_end",
+                    "label": "Lease ends",
+                    "value": lease_end,
+                    "source": SOURCE_WORDS.get(str(office.get("source")), "web"),
+                    "certainty": "estimated" if basis == "estimated" else "confirmed",
+                }
+            )
+        )
+    return found
+
+
+def _signs(card: dict[str, Any], rules: LeadFinderRules) -> list[ReportSign]:
+    words = {sign.id: sign.label for sign in rules.criteria.triggers.every}
+    signs: list[ReportSign] = []
+    for item in _dicts(card.get("triggers")):
+        trigger = _dict(item.get("trigger"))
+        kind = _line(trigger.get("id"))
+        happened = _line(trigger.get("what_happened"))
+        if kind is None or happened is None:
+            continue
+        url = _line(trigger.get("source_url"))
+        points = item.get("points")
+        signs.append(
+            ReportSign.model_validate(
+                {
+                    "kind": kind,
+                    "label": words.get(kind, kind.replace("_", " ").capitalize()),
+                    "what_happened": happened,
+                    "date": _line(trigger.get("date")),
+                    "strength": _pick(item.get("strength"), STRENGTHS),
+                    "points": points if isinstance(points, int) else 0,
+                    "source": _source_of(url, None, rules),
+                    "source_url": url,
+                    "checked": not item.get("from_search", False),
+                }
+            )
+        )
+    return signs
+
+
+def _why_now(card: dict[str, Any]) -> ReportWhyNow | None:
+    why = card.get("why_now")
+    if not isinstance(why, dict):
+        return None
+    return ReportWhyNow.model_validate(
+        {
+            "reason": _line(why.get("reason")) or "",
+            "likely_next": _line(why.get("likely_next")),
+            "ask": _lines(why.get("ask")),
+            "when": _line(_dict(why.get("when")).get("text")),
+            "size": _line(_dict(why.get("size")).get("text")),
+            "confidence": _pick(why.get("confidence"), CONFIDENCES),
+            "missing": _lines(why.get("missing")),
+            "links": _lines(why.get("links")),
+        }
+    )
+
+
+def _findings(card: dict[str, Any]) -> list[ReportFinding]:
+    found: list[ReportFinding] = []
+    for note in _dicts(card.get("notes"))[:FINDINGS_MAX]:
+        text, url = _line(note.get("claim")), _line(note.get("url"))
+        if text is None or url is None:
+            continue
+        found.append(
+            ReportFinding(
+                text=text,
+                url=url,
+                published=_line(note.get("published")),
+                angle=_line(note.get("angle")) or "research",
+                from_memory=bool(note.get("from_memory")),
+            )
+        )
+    return found
+
+
+def _left_out(card: dict[str, Any]) -> str | None:
+    """Why the research left the company out (an exclusion), unless a person overrode it."""
+    excluded = card.get("excluded")
+    if not isinstance(excluded, dict) or excluded.get("overridden_by"):
+        return None
+    label = _line(excluded.get("label"))
+    evidence = _line(excluded.get("evidence"))
+    if label is None:
+        return evidence
+    return f"{label.rstrip('.')}. {evidence}" if evidence else label
+
+
+def card_report(lead: Lead, rules: LeadFinderRules) -> CompanyReport:
+    """A saved lead card as a report (see the module text). Pure: no database, no Claude."""
+    card = lead.card or {}
+    return CompanyReport.model_validate(
+        {
+            "lead_id": lead.id,
+            "company": lead.company,
+            "domain": lead.domain,
+            "city": lead.city,
+            "industry": lead.industry,
+            "hubspot_id": lead.hubspot_id if lead.hubspot_status in KNOWN else None,
+            "result": lead.result,
+            "result_label": RESULT_WORDS.get(lead.result, lead.result),
+            "tier": _pick(lead.tier, TIERS),
+            "score": lead.score,
+            "summary": _line(card.get("summary")) or "",
+            "left_out": _left_out(card),
+            "facts": _facts(card, rules),
+            "signs": _signs(card, rules),
+            "why_now": _why_now(card),
+            "findings": _findings(card),
+            "researched_at": lead.created_at,
+        }
+    )
+
+
+async def lead_report(session: AsyncSession, lead_id: uuid.UUID) -> CompanyReport | None:
+    """The lead's card as a report, or None for a lead that isn't there. Test-set leads never
+    count."""
+    lead = await session.scalar(select(Lead).where(Lead.id == lead_id, Lead.is_test.is_(False)))
+    if lead is None:
+        return None
+    return card_report(lead, load_rules())
+
+
+RESEARCH = CompanyResearch(
+    mode="company", params=research_params, recent=recent_card, report=lead_report
+)
 
 COMPANY_LEADS = CompanyLeads(
     app="lead_finder",
