@@ -1,0 +1,530 @@
+# Better leads, Research and Deals: plan, version 29
+
+This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds more leads the team would call. A new Research tab keeps one report per company. My accounts picks, each month, the 50 or so of an owner's HubSpot companies worth a call. And a new Deals tab gives each active deal a rating, its gaps and a next step, which also fill Today. One Claude Code session on the web builds it from top to bottom, on `plan-v29`. It needs no keys: every test uses fakes. Paid checks, real-data checks, merging and deploying wait for Al-khair at the laptop.
+
+**TBC** means to be confirmed.
+
+- **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Waits for `implement v29`.
+- **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
+- **Last updated:** 30 Nov 2026.
+- **Progress:** not started. Before the build: 0 of 1. Parts 1 to 5: 0 of 27. M1 to M4: 0 of 4.
+- **Sources:**
+  - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
+  - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
+  - [PROJECTS.md](../PROJECTS.md), part 3 (Deal review: its checks and output);
+  - the code on `master` (`eded4f04`), read on 30 Nov (see "What exists already");
+  - Claude Code's docs on cloud sessions and environments (code.claude.com), read on 30 Nov;
+  - Core Signal's public pages, read on 30 Nov (its prices come from third-party listings, not confirmed).
+- **Comes after:** [PLAN-V28](PLAN-V28.md) (live voice), joined `master` and pushed on 26 Nov, not deployed. Its open steps stay with it, and so do PLAN-V27's, including T5-2 (the paid deep research test).
+
+## What it does
+
+**Better leads (Parts 1 and 2).** The goal is more callable leads per run: leads a rep would really call.
+- **Out:** companies past the lead stage (a lease signed, a move announced, a fitout under way), and competitors (fitout, interior design and architecture firms).
+- **Growth first:** a lead needs a growth sign to rank high. Lease and office news only add to it.
+- **More:** an automatic run's first look at a city goes back 6 months, then 30 days. Searches per target industry, with the roles each hires when it grows. Core Signal's headcount history and job ads, off until Levi agrees to its cost.
+- **Measured:** "Would call" and "Wouldn't call" on every lead.
+
+**Research (Part 3).** A tab of its own. Search any company and get a report with sources. Each company keeps one current report. The company page, call prep, the lead card, Deals and the Assistant all open it.
+
+**My accounts (Part 4).** Once a month, from each owner's HubSpot companies (about 500), the 50 or so worth a call, each with its reason. "Jump on this now" marks a big change. They show in Companies, Research and Today.
+
+**Deals (Part 5).** A tab of its own. Pick an owner and see their active deals. Each deal gets a rating (green, amber or red), its flags, what's missing, who hasn't been contacted, a next step and a suggested email. A missing deal field can be filled from call notes, after a yes. Today lists the week's suggested deal tasks.
+
+## Why
+
+Levi on 23 Nov, looking at a run's leads (company names left out):
+- "There are some really good leads in there, but the majority are still not ones that we would be talking to."
+- **Too late:** the top lead was about to move into its new head office, and its fitout was "likely already built or nearly done". Another had "just signed a new lease … plans to move in early 27. So, that's no." His rule: "we want publications about major growth but not where it's yet translated to physical office changes."
+- **Upside-down scores:** "the lower scored ones … scoring in the 60s are better value than the ones … at 92, 87". Those scored high "because it's found that they're actually moving".
+- **A competitor:** a company buying an architecture firm, "basically a competitor of us".
+- **Trigger first:** look "for the trigger first, then cross referencing with lease data", not "lifting the Property Daily leads as the reason to connect".
+- **More:** "triggers over the last six months to start with … then going forward it's anything that's happened in the last four weeks". And "our top five industries … make sure it picks up every trigger in those industries", like the roles a company hires when its pipeline grows.
+- **Growth data:** Signal Hire has no headcount history. Al-khair suggested Core Signal's company, employee and jobs APIs.
+- **The owner's list:** "about 500 companies … filter out of those 500 which ones have had changes … narrows it down to say 50 companies that you need to get on to that month".
+- **Deals:** "customise to the owner … all the deals that I'm currently the owner … deals being active projects separate to companies … the thing you should be doing on this deal this week … these bits of information are missing … where possible, it might autofill them … the CFO hasn't been contacted for 3 months. I would suggest you send them an email". And merge it with Today, "prefilled with suggested things that should happen to the deals on that day or that week".
+
+And from the code:
+- **The rules reward the wrong thing.** A signed lease or an announced move scores as `lease_ending`, the strongest sign: 25 points, plus 9 for "office constrained", so 34 of Change's 50. Discovery even searches for "office lease signed" and "tenant relocating". A Property Daily "future office" becomes the same sign. Growth (`fast_growth`) earns 18.
+- **Research has no home.** Each research adds a Lead Finder lead row, seen only with the Lead Finder tick. Call prep researches on its own.
+- **Deal data is thin.** Our copy has each deal's stage, amount, close date, owner, last contact and next step. It has no time in stage and no contacts on the deal, and nothing writes to deals.
+
+## Go signals
+
+| Say | Where | What it does |
+|---|---|---|
+| `implement v29` | a cloud session | S0, then Parts 1 to 5 in order, from the first step that isn't ticked |
+| `merge v29` | the laptop | the checks the cloud can't run, the `merge-check` skill, then `master` moves to `plan-v29` |
+| `deploy v29` | the laptop | pushes `master`, deploys and checks live (M2 and M3) |
+
+- Saying `implement v29` is Al-khair's word for S0, and for pushing `plan-v29` to GitHub after each step. Never `master`.
+- Paid steps, real-data checks and HubSpot writes wait for his own words, at the laptop.
+- Each screen waits for his look. The session marks it "built, waiting for a look" and carries on.
+- The choices below stand unless he changes them before that step starts.
+
+## Decided in chat (26 to 30 Nov)
+
+1. The Lead Finder needs both volume and quality: more callable leads per run, not more rows. The number of new leads a run finds never goes down (PLAN-V27's rule 7).
+2. Research gets its own tab, named Research.
+3. Each company has one saved report, opened from everywhere.
+4. Deals gets its own tab, named Deals. Levi's deal follow-up also fills Today.
+5. The menu: Home, Companies, Research, Deals, Assistant, Lead Finder (**TBC with Levi**).
+6. One plan, built top to bottom by one Claude Code session on the web.
+
+## Words used here
+
+- **Callable lead:** a lead someone marked "Would call".
+- **Past the lead stage:** the company has already picked its next office: a lease signed, a space committed, a new office announced, or a design or fitout under way. Levi: "probably beyond a lead".
+- **Growth sign:** hiring, headcount growth, a merger or takeover, a big new contract, new to Australia, a capital raise, or growth in a hot industry.
+- **Report:** one company's saved research: facts with source links, signs, score, Why now and the findings.
+- **My accounts:** the HubSpot companies a person owns.
+- **Active deal:** a deal in a stage HubSpot doesn't mark closed.
+- **Cloud session:** Claude Code on the web. A fresh Ubuntu computer that copies the repo from GitHub. It has no keys and none of the laptop's data.
+
+## What exists already (so nothing is built twice)
+
+Read on 30 Nov 2026 on `master` (`eded4f04`). Backend paths are from `engine/backend/`, website paths (marked F) from `engine/frontend/src/`.
+
+**The Lead Finder** (`apps/lead_finder/`)
+- **Signs and points.** Signs are in `rules/criteria.yaml:249-311`. The best sign earns `strongest_sign` points (very_high 25, high 18, medium 10, low 4). Other signs earn 8 each, at most 2 (`criteria.yaml:411-415`). `office_constrained: 9` comes with any `lease_ending` sign. The parts are fit 30, change 50 and access 20. Tiers: A from 75, B from 55, C from 40 (`criteria.yaml:427`). The code is in `scoring.py` (`_triggers` 1102, `_by_tier` 1191, `_score_parts` 1295). The rules' own checks: each part adds up, and a weaker strength never earns more (`rules.py:538-582`).
+- **A decided move isn't caught.** The "too late" rules only look back: `just_moved_months: 12` and the `recent_fitout` dampener (`scoring.py:760-842, 997-1099`). A future move only writes Why now (`expected_move`, `fields.py:225`; `why.py:335-361`). `prompts/discover.md:16` asks Claude to skip a company that has already moved, with no code check.
+- **Property Daily.** A "future office" becomes a `move` record (`core/sources/property_daily/parse.py:562-579`), then a confirmed `lease_ending` sign (`property.py:491-542`). The parser drops each report's category, though Property Daily has "SC space commitment", "REL relocation planning", "DT design tender", "DD design and documentation" and "FT fit-out tenders" (`tools/propertydaily.md:55`; `parse.py:536, 646-657, 695`). The feeds still find companies while `tool_feeds_find_companies` is on (`core/config.py:502-506`). PLAN-V27 T2-1 decides that, not this plan.
+- **Exclusions.** They're in `criteria.yaml:144-182` (government, not-for-profit, law firm, big bank, office incidental, tender only) and apply after research (`scoring.py:347-403`). Their kinds are fixed (`rules.py:209`). There is no competitor group. A design or architecture firm may even earn the "Other corporate professional services" priority points (`criteria.yaml:135-142, 407`). `competitor_tie` is a dampener for a lead tied to a competitor, not an exclusion.
+- **Look-back.** `SinceDays = Literal[7, 14, 30, 90, 180]`, with a default of 90 for a run a person starts (`params.py:39-41`). Automatic runs use 30 (`jobs.LOOK_BACK_DAYS`, `round.AUTOMATIC_LOOK_BACK`). There is no "first run" logic.
+- **Searches.** `rules/queries.yaml` has discovery lists per sign, `source_groups` and `sweeps` (with `{sector}` and `{terms}`). `hot_industry_growth` lists industries ("add a line here, no code change", lines 78-83). There are no per-industry hiring roles and no `{industry}` or `{roles}` placeholder. Searches are built in `steps/plan.py:96-208` and `discover.py:153-202`.
+- **The target.** `target_companies` (default 50) is capped by `run_max_companies` (20), so the real target is 20. It counts `len(chosen)` before research (`steps/graph.py:497-534`). A company dropped after research still used a place.
+- **Feedback.** Reject has reasons (`too_small`, `wrong_industry`, `already_talking`, `bad_timing`, `not_a_real_sign`, `other`; `tables.py:37-44`). `leads.useful` is a thumbs up or down, shown as "Useful" and "Not useful" on the card (`tables.py:223`; F `apps/lead-finder/lead/card/actions.tsx:169-197`). Nothing adds them up.
+- **Free checks.** `lead-finder rejudge` judges saved leads again; it can't show new facts that old cards lack. PLAN-V27's replay check is a test on 52 made-up companies (`tests/lead_finder/test_quiet.py:225-276`). `lead-finder forms` checks the answer forms. The paid `lead-finder testset --yes` runs 10 companies, and each must stay inside its `tier_range`.
+- **Signal Hire is the template for a paid source:** `core/signalhire/client.py` (a Protocol, timeouts, no retry on a timeout, typed errors, and `get_signalhire()` is None without a key), the month's saved copy in `lead_finder.signalhire_details`, the `CreditMeter`, and the source lists in `rules.py` and `sourcing.py`. Core Signal isn't in the repo.
+
+**Research**
+- `research_company(...)` (`research.py:520-597`) returns a `LeadCard` and saves a new `lead_finder.leads` row each time. "Newest per company" is worked out when read (`company_leads.py:49-85, 173-202`). Notes go to `core.memory`.
+- A run of one company: `runs.start("lead_finder", "company", {companies, from_assistant})` through the run manager (`apps/companies/assistant_research.py:540-576`). Its events are `finding` and `company_done` (`core/runs/schemas.py:340-376`).
+- The hook is `core/company_leads.py` (`CompanyLeads`, and `CompanyResearch` with `mode`, `params` and `recent`). Companies never imports the Lead Finder. Hooks are filtered to the projects a person may use (`apps/companies/deps.py:11-21`).
+- `assistant_research_style` (standard or deep) and `model_deep` are in `core/config.py:507-512`. Only the Platform admin changes settings.
+- The lead card already has a tab called "Research" (F `apps/lead-finder/lead/lead-card-view.tsx:40`).
+
+**Companies, call prep and Today** (`apps/companies/`)
+- Call prep's facts pack is built in `facts.py:190-271`, with the stage facts always last. `leads_used` hides a prep from people without the Lead Finder tick (`api_preps.py:236-242`).
+- Today (`today.py`, `GET /companies/assistant/today`) has five parts: tasks, meetings, pre-reads, calls and deals. "Deals that need a nudge" are my open deals whose close date has passed, or with no contact for `today_quiet_days` (14) (`store.py:688-746`). HubSpot tasks are read live, not copied.
+- The 5-second hold with Undo is in the website only (F `lib/hold.ts`, `apps/assistant/card/hold.tsx`).
+- **Ticks:** eight, fixed in core (`core/auth/features.py:24-95`, `core/api/access.py:37-43`) and mirrored in F `auth/can.ts`. A project can't add its own, and a new backend project with no ticks is closed to everyone but Admins.
+- **The website:** `MODULES` and `PLANNED` are in F `modules.ts`. A one-page module shows as a plain link, in `MODULES` order (F `shell/app-sidebar.tsx:257-306`). Module tones are only `lead` and `companies` (F `shell/tone.ts:7`). `router.tsx:78-80` passes `app.id` where `app.app` is meant.
+
+**HubSpot deals** (`core/hubspot/models.py:145-177`)
+- **Copied:** name, stage and pipeline (as labels), amount, close date, owner, created date, last contacted, next step, and the one primary company. HubSpot has 8,943 deals (`HUBSPOT.md:367`).
+- **Not copied:**
+  - time in stage (`hs_v2_date_entered_current_stage`), the deal's last activity (`notes_last_updated`), next activity date (`notes_next_activity_date`), number of contacts (`num_associated_contacts`), and HubSpot's closed flag per stage;
+  - the custom fields, such as `have_you_tagged_the_decision_maker_`, `is_there_a_strong_incumbent_`, `have_you_added_2_relevant_contacts_to_the_deal_`, `have_you_talked_to_a_second_client_contact_`, `last_connected_call`, `deal_overview` and `risks___challenges`;
+  - deal-to-contact links.
+- There is no index on `owner_id`. A new deal field needs four changes: `fields.yaml:128-138`, `DealColumn` in `mapping.py:80-91`, `DealRow` and the model, plus a migration.
+- **"Open" is worked out two ways** in code, and both differ from HubSpot's own closed flags (`apps/companies/deals.py:17-31`; `core/hubspot/matching.py:455-462`).
+- **Contacts and calls are probably empty.** The key lacked `crm.objects.contacts.read` on 15 Nov, and the laptop's copy had no contacts on 25 Nov. Contacts are copied with job titles (`models.py:315-344`). Calls are copied with notes, the company and one contact, and no deal (`models.py:347-371`).
+- **Writes:** nothing writes to deals. `crm.objects.deals.write` isn't asked for anywhere (its probe answered 403 on 15 Nov). Call notes write calls, tasks and company fields (`note_batch.py:332-419`; `core/hubspot/activities.py`). The HubSpot client can update any object (`client.py:1002-1008`).
+- **Owners:** `core.users.hubspot_owner_id` links a person to an owner (PLAN-V23). `GET /companies/team` lists owners.
+- **Pipelines** (labels, from HubSpot on 3 Nov):
+  - Sales Pipeline (16 stages): Unqualified Information Deal, Verified Information Deal, Contour Validated Deal, Qualified Deal, Strategy Proposal Request, Early Strategy Engagement, Handed Over to Client Relations, Proposal Submitted - <50%, Proposal Submitted - 50%, Proposal Submitted - 70%, Design Engagement, LOI, Ordered - Contract Signed (closed), Closed lost (closed), Dissolved (closed), On Hold.
+  - Leads (1 stage): Lead.
+  - Whales Pipeline (10 stages): Unqualified Deal, Validated Whale, Qualified Deal - Pre Hand Over, Handover/Active Pitching, Proposal Submitted <50%, 50% and 70%, Design Engagement, Contract Signed - transfer to main pipeline (closed), Closed lost (closed).
+
+**Tests**
+- New tables join `TEST_TABLES` and the other lists the `db-migration` skill names.
+- A new answer form needs its own branch in the fake Claude (`tests/lead_finder/samples.py:515-532`).
+- The e2e fake backend seeds its data by hand (`tests/e2e/serve.py`: a seed function, then its tables in `WIPED_TABLES`).
+- Every route needs an access guard, and every write a write guard (`tests/core/test_v19_access_passwords.py:73-95`). New routes join `tests/core/test_contract_routes.py`.
+- The newest migration is `0030_v28_live_voice`, so the next is `0031`.
+
+## Choices made for you
+
+**Every part**
+1. **Where the code goes.** Research (with My accounts) and Deals are tabs of their own on the website (F `apps/research/`, F `apps/deals/`), each with its own routes, tables and tick. Their backend lives inside the Companies project, in folders of their own (`apps/companies/research/`, `apps/companies/accounts/`, `apps/companies/deals/`), beside Today, call prep, the owners and the HubSpot writer they use. That's how the Assistant tab works today. A new backend project would need new ticks fixed in core, and new hooks to reach Companies' data. (In chat on 26 Nov, a separate `apps/research` was suggested. The code showed this way is simpler and safer.)
+2. **Two new ticks:** `companies.research` (Research and My accounts) and `companies.deals` (Deals). Admins get both. Staff and Viewers get neither until a Platform admin ticks them (**TBC with Levi**). A Viewer may read, but never start a research or update HubSpot.
+3. **Costs.** Every Claude request goes through the caps, the daily limit and the lanes. The new switches and limits are Admin settings, off or low by default, and only the Platform admin changes them. Their numbers wait for Al-khair's OK (A2) before M2.
+4. **Names.** Made-up names only, in code, tests, this plan and commits.
+
+**Part 1: better leads (quality)**
+
+5. **Past the lead stage is a fact the research finds.** `expected_move` (`fields.py:225`) gets a stage: `none`, `thinking`, `in_market` (looking for space), `committed` (a lease signed or space committed), `under_way` (design or fitout started), `moved` or `unknown`. Each stage comes with its date and source link. The prompts explain each stage, with made-up examples.
+6. **What each stage does.**
+   - `committed` or `under_way` makes the lead a Drop, with a reason like "Past the lead stage: signed a lease at a new address in March 2026", and its source.
+   - `in_market` is a supporting sign (medium), never a main one.
+   - `moved` keeps today's rules: Watch for 12 months, then the fitout dampener.
+   - A rule setting chooses Drop or Watch: `past_stage: drop` (**TBC with Levi**, L1).
+7. **Catch it before research where possible,** so it costs nothing and takes no place in the target.
+   - Discovery's answer form says, for each company, whether its only news is a signed lease or a move (`office_news_only`). Choose leaves those out, and the run's feed counts them.
+   - The searches that look for signed leases and relocations (`queries.yaml:61, 197, 198, 200`) are reworded. They look for companies thinking about space (outgrowing it, reviewing options, a lease ending, hiring), not ones that have signed.
+   - The Property Daily parser keeps each report's category. SC (space commitment), DT, DD and FT (design and fitout) mark the company past the lead stage. REL (relocation planning) marks it `in_market`. A "future office" record means `committed`, no longer a `lease_ending` sign.
+   - A company that research still drops is counted on the run, like "Left out after research: 2, past the lead stage". T1-5 uses that count to see whether more is needed.
+8. **Competitors out.** A new exclusion group in `criteria.yaml`, kind `industry`: "Fitout, interior design, workplace design, architecture and commercial builders" (**TBC with Levi**, L2). These firms leave the "Other corporate professional services" priority group. Discovery's prompt skips them too. Levi's example, a company buying an architecture firm, is caught because the buyer is itself in the group.
+9. **Growth first.**
+   - A lead needs at least one growth sign to be A or B. With only office signs (lease ending, long tenure, in the market), it is C at most, which is Watch.
+   - `lease_ending` becomes "Lease ending in 1 to 3 years, no new office chosen", and moves down to medium.
+   - `fast_growth` and `merger_or_takeover` move up to very_high, and `hot_industry_growth` up to high.
+   - `office_constrained` needs a growth sign too.
+   - These are **TBC with Levi** (L3). The `rule-change` skill sets the exact points within the rules' own checks.
+10. **Would call and Wouldn't call.**
+    - The card's "Useful" and "Not useful" become "Would call" and "Wouldn't call". They use the same `leads.useful` column, and show on each Results row too.
+    - "Wouldn't call" asks for one reason: the reject reasons, plus "Past the lead stage" and "A competitor". The reason goes in a new column, `useful_reason`.
+    - Results and each run show counts, like "Would call 12 · Wouldn't call 5 · Not marked 13", and the reasons.
+    - These marks are this plan's measure, and the next rule change's.
+
+**Part 2: more leads (volume)**
+
+11. **6 months first, then 30 days.** An automatic run looks back 180 days in a city that has had no finished automatic run in the last 60 days (TBC). After that it looks back 30 days, which is Levi's "four weeks". The Start page keeps its choices: 7, 30, 90 and 180 days, with 90 as the default. A 6-month run finds more, and its caps still hold: US$20 and 20 companies a run, and the round's US$150.
+12. **Industry searches.**
+    - A new list in `queries.yaml` holds Levi's top 5 industries (**TBC with Levi**, L4). Each has 3 to 6 roles it hires when it grows.
+    - The starting list is `hot_industry_growth`'s energy transition, defence and critical minerals, plus two from the priority sectors.
+    - New placeholders `{industry}` and `{roles}` build searches like "{city} {industry} company hiring {roles} {year}".
+    - The Start page gets an optional "Industries" choice. Automatic runs use all 5. A run's search cap still holds.
+13. **Open roles from public pages.** The growth searches ask how many open roles a company advertises, from its careers page or public job boards, with the link and date. Only what web search returns counts, as the "read, don't scrape" rule says.
+14. **Core Signal: built, but off.**
+    - A client in `core/coresignal/`, shaped like Signal Hire's. It reads a company's headcount now and 12 months ago, and its open jobs.
+    - It stays off until `CORESIGNAL_API_KEY` is set and `core_signal` is in a new `size.growth_sources` list.
+    - It adds two facts, `headcount_change_12m` and `open_jobs`. The code adds `fast_growth` when headcount grew 20% or more in 12 months, or there are 10 or more open jobs (**TBC with Levi**).
+    - A month's saved copy goes in `lead_finder.coresignal_details`, and a credit cap per run applies (20, TBC).
+    - The session reads Core Signal's public API docs first, and writes the endpoints, fields and credits in the Log.
+    - Third-party listings put historical headcount on a premium plan (about US$1,200 to 1,500 a month, not confirmed). So its cost goes to Levi before any key (L5).
+15. **The real target stays 20** (`run_max_companies`). Raising it is Al-khair's call on spending (A2), not part of this build.
+
+**Part 3: Research**
+
+16. **The report store** is `companies.research_reports`, one row per research.
+    - The newest finished report for a company is its current report.
+    - A company's key is its HubSpot id when known, else its website's domain, else its name and city.
+    - A row holds the facts with source links, the signs, tier and score, Why now, the findings, the style (standard or deep), the cost, the run, who started it and when.
+    - A report is filled when its run ends, even if nobody has the page open.
+17. **The engine stays in the Lead Finder,** reached through the core hook as today.
+    - `CompanyResearch` gains `report(session, lead_id)`, which turns a lead card into a report shape defined in core.
+    - The Research code uses the hook without the per-person filter, because the engine runs for people without the Lead Finder tick. The `companies.research` tick gates it instead.
+    - A research started here or in the Assistant is the same run of one company: the People lane, at most 2 places, findings as they arrive, and the caps and daily limit.
+    - It uses the same `assistant_research_style` setting, shown on screen as "Research style".
+    - A person who starts a research on a HubSpot company sends its name to Claude, as PLAN-V27's Assistant research does, because they asked for it. The monthly scan and the deal reviews follow the names switch (L6).
+18. **The tab** is one page, `/research`, with two views.
+    - **Reports:** every report (mine, my team's or all), searchable by company, newest first.
+    - **My accounts:** Part 4.
+    - At the top, a box: "Research a company" (a name, plus a city or website if known). It shows what we already know at once, for free. Then it asks "Research Northwind? About US$0.40.", its only question, because it spends money. Then each finding shows as it arrives, then the report at `/research/<id>`.
+19. **Fresh for 30 days.** A report younger than `research_reuse_days` (30, TBC) opens at once, with "Research again". Older reports stay in the company's history.
+20. **Links:**
+    - The company page (`company-view.tsx`) and the call prep panel show "Research: 3 days ago · Open", or "Research this company".
+    - Call prep adds a fresh report's facts (R1, R2 …) just before the stage facts, under the same rules: no emails or phones, and names as today. It marks the prep `report_used`, so people without the Research tick don't get it.
+    - The Assistant's "Research Northwind" opens a fresh report (`open_report`). A research it starts lands in the Research tab.
+    - The lead card's "Research" tab becomes "Findings", with a link to the report.
+21. **Findings for people without the Lead Finder tick** come through a Research route that relays the run's `finding` and `company_done` events. The run's own feed checks Lead Finder access.
+22. **Deep or standard.** Standard, until PLAN-V27's T5-2 and T5-3 decide.
+
+**Part 4: My accounts**
+
+23. **A monthly job,** `companies.account_scan`, off by default because each scan costs money. It runs on the first Monday of the month at 7:00 am Melbourne (TBC). It covers each person with a Contour account and a HubSpot user (PLAN-V23), and their HubSpot companies.
+24. **A free pass first,** from our copy only: Property Daily's lease end in 1 to 3 years, saved headcount growth (Signal Hire or Core Signal), a fresh report's signs, and how long since the last activity. It ranks every company and costs nothing.
+25. **A news pass** for the free pass's top 150 (TBC).
+    - Each company gets one short Claude request, with at most 2 web searches. It looks for the last 30 days' growth signs, new top leaders, mergers and office news, each with its link.
+    - It sends HubSpot company names to Claude, so it runs only while `HUBSPOT_NAMES_TO_CLAUDE_OK` is on (**TBC with Levi**, L6).
+    - Until then the scan does the free pass only, and says so.
+26. **The pick:** the top 50 for each owner (`account_picks_per_owner`, TBC), each with its reasons and links. "Jump on this now" marks a strong growth sign or a new top leader in the last 14 days (TBC), at the top with a badge.
+27. **Where it shows:** a "Worth a call" filter on Companies, the My accounts view in Research, and a "Worth a call this month" part on Today (your top 5).
+28. **Cost:** about US$0.05 a news check (TBC), so about US$7.50 an owner a month for 150 companies. A month cap, `account_scan_cap_usd`, applies (A2). T4-3 measures it.
+
+**Part 5: Deals**
+
+29. **More deal data from HubSpot.**
+    - The sync also reads time in stage, the deal's last activity and next activity date, the number of contacts, and HubSpot's closed flag for each stage.
+    - It also reads the custom fields the checks use: decision maker tagged, strong incumbent, 2 contacts added, second contact talked to, deal overview, risks and challenges, and last connected call. The final list is TBC with Levi.
+    - Deal-to-contact links are stored once the contacts scope is on.
+    - An index on `owner_id`.
+30. **Active** means HubSpot doesn't mark the stage closed, and the Deals tab uses only that. The Companies page and the matcher keep their own rules in this plan (L7 asks Levi which stages count as won).
+31. **The checks** are free, pure code, in `apps/companies/deals/rules.yaml`. Each number is **TBC with Levi** (L8).
+    - No contact for `today_quiet_days` (14, the same setting Today uses).
+    - In one stage for 45 days or more.
+    - One contact or none.
+    - No decision maker tagged.
+    - No next step: it's empty, and there's no next activity date.
+    - The close date has passed.
+    - A strong incumbent or a competitor is named.
+    - A contact with a senior title not contacted for 90 days (once contacts are copied).
+    - **Rating:** red with 2 or more, amber with 1, green with none (TBC).
+32. **What's missing.** Each stage's must-have fields and 3 good next steps go in `apps/companies/deals/playbook.yaml`. The first version is a draft from the stage labels in "What exists already", marked **TBC with Levi**. He will send best-practice scenarios (L9).
+33. **The review** happens when a deal is opened. It's paid, and small.
+    - One Claude request on `model_prep`, with the deal's facts: its fields and flags, and the last 10 call notes with emails and phones removed. Names are hidden while `HUBSPOT_NAMES_TO_CLAUDE_OK` is off, as call prep does. It also gets the company's current report if fresh, and the stage's playbook.
+    - It writes "This week: …", up to 3 next steps, what's missing, the fields it can fill from call notes (each with its source call), and one suggested email (a subject and 3 to 5 lines).
+    - Every line cites a fact id, or it's dropped.
+    - It's saved for 7 days (`deal_review_reuse_days`), with "Review again". About US$0.02 a deal (TBC).
+    - `deal_review_enabled` is off by default, and a day cap applies, `deal_review_cap_usd` (A2).
+34. **Filling fields.**
+    - Each suggested fill shows the field, the new value and its source call.
+    - "Update HubSpot" previews first, then the 5-second hold with Undo, then the core writer: empty fields only, written once and logged.
+    - It needs `crm.objects.deals.write` on the key (A4), and `HUBSPOT_WRITE_ENABLED`. Until then the card says "Updating deals isn't on yet. Ask your Platform admin.", and offers Copy.
+    - Changing a filled field, or a stage, isn't in this plan.
+35. **The email** shows as text with Copy, and "Make it a task" (a HubSpot task through today's task route). Contour sends no email itself.
+36. **The tab.**
+    - An owner picker: Me, a teammate (from `GET /companies/team`) or everyone, with Me first.
+    - The list: red first, then amber, then green. Each row shows the deal, company, stage, days in stage, amount, close date, last contact, rating and top flag.
+    - A deal page with "Next deal" (and J and K).
+    - Who may see which deals: everyone's (**TBC with Levi**, L10).
+37. **Today.** The Deals part keeps "Deals that need a nudge". It adds each deal's top check and one suggested action, like "Call the CFO: not contacted for 3 months", with "Make it a task", "Open deal" and "Not now" (which hides it for 7 days). Up to 10, red first.
+38. **Voice.** "What's next on the Northwind deal?" opens the deal. It's a new command action, `open_deal`, and typing works too.
+
+## Words on screen
+
+- "Past the lead stage: signed a lease at a new address (March 2026)."
+- "A competitor: interior design."
+- "Would call" · "Wouldn't call" · "Why not?"
+- "Research a company" · "Research Northwind? About US$0.40." · "Research: 3 days ago · Open"
+- "Worth a call this month" · "Jump on this now"
+- "This week on this deal: …" · "Missing: …" · "Not contacted for 3 months: the CFO" · "Update HubSpot" · "Make it a task" · "Next deal"
+
+The final words follow `engine/DESIGN.md` and PLAN-V15's words for errors.
+
+## What it costs
+
+- **To build:** time only. Every test uses fakes.
+- **To check at the laptop** (paid, on Al-khair's word), about US$26 at most:
+  - the test set, about US$4;
+  - one Melbourne run, at most US$20 (its cap);
+  - one research, about US$0.40;
+  - the account scan on 20 companies, about US$1;
+  - 10 deal reviews, about US$0.20.
+- **To run** (TBC until measured): a research about US$0.40 a company; the account scan about US$7.50 an owner a month; a deal review about US$0.02. Core Signal is a monthly plan, with its cost TBC (L5).
+- **New packages:** none expected. A new one needs Al-khair's OK.
+
+## Who builds it
+
+One cloud session builds every step, in order. It hands each step to the right agent in `.claude/agents/`, and keeps the plan, the ticks and the commits itself.
+
+| Work | Agent | Skills |
+|---|---|---|
+| Rules, prompts, scoring and searches (T1-1 to T1-3, T2-1, T2-2) | `rules-agent` | `rule-change` |
+| Backend: routes, tables, the sync, Core Signal, the scan, Deals | `backend-agent` | `api-change`, `db-migration` |
+| Screens | `frontend-agent` | `ui-build`, `design-review` |
+| Each part's check | `review-agent` | `flow-trace`, `security-check` |
+
+**Migrations, in order** (each takes the next free number; `master`'s newest is `0030_v28_live_voice`): `0031_v29_lead_marks` (T1-4), `0032_v29_coresignal` (T2-3), `0033_v29_research` (T3-1), `0034_v29_account_picks` (T4-1) and `0035_v29_deals` (T5-1).
+
+## How to work this plan (in a cloud session)
+
+**Starting**
+- Al-khair starts a session at claude.ai/code on `hizWindy/contour`, branch `master`, and says `implement v29`. A later session says the same line, and carries on from the first step that isn't ticked.
+- Read `AGENTS.md`, `engine/AGENTS.md`, this section, "Decided in chat" and "Choices made for you". Then read the step's own files.
+
+**The branch**
+- If `origin/plan-v29` exists: `git fetch origin`, `git switch plan-v29`, then `git pull`. If not: `git switch -c plan-v29 origin/master`.
+- Push after every finished step: `git push -u origin plan-v29` the first time, then `git push`. If the session can't push that name, work on its own branch and write the name in the Log.
+- Never push `master`, never force-push, never delete a branch, and never open or merge a pull request. (`gh pr` doesn't work in the cloud anyway.)
+
+**The computer.** A fresh Ubuntu 24.04 with about 4 CPUs and 16 GB. It can be paused and rebuilt, which stops any running command.
+- **Each new computer:** `uv sync --frozen` in `engine/backend`, `npm ci` in `engine/frontend`, and `uv run pre-commit install` in `engine/backend` (a fresh copy has no hook).
+- **The database,** for the integration tests:
+  - Write `engine/.env` with the `POSTGRES_*` lines only. Git ignores it. Never put a key in it.
+  - First try Docker, as on the laptop: `docker compose up -d` in `engine/` (PostgreSQL 18 with pgvector).
+  - If Docker won't start, use the computer's PostgreSQL 16: `apt-get install -y postgresql-16-pgvector` (with `sudo` if needed), `service postgresql start`, then make the user and database.
+  - Write in the Log which one worked.
+- **The memory model** (FastEmbed's `BAAI/bge-small-en-v1.5`) downloads from Hugging Face, which the cloud's default network blocks. Tests that need it fail. Write how many in the Log: M1 runs them on the laptop.
+- **Slow commands.** A command stops after 2 minutes unless it's given a longer timeout (up to 10 minutes) or runs in the background. The commit hook runs the fast tests, which take about 4 minutes on the laptop, so commit with a 10-minute timeout. Run the integration tests one folder at a time.
+- Don't run the backend tests and the website tests at the same time.
+
+**Keys and data**
+- **No keys:** no Claude, HubSpot, Signal Hire, Core Signal or Google key. If one shows up in the environment, don't use it and don't print it, and say so in the Log.
+- **No real data:** no HubSpot copy, no Property Daily pages and no saved leads. A step that needs them ships a free script that Al-khair runs on the laptop (marked "at the laptop").
+- **Made-up names only,** like "Northwind", "Sample Logistics Pty Ltd" and "Jo Sample". Never a real company or person, in code, tests, this plan or a commit message. The cloud can't check names against our HubSpot copy, so don't use a real brand even as an everyday word.
+
+**Commits and ticks**
+- Follow the `git-workflow` skill: small commits, the step in the message (like `PLAN-V29 T1-1: past the lead stage`), files staged by name, and the hook never skipped.
+- Tick a step when its "Done when" is true, with the date and the commit. Update the Progress line and add a line to the Log. Commit the tick and push.
+- **A step that needs Al-khair** (a look, a paid check, a real-data check or Levi's answer): build everything else, mark it "built, waiting for …", list it in "At the laptop", and carry on. Never stop the build for it.
+- **The contract and types:** after a route change, run `uv run engine openapi`, then `npm run types`. Never edit `openapi.json` or `src/api/schema.d.ts` by hand.
+- **The AI Brain isn't in the cloud.** The Log is the memory. Before the context runs low, commit, push, and write in the Log where the work stopped and what's next.
+- **Stop and ask** if a step seems to need a new package, a key, a change to another plan's open work, or a change this plan doesn't describe.
+
+## Cloud set-up (Al-khair, once, about 5 minutes)
+
+At claude.ai/code, in the environment's settings:
+- **Network:** Limited, with package managers allowed (the default). Optional: add `huggingface.co`, and the download host it sends you to (TBC), so the memory model's tests can run.
+- **Environment variables:** no keys. Optional: `BASH_DEFAULT_TIMEOUT_MS=600000` and `BASH_MAX_TIMEOUT_MS=1800000`, for the long test runs.
+- **Setup script** (optional; it saves time at each start):
+  ```bash
+  #!/bin/bash
+  apt-get update -y || true
+  apt-get install -y postgresql-16-pgvector || true
+  ```
+- **Optional:** a GitHub rule that blocks pushes to `master` from anyone but you. The cloud's proxy doesn't stop them.
+
+## Before the build starts
+
+- [ ] **S0. The branch and the computer.**
+  - Make `plan-v29` (see "The branch"), set up the computer, and push the branch.
+  - Run the baseline: ruff, mypy and the fast backend tests; the website's lint, types and tests; and the integration tests if the database came up. Write the counts in the Log.
+  - Check that the newest migration is still `0030_v28_live_voice`. If not, shift this plan's numbers.
+  - **Done when:** `plan-v29` is on GitHub, the fast backend tests and the website tests pass, and the Log has the baseline and which database worked.
+
+## Part 1: better leads (quality)
+
+- [ ] **T1-1. Past the lead stage.** (`fields.py` `expected_move`, the research and discovery prompts with new versions, `criteria.yaml`, `scoring.py`, `steps/choose.py`, `queries.yaml`, `core/sources/property_daily/parse.py`, `property.py`, the fake Claude.) Choices 5 to 7.
+  - **Done when:** tests with saved sample answers pass:
+    - a signed lease or a space commitment drops the lead, with its reason and source, and a fitout under way drops it too;
+    - in the market is a medium supporting sign, and a past move keeps today's rules;
+    - discovery leaves out a company whose only news is a signed lease, and that company doesn't count toward the target;
+    - a Property Daily SC, DT, DD or FT record marks the company past the lead stage, REL marks it in the market, and a future office is no longer a `lease_ending` sign;
+    - the reworded searches no longer ask for signed leases, and the run's feed counts what was left out;
+    - `lead-finder forms` passes.
+- [ ] **T1-2. Competitors out.** (`criteria.yaml`, the prompts.) Choice 8.
+  - **Done when:** tests pass: a fitout, interior design, architecture or commercial building firm is a Drop, with "A competitor: …"; a company with "design" in its name in another industry (like "Sample Design Software") stays; and the rules' own checks pass.
+- [ ] **T1-3. Growth first.** (`criteria.yaml` signs and points, `scoring.py`.) Choice 9.
+  - **Done when:** tests pass: a lead with only office signs can't be A or B; growth plus lease news scores above growth alone; a decided move never scores; and the points table is in the Log, before and after.
+- [ ] **T1-4. Would call and Wouldn't call.** (`0031_v29_lead_marks`, `api_leads.py`, `lead_store.py`, the card's actions, the Results row, the run summary.) Choice 10.
+  - **Done when:** backend and website tests pass, at 1440 and 390 px: marking from the card and from the row, the reason, the counts on Results and on a run, and a Viewer can't mark. Then Al-khair has looked.
+- [ ] **T1-5. The proof** (at the laptop).
+  - **Free:** `lead-finder rejudge` on the laptop's saved leads, with the tier counts before and after, and each lead that moved. PLAN-V27's replay test still passes.
+  - **Paid, on Al-khair's word:** `lead-finder testset --yes` (about US$4), with every company inside its `tier_range`. Then one Melbourne run (at most US$20). Levi marks its leads, and the share of "Would call" is compared with his 23 Nov view.
+  - **Done when:** the Log has the numbers, and the new-lead count is the same as, or higher than, the last comparable run.
+- [ ] **T1-6. Part 1 check.** Ruff, mypy, the fast tests, and the Lead Finder's integration tests (if the database is up). The website's lint, types, tests and build. The contract and types. The `security-check` skill, and the `flow-trace` skill on marking a lead.
+  - **Done when:** all pass, and the numbers are in the Log.
+
+## Part 2: more leads (volume)
+
+- [ ] **T2-1. 6 months first, then 30 days.** (`jobs.py`, `round.py`.) Choice 11.
+  - **Done when:** tests pass: a city's first automatic run looks back 180 days and the next one 30; a city with a finished automatic run in the last 60 days gets 30; and a run a person starts keeps the choice they made.
+- [ ] **T2-2. Industry searches and open roles.** (`queries.yaml`, the placeholders in `rules.py`, `params.py`, `steps/plan.py`, the Start page, the growth questions.) Choices 12 and 13.
+  - **Done when:** tests pass: each industry makes its searches with its roles; the Start page's choice reaches the run; automatic runs use all 5; the search cap holds; and open roles come back with a link and a date.
+- [ ] **T2-3. Core Signal, built but off.** (New `core/coresignal/`, `apps/lead_finder/coresignal_company.py`, `0032_v29_coresignal`, the settings, the source lists, a fake in `tests/`.) Choice 14.
+  - **Done when:** tests with saved sample answers pass:
+    - no key means no call and no error;
+    - with a key and the switch on, a company is read once a month;
+    - the credit cap holds, and a timeout isn't retried;
+    - the growth facts reach the card with their source, and `fast_growth` follows the numbers.
+    - The Log has Core Signal's endpoints, fields and credits, from its public docs.
+- [ ] **T2-4. Part 2 check.** As T1-6, plus PLAN-V27's replay test.
+  - **Done when:** all pass, and the numbers are in the Log.
+
+## Part 3: Research
+
+- [ ] **T3-1. The report store and the hook.** (`apps/companies/research/`, `0033_v29_research`, `core/company_leads.py`, `apps/lead_finder/company_leads.py`, and the ticks in `core/auth/features.py`, `core/api/access.py` and F `auth/can.ts`.) Choices 2, 16 and 17.
+  - **Done when:** tests pass:
+    - a run of one company fills its report when it ends, even with nobody watching;
+    - the current report is the newest finished one, and the three kinds of company key work;
+    - a person with `companies.research` but without the Lead Finder tick gets a report;
+    - a Viewer can't start one, and the eight old ticks still work.
+- [ ] **T3-2. The routes:** start (with an idempotency key), a company's current report, the list, one report, and the relayed findings. Choices 18, 19 and 21.
+  - **Done when:** the API tests pass, the contract and types are made again, and every route has its guard.
+- [ ] **T3-3. The tab.** (F `apps/research/`, `modules.ts` with Research out of `PLANNED`, the Home card, the menu order, the `router.tsx` fix, made-up reports in the e2e fake backend.) Choice 18.
+  - **Done when:** website tests pass at 1440 and 390 px: the search box, what we know, the cost question, findings as they arrive, the report page, Reports with its filters, the menu order (Decided in chat, 5), the prefetch test and the design checks. Then Al-khair has looked.
+- [ ] **T3-4. The links:** the company page, call prep's facts (`facts.py`, `prep.py`, `api_preps.py`), the Assistant's `open_report`, and the lead card's "Findings" tab. Choice 20.
+  - **Done when:** tests pass:
+    - a fresh report shows on the company page and in call prep;
+    - a prep made with it is hidden from someone without the Research tick;
+    - "Research Northwind" opens a fresh report, and puts a new one in the tab;
+    - the lead card links to its report.
+- [ ] **T3-5. Part 3 check.** As T1-6, plus the `flow-trace` skill on "Research a company", from the box to the report, and the `security-check` skill on names, scrubbing and access.
+  - **Done when:** all pass, and the numbers are in the Log.
+- [ ] **T3-6. One real research** (at the laptop, about US$0.40, on Al-khair's word), on a company of his choice.
+  - **Done when:** the report's cost and time are in the Log, with no company name.
+
+## Part 4: My accounts
+
+- [ ] **T4-1. The scan.** (`apps/companies/accounts/`, `0034_v29_account_picks`, the job, the settings.) Choices 23 to 26 and 28.
+  - **Done when:** tests pass:
+    - the job is off by default, and the free pass ranks with no Claude request;
+    - the news pass runs only with the names switch on, stops at the month cap, and saves each reason with its link;
+    - the top 50 are saved per owner and month, and "Jump on this now" follows its rule;
+    - a person without a HubSpot user gets nothing.
+- [ ] **T4-2. Where it shows:** the "Worth a call" filter on Companies, My accounts in Research, and "Worth a call this month" on Today (a new Today part). Choice 27.
+  - **Done when:** website tests pass at 1440 and 390 px, and Al-khair has looked.
+- [ ] **T4-3. The real check** (at the laptop). Free: the free pass on the laptop's copy, for one owner (counts only). Paid, on Al-khair's word and after L6: the news pass on 20 companies (about US$1).
+  - **Done when:** the Log has the counts, the cost per company and the time.
+- [ ] **T4-4. Part 4 check.** As T1-6, plus the `flow-trace` skill on a scan.
+  - **Done when:** all pass, and the numbers are in the Log.
+
+## Part 5: Deals
+
+- [ ] **T5-1. More deal data.** (`core/hubspot/fields.yaml`, `mapping.py`, `sync.py`, `models.py`, `0035_v29_deals`, and a free script, `scripts/deal_check.py`.) Choices 29 and 30.
+  - **Done when:** tests with `FakeHubSpot` pass:
+    - the new fields are read and saved, and a field HubSpot lacks only warns;
+    - each stage's closed flag is saved;
+    - deal-to-contact links are saved when the scope allows, and skipped when it doesn't;
+    - a full sync still removes deleted deals;
+    - `deal_check.py` prints counts only, never a name: the active deals, and how many have an owner, an amount, a close date, a next step, contacts, and each custom field.
+- [ ] **T5-2. The checks and the rating.** (`apps/companies/deals/rules.yaml`, `checks.py`, `playbook.yaml`.) Choices 31 and 32.
+  - **Done when:** pure-code tests pass for each check and the rating, with made-up deals, including the edges (14 days, 45 days, and no contacts copied yet).
+- [ ] **T5-3. The review.** (`apps/companies/deals/review.py`, its prompt with a version, the fake Claude.) Choice 33.
+  - **Done when:** tests pass: no email or phone reaches Claude; names are hidden while the switch is off; a line with no fact id is dropped; a review is reused for 7 days; and the day cap and `deal_review_enabled` stop it.
+- [ ] **T5-4. Filling fields and tasks.** (`core/hubspot/activities.py` or `writer.py`, a list of deal fields like `note_fields.yaml`, and the scope in the Companies `AppSpec`.) Choices 34 and 35.
+  - **Done when:** tests with `FakeHubSpot` pass: only empty fields are written, and only once; a field HubSpot changed since the preview is held; without the scope or the switch, nothing is sent and the card says why; and "Make it a task" makes one task.
+- [ ] **T5-5. The tab.** (F `apps/deals/`, `modules.ts` with Deal review out of `PLANNED`, made-up deals in the e2e fake backend.) Choice 36.
+  - **Done when:** website tests pass at 1440 and 390 px: the owner picker, the list and its order, the deal page, the review's states, the fill preview with the hold and Undo, Next deal with J and K, the prefetch test and the design checks. Then Al-khair has looked.
+- [ ] **T5-6. Today and voice.** (`today.py`, `store.py`, F `apps/assistant/today/`, the command step.) Choices 37 and 38.
+  - **Done when:** tests pass: Today's Deals part keeps its nudges and adds the top check and one action; "Not now" hides it for 7 days; and "What's next on the Northwind deal?" opens the deal, typed or said.
+- [ ] **T5-7. Part 5 check.** As T1-6, plus the `flow-trace` skill on opening a deal, filling a field and making a task. At the laptop (free): `uv run engine hubspot-check` (does the key have the contacts read and deals write scopes?), and `deal_check.py` on the laptop's copy.
+  - **Done when:** all pass, and the numbers are in the Log.
+
+## Merge, checks and going live
+
+- [ ] **M1. Merge** (`merge v29`, at the laptop, on Al-khair's word).
+  - In `../contour-v29` on `plan-v29`, run the checks the cloud couldn't: the integration tests on PostgreSQL 18, the memory model's tests, the e2e tests, and the website's full build and page weight.
+  - Then the `merge-check` skill, a fresh `review-agent`, and the `simulator-agent` as a rep, as a Staff member without the Lead Finder, and as a Viewer.
+  - Then `git merge --ff-only plan-v29` in the main folder.
+- [ ] **M2. Deploy** (`deploy v29`), after A2.
+  - Push `master`, then deploy. This ships PLAN-V28's code too. Live voice stays off while `LIVE_VOICE_OK` is unset (TBC: check before the deploy).
+  - On live, set the two ticks for the right people, and `deal_review_enabled` and the account scan as A2 says. Core Signal stays off without a key.
+- [ ] **M3. Live check and Levi's try.** Levi marks a run's leads, then tries a research, his My accounts list and his deals, and says what's wrong.
+- [ ] **M4. The docs.**
+  - The plan list, and `engine/AGENTS.md`: the map, and "How to add a project", since the ticks live in core, so "the core doesn't change" isn't true for a project with ticks.
+  - `engine/DESIGN.md`, and PROJECTS.md (Deal review and Research are built).
+  - The AI Brain, and a short team note written with `/plain`, sent on Al-khair's word.
+
+## At the laptop (for Al-khair)
+
+In the order the build reaches them. None of them stops the build.
+1. **Screens to look at:** T1-4, T3-3, T4-2 and T5-5.
+2. **Free checks:** T1-5 (rejudge), T4-3 (the free pass) and T5-7 (`hubspot-check` and `deal_check.py`).
+3. **Paid checks, on your word:** T1-5 (the test set and one run, about US$24), T3-6 (one research, about US$0.40) and T4-3 (20 news checks, about US$1).
+4. **Then** `merge v29` (M1) and `deploy v29` (M2).
+
+## Waiting on
+
+**Al-khair**
+- **A1.** Approve this plan, or change it (`implement v29`).
+- **A2.** The new limits:
+  - `research_reuse_days`: 30.
+  - The account scan: off, then a month cap (US$40 suggested, TBC).
+  - `deal_review_enabled`: off, then a day cap (US$5 suggested, TBC).
+  - Whether to raise `run_max_companies` (20), for more leads per run.
+- **A3.** The paid checks: about US$26 in all.
+- **A4.** HubSpot scopes, in the HubSpot app the key belongs to: `crm.objects.contacts.read` (for the contact checks) and `crm.objects.deals.write` (for filling deal fields).
+- **A5.** The cloud set-up (optional).
+
+**Levi, on the Lead Finder**
+- **L1.** Past the lead stage: leave it out (Drop), or keep it as Watch?
+- **L2.** Which firms count as competitors?
+- **L3.** Growth first: may a lead with only lease news never be A or B?
+- **L4.** The top 5 industries, and the roles each hires when it grows.
+- **L5.** Core Signal's cost: a monthly plan, and historical headcount may need the premium plan.
+
+**Levi, on Research, My accounts and Deals**
+- **L6.** May HubSpot company names go to Claude for the monthly scan and the deal reviews? This is `HUBSPOT_NAMES_TO_CLAUDE_OK`. Call prep hides names while it's off. Whether live has it on is TBC.
+- **L7.** Which stages count as won? HubSpot marks "Handed Over to Client Relations" open, but our Companies page counts it as won.
+- **L8.** The deal checks' numbers: 14 days, 45 days in one stage, and 90 days for a senior contact.
+- **L9.** The best-practice scenarios for each stage, and the must-have fields.
+- **L10.** May every rep see every owner's deals?
+- **L11.** The tab names and the menu order.
+
+## Risks
+
+- **Fewer new leads.** A company dropped after research still used a place in the target. Most are caught before research (choice 7), the run counts the rest, and T1-5 compares the new-lead count with the last run.
+- **A good lead dropped as too late.** Only `committed` and `under_way`, each with a source, drop a lead. "Wouldn't call" reasons show mistakes, and L1 can turn Drop into Watch.
+- **Cost creep.** A 6-month first run, the industry searches, the scan and the deal reviews all spend more. Each has a cap, the scan and the reviews are off by default, and the laptop checks measure first.
+- **HubSpot names to Claude.** The scan's news pass and the deal review follow the names switch (L6).
+- **A wrong deal update.** Only empty fields, only once, with a preview, a 5-second hold and Undo. Both the scope and the switch are needed.
+- **Thin deal data.** Contacts and calls may be empty (A4). The checks that need them say "Needs HubSpot contacts" instead of guessing.
+- **The cloud can't run everything.** Without PostgreSQL 18 or the memory model, some tests are skipped. M1 runs them at the laptop.
+- **A long build in one session.** If the context runs out or the computer is rebuilt, the Log and a push after every step let the next session carry on.
+
+## Not in this plan
+
+- Research on a market or a sector (later, in the Research tab).
+- Sending email from Contour.
+- Changing a filled deal field, or a deal's stage.
+- The deep research loop by default (PLAN-V27 T5-2 and T5-3).
+- Deploying live voice (PLAN-V28 M2).
+- Raising the Lead Finder's run limits (A2).
+
+## Log
+
+- 30 Nov 2026: drafted from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against `master` (`eded4f04`) by four read-only helpers: the Lead Finder's rules, research and Today, HubSpot deals, and Claude Code's cloud docs. Added to the plan list in `AGENTS.md`, with PLAN-V25 to V28, which were missing. Pushed to `master` on Al-khair's word ("Push the plans"), so a cloud session can start it.
