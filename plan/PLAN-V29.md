@@ -7,7 +7,7 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 - **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Being built since 30 Nov 2026 (`implement v29`), on `plan-v29`. Not on GitHub yet: the push is refused (S0).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 30 Nov 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 2 of 27 (T1-2 and T3-1; T1-1 built, waiting for A6). M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 5 of 27 (T1-2, T1-3, T3-1, T3-2 and T5-1; T1-1 built, waiting for A6). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -370,8 +370,9 @@ At claude.ai/code, in the environment's settings:
 - [x] **T1-2. Competitors out.** (`criteria.yaml`, the prompts.) Choice 8.
   - **Done when:** tests pass: a fitout, interior design, architecture or commercial building firm is a Drop, with "A competitor: …"; a company with "design" in its name in another industry (like "Sample Design Software") stays; and the rules' own checks pass.
   - **Done on 30 Nov 2026** (`4a8c27b`).
-- [ ] **T1-3. Growth first.** (`criteria.yaml` signs and points, `scoring.py`.) Choice 9.
+- [x] **T1-3. Growth first.** (`criteria.yaml` signs and points, `scoring.py`.) Choice 9.
   - **Done when:** tests pass: a lead with only office signs can't be A or B; growth plus lease news scores above growth alone; a decided move never scores; and the points table is in the Log, before and after.
+  - **Done on 30 Nov 2026** (`65f254c`).
 - [ ] **T1-4. Would call and Wouldn't call.** (`0031_v29_lead_marks`, `api_leads.py`, `lead_store.py`, the card's actions, the Results row, the run summary.) Choice 10.
   - **Done when:** backend and website tests pass, at 1440 and 390 px: marking from the card and from the row, the reason, the counts on Results and on a run, and a Viewer can't mark. Then Al-khair has looked.
 - [ ] **T1-5. The proof** (at the laptop).
@@ -406,8 +407,9 @@ At claude.ai/code, in the environment's settings:
     - a person with `companies.research` but without the Lead Finder tick gets a report;
     - a Viewer can't start one, and the eight old ticks still work.
   - **Done on 30 Nov 2026** (`957b35f`, on `plan-v29-b`, which joins `plan-v29` after Part 2).
-- [ ] **T3-2. The routes:** start (with an idempotency key), a company's current report, the list, one report, and the relayed findings. Choices 18, 19 and 21.
+- [x] **T3-2. The routes:** start (with an idempotency key), a company's current report, the list, one report, and the relayed findings. Choices 18, 19 and 21.
   - **Done when:** the API tests pass, the contract and types are made again, and every route has its guard.
+  - **Done on 30 Nov 2026** (`9e85533`, on `plan-v29-b`).
 - [ ] **T3-3. The tab.** (F `apps/research/`, `modules.ts` with Research out of `PLANNED`, the Home card, the menu order, the `router.tsx` fix, made-up reports in the e2e fake backend.) Choice 18.
   - **Done when:** website tests pass at 1440 and 390 px: the search box, what we know, the cost question, findings as they arrive, the report page, Reports with its filters, the menu order (Decided in chat, 5), the prefetch test and the design checks. Then Al-khair has looked.
 - [ ] **T3-4. The links:** the company page, call prep's facts (`facts.py`, `prep.py`, `api_preps.py`), the Assistant's `open_report`, and the lead card's "Findings" tab. Choice 20.
@@ -438,13 +440,14 @@ At claude.ai/code, in the environment's settings:
 
 ## Part 5: Deals
 
-- [ ] **T5-1. More deal data.** (`core/hubspot/fields.yaml`, `mapping.py`, `sync.py`, `models.py`, `0035_v29_deals`, and a free script, `scripts/deal_check.py`.) Choices 29 and 30.
+- [x] **T5-1. More deal data.** (`core/hubspot/fields.yaml`, `mapping.py`, `sync.py`, `models.py`, `0035_v29_deals`, and a free script, `scripts/deal_check.py`.) Choices 29 and 30.
   - **Done when:** tests with `FakeHubSpot` pass:
     - the new fields are read and saved, and a field HubSpot lacks only warns;
     - each stage's closed flag is saved;
     - deal-to-contact links are saved when the scope allows, and skipped when it doesn't;
     - a full sync still removes deleted deals;
     - `deal_check.py` prints counts only, never a name: the active deals, and how many have an owner, an amount, a close date, a next step, contacts, and each custom field.
+  - **Done on 30 Nov 2026** (`b66f668`, on `plan-v29-c`).
 - [ ] **T5-2. The checks and the rating.** (`apps/companies/deals/rules.yaml`, `checks.py`, `playbook.yaml`.) Choices 31 and 32.
   - **Done when:** pure-code tests pass for each check and the rating, with made-up deals, including the edges (14 days, 45 days, and no contacts copied yet).
 - [ ] **T5-3. The review.** (`apps/companies/deals/review.py`, its prompt with a version, the fake Claude.) Choice 33.
@@ -467,6 +470,7 @@ At claude.ai/code, in the environment's settings:
 - [ ] **M2. Deploy** (`deploy v29`), after A2.
   - Push `master`, then deploy. This ships PLAN-V28's code too. Live voice stays off while `LIVE_VOICE_OK` is unset (TBC: check before the deploy).
   - On live, set the two ticks for the right people, and `deal_review_enabled` and the account scan as A2 says. Core Signal stays off without a key.
+  - After the deploy, run one full HubSpot sync (Full copy), so every deal gets its pipeline and the new fields (T5-1). Until then, a deal not changed since the deploy doesn't count as active.
 - [ ] **M3. Live check and Levi's try.** Levi marks a run's leads, then tries a research, his My accounts list and his deals, and says what's wrong.
 - [ ] **M4. The docs.**
   - The plan list, and `engine/AGENTS.md`: the map, and "How to add a project", since the ticks live in core, so "the core doesn't change" isn't true for a project with ticks.
@@ -547,10 +551,10 @@ In the order the build reaches them. None of them stops the build.
     - Integration: core 703 passed, 20 failed; companies 515 passed; e2e 1 failed.
     - The Lead Finder's folder ran past its 50 minutes, because each test that needs the memory model waits on the blocked download. On T1-1's code with `HF_HUB_OFFLINE=1`, so the model fails fast, it gave 303 passed and 113 failed: 112 need the memory model.
     - The other failure is older: `test_runs_api.py::test_the_run_options_have_everything_the_start_page_draws` expects no `top_up`, but PLAN-V27 M1 kept it.
-    - Every other failure is the memory model (Hugging Face is blocked). M1 runs them on the laptop.
+    - Of core's 20 failures, 10 need the memory model (Hugging Face is blocked), and 10 read `projects/leads/research/COMPANIES.xlsx`, real data kept off GitHub. e2e's failure is the memory model. M1 runs them all on the laptop.
   - The newest migration is still `0030_v28_live_voice`.
   - **Keys:** none of Contour's keys (Claude, HubSpot, Signal Hire, Core Signal, Google) are in the environment. The cloud computer has its own tokens, for GitHub, Google Cloud and AWS. They were neither used nor printed.
-  - **Two lanes:** Parts 1 and 2 are built here, on `plan-v29`. Parts 3 to 5 are built in a second worktree, `.worktrees/v29-b`, on `plan-v29-b`. That branch joins `plan-v29` in plan order after Part 2, and its migrations then move after 0032. Each lane has its own test database (`LEADFINDER_TEST_DB_SUFFIX`).
+  - **Three lanes:** Parts 1 and 2 are built here, on `plan-v29`. Parts 3 and 4 are built in `.worktrees/v29-b`, on `plan-v29-b`. Part 5 is built in `.worktrees/v29-c`, on `plan-v29-c`, which starts from T3-1 (`957b35f`) because it needs the ticks. They join `plan-v29` in plan order after Part 2. Their migrations then become one chain: 0033 after 0032, and 0035 after 0034. Each lane has its own test database (`LEADFINDER_TEST_DB_SUFFIX`).
 - 30 Nov 2026, T1-1 (`e3d6723`), built by the rules-agent.
   - `expected_move` has a stage (none, thinking, in_market, committed, under_way, moved, unknown) with its evidence. It moved to the second answer form, which had room. The first form went from 7,697 to 7,632 of 8,000 characters, the second from 4,393 to 6,116.
   - committed or under_way is a Drop, recorded like an exclusion (`reason_id: past_stage`). So the card shows the reason, the link and Override, with no website change. Example: "Past the lead stage: signed a lease at 1 Sample Street (October 2026)".
@@ -569,7 +573,7 @@ In the order the build reaches them. None of them stops the build.
   - `companies.research_reports` (migration `0033_v29_research`). Its `down_revision` is 0030 for now. At the join it moves after 0032, and `SCHEMA-0033.md` is made again.
   - **A core change the plan doesn't name,** for choice 16 ("filled when its run ends, even with nobody watching"): the run engine calls each project's new `AppSpec.run_finished` after a run ends for good. Each gets a minute, and a failure is only logged. For Al-khair's look at M1.
   - The People tab shows the Research and Deals ticks (a look).
-  - **Checks:** fast tests 3,859 passed; Companies' integration 529 passed (its speed test needs `ANALYZE` on a new database); core's integration fails only the same 20 memory-model tests; website 3,560 passed.
+  - **Checks:** fast tests 3,859 passed; Companies' integration 529 passed (its speed test needs `ANALYZE` on a new database); core's integration fails only the baseline's 20; website 3,560 passed.
   - **Found:** the V19 test `test_every_api_route_has_an_explicit_access_guard` sees 0 routes on FastAPI 0.162, so it checks nothing. A proper walk finds all 152 routes guarded today. T3-2 fixes the test first.
   - **Next:** T1-2 and T1-3 here, and T3-2 on `plan-v29-b`.
 - 30 Nov 2026, T1-2 (`4a8c27b`), built by the rules-agent.
@@ -580,3 +584,65 @@ In the order the build reaches them. None of them stops the build.
   - **Checks:** fast tests 3,907 passed, 45 skipped; `lead-finder forms` ok, no form changed; the gates 3 passed; website types clean. The Lead Finder's integration tests pass, apart from the memory model and the older `top_up` test.
   - **TBC with Levi (L2):** our reading includes a commercial builder that builds or fits out offices. It leaves out a civil builder, and a company that only has "design" in its name. Is a builder of base buildings a competitor too?
   - **An idea, not in the plan (for Al-khair):** the HubSpot watchlist (`watchlist.yaml`) still sends companies in HubSpot industries like "Architecture & Planning" to research, and then they are dropped as competitors. Mapping those industries there would leave them out before research, for free.
+- 30 Nov 2026, T1-3 (`65f254c`), built by the rules-agent. All of it is TBC with Levi (L3).
+  - Without a growth sign, a lead is Tier C at most, a Watch, and keeps its score. The growth signs (`score.growth_signs`) are fast growth, a merger or takeover, a big new contract, new to Australia, a capital raise and growth in a hot industry. `office_constrained` adds its 9 points only beside a growth sign. `tenant_advisor` counts as an office sign, and stays high (18).
+  - **The signs, before and after.** No point value changed: very high 25, high 18, medium 10, low 4; other signs 8 each, 2 at most; tiers A 75, B 55, C 40; dampeners 20 and 10.
+
+    | Sign | Before | After |
+    |---|---|---|
+    | Lease ending (now "in 1 to 3 years, no new office chosen") | very high, 25 | medium, 10 |
+    | Merger or takeover | high, 18 | very high, 25 |
+    | Fast growth | high, 18 | very high, 25 |
+    | Booming industry (`hot_industry_growth`) | medium, 10 | high, 18 |
+    | Big new contract, new to Australia, capital raise | high, 18 | the same |
+    | Tenant advisor, old office (`long_tenure`), in the market | high 18, very high 25, medium 10 | the same, as office signs |
+    | Office constrained | 9 | 9, only beside a growth sign |
+    | Tier A or B | any sign | needs a growth sign |
+
+  - **One made-up lead (fit 22, access 18), before and after.** Change is the strongest sign, plus other signs, plus office constrained (4 is half of 9, when the office's state isn't known).
+
+    | Signs | Before | After |
+    |---|---|---|
+    | Lease ending alone | 25+0+9: 74, B, Pass | 10+0+0: 50, C, Watch |
+    | Old office alone | 25+0+9: 74, B, Pass | 25+0+0: 65, capped to C, Watch |
+    | Tenant advisor alone | 18+0+4: 62, B, Pass | 18+0+0: 58, capped to C, Watch |
+    | Big contract and lease ending | 25+8+9: 82, A, Pass | 18+8+9: 75, A, Pass |
+    | Fast growth alone | 18+0+4: 62, B, Pass | 25+0+4: 69, B, Pass |
+    | Booming industry alone | 10+0+4: 54, C, Watch | 18+0+4: 62, B, Pass |
+
+  - **Versions:** rules 511f5f39d8bf → 8cf187351a3b, extract 7878fcac449b → eedcf1e3fdf5. research, discover and why are unchanged.
+  - **Checks:** fast tests 3,948 passed, 45 skipped; `lead-finder forms` ok, no form changed; the gates 3 passed; the Rules page's tests pass. The Lead Finder's integration tests: 416 passed with a stand-in memory model, and the 1 failure is the older `top_up` test. With three lanes a full integration run is too slow, so the helper ran the sets that use the sample lead. The sample gets a big new contract, so it still passes: now 75, Tier A (was 74, B).
+  - **TBC with Levi (L3):**
+    - which signs are growth signs: the hiring push, a growth list, a new business unit and a new facility are left out;
+    - the strongest sign is still picked by strength, so beside a high growth sign an old office earns 25, and the growth sign 8. Should growth lead instead?
+    - Levi's 15 Nov notes say an old office alone is a lead, but the plan makes it a Watch;
+    - a planned move with nothing chosen is no longer a lease sign.
+  - **For T1-5:**
+    - Discovery still ranks candidates without their strength (`steps/choose.py:152`), so a lease-only company can take a paid place and end as a Watch. If T1-5 shows fewer new leads, rank growth signs first.
+    - The scheduled runs still search for `lease_ending` and `tenant_advisor` (`jobs.py:96`), and the Old offices run will mostly give Watch leads.
+    - Growth signs now earn 7 to 8 more points, so five test-set companies with a top tier of B or C may go over their range.
+    - If Levi picks Watch for L1, a lease sign that Claude still reports beside a signed lease would score. The Drop setting has no such gap.
+  - The Rules page's "Waiting on Levi" list names the three keys this plan added (`rules/words.ts`).
+- 30 Nov 2026, T3-2 (`9e85533`, on `plan-v29-b`), built by the backend-agent.
+  - Five routes under `/api/v1/companies/research`: a company's current report, the list (all, mine or my team's, searchable, newest first), a start with an `Idempotency-Key`, one report, and its findings as they arrive. The findings route relays only the run's `finding`, `company_done`, `company_failed`, `company_skipped` and `run_finished` events.
+  - The PLAN-V19 route guard test walked no route on FastAPI 0.162, so it checked nothing. It now walks all 157 routes, all guarded, and fails if it ever finds fewer than 152.
+  - A new setting, `research_reuse_days` (30, TBC). The style setting's label is now "Research style".
+  - **For Al-khair's look:** while a research of a company is going, a second start answers that one and starts nothing, so two people don't pay twice. This choice isn't in the plan.
+  - **Choice 17, as read:** a HubSpot company picked from our copy is researched under its own name. That name goes to Claude whatever the names switch says.
+  - "What we know" (choice 18) is the current report, any research going now, and the cost. HubSpot's view and Property Daily's lease end aren't in it yet.
+  - **An edge:** a read fills a report whose run ended and was missed, or fails it when the run is gone. If a Lead Finder user later resumes that run, the failed report stays failed.
+  - **Checks:** fast tests 3,860 passed, 45 skipped; Companies' integration 542 of 542; core's integration fails only the baseline's 20; the gates 3 passed; website 3,560 tests passed. One toast timer in `assistant/card/quick.test.tsx` fired after teardown under load, and the file passes alone.
+- 30 Nov 2026, T5-1 (`b66f668`, on `plan-v29-c`), built by the backend-agent.
+  - The sync reads each deal's time in stage, last and next activity, contact count, and Contour's 7 own deal fields (`deal_custom`). The own fields share one JSON column, so Levi's final list needs no migration.
+  - It saves each stage's closed flag, and the deal-to-contact links when the key's scope allows. Without the scope, or on a HubSpot failure, it warns once and keeps the old links. The missing-field warning no longer names a file. Admin's Data tab lists the two new tables.
+  - `core/hubspot/deals.py` has `active_deals()` (choice 30). `scripts/deal_check.py` prints counts only.
+  - Migration `0035_v29_deals`. Its `down_revision` is 0033 for now, and it moves after 0034 at the join.
+  - **Checks:** fast tests 3,878 passed, 45 skipped; core's integration 716 passed, 20 failed (the baseline's 20); the Lead Finder's deal tests fail only on the memory model; the contract is unchanged.
+  - **TBC:**
+    - the own fields' final list and their types (choice 29, Levi);
+    - whether HubSpot refuses deal-to-contact links without the contacts scope (the tests act it out);
+    - whether a changes sync sees a contact added to a deal (a full sync always does);
+    - about 90 more free HubSpot reads per full sync, roughly 11 seconds.
+  - **Found, for T5-3:** `next_step` is still saved with any email or phone number in it, as before. The new text fields are blanked. T5-3 must scrub `next_step` before it reaches Claude.
+- **Found, for a part check:** Companies' speed test (`test_companies_speed`) can fail on a new database (about 600 ms against its 300 ms limit). Its `fill()` runs `ANALYZE` but never commits, so Postgres plans with an earlier test's statistics. One `await db.commit()` after the `ANALYZE` loop fixes it.
+- **Next:** T1-4 here (the backend, then the website), T3-3 on `plan-v29-b`, and T5-2 on `plan-v29-c`.
