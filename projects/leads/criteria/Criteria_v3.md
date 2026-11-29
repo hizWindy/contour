@@ -1,6 +1,6 @@
 # Company criteria, version 3
 
-**Draft.** Levi to confirm. Last updated 2026-11-15 ([PLAN-V16](../../../plan/PLAN-V16.md), Track 1). This is Levi's refinement notes of 15 Nov 2026 (`documents/lead-finder-docs/LEVI_LEAD_FINDER_REFINEMENT.MD`, kept off GitHub), in plain words and with his section numbers. [Version 2](Criteria_v2.md) stays as the old version. The engine follows version 3 only after PLAN-V16 is merged. It reads every number from `criteria.yaml`, so a change from Levi is an edit to that file.
+**Draft.** Levi to confirm. Last updated 2026-11-29 (competitors left out, [PLAN-V29](../../../plan/PLAN-V29.md) T1-2; before that [PLAN-V16](../../../plan/PLAN-V16.md), Track 1). This is Levi's refinement notes of 15 Nov 2026 (`documents/lead-finder-docs/LEVI_LEAD_FINDER_REFINEMENT.MD`, kept off GitHub), in plain words and with his section numbers. [Version 2](Criteria_v2.md) stays as the old version. The engine follows version 3 only after PLAN-V16 is merged. It reads every number from `criteria.yaml`, so a change from Levi is an edit to that file.
 
 **TBC** means to be confirmed. It marks what Levi's notes don't say, where we had to choose. The questions for Levi are at the end.
 
@@ -65,6 +65,7 @@ Left out, not scored. Each goes on its own list with the reason and the evidence
 | 4 | The big four banks and tier-one financial institutions that buy design apart from delivery | |
 | 5 | Organisations where the office is incidental: logistics, manufacturing, retail or hospitality operators whose local staff are mostly not office staff | |
 | 6 | Organisations that buy fitouts only through formal public tender portals, like AusTender, Tenders VIC, Tenders WA and SA Tenders | |
+| 7 | Competitors: fitout, interior design, workplace design and architecture firms, and commercial builders (Levi, 23 Nov, **TBC**, added in PLAN-V29 T1-2) | A company that only has design in its name, like a design software maker. A builder of roads, mines or other civil works |
 
 **How we apply this (TBC):**
 - An excluded lead is a **Drop**, with its reason and evidence. A person with the Lead Finder tick can override it, and the lead is then judged again without the exclusion. The tool records who did it.
@@ -75,6 +76,11 @@ Left out, not scored. Each goes on its own list with the reason and the evidence
 - **Which company is "one"?** The research files each company in an industry group, and the group decides. A company is not left out, and the card flags it, when its industry or its owner says it is: a government-owned or commercialised body (not a department), a member-owned organisation like an industry super fund (not a charity), or an insurer, a fund manager or a customer-owned bank (not a big bank). Insurance and mid-tier financial services are priority sectors in his notes.
 - **The office is incidental** only when the research says the office doesn't matter to how the company works, in a site-heavy industry (construction, mining and metals, machinery, manufacturing, food and beverages, retail, automotive, hospitality, transport and logistics, civil engineering). In any other industry that answer is a flag, not a reason to leave the lead out.
 - **Tender portals** only count when a note says the company buys fitouts solely through them. A company that uses a portal and other routes is a dampener (section 5).
+- **Competitors (Levi, 23 Nov, TBC).** Levi said a company buying an architecture firm is "basically a competitor of us". The research files a firm in the competitors' group when its own business is designing, fitting out or building offices. Such a lead is a **Drop** that says "A competitor: interior design" (its industry), with the link. A person can override it, as with the others.
+  - The buyer in Levi's example is caught because it is itself a design firm. A software company that buys a design studio is not.
+  - A competitor never counts as "Other corporate professional services", the priority sector, even after an override. So it never earns the sector points, and never starts the rivals search.
+  - Discovery is told to skip competitors too.
+  - Which firms count is for Levi (L2). Our reading includes a commercial builder that builds or fits out offices.
 
 ## 4. Signs (Levi calls them trigger events)
 
@@ -307,3 +313,4 @@ These are marked **TBC** above. Each is our proposal until he confirms it.
 7. "Moderate to strong" for procurement red flags: which finding is which.
 8. What happens to version 2's other and weak signs that his notes don't list.
 9. Property Daily's 20 years of history, and which Arealytics cities our licence covers.
+10. Which firms count as competitors (L2, PLAN-V29): fitout, interior design, workplace design and architecture firms, and commercial builders? Is a commercial builder of base buildings one, or only one that builds or fits out offices?

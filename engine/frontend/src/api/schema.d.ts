@@ -5645,6 +5645,11 @@ export interface components {
          *     - `office_incidental`: the office doesn't matter to how the company works, in an industry of
          *       `industries.check_office_size` (logistics, manufacturing, retail, hospitality...).
          *     - `tender_only`: a note says it buys its fitouts only through formal public tender portals.
+         *
+         *     An industry exclusion may also have `reason`, the words of its rule check with `{industry}`
+         *     for the company's industry, like "A competitor: {industry}" (PLAN-V29 T1-2; without it, the
+         *     label and the evidence), and `not_sectors`, the priority sectors its companies never count
+         *     in, even after an override (a competitor is never a professional services firm).
          */
         ExclusionRule: {
             /** Flag */
@@ -5662,6 +5667,10 @@ export interface components {
             label: string;
             /** Meaning */
             meaning?: string | null;
+            /** Not Sectors */
+            not_sectors?: string[];
+            /** Reason */
+            reason?: string | null;
             /** Unless */
             unless?: string[];
         };

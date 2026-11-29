@@ -38,6 +38,7 @@ from apps.lead_finder.rules import (
     LeadFinderRules,
     Result,
     Strength,
+    industry_name_key,
 )
 from apps.lead_finder.sources import host_of, source_kind, url_key
 from core.hubspot.matching import CandidateReason, HubSpotMatch
@@ -366,13 +367,55 @@ def judge(
 # --- Each rule ---------------------------------------------------------------------------
 
 
+def in_groups(group: str | None, names: list[str]) -> bool:
+    """True when Claude's industry group is one of `names`, however its case, its punctuation and
+    its "and" are written: a long name like "Fitout, interior design, workplace design,
+    architecture and commercial builders" can come back with one more comma (PLAN-V29 T1-2)."""
+    if not group:
+        return False
+    key = industry_name_key(group)
+    return any(industry_name_key(name) == key for name in names)
+
+
+def _plain_word(text: str) -> str:
+    """'Interior design' as 'interior design', to follow a colon. A first word in capitals, like
+    'IT services', stays as it is."""
+    if len(text) > 1 and text[0].isupper() and text[1].islower():
+        return text[0].lower() + text[1:]
+    return text
+
+
+def _reason(rule: ExclusionRule, facts: CompanyFacts, evidence: str) -> str:
+    """The words of the rule check: the rule's own `reason` with the company's industry, like "A
+    competitor: interior design" (PLAN-V29 T1-2), or else its label and the evidence."""
+    if rule.reason is None:
+        return f"{rule.label}. {evidence}"
+    industry = facts.industry.value or facts.industry_group or "its industry"
+    return rule.reason.format(industry=_plain_word(industry))
+
+
+def priority_sector(facts: CompanyFacts, rules: LeadFinderRules) -> str | None:
+    """The priority sector the company counts in (Levi's section 2): the sector Claude filed it in
+    (`tier_group`), unless an exclusion says its industry group never counts there, even after a
+    person overrides it (`not_sectors`: a competitor is never a professional services firm,
+    PLAN-V29 T1-2). None when it is in no priority sector."""
+    criteria = rules.criteria
+    sector = facts.tier_group
+    if sector is None or sector not in criteria.industries.priority_sectors:
+        return None
+    for rule in criteria.exclusions:
+        if sector in rule.not_sectors and in_groups(facts.industry_group, rule.industry_groups):
+            return None
+    return sector
+
+
 def _excluded_by(
     rule: ExclusionRule, facts: CompanyFacts, rules: LeadFinderRules
 ) -> tuple[str, str | None] | None:
     """What says this company is one the rule leaves out: (the evidence, its link), or None."""
     industry = facts.industry.value or facts.industry_group or "its industry"
     if rule.kind == "industry":
-        if facts.industry_group not in rule.industry_groups:
+        if not in_groups(facts.industry_group, rule.industry_groups):
             return None
         return f"Its industry is {industry} ({facts.industry_group}).", facts.industry.source_url
     if rule.kind == "office_incidental":
@@ -420,7 +463,7 @@ def _exclusion(
             detail = f"{rule.label}. {override.by} overrode this exclusion"
             return excluded, [RuleCheck(rule="Excluded", outcome="flag", detail=detail)]
         return excluded, [
-            RuleCheck(rule="Excluded", outcome="fail", detail=f"{rule.label}. {evidence}")
+            RuleCheck(rule="Excluded", outcome="fail", detail=_reason(rule, facts, evidence))
         ]
     return None, []
 
@@ -759,10 +802,11 @@ def _filters(
         add("office_relevance", "estimated", "Not known: no industry and no note about the office")
 
     # 5. Sector: a priority sector earns the sector points. Any other sector passes too, so the
-    # score and the tier decide (Levi: other sectors "can qualify on strong signals")
-    priority = criteria.industries.priority_sectors
-    if facts.tier_group in priority:
-        add("sector", "pass", f"Priority sector: {facts.tier_group}")
+    # score and the tier decide (Levi: other sectors "can qualify on strong signals"). A
+    # competitor is in no priority sector (PLAN-V29 T1-2)
+    sector = priority_sector(facts, rules)
+    if sector is not None:
+        add("sector", "pass", f"Priority sector: {sector}")
     elif facts.industry.value is not None:
         add("sector", "pass", f"{facts.industry.value}: not a priority sector, so no sector points")
     else:
@@ -1480,8 +1524,8 @@ def _score_parts(
         if metro and group
         else f"{place}: not one of the places we list"
     )
-    sector = facts.tier_group
-    in_sector = sector in criteria.industries.priority_sectors
+    sector = priority_sector(facts, rules)
+    in_sector = sector is not None
     matters = facts.office_matters.value
 
     # --- Change and timing (50)

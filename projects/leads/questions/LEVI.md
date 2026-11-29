@@ -84,6 +84,7 @@ Added 29 Nov 2026. These use the plan's numbers (L1 to L11 in [PLAN-V29](../../.
   - News of a signed lease older than 18 months doesn't count, unless the move is still to come. 18 months is the age limit Levi gave for a sign.
   - A fitout given to a firm in the last 18 months is "under way", so past the lead stage too.
   - A company looking for space, with nothing chosen, gets a supporting sign of medium strength, never a main one.
+- **L2. Competitors.** Which firms count as competitors, and are left out? Today: fitout and refurbishment firms, interior and workplace designers, architects, and commercial builders that build or fit out offices. Not: a company that only has design in its name, like a design software maker, or a builder of roads, mines or other civil works. They never count as professional services, the priority sector. Is a commercial builder of base buildings a competitor too?
 
 ## Answers
 

@@ -68,7 +68,15 @@ def extract_prompt(rules: LeadFinderRules) -> Prompt:
         *criteria.exclusion_groups,
         *industries.check_office_size,
     ]
-    sectors = industries.priority_sectors
+    # A group that never counts in a sector says so (PLAN-V29 T1-2: a competitor is never a
+    # professional services firm)
+    never = [
+        f"A company in {group} is never in {sector}."
+        for rule in criteria.exclusions
+        for sector in rule.not_sectors
+        for group in rule.industry_groups
+    ]
+    sectors = [*(f"- {g}" for g in industries.priority_sectors), *never]
     # The four dampener checks Claude answers (Levi's section 5, PLAN-V16 T1-5), in plain words
     dampeners = "\n".join(
         f"- {rule.id}: {rule.meaning}"
@@ -82,7 +90,7 @@ def extract_prompt(rules: LeadFinderRules) -> Prompt:
         industry_groups="\n".join(
             f"- {g}: {meaning[g]}" if g in meaning else f"- {g}" for g in groups
         ),
-        priority_sectors="\n".join(f"- {g}" for g in sectors),
+        priority_sectors="\n".join(sectors),
     )
     # The lists come from the rules, so their version is part of this prompt's version.
     return Prompt("extract", text, f"{version}+{rules.version[:6]}")

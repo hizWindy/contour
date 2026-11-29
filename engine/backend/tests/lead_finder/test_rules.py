@@ -161,13 +161,15 @@ def test_every_place_has_a_group_and_a_search_area() -> None:
     assert cities.national not in cities.every
 
 
-def test_the_six_exclusions_are_levis_section_3() -> None:
+def test_the_exclusions_are_levis_section_3_and_the_competitors() -> None:
+    """Levi's six (PLAN-V16 T1-3), and the competitors (PLAN-V29 T1-2, TBC with Levi, L2)."""
     criteria = load_rules().criteria
     assert [(rule.id, rule.kind) for rule in criteria.exclusions] == [
         ("government", "industry"),
         ("not_for_profit", "industry"),
         ("law_firm", "industry"),
         ("big_bank", "industry"),
+        ("competitor", "industry"),
         ("office_incidental", "office_incidental"),
         ("tender_only", "tender_only"),
     ]
@@ -176,6 +178,7 @@ def test_the_six_exclusions_are_levis_section_3() -> None:
         "Standard not-for-profits",
         "Law firms",
         "Premium banks and finance",
+        "Fitout, interior design, workplace design, architecture and commercial builders",
     ]
     # They left the Director review (PLAN-V16 T1-3). The rest of the list stays (TBC).
     assert criteria.industries.director_review == [
@@ -1008,4 +1011,41 @@ def test_no_exclusion_may_take_the_past_stage_id(tmp_path: Path) -> None:
     rules_dir = copy_rules(tmp_path)
     edit(rules_dir / "criteria.yaml", "  - id: law_firm\n", "  - id: past_stage\n")
     with pytest.raises(ValidationError, match="is taken"):
+        read_rules(rules_dir)
+
+
+# --- Competitors out (PLAN-V29 T1-2) ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "reason", ['"A competitor"', '"A competitor: {sector}"', '"A competitor: {industry} {city}"']
+)
+def test_an_exclusions_reason_needs_the_industry_and_nothing_else(
+    tmp_path: Path, reason: str
+) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(rules_dir / "criteria.yaml", 'reason: "A competitor: {industry}"', f"reason: {reason}")
+    with pytest.raises(ValidationError, match=r"needs \{industry\} and nothing else"):
+        read_rules(rules_dir)
+
+
+def test_only_an_industry_exclusion_has_a_reason(tmp_path: Path) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(
+        rules_dir / "criteria.yaml",
+        "    kind: tender_only #",
+        '    reason: "Tender only: {industry}"\n    kind: tender_only #',
+    )
+    with pytest.raises(ValidationError, match="only an industry exclusion has groups or words"):
+        read_rules(rules_dir)
+
+
+def test_an_exclusions_not_sectors_must_be_priority_sectors(tmp_path: Path) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(
+        rules_dir / "criteria.yaml",
+        "not_sectors: [Other corporate professional services]",
+        "not_sectors: [Professional services]",
+    )
+    with pytest.raises(ValidationError, match="not_sectors are not priority sectors"):
         read_rules(rules_dir)

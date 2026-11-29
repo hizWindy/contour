@@ -1,6 +1,6 @@
 # Company criteria, version 2
 
-**Draft.** Levi to confirm. Last updated 2026-11-29 (past the lead stage, [PLAN-V29](../../../plan/PLAN-V29.md) T1-1; before that Levi's 9 Nov changes, [PLAN-V11](../../../plan/PLAN-V11.md), and the lead card's Why now, [PLAN-V12](../../../plan/PLAN-V12.md)). The engine now follows this version. It was built following [PLAN-V2.md](../../../plan/PLAN-V2.md), and [version 1](Criteria_v1.md) is the old one. Every number here is still **TBC** until Levi confirms it, and the engine reads them from `criteria.yaml`, so a change from Levi is an edit to that file.
+**Draft.** Levi to confirm. Last updated 2026-11-29 (past the lead stage and competitors, [PLAN-V29](../../../plan/PLAN-V29.md) T1-1 and T1-2; before that Levi's 9 Nov changes, [PLAN-V11](../../../plan/PLAN-V11.md), and the lead card's Why now, [PLAN-V12](../../../plan/PLAN-V12.md)). The engine now follows this version. It was built following [PLAN-V2.md](../../../plan/PLAN-V2.md), and [version 1](Criteria_v1.md) is the old one. Every number here is still **TBC** until Levi confirms it, and the engine reads them from `criteria.yaml`, so a change from Levi is an edit to that file.
 
 These rules decide which companies the research agent looks for, **before anyone calls them**. Everything new in this version is **TBC** (to be confirmed) until Levi checks it.
 
@@ -45,7 +45,7 @@ Levi said on 9 Nov that the tool finds too few leads, and some too late: Budget 
 
 ### What changed on 29 Nov
 
-Levi said on 23 Nov that many leads came too late. One was about to move into its new head office. Another had "just signed a new lease … plans to move in early 27. So, that's no." Such a company is "probably beyond a lead". Built on 29 Nov ([PLAN-V29](../../../plan/PLAN-V29.md) T1-1). All **TBC**.
+Levi said on 23 Nov that many leads came too late. One was about to move into its new head office. Another had "just signed a new lease … plans to move in early 27. So, that's no." Such a company is "probably beyond a lead". Built on 29 Nov ([PLAN-V29](../../../plan/PLAN-V29.md) T1-1 and T1-2). All **TBC**.
 
 | # | Rule | Before 29 Nov | Since 29 Nov |
 |---|---|---|---|
@@ -53,6 +53,7 @@ Levi said on 23 Nov that many leads came too late. One was about to move into it
 | 2 | Looking for space | Only the tenant advisor sign (high), from news or Property Daily | The research's "looking for space" adds a supporting sign of medium strength, never a main one. The tenant advisor sign stays as it was |
 | 3 | Discovery | Searched for "office lease signed" and "tenant relocating" | Searches for companies thinking about space. A company whose only news is a signed lease or a move is left out before research, and the run counts it |
 | 4 | Property Daily | A future office was a lease ending sign | A future office, a space commitment and a design or fit-out stage mark the company past the lead stage |
+| 5 | Competitors | A design or architecture firm could earn the professional services points | Fitout, interior design, workplace design and architecture firms, and commercial builders, are left out as competitors: a **Drop** that says "A competitor: interior design". See [version 3](Criteria_v3.md), section 3 (PLAN-V29 T1-2) |
 
 ## 2. Does it fit?
 

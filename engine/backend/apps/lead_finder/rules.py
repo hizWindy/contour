@@ -220,6 +220,11 @@ class ExclusionRule(Strict):
     - `office_incidental`: the office doesn't matter to how the company works, in an industry of
       `industries.check_office_size` (logistics, manufacturing, retail, hospitality...).
     - `tender_only`: a note says it buys its fitouts only through formal public tender portals.
+
+    An industry exclusion may also have `reason`, the words of its rule check with `{industry}`
+    for the company's industry, like "A competitor: {industry}" (PLAN-V29 T1-2; without it, the
+    label and the evidence), and `not_sectors`, the priority sectors its companies never count
+    in, even after an override (a competitor is never a professional services firm).
     """
 
     id: str = Field(pattern=r"^[a-z][a-z_]*$")
@@ -232,15 +237,20 @@ class ExclusionRule(Strict):
     # corporation, an industry super fund. It is not left out, and its card shows `flag` instead.
     unless: list[str] = Field(default_factory=list)
     flag: str | None = None
+    reason: str | None = Field(default=None, min_length=1)  # PLAN-V29 T1-2
+    not_sectors: list[str] = Field(default_factory=list)  # PLAN-V29 T1-2
 
     @model_validator(mode="after")
     def check_rule(self) -> Self:
         if self.kind == "industry" and not self.industry_groups:
             raise ValueError(f"exclusion {self.id}: an industry exclusion needs industry_groups")
-        if self.kind != "industry" and (self.industry_groups or self.unless or self.flag):
+        extras = self.industry_groups or self.unless or self.flag or self.reason or self.not_sectors
+        if self.kind != "industry" and extras:
             raise ValueError(f"exclusion {self.id}: only an industry exclusion has groups or words")
         if bool(self.unless) != bool(self.flag):
             raise ValueError(f"exclusion {self.id}: `unless` and `flag` go together")
+        if self.reason is not None and _placeholders(self.reason) != {"industry"}:
+            raise ValueError(f"exclusion {self.id}: `reason` needs {{industry}} and nothing else")
         return self
 
 
@@ -660,6 +670,12 @@ class Criteria(Strict):
             raise ValueError(
                 "An exclusion's industry group is also a Director review or a site-heavy group, "
                 f"or is in two exclusions: {', '.join(clashing)}"
+            )
+        sectors = set(self.industries.priority_sectors)
+        unknown = sorted({s for rule in self.exclusions for s in rule.not_sectors} - sectors)
+        if unknown:
+            raise ValueError(
+                f"An exclusion's not_sectors are not priority sectors: {', '.join(unknown)}"
             )
         return self
 
