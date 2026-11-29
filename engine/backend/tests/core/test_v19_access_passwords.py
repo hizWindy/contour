@@ -7,12 +7,14 @@ import uuid
 from typing import Any, cast
 
 import pytest
+from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from sqlalchemy import select, text
 
 from core import cli
 from core.api.app import create_app
 from core.api.deps import settings_dependency
+from core.api.routes import api_routes
 from core.auth import admin, passphrase
 from core.auth.features import APPS_ORDER, FEATURES, ROLE_DEFAULT_FEATURES
 from core.auth.models import AuditEntry, User, UserSession
@@ -56,7 +58,12 @@ SHARED_SIGNED_IN_READS = {("GET", "/api/v1/schedules")}
 ALL_EIGHT = set(FEATURES)
 
 
-def _route_guards(route: APIRoute) -> list[tuple[Any, ...]]:
+# The route and method pairs the app served on 29 Nov 2026, before PLAN-V29 T3-2's Research
+# routes: a floor, so a walk that finds nothing can never pass again.
+ROUTES_BEFORE_V29 = 152
+
+
+def _guards_of(dependant: Any) -> list[tuple[Any, ...]]:
     found: list[tuple[Any, ...]] = []
 
     def walk(dep: Any) -> None:
@@ -66,21 +73,51 @@ def _route_guards(route: APIRoute) -> list[tuple[Any, ...]]:
         for sub in dep.dependencies:
             walk(sub)
 
-    walk(route.dependant)
+    walk(dependant)
+    return found
+
+
+def _routes_with_guards(app: FastAPI) -> list[tuple[str, frozenset[str], list[tuple[Any, ...]]]]:
+    """Every route as (its full path, its methods, its guards), the routers' own guards included.
+
+    Newer FastAPI (0.162 here) keeps an included router as one lazy entry in `app.routes`, so a
+    plain loop over `app.routes` sees no route at all (`core/api/routes.py`). FastAPI's own walk
+    gives each route with its full path and the dependencies of every router above it."""
+    try:
+        from fastapi.routing import iter_route_contexts
+    except ImportError:  # an older FastAPI copies included routes into app.routes
+        return [
+            (route.path, frozenset(route.methods or ()), _guards_of(route.dependant))
+            for route in app.routes
+            if isinstance(route, APIRoute)
+        ]
+    found: list[tuple[str, frozenset[str], list[tuple[Any, ...]]]] = []
+    for context in iter_route_contexts(app.routes):
+        if isinstance(context.original_route, APIRoute) and context.path is not None:
+            methods = frozenset(context.methods or ())
+            found.append((context.path, methods, _guards_of(context.dependant)))
     return found
 
 
 def test_every_api_route_has_an_explicit_access_guard() -> None:
     """Every route on create_app() must declare its tick/role/app guard or be an explicit
-    public, self-auth, or shared-read route (PLAN-V19 T1-4)."""
+    public, self-auth, or shared-read route (PLAN-V19 T1-4). The walk sees every route the app
+    serves: the same pairs `api_routes` finds, and never fewer than before PLAN-V29 T3-2."""
     app = create_app()
+    routes = [route for route in _routes_with_guards(app) if route[0].startswith("/api/")]
+    walked = {(method, path) for path, methods, _ in routes for method in methods - {"HEAD"}}
+    served = {
+        (method, info.path)
+        for info in api_routes(app)
+        if info.path.startswith("/api/")
+        for method in info.methods
+    }
+    assert walked == served
+    assert len(walked) >= ROUTES_BEFORE_V29
     unguarded: list[tuple[str, str]] = []
-    for route in app.routes:
-        if not isinstance(route, APIRoute) or not route.path.startswith("/api/"):
-            continue
-        guards = _route_guards(route)
-        for method in sorted(route.methods or ()):
-            key = (method, route.path)
+    for path, methods, guards in routes:
+        for method in sorted(methods - {"HEAD"}):
+            key = (method, path)
             if key in PUBLIC_ROUTES or key in SELF_AUTH_ROUTES or key in SHARED_SIGNED_IN_READS:
                 continue
             if not guards:
@@ -91,7 +128,7 @@ def test_every_api_route_has_an_explicit_access_guard() -> None:
                 for g in guards
             )
             if method in {"POST", "PUT", "PATCH", "DELETE"} and not has_write_guard:
-                unguarded.append((method, f"{route.path} (missing write guard: {guards})"))
+                unguarded.append((method, f"{path} (missing write guard: {guards})"))
     assert unguarded == []
 
 

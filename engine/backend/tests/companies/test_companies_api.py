@@ -61,12 +61,15 @@ PLATFORM_ADMIN_ONLY = {("GET", f"{API}/assistant/voice/month")}
 # Behind each person's own live voice switch as well as the tick (PLAN-V28 choice 16), off for
 # everyone to start.
 OWN_SWITCH = {("POST", f"{API}/assistant/voice/session")}
+# Behind a tick of their own that no role starts with (PLAN-V29 choice 2): the Research tab's
+# routes need Research, which an Admin has.
+OWN_TICK = f"{API}/research/"
 
 
 def open_to(answer: httpx.Response, method: str, path: str, *, admin: bool) -> bool:
     """The route let this person through: anything but a 403, or the 403 of a route with a rule
-    of its own: Admin only (for someone who isn't an Admin), the Platform admin only, or each
-    person's own live voice switch."""
+    of its own: Admin only (for someone who isn't an Admin), the Platform admin only, each
+    person's own live voice switch, or the Research tick (for someone who isn't an Admin)."""
     if answer.status_code != 403:
         return True
     code = answer.json()["code"]
@@ -74,6 +77,8 @@ def open_to(answer: httpx.Response, method: str, path: str, *, admin: bool) -> b
         return True
     if (method, path) in PLATFORM_ADMIN_ONLY and code == "platform_admin_only":
         return True
+    if path.startswith(OWN_TICK) and not admin and code == "feature_not_allowed":
+        return "You don't have access to Research." in answer.json()["detail"]
     return (method, path) in OWN_SWITCH and code == "live_voice_not_allowed"
 
 

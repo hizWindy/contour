@@ -18,7 +18,19 @@ FAILED_PROBLEM: Final = (
 )
 FAILED_NOTHING: Final = "The research ended without a report. Try again in a few minutes."
 FAILED_BECAUSE: Final = "The research didn't finish: {reason}. Try again later."
+FAILED_RESTARTED: Final = (
+    "The research stopped when the backend restarted. Start it again to get a report."
+)
+FAILED_RUN_GONE: Final = (
+    "The research's run is no longer kept, so it has no report. Start it again to get one."
+)
 REASON_CHARS: Final = 160  # the longest reason a run gives that a report repeats
+
+# Why Mine or My team pick nothing out (the list's `empty_reason`). My team's other cases are the
+# Meetings page's own sentences (`meeting_store`), as both read the same HubSpot teams.
+NO_ACCOUNT: Final = (
+    "Nobody is signed in, so there are no reports of your own to pick out. All shows everyone's."
+)
 
 
 def failed_because(reason: str) -> str:
@@ -34,4 +46,43 @@ def research_unavailable() -> Problem:
         "Research isn't available",
         "Research isn't set up on this server yet. Ask your Platform admin.",
         code="research_unavailable",
+    )
+
+
+def report_not_found() -> Problem:
+    return Problem(
+        404,
+        "Report not found",
+        "That report isn't there any more. Open Research to see the others.",
+        code="report_not_found",
+    )
+
+
+def company_not_found() -> Problem:
+    """A HubSpot id our copy doesn't have (any more)."""
+    return Problem(
+        404,
+        "Company not found",
+        "That company isn't in our HubSpot copy any more. Type its name to research it.",
+        code="company_not_found",
+    )
+
+
+def bad_name() -> Problem:
+    """A name or city the run can't research (its own field check said no)."""
+    return Problem(
+        422,
+        "That name can't be researched",
+        "Use the company's name: 2 to 80 characters and at most 8 words, with a city that is a "
+        "place name.",
+        code="research_name",
+    )
+
+
+def needs_a_name() -> Problem:
+    return Problem(
+        422,
+        "Which company?",
+        "Type the company's name, or pick it from HubSpot.",
+        code="research_name",
     )

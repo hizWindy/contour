@@ -17,9 +17,18 @@
   asks the hook for the report and saves it with the run's cost. A run that made no lead leaves a
   failed report, with why in plain words. A start that finds its run already over settles it too.
 - **The style** (standard or deep) is `assistant_research_style` when it starts (choice 22).
+- **From a request** (T3-2, `company_from` and `start`): a HubSpot company picked from our copy is
+  researched under its own name, with its city and domain unless typed. That name goes to Claude
+  whatever the names switch says, because the person asked for it (choice 17); the switch still
+  governs the monthly scan and the deal reviews. A typed website goes in the key, though the run
+  isn't given it. While a research of the same company is going, a start gives that one back,
+  so two people never pay twice for it.
+- **A read fills what the end missed** (`settle_ended`): a report still running whose run is
+  over, interrupted (nothing resumes by itself) or gone is filled or failed when it is read.
 """
 
 import logging
+import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any, Final, Protocol
@@ -30,14 +39,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.companies.research import store
 from apps.companies.research.keys import Company, domain_of, hubspot_id_of
 from apps.companies.research.models import ResearchReport
+from apps.companies.research.schemas import ResearchStartIn
 from apps.companies.research.words import (
     FAILED_NOTHING,
     FAILED_PROBLEM,
+    FAILED_RESTARTED,
+    FAILED_RUN_GONE,
     FAILED_STOPPED,
+    bad_name,
+    company_not_found,
     failed_because,
+    needs_a_name,
     research_unavailable,
 )
 from core.api.access import can_feature, feature_not_allowed, viewer_read_only
+from core.api.errors import Problem
 from core.apps import AppSpec
 from core.auth import users
 from core.auth.features import Feature, is_viewer
@@ -115,9 +131,14 @@ async def start_report(
     project, hook = engine
     if session.in_transaction():
         await session.rollback()  # no connection waits on the run's start
-    run = await runs.start(
-        project, hook.mode, hook.params(company.name, company.city), idempotency_key
-    )
+    try:
+        run = await runs.start(
+            project, hook.mode, hook.params(company.name, company.city), idempotency_key
+        )
+    except Problem as problem:
+        if problem.status == 422 and "errors" in problem.extra:  # the run's own field check
+            raise bad_name() from None
+        raise
     row = await store.add_running(
         session,
         company,
@@ -143,12 +164,14 @@ async def start_report(
 
 
 def failure_words(run: RunOut, skipped_because: str | None) -> str:
-    """Why a run made no report, for a person: stopped, skipped (in the run's words), or a
-    problem."""
+    """Why a run made no report, for a person: stopped, skipped (in the run's words), cut off by
+    a restart, or a problem."""
     if run.status == "cancelled":
         return FAILED_STOPPED
     if skipped_because:
         return failed_because(skipped_because)
+    if run.status == "interrupted":
+        return FAILED_RESTARTED
     if run.status == "failed":
         return FAILED_PROBLEM
     return FAILED_NOTHING
@@ -196,3 +219,112 @@ async def run_finished(
     with no report waiting costs one read of an index."""
     engine = research_engine(getattr(app.state, "apps", []))
     await settle(session, run, engine[1] if engine is not None else None)
+
+
+# --- From a request (T3-2) ---------------------------------------------------------------------
+
+
+async def company_from(
+    session: AsyncSession,
+    *,
+    name: str,
+    city: str | None = None,
+    website: str | None = None,
+    hubspot_id: str | None = None,
+) -> Company:
+    """The company a request means (see the module text). 404 `company_not_found` for a HubSpot
+    id our copy doesn't have; 422 `research_name` with neither a name nor a HubSpot id."""
+    if hubspot_id is not None:
+        found = await store.hubspot_company(session, hubspot_id)
+        if found is None:
+            raise company_not_found()
+        return Company.of(
+            found.name,
+            city=city or found.city,
+            website=website or found.domain,
+            hubspot_id=found.hubspot_id,
+        )
+    if not " ".join(name.split()):
+        raise needs_a_name()
+    return Company.of(name, city=city, website=website)
+
+
+async def start(
+    session: AsyncSession,
+    body: ResearchStartIn,
+    *,
+    runs: RunStarter,
+    engine: Engine | None,
+    auth: AuthContext | None,
+    settings: Settings,
+    idempotency_key: str | None = None,
+) -> tuple[ResearchReport, bool]:
+    """A research from the Research tab: (its report, whether this request started it). While
+    one of the same company is going, that one comes back with False, unless this request is a
+    repeat of the one that started it (the same Idempotency-Key)."""
+    await check_may_start(session, auth)
+    company = await company_from(
+        session,
+        name=body.company,
+        city=body.city,
+        website=body.website,
+        hubspot_id=body.hubspot_id,
+    )
+    going = await store.running_for(session, company)
+    if going is not None:
+        row = going[0]
+        repeat = (
+            idempotency_key is not None
+            and row.run_id is not None
+            and await store.run_key(session, row.run_id) == idempotency_key
+        )
+        return row, repeat
+    row = await start_report(
+        session,
+        company,
+        runs=runs,
+        engine=engine,
+        auth=auth,
+        settings=settings,
+        idempotency_key=idempotency_key,
+    )
+    return row, True
+
+
+async def settle_gone(session: AsyncSession, report_id: uuid.UUID) -> ResearchReport | None:
+    """Fails a running report whose run is no longer kept. None when it isn't running. Commits."""
+    row = await store.running_by_id(session, report_id)
+    if row is None:
+        if session.in_transaction():
+            await session.rollback()
+        return None
+    store.fail(row, FAILED_RUN_GONE, cost=row.cost_usd, finished_at=datetime.now(UTC))
+    await session.commit()
+    log.info("research_report_filled", extra={"report_id": str(row.id), "status": row.status})
+    return row
+
+
+async def settle_ended(
+    session: AsyncSession,
+    hook: CompanyResearch | None,
+    *,
+    company: Company | None = None,
+    report_id: uuid.UUID | None = None,
+    limit: int = 20,
+) -> int:
+    """Fills or fails the reports still running whose run is over, interrupted or gone (only
+    the company's, or only this one, when given), at most `limit`, oldest first. How many it
+    settled. Commits."""
+    settled = 0
+    waiting = await store.ended_running(session, company=company, report_id=report_id, limit=limit)
+    for waiting_id, run_id in waiting:
+        run = await store.run_now(session, run_id) if run_id is not None else None
+        done = (
+            await settle(session, run, hook)
+            if run is not None
+            else await settle_gone(session, waiting_id)
+        )
+        settled += done is not None
+    if session.in_transaction():
+        await session.rollback()  # a read only, when nothing was waiting
+    return settled

@@ -353,7 +353,8 @@ TEXT: dict[str, tuple[str, str]] = {
         "show they find no company the web misses.",
     ),
     "assistant_research_style": (
-        "How the Assistant researches a new company",
+        "Research style",
+        "How a research of one company searches, from the Research tab or the Assistant. "
         "Standard: the four searches a run uses. Deep: a short loop of questions, each "
         "follow-up asked as soon as its answer arrives (a test). Keep standard until "
         "the comparison says deep is better.",
@@ -362,6 +363,11 @@ TEXT: dict[str, tuple[str, str]] = {
         "Model for the deep research's questions",
         "The Claude model that asks the deep research's questions. The facts step keeps the "
         "research's own model.",
+    ),
+    "research_reuse_days": (
+        "Days a research report opens at once",
+        "A company's finished report younger than this opens at once on the Research tab, with "
+        "Research again. An older one stays in its history. 30 to start, TBC.",
     ),
     "match_fuzzy_min": (
         "Close-name score (0 to 100)",

@@ -115,6 +115,12 @@ ROUTES = [
     ("GET", f"{API}/companies/assistant/companies/find"),  # PLAN-V24 T3-2
     ("GET", f"{API}/companies/assistant/research"),  # PLAN-V27 T4-1
     ("POST", f"{API}/companies/assistant/research"),  # PLAN-V27 T4-2
+    # Research (PLAN-V29 T3-2)
+    ("GET", f"{API}/companies/research/current"),
+    ("GET", f"{API}/companies/research/reports"),
+    ("POST", f"{API}/companies/research/reports"),
+    ("GET", f"{API}/companies/research/reports/{{report_id}}"),
+    ("GET", f"{API}/companies/research/reports/{{report_id}}/findings"),
     ("POST", f"{API}/companies/assistant/voice/session"),  # PLAN-V28 T1-2
     ("GET", f"{API}/companies/assistant/voice/month"),  # PLAN-V28 T1-5
     ("POST", f"{API}/auth/login"),
