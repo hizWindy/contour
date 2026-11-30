@@ -341,7 +341,7 @@ def test_the_outcome_text_has_no_note_and_stays_one_line() -> None:
     text = outcome_text(lead, state, "rejected")
     assert text == (
         "Rejected lead: Acme Software (Perth, Software). Reason: Other. Too small for us. "
-        "The research was rated not useful."
+        "Marked Wouldn't call."
     )
     assert "private" not in text
     assert "\n" not in text

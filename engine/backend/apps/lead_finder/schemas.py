@@ -1,8 +1,9 @@
 """Every Lead Finder type the API sends or takes, in one place. The website is built from these.
 
 Groups: the Start page options (`RunOptions`), leads (`LeadRow`, `LeadDetail`, `LeadPatch`,
-facets, the map, look-alikes), the HubSpot watchlist, and the test set. Money is `Decimal`
-(text in JSON). Every fixed list of words is a `Literal`, so the website gets a real union type.
+facets, the map, look-alikes, the marks' counts), the HubSpot watchlist, and the test set. Money is
+`Decimal` (text in JSON). Every fixed list of words is a `Literal`, so the website gets a real
+union type.
 """
 
 from datetime import date, datetime
@@ -19,7 +20,7 @@ from apps.lead_finder.params import AreaId, LeadFinderRunParams, RunSource
 from apps.lead_finder.research import LeadCard
 from apps.lead_finder.rules import Result
 from apps.lead_finder.scoring import Band, Confidence, Dampener, Excluded, Tier
-from core.api.models import OutModel, SafeText
+from core.api.models import OutModel, SafeText, optional_in_types
 from core.hubspot.matching import Status
 from core.runs.schemas import RunStatus
 
@@ -42,6 +43,28 @@ REJECT_REASON_LABELS: dict[str, str] = {
     "already_talking": "Already talking to them",
     "bad_timing": "Bad timing",
     "not_a_real_sign": "Not a real sign",
+    "other": "Other",
+}
+# Why a person wouldn't call a lead (PLAN-V29 T1-4). The same list as tables.USEFUL_REASONS: the
+# reject reasons, plus the two exclusions of T1-1 and T1-2, with "other" still last.
+UsefulReason = Literal[
+    "too_small",
+    "wrong_industry",
+    "already_talking",
+    "bad_timing",
+    "not_a_real_sign",
+    "past_stage",
+    "competitor",
+    "other",
+]
+USEFUL_REASON_LABELS: dict[str, str] = {
+    "too_small": "Too small",
+    "wrong_industry": "Wrong industry",
+    "already_talking": "Already talking to them",
+    "bad_timing": "Bad timing",
+    "not_a_real_sign": "Not a real sign",
+    "past_stage": "Past the lead stage",
+    "competitor": "A competitor",
     "other": "Other",
 }
 RivalStatus = Literal["pending", "used", "skipped"]
@@ -290,7 +313,16 @@ class LeadRow(BaseModel):
         "research found it on the web) or typed (a person typed the name)"
     )
     is_test: bool
-    useful: bool | None
+    useful: bool | None = Field(
+        description="The mark (PLAN-V29 T1-4): Would call (true), Wouldn't call (false), or "
+        "none yet (null)"
+    )
+    useful_reason: UsefulReason | None = Field(
+        default=None,
+        description="Why not, with Wouldn't call: one of the reasons (PLAN-V29 T1-4). Empty for "
+        "any other mark, and for a Wouldn't call given without one, like the older Not useful "
+        "marks.",
+    )
     note: str | None
     cost_usd: Decimal
     web_searches: int
@@ -331,11 +363,24 @@ class RivalOut(BaseModel):
 class LeadDetail(LeadCard):
     """The full lead card, and what a person has done with the lead."""
 
+    # PLAN-V29 T1-4's reason is left out of `required` in the website's types, so the website's
+    # own cards, written before it existed, still type-check. The API always sends it.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("useful_reason"))
+
     status: LeadStatus
     reject_reason: RejectReason | None
     reject_note: str | None = Field(None, description="What 'other' means, or more detail")
     note: str | None
-    useful: bool | None
+    useful: bool | None = Field(
+        description="The mark (PLAN-V29 T1-4): Would call (true), Wouldn't call (false), or "
+        "none yet (null)"
+    )
+    useful_reason: UsefulReason | None = Field(
+        None,
+        description="Why not, with Wouldn't call: one of the reasons (PLAN-V29 T1-4). Empty for "
+        "any other mark, and for a Wouldn't call given without one, like the older Not useful "
+        "marks.",
+    )
     run_id: UUID | None
     origin: Origin
     is_test: bool
@@ -391,7 +436,19 @@ class LeadPatch(BaseModel):
     note: SafeText | None = Field(
         None, max_length=2000, description="A person's note. null clears it."
     )
-    useful: bool | None = Field(None, description="Thumbs up or down. null clears it.")
+    useful: bool | None = Field(
+        None,
+        description="The mark (PLAN-V29 T1-4): true is Would call, false is Wouldn't call. null "
+        "clears it. Would call and null clear the reason too.",
+    )
+    useful_reason: UsefulReason | None = Field(
+        None,
+        description="Why not, with Wouldn't call only (`useful` false, sent now or already "
+        "saved): too_small, wrong_industry, already_talking, bad_timing, not_a_real_sign, "
+        "past_stage, competitor or other. Refused beside any other mark (422 on this field). "
+        "It may be left out: the website asks for one, and older marks have none. Left out "
+        "while the lead stays Wouldn't call, the saved reason stays; null clears it.",
+    )
 
     @field_validator("status")
     @classmethod
@@ -635,3 +692,32 @@ class RejectReasonCounts(BaseModel):
     days: int
     total: int
     reasons: list[RejectReasonCount] = Field(description="Every reason, most used first")
+
+
+# --- Would call and Wouldn't call (PLAN-V29 T1-4) ---------------------------------------------
+
+
+class MarkReasonCount(BaseModel):
+    reason: UsefulReason
+    label: str = Field(description="The reason in words", examples=["Past the lead stage"])
+    count: int = Field(description="Wouldn't call marks with this reason", examples=[3])
+
+
+class LeadMarkCounts(BaseModel):
+    """How the leads that match the filters are marked: the plan's measure, and the next rule
+    change's (PLAN-V29 T1-4). `would_call + would_not_call + not_marked` is `total`, and the
+    reasons' counts plus `no_reason` are `would_not_call`."""
+
+    total: int = Field(description="Leads that match the filters", examples=[30])
+    would_call: int = Field(description="Marked Would call (`useful` true)", examples=[12])
+    would_not_call: int = Field(description="Marked Wouldn't call (`useful` false)", examples=[5])
+    not_marked: int = Field(description="Not marked yet (`useful` null)", examples=[13])
+    reasons: list[MarkReasonCount] = Field(
+        description="Every reason, with 0 where none was given: most used first, then in the "
+        "list's order (other last)"
+    )
+    no_reason: int = Field(
+        description="Wouldn't call marks with no reason: the older Not useful marks, or one "
+        "sent without a reason",
+        examples=[1],
+    )

@@ -1719,6 +1719,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lead-finder/leads/marks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How the leads are marked: Would call, Wouldn't call and not marked
+         * @description Counts the leads that match the filters by their mark (PLAN-V29 T1-4): Would call (`useful` true), Wouldn't call (false) and not marked (null), with how many Wouldn't call marks gave each reason. Takes the same filters as the list, so send the ones the page lists its leads with: Results' own, or `run_id` (and the run page's `tier` choice) for one run's leads, where every lead of the run counts. Free: our database only.
+         */
+        get: operations["lead_marks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lead-finder/leads/reject-reasons": {
         parameters: {
             query?: never;
@@ -1754,8 +1774,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change a lead's status, note or feedback
-         * @description A merge patch: a field you leave out stays as it is, and `null` clears it. `status` is new, watching or rejected, and rejecting needs `reject_reason` (and `reject_note` for the reason other). Leaving rejected clears both. Setting the status to `new` removes the lead's outcome from memory; any other change replaces it. Returns the updated lead, so the Undo button can send back the exact values it had.
+         * Change a lead's status, note or mark
+         * @description A merge patch: a field you leave out stays as it is, and `null` clears it. `status` is new, watching or rejected, and rejecting needs `reject_reason` (and `reject_note` for the reason other). Leaving rejected clears both. The mark (PLAN-V29 T1-4), from the card or a Results row: `useful` true is Would call, false is Wouldn't call, and `useful_reason` says why not, with Wouldn't call only (422 on `body.useful_reason` beside any other mark, or for a word not in the list). Would call and `null` clear the reason. Setting the status to `new` removes the lead's outcome from memory; any other change replaces it. Returns the updated lead, so the Undo button can send back the exact values it had. A Viewer gets 403 `viewer_read_only`.
          */
         patch: operations["patch_lead"];
         trace?: never;
@@ -6936,8 +6956,16 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-            /** Useful */
+            /**
+             * Useful
+             * @description The mark (PLAN-V29 T1-4): Would call (true), Wouldn't call (false), or none yet (null)
+             */
             useful: boolean | null;
+            /**
+             * Useful Reason
+             * @description Why not, with Wouldn't call: one of the reasons (PLAN-V29 T1-4). Empty for any other mark, and for a Wouldn't call given without one, like the older Not useful marks.
+             */
+            useful_reason?: ("too_small" | "wrong_industry" | "already_talking" | "bad_timing" | "not_a_real_sign" | "past_stage" | "competitor" | "other") | null;
             /** @description This research against the last research of the same company: new, upgraded, downgraded or unchanged, with one sentence. Empty for a card made before PLAN-V16 T1-10. */
             what_changed: components["schemas"]["WhatChanged"] | null;
             /** Why It Fits */
@@ -7110,6 +7138,49 @@ export interface components {
             /** Similarity */
             similarity: number;
         };
+        /**
+         * LeadMarkCounts
+         * @description How the leads that match the filters are marked: the plan's measure, and the next rule
+         *     change's (PLAN-V29 T1-4). `would_call + would_not_call + not_marked` is `total`, and the
+         *     reasons' counts plus `no_reason` are `would_not_call`.
+         */
+        LeadMarkCounts: {
+            /**
+             * No Reason
+             * @description Wouldn't call marks with no reason: the older Not useful marks, or one sent without a reason
+             * @example 1
+             */
+            no_reason: number;
+            /**
+             * Not Marked
+             * @description Not marked yet (`useful` null)
+             * @example 13
+             */
+            not_marked: number;
+            /**
+             * Reasons
+             * @description Every reason, with 0 where none was given: most used first, then in the list's order (other last)
+             */
+            reasons: components["schemas"]["MarkReasonCount"][];
+            /**
+             * Total
+             * @description Leads that match the filters
+             * @example 30
+             */
+            total: number;
+            /**
+             * Would Call
+             * @description Marked Would call (`useful` true)
+             * @example 12
+             */
+            would_call: number;
+            /**
+             * Would Not Call
+             * @description Marked Wouldn't call (`useful` false)
+             * @example 5
+             */
+            would_not_call: number;
+        };
         /** LeadPage */
         LeadPage: {
             /** Items */
@@ -7146,9 +7217,14 @@ export interface components {
             status?: ("new" | "watching" | "rejected") | null;
             /**
              * Useful
-             * @description Thumbs up or down. null clears it.
+             * @description The mark (PLAN-V29 T1-4): true is Would call, false is Wouldn't call. null clears it. Would call and null clear the reason too.
              */
             useful?: boolean | null;
+            /**
+             * Useful Reason
+             * @description Why not, with Wouldn't call only (`useful` false, sent now or already saved): too_small, wrong_industry, already_talking, bad_timing, not_a_real_sign, past_stage, competitor or other. Refused beside any other mark (422 on this field). It may be left out: the website asks for one, and older marks have none. Left out while the lead stays Wouldn't call, the saved reason stays; null clears it.
+             */
+            useful_reason?: ("too_small" | "wrong_industry" | "already_talking" | "bad_timing" | "not_a_real_sign" | "past_stage" | "competitor" | "other") | null;
         };
         /**
          * LeadProfile
@@ -7333,8 +7409,16 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-            /** Useful */
+            /**
+             * Useful
+             * @description The mark (PLAN-V29 T1-4): Would call (true), Wouldn't call (false), or none yet (null)
+             */
             useful: boolean | null;
+            /**
+             * Useful Reason
+             * @description Why not, with Wouldn't call: one of the reasons (PLAN-V29 T1-4). Empty for any other mark, and for a Wouldn't call given without one, like the older Not useful marks.
+             */
+            useful_reason?: ("too_small" | "wrong_industry" | "already_talking" | "bad_timing" | "not_a_real_sign" | "past_stage" | "competitor" | "other") | null;
             /** Web Searches */
             web_searches: number;
         };
@@ -7527,6 +7611,26 @@ export interface components {
             score: number;
             /** Suburb */
             suburb: string | null;
+        };
+        /** MarkReasonCount */
+        MarkReasonCount: {
+            /**
+             * Count
+             * @description Wouldn't call marks with this reason
+             * @example 3
+             */
+            count: number;
+            /**
+             * Label
+             * @description The reason in words
+             * @example Past the lead stage
+             */
+            label: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "too_small" | "wrong_industry" | "already_talking" | "bad_timing" | "not_a_real_sign" | "past_stage" | "competitor" | "other";
         };
         /**
          * MatchCandidate
@@ -24999,6 +25103,171 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MapOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    lead_marks: {
+        parameters: {
+            query?: {
+                /** @description Repeat the key to match several values */
+                result?: ("pass" | "director_review" | "watch" | "drop")[] | null;
+                /** @description Repeat the key to match several values */
+                city?: string[] | null;
+                /** @description A trigger id. Matches a lead with any of them. Repeat the key to match several values */
+                trigger?: string[] | null;
+                /** @description The exact industry, as the facets list it */
+                industry?: string[] | null;
+                /** @description Repeat the key to match several values */
+                industry_group?: string[] | null;
+                min_score?: number | null;
+                office_m2_min?: number | null;
+                office_m2_max?: number | null;
+                /** @description Repeat the key to match several values */
+                hubspot_status?: ("new" | "in_hubspot" | "open_deal" | "dissolved_deal" | "possible_match" | "quiet")[] | null;
+                /** @description Repeat the key to match several values */
+                status?: ("new" | "watching" | "rejected" | "sent")[] | null;
+                /** @description Where the company came from: hubspot (the watchlist), web (found by the research) or typed (a person typed the name). Repeat the key to match several values */
+                origin?: ("typed" | "web" | "hubspot")[] | null;
+                /** @description Only leads from this run */
+                run_id?: string | null;
+                /** @description Researched on or after this date (Melbourne time) */
+                created_since?: string | null;
+                /** @description Researched on or before this date (Melbourne time) */
+                created_until?: string | null;
+                /** @description Its trigger happened on or after this date */
+                trigger_since?: string | null;
+                /** @description Part of the company name. % and _ are plain text. */
+                q?: string | null;
+                /** @description Include leads made by the test set */
+                include_tests?: boolean;
+                /** @description One row for each company: its newest research. Left out, it is on, except when `run_id` is given: then every lead of that run is shown, even when a later run researched the company again. It is worked out BEFORE the other filters, so `status=rejected` lists the companies whose newest research is rejected: a company that was researched again after it was rejected is not in it (use `latest=false` or `run_id` to see the old row). A test-set lead and a real lead of one company are counted apart, so `include_tests=true` shows both. */
+                latest?: boolean | null;
+                /** @description Only leads whose facts are missing, because Claude couldn't fill in the answer form. Re-check them. */
+                facts_missing?: boolean;
+                /** @description A, B, C, discard or none: a lead with no tier yet (PLAN-V16, PLAN-V21 T2-1). Left out: A, B, C and none, so every lead but a Discard shows (and every lead with `excluded=true`). Repeat the key to match several values */
+                tier?: ("A" | "B" | "C" | "discard" | "none")[] | null;
+                /** @description Repeat the key to match several values */
+                confidence?: ("high" | "medium" | "low")[] | null;
+                /** @description priority, secondary, capital or regional: the city's group. Repeat the key to match several values */
+                city_group?: ("priority" | "secondary" | "capital" | "regional")[] | null;
+                /** @description true: only leads a property tool has a record of. false: the others. */
+                has_property?: boolean | null;
+                /** @description true: only leads left out by an exclusion that nobody overrode. false: the others. */
+                excluded?: boolean | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadMarkCounts"];
                 };
             };
             /** @description The request can't be understood */

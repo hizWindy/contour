@@ -186,6 +186,7 @@ ROUTES = [
     ("GET", f"{LF}/leads/export"),
     ("GET", f"{LF}/leads/map"),
     ("GET", f"{LF}/leads/reject-reasons"),
+    ("GET", f"{LF}/leads/marks"),  # PLAN-V29 T1-4
     ("GET", f"{LF}/leads/{{lead_id}}"),
     ("PATCH", f"{LF}/leads/{{lead_id}}"),
     ("GET", f"{LF}/leads/{{lead_id}}/similar"),
@@ -498,7 +499,12 @@ def test_export_facets_and_map_take_the_same_filters(schema: dict[str, Any]) -> 
     listed = {p["name"] for p in schema["paths"][f"{LF}/leads"]["get"]["parameters"]}
     paging = {"sort", "order", "limit", "offset"}
     filters = listed - paging
-    for name, extra in (("export", {"sort", "order"}), ("facets", set()), ("map", set())):
+    for name, extra in (
+        ("export", {"sort", "order"}),
+        ("facets", set()),
+        ("map", set()),
+        ("marks", set()),  # PLAN-V29 T1-4
+    ):
         parameters = {p["name"] for p in schema["paths"][f"{LF}/leads/{name}"]["get"]["parameters"]}
         assert parameters == filters | extra, name
 
@@ -749,6 +755,7 @@ def test_a_company_done_event_says_the_hubspot_status_in_words_the_website_can_s
         ("GET", f"{LF}/leads/export", None),
         ("GET", f"{LF}/leads/facets", None),
         ("GET", f"{LF}/leads/map", None),
+        ("GET", f"{LF}/leads/marks", None),  # PLAN-V29 T1-4
     ],
 )
 async def test_fixed_paths_are_not_swallowed_by_the_id_routes(

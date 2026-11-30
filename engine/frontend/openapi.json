@@ -9884,7 +9884,30 @@
                 "type": "null"
               }
             ],
+            "description": "The mark (PLAN-V29 T1-4): Would call (true), Wouldn't call (false), or none yet (null)",
             "title": "Useful"
+          },
+          "useful_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "too_small",
+                  "wrong_industry",
+                  "already_talking",
+                  "bad_timing",
+                  "not_a_real_sign",
+                  "past_stage",
+                  "competitor",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why not, with Wouldn't call: one of the reasons (PLAN-V29 T1-4). Empty for any other mark, and for a Wouldn't call given without one, like the older Not useful marks.",
+            "title": "Useful Reason"
           },
           "what_changed": {
             "anyOf": [
@@ -10346,6 +10369,69 @@
         "title": "LeadLookalike",
         "type": "object"
       },
+      "LeadMarkCounts": {
+        "description": "How the leads that match the filters are marked: the plan's measure, and the next rule\nchange's (PLAN-V29 T1-4). `would_call + would_not_call + not_marked` is `total`, and the\nreasons' counts plus `no_reason` are `would_not_call`.",
+        "properties": {
+          "no_reason": {
+            "description": "Wouldn't call marks with no reason: the older Not useful marks, or one sent without a reason",
+            "examples": [
+              1
+            ],
+            "title": "No Reason",
+            "type": "integer"
+          },
+          "not_marked": {
+            "description": "Not marked yet (`useful` null)",
+            "examples": [
+              13
+            ],
+            "title": "Not Marked",
+            "type": "integer"
+          },
+          "reasons": {
+            "description": "Every reason, with 0 where none was given: most used first, then in the list's order (other last)",
+            "items": {
+              "$ref": "#/components/schemas/MarkReasonCount"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "total": {
+            "description": "Leads that match the filters",
+            "examples": [
+              30
+            ],
+            "title": "Total",
+            "type": "integer"
+          },
+          "would_call": {
+            "description": "Marked Would call (`useful` true)",
+            "examples": [
+              12
+            ],
+            "title": "Would Call",
+            "type": "integer"
+          },
+          "would_not_call": {
+            "description": "Marked Wouldn't call (`useful` false)",
+            "examples": [
+              5
+            ],
+            "title": "Would Not Call",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "would_call",
+          "would_not_call",
+          "not_marked",
+          "reasons",
+          "no_reason"
+        ],
+        "title": "LeadMarkCounts",
+        "type": "object"
+      },
       "LeadPage": {
         "properties": {
           "items": {
@@ -10445,8 +10531,30 @@
                 "type": "null"
               }
             ],
-            "description": "Thumbs up or down. null clears it.",
+            "description": "The mark (PLAN-V29 T1-4): true is Would call, false is Wouldn't call. null clears it. Would call and null clear the reason too.",
             "title": "Useful"
+          },
+          "useful_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "too_small",
+                  "wrong_industry",
+                  "already_talking",
+                  "bad_timing",
+                  "not_a_real_sign",
+                  "past_stage",
+                  "competitor",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why not, with Wouldn't call only (`useful` false, sent now or already saved): too_small, wrong_industry, already_talking, bad_timing, not_a_real_sign, past_stage, competitor or other. Refused beside any other mark (422 on this field). It may be left out: the website asks for one, and older marks have none. Left out while the lead stays Wouldn't call, the saved reason stays; null clears it.",
+            "title": "Useful Reason"
           }
         },
         "title": "LeadPatch",
@@ -10988,7 +11096,30 @@
                 "type": "null"
               }
             ],
+            "description": "The mark (PLAN-V29 T1-4): Would call (true), Wouldn't call (false), or none yet (null)",
             "title": "Useful"
+          },
+          "useful_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "too_small",
+                  "wrong_industry",
+                  "already_talking",
+                  "bad_timing",
+                  "not_a_real_sign",
+                  "past_stage",
+                  "competitor",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why not, with Wouldn't call: one of the reasons (PLAN-V29 T1-4). Empty for any other mark, and for a Wouldn't call given without one, like the older Not useful marks.",
+            "title": "Useful Reason"
           },
           "web_searches": {
             "title": "Web Searches",
@@ -11419,6 +11550,47 @@
           "lng"
         ],
         "title": "MapPoint",
+        "type": "object"
+      },
+      "MarkReasonCount": {
+        "properties": {
+          "count": {
+            "description": "Wouldn't call marks with this reason",
+            "examples": [
+              3
+            ],
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "description": "The reason in words",
+            "examples": [
+              "Past the lead stage"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "too_small",
+              "wrong_industry",
+              "already_talking",
+              "bad_timing",
+              "not_a_real_sign",
+              "past_stage",
+              "competitor",
+              "other"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "label",
+          "count"
+        ],
+        "title": "MarkReasonCount",
         "type": "object"
       },
       "MatchCandidate": {
@@ -40919,6 +41091,652 @@
         ]
       }
     },
+    "/lead-finder/leads/marks": {
+      "get": {
+        "description": "Counts the leads that match the filters by their mark (PLAN-V29 T1-4): Would call (`useful` true), Wouldn't call (false) and not marked (null), with how many Wouldn't call marks gave each reason. Takes the same filters as the list, so send the ones the page lists its leads with: Results' own, or `run_id` (and the run page's `tier` choice) for one run's leads, where every lead of the run counts. Free: our database only.",
+        "operationId": "lead_marks",
+        "parameters": [
+          {
+            "description": "Repeat the key to match several values",
+            "in": "query",
+            "name": "result",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "pass",
+                      "director_review",
+                      "watch",
+                      "drop"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the key to match several values",
+              "title": "Result"
+            }
+          },
+          {
+            "description": "Repeat the key to match several values",
+            "in": "query",
+            "name": "city",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^[^\\x00]*$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the key to match several values",
+              "title": "City"
+            }
+          },
+          {
+            "description": "A trigger id. Matches a lead with any of them. Repeat the key to match several values",
+            "in": "query",
+            "name": "trigger",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^[^\\x00]*$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A trigger id. Matches a lead with any of them. Repeat the key to match several values",
+              "title": "Trigger"
+            }
+          },
+          {
+            "description": "The exact industry, as the facets list it",
+            "in": "query",
+            "name": "industry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^[^\\x00]*$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The exact industry, as the facets list it",
+              "title": "Industry"
+            }
+          },
+          {
+            "description": "Repeat the key to match several values",
+            "in": "query",
+            "name": "industry_group",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^[^\\x00]*$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the key to match several values",
+              "title": "Industry Group"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_score",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 100,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Score"
+            }
+          },
+          {
+            "in": "query",
+            "name": "office_m2_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Office M2 Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "office_m2_max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Office M2 Max"
+            }
+          },
+          {
+            "description": "Repeat the key to match several values",
+            "in": "query",
+            "name": "hubspot_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "new",
+                      "in_hubspot",
+                      "open_deal",
+                      "dissolved_deal",
+                      "possible_match",
+                      "quiet"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the key to match several values",
+              "title": "Hubspot Status"
+            }
+          },
+          {
+            "description": "Repeat the key to match several values",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "new",
+                      "watching",
+                      "rejected",
+                      "sent"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the key to match several values",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Where the company came from: hubspot (the watchlist), web (found by the research) or typed (a person typed the name). Repeat the key to match several values",
+            "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "typed",
+                      "web",
+                      "hubspot"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the company came from: hubspot (the watchlist), web (found by the research) or typed (a person typed the name). Repeat the key to match several values",
+              "title": "Origin"
+            }
+          },
+          {
+            "description": "Only leads from this run",
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only leads from this run",
+              "title": "Run Id"
+            }
+          },
+          {
+            "description": "Researched on or after this date (Melbourne time)",
+            "in": "query",
+            "name": "created_since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Researched on or after this date (Melbourne time)",
+              "title": "Created Since"
+            }
+          },
+          {
+            "description": "Researched on or before this date (Melbourne time)",
+            "in": "query",
+            "name": "created_until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Researched on or before this date (Melbourne time)",
+              "title": "Created Until"
+            }
+          },
+          {
+            "description": "Its trigger happened on or after this date",
+            "in": "query",
+            "name": "trigger_since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its trigger happened on or after this date",
+              "title": "Trigger Since"
+            }
+          },
+          {
+            "description": "Part of the company name. % and _ are plain text.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "pattern": "^[^\\x00]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of the company name. % and _ are plain text.",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Include leads made by the test set",
+            "in": "query",
+            "name": "include_tests",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Include leads made by the test set",
+              "title": "Include Tests",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "One row for each company: its newest research. Left out, it is on, except when `run_id` is given: then every lead of that run is shown, even when a later run researched the company again. It is worked out BEFORE the other filters, so `status=rejected` lists the companies whose newest research is rejected: a company that was researched again after it was rejected is not in it (use `latest=false` or `run_id` to see the old row). A test-set lead and a real lead of one company are counted apart, so `include_tests=true` shows both.",
+            "in": "query",
+            "name": "latest",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One row for each company: its newest research. Left out, it is on, except when `run_id` is given: then every lead of that run is shown, even when a later run researched the company again. It is worked out BEFORE the other filters, so `status=rejected` lists the companies whose newest research is rejected: a company that was researched again after it was rejected is not in it (use `latest=false` or `run_id` to see the old row). A test-set lead and a real lead of one company are counted apart, so `include_tests=true` shows both.",
+              "title": "Latest"
+            }
+          },
+          {
+            "description": "Only leads whose facts are missing, because Claude couldn't fill in the answer form. Re-check them.",
+            "in": "query",
+            "name": "facts_missing",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only leads whose facts are missing, because Claude couldn't fill in the answer form. Re-check them.",
+              "title": "Facts Missing",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "A, B, C, discard or none: a lead with no tier yet (PLAN-V16, PLAN-V21 T2-1). Left out: A, B, C and none, so every lead but a Discard shows (and every lead with `excluded=true`). Repeat the key to match several values",
+            "in": "query",
+            "name": "tier",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "C",
+                      "discard",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A, B, C, discard or none: a lead with no tier yet (PLAN-V16, PLAN-V21 T2-1). Left out: A, B, C and none, so every lead but a Discard shows (and every lead with `excluded=true`). Repeat the key to match several values",
+              "title": "Tier"
+            }
+          },
+          {
+            "description": "Repeat the key to match several values",
+            "in": "query",
+            "name": "confidence",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "high",
+                      "medium",
+                      "low"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the key to match several values",
+              "title": "Confidence"
+            }
+          },
+          {
+            "description": "priority, secondary, capital or regional: the city's group. Repeat the key to match several values",
+            "in": "query",
+            "name": "city_group",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "priority",
+                      "secondary",
+                      "capital",
+                      "regional"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "priority, secondary, capital or regional: the city's group. Repeat the key to match several values",
+              "title": "City Group"
+            }
+          },
+          {
+            "description": "true: only leads a property tool has a record of. false: the others.",
+            "in": "query",
+            "name": "has_property",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: only leads a property tool has a record of. false: the others.",
+              "title": "Has Property"
+            }
+          },
+          {
+            "description": "true: only leads left out by an exclusion that nobody overrode. false: the others.",
+            "in": "query",
+            "name": "excluded",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: only leads left out by an exclusion that nobody overrode. false: the others.",
+              "title": "Excluded"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadMarkCounts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "How the leads are marked: Would call, Wouldn't call and not marked",
+        "tags": [
+          "Lead Finder",
+          "leads"
+        ]
+      }
+    },
     "/lead-finder/leads/reject-reasons": {
       "get": {
         "description": "Counts the rejected leads by reason, over the last `days` days (90 by default), by when the lead was last changed. Every reason is listed, most used first. Test leads are left out. The counts show which rule to tune (PLAN-V9 D1).",
@@ -41222,7 +42040,7 @@
         ]
       },
       "patch": {
-        "description": "A merge patch: a field you leave out stays as it is, and `null` clears it. `status` is new, watching or rejected, and rejecting needs `reject_reason` (and `reject_note` for the reason other). Leaving rejected clears both. Setting the status to `new` removes the lead's outcome from memory; any other change replaces it. Returns the updated lead, so the Undo button can send back the exact values it had.",
+        "description": "A merge patch: a field you leave out stays as it is, and `null` clears it. `status` is new, watching or rejected, and rejecting needs `reject_reason` (and `reject_note` for the reason other). Leaving rejected clears both. The mark (PLAN-V29 T1-4), from the card or a Results row: `useful` true is Would call, false is Wouldn't call, and `useful_reason` says why not, with Wouldn't call only (422 on `body.useful_reason` beside any other mark, or for a word not in the list). Would call and `null` clear the reason. Setting the status to `new` removes the lead's outcome from memory; any other change replaces it. Returns the updated lead, so the Undo button can send back the exact values it had. A Viewer gets 403 `viewer_read_only`.",
         "operationId": "patch_lead",
         "parameters": [
           {
@@ -41373,7 +42191,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Change a lead's status, note or feedback",
+        "summary": "Change a lead's status, note or mark",
         "tags": [
           "Lead Finder",
           "leads"

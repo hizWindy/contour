@@ -117,7 +117,9 @@ backend/
       api_review.py    the review page's routes (PLAN-V9 C3): the bar, Watch and Reject for many leads, Approve and send to HubSpot
       steps/           the run's steps: plan, discover, merge, choose, company (research one), graph (LangGraph)
       options.py       what the Start page offers (cities, areas, signs, limits)
-      lead_store.py    lead filters, sorting, facets, the map and the CSV
+      lead_store.py    lead filters, sorting, facets, the map and the CSV, and the marks (PLAN-V29 T1-4):
+                       Would call or Wouldn't call (`leads.useful`) with one reason (`useful_reason`),
+                       set by PATCH /leads/{id}, and their counts for Results or a run (GET /leads/marks)
       similar.py       look-alikes; watchlist.py the HubSpot watchlist; testing.py the test set report
       headcount.py     Signal Hire's numbers: the `headcount` command, who the company is, and the research's staff and people steps (on while `headcount_tool` is in `size.staff_sources`, since 2 Nov)
       signalhire_company.py  Signal Hire's company details, read before Claude searches: the saved copy (a month), the run's credit cap, the hints for Claude

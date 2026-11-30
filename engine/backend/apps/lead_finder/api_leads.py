@@ -1,10 +1,14 @@
 """Lead endpoints: the results table, facets, CSV export, the map, one lead, and feedback.
 
+Feedback is the status, a note and the mark: Would call or Wouldn't call with a reason, set by
+`PATCH /leads/{lead_id}` from the card and from a Results row, and counted by `/leads/marks`
+(PLAN-V29 T1-4).
+
 Each route checks its request and calls `lead_store` (the leads table) or `similar`
 (look-alikes). The filters are explained once, in `LeadFilters` below.
 
-`/leads/export`, `/leads/facets` and `/leads/map` are declared BEFORE `/leads/{lead_id}`, or
-the id route would swallow them and answer 422.
+`/leads/export`, `/leads/facets`, `/leads/map` and `/leads/marks` are declared BEFORE
+`/leads/{lead_id}`, or the id route would swallow them and answer 422.
 """
 
 import uuid
@@ -26,6 +30,7 @@ from apps.lead_finder.schemas import (
     HubSpotStatus,
     LeadDetail,
     LeadFacets,
+    LeadMarkCounts,
     LeadPage,
     LeadPatch,
     LeadProfile,
@@ -254,6 +259,23 @@ async def lead_map(session: SessionDep, filters: Filters) -> MapOut:
 
 
 @router.get(
+    "/marks",
+    response_model=LeadMarkCounts,
+    dependencies=[Depends(need("lead_finder.results"))],
+    summary="How the leads are marked: Would call, Wouldn't call and not marked",
+    description=(
+        "Counts the leads that match the filters by their mark (PLAN-V29 T1-4): Would call "
+        "(`useful` true), Wouldn't call (false) and not marked (null), with how many Wouldn't "
+        "call marks gave each reason. Takes the same filters as the list, so send the ones the "
+        "page lists its leads with: Results' own, or `run_id` (and the run page's `tier` choice) "
+        "for one run's leads, where every lead of the run counts. Free: our database only."
+    ),
+)
+async def lead_marks(session: SessionDep, filters: Filters) -> LeadMarkCounts:
+    return await lead_store.mark_counts(session, filters)
+
+
+@router.get(
     "/reject-reasons",
     response_model=RejectReasonCounts,
     dependencies=[Depends(need("lead_finder.results"))],
@@ -308,13 +330,17 @@ async def get_lead(lead_id: uuid.UUID, session: SessionDep) -> LeadDetail:
     "/{lead_id}",
     response_model=LeadDetail,
     dependencies=[Depends(need("lead_finder.results", write=True))],
-    summary="Change a lead's status, note or feedback",
+    summary="Change a lead's status, note or mark",
     description=(
         "A merge patch: a field you leave out stays as it is, and `null` clears it. `status` "
         "is new, watching or rejected, and rejecting needs `reject_reason` (and `reject_note` "
-        "for the reason other). Leaving rejected clears both. Setting the status to `new` "
-        "removes the lead's outcome from memory; any other change replaces it. Returns the "
-        "updated lead, so the Undo button can send back the exact values it had."
+        "for the reason other). Leaving rejected clears both. The mark (PLAN-V29 T1-4), from "
+        "the card or a Results row: `useful` true is Would call, false is Wouldn't call, and "
+        "`useful_reason` says why not, with Wouldn't call only (422 on `body.useful_reason` "
+        "beside any other mark, or for a word not in the list). Would call and `null` clear "
+        "the reason. Setting the status to `new` removes the lead's outcome from memory; any "
+        "other change replaces it. Returns the updated lead, so the Undo button can send back "
+        "the exact values it had. A Viewer gets 403 `viewer_read_only`."
     ),
 )
 async def patch_lead(

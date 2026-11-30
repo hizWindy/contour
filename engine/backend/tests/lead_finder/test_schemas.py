@@ -542,6 +542,7 @@ def test_a_lead_row_has_exactly_the_fields_in_the_design() -> None:
         "origin",
         "is_test",
         "useful",
+        "useful_reason",  # PLAN-V29 T1-4
         "note",
         "cost_usd",
         "web_searches",

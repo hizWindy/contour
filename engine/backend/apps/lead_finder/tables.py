@@ -42,6 +42,18 @@ REJECT_REASONS = (
     "not_a_real_sign",
     "other",
 )
+# Why a person wouldn't call a lead (PLAN-V29 T1-4): the reject reasons, plus the two exclusions of
+# PLAN-V29 T1-1 and T1-2 (their `reason_id`s), with "other" still last. Only with `useful` false.
+USEFUL_REASONS = (
+    "too_small",
+    "wrong_industry",
+    "already_talking",
+    "bad_timing",
+    "not_a_real_sign",
+    "past_stage",
+    "competitor",
+    "other",
+)
 RIVAL_STATUSES = ("pending", "used", "skipped")  # PLAN-V9 B5
 
 
@@ -161,6 +173,12 @@ class Lead(Base):
             f"reject_reason IS NULL OR {_in_list('reject_reason', REJECT_REASONS)}",
             name="reject_reason",
         ),
+        # PLAN-V29 T1-4: one reason of the list, and only beside Wouldn't call (`useful` false)
+        CheckConstraint(
+            f"useful_reason IS NULL OR {_in_list('useful_reason', USEFUL_REASONS)}",
+            name="useful_reason",
+        ),
+        CheckConstraint("useful_reason IS NULL OR useful IS FALSE", name="useful_reason_needs_no"),
         Index("ix_leads_run_id", "run_id"),
         Index("ix_leads_company_key", "company_key"),
         Index("ix_leads_domain", "domain"),
@@ -220,7 +238,10 @@ class Lead(Base):
     reject_reason: Mapped[str | None] = mapped_column(Text)  # one of REJECT_REASONS
     reject_note: Mapped[str | None] = mapped_column(Text)  # what "other" means, or more detail
     note: Mapped[str | None] = mapped_column(Text)
-    useful: Mapped[bool | None] = mapped_column(Boolean)  # a person's thumbs up or down
+    # A person's mark (PLAN-V29 T1-4): Would call (true), Wouldn't call (false), or none yet. It
+    # was the card's thumbs up or down, "Useful" and "Not useful", before.
+    useful: Mapped[bool | None] = mapped_column(Boolean)
+    useful_reason: Mapped[str | None] = mapped_column(Text)  # why not: one of USEFUL_REASONS
     hubspot_status: Mapped[str] = mapped_column(_string("lead.hubspot_status"))
     hubspot_id: Mapped[str | None] = mapped_column(_string("lead.hubspot_id"))
     card: Mapped[dict[str, Any]] = mapped_column(JSONB)  # facts, sources, rule checks

@@ -68,6 +68,7 @@ ROW_FIELDS = {
     "origin",
     "is_test",
     "useful",
+    "useful_reason",  # PLAN-V29 T1-4
     "note",
     "cost_usd",
     "web_searches",
@@ -82,7 +83,7 @@ ROW_FIELDS = {
 def test_the_fixed_paths_come_before_the_id_path() -> None:
     paths = [route.path for route in api_routes(create_app())]
     id_path = "/api/v1/lead-finder/leads/{lead_id}"
-    for fixed in ("/leads/export", "/leads/facets", "/leads/map"):
+    for fixed in ("/leads/export", "/leads/facets", "/leads/map", "/leads/marks"):
         full = f"/api/v1/lead-finder{fixed}"
         assert paths.index(full) < paths.index(id_path), fixed
 
@@ -93,6 +94,7 @@ def test_no_leads_route_is_a_stub_any_more() -> None:
         ("GET", "/api/v1/lead-finder/leads/export"),
         ("GET", "/api/v1/lead-finder/leads/facets"),
         ("GET", "/api/v1/lead-finder/leads/map"),
+        ("GET", "/api/v1/lead-finder/leads/marks"),  # PLAN-V29 T1-4
         ("GET", "/api/v1/lead-finder/leads/{lead_id}"),
         ("PATCH", "/api/v1/lead-finder/leads/{lead_id}"),
         ("GET", "/api/v1/lead-finder/leads/{lead_id}/similar"),
