@@ -168,7 +168,8 @@ def test_the_tools_come_first_then_hubspot_then_the_research() -> None:
     assert (facts.office_m2.value, facts.office_m2.source_url) == (2400, PD)
     assert facts.office_m2.label == "confirmed"
     assert facts.office_since.value == "2016-07-01"
-    (lease,) = facts.triggers  # the research's lease sign gave way to Property Daily's
+    # The research's lease sign gave way to Property Daily's
+    (lease,) = [sign for sign in facts.triggers if sign.id == "lease_ending"]
     assert (lease.id, lease.date, lease.source_url, lease.label) == (
         "lease_ending",
         "2028-06-30",
@@ -303,17 +304,28 @@ def test_a_search_for_space_is_the_tenant_advisor_sign() -> None:
     assert verdict.triggers[0].source_kind == "property_daily"  # the tools rank first
 
 
-def test_a_move_still_to_come_is_a_relocation_sign_and_one_that_happened_is_not() -> None:
+def test_a_future_office_is_past_the_lead_stage_and_no_longer_a_lease_sign() -> None:
+    """PLAN-V29 T1-1 (it was a `lease_ending` sign, "or a relocation"): a move still to come means
+    the company has picked its next office. A move that has happened is the office now."""
     moves = found(
-        record(kind="move", summary="Acme Software is moving to 1 Smith Street."),
         record(kind="move", happened_on=date(2027, 3, 1), address="1 Smith Street, Docklands"),
         record(kind="move", happened_on=date(2025, 3, 1), address=OLD_ADDRESS),
     )
     facts = record_signs(make_facts(triggers=[]), moves, [], "Melbourne", RULES, TODAY)
-    assert [(sign.id, sign.date) for sign in facts.triggers] == [
-        ("lease_ending", None),
-        ("lease_ending", "2027-03-01"),
-    ]
+    assert facts.triggers == []
+    stage = facts.expected_move
+    assert (stage.stage, stage.value, stage.source_url, stage.label) == (
+        "committed",
+        "2027-03-01",
+        PD,
+        "confirmed",
+    )
+    verdict = judge(facts, NEW_TO_US, RULES, TODAY)
+    assert verdict.result == "drop" and verdict.excluded is not None
+    assert verdict.excluded.reason_id == "past_stage" and verdict.excluded.url == PD
+    only_old = found(record(kind="move", happened_on=date(2025, 3, 1), address=OLD_ADDRESS))
+    plain = make_facts(triggers=[])
+    assert record_signs(plain, only_old, [], "Melbourne", RULES, TODAY) == plain
 
 
 def test_discoverys_sign_from_a_tool_stays_once_and_an_off_tool_adds_nothing() -> None:

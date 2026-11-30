@@ -14,7 +14,7 @@ The table is new and empty, so nothing that exists changes. Going down drops it,
 held: the lead cards the reports came from stay in the Lead Finder.
 
 Revision ID: 0033_v29_research
-Revises: 0030_v28_live_voice
+Revises: 0031_v29_lead_marks
 Create Date: 2026-11-29
 """
 
@@ -25,8 +25,8 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0033_v29_research"
-# Moves to 0032_v29_coresignal when PLAN-V29's two lanes join (0031 and 0032 are the other lane's).
-down_revision: str | Sequence[str] | None = "0030_v28_live_voice"
+# After 0031 since the lanes joined (30 Nov 2026). Moves to 0032_v29_coresignal when T2-3 lands.
+down_revision: str | Sequence[str] | None = "0031_v29_lead_marks"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

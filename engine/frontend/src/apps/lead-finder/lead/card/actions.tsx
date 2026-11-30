@@ -1,20 +1,15 @@
 /**
  * The lead card's actions, in the quick view: Watch, Reject (with a reason), Send to HubSpot and
- * Re-check, then the thumbs (Useful, Not useful).
+ * Re-check, then the mark: Would call and Wouldn't call (PLAN-V29 T1-4, `../../marks.tsx`; they
+ * were Useful and Not useful).
  *
- * Watch, Reject and the thumbs change the lead, and each shows a toast with Undo, which sends back
- * the exact values from before. Reject asks for a reason from a fixed list (PLAN-V9 D1). Re-check costs money, so it asks first and has no Undo. Send to
- * HubSpot previews first and writes once only (send-lead.tsx).
+ * Watch, Reject and the mark change the lead, and each shows a toast with Undo, which sends back
+ * the exact values from before. Reject asks for a reason from a fixed list (PLAN-V9 D1), and so
+ * does Wouldn't call ("Why not?"). Re-check costs money, so it asks first and has no Undo. Send to
+ * HubSpot previews first and writes once only (send-lead.tsx). A person who may only look (a
+ * Viewer) sees the mark in words, and no buttons.
  */
-import {
-  Bookmark,
-  BookmarkCheck,
-  Printer,
-  RefreshCw,
-  ThumbsDown,
-  ThumbsUp,
-  XCircle,
-} from 'lucide-react'
+import { Bookmark, BookmarkCheck, Printer, RefreshCw, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
@@ -35,10 +30,11 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { toastProblem } from '@/lib/problems'
+import { MarkButtons, MarkNote } from '../../marks'
 import { RejectDialog } from '../../reject-reasons'
 import { SendLead } from '../send-lead'
 
-/** The values a change touches, as they were before it, for Undo. */
+/** The values a change touches, as they were before it, for Undo. The mark has its own Undo. */
 function before(lead: LeadDetail, patch: LeadPatch): LeadPatch {
   const previous: LeadPatch = {}
   if ('status' in patch) previous.status = lead.status === 'sent' ? 'new' : lead.status
@@ -46,7 +42,6 @@ function before(lead: LeadDetail, patch: LeadPatch): LeadPatch {
     previous.reject_reason = lead.reject_reason
     previous.reject_note = lead.reject_note
   }
-  if ('useful' in patch) previous.useful = lead.useful
   if ('note' in patch) previous.note = lead.note
   return previous
 }
@@ -165,39 +160,7 @@ export function Actions({ lead }: { lead: LeadDetail }) {
           ) : null}
         </div>
       ) : null}
-      {canResultsWrite ? (
-        <div className="flex items-center gap-1" role="group" aria-label="Was this lead useful?">
-          <Button
-            type="button"
-            size="sm"
-            variant={lead.useful === true ? 'secondary' : 'ghost'}
-            aria-pressed={lead.useful === true}
-            disabled={patchLead.isPending}
-            onClick={() => {
-              change({ useful: lead.useful === true ? null : true }, 'Thanks. Marked as useful.')
-            }}
-          >
-            <ThumbsUp aria-hidden="true" />
-            Useful
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={lead.useful === false ? 'secondary' : 'ghost'}
-            aria-pressed={lead.useful === false}
-            disabled={patchLead.isPending}
-            onClick={() => {
-              change(
-                { useful: lead.useful === false ? null : false },
-                'Thanks. Marked as not useful.',
-              )
-            }}
-          >
-            <ThumbsDown aria-hidden="true" />
-            Not useful
-          </Button>
-        </div>
-      ) : null}
+      {canResultsWrite ? <MarkButtons lead={lead} /> : <MarkNote lead={lead} />}
       {/* Levi's one-page profile, for a Tier A lead (PLAN-V16 T3-7). */}
       {lead.tier === 'A' ? (
         <Button asChild type="button" size="sm" variant="ghost">

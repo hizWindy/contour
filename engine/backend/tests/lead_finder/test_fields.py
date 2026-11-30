@@ -4,15 +4,27 @@ from typing import Any
 
 import pytest
 
-from apps.lead_finder.fields import NEWER_FACTS, NEWER_LISTS, NEWER_TEXTS, CompanyFacts
+from apps.lead_finder.fields import (
+    COMPANY_FORMS,
+    NEWER_FACTS,
+    NEWER_LISTS,
+    NEWER_TEXTS,
+    CompanyFacts,
+    ExpectedMove,
+)
 from tests.lead_finder.samples import make_facts
 
 NEWER = (*NEWER_FACTS, *NEWER_LISTS, *NEWER_TEXTS)
 
 
 def test_the_form_asks_claude_for_every_fact() -> None:
-    required = set(CompanyFacts.model_json_schema()["required"])
-    assert set(NEWER) <= required  # no defaults in the form Claude sees
+    """Claude fills the facts in two forms (PLAN-V20), and every fact is required in them: no
+    defaults in the forms Claude sees. The card's own schema may leave one out of `required` for
+    the website's types only (open_roles, PLAN-V29 T2-2)."""
+    required = {name for form in COMPANY_FORMS for name in form.model_json_schema()["required"]}
+    assert set(NEWER) <= required
+    assert required == set(CompanyFacts.model_fields)
+    assert "open_roles" not in CompanyFacts.model_json_schema()["required"]
 
 
 @pytest.mark.parametrize("name", NEWER_FACTS)
@@ -76,3 +88,29 @@ def test_a_card_saved_before_decision_makers_existed_has_none() -> None:
     old: dict[str, Any] = make_facts().model_dump(mode="json")
     del old["decision_makers"]
     assert CompanyFacts.model_validate(old).decision_makers == []
+
+
+def test_the_moves_evidence_never_keeps_an_email_or_a_phone_number() -> None:
+    """The project's own blanking (`without_contact_details`), as for the Assistant's findings.
+    Dates, street numbers and floors stay (the Part 1 check)."""
+    told = (
+        "signed a lease at Level 12, 120 Sample Street from 2026-10-14, "
+        "call jo@northwind.example or 03 9123 4567"
+    )
+    move = ExpectedMove(
+        value="2027",
+        source_url="https://news.example.com/northwind",
+        source_date=None,
+        label="confirmed",
+        stage="committed",
+        evidence=told,
+    )
+    assert move.evidence == (
+        "signed a lease at Level 12, 120 Sample Street from 2026-10-14, "
+        "call [email left out] or [number left out]"
+    )
+    saved = make_facts(expected_move=move).model_dump(mode="json")
+    saved["expected_move"]["evidence"] = "moving soon: +61 412 345 678"
+    assert CompanyFacts.model_validate(saved).expected_move.evidence == (
+        "moving soon: [number left out]"
+    )

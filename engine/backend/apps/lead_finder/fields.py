@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal, get_args
 from pydantic import (
     BaseModel,
     BeforeValidator,
+    ConfigDict,
     Field,
     ValidationInfo,
     WithJsonSchema,
@@ -18,6 +19,9 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+
+from core.api.models import optional_in_types
+from core.hubspot.meetings import without_contact_details
 
 Label = Literal["confirmed", "estimated", "guessed"]
 Angle = Literal["property", "people", "money", "tenure", "dampeners", "gaps"]
@@ -60,6 +64,10 @@ NEWER_FACTS = (
     "last_fitout",
     "tender_only",  # PLAN-V16 T1-3
     "staff_projected",  # PLAN-V16 T1-10
+    # Not newer, but asked in the second form since PLAN-V29 T1-1: without that answer it is
+    # unknown, like the others there
+    "expected_move",
+    "open_roles",  # PLAN-V29 T2-2
 )
 NEWER_LISTS = (
     "fitout_contractors",
@@ -176,6 +184,74 @@ class DampenerFinding(BaseModel):
         return _one_line(value, MAX_EVIDENCE_CHARS) or None
 
 
+# How far a company has got with its next office (PLAN-V29 T1-1, Levi 23 Nov). The extract prompt
+# says what each one means, with made-up examples. committed and under_way are past the lead stage:
+# the company has picked its next office (`scoring.past_stage`).
+MoveStage = Literal["none", "thinking", "in_market", "committed", "under_way", "moved", "unknown"]
+PAST_STAGES: tuple[MoveStage, ...] = ("committed", "under_way")
+STAGE_WORDS: dict[MoveStage, str] = {
+    "none": "no office change in view",
+    "thinking": "thinking about its office",
+    "in_market": "looking for space",
+    "committed": "committed to its next office",
+    "under_way": "the design or fitout of its next office has started",
+    "moved": "moved into its new office",
+    "unknown": "not known",
+}
+
+
+class ExpectedMove(Fact[str]):
+    """When the company's next office change happens (`value`, as before PLAN-V29), and how far it
+    has got (`stage`, PLAN-V29 T1-1), with the note that says so. Like any fact, it stands only
+    with a page we read: without one the stage is `unknown` (`sources.check_sources`)."""
+
+    value: str | None = Field(
+        description="When the office change happens or happened, like 2027 or 2026-03: the move, "
+        "or the end of the refit. null when it isn't known"
+    )
+    stage: MoveStage = Field(
+        description="How far it has got with its next office in that city: one of the stages in "
+        "the instructions. unknown when no note says."
+    )
+    evidence: MaybeText = Field(
+        description="What the note says, as a short phrase like 'signed a lease at a new "
+        "address'. Empty for none and unknown."
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _saved_before_stages(cls, data: Any) -> Any:
+        """A card saved before PLAN-V29 has a plain fact here: its stage is unknown."""
+        if isinstance(data, Fact) and not isinstance(data, ExpectedMove):
+            data = data.model_dump()
+        if not isinstance(data, dict):
+            return data
+        filled = dict(data)
+        filled.setdefault("stage", "unknown")
+        filled.setdefault("evidence", None)
+        return filled
+
+    @field_validator("evidence", mode="after")
+    @classmethod
+    def _one_sentence(cls, value: str | None) -> str | None:
+        """One line with no email or phone number (blanked, as everywhere else), cut after
+        parsing: a long answer must not throw away a paid reply."""
+        if not value:
+            return None
+        return _one_line(without_contact_details(value), MAX_EVIDENCE_CHARS) or None
+
+    @classmethod
+    def unknown(cls) -> "ExpectedMove":
+        return cls(
+            value=None,
+            source_url=None,
+            source_date=None,
+            label=None,
+            stage="unknown",
+            evidence=None,
+        )
+
+
 class DecisionMaker(BaseModel):
     """A person a public page names as one of the company's leaders. Name and job title only."""
 
@@ -188,6 +264,11 @@ class DecisionMaker(BaseModel):
 
 
 class CompanyFacts(BaseModel):
+    # The API always sends open_roles (PLAN-V29 T2-2). Out of `required` in the website's types
+    # only, so test cards made before it still type-check. Claude's two forms are made from the
+    # fields alone (`_part_of_facts`), so they still need it.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("open_roles"))
+
     name: str
     website: Fact[str] = Field(description="The company's own website, like seek.com.au")
     city: Fact[str] = Field(description="The city of the office this lead is about")
@@ -222,7 +303,10 @@ class CompanyFacts(BaseModel):
     )
     triggers: list[TriggerFound] = Field(description="Signs of an office change. Can be empty.")
     boosters: list[BoosterFound] = Field(description="Can be empty")
-    expected_move: Fact[str] = Field(description="When an office change might happen, like 2027")
+    expected_move: ExpectedMove = Field(
+        description="How far the company has got with its next office in that city, and when the "
+        "change happens"
+    )
     growth_plan: Fact[bool] = Field(
         description="true if the company has raised big money or made a big announcement AND "
         "plans to hire a lot. Else false or null."
@@ -233,6 +317,12 @@ class CompanyFacts(BaseModel):
     )
     growth_by: Fact[str] = Field(
         description="When it expects to need that office: YYYY-MM or YYYY. Null if no note says."
+    )
+    # PLAN-V29 T2-2 (choice 13): from a page the web tools returned, like any fact ("read, don't
+    # scrape"), with its link and date. It changes no result or score yet.
+    open_roles: Fact[int] = Field(
+        description="How many open roles the company advertises, in that city if the page says, "
+        "from its careers page or a public job board. Null if no note gives a number."
     )
     office_since: Fact[str] = Field(
         description="When the company moved into its current office in that city: YYYY or "
@@ -361,8 +451,17 @@ class CompanyFacts(BaseModel):
 # `join_facts` puts the two answers into one `CompanyFacts`: the saved card, the API and the
 # scoring see the same facts as before. A fact that is not in `EXTRA_FACTS` is in the first form,
 # which has the same questions as the form that worked live until 15 Nov. The size is kept by
-# tests/lead_finder/test_forms.py (`core.claude.forms.CHARACTERS_LIMIT`).
-EXTRA_FACTS = ("staff_projected", "tender_only", "dampeners", "contact_roles", "contour_angle")
+# tests/lead_finder/test_forms.py (`core.claude.forms.CHARACTERS_LIMIT`). The expected move joined
+# the second form in PLAN-V29 T1-1, when it got its stage: the first form had no room for it.
+EXTRA_FACTS = (
+    "staff_projected",
+    "tender_only",
+    "dampeners",
+    "contact_roles",
+    "contour_angle",
+    "expected_move",
+    "open_roles",  # PLAN-V29 T2-2: the first form has no room
+)
 
 
 def _part_of_facts(name: str, fields: Iterable[str]) -> type[BaseModel]:
@@ -417,6 +516,11 @@ class Candidate(BaseModel):
     )
     url: str = Field(description="The page that says it. Only a page you saw in your results.")
     published: str | None = Field(description="When the page was published: YYYY-MM-DD, or null")
+    office_news_only: bool = Field(
+        description="true when the only news you found is that it has already picked its next "
+        "office: a lease signed, a space committed, a new office announced, a design or fitout "
+        "started, or a move made. false when there is other news too."
+    )
 
 
 class Candidates(BaseModel):

@@ -12,6 +12,9 @@
  *   `discovery.tsx`. It searches the web only: Property Daily is a trigger the research reads for
  *   each company, not a place to find companies, so there is no "where to look" (PLAN-V27 choice
  *   8). How many companies to research (PLAN-V21 T3-3) is in `target.tsx`.
+ * - Levi's top industries (PLAN-V29 T2-2), an optional choice under the signs, are in
+ *   `industries.tsx`. Industries the run's search cap would leave out are named in the estimate's
+ *   notes, in the cost box beside Start.
  */
 import { CircleAlert, MapPinned, Play } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
@@ -38,6 +41,7 @@ import { Input } from '@/components/ui/input'
 import { Segmented } from '@/components/motion'
 import { useDebounced } from '@/hooks/useDebounced'
 import { WhereChoices } from './discovery'
+import { IndustryChoices } from './industries'
 import {
   bodyOf,
   errorFor,
@@ -212,6 +216,12 @@ function StartFormView({ options }: { options: RunOptions }) {
               </div>
             </Field>
           </Section>
+
+          {(options.industries ?? []).length > 0 ? (
+            <Section title="Industries">
+              <IndustryChoices options={options} form={form} update={update} errors={errors} />
+            </Section>
+          ) : null}
 
           <Section title="How many companies">
             <TargetChoices

@@ -50,7 +50,10 @@ from apps.lead_finder.fields import (
     CompanyFacts,
     DampenerCheck,
     DampenerFinding,
+    ExpectedMove,
     Fact,
+    Label,
+    MoveStage,
     Note,
     TriggerFound,
 )
@@ -77,7 +80,7 @@ SITE = "https://acme.com.au/about"
 DEFAULT_MODEL = "claude-opus-5-5"  # `Reply.model` when the request names no model
 SEARCH_COST = Decimal("0.10")  # a search angle, before its web searches
 EXTRACT_COST = Decimal("0.04")
-EXTRAS_COST = Decimal("0.01")  # the second answer form (PLAN-V20): five facts, a short answer
+EXTRAS_COST = Decimal("0.01")  # the second answer form (PLAN-V20): six facts, a short answer
 DISCOVER_COST = Decimal("0.08")  # a discovery request, before its web searches
 WEB_SEARCH_COST = Decimal("0.01")  # each web search
 WHY_COST = Decimal("0.03")  # a Why now (PLAN-V12): no web search
@@ -98,6 +101,29 @@ def fact(value: Any, url: str | None = NEWS, label: str = "confirmed") -> Fact[A
     if value is None:
         return Fact(value=None, source_url=None, source_date=None, label=None)
     return Fact(value=value, source_url=url, source_date="2026-10-01", label=label)
+
+
+def move(
+    stage: MoveStage,
+    when: str | None = None,
+    *,
+    url: str | None = NEWS,
+    label: Label = "confirmed",
+    evidence: str | None = None,
+    published: str | None = "2026-10-01",
+) -> ExpectedMove:
+    """The expected move as Claude would answer it (PLAN-V29 T1-1): a stage, when the change
+    happens, and the note that says so. `unknown` claims nothing, so it has no link."""
+    if stage == "unknown" and when is None:
+        return ExpectedMove.unknown()
+    return ExpectedMove(
+        value=when,
+        source_url=url,
+        source_date=published,
+        label=label,
+        stage=stage,
+        evidence=evidence,
+    )
 
 
 DAMPENER_CHECKS: tuple[DampenerCheck, ...] = (
@@ -157,8 +183,9 @@ def with_dampeners(*found: DampenerFinding) -> list[DampenerFinding]:
 
 
 def make_facts(**changes: Any) -> CompanyFacts:
-    """A company that passes every rule: Melbourne, 2,500 m², a fresh lease trigger. All four
-    dampener checks were answered, and none shows anything."""
+    """A company that passes every rule: Melbourne, 2,500 m², a big new contract (a growth sign,
+    which a lead needs to be Tier A or B since PLAN-V29 T1-3) and a lease that ends in 2028. All
+    four dampener checks were answered, and none shows anything."""
     base = CompanyFacts(
         name="Acme Software",
         website=fact("acme.com.au", SITE),
@@ -179,7 +206,14 @@ def make_facts(**changes: Any) -> CompanyFacts:
                 date="2028-03",
                 source_url=NEWS,
                 label="confirmed",
-            )
+            ),
+            TriggerFound(
+                id="big_new_contract",
+                what_happened="Acme won a $50M contract that needs about 100 more staff.",
+                date="2026-09-20",
+                source_url=ASX,
+                label="confirmed",
+            ),
         ],
         boosters=[
             BoosterFound(
@@ -188,10 +222,11 @@ def make_facts(**changes: Any) -> CompanyFacts:
                 source_url=NEWS,
             )
         ],
-        expected_move=fact("2027", NEWS, "estimated"),
+        expected_move=move("thinking", "2027", label="estimated"),
         growth_plan=fact(None),
         size_needed_m2=fact(None),
         growth_by=fact(None),
+        open_roles=fact(None),
         office_matters=fact(True),
         tier_group=None,
         office_since=fact(None),
@@ -256,9 +291,11 @@ def candidate(
     date: str | None = "2026-10-20",
     url: str | None = None,
     published: str | None = "2026-10-21",
+    office_news_only: bool = False,
 ) -> Candidate:
     """One company a discovery request found. The link is a news page named after the company, so
-    two companies never share a source unless a test says so (`url=`)."""
+    two companies never share a source unless a test says so (`url=`). `office_news_only`: its only
+    news is that it has already picked its next office (PLAN-V29 T1-1)."""
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
     return Candidate(
         name=name,
@@ -270,6 +307,7 @@ def candidate(
         date=date,
         url=url if url is not None else f"https://www.smh.com.au/business/{slug}-{trigger_id}",
         published=published,
+        office_news_only=office_news_only,
     )
 
 

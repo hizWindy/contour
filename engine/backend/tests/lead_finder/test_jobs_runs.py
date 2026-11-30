@@ -32,6 +32,7 @@ from apps.lead_finder.jobs import (
     start_discovery,
 )
 from apps.lead_finder.params import DiscoveryParams, default_triggers
+from apps.lead_finder.rules import load_rules
 from core.runs.manager import RunManager
 from core.schedules import runner
 from core.schedules.jobs import JobContext, JobSkipped
@@ -81,8 +82,9 @@ def manager(
     return make_lf_manager(FakeClaude(), kinds=waiting_kinds(gate), settings=lf_settings(**limits))
 
 
-# An automatic run's limit of US$50, under a typical run at the placeholder prices (US$83.20:
-# 8 searches at US$0.40 and 80 companies at US$1.00), so a test can see a run refused.
+# An automatic run's limit of US$50, under a typical run at the placeholder prices (US$105.20:
+# 13 searches at US$0.40, the 8 main signs and the 5 top industries of PLAN-V29 T2-2, and 100
+# companies at US$1.00), so a test can see a run refused.
 LOW = [{"scheduled_run_cap_usd": Decimal("50")}]
 
 
@@ -116,7 +118,7 @@ async def test_the_default_choices_start_a_run_that_says_a_schedule_started_it(
     assert run.schedule_id == schedule.id
     assert (run.app, run.mode) == ("lead_finder", "discovery")
     assert run.params["cities"] == ["Melbourne"]
-    assert run.params["since_days"] == 30  # the longest a run may look back (PLAN-V20)
+    assert run.params["since_days"] == 180  # Melbourne's first look (PLAN-V29 T2-1)
     assert run.params["triggers"] == default_triggers()
     assert run.params["area"] == {}
     await asyncio.wait_for(gate.entered.wait(), 10)
@@ -159,7 +161,7 @@ async def test_a_typical_run_above_the_run_limit_does_not_start(
     reason = await refused(context_for(manager, schedule))
 
     assert (
-        "A typical run costs about US$83.20, which is more than the run limit of US$50.00."
+        "A typical run costs about US$105.20, which is more than the run limit of US$50.00."
         in reason
     )
     assert "US$1.00 a company, a default" in reason  # where the number came from
@@ -176,7 +178,7 @@ async def test_a_run_the_daily_limit_cannot_cover_does_not_start_until_there_is_
 
     reason = await refused(context)
 
-    assert reason == "A typical run costs about US$3.40, but only US$2.00 is left of today's limit."
+    assert reason == "A typical run costs about US$5.40, but only US$2.00 is left of today's limit."
     assert await all_runs(session_factory) == []
 
     # Once the day's spending is gone, the same choices start.
@@ -217,13 +219,18 @@ async def test_the_saved_choices_are_what_the_run_gets(
     result = await start_discovery(context_for(manager, schedule))
 
     run = await manager.get_run(uuid.UUID(result.ref))
-    assert run.params == DiscoveryParams.model_validate(choices).model_dump(mode="json")
+    # All but the look-back and the industries: an automatic run's look-back is decided when it
+    # starts (PLAN-V29 T2-1), here a first look at both places, and it searches every one of the
+    # top industries (T2-2)
+    first_look = {**choices, "since_days": 180, "industries": load_rules().queries.industries.ids}
+    assert run.params == DiscoveryParams.model_validate(first_look).model_dump(mode="json")
     assert run.params["cities"] == ["Perth", "Adelaide"] and run.params["area"] == {"Perth": "cbd"}
 
 
-async def test_the_default_schedule_saves_the_cities_the_signs_and_the_look_back(
+async def test_the_default_schedule_saves_the_cities_and_the_signs(
     session_factory: Factory,
 ) -> None:
+    """And no look-back: a run decides it when it starts (PLAN-V29 T2-1)."""
     schedule = await the_schedule(session_factory)
     assert schedule.settings == DEFAULT_SETTINGS
     assert (schedule.enabled, schedule.next_run_at) == (False, None)
@@ -234,10 +241,6 @@ async def test_the_default_schedule_saves_the_cities_the_signs_and_the_look_back
     [
         ({"cities": ["Atlantis"]}, "cities: Unknown city Atlantis."),
         ({"cities": ["Perth"], "cites": ["Perth"]}, "cites: Extra inputs are not permitted"),
-        (
-            {"cities": ["Perth"], "since_days": 10},
-            "since_days: Input should be 7, 14, 30, 90 or 180",
-        ),
         (
             {"cities": ["Perth"], "triggers": ["moon_landing"]},
             "triggers: Unknown trigger moon_landing.",
@@ -352,7 +355,7 @@ async def test_the_reason_it_didnt_start_is_kept_on_the_schedule(
     assert row.last_status == "skipped"
     assert (
         row.last_error
-        == "A typical run costs about US$3.40, but only US$2.00 is left of today's limit."
+        == "A typical run costs about US$5.40, but only US$2.00 is left of today's limit."
     )
     assert row.last_ref is None
     assert row.next_run_at == FIRST_MONDAY + timedelta(days=14)  # it waits for its next time

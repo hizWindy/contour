@@ -25,7 +25,6 @@ from apps.lead_finder.round import (
     RoundIn,
     apply_plan,
     check_plan,
-    look_back,
     plan_of,
     round_times,
     summary_words,
@@ -122,13 +121,6 @@ def test_cities_in_days_are_one_day_apart_and_stay_so() -> None:
     assert nexts[3] - nexts[0] == timedelta(days=3)
 
 
-def test_the_look_back_is_always_the_longest_a_run_may_look_back() -> None:
-    """PLAN-V20: it was 7, 14 or 30 days by how often a round came. Now a round that comes every
-    week, every 2 weeks or every month looks back 30 days: a company researched in the last 30
-    days is skipped anyway."""
-    assert look_back() == 30
-
-
 # --- Saving a plan --------------------------------------------------------------------------------
 
 
@@ -189,8 +181,20 @@ def test_picking_two_cities_turns_the_other_two_off() -> None:
     assert (by_city["Perth"].weekday, by_city["Sydney"].weekday) == (2, 3)
     assert by_city["Perth"].next_run_at == melbourne(date(2026, 11, 18))
     assert by_city["Sydney"].next_run_at == melbourne(date(2026, 11, 19))
-    assert all(row.settings["since_days"] == 30 for row in by_city.values())  # PLAN-V20
+    # No look-back is saved: a run decides it when it starts (PLAN-V29 T2-1)
+    assert all("since_days" not in row.settings for row in by_city.values())
     assert by_city["Perth"].settings["cities"] == ["Perth"]  # its other choices stay
+
+
+def test_saving_a_plan_takes_away_a_look_back_saved_before_plan_v29() -> None:
+    """Before PLAN-V29 each city's schedule saved `since_days: 30`. A run now decides its own when
+    it starts (T2-1), so a save takes the old one away and keeps the rest."""
+    rows = default_rows()
+    for row in rows.values():
+        row.settings = {**row.settings, "since_days": 30}
+    apply_plan(rows, plan_of(rows, {}), plan(("Perth",), weekday=2), NOW)
+    assert all("since_days" not in row.settings for row in rows.values())
+    assert rows[job_key("Perth")].settings == settings_for("Perth")
 
 
 def test_saving_the_same_times_again_keeps_each_next_run() -> None:

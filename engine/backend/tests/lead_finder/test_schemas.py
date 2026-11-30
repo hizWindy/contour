@@ -444,6 +444,11 @@ def test_run_options_can_be_built_and_carry_the_defaults() -> None:
             )
         ],
         since_days=schemas.SinceDaysOption(choices=[7, 30], default=30),
+        industries=[  # PLAN-V29 T2-2
+            schemas.IndustryOption(
+                id="defence", label="Defence", roles=["systems engineers"], default=False
+            )
+        ],
         modes=[
             schemas.ModeOption(
                 mode="watchlist", title="Watchlist", needs_approval=True, approved=False
@@ -542,6 +547,7 @@ def test_a_lead_row_has_exactly_the_fields_in_the_design() -> None:
         "origin",
         "is_test",
         "useful",
+        "useful_reason",  # PLAN-V29 T1-4
         "note",
         "cost_usd",
         "web_searches",

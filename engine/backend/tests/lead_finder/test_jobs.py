@@ -18,13 +18,13 @@ from apps.lead_finder.jobs import (
     DISCOVERY,
     JOBS,
     LEGACY_DISCOVERY,
-    LOOK_BACK_DAYS,
     NOT_READY,
     SCHEDULED_CITIES,
     SCHEDULED_SIGNS,
     describe_discovery,
     discovery_running,
     doesnt_fit,
+    places_of,
     scheduled_params,
     settings_for,
     start_discovery,
@@ -154,13 +154,15 @@ def test_all_4_cities_in_one_run_are_too_large_for_the_default_limits() -> None:
     assert "32 searches is too many (the most that fit is 13)" in str(refused.value.extra)
 
 
-def test_an_automatic_run_looks_back_the_longest_a_run_may_not_just_the_time_between_runs() -> None:
-    """PLAN-V20: the look-back was 14 days, the time between two runs. A company researched in the
-    last 30 days is skipped anyway, so 30 days costs nothing and finds what 14 days missed."""
+def test_a_default_schedule_saves_no_look_back_a_run_decides_it_when_it_starts() -> None:
+    """PLAN-V29 T2-1: 180 days on a place's first run in 60 days, then 30 (`look_back_days`, from
+    the rules' `automatic_look_back`). It was 30 days whatever came before (PLAN-V20), and 14
+    days, the time between two runs, before that."""
     assert DEFAULT_CADENCE.step == 14
-    assert LOOK_BACK_DAYS == 30
-    assert DEFAULT_SETTINGS["since_days"] == LOOK_BACK_DAYS
-    assert DiscoveryParams.model_validate(DEFAULT_SETTINGS).since_days == 30
+    assert "since_days" not in DEFAULT_SETTINGS
+    assert all("since_days" not in settings_for(city) for city in SCHEDULED_CITIES)
+    look_back = load_rules().criteria.automatic_look_back
+    assert (look_back.first_days, look_back.then_days, look_back.new_after_days) == (180, 30, 60)
 
 
 def test_the_default_choices_are_the_schedules_own_copy_of_the_settings() -> None:
@@ -273,9 +275,23 @@ async def test_without_a_run_engine_the_job_is_skipped_not_failed() -> None:
         await discovery_running(context)
 
 
-def test_a_schedule_with_no_look_back_of_its_own_still_looks_back_30_days() -> None:
-    """PLAN-V21 T1-2: a run a person starts looks back 90 days by default, an automatic run 30."""
+def test_an_automatic_runs_look_back_wins_over_one_its_schedule_saved() -> None:
+    """A run a person starts looks back 90 days by default (PLAN-V21 T1-2). An automatic run looks
+    back what `look_back_days` decides, whatever its schedule saved (PLAN-V29 T2-1), and the
+    Schedules page says so."""
     assert DiscoveryParams().since_days == 90
-    assert scheduled_params({"cities": ["Perth"]})["since_days"] == LOOK_BACK_DAYS == 30
-    assert scheduled_params({"cities": ["Perth"], "since_days": 7})["since_days"] == 7
-    assert describe_discovery({"cities": ["Perth"]}).endswith("looking back 30 days.")
+    assert scheduled_params({"cities": ["Perth"]}, 180)["since_days"] == 180
+    assert scheduled_params({"cities": ["Perth"], "since_days": 7}, 30)["since_days"] == 30
+    words = (
+        "Searches Perth for the 8 main signs and the 5 top industries, looking back 180 days on "
+        "its first run in 60 days, then 30 days."
+    )
+    assert describe_discovery({"cities": ["Perth"]}) == words
+    assert describe_discovery({"cities": ["Perth"], "since_days": 7}) == words
+
+
+def test_a_schedules_places_are_spelled_as_a_run_spells_them() -> None:
+    """The look-back asks about these places (`look_back_days`), so they must match the runs'."""
+    assert places_of({"cities": ["perth", "Adelaide"], "since_days": 10}) == ["Perth", "Adelaide"]
+    assert places_of({}) == ["Melbourne"]  # the Start page's first place
+    assert places_of({"cities": ["Atlantis"]}) == []  # can't be read: such a run is refused

@@ -46,6 +46,11 @@ export interface StartForm {
   maxCompanies: string
   /** How many companies a discovery run tries to research, as typed (PLAN-V21 T3-3). */
   targetCompanies: string
+  /**
+   * Levi's top industries to search too, by id (PLAN-V29 T2-2). Each adds one search in each
+   * place, for its companies hiring the roles it hires when it grows. None is fine.
+   */
+  industries: string[]
 }
 
 export const EMPTY_ROW: CompanyRow = { name: '', city: '', website: '' }
@@ -74,7 +79,37 @@ export function initialForm(options: RunOptions): StartForm {
     runCap: '',
     maxCompanies: '',
     targetCompanies: String(options.target_companies.default),
+    // The ones the backend ticks at first: none today (TBC with Levi, L4)
+    industries: (options.industries ?? [])
+      .filter((industry) => industry.default)
+      .map((industry) => industry.id),
   }
+}
+
+/**
+ * The picked industries after one was ticked or unticked, in the options' order (the rules'
+ * order), so the same picks always make the same body.
+ */
+export function toggleIndustry(
+  options: RunOptions,
+  picked: readonly string[],
+  id: string,
+): string[] {
+  const next = picked.includes(id) ? picked.filter((item) => item !== id) : [...picked, id]
+  return (options.industries ?? [])
+    .map((industry) => industry.id)
+    .filter((item) => next.includes(item))
+}
+
+/**
+ * The roles an industry hires when it grows, as one phrase: "systems engineers, test engineers
+ * or software engineers".
+ */
+export function rolesWords(roles: readonly string[]): string {
+  if (roles.length <= 1) {
+    return roles[0] ?? ''
+  }
+  return `${roles.slice(0, -1).join(', ')} or ${roles.at(-1) ?? ''}`
 }
 
 /**
@@ -179,7 +214,8 @@ export function targetChoice(form: StartForm, options: RunOptions): TargetChoice
  * Discovery sends the sources only when they differ from the `ready` ones (the server's own
  * default when they are missing). It sends no goal: a run researches every company it chooses
  * (PLAN-V20). It sends how many companies to research and the top up (PLAN-V21), which only
- * discovery takes: the top up is off when the backend doesn't allow it.
+ * discovery takes: the top up is off when the backend doesn't allow it. It sends the picked
+ * industries (PLAN-V29 T2-2) when there are some.
  */
 export function bodyOf(form: StartForm, options: RunOptions): RunCreate {
   const ready = readySources(options)
@@ -204,6 +240,15 @@ export function bodyOf(form: StartForm, options: RunOptions): RunCreate {
     const target = targetChoice(form, options).value
     if (target !== null) {
       params.target_companies = target
+    }
+    // Levi's top industries (PLAN-V29 T2-2): each once, in the options' order, and only the ones
+    // the options list, so never one the server doesn't know. The options hold at most 5, the
+    // most a run takes. None picked leaves it out, which the server reads as none.
+    const industries = (options.industries ?? [])
+      .map((industry) => industry.id)
+      .filter((id) => form.industries.includes(id))
+    if (industries.length > 0) {
+      params.industries = industries
     }
     // Only with the web search: without it the run researches just the tools' new items (M1)
   } else if (form.mode === 'watchlist') {

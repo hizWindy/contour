@@ -2,16 +2,25 @@
 PLAN-V6 D2, and PLAN-V9 C4 (Levi, 5 Nov: Perth, Adelaide, Melbourne and Sydney, every 2 weeks).
 
 A schedule starts a discovery run on its own, from the choices saved in the schedule (its
-`settings`). They are the Start page's choices: `cities`, `triggers` (the signs), `area`,
-`since_days` (how far back) and `caps`. What a schedule leaves out gets the Start page's starting
-value. Each default saves its city, the signs, the look-back and its own company limit.
+`settings`). They are the Start page's choices: `cities`, `triggers` (the signs), `area` and
+`caps`. What a schedule leaves out gets the Start page's starting value. Each default saves its city
+and the signs.
+
+**How far back it looks** (PLAN-V29 T2-1, choice 11, TBC) is decided when the run starts, never
+saved: `look_back_days`, from the rules' `automatic_look_back`. A place's first look goes back 180
+days, when it has had no finished automatic run in the last 60 days. After that, 30 days: Levi's
+"four weeks". A look-back saved with a schedule (`since_days`, before PLAN-V29) no longer counts. A
+run a person starts keeps the look-back they chose on the Start page.
+
+**Levi's top industries** (PLAN-V29 T2-2, TBC with Levi, L4): an automatic run searches all of them
+(queries.yaml `industries`), whatever its schedule saved. Each is one more search request in each
+place, and the run's search cap still holds (`steps.plan.within_search_cap`).
 
 **The four default schedules:** one for each city, every 2 weeks at 7:00 am Melbourne time, on
 different days of the same fortnight: Melbourne on Monday, Adelaide on Tuesday, Perth on Wednesday
 and Sydney on Thursday (a secondary city, so its leads can pass). All are **off**: each run costs
-money, so Al-khair switches them on. Each searches its city for the 8 main signs (8 searches),
-looks back 14 days, the time between two runs, so no day is missed and none is read twice. **TBC**
-with Levi (the days, the time and the signs).
+money, so Al-khair switches them on. Each searches its city for the 8 main signs (8 searches).
+**TBC** with Levi (the days, the time and the signs).
 
 **An automatic run's limits** (9 Nov, Al-khair). It has no company limit of its own: it stops at its
 share of the goal (`goal.py`: 100 good leads a round by default), or when no company is left. Its
@@ -42,7 +51,8 @@ the run limit and the daily limit still stop the run while it works, whatever th
 start while any other run holds the slot (the run manager says 409).
 """
 
-from datetime import time
+from collections.abc import Sequence
+from datetime import datetime, time, timedelta
 from decimal import ROUND_UP, Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -50,8 +60,10 @@ from zoneinfo import ZoneInfo
 from fastapi import FastAPI
 from pydantic import ValidationError
 from sqlalchemy import exists, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder.params import DiscoveryParams, default_triggers
+from apps.lead_finder.rules import LeadFinderRules, load_rules
 from core.api.errors import Problem
 from core.runs.manager import RunManager
 from core.runs.models import TERMINAL_RUN_STATUSES, Run
@@ -105,7 +117,6 @@ SCHEDULED_SIGNS = (
     "capital_raise",
     "tenant_advisor",
 )
-LOOK_BACK_DAYS = 30  # the longest a run may look back (PLAN-V20; it was 14, the time between runs)
 AT = time(7, 0)
 LEGACY_DISCOVERY = "lead_finder.discovery"  # the one schedule before PLAN-V9 C4
 
@@ -121,11 +132,11 @@ def cadence_for(weekday: int) -> Cadence:
 
 def settings_for(city: str) -> dict[str, Any]:
     """What one city's default schedule saves: no limits of its own, so the automatic run's limits
-    on the Settings page apply (`make_caps(..., scheduled=True)`)."""
+    on the Settings page apply (`make_caps(..., scheduled=True)`), and no look-back, which is
+    decided when a run starts (`look_back_days`)."""
     return {
         "cities": [city],
         "triggers": list(SCHEDULED_SIGNS),
-        "since_days": LOOK_BACK_DAYS,
     }
 
 
@@ -198,22 +209,67 @@ def _refusal(problem: Problem) -> str:
     return problem.detail or problem.title
 
 
-def scheduled_params(settings: dict[str, Any]) -> dict[str, Any]:
-    """A schedule's saved choices as a run's params. A schedule with no look-back of its own looks
-    back 30 days, not the 90 a run a person starts gets (PLAN-V21 T1-2)."""
-    return {"since_days": LOOK_BACK_DAYS, **settings}
+def scheduled_params(settings: dict[str, Any], since_days: int) -> dict[str, Any]:
+    """A schedule's saved choices as a run's params, looking back `since_days`: the automatic
+    run's look-back (`look_back_days`), whatever look-back the schedule saved (PLAN-V29 T2-1). It
+    searches every one of Levi's top industries, whatever the schedule saved (PLAN-V29 T2-2)."""
+    industries = load_rules().queries.industries.ids
+    return {**settings, "since_days": since_days, "industries": industries}
 
 
-async def _estimate(context: JobContext) -> RunEstimate:
-    """The run's estimate for the saved choices: the one the Start page shows."""
-    manager = _manager(context.app)
-    return await manager.estimate(
-        RunCreate(app=APP, mode=MODE, params=scheduled_params(context.settings)), scheduled=True
+def places_of(settings: dict[str, Any]) -> list[str]:
+    """The places a schedule searches, spelled as a run spells them. Empty when its choices can't
+    be read: such a run is refused anyway."""
+    choices = {key: value for key, value in settings.items() if key != "since_days"}
+    try:
+        return DiscoveryParams.model_validate(choices).cities
+    except ValidationError:
+        return []
+
+
+async def look_back_days(
+    session: AsyncSession, places: Sequence[str], now: datetime, rules: LeadFinderRules
+) -> int:
+    """How far back an automatic run looks (PLAN-V29 T2-1, choice 11, TBC): `first_days` (180)
+    when one of its places has had no finished automatic run in the last `new_after_days` (60),
+    its first look, else `then_days` (30), Levi's "four weeks". A finished automatic run is a Find
+    new leads run a schedule started that ended done. A run a person starts doesn't count, and
+    neither does one that failed, was stopped or was cut off."""
+    setting = rules.criteria.automatic_look_back
+    since = now - timedelta(days=setting.new_after_days)
+    finished = await session.scalars(
+        select(Run.params["cities"]).where(
+            Run.app == APP,
+            Run.mode == MODE,
+            Run.schedule_id.is_not(None),
+            Run.status == "done",
+            Run.finished_at >= since,
+        )
     )
+    seen = {place for cities in finished if isinstance(cities, list) for place in cities}
+    if all(place in seen for place in places):
+        return setting.then_days
+    return setting.first_days
 
 
-async def within_round_budget(manager: RunManager, context: JobContext) -> dict[str, Any]:
-    """The run's choices with the round's budget applied: its money limit lowered to what is left
+async def automatic_params(manager: RunManager, context: JobContext) -> dict[str, Any]:
+    """The run's params: the schedule's saved choices, with the automatic run's look-back."""
+    async with manager.session_factory() as session:
+        since = await look_back_days(
+            session, places_of(context.settings), context.now, load_rules()
+        )
+    return scheduled_params(context.settings, since)
+
+
+async def _estimate(manager: RunManager, params: dict[str, Any]) -> RunEstimate:
+    """The run's estimate for these params: the one the Start page shows."""
+    return await manager.estimate(RunCreate(app=APP, mode=MODE, params=params), scheduled=True)
+
+
+async def within_round_budget(
+    manager: RunManager, context: JobContext, params: dict[str, Any]
+) -> dict[str, Any]:
+    """The run's `params` with the round's budget applied: its money limit lowered to what is left
     of the budget when that is less than its own cap. Raises `JobSkipped` when nothing is left."""
     from apps.lead_finder.goal import round_so_far, run_cap_in_round, spent_reason
 
@@ -229,7 +285,6 @@ async def within_round_budget(manager: RunManager, context: JobContext) -> dict[
     cap = run_cap_in_round(settings.scheduled_run_cap_usd, budget, state.spent_usd)
     if cap <= 0:
         raise JobSkipped(spent_reason(budget, state.next_round_at, ZONE))
-    params = scheduled_params(context.settings)
     if cap >= settings.scheduled_run_cap_usd:
         return params
     caps = dict(params.get("caps") or {})
@@ -239,13 +294,14 @@ async def within_round_budget(manager: RunManager, context: JobContext) -> dict[
 
 
 async def start_discovery(context: JobContext) -> JobResult:
-    """Starts a discovery run from the schedule's saved choices, if it fits the limits and what is
-    left of the round's budget."""
+    """Starts a discovery run from the schedule's saved choices and the automatic look-back, if it
+    fits the limits and what is left of the round's budget."""
     manager = _manager(context.app)
-    reason = doesnt_fit(await _estimate(context))
+    params = await automatic_params(manager, context)
+    reason = doesnt_fit(await _estimate(manager, params))
     if reason is not None:
         raise JobSkipped(reason)
-    params = await within_round_budget(manager, context)
+    params = await within_round_budget(manager, context, params)
     try:
         run = await manager.start(APP, MODE, params, schedule_id=context.schedule_id)
     except Problem as problem:
@@ -277,7 +333,8 @@ async def _too_little(manager: RunManager, context: JobContext) -> str:
 
 async def estimate_discovery_job(context: JobContext) -> JobEstimate:
     """What a run costs, for the Schedules page: typical, and the most it can (its limit)."""
-    estimate = await _estimate(context)
+    manager = _manager(context.app)
+    estimate = await _estimate(manager, await automatic_params(manager, context))
     cap = estimate.cap_usd
     return JobEstimate(
         valid=estimate.valid,
@@ -298,17 +355,25 @@ def _and_list(words: list[str]) -> str:
 
 
 def describe_discovery(settings: dict[str, Any]) -> str:
-    """The saved choices in a sentence, for the Schedules page."""
+    """The saved choices in a sentence, for the Schedules page, with the automatic look-back
+    (PLAN-V29 T2-1) and the top industries (T2-2): "Searches Perth for the 8 main signs and the 5
+    top industries, looking back 180 days on its first run in 60 days, then 30 days." A
+    look-back saved with the schedule doesn't count, so it isn't said."""
+    look_back = load_rules().criteria.automatic_look_back
     try:
-        params = DiscoveryParams.model_validate(scheduled_params(settings))
+        params = DiscoveryParams.model_validate(scheduled_params(settings, look_back.then_days))
     except ValidationError:
         return "The saved choices can't be read."
     if params.triggers == default_triggers():
         signs = f"the {len(params.triggers)} main signs"
     else:
         signs = f"{len(params.triggers)} {'sign' if len(params.triggers) == 1 else 'signs'}"
+    count = len(params.industries)
+    industries = f" and the {count} top {'industry' if count == 1 else 'industries'}"
     return (
-        f"Searches {_and_list(params.cities)} for {signs}, looking back {params.since_days} days."
+        f"Searches {_and_list(params.cities)} for {signs}{industries}, looking back "
+        f"{look_back.first_days} days on its first run in {look_back.new_after_days} days, then "
+        f"{look_back.then_days} days."
     )
 
 

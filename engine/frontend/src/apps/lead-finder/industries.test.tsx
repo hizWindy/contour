@@ -1,0 +1,527 @@
+/**
+ * PLAN-V29 T2-2, the website half: Levi's top industries on the Start page (the choice reaching
+ * the run, and the server's word on it), the estimate's note when the search cap leaves some out,
+ * the run page's feed and setup for an industry run, and the open roles fact on the lead card.
+ * Every case runs at 1440 and at 390 px. Made-up names only: Northwind, northwind.example.
+ */
+import { act, screen, waitFor, within } from '@testing-library/react'
+import { Route, Routes } from 'react-router'
+import { describe, expect, it, vi } from 'vitest'
+import type { LeadDetail, RunEstimate, RunEvent, RunOptions, Run } from '@/api/types'
+import { FakeEventSource } from '@/test/fake-event-source'
+import { renderWithProviders } from '@/test/render'
+import { asLaptop, asPhone } from '@/test/screen'
+import LeadPage from './lead'
+import { LEAD_ID, makeLead } from './lead/test-lead'
+import RunPage from './run'
+import StartPage from './start'
+import { INDUSTRIES, OPTIONS } from './start/test-options'
+
+const RUN_ID = '30000000-0000-4000-8000-000000000001'
+const WITH_INDUSTRIES: RunOptions = { ...OPTIONS, industries: INDUSTRIES }
+
+/** The backend's line when the search cap leaves industries out (`left_out_words`). */
+const LEFT_OUT =
+  "Left out 2 of the run's 3 industries, to stay within its search cap: Critical minerals and Defence."
+
+const WIDTHS: [string, () => void][] = [
+  ['1440', asLaptop],
+  ['390', asPhone],
+]
+
+function estimate(changes: Partial<RunEstimate> = {}): RunEstimate {
+  return {
+    valid: true,
+    errors: [],
+    blocked: null,
+    warnings: [],
+    slices: 1,
+    companies_expected: 10,
+    cost_usd_low: '4.40',
+    cost_usd_high: '18.60',
+    cap_usd: '20.00',
+    daily_left_usd: '50.00',
+    basis: 'Defaults: no past runs yet',
+    over_cap: false,
+    target_companies: null,
+    target_cost_usd_low: null,
+    target_cost_usd_high: null,
+    target_note: null,
+    ...changes,
+  }
+}
+
+type Body = { app: string; mode: string; params: Record<string, unknown> }
+
+interface StartApi {
+  estimates: Body[]
+  starts: Body[]
+}
+
+/** The Start page's API. `answer` decides the estimate, and `start` the answer to `POST /runs`. */
+function mockStart(
+  answer: (body: Body) => RunEstimate = () => estimate(),
+  start: (body: Body) => Response = () =>
+    Response.json({ id: RUN_ID, status: 'queued' }, { status: 201 }),
+): StartApi {
+  const seen: StartApi = { estimates: [], starts: [] }
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) => {
+      const path = new URL(request.url).pathname
+      if (path === '/api/v1/lead-finder/run-options') {
+        return Response.json(WITH_INDUSTRIES)
+      }
+      if (path === '/api/v1/runs/estimate') {
+        const body = (await request.json()) as Body
+        seen.estimates.push(body)
+        return Response.json(answer(body))
+      }
+      if (path === '/api/v1/runs' && request.method === 'POST') {
+        const body = (await request.json()) as Body
+        seen.starts.push(body)
+        return start(body)
+      }
+      return Response.json({ title: 'Not found', status: 404 }, { status: 404 })
+    }),
+  )
+  return seen
+}
+
+function renderStart() {
+  return renderWithProviders(
+    <Routes>
+      <Route path="/start" element={<StartPage />} />
+      <Route path="/runs/:runId" element={<p>The run page</p>} />
+    </Routes>,
+    { route: '/start' },
+  )
+}
+
+async function industries(): Promise<HTMLElement> {
+  return screen.findByRole('group', { name: 'Industries' })
+}
+
+describe.each(WIDTHS)(
+  'the Start page offers the top industries, at %s px (PLAN-V29 T2-2)',
+  (_w, screenSize) => {
+    it('lists them with the roles each hires, none ticked, under the signs', async () => {
+      screenSize()
+      mockStart()
+      renderStart()
+      const group = await industries()
+      const boxes = within(group).getAllByRole('checkbox')
+      expect(boxes.map((box) => box.getAttribute('id'))).toEqual(
+        INDUSTRIES.map((item) => `industry-${item.id}`),
+      )
+      for (const box of boxes) {
+        expect(box).not.toBeChecked()
+      }
+      const defence = within(group).getByRole('checkbox', { name: 'Defence' })
+      expect(defence).toHaveAccessibleDescription(
+        'Hiring systems engineers, software engineers or test engineers',
+      )
+      expect(
+        screen.getByText(
+          'Optional. Each one adds a search in each place, for companies in that industry that are hiring.',
+        ),
+      ).toBeInTheDocument()
+      const signs = screen.getByText('Signs of an office change')
+      expect(signs.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it("sends the picked ones in the rules' order to the estimate and to the run", async () => {
+      screenSize()
+      const seen = mockStart()
+      const { user } = renderStart()
+      const group = await industries()
+      // Nothing picked: the run searches no industry, and the body leaves the list out.
+      await waitFor(() => {
+        expect(seen.estimates.length).toBeGreaterThan(0)
+      })
+      expect(seen.estimates.at(-1)?.params).not.toHaveProperty('industries')
+
+      await user.click(within(group).getByRole('checkbox', { name: 'Defence' }))
+      await user.click(within(group).getByRole('checkbox', { name: 'Energy transition' }))
+      await waitFor(() => {
+        expect(seen.estimates.at(-1)).toMatchObject({
+          app: 'lead_finder',
+          mode: 'discovery',
+          params: { industries: ['energy_transition', 'defence'] },
+        })
+      })
+
+      const start = screen.getByRole('button', { name: 'Start run' })
+      await waitFor(() => {
+        expect(start).toBeEnabled()
+      })
+      await user.click(start)
+      expect(await screen.findByText('The run page')).toBeInTheDocument()
+      expect(seen.starts).toHaveLength(1)
+      expect(seen.starts[0]).toMatchObject({
+        app: 'lead_finder',
+        mode: 'discovery',
+        params: { industries: ['energy_transition', 'defence'] },
+      })
+    })
+
+    it('unticking the last one leaves the list out again', async () => {
+      screenSize()
+      const seen = mockStart()
+      const { user } = renderStart()
+      const group = await industries()
+      const minerals = within(group).getByRole('checkbox', { name: 'Critical minerals' })
+      await user.click(minerals)
+      await waitFor(() => {
+        expect(seen.estimates.at(-1)?.params).toMatchObject({ industries: ['critical_minerals'] })
+      })
+      await user.click(minerals)
+      await waitFor(() => {
+        expect(seen.estimates.at(-1)?.params).not.toHaveProperty('industries')
+      })
+    })
+
+    it("shows the server's word on the list under it, and keeps Start off", async () => {
+      screenSize()
+      const word =
+        'Unknown industry space_tourism. Choose from: energy_transition, defence, critical_minerals'
+      mockStart((body) =>
+        body.params.industries
+          ? estimate({ valid: false, errors: [{ field: 'body.params.industries', message: word }] })
+          : estimate(),
+      )
+      const { user } = renderStart()
+      const group = await industries()
+      await user.click(within(group).getByRole('checkbox', { name: 'Defence' }))
+
+      const error = await screen.findByText(word)
+      expect(error).toHaveAttribute('role', 'alert')
+      expect(group).toHaveAccessibleDescription(word)
+      // In the cost box, and on a phone in the bar with Start too.
+      expect(screen.getAllByText('Fix the choices marked in red first.').length).toBeGreaterThan(0)
+      expect(screen.getByRole('button', { name: 'Start run' })).toBeDisabled()
+    })
+
+    it('shows a refusal of the start under the list too', async () => {
+      screenSize()
+      mockStart(
+        () => estimate(),
+        () =>
+          Response.json(
+            {
+              type: 'about:blank',
+              title: 'Some fields need a fix',
+              status: 422,
+              detail: 'Look at the fields listed.',
+              errors: [{ field: 'body.params.industries', message: 'List each industry once' }],
+              request_id: 'req-1',
+            },
+            { status: 422, headers: { 'content-type': 'application/problem+json' } },
+          ),
+      )
+      const { user } = renderStart()
+      const group = await industries()
+      await user.click(within(group).getByRole('checkbox', { name: 'Defence' }))
+      const start = screen.getByRole('button', { name: 'Start run' })
+      await waitFor(() => {
+        expect(start).toBeEnabled()
+      })
+      await user.click(start)
+      const under = await within(group.parentElement as HTMLElement).findByText(
+        'List each industry once',
+        { selector: '[data-slot=field-error]' },
+      )
+      expect(under).toHaveAttribute('id', 'industries-error')
+    })
+  },
+)
+
+describe.each(WIDTHS)('the left-out note, at %s px (PLAN-V29 T2-2)', (_w, screenSize) => {
+  it('names the industries the search cap leaves out, in the cost box before Start', async () => {
+    screenSize()
+    const seen = mockStart((body) =>
+      Array.isArray(body.params.industries) && body.params.industries.length === 3
+        ? estimate({ warnings: ['Discovery searches 4 city and sign pairs.', LEFT_OUT] })
+        : estimate(),
+    )
+    const { user } = renderStart()
+    const group = await industries()
+    for (const name of ['Energy transition', 'Defence', 'Critical minerals']) {
+      await user.click(within(group).getByRole('checkbox', { name }))
+    }
+    const cost = screen.getByRole('complementary', { name: 'Cost' })
+    expect(await within(cost).findByText(LEFT_OUT)).toBeInTheDocument()
+    // Said once, and before anything was started.
+    expect(screen.getAllByText(LEFT_OUT)).toHaveLength(1)
+    expect(seen.starts).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Start run' })).toBeEnabled()
+  })
+})
+
+// --- The run page ---------------------------------------------------------------------------
+
+const COUNTS = {
+  slices: 0,
+  slices_done: 0,
+  slices_failed: 0,
+  candidates: 0,
+  unique: 0,
+  chosen: 0,
+  researched: 0,
+  skipped: 0,
+  failed: 0,
+  by_result: {},
+  resumes: 0,
+  goal: null,
+  good: 0,
+  by_source: {},
+  target: null,
+  sweeps: 0,
+  sweeps_done: 0,
+  topped_up: 0,
+}
+
+const CAPS = {
+  run_cap_usd: '20.00',
+  max_companies: 20,
+  company_cap_usd: '2.50',
+  discovery_cap_usd: '8.00',
+}
+
+const RUN: Run = {
+  id: RUN_ID,
+  app: 'lead_finder',
+  mode: 'discovery',
+  status: 'running',
+  params: {
+    cities: ['Melbourne'],
+    triggers: ['lease_ending'],
+    since_days: 90,
+    industries: ['energy_transition', 'defence', 'critical_minerals'],
+  },
+  caps: CAPS,
+  rules_version: 'r1',
+  prompt_versions: 'p1',
+  cost_usd: '0.000000',
+  web_searches: 0,
+  claude_requests: 0,
+  counts: COUNTS,
+  stop_reason: null,
+  error: null,
+  error_id: null,
+  schedule_id: null,
+  waiting_ahead: null,
+  cancel_requested_at: null,
+  created_at: '2026-11-30T04:00:00Z',
+  started_at: '2026-11-30T04:00:01Z',
+  finished_at: null,
+  goal_leads: null,
+  good_leads: 0,
+  leads_by_source: { web: 0, property_daily: 0, arealytics: 0 },
+}
+
+function event(seq: number, type: RunEvent['type'], data: Record<string, unknown>): RunEvent {
+  return { seq, type, created_at: '2026-11-30T04:00:02Z', data } as unknown as RunEvent
+}
+
+function mockRun(): void {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((request: Request) => {
+      const path = new URL(request.url).pathname
+      if (path === `/api/v1/runs/${RUN_ID}`) {
+        return Promise.resolve(Response.json(RUN))
+      }
+      if (path === '/api/v1/lead-finder/run-options') {
+        return Promise.resolve(Response.json(WITH_INDUSTRIES))
+      }
+      return Promise.resolve(Response.json({ title: 'Not found', status: 404 }, { status: 404 }))
+    }),
+  )
+}
+
+describe.each(WIDTHS)(
+  'the run page of an industry run, at %s px (PLAN-V29 T2-2)',
+  (_w, screenSize) => {
+    it('says which industries it was asked for, and its feed names the ones left out', async () => {
+      screenSize()
+      mockRun()
+      renderWithProviders(
+        <Routes>
+          <Route path="/runs/:runId" element={<RunPage />} />
+        </Routes>,
+        { route: `/runs/${RUN_ID}` },
+      )
+
+      // What it looked for: the industries by name (once the options are in), after the signs.
+      const setup = await screen.findByLabelText('What the run was asked to do')
+      const named = await within(setup).findByText('Energy transition; Defence; Critical minerals')
+      expect(named.previousElementSibling).toHaveTextContent('Industries')
+      const signs = within(setup).getByText('Signs')
+      expect(signs.compareDocumentPosition(named) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+      await waitFor(() => {
+        expect(FakeEventSource.instances.length).toBeGreaterThan(0)
+      })
+      const source = FakeEventSource.last()
+      act(() => {
+        source.emitOpen()
+        source.emitMessage(
+          event(1, 'run_started', { mode: 'discovery', caps: CAPS, rules_version: 'r1' }),
+        )
+        source.emitMessage(event(2, 'problem', { message: LEFT_OUT }))
+        source.emitMessage(
+          event(3, 'plan_ready', {
+            slices: 2,
+            companies: 0,
+            labels: ['Melbourne: lease ending', 'Melbourne: energy transition (industry)'],
+          }),
+        )
+        source.emitMessage(
+          event(4, 'slice_started', {
+            slice_id: 'melbourne:industry:energy_transition',
+            label: 'Melbourne: energy transition (industry)',
+          }),
+        )
+        source.emitMessage(
+          event(5, 'slice_done', {
+            slice_id: 'melbourne:industry:energy_transition',
+            label: 'Melbourne: energy transition (industry)',
+            found: 3,
+            cost_usd: '0.12',
+            searches: 3,
+          }),
+        )
+      })
+
+      const feed = await screen.findByRole('list', { name: 'Run events' })
+      const leftOut = await within(feed).findByText(LEFT_OUT)
+      // A warning, with its icon, not an error.
+      expect(leftOut.closest('li')?.querySelector('svg')).toHaveClass('text-review')
+      expect(within(feed).getByText('2 searches planned.')).toBeInTheDocument()
+      expect(
+        within(feed).getByText('Searching: Melbourne: energy transition (industry)'),
+      ).toBeInTheDocument()
+      expect(
+        within(feed).getByText(
+          'Searched Melbourne: energy transition (industry): 3 companies found, US$0.12.',
+        ),
+      ).toBeInTheDocument()
+    })
+  },
+)
+
+// --- The lead card ----------------------------------------------------------------------------
+
+function mockLead(lead: LeadDetail): void {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((request: Request) => {
+      const path = new URL(request.url).pathname
+      if (path === `/api/v1/lead-finder/leads/${LEAD_ID}`) {
+        return Promise.resolve(Response.json(lead))
+      }
+      if (path === `/api/v1/lead-finder/leads/${LEAD_ID}/similar`) {
+        return Promise.resolve(Response.json({ basis: 'none', note: null, deals: [], leads: [] }))
+      }
+      return Promise.resolve(Response.json({ title: 'Not found', status: 404 }, { status: 404 }))
+    }),
+  )
+}
+
+function northwind(openRoles?: LeadDetail['facts']['open_roles']): LeadDetail {
+  const base = makeLead({ company: 'Northwind' })
+  const facts = { ...base.facts }
+  delete facts.open_roles
+  return { ...base, facts: openRoles === undefined ? facts : { ...facts, open_roles: openRoles } }
+}
+
+async function factsTable(user: ReturnType<typeof renderWithProviders>['user']) {
+  await user.click(await screen.findByRole('tab', { name: 'Facts' }))
+  const panel = screen.getByRole('tabpanel', { name: 'Facts' })
+  return within(panel).getByRole('table', { name: /Facts about Northwind/ })
+}
+
+function renderLead() {
+  return renderWithProviders(
+    <Routes>
+      <Route path="/leads/:leadId" element={<LeadPage />} />
+    </Routes>,
+    { route: `/leads/${LEAD_ID}` },
+  )
+}
+
+describe.each(WIDTHS)(
+  'the open roles on the lead card, at %s px (PLAN-V29 T2-2)',
+  (_w, screenSize) => {
+    it('shows how many, how sure, the page it came from and its date, under the staff', async () => {
+      screenSize()
+      mockLead(
+        northwind({
+          value: 24,
+          label: 'confirmed',
+          source_url: 'https://careers.northwind.example/jobs',
+          source_date: '2026-11-12',
+        }),
+      )
+      const { user } = renderLead()
+      const table = await factsTable(user)
+      const head = within(table).getByRole('rowheader', { name: 'Open roles' })
+      const row = head.closest('tr') as HTMLElement
+      const [value, sure, source] = within(row).getAllByRole('cell')
+      if (!source) throw new Error('No source cell')
+      expect(value).toHaveTextContent('24')
+      expect(value).toHaveTextContent('As of 12 Nov 2026')
+      expect(sure).toHaveTextContent('Confirmed')
+      expect(source).toHaveTextContent('Claude')
+      expect(within(source).getByRole('link')).toHaveAttribute(
+        'href',
+        'https://careers.northwind.example/jobs',
+      )
+      // Right after the staff in the city, the other fact about people.
+      const staff = within(table).getByRole('rowheader', { name: 'Staff in the city' })
+      expect(staff.closest('tr')?.nextElementSibling).toBe(row)
+    })
+
+    it("says when the number or its date isn't known, and shows none advertised", async () => {
+      screenSize()
+      mockLead(northwind({ value: 3, label: 'confirmed', source_url: null, source_date: null }))
+      const { user, unmount } = renderLead()
+      let row = within(await factsTable(user))
+        .getByRole('rowheader', { name: 'Open roles' })
+        .closest('tr') as HTMLElement
+      expect(within(row).getAllByRole('cell')[0]).toHaveTextContent('3Date not known')
+      unmount()
+
+      mockLead(northwind({ value: null, label: null, source_url: null, source_date: null }))
+      const second = renderLead()
+      row = within(await factsTable(second.user))
+        .getByRole('rowheader', { name: 'Open roles' })
+        .closest('tr') as HTMLElement
+      expect(within(row).getAllByRole('cell')[0]).toHaveTextContent('Not known')
+      second.unmount()
+
+      mockLead(
+        northwind({
+          value: 0,
+          label: 'confirmed',
+          source_url: 'https://careers.northwind.example/jobs',
+          source_date: '2026-11-12',
+        }),
+      )
+      const third = renderLead()
+      row = within(await factsTable(third.user))
+        .getByRole('rowheader', { name: 'Open roles' })
+        .closest('tr') as HTMLElement
+      expect(within(row).getAllByRole('cell')[0]).toHaveTextContent('None advertised')
+    })
+
+    it('a card researched before open roles has no row for them', async () => {
+      screenSize()
+      mockLead(northwind())
+      const { user } = renderLead()
+      const table = await factsTable(user)
+      expect(within(table).queryByRole('rowheader', { name: 'Open roles' })).toBeNull()
+    })
+  },
+)

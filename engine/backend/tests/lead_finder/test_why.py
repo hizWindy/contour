@@ -35,7 +35,7 @@ from apps.lead_finder.why import (
     why_skip,
 )
 from core.hubspot.matching import HubSpotMatch
-from tests.lead_finder.samples import ASX, NEWS, SITE, fact, make_facts
+from tests.lead_finder.samples import ASX, NEWS, SITE, fact, make_facts, move
 
 TODAY = date(2026, 11, 10)
 RULES = load_rules()
@@ -56,7 +56,7 @@ def sign(id: str, when_: str | None, label: Label = "confirmed") -> TriggerFound
 
 def no_dates(**changes: Any) -> CompanyFacts:
     """Acme with no lease sign and no expected move: only what a test adds."""
-    return make_facts(**{"triggers": [], "expected_move": fact(None), **changes})
+    return make_facts(**{"triggers": [], "expected_move": move("unknown"), **changes})
 
 
 def judged(facts: CompanyFacts, rules: LeadFinderRules = RULES) -> Verdict:
@@ -189,7 +189,9 @@ def test_the_estimate_follows_the_setting() -> None:
 
 def test_an_expected_move_comes_before_an_estimate() -> None:
     line = when(
-        no_dates(expected_move=fact("2027", NEWS, "estimated"), office_since=fact("2022")),
+        no_dates(
+            expected_move=move("thinking", "2027", label="estimated"), office_since=fact("2022")
+        ),
         RULES,
         TODAY,
     )
@@ -202,11 +204,15 @@ def test_an_expected_move_comes_before_an_estimate() -> None:
 
 
 def test_an_expected_move_in_free_text_is_shown_as_written() -> None:
-    line = when(no_dates(expected_move=fact("late 2029", NEWS, "estimated")), RULES, TODAY)
+    line = when(
+        no_dates(expected_move=move("thinking", "late 2029", label="estimated")), RULES, TODAY
+    )
     assert line.text == (
         "An office change is expected: late 2029 (estimated). 1 to 3 years away: the best window."
     )
-    unreadable = when(no_dates(expected_move=fact("soon", NEWS, "guessed")), RULES, TODAY)
+    unreadable = when(
+        no_dates(expected_move=move("thinking", "soon", label="guessed")), RULES, TODAY
+    )
     assert unreadable.text == "An office change is expected: soon (guessed)."
     assert unreadable.window is None
 
@@ -368,7 +374,7 @@ def test_an_undated_sign_is_medium_at_best() -> None:
 @pytest.mark.parametrize(
     ("why", "changes"),
     [
-        ("no sign", {"triggers": [], "expected_move": fact(None)}),
+        ("no sign", {"triggers": [], "expected_move": move("unknown")}),
         ("a guessed sign", {"triggers": [lease("2028-03", label="guessed")]}),
         ("no size", {"office_m2": fact(None), "staff_in_city": fact(None)}),
         (

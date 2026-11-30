@@ -14,6 +14,10 @@ The rules, in this order, for each company (the first that applies skips it):
    left out too, unless nobody has worked it for `hubspot_quiet_months` (`quiet.py`). A maybe
    (`possible_match`) is never left out: only a sure match (choice 26). These are counted in
    `left_out_hubspot`, and the run says so in one line (choice 7).
+   Then a company whose every signal is news that it has already picked its next office (a lease
+   signed, a space committed, a fitout started, a move made: `Signal.office_news_only`, PLAN-V29
+   T1-1) is past the lead stage. It is left out before any research, so it costs nothing and takes
+   no place in the target. They are counted in `left_out_past_stage`, said in one line too.
 3. A lead for it was made less than `memory_fresh_days` ago (unless the run is a re-check).
    Test leads (`is_test`) are ignored.
 4. A lead for it was sent or rejected, unless a signal is newer than that decision.
@@ -31,7 +35,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from apps.lead_finder.context import Signal
-from apps.lead_finder.fields import CompanyFacts, Fact, TriggerFound
+from apps.lead_finder.fields import CompanyFacts, ExpectedMove, Fact, TriggerFound
 from apps.lead_finder.quiet import CAN_BE_QUIET, SURE_MATCH, is_quiet, last_worked
 from apps.lead_finder.rules import LeadFinderRules, Sign
 from apps.lead_finder.scoring import DAYS_PER_YEAR, Group, judge, parse_date
@@ -44,6 +48,9 @@ OVER_LIMIT_REASON = "over the run's company limit"
 # The one feed line of a Find new leads run (PLAN-V27 choice 7): "Left out 12 companies already
 # in HubSpot." The website words it from this reason.
 IN_HUBSPOT_REASON = "already in HubSpot"
+# The one feed line for the companies left out as past the lead stage (PLAN-V29 T1-1): "Skipped 3
+# companies: past the lead stage (only news of a signed lease or a move)"
+PAST_STAGE_REASON = "past the lead stage (only news of a signed lease or a move)"
 LEASE_ENDING = "lease_ending"  # the trigger whose date is when the lease ends
 
 
@@ -70,12 +77,15 @@ class Decision:
       counted, not listed: say it once with `OVER_LIMIT_REASON`.
     - `left_out_hubspot`: with `new_only`, the names left out because HubSpot has them (an open
       deal, a recent dissolved deal, or recent activity). Said once, with `IN_HUBSPOT_REASON`.
+    - `left_out_past_stage`: the names whose only news is that they have already picked their
+      next office (PLAN-V29 T1-1). Said once, with `PAST_STAGE_REASON`.
     """
 
     chosen: list[Merged]
     skipped: list[tuple[str, str]] = field(default_factory=list)
     over_limit_count: int = 0
     left_out_hubspot: list[str] = field(default_factory=list)
+    left_out_past_stage: list[str] = field(default_factory=list)
 
 
 # --- Ranking --------------------------------------------------------------------------------
@@ -188,10 +198,11 @@ def _facts_of(company: Merged) -> CompanyFacts:
             for signal in company.signals
         ],
         boosters=[],
-        expected_move=_unknown(),
+        expected_move=ExpectedMove.unknown(),
         growth_plan=_unknown(),
         size_needed_m2=_unknown(),
         growth_by=_unknown(),
+        open_roles=_unknown(),
         office_matters=_unknown(),
         tier_group=None,
         office_since=_unknown(),
@@ -238,6 +249,13 @@ def _worked_recently(
 
 def _day(moment: datetime) -> date:
     return moment.date()
+
+
+def past_the_lead_stage(company: Merged) -> bool:
+    """Discovery found only news that the company has already picked its next office: every signal
+    says so (PLAN-V29 T1-1). One signal of anything else, like growth, is enough to research it:
+    the research then finds how far it has got."""
+    return bool(company.signals) and all(signal.office_news_only for signal in company.signals)
 
 
 def _newer_signal(company: Merged, than: date) -> bool:
@@ -327,6 +345,7 @@ def decide(
     kept: list[Merged] = []
     skipped: list[tuple[str, str]] = []
     in_hubspot: list[str] = []
+    past_stage: list[str] = []
     worked = activity or {}
     months = settings.hubspot_quiet_months
     order = merged if not ranked else sorted(merged, key=lambda c: (c.name.casefold(), c.name))
@@ -338,6 +357,9 @@ def decide(
             or (reason is None and _worked_recently(match, worked, months, today))
         ):
             in_hubspot.append(company.name)
+            continue
+        if past_the_lead_stage(company):
+            past_stage.append(company.name)
             continue
         if reason is None:
             leads = [lead for key in company.keys for lead in by_key.get(key, [])]
@@ -354,4 +376,5 @@ def decide(
         skipped=skipped,
         over_limit_count=max(0, len(best_first) - limit),
         left_out_hubspot=in_hubspot,
+        left_out_past_stage=past_stage,
     )

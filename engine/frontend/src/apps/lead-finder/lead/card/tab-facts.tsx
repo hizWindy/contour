@@ -1,7 +1,8 @@
 /**
  * The Facts tab: each fact with how sure it is, where it came from and what the other sources
  * said; the flags where sources disagree; the numbers HubSpot and Signal Hire filled in; the
- * fitout's worth; and Signal Hire's own record of the company.
+ * fitout's worth; and Signal Hire's own record of the company. Open roles (PLAN-V29 T2-2) also
+ * say the date of the page they came from.
  */
 import { Flag } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -73,6 +74,27 @@ function FactRow({
         ) : null}
       </td>
     </tr>
+  )
+}
+
+/**
+ * How many open roles the company advertises, from its careers page or a public job board, and
+ * the page's date (PLAN-V29 T2-2, choice 13): a count goes out of date fast. The page's link is in
+ * the row's source column, as for every fact. It changes no result or score yet.
+ */
+function OpenRoles({ fact }: { fact: Schemas['Fact_int_'] }) {
+  if (fact.value === null) {
+    return 'Not known'
+  }
+  return (
+    <span className="flex flex-col gap-0.5">
+      <span className="tabular-nums">
+        {fact.value === 0 ? 'None advertised' : formatNumber(fact.value)}
+      </span>
+      <span className="text-caption text-muted-foreground">
+        {fact.source_date ? `As of ${formatDate(fact.source_date)}` : 'Date not known'}
+      </span>
+    </span>
   )
 }
 
@@ -182,6 +204,14 @@ function Facts({ lead }: { lead: LeadDetail }) {
               fact={facts.staff_in_city}
               entry={sourceOf(lead, 'staff_in_city')}
             />
+            {/* A card researched before PLAN-V29 T2-2 has no open roles at all: no row. */}
+            {facts.open_roles ? (
+              <FactRow
+                label="Open roles"
+                value={<OpenRoles fact={facts.open_roles} />}
+                fact={facts.open_roles}
+              />
+            ) : null}
             <FactRow
               label="Office size"
               value={m2 === null ? 'Not known' : formatM2(m2, lead.office_m2_estimated)}

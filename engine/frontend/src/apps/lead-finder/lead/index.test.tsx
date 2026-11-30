@@ -705,16 +705,22 @@ describe('the lead page', () => {
     })
   })
 
-  it('marks a lead useful, and a second click clears it', async () => {
+  it('marks a lead Would call, and a second press clears it (PLAN-V29 T1-4)', async () => {
     const seen = mockApi(makeLead())
     const { user } = renderLead()
-    await user.click(await screen.findByRole('button', { name: 'Useful' }))
+    await user.click(await screen.findByRole('button', { name: 'Would call' }))
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Useful' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByRole('button', { name: 'Would call' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
     })
-    await user.click(screen.getByRole('button', { name: 'Useful' }))
+    await user.click(screen.getByRole('button', { name: 'Would call' }))
     await waitFor(() => {
-      expect(seen.patches).toEqual([{ useful: true }, { useful: null }])
+      expect(seen.patches).toEqual([
+        { useful: true, useful_reason: null },
+        { useful: null, useful_reason: null },
+      ])
     })
   })
 

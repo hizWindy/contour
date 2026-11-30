@@ -36,7 +36,7 @@ from apps.lead_finder.research import (
 )
 from apps.lead_finder.rivals import RIVALS_PROMPT_VERSION, find_rivals, save_rivals, wants_rivals
 from apps.lead_finder.sanitize import one_line, safe_http_url
-from apps.lead_finder.scoring import city_of, parse_date
+from apps.lead_finder.scoring import city_of, parse_date, priority_sector
 from apps.lead_finder.sources import tool_of
 from apps.lead_finder.steps.choose import OVER_LIMIT_REASON
 from apps.lead_finder.steps.state import CompanyTask, RunCtx, day_of, signals_of
@@ -132,7 +132,9 @@ async def _rivals(
     place = card.facts.city.value if isinstance(card.facts.city.value, str) else task["city"]
     city = city_of(place, rules) if place else None
     signs = [score.trigger.id for score in card.triggers]
-    if not wants_rivals(rules, card.result, card.facts.tier_group, city, signs):
+    # The sector the lead counts in: a competitor is in none, even after an override (T1-2)
+    sector = priority_sector(card.facts, rules)
+    if not wants_rivals(rules, card.result, sector, city, signs):
         return 0
     assert city is not None  # wants_rivals says no without a city
     left = ctx.caps.company_cap_usd - spent

@@ -26,16 +26,18 @@ from pydantic import ConfigDict, Field, ValidationInfo, field_validator
 from pydantic_core import PydanticCustomError
 
 from apps.lead_finder.context import Focus
-from apps.lead_finder.rules import industry_name_key, load_rules
+from apps.lead_finder.rules import INDUSTRIES_MAX, industry_name_key, load_rules
 from apps.lead_finder.sanitize import clean_city, clean_company_name, clean_domain, normalize
-from core.api.models import OutModel
+from core.api.models import OutModel, no_default_in_types, optional_in_types
 from core.hubspot.matching import clean_name
 
 AreaId = Literal["cbd", "inner", "all"]  # the part of a city to look in; "all" is the whole city
 # How far back a discovery run looks. The Start page offers 7, 30, 90 and 180 days, with 90 first
 # (`options.py`, PLAN-V21 T1-2, TBC with Levi: his notes count a sign for 18 months, and the score
-# gives older news fewer points). 14 is for a schedule that runs every 2 weeks (PLAN-V6 D2). The
-# automatic runs look back 30 days (`jobs.LOOK_BACK_DAYS`).
+# gives older news fewer points). 14 is for a schedule that runs every 2 weeks (PLAN-V6 D2). An
+# automatic run decides its own when it starts (PLAN-V29 T2-1, `jobs.look_back_days`): the rules'
+# `automatic_look_back`, 180 days on a place's first run in 60 days, then 30. The same days as
+# `rules.LookBackDays` (a test keeps them the same).
 SinceDays = Literal[7, 14, 30, 90, 180]
 SINCE_DAYS_DEFAULT: SinceDays = 90  # a run a person starts (PLAN-V21 choice 5)
 SINCE_DAYS_CHOICES = (7, 30, 90, 180)  # what Start offers
@@ -320,9 +322,24 @@ class _Discovery(Strict):
         SINCE_DAYS_DEFAULT,
         description=(
             "Used by mode discovery only. Only events from the last 7, 14, 30, 90 or 180 days. "
-            "The Start page offers 7, 30, 90 and 180 (6 months), with 90 first; 14 is for a "
-            "schedule that runs every 2 weeks. Automatic runs look back 30."
+            "The Start page offers 7, 30, 90 and 180 (6 months), with 90 first. An automatic run "
+            "decides its own when it starts, whatever its schedule saved: 180 days on a place's "
+            "first run in 60 days, then 30 (the rules' `automatic_look_back`, PLAN-V29 T2-1)."
         ),
+    )
+    industries: list[str] = Field(
+        default_factory=list,
+        max_length=INDUSTRIES_MAX,
+        description=(
+            "Used by mode discovery only (PLAN-V29 T2-2). Levi's top industries to search, by id "
+            "(`industries` in the run options), each once. Each makes one more discovery request "
+            "in each place: its companies hiring the roles it hires when it grows. Empty or left "
+            "out: none. An automatic run searches all of them, whatever its schedule saved. When "
+            "they don't all fit the run's search cap, the run keeps the first ones in the rules' "
+            "order, and its feed says which it left out."
+        ),
+        examples=[["energy_transition", "defence"]],
+        json_schema_extra=no_default_in_types,  # the Start page may leave it out (PLAN-V29 T2-2)
     )
     sources: list[RunSource] | None = Field(
         None,
@@ -395,6 +412,22 @@ class _Discovery(Strict):
                 {"national": national},
             )
         return cleaned
+
+    @field_validator("industries")
+    @classmethod
+    def _industries(cls, value: list[str]) -> list[str]:
+        """Known ids, each once, put in the rules' order: the order a run keeps them in."""
+        known = load_rules().queries.industries.ids
+        for industry in value:
+            if industry not in known:
+                raise PydanticCustomError(
+                    "industry",
+                    "Unknown industry {industry}. Choose from: {known}",
+                    {"industry": industry[:60], "known": ", ".join(known)},
+                )
+        if len(set(value)) != len(value):
+            raise PydanticCustomError("industry", "List each industry once")
+        return [industry for industry in known if industry in value]
 
     @field_validator("sources")
     @classmethod
@@ -526,11 +559,15 @@ class LeadFinderRunParams(_Discovery, _Caps):
     """Every part with its default. The Start page shows these as the starting values.
 
     A real run uses the model of its mode (above), which refuses the parts it doesn't use. So
-    send only the parts of your mode: `cities`, `area`, `triggers`, `since_days`, `sources`,
-    `target_companies`, `top_up` and `goal_leads` for discovery, `watchlist` for watchlist,
-    `companies`, `recheck` and `from_assistant` for company, and `caps` for every mode (testset has
-    nothing else).
+    send only the parts of your mode: `cities`, `area`, `triggers`, `since_days`, `industries`,
+    `sources`, `target_companies`, `top_up` and `goal_leads` for discovery, `watchlist` for
+    watchlist, `companies`, `recheck` and `from_assistant` for company, and `caps` for every mode
+    (testset has nothing else).
     """
+
+    # The API always sends `industries` (PLAN-V29 T2-2). Out of `required` in the website's types
+    # only, so the Start page's test options made before it still type-check.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("industries"))
 
     watchlist: WatchlistOptions = Field(
         default_factory=WatchlistOptions,

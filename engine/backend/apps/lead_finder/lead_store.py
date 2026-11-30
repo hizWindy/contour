@@ -1,18 +1,20 @@
 """The lead store: everything that reads or changes the leads table for the website.
 
 Reading: the filtered, sorted, paged list; the facets (what each filter offers, with counts);
-the map pins; the CSV export; and one lead with its older researches.
-Changing: what a person does to a lead (`patch_lead`): status, note, thumbs up or down. A change
-to the outcome is also saved to memory as ONE `lead_outcome` item per lead, so later research can
-learn from it.
+the map pins; the CSV export; the marks' counts (`mark_counts`: Would call, Wouldn't call and not
+marked, PLAN-V29 T1-4); and one lead with its older researches.
+Changing: what a person does to a lead (`patch_lead`): status, note, and the mark, Would call or
+Wouldn't call with a reason (the card's thumbs up or down before PLAN-V29). A change to the
+outcome is also saved to memory as ONE `lead_outcome` item per lead, so later research can learn
+from it.
 
-The filters are shared by the list, the facets, the export and the map. `lead_conditions` turns
-them into SQL. Facets call it once for each filter with that filter left out ("skip"), so a count
-shows what choosing a value WOULD give.
+The filters are shared by the list, the facets, the export, the map and the marks' counts.
+`lead_conditions` turns them into SQL. Facets call it once for each filter with that filter left
+out ("skip"), so a count shows what choosing a value WOULD give.
 
 Pure helpers (no database): `csv_safe`, `render_csv`, `result_rank`, `reason_of`, `apply_patch`,
-`outcome_of`, `export_filename`. The functions that take a session are the only ones that touch
-the database.
+`outcome_of`, `count_marks`, `export_filename`. The functions that take a session are the only
+ones that touch the database.
 """
 
 import csv
@@ -48,6 +50,7 @@ from apps.lead_finder.rules import Result, load_rules
 from apps.lead_finder.sanitize import one_line, safe_http_url
 from apps.lead_finder.schemas import (
     REJECT_REASON_LABELS,
+    USEFUL_REASON_LABELS,
     CityGroupFilter,
     DateRange,
     FacetValue,
@@ -55,6 +58,7 @@ from apps.lead_finder.schemas import (
     IntRange,
     LeadDetail,
     LeadFacets,
+    LeadMarkCounts,
     LeadPage,
     LeadPatch,
     LeadProfile,
@@ -63,6 +67,7 @@ from apps.lead_finder.schemas import (
     LeadStatus,
     MapOut,
     MapPoint,
+    MarkReasonCount,
     PreviousLead,
     ProfileSign,
     RejectReasonCount,
@@ -72,7 +77,7 @@ from apps.lead_finder.schemas import (
     TriggerFacet,
 )
 from apps.lead_finder.scoring import Confidence, TierFilter
-from apps.lead_finder.tables import REJECT_REASONS, Lead, Rival
+from apps.lead_finder.tables import REJECT_REASONS, USEFUL_REASONS, Lead, Rival
 from core.api.errors import Problem
 from core.memory.embedder import Embedder
 from core.memory.models import MemoryItem
@@ -339,6 +344,7 @@ _ROW_COLUMNS: Final = (
     "origin",
     "is_test",
     "useful",
+    "useful_reason",  # PLAN-V29 T1-4: a Results row shows the mark and its reason
     "note",
     "cost_usd",
     "web_searches",
@@ -929,6 +935,7 @@ async def get_detail(session: AsyncSession, lead_id: uuid.UUID) -> LeadDetail | 
         ],
         "note": lead.note,
         "useful": lead.useful,
+        "useful_reason": lead.useful_reason,
         "run_id": lead.run_id,
         "origin": lead.origin,
         "is_test": lead.is_test,
@@ -990,13 +997,15 @@ async def get_profile(session: AsyncSession, lead_id: uuid.UUID) -> LeadProfile 
 
 @dataclass(frozen=True)
 class LeadState:
-    """The parts of a lead that a person can change."""
+    """The parts of a lead that a person can change. `useful` is the mark: Would call (True),
+    Wouldn't call (False) or none yet, and `useful_reason` why not (PLAN-V29 T1-4)."""
 
     status: str
     reject_reason: str | None
     note: str | None
     useful: bool | None
     reject_note: str | None = None
+    useful_reason: str | None = None
 
 
 def _text_or_none(value: str | None) -> str | None:
@@ -1020,7 +1029,11 @@ def apply_patch(current: LeadState, patch: LeadPatch) -> LeadState:
     - rejecting needs a reason (`body.reject_reason`), and the reason `other` needs a note
       (`body.reject_note`) (PLAN-V9 D1);
     - a reason and its note belong to a rejected lead only, so leaving `rejected` clears them, and
-      sending one with another status is refused.
+      sending one with another status is refused;
+    - the mark's reason (`body.useful_reason`, PLAN-V29 T1-4) belongs to Wouldn't call only
+      (`useful` false), so Would call or no mark clears it, and sending one beside them is
+      refused. Wouldn't call may come without a reason: the older Not useful marks have none,
+      and the Undo button must be able to put them back.
     A lead that was already sent to HubSpot keeps its status (409).
     """
     sent = set(patch.model_fields_set)
@@ -1049,18 +1062,32 @@ def apply_patch(current: LeadState, patch: LeadPatch) -> LeadState:
     if status != "rejected" and (reason is not None or reject_note is not None):
         field = "reject_reason" if reason is not None else "reject_note"
         raise _invalid(field, "A reason belongs to a rejected lead. Send status rejected with it.")
+    useful = patch.useful if "useful" in sent else current.useful
+    stays_no = current.useful is False and useful is False
+    useful_reason: str | None
+    if "useful_reason" in sent:
+        useful_reason = patch.useful_reason
+    else:  # kept only while the lead stays Wouldn't call
+        useful_reason = current.useful_reason if stays_no else None
+    if useful_reason is not None and useful is not False:
+        raise _invalid(
+            "useful_reason",
+            "A reason goes with Wouldn't call only. Mark the lead Wouldn't call to give one.",
+        )
     return LeadState(
         status=status,
         reject_reason=reason,
         note=_text_or_none(patch.note) if "note" in sent else current.note,
-        useful=patch.useful if "useful" in sent else current.useful,
+        useful=useful,
         reject_note=reject_note,
+        useful_reason=useful_reason,
     )
 
 
 def outcome_of(state: LeadState) -> str | None:
-    """The one word memory keeps about a lead: rejected, useful, not_useful or watching. None
-    when a person has said nothing about it."""
+    """The one word memory keeps about a lead: rejected, useful (Would call), not_useful
+    (Wouldn't call) or watching. None when a person has said nothing about it. The words stay as
+    they were before PLAN-V29 T1-4 renamed the marks, so older memory items read the same."""
     if state.status == "rejected":
         return "rejected"
     if state.useful is not None:
@@ -1068,12 +1095,25 @@ def outcome_of(state: LeadState) -> str | None:
     return "watching" if state.status == "watching" else None
 
 
+def _mark_words(state: LeadState) -> str:
+    """The mark in the card's words: "Would call", or "Wouldn't call" with its reason after a
+    colon. Empty with no mark."""
+    if state.useful is None:
+        return ""
+    if state.useful:
+        return "Would call"
+    reason = USEFUL_REASON_LABELS.get(state.useful_reason or "", state.useful_reason)
+    return "Wouldn't call" + (f": {reason}" if reason else "")
+
+
 def outcome_text(lead: Lead, state: LeadState, outcome: str) -> str:
-    """What memory stores for an outcome: one plain line. No contacts, no notes."""
+    """What memory stores for an outcome: one plain line. No contacts, no notes. The mark says
+    the card's words and its reason (PLAN-V29 T1-4), like: Wouldn't call: Acme Software (Perth,
+    Software). Why not: A competitor."""
     head = {
         "rejected": "Rejected lead",
-        "useful": "Useful lead",
-        "not_useful": "Not useful lead",
+        "useful": "Would call",
+        "not_useful": "Wouldn't call",
         "watching": "Watching lead",
     }[outcome]
     place = ", ".join(part for part in (lead.city, lead.industry) if part)
@@ -1083,9 +1123,22 @@ def outcome_text(lead: Lead, state: LeadState, outcome: str) -> str:
         text += f" Reason: {said}."
         if state.reject_note:
             text += f" {state.reject_note.rstrip('.!? ')}."
+    if outcome == "not_useful" and state.useful_reason:
+        text += f" Why not: {USEFUL_REASON_LABELS.get(state.useful_reason, state.useful_reason)}."
     if outcome == "rejected" and state.useful is not None:
-        text += " The research was rated " + ("useful." if state.useful else "not useful.")
+        text += f" Marked {_mark_words(state)}."
     return one_line(text, 600)
+
+
+def _outcome_parts(state: LeadState) -> tuple[object, ...]:
+    """What the memory item says: everything a person changes but the note."""
+    return (
+        state.status,
+        state.reject_reason,
+        state.reject_note,
+        state.useful,
+        state.useful_reason,
+    )
 
 
 async def _replace_outcome(
@@ -1120,9 +1173,9 @@ async def patch_lead(
     """Applies a merge patch and returns the updated lead.
 
     The lead row is locked first, so two patches of one lead run one after the other. When the
-    status or the thumb changes, the lead's `lead_outcome` memory item is replaced (embedded on
-    this computer): saved when there is an outcome, deleted when there is none or when the patch
-    sends status `new` (an Undo). A patch that changes nothing writes nothing.
+    status, the mark or its reason changes, the lead's `lead_outcome` memory item is replaced
+    (embedded on this computer): saved when there is an outcome, deleted when there is none or
+    when the patch sends status `new` (an Undo). A patch that changes nothing writes nothing.
     """
     lead = await session.scalar(
         select(Lead)
@@ -1133,7 +1186,12 @@ async def patch_lead(
     if lead is None:
         raise Problem(404, *NOT_FOUND)
     current = LeadState(
-        lead.status, lead.reject_reason, lead.note, lead.useful, reject_note=lead.reject_note
+        lead.status,
+        lead.reject_reason,
+        lead.note,
+        lead.useful,
+        reject_note=lead.reject_note,
+        useful_reason=lead.useful_reason,
     )
     try:
         new = apply_patch(current, patch)
@@ -1146,12 +1204,8 @@ async def patch_lead(
         lead.reject_note = new.reject_note
         lead.note = new.note
         lead.useful = new.useful
-        outcome_moved = (new.status, new.reject_reason, new.reject_note, new.useful) != (
-            current.status,
-            current.reject_reason,
-            current.reject_note,
-            current.useful,
-        )
+        lead.useful_reason = new.useful_reason
+        outcome_moved = _outcome_parts(new) != _outcome_parts(current)
         if outcome_moved:
             undo = "status" in patch.model_fields_set and patch.status == "new"
             await _replace_outcome(session, embedder, lead, new, forget=undo)
@@ -1195,3 +1249,50 @@ async def reject_reason_counts(
         key=lambda item: (-item.count, REJECT_REASONS.index(item.reason)),
     )
     return RejectReasonCounts(days=days, total=sum(counts.values()), reasons=reasons)
+
+
+# --- Would call and Wouldn't call (PLAN-V29 T1-4) ---------------------------------------------
+
+
+def count_marks(rows: Sequence[tuple[bool | None, str | None, int]]) -> LeadMarkCounts:
+    """The marks' counts from rows of (useful, useful_reason, how many leads). Every reason is
+    listed, with 0 where none was given: most used first, then in the list's order. A reason
+    beside another mark can't be saved (the table checks it), so only Wouldn't call has one."""
+    marks: dict[bool | None, int] = {True: 0, False: 0, None: 0}
+    by_reason = dict.fromkeys(USEFUL_REASONS, 0)
+    no_reason = 0
+    for useful, reason, count in rows:
+        marks[useful] += count
+        if useful is not False:
+            continue
+        if reason is not None and reason in by_reason:
+            by_reason[reason] += count
+        else:  # none given: an older Not useful mark, or one sent without a reason
+            no_reason += count
+    reasons = sorted(
+        (
+            MarkReasonCount(reason=reason, label=USEFUL_REASON_LABELS[reason], count=count)
+            for reason, count in by_reason.items()
+        ),
+        key=lambda item: (-item.count, USEFUL_REASONS.index(item.reason)),
+    )
+    return LeadMarkCounts(
+        total=sum(marks.values()),
+        would_call=marks[True],
+        would_not_call=marks[False],
+        not_marked=marks[None],
+        reasons=reasons,
+        no_reason=no_reason,
+    )
+
+
+async def mark_counts(session: AsyncSession, filters: LeadFilters) -> LeadMarkCounts:
+    """How the leads that match the filters are marked: Would call, Wouldn't call (with each
+    reason) and not marked. The same filters as the list, so the counts are the rows a person
+    sees: Results with its filters, or one run's leads with `run_id`. One grouped count."""
+    rows = await session.execute(
+        select(Lead.useful, Lead.useful_reason, func.count())
+        .where(*lead_conditions(filters))
+        .group_by(Lead.useful, Lead.useful_reason)
+    )
+    return count_marks([(useful, reason, int(count)) for useful, reason, count in rows.all()])

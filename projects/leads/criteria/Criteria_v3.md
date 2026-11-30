@@ -1,6 +1,6 @@
 # Company criteria, version 3
 
-**Draft.** Levi to confirm. Last updated 2026-11-15 ([PLAN-V16](../../../plan/PLAN-V16.md), Track 1). This is Levi's refinement notes of 15 Nov 2026 (`documents/lead-finder-docs/LEVI_LEAD_FINDER_REFINEMENT.MD`, kept off GitHub), in plain words and with his section numbers. [Version 2](Criteria_v2.md) stays as the old version. The engine follows version 3 only after PLAN-V16 is merged. It reads every number from `criteria.yaml`, so a change from Levi is an edit to that file.
+**Draft.** Levi to confirm. Last updated 2026-11-30 (competitors left out, growth first and how far back automatic runs look, top industries and open roles, [PLAN-V29](../../../plan/PLAN-V29.md) T1-2, T1-3, T2-1 and T2-2; before that [PLAN-V16](../../../plan/PLAN-V16.md), Track 1). This is Levi's refinement notes of 15 Nov 2026 (`documents/lead-finder-docs/LEVI_LEAD_FINDER_REFINEMENT.MD`, kept off GitHub), in plain words and with his section numbers. [Version 2](Criteria_v2.md) stays as the old version. The engine follows version 3 only after PLAN-V16 is merged. It reads every number from `criteria.yaml`, so a change from Levi is an edit to that file.
 
 **TBC** means to be confirmed. It marks what Levi's notes don't say, where we had to choose. The questions for Levi are at the end.
 
@@ -65,6 +65,7 @@ Left out, not scored. Each goes on its own list with the reason and the evidence
 | 4 | The big four banks and tier-one financial institutions that buy design apart from delivery | |
 | 5 | Organisations where the office is incidental: logistics, manufacturing, retail or hospitality operators whose local staff are mostly not office staff | |
 | 6 | Organisations that buy fitouts only through formal public tender portals, like AusTender, Tenders VIC, Tenders WA and SA Tenders | |
+| 7 | Competitors: fitout, interior design, workplace design and architecture firms, and commercial builders (Levi, 23 Nov, **TBC**, added in PLAN-V29 T1-2) | A company that only has design in its name, like a design software maker. A builder of roads, mines or other civil works |
 
 **How we apply this (TBC):**
 - An excluded lead is a **Drop**, with its reason and evidence. A person with the Lead Finder tick can override it, and the lead is then judged again without the exclusion. The tool records who did it.
@@ -75,6 +76,11 @@ Left out, not scored. Each goes on its own list with the reason and the evidence
 - **Which company is "one"?** The research files each company in an industry group, and the group decides. A company is not left out, and the card flags it, when its industry or its owner says it is: a government-owned or commercialised body (not a department), a member-owned organisation like an industry super fund (not a charity), or an insurer, a fund manager or a customer-owned bank (not a big bank). Insurance and mid-tier financial services are priority sectors in his notes.
 - **The office is incidental** only when the research says the office doesn't matter to how the company works, in a site-heavy industry (construction, mining and metals, machinery, manufacturing, food and beverages, retail, automotive, hospitality, transport and logistics, civil engineering). In any other industry that answer is a flag, not a reason to leave the lead out.
 - **Tender portals** only count when a note says the company buys fitouts solely through them. A company that uses a portal and other routes is a dampener (section 5).
+- **Competitors (Levi, 23 Nov, TBC).** Levi said a company buying an architecture firm is "basically a competitor of us". The research files a firm in the competitors' group when its own business is designing, fitting out or building offices. Such a lead is a **Drop** that says "A competitor: interior design" (its industry), with the link. A person can override it, as with the others.
+  - The buyer in Levi's example is caught because it is itself a design firm. A software company that buys a design studio is not.
+  - A competitor never counts as "Other corporate professional services", the priority sector, even after an override. So it never earns the sector points, and never starts the rivals search.
+  - Discovery is told to skip competitors too.
+  - Which firms count is for Levi (L2). Our reading includes a commercial builder that builds or fits out offices.
 
 ## 4. Signs (Levi calls them trigger events)
 
@@ -82,18 +88,18 @@ A sign is evidence that a property decision is coming. One strong sign earns a l
 
 | Strength | Sign | What to look for |
 |---|---|---|
-| Very high | Lease ending | Lease signed 6 to 9 years ago, or a known end within 36 months. Building being sold, redeveloped or refurbished. |
+| Very high | Hiring surge | Open roles in one city equal to 25%+ of current local headcount, mostly office-based. Was high (growth first, below, **TBC**). |
+| Very high | Merger or acquisition | Two businesses with offices in the same city combining. Integration or consolidation announced. Was high (growth first, **TBC**). |
 | Very high | Long tenure | At the current address 8+ years (10+ is strongest), with no known fitout there since. See "Long tenure" below. |
-| High | Hiring surge | Open roles in one city equal to 25%+ of current local headcount, mostly office-based |
-| High | Merger or acquisition | Two businesses with offices in the same city combining. Integration or consolidation announced. |
 | High | Capital raise (new) | Series B+, private equity, an IPO or a major debt raise, with stated growth plans |
 | High | New market entry | An overseas or interstate company announcing an office or hub in Melbourne, Adelaide or Perth |
 | High | Major contract or program win | A large defence, energy, infrastructure or government program that needs a project team |
+| High | Sector tailwind | Government or industry news driving growth across a sector, like renewable energy zones, AUKUS or grid investment. It also starts a competitor check. Was medium (growth first, **TBC**). |
 | High | Tenant advisor (new) | The company appoints a tenant representation agent, or appears in leasing news as looking for space |
+| Medium | Lease ending | Lease signed 6 to 9 years ago, or a known end within 36 months, with no new office chosen. Building being sold, redeveloped or refurbished. Was very high (growth first, **TBC**). |
 | Medium | New CEO or C-suite | A new leader with a stated growth, culture or transformation agenda |
 | Medium | Restructure or consolidation | Merging several local sites, bringing teams in-house, a new operating model |
 | Medium | Workplace policy change | A return-to-office rule, a new hybrid policy, a stated culture or talent problem |
-| Medium | Sector tailwind | Government or industry news driving growth across a sector, like renewable energy zones, AUKUS or grid investment. It also starts a competitor check. |
 | Medium | Version 2's other signs | New business unit, new facility, underperforming workplace (**TBC**: Levi's notes don't list them) |
 | Low | Awards and growth lists (new) | AFR Fast 100, Deloitte Technology Fast 50, industry growth rankings. Low on its own. It supports other signs. |
 | Low | Culture change, hiring push, rival growth | Version 2's weak signs (**TBC**: Levi's notes don't list them) |
@@ -105,7 +111,7 @@ A sign is evidence that a property decision is coming. One strong sign earns a l
 - it is stable or growing (no layoffs, losses or contraction);
 - it has no known fitout at that address in the last 5 years.
 
-Tenure is a very high sign on its own. Any growth sign on top makes it a strong lead. An exact move-in date isn't needed. Evidence that the company has been at the address for at least 8 years is enough. Write it as "at this address since at least 2017".
+Tenure is a very high sign on its own. Any growth sign on top makes it a strong lead. Since 30 Nov (growth first, below), tenure alone is Tier C at most, a Watch, until a growth sign comes (**TBC**, L3). An exact move-in date isn't needed. Evidence that the company has been at the address for at least 8 years is enough. Write it as "at this address since at least 2017".
 
 **How we apply this (TBC):**
 - **Search signs.** A run searches the main signs by default. They are now 8: lease ending, merger or acquisition, big contract, fast growth, new market entry, sector tailwind, capital raise and tenant advisor. Long tenure has no search: the code adds it from the office dates. Version 2 searched 6, so each city's run does 2 more searches.
@@ -113,6 +119,12 @@ Tenure is a very high sign on its own. Any growth sign on top makes it a strong 
 - **Long tenure** needs a fitout longer ago than 5 years, or none known. In version 2 any fitout after the move-in stopped it. A company that is cutting staff fast or in administration is not stable, so it gets no tenure sign.
 - **The competitor check** runs for a good lead in a priority sector, and now for a good lead with a sector tailwind sign, whatever its sector.
 - **Signs his notes don't list** keep their version 2 groups and get the strength we judged: new business unit, new facility and underperforming workplace are medium. Culture change, hiring push and rival growth are low.
+- **Growth first (Levi, 23 Nov, TBC, added in PLAN-V29 T1-3).** His rule: "we want publications about major growth but not where it's yet translated to physical office changes." So a lead needs a growth sign to be Tier A or B (section 6).
+  - The growth signs: a hiring surge or fast growth, a merger or acquisition, a major contract, a new market entry, a capital raise and a sector tailwind.
+  - The office signs only add to one: lease ending, long tenure, tenant advisor and looking for space. So do the other signs.
+  - Four strengths moved to match (the table above). The tenant advisor stays high, as an office sign.
+  - A lease ending now means one with no new office chosen. A company that has picked one is past the lead stage.
+  - Which signs count as growth is for Levi (L3). Our reading leaves out a hiring push, a growth list, a new business unit and a new facility.
 
 ## 5. Dampeners
 
@@ -191,16 +203,17 @@ The Director rules that stay: an office over 6,000 m² or over 600 staff (a poss
 - **Priority sectors** are 7 of Claude's industry groups: energy and infrastructure, defence, engineering, insurance and mid-tier finance, technology, other professional services, and mining and resources. Life sciences and medtech was a tier 2 industry. His list doesn't name it, so it earns no sector points now.
 - **Office relevance** is the research's answer to "does the office matter to how it works" (true earns 5).
 - **Favourable procurement** is the evidence that it buys directly and talks about culture, hybrid work or green ratings. A red flag from the dampener check cancels it.
-- **Constrained or ending** is 8+ years at the address, or a lease that ends within 3 years. Overflow space and split sites can't be judged yet.
-- **A warm path in** can't be judged yet (it needs HubSpot contacts and board lists), so its 4 points are never earned. The best score is 96.
+- **Constrained or ending** is 8+ years at the address, or a lease that ends within 3 years. Overflow space and split sites can't be judged yet. Since 30 Nov it counts only beside a growth sign (growth first, **TBC**).
+- **A warm path in** can't be judged yet (it needs HubSpot contacts and board lists), so it earns half its 4 points, like any check not known yet (PLAN-V21 T2-2). The best score is 98.
 - **Other independent signs** are signs other than the strongest, each of a different kind, dated in the last 12 months or still to come, or with no date. Two count at most.
 - **No outsourcing deal or lock-in** earns its 10 only when both checks ran and found nothing. A lead researched before the dampener check hasn't been checked, so it earns 0 there until it is researched again.
 - **Source points are gone.** Version 2 gave a sign points for its source (Property Daily 10, official news 8, other news 5, job ads 2). They no longer count in the score. Source quality is in the confidence now.
 - **Dampeners.** Each found dampener takes its points off (20 or 10), unless it is waived. The score doesn't go below 0.
 - **Confidence.** *High:* the headcount and the signs are confirmed on a named source, and the four dampener checks all ran. *Medium:* one of those three isn't true. *Low:* two or more aren't. A LinkedIn count (doubled) is an estimate. A fact a property tool confirms counts as confirmed. A Tier A lead with low confidence gets the flag "Verify before outreach".
 - **A rule that holds a lead at Watch** (it just moved in the last 12 months, or its size isn't clear) wins over Tier A or B.
+- **Growth first (PLAN-V29 T1-3, TBC).** With no growth sign (section 4), a lead is Tier C at most, a **Watch**, whatever its score. The score stays, and the card says why: "Tier C at most, a score of 66 with no growth sign yet (like hiring, a merger or a big contract): watch for one". The strongest sign is still picked by strength. So an old office (very high, 25) beside a major contract (high) earns 25, and the contract 8 as another sign.
 - **An unknown fact never fails a lead.** A Discard stays a **Watch** while the city or the size isn't known, or while the dampener checks haven't run. The card says why.
-- **No sign yet.** A company with no sign is a Watch whatever its tier, because the rules need a sign for a Pass. Its score can't pass 55 (fit 30, a tight office 9, access 16), and most are under 40. Those are a Discard: a Drop, hidden by default. If it gets a sign later, a new run finds it again.
+- **No sign yet.** A company with no sign is a Watch whatever its tier, because the rules need a sign for a Pass. Its score can't pass 48 (fit 30, and access 18 with half the warm path), since a tight office counts only beside a growth sign. Most are under 40. Those are a Discard: a Drop, hidden by default. If it gets a sign later, a new run finds it again.
 - **Financial stress** was a Drop in version 2. It is a strong dampener now.
 - **Saved leads.** `uv run lead-finder rejudge` shows what the new rules say about the saved leads, and saves nothing. `rejudge --save --yes` saves it: the result, score, tier and confidence of each lead. Do it after the merge, once Levi has seen the table.
 
@@ -234,6 +247,7 @@ On every run, search each source group, and record which source supports each fa
 - **A discovery run asks the groups of its sign.** Example: a merger run adds the ACCC register, AFR Street Talk and ASX scheme searches. These are suggestions to Claude. They don't raise the search limits.
 - **The two property tools rank first** among sources: Property Daily, then Arealytics (our order). The rank orders signs against each other. It is no longer points of the score.
 - **Claude's web tool never reads either tool's site.** Both are on the blocked list. Only our connector reads them (T1-8). **TBC with Al-khair and Levi:** whether Claude may read Arealytics's public pages.
+- **Open roles (PLAN-V29 T2-2, TBC).** The research notes how many open roles a company advertises, from its careers page or a public job board like SEEK, with the link and the date. Only what web search returns counts: read, don't scrape. It changes no result or score yet. Levi's hiring surge (open roles of 25%+ of the local staff) could use it later.
 
 **The tools in the research (PLAN-V16 T1-8, 15 Nov). Our reading, TBC.**
 - **Arealytics is dropped from PLAN-V16.** Its site refused automated access (T2-2), so it is always "off" for now. The rules below name it so an API (W1) could take its place with no rule change.
@@ -241,7 +255,7 @@ On every run, search each source group, and record which source supports each fa
 - **The office now:** a lease that still runs, or a move that has happened. With no lease end known, the only address a tool has in that city. With several such addresses we don't guess: a past office looks the same.
 - **Which source wins:** for the office's size, its lease end and when it moved in, Property Daily, then Arealytics, then HubSpot, then the web research. The others stay on the card. **A change:** HubSpot's lease end and move-in date now come before the web research's. Before, they only filled a gap. HubSpot's office size ("Office Space Size") is used for the first time.
 - **A flag** when two sizes are more than 1.25 times apart (example: 1,400 m² against 900 m²), or two dates more than 12 months apart (**TBC**).
-- **Signs from records** (code, never Claude): a lease ending in 12 to 36 months, or a move still to come, is "lease ending or a relocation". A search for space is "tenant advisor". A fitout, done or already given to a firm, is the last fitout, so it feeds the dampener. 8+ years at the address feeds long tenure.
+- **Signs from records** (code, never Claude): a lease ending in 12 to 36 months is "lease ending in 1 to 3 years, no new office chosen". A move still to come marks the company past the lead stage (PLAN-V29 T1-1). A search for space is "tenant advisor". A fitout, done or already given to a firm, is the last fitout, so it feeds the dampener. 8+ years at the address feeds long tenure.
 - **What Claude reads:** Property Daily's office facts as short hints in the searches, while `property_daily_to_claude_ok` is on. Arealytics's never (`arealytics_to_claude_ok` is off). The Why now and call prep follow the same switches.
 - **Discovery** can also look in the tools' new items (`sources` on a run): free, from our copy. A run without the web makes no web searches for companies. An item that is only a dampener (a fitout already given) never brings a company in.
 
@@ -266,6 +280,20 @@ Run four passes. Say plainly what couldn't be checked. Accuracy matters more tha
 - **An automatic run keeps Levi's goal as a number to report against.** Its share of the round's 100 good leads shows on its run page, and it never stops a run: it goes on until no company is left, or its money is spent.
 - **Every company a run researched is listed** on its run page, including those that scored under 40. Before PLAN-V20 they were only counted.
 
+**How far back a run looks (PLAN-V29 T2-1, 30 Nov, TBC).**
+- **A run a person starts** looks back what they pick on the Start page: 7, 30, 90 or 180 days, with 90 first.
+- **An automatic run** looks back 6 months (180 days) on a city's first run, so its first round finds more. After that it looks back 30 days, Levi's "four weeks".
+- **A first run** is one in a city with no finished automatic run in the last 60 days. So a city switched back on after 2 months gets 6 months again. The 60 days are our guess.
+- **Finished** means a run that a schedule started and that ended done. A run a person starts doesn't count, and nor does one that failed or was stopped. A run of several places looks back 6 months while any of them is new.
+- **The caps don't change.** A 6-month run spends and researches no more than its limits allow. The numbers are in `criteria.yaml` (`automatic_look_back`).
+
+**Levi's top industries (PLAN-V29 T2-2, 30 Nov, TBC with Levi, L4).** "Our top five industries … make sure it picks up every trigger in those industries", like the roles a company hires when its pipeline grows (Levi, 23 Nov).
+- **The five:** energy transition, defence and critical minerals (the booming industries Levi named on 2 Nov), then engineering and technical services, and technology and telecommunications. The last two are our choice: priority sectors that are tier 1 in the Target Customer Profile, and that hire as their project pipeline grows.
+- **Each industry** has 3 to 6 roles it hires when it grows, like systems engineers and software engineers for defence. Its searches name them, like "Perth defence company hiring systems engineers, software engineers, cleared project managers or test engineers 2026". Its companies show the fast growth sign.
+- **A run** makes one more search request for each industry in each of its places. Automatic runs search all 5. A run a person starts searches the ones they pick on the Start page, none at first.
+- **The search cap holds.** When the industries don't all fit, the run keeps the first ones in the order above, and the feed and the estimate say which it left out. The signs always come first.
+- **The words** are in `queries.yaml` (`industries`). The backend won't start if an industry has fewer than 3 or more than 6 roles, isn't in a priority sector, or its searches don't name it.
+
 ## 9. Output
 
 Each run returns a ranked table of leads, then a one-page profile for every Tier A lead, then the excluded list and the watch list. Each lead shows:
@@ -288,7 +316,7 @@ Each run returns a ranked table of leads, then a one-page profile for every Tier
 
 **How we apply this (PLAN-V16 T1-10 and T1-11, 15 Nov). Our reading, TBC.**
 - **The card** has every field above. The office's address comes from a property tool, because the web research keeps no address. Headcount and space are marked confirmed or estimated. A LinkedIn count is doubled, so it is an estimate.
-- **What changed** compares the lead with the last research of the same company: "Up from B to A: a new sign, lease ending in 1 to 3 years, or a relocation."
+- **What changed** compares the lead with the last research of the same company: "Up from B to A: a new sign, lease ending in 1 to 3 years, no new office chosen."
 - **A repeat never duplicates.** A company researched in the last 30 days is researched again only when a run finds a sign it doesn't have, dated after that research. The same news found twice never costs twice.
 - **The list** filters by tier, confidence, city group, "has a property record" and "excluded", and sorts by tier then score. The CSV has the new columns at its end.
 - **The one-page profile** is for Tier A leads.
@@ -307,3 +335,7 @@ These are marked **TBC** above. Each is our proposal until he confirms it.
 7. "Moderate to strong" for procurement red flags: which finding is which.
 8. What happens to version 2's other and weak signs that his notes don't list.
 9. Property Daily's 20 years of history, and which Arealytics cities our licence covers.
+10. Which firms count as competitors (L2, PLAN-V29): fitout, interior design, workplace design and architecture firms, and commercial builders? Is a commercial builder of base buildings one, or only one that builds or fits out offices?
+11. Growth first (L3, PLAN-V29): may a lead with only lease or office news never be Tier A or B? On 15 Nov, long tenure alone was a lead (section 4). Which signs count as growth, and is a tenant advisor one?
+12. How far back automatic runs look (PLAN-V29 choice 11): 6 months on a city's first run, then 30 days. Are 60 days without a finished run the right time for a first look again?
+13. Your top 5 industries and the roles each hires when it grows (L4, PLAN-V29). We started with energy transition, defence, critical minerals, engineering and technical services, and technology and telecommunications.

@@ -64,6 +64,7 @@ from apps.lead_finder.fields import (
     CompanyCoreForm,
     CompanyExtrasForm,
     CompanyFacts,
+    ExpectedMove,
     Fact,
     Note,
     TriggerFound,
@@ -117,6 +118,7 @@ from apps.lead_finder.sanitize import (
 )
 from apps.lead_finder.scoring import (
     JUST_MOVED,
+    PAST_STAGE_CHECK,
     TIER_CHECK,
     Band,
     Confidence,
@@ -178,8 +180,9 @@ TENURE_GAP = "when it moved into its current office in that city, and any move o
 ANGLE_FOCUS = {
     "property": "its offices: where they are, how big (m² or floors), who owns the building, "
     "the lease and when it ends, and any move, new office, refit or merging of offices",
-    "people": "its staff: how many work in each Australian city, hiring, growth, return to "
-    "office, restructures, staff cuts, and a new CEO. Also who leads it: the names and job "
+    "people": "its staff: how many work in each Australian city, hiring (how many open roles it "
+    "advertises, from its careers page or public job boards), growth, return to office, "
+    "restructures, staff cuts, and a new CEO. Also who leads it: the names and job "
     "titles of the CEO, COO, CFO and the head of property, facilities or workplace, from its "
     "own website (a leadership or team page), annual report, ASX announcements or news",
     "money": "its business: big new contracts, takeovers and mergers, fast growth, money "
@@ -1497,7 +1500,8 @@ async def _fill_form(job: Job, claude: Claude, prompt: Prompt) -> tuple[CompanyF
         return empty_facts(job.company, FORM_FAILED_SUMMARY), []
     if extras is None:
         job.problems.append(
-            "The dampener checks and four more facts couldn't be filled, so they are unknown."
+            "The dampener checks, the expected move and four more facts couldn't be filled, so "
+            "they are unknown."
         )
     job.form_failed = False
     facts = join_facts(core, extras)
@@ -1636,10 +1640,11 @@ def empty_facts(company: str, summary: str = "Nothing useful was found.") -> Com
         healthy=unknown(),
         triggers=[],
         boosters=[],
-        expected_move=unknown(),
+        expected_move=ExpectedMove.unknown(),
         growth_plan=unknown(),
         size_needed_m2=unknown(),
         growth_by=unknown(),
+        open_roles=unknown(),
         office_matters=unknown(),
         tier_group=None,
         office_since=unknown(),
@@ -1664,14 +1669,16 @@ def add_search_signs(
     T1-8), so a card keeps the sign it was found with whatever happens next: a failed form, a
     failed second form, the early size stop or a research error. Each is marked "estimated" and
     counts like any sign: its link was among the pages discovery read, and it passed the date
-    check. A sign the facts already have (the same id) isn't added again. Returns the facts and
-    the (sign, link) of each sign added, for `mark_search_signs`."""
+    check. A sign the facts already have (the same id) isn't added again. News that the company has
+    already picked its next office (`Signal.office_news_only`, PLAN-V29 T1-1) is no sign: a signed
+    lease must never come back as a lease ending. Returns the facts and the (sign, link) of each
+    sign added, for `mark_search_signs`."""
     known = {item.id for item in rules.criteria.triggers.every}
     have = {sign.id for sign in facts.triggers}
     added: list[TriggerFound] = []
     keys: set[tuple[str, str]] = set()
     for signal in signals:
-        if signal.trigger_id not in known or signal.trigger_id in have:
+        if signal.trigger_id not in known or signal.trigger_id in have or signal.office_news_only:
             continue
         have.add(signal.trigger_id)
         keys.add((signal.trigger_id, url_key(signal.url)))
@@ -1769,8 +1776,11 @@ def _why(checks: list[RuleCheck], result: Result, triggers: Sequence[TriggerScor
     best = triggers[0] if triggers else None
     if best is not None and best.from_search:
         parts.insert(0, f"{SEARCH_SIGN_WORDS}: {best.trigger.what_happened.rstrip('.')}")
-    # A company that just moved is a Watch whatever else it shows, so that reason comes first (B3)
-    moved = [c.detail for c in checks if c.rule == JUST_MOVED and result == "watch"]
+    # A company that just moved is a Watch whatever else it shows, so that reason comes first (B3),
+    # and so is one past the lead stage while that makes a Watch (PLAN-V29 T1-1)
+    moved = [
+        c.detail for c in checks if c.rule in (JUST_MOVED, PAST_STAGE_CHECK) and result == "watch"
+    ]
     # The tier says why a good lead is only a Watch, or a Drop (PLAN-V16 T1-6)
     tier = [c.detail for c in checks if c.rule == TIER_CHECK]
     reasons = [*moved, *(c.detail for c in checks if c.outcome in ("fail", "director")), *tier]

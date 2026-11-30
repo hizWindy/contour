@@ -2306,6 +2306,47 @@
         "title": "AssistantTaskIn",
         "type": "object"
       },
+      "AutomaticLookBack": {
+        "additionalProperties": false,
+        "description": "How far back an automatic run looks for news (PLAN-V29 T2-1, choice 11, TBC). An automatic\nrun is one a schedule starts, \"Run now\" included. The code is `jobs.look_back_days`.\n\n- `first_days`: a place's first look, when it has had no finished automatic run in the last\n  `new_after_days`. 180 days, so a city's first round finds more.\n- `then_days`: every look after that. 30 days, Levi's \"four weeks\".\n- `new_after_days`: how long without a finished automatic run makes the next one a first look\n  again, like a city switched back on. 60 is TBC.\n\nA run a person starts keeps the look-back they chose on the Start page.",
+        "properties": {
+          "first_days": {
+            "enum": [
+              7,
+              14,
+              30,
+              90,
+              180
+            ],
+            "title": "First Days",
+            "type": "integer"
+          },
+          "new_after_days": {
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "New After Days",
+            "type": "integer"
+          },
+          "then_days": {
+            "enum": [
+              7,
+              14,
+              30,
+              90,
+              180
+            ],
+            "title": "Then Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first_days",
+          "then_days",
+          "new_after_days"
+        ],
+        "title": "AutomaticLookBack",
+        "type": "object"
+      },
       "BatchPreview": {
         "properties": {
           "can_write": {
@@ -4700,8 +4741,8 @@
             "type": "array"
           },
           "expected_move": {
-            "$ref": "#/components/schemas/Fact_str_",
-            "description": "When an office change might happen, like 2027"
+            "$ref": "#/components/schemas/ExpectedMove",
+            "description": "How far the company has got with its next office in that city, and when the change happens"
           },
           "fitout_contractors": {
             "description": "Names of design or fitout firms that did this company's office, only if a note names them. Firm names only. Can be empty.",
@@ -4761,6 +4802,10 @@
           "office_since": {
             "$ref": "#/components/schemas/Fact_str_",
             "description": "When the company moved into its current office in that city: YYYY or YYYY-MM. A new office it has already moved into or opened counts, even from news. Null if no note says."
+          },
+          "open_roles": {
+            "$ref": "#/components/schemas/Fact_int_",
+            "description": "How many open roles the company advertises, in that city if the page says, from its careers page or a public job board. Null if no note gives a number."
           },
           "opening_line": {
             "anyOf": [
@@ -5962,6 +6007,9 @@
       "Criteria": {
         "additionalProperties": false,
         "properties": {
+          "automatic_look_back": {
+            "$ref": "#/components/schemas/AutomaticLookBack"
+          },
           "boosters": {
             "items": {
               "$ref": "#/components/schemas/Item"
@@ -6005,6 +6053,9 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "move_stage": {
+            "$ref": "#/components/schemas/MoveStageRules"
           },
           "never_suggest": {
             "$ref": "#/components/schemas/NeverSuggest"
@@ -6083,8 +6134,10 @@
           "dampeners",
           "fit",
           "office_age",
+          "move_stage",
           "triggers",
           "rivals",
+          "automatic_look_back",
           "boosters",
           "never_suggest",
           "sources_rank",
@@ -7428,7 +7481,7 @@
       },
       "ExclusionRule": {
         "additionalProperties": false,
-        "description": "A kind of company that is left out and not scored (Levi's section 3, PLAN-V16 T1-3).\n\nThe code is `scoring._exclusion`. An excluded lead is a Drop that shows its reason and its\nevidence, and a person with the Lead Finder tick can override it: the lead is then judged\nagain without the exclusion.\n\n- `industry`: the company's `industry_group` (the answer form) is one of `industry_groups`.\n- `office_incidental`: the office doesn't matter to how the company works, in an industry of\n  `industries.check_office_size` (logistics, manufacturing, retail, hospitality...).\n- `tender_only`: a note says it buys its fitouts only through formal public tender portals.",
+        "description": "A kind of company that is left out and not scored (Levi's section 3, PLAN-V16 T1-3).\n\nThe code is `scoring._exclusion`. An excluded lead is a Drop that shows its reason and its\nevidence, and a person with the Lead Finder tick can override it: the lead is then judged\nagain without the exclusion.\n\n- `industry`: the company's `industry_group` (the answer form) is one of `industry_groups`.\n- `office_incidental`: the office doesn't matter to how the company works, in an industry of\n  `industries.check_office_size` (logistics, manufacturing, retail, hospitality...).\n- `tender_only`: a note says it buys its fitouts only through formal public tender portals.\n\nAn industry exclusion may also have `reason`, the words of its rule check with `{industry}`\nfor the company's industry, like \"A competitor: {industry}\" (PLAN-V29 T1-2; without it, the\nlabel and the evidence), and `not_sectors`, the priority sectors its companies never count\nin, even after an override (a competitor is never a professional services firm).",
         "properties": {
           "flag": {
             "anyOf": [
@@ -7478,6 +7531,25 @@
             ],
             "title": "Meaning"
           },
+          "not_sectors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Sectors",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
           "unless": {
             "items": {
               "type": "string"
@@ -7492,6 +7564,100 @@
           "kind"
         ],
         "title": "ExclusionRule",
+        "type": "object"
+      },
+      "ExpectedMove": {
+        "description": "When the company's next office change happens (`value`, as before PLAN-V29), and how far it\nhas got (`stage`, PLAN-V29 T1-1), with the note that says so. Like any fact, it stands only\nwith a page we read: without one the stage is `unknown` (`sources.check_sources`).",
+        "properties": {
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the note says, as a short phrase like 'signed a lease at a new address'. Empty for none and unknown.",
+            "title": "Evidence"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "estimated",
+                  "guessed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "confirmed: a source says it. estimated: worked out from sources. guessed: a reasonable guess. Empty when the value is null.",
+            "title": "Label"
+          },
+          "source_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The page's date: YYYY-MM-DD. Empty when it isn't known.",
+            "title": "Source Date"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The page it comes from, from the notes. Empty when the value is null.",
+            "title": "Source Url"
+          },
+          "stage": {
+            "description": "How far it has got with its next office in that city: one of the stages in the instructions. unknown when no note says.",
+            "enum": [
+              "none",
+              "thinking",
+              "in_market",
+              "committed",
+              "under_way",
+              "moved",
+              "unknown"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the office change happens or happened, like 2027 or 2026-03: the move, or the end of the refit. null when it isn't known",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "source_url",
+          "source_date",
+          "label",
+          "stage",
+          "evidence"
+        ],
+        "title": "ExpectedMove",
         "type": "object"
       },
       "FacetValue": {
@@ -9334,6 +9500,88 @@
         "title": "Industries",
         "type": "object"
       },
+      "IndustryOption": {
+        "description": "One of Levi's top industries a discovery run may search (PLAN-V29 T2-2, TBC with Levi, L4),\nin the rules' order: the order a run keeps them in when they don't all fit its search cap.",
+        "properties": {
+          "default": {
+            "description": "True when the Start page ticks it at first",
+            "title": "Default",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "What a run's `industries` names",
+            "examples": [
+              "energy_transition"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Energy transition"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "roles": {
+            "description": "The roles it hires when it grows: its searches look for them",
+            "examples": [
+              [
+                "electrical engineers",
+                "grid engineers"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "roles",
+          "default"
+        ],
+        "title": "IndustryOption",
+        "type": "object"
+      },
+      "IndustrySearches": {
+        "additionalProperties": false,
+        "description": "Levi's top industries and their searches (PLAN-V29 T2-2). The code is `steps/plan.py`: a\nrun that picks an industry makes one more discovery request in each of its places, for\ncompanies in it hiring its roles. They show `sign`.\n\n- `searches`: each names `{industry}`, and at least one names `{roles}`. Never a company.\n- `top`: the industries, in the order a run keeps them when they don't all fit its search cap.",
+        "properties": {
+          "searches": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Searches",
+            "type": "array"
+          },
+          "sign": {
+            "pattern": "^[a-z][a-z_]*$",
+            "title": "Sign",
+            "type": "string"
+          },
+          "top": {
+            "items": {
+              "$ref": "#/components/schemas/SearchIndustry"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Top",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sign",
+          "searches",
+          "top"
+        ],
+        "title": "IndustrySearches",
+        "type": "object"
+      },
       "IntRange": {
         "properties": {
           "max": {
@@ -10368,7 +10616,30 @@
                 "type": "null"
               }
             ],
+            "description": "The mark (PLAN-V29 T1-4): Would call (true), Wouldn't call (false), or none yet (null)",
             "title": "Useful"
+          },
+          "useful_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "too_small",
+                  "wrong_industry",
+                  "already_talking",
+                  "bad_timing",
+                  "not_a_real_sign",
+                  "past_stage",
+                  "competitor",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why not, with Wouldn't call: one of the reasons (PLAN-V29 T1-4). Empty for any other mark, and for a Wouldn't call given without one, like the older Not useful marks.",
+            "title": "Useful Reason"
           },
           "what_changed": {
             "anyOf": [
@@ -10615,7 +10886,7 @@
       },
       "LeadFinderRunParams": {
         "additionalProperties": false,
-        "description": "Every part with its default. The Start page shows these as the starting values.\n\nA real run uses the model of its mode (above), which refuses the parts it doesn't use. So\nsend only the parts of your mode: `cities`, `area`, `triggers`, `since_days`, `sources`,\n`target_companies`, `top_up` and `goal_leads` for discovery, `watchlist` for watchlist,\n`companies`, `recheck` and `from_assistant` for company, and `caps` for every mode (testset has\nnothing else).",
+        "description": "Every part with its default. The Start page shows these as the starting values.\n\nA real run uses the model of its mode (above), which refuses the parts it doesn't use. So\nsend only the parts of your mode: `cities`, `area`, `triggers`, `since_days`, `industries`,\n`sources`, `target_companies`, `top_up` and `goal_leads` for discovery, `watchlist` for\nwatchlist, `companies`, `recheck` and `from_assistant` for company, and `caps` for every mode\n(testset has nothing else).",
         "properties": {
           "area": {
             "additionalProperties": {
@@ -10686,6 +10957,21 @@
             ],
             "title": "Goal Leads"
           },
+          "industries": {
+            "description": "Used by mode discovery only (PLAN-V29 T2-2). Levi's top industries to search, by id (`industries` in the run options), each once. Each makes one more discovery request in each place: its companies hiring the roles it hires when it grows. Empty or left out: none. An automatic run searches all of them, whatever its schedule saved. When they don't all fit the run's search cap, the run keeps the first ones in the rules' order, and its feed says which it left out.",
+            "examples": [
+              [
+                "energy_transition",
+                "defence"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Industries",
+            "type": "array"
+          },
           "recheck": {
             "default": false,
             "description": "Used by mode company only. Search again even when memory is fresh. Re-check sets it.",
@@ -10694,7 +10980,7 @@
           },
           "since_days": {
             "default": 90,
-            "description": "Used by mode discovery only. Only events from the last 7, 14, 30, 90 or 180 days. The Start page offers 7, 30, 90 and 180 (6 months), with 90 first; 14 is for a schedule that runs every 2 weeks. Automatic runs look back 30.",
+            "description": "Used by mode discovery only. Only events from the last 7, 14, 30, 90 or 180 days. The Start page offers 7, 30, 90 and 180 (6 months), with 90 first. An automatic run decides its own when it starts, whatever its schedule saved: 180 days on a place's first run in 60 days, then 30 (the rules' `automatic_look_back`, PLAN-V29 T2-1).",
             "enum": [
               7,
               14,
@@ -10830,6 +11116,69 @@
         "title": "LeadLookalike",
         "type": "object"
       },
+      "LeadMarkCounts": {
+        "description": "How the leads that match the filters are marked: the plan's measure, and the next rule\nchange's (PLAN-V29 T1-4). `would_call + would_not_call + not_marked` is `total`, and the\nreasons' counts plus `no_reason` are `would_not_call`.",
+        "properties": {
+          "no_reason": {
+            "description": "Wouldn't call marks with no reason: the older Not useful marks, or one sent without a reason",
+            "examples": [
+              1
+            ],
+            "title": "No Reason",
+            "type": "integer"
+          },
+          "not_marked": {
+            "description": "Not marked yet (`useful` null)",
+            "examples": [
+              13
+            ],
+            "title": "Not Marked",
+            "type": "integer"
+          },
+          "reasons": {
+            "description": "Every reason, with 0 where none was given: most used first, then in the list's order (other last)",
+            "items": {
+              "$ref": "#/components/schemas/MarkReasonCount"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "total": {
+            "description": "Leads that match the filters",
+            "examples": [
+              30
+            ],
+            "title": "Total",
+            "type": "integer"
+          },
+          "would_call": {
+            "description": "Marked Would call (`useful` true)",
+            "examples": [
+              12
+            ],
+            "title": "Would Call",
+            "type": "integer"
+          },
+          "would_not_call": {
+            "description": "Marked Wouldn't call (`useful` false)",
+            "examples": [
+              5
+            ],
+            "title": "Would Not Call",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "would_call",
+          "would_not_call",
+          "not_marked",
+          "reasons",
+          "no_reason"
+        ],
+        "title": "LeadMarkCounts",
+        "type": "object"
+      },
       "LeadPage": {
         "properties": {
           "items": {
@@ -10929,8 +11278,30 @@
                 "type": "null"
               }
             ],
-            "description": "Thumbs up or down. null clears it.",
+            "description": "The mark (PLAN-V29 T1-4): true is Would call, false is Wouldn't call. null clears it. Would call and null clear the reason too.",
             "title": "Useful"
+          },
+          "useful_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "too_small",
+                  "wrong_industry",
+                  "already_talking",
+                  "bad_timing",
+                  "not_a_real_sign",
+                  "past_stage",
+                  "competitor",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why not, with Wouldn't call only (`useful` false, sent now or already saved): too_small, wrong_industry, already_talking, bad_timing, not_a_real_sign, past_stage, competitor or other. Refused beside any other mark (422 on this field). It may be left out: the website asks for one, and older marks have none. Left out while the lead stays Wouldn't call, the saved reason stays; null clears it.",
+            "title": "Useful Reason"
           }
         },
         "title": "LeadPatch",
@@ -11472,7 +11843,30 @@
                 "type": "null"
               }
             ],
+            "description": "The mark (PLAN-V29 T1-4): Would call (true), Wouldn't call (false), or none yet (null)",
             "title": "Useful"
+          },
+          "useful_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "too_small",
+                  "wrong_industry",
+                  "already_talking",
+                  "bad_timing",
+                  "not_a_real_sign",
+                  "past_stage",
+                  "competitor",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why not, with Wouldn't call: one of the reasons (PLAN-V29 T1-4). Empty for any other mark, and for a Wouldn't call given without one, like the older Not useful marks.",
+            "title": "Useful Reason"
           },
           "web_searches": {
             "title": "Web Searches",
@@ -11903,6 +12297,47 @@
           "lng"
         ],
         "title": "MapPoint",
+        "type": "object"
+      },
+      "MarkReasonCount": {
+        "properties": {
+          "count": {
+            "description": "Wouldn't call marks with this reason",
+            "examples": [
+              3
+            ],
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "description": "The reason in words",
+            "examples": [
+              "Past the lead stage"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "too_small",
+              "wrong_industry",
+              "already_talking",
+              "bad_timing",
+              "not_a_real_sign",
+              "past_stage",
+              "competitor",
+              "other"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "label",
+          "count"
+        ],
+        "title": "MarkReasonCount",
         "type": "object"
       },
       "MatchCandidate": {
@@ -13160,6 +13595,37 @@
           "approved"
         ],
         "title": "ModeOption",
+        "type": "object"
+      },
+      "MoveStageRules": {
+        "additionalProperties": false,
+        "description": "Past the lead stage (PLAN-V29 T1-1, Levi 23 Nov: \"probably beyond a lead\"). The research's\n`expected_move` has a stage (`fields.MoveStage`). The code is `scoring.past_stage`.\n\n- `past_stage`: what a company that has picked its next office (committed or under_way) is.\n  `drop`: left out like an exclusion, with its reason and source, and a person can override\n  it. `watch`: a Watch. TBC with Levi (L1).\n- `label`: the reason's words on the card.\n- `in_market_sign`: the supporting sign a company looking for space gets. Never a main sign.",
+        "properties": {
+          "in_market_sign": {
+            "pattern": "^[a-z][a-z_]*$",
+            "title": "In Market Sign",
+            "type": "string"
+          },
+          "label": {
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "past_stage": {
+            "enum": [
+              "drop",
+              "watch"
+            ],
+            "title": "Past Stage",
+            "type": "string"
+          }
+        },
+        "required": [
+          "past_stage",
+          "label",
+          "in_market_sign"
+        ],
+        "title": "MoveStageRules",
         "type": "object"
       },
       "MyLastNote": {
@@ -15639,6 +16105,9 @@
             "title": "Discovery",
             "type": "object"
           },
+          "industries": {
+            "$ref": "#/components/schemas/IndustrySearches"
+          },
           "source_groups": {
             "additionalProperties": {
               "$ref": "#/components/schemas/SourceGroup"
@@ -15653,6 +16122,7 @@
         "required": [
           "areas",
           "discovery",
+          "industries",
           "company",
           "source_groups",
           "sweeps"
@@ -17926,6 +18396,16 @@
             "title": "Good",
             "type": "integer"
           },
+          "past_stage_after": {
+            "description": "Leads the research found past the lead stage: left out, or held at Watch, as the Lead Finder's rules say. Worked out from the run's leads when it ends.",
+            "title": "Past Stage After",
+            "type": "integer"
+          },
+          "past_stage_before": {
+            "description": "Companies left out before research as past the lead stage: discovery found only news of a signed lease or a move. They are in `skipped` too.",
+            "title": "Past Stage Before",
+            "type": "integer"
+          },
           "researched": {
             "default": 0,
             "description": "Companies researched and saved as leads",
@@ -18470,6 +18950,14 @@
           "defaults": {
             "$ref": "#/components/schemas/LeadFinderRunParams",
             "description": "The starting values for every part of a run's `params`. The Start page must send only the parts of its mode in `POST /runs`: a part another mode owns is refused (422). Each part's description says which mode uses it. `caps` is used by every mode."
+          },
+          "industries": {
+            "description": "Levi's top industries a discovery run may search, for its `industries` (PLAN-V29 T2-2). Each is one more search request in each place. An automatic run searches all.",
+            "items": {
+              "$ref": "#/components/schemas/IndustryOption"
+            },
+            "title": "Industries",
+            "type": "array"
           },
           "modes": {
             "items": {
@@ -19537,6 +20025,13 @@
           "dampeners": {
             "$ref": "#/components/schemas/DampenerPoints"
           },
+          "growth_signs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Growth Signs",
+            "type": "array"
+          },
           "lease_in_best_window": {
             "minimum": 0.0,
             "title": "Lease In Best Window",
@@ -19932,6 +20427,55 @@
           "team_max_notes"
         ],
         "title": "ScriptStyleOut",
+        "type": "object"
+      },
+      "SearchIndustry": {
+        "additionalProperties": false,
+        "description": "One of Levi's top industries (PLAN-V29 T2-2, choice 12, TBC with Levi, L4).\n\n- `label`: its name for people, on the Start page and in the run feed.\n- `words`: what `{industry}` becomes in its searches, like \"energy transition\".\n- `sector`: the priority sector it belongs to (`industries.priority_sectors` in criteria.yaml).\n- `roles`: 3 to 6 roles it hires when it grows. `{roles}` becomes \"a, b or c\".",
+        "properties": {
+          "id": {
+            "maxLength": 40,
+            "pattern": "^[a-z][a-z_]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 3,
+            "title": "Roles",
+            "type": "array"
+          },
+          "sector": {
+            "minLength": 1,
+            "title": "Sector",
+            "type": "string"
+          },
+          "words": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "words",
+          "sector",
+          "roles"
+        ],
+        "title": "SearchIndustry",
         "type": "object"
       },
       "SearchOut": {
@@ -43458,6 +44002,652 @@
         ]
       }
     },
+    "/lead-finder/leads/marks": {
+      "get": {
+        "description": "Counts the leads that match the filters by their mark (PLAN-V29 T1-4): Would call (`useful` true), Wouldn't call (false) and not marked (null), with how many Wouldn't call marks gave each reason. Takes the same filters as the list, so send the ones the page lists its leads with: Results' own, or `run_id` (and the run page's `tier` choice) for one run's leads, where every lead of the run counts. Free: our database only.",
+        "operationId": "lead_marks",
+        "parameters": [
+          {
+            "description": "Repeat the key to match several values",
+            "in": "query",
+            "name": "result",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "pass",
+                      "director_review",
+                      "watch",
+                      "drop"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the key to match several values",
+              "title": "Result"
+            }
+          },
+          {
+            "description": "Repeat the key to match several values",
+            "in": "query",
+            "name": "city",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^[^\\x00]*$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the key to match several values",
+              "title": "City"
+            }
+          },
+          {
+            "description": "A trigger id. Matches a lead with any of them. Repeat the key to match several values",
+            "in": "query",
+            "name": "trigger",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^[^\\x00]*$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A trigger id. Matches a lead with any of them. Repeat the key to match several values",
+              "title": "Trigger"
+            }
+          },
+          {
+            "description": "The exact industry, as the facets list it",
+            "in": "query",
+            "name": "industry",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^[^\\x00]*$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The exact industry, as the facets list it",
+              "title": "Industry"
+            }
+          },
+          {
+            "description": "Repeat the key to match several values",
+            "in": "query",
+            "name": "industry_group",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "pattern": "^[^\\x00]*$",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the key to match several values",
+              "title": "Industry Group"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_score",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 100,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Score"
+            }
+          },
+          {
+            "in": "query",
+            "name": "office_m2_min",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Office M2 Min"
+            }
+          },
+          {
+            "in": "query",
+            "name": "office_m2_max",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Office M2 Max"
+            }
+          },
+          {
+            "description": "Repeat the key to match several values",
+            "in": "query",
+            "name": "hubspot_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "new",
+                      "in_hubspot",
+                      "open_deal",
+                      "dissolved_deal",
+                      "possible_match",
+                      "quiet"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the key to match several values",
+              "title": "Hubspot Status"
+            }
+          },
+          {
+            "description": "Repeat the key to match several values",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "new",
+                      "watching",
+                      "rejected",
+                      "sent"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the key to match several values",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Where the company came from: hubspot (the watchlist), web (found by the research) or typed (a person typed the name). Repeat the key to match several values",
+            "in": "query",
+            "name": "origin",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "typed",
+                      "web",
+                      "hubspot"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Where the company came from: hubspot (the watchlist), web (found by the research) or typed (a person typed the name). Repeat the key to match several values",
+              "title": "Origin"
+            }
+          },
+          {
+            "description": "Only leads from this run",
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only leads from this run",
+              "title": "Run Id"
+            }
+          },
+          {
+            "description": "Researched on or after this date (Melbourne time)",
+            "in": "query",
+            "name": "created_since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Researched on or after this date (Melbourne time)",
+              "title": "Created Since"
+            }
+          },
+          {
+            "description": "Researched on or before this date (Melbourne time)",
+            "in": "query",
+            "name": "created_until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Researched on or before this date (Melbourne time)",
+              "title": "Created Until"
+            }
+          },
+          {
+            "description": "Its trigger happened on or after this date",
+            "in": "query",
+            "name": "trigger_since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its trigger happened on or after this date",
+              "title": "Trigger Since"
+            }
+          },
+          {
+            "description": "Part of the company name. % and _ are plain text.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "pattern": "^[^\\x00]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of the company name. % and _ are plain text.",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "Include leads made by the test set",
+            "in": "query",
+            "name": "include_tests",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Include leads made by the test set",
+              "title": "Include Tests",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "One row for each company: its newest research. Left out, it is on, except when `run_id` is given: then every lead of that run is shown, even when a later run researched the company again. It is worked out BEFORE the other filters, so `status=rejected` lists the companies whose newest research is rejected: a company that was researched again after it was rejected is not in it (use `latest=false` or `run_id` to see the old row). A test-set lead and a real lead of one company are counted apart, so `include_tests=true` shows both.",
+            "in": "query",
+            "name": "latest",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One row for each company: its newest research. Left out, it is on, except when `run_id` is given: then every lead of that run is shown, even when a later run researched the company again. It is worked out BEFORE the other filters, so `status=rejected` lists the companies whose newest research is rejected: a company that was researched again after it was rejected is not in it (use `latest=false` or `run_id` to see the old row). A test-set lead and a real lead of one company are counted apart, so `include_tests=true` shows both.",
+              "title": "Latest"
+            }
+          },
+          {
+            "description": "Only leads whose facts are missing, because Claude couldn't fill in the answer form. Re-check them.",
+            "in": "query",
+            "name": "facts_missing",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only leads whose facts are missing, because Claude couldn't fill in the answer form. Re-check them.",
+              "title": "Facts Missing",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "A, B, C, discard or none: a lead with no tier yet (PLAN-V16, PLAN-V21 T2-1). Left out: A, B, C and none, so every lead but a Discard shows (and every lead with `excluded=true`). Repeat the key to match several values",
+            "in": "query",
+            "name": "tier",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "A",
+                      "B",
+                      "C",
+                      "discard",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A, B, C, discard or none: a lead with no tier yet (PLAN-V16, PLAN-V21 T2-1). Left out: A, B, C and none, so every lead but a Discard shows (and every lead with `excluded=true`). Repeat the key to match several values",
+              "title": "Tier"
+            }
+          },
+          {
+            "description": "Repeat the key to match several values",
+            "in": "query",
+            "name": "confidence",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "high",
+                      "medium",
+                      "low"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the key to match several values",
+              "title": "Confidence"
+            }
+          },
+          {
+            "description": "priority, secondary, capital or regional: the city's group. Repeat the key to match several values",
+            "in": "query",
+            "name": "city_group",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "priority",
+                      "secondary",
+                      "capital",
+                      "regional"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "priority, secondary, capital or regional: the city's group. Repeat the key to match several values",
+              "title": "City Group"
+            }
+          },
+          {
+            "description": "true: only leads a property tool has a record of. false: the others.",
+            "in": "query",
+            "name": "has_property",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: only leads a property tool has a record of. false: the others.",
+              "title": "Has Property"
+            }
+          },
+          {
+            "description": "true: only leads left out by an exclusion that nobody overrode. false: the others.",
+            "in": "query",
+            "name": "excluded",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: only leads left out by an exclusion that nobody overrode. false: the others.",
+              "title": "Excluded"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadMarkCounts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "How the leads are marked: Would call, Wouldn't call and not marked",
+        "tags": [
+          "Lead Finder",
+          "leads"
+        ]
+      }
+    },
     "/lead-finder/leads/reject-reasons": {
       "get": {
         "description": "Counts the rejected leads by reason, over the last `days` days (90 by default), by when the lead was last changed. Every reason is listed, most used first. Test leads are left out. The counts show which rule to tune (PLAN-V9 D1).",
@@ -43761,7 +44951,7 @@
         ]
       },
       "patch": {
-        "description": "A merge patch: a field you leave out stays as it is, and `null` clears it. `status` is new, watching or rejected, and rejecting needs `reject_reason` (and `reject_note` for the reason other). Leaving rejected clears both. Setting the status to `new` removes the lead's outcome from memory; any other change replaces it. Returns the updated lead, so the Undo button can send back the exact values it had.",
+        "description": "A merge patch: a field you leave out stays as it is, and `null` clears it. `status` is new, watching or rejected, and rejecting needs `reject_reason` (and `reject_note` for the reason other). Leaving rejected clears both. The mark (PLAN-V29 T1-4), from the card or a Results row: `useful` true is Would call, false is Wouldn't call, and `useful_reason` says why not, with Wouldn't call only (422 on `body.useful_reason` beside any other mark, or for a word not in the list). Would call and `null` clear the reason. Setting the status to `new` removes the lead's outcome from memory; any other change replaces it. Returns the updated lead, so the Undo button can send back the exact values it had. A Viewer gets 403 `viewer_read_only`.",
         "operationId": "patch_lead",
         "parameters": [
           {
@@ -43912,7 +45102,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Change a lead's status, note or feedback",
+        "summary": "Change a lead's status, note or mark",
         "tags": [
           "Lead Finder",
           "leads"

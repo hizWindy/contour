@@ -11,7 +11,7 @@ sourced.
 """
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -19,8 +19,17 @@ from typing import Any, Literal, NamedTuple
 
 from pydantic import BaseModel, Field
 
-from apps.lead_finder.fields import CompanyFacts, DampenerFinding, Fact, TriggerFound
+from apps.lead_finder.fields import (
+    PAST_STAGES,
+    STAGE_WORDS,
+    CompanyFacts,
+    DampenerFinding,
+    ExpectedMove,
+    Fact,
+    TriggerFound,
+)
 from apps.lead_finder.rules import (
+    PAST_STAGE_ID,
     SEARCHED_DAMPENER_IDS,
     DampenerId,
     DampenerRule,
@@ -29,8 +38,9 @@ from apps.lead_finder.rules import (
     LeadFinderRules,
     Result,
     Strength,
+    industry_name_key,
 )
-from apps.lead_finder.sources import host_of, source_kind
+from apps.lead_finder.sources import host_of, source_kind, url_key
 from core.hubspot.matching import CandidateReason, HubSpotMatch
 
 Outcome = Literal["ok", "fail", "director", "unknown", "flag"]
@@ -54,6 +64,9 @@ DAYS_PER_MONTH = 30.44
 JUST_MOVED = "Just moved"
 # The rule check of the tier, when it holds a lead at Watch or drops it
 TIER_CHECK = "Tier"
+# The rule check of a company past the lead stage when it isn't its exclusion (PLAN-V29 T1-1): a
+# Watch while `move_stage.past_stage` is watch, or a Drop behind an exclusion a person overrode
+PAST_STAGE_CHECK = "Past the lead stage"
 # The flag on a Tier A lead whose facts are mostly estimated (Levi's section 6)
 VERIFY_CHECK = "Verify before outreach"
 STRENGTH_RANK: dict[str, int] = {"very_high": 4, "high": 3, "medium": 2, "low": 1}
@@ -265,15 +278,23 @@ def judge(
     checks += _never_suggest(facts, hubspot, rules, today)
     excluded, exclusion_checks = _exclusion(facts, rules, overrides or {})
     checks += exclusion_checks
+    history = office_history(facts, rules, today)
+    # A company that has picked its next office is past the lead stage (PLAN-V29 T1-1)
+    past_excluded, past_checks, held_past = _past_stage_rule(
+        past_stage(facts, history, rules, today), excluded, rules, overrides or {}
+    )
+    excluded = excluded or past_excluded
+    checks += past_checks
     city_check = _city(facts, rules)
     checks.append(city_check)
     sized = _size(facts, rules, today)
     checks.append(sized.check)
     checks.append(_office(facts, rules))
     checks += _local_and_healthy(facts)
-    history = office_history(facts, rules, today)
-    # The old office's sign comes from the office dates, not from Claude (PLAN-V11 C1)
-    triggers = _triggers(with_tenure_sign(facts, history, rules), rules, today)
+    # The old office's sign comes from the office dates, not from Claude (PLAN-V11 C1), and the
+    # sign of a company looking for space from its move stage (PLAN-V29 T1-1)
+    signed = with_in_market_sign(with_tenure_sign(facts, history, rules), rules)
+    triggers = _triggers(signed, rules, today)
     checks.append(
         RuleCheck(rule="Trigger", outcome="ok", detail=triggers[0].trigger.what_happened)
         if triggers
@@ -292,6 +313,8 @@ def judge(
         result = "watch"
     elif history.just_moved:
         result = "watch"  # it has probably just set up its office (PLAN-V11 B3), sign or not
+    elif held_past:
+        result = "watch"  # past the lead stage, while `move_stage.past_stage` is watch (T1-1)
     elif sized.basis == "small":
         result = "watch"  # between the floor and the hint, not growing: check the office size
     elif "director" in outcomes:
@@ -314,7 +337,10 @@ def judge(
         unchecked = any(
             item.state == "not_checked" for item in dampeners if item.id in SEARCHED_DAMPENER_IDS
         )
-        result, tier_check = _by_tier(result, tier, score, unknown_core, unchecked, rules)
+        growth = has_growth_sign(triggers, rules)
+        result, tier, tier_check = _by_tier(
+            result, tier, score, unknown_core, unchecked, growth, rules
+        )
         if tier_check is not None:
             checks.append(tier_check)
     confidence, confidence_why = _confidence(facts, sized, triggers, dampeners)
@@ -344,13 +370,55 @@ def judge(
 # --- Each rule ---------------------------------------------------------------------------
 
 
+def in_groups(group: str | None, names: list[str]) -> bool:
+    """True when Claude's industry group is one of `names`, however its case, its punctuation and
+    its "and" are written: a long name like "Fitout, interior design, workplace design,
+    architecture and commercial builders" can come back with one more comma (PLAN-V29 T1-2)."""
+    if not group:
+        return False
+    key = industry_name_key(group)
+    return any(industry_name_key(name) == key for name in names)
+
+
+def _plain_word(text: str) -> str:
+    """'Interior design' as 'interior design', to follow a colon. A first word in capitals, like
+    'IT services', stays as it is."""
+    if len(text) > 1 and text[0].isupper() and text[1].islower():
+        return text[0].lower() + text[1:]
+    return text
+
+
+def _reason(rule: ExclusionRule, facts: CompanyFacts, evidence: str) -> str:
+    """The words of the rule check: the rule's own `reason` with the company's industry, like "A
+    competitor: interior design" (PLAN-V29 T1-2), or else its label and the evidence."""
+    if rule.reason is None:
+        return f"{rule.label}. {evidence}"
+    industry = facts.industry.value or facts.industry_group or "its industry"
+    return rule.reason.format(industry=_plain_word(industry))
+
+
+def priority_sector(facts: CompanyFacts, rules: LeadFinderRules) -> str | None:
+    """The priority sector the company counts in (Levi's section 2): the sector Claude filed it in
+    (`tier_group`), unless an exclusion says its industry group never counts there, even after a
+    person overrides it (`not_sectors`: a competitor is never a professional services firm,
+    PLAN-V29 T1-2). None when it is in no priority sector."""
+    criteria = rules.criteria
+    sector = facts.tier_group
+    if sector is None or sector not in criteria.industries.priority_sectors:
+        return None
+    for rule in criteria.exclusions:
+        if sector in rule.not_sectors and in_groups(facts.industry_group, rule.industry_groups):
+            return None
+    return sector
+
+
 def _excluded_by(
     rule: ExclusionRule, facts: CompanyFacts, rules: LeadFinderRules
 ) -> tuple[str, str | None] | None:
     """What says this company is one the rule leaves out: (the evidence, its link), or None."""
     industry = facts.industry.value or facts.industry_group or "its industry"
     if rule.kind == "industry":
-        if facts.industry_group not in rule.industry_groups:
+        if not in_groups(facts.industry_group, rule.industry_groups):
             return None
         return f"Its industry is {industry} ({facts.industry_group}).", facts.industry.source_url
     if rule.kind == "office_incidental":
@@ -398,7 +466,7 @@ def _exclusion(
             detail = f"{rule.label}. {override.by} overrode this exclusion"
             return excluded, [RuleCheck(rule="Excluded", outcome="flag", detail=detail)]
         return excluded, [
-            RuleCheck(rule="Excluded", outcome="fail", detail=f"{rule.label}. {evidence}")
+            RuleCheck(rule="Excluded", outcome="fail", detail=_reason(rule, facts, evidence))
         ]
     return None, []
 
@@ -737,10 +805,11 @@ def _filters(
         add("office_relevance", "estimated", "Not known: no industry and no note about the office")
 
     # 5. Sector: a priority sector earns the sector points. Any other sector passes too, so the
-    # score and the tier decide (Levi: other sectors "can qualify on strong signals")
-    priority = criteria.industries.priority_sectors
-    if facts.tier_group in priority:
-        add("sector", "pass", f"Priority sector: {facts.tier_group}")
+    # score and the tier decide (Levi: other sectors "can qualify on strong signals"). A
+    # competitor is in no priority sector (PLAN-V29 T1-2)
+    sector = priority_sector(facts, rules)
+    if sector is not None:
+        add("sector", "pass", f"Priority sector: {sector}")
     elif facts.industry.value is not None:
         add("sector", "pass", f"{facts.industry.value}: not a priority sector, so no sector points")
     else:
@@ -864,6 +933,126 @@ def with_tenure_sign(facts: CompanyFacts, history: History, rules: LeadFinderRul
         date=None,
         source_url=since.source_url or "",
         label=since.label or "confirmed",
+    )
+    return facts.model_copy(update={"triggers": [*others, sign]})
+
+
+# --- Past the lead stage (PLAN-V29 T1-1) ---------------------------------------------------------
+
+
+def past_stage(
+    facts: CompanyFacts, history: History, rules: LeadFinderRules, today: date
+) -> ExpectedMove | None:
+    """The company's move stage when it has picked its next office, else None (Levi, 23 Nov: such a
+    company is "probably beyond a lead"). committed is a lease signed, a space committed or a new
+    office announced; under_way is the design or fitout started. Like any fact, it needs the page
+    that says so. `still_past` says when it no longer counts."""
+    move = facts.expected_move
+    return move if still_past(move, history.since, rules, today) else None
+
+
+def still_past(
+    move: ExpectedMove, moved_in: date | None, rules: LeadFinderRules, today: date
+) -> bool:
+    """True when `move` shows a company past the lead stage today: committed or under_way, with the
+    page that says so. Two things mean it is about the office the company is in now, so it doesn't
+    count, and the just-moved rules decide instead: the company moved in (`moved_in`) on or after
+    the office change, or after the news when the change has no date; or the news is older than
+    `triggers.recent_months` (the age limit of a sign) and the move isn't still to come (both TBC
+    with Levi)."""
+    if move.stage not in PAST_STAGES or not move.source_url:
+        return False
+    when = parse_date(move.value)
+    page = parse_date(move.source_date)
+    if when is not None and when > today:
+        return True  # the move is still to come
+    happened = when or page
+    if moved_in is not None and happened is not None and moved_in >= happened:
+        return False  # it has moved in since: the office it is in now
+    limit = timedelta(days=round(rules.criteria.triggers.recent_months * DAYS_PER_MONTH))
+    return page is None or today - page <= limit
+
+
+def _stage_phrase(move: ExpectedMove) -> str:
+    """What the company did, in a few words with the page's date: "signed a lease at 1 Sample
+    Street (March 2026)". Claude's own words when it gave some, else the stage's."""
+    phrase = (move.evidence or STAGE_WORDS[move.stage]).strip().rstrip(".")
+    when = f" ({month_year(move.source_date)})" if parse_date(move.source_date) else ""
+    return f"{phrase}{when}"
+
+
+def _sentence(phrase: str) -> str:
+    return f"{phrase[:1].upper()}{phrase[1:]}."
+
+
+def _past_stage_rule(
+    move: ExpectedMove | None,
+    excluded: Excluded | None,
+    rules: LeadFinderRules,
+    overrides: Mapping[str, Override],
+) -> tuple[Excluded | None, list[RuleCheck], bool]:
+    """What being past the lead stage does to the lead: its exclusion (or None), its rule checks,
+    and whether it holds the lead at Watch.
+
+    With `move_stage.past_stage` drop, it is left out like an exclusion: a Drop that shows its
+    reason and source, and a person can override it (`overrides`). When another exclusion is
+    already the card's, it adds nothing while that one stands, and it is a plain fail once a person
+    has overridden that one, since a card keeps one exclusion. With watch, it is a flag and a
+    Watch."""
+    if move is None:
+        return None, [], False
+    setting = rules.criteria.move_stage
+    phrase = _stage_phrase(move)
+    detail = f"{setting.label}: {phrase}"
+    if setting.past_stage == "watch":
+        words = f"{setting.label}: {phrase}, so a Watch"
+        return None, [RuleCheck(rule=PAST_STAGE_CHECK, outcome="flag", detail=words)], True
+    if excluded is not None:
+        if excluded.overridden_by is None:
+            return None, [], False  # a Drop already, for its own reason
+        return None, [RuleCheck(rule=PAST_STAGE_CHECK, outcome="fail", detail=detail)], False
+    override = overrides.get(PAST_STAGE_ID)
+    record = Excluded(
+        reason_id=PAST_STAGE_ID,
+        label=setting.label,
+        evidence=_sentence(phrase),
+        url=move.source_url,
+        overridden_by=override.by if override else None,
+        overridden_at=override.at if override else None,
+    )
+    if override is not None:
+        words = f"{setting.label}. {override.by} overrode this exclusion"
+        return record, [RuleCheck(rule="Excluded", outcome="flag", detail=words)], False
+    return record, [RuleCheck(rule="Excluded", outcome="fail", detail=detail)], False
+
+
+def is_past_stage(checks: list[RuleCheck], excluded: Excluded | None) -> bool:
+    """True for a lead the rules left out, or held at Watch, as past the lead stage."""
+    if excluded is not None and excluded.reason_id == PAST_STAGE_ID:
+        return excluded.overridden_by is None
+    return any(check.rule == PAST_STAGE_CHECK for check in checks)
+
+
+def with_in_market_sign(facts: CompanyFacts, rules: LeadFinderRules) -> CompanyFacts:
+    """The facts with the supporting sign of a company looking for space, when its move stage says
+    so (PLAN-V29 choice 6): `move_stage.in_market_sign`, of medium strength, never a main one. The
+    code adds it, never Claude, so a sign with that id from Claude is left out. Its date is the
+    page's, so it ages like any sign. A sign that already cites the same page isn't doubled."""
+    sign_id = rules.criteria.move_stage.in_market_sign
+    others = [trigger for trigger in facts.triggers if trigger.id != sign_id]
+    move = facts.expected_move
+    cited = {url_key(trigger.source_url) for trigger in others}
+    if move.stage != "in_market" or not move.source_url or url_key(move.source_url) in cited:
+        if len(others) == len(facts.triggers):
+            return facts
+        return facts.model_copy(update={"triggers": others})
+    phrase = (move.evidence or STAGE_WORDS["in_market"]).strip().rstrip(".")
+    sign = TriggerFound(
+        id=sign_id,
+        what_happened=_sentence(phrase),
+        date=move.source_date,
+        source_url=move.source_url,
+        label=move.label or "estimated",
     )
     return facts.model_copy(update={"triggers": [*others, sign]})
 
@@ -1188,29 +1377,47 @@ def tier_of(score: int, rules: LeadFinderRules) -> Tier:
     return "discard"
 
 
+def has_growth_sign(triggers: Sequence[TriggerScore], rules: LeadFinderRules) -> bool:
+    """True when a sign that counts is a growth sign (`score.growth_signs`, PLAN-V29 T1-3): hiring
+    and headcount growth, a merger or takeover, a big new contract, new to Australia, a capital
+    raise or growth in a hot industry."""
+    growth = set(rules.criteria.score.growth_signs)
+    return any(item.trigger.id in growth for item in triggers)
+
+
 def _by_tier(
     result: Result,
     tier: Tier,
     score: int,
     unknown_core: bool,
     unchecked: bool,
+    growth: bool,
     rules: LeadFinderRules,
-) -> tuple[Result, RuleCheck | None]:
-    """The tier sets the result (PLAN-V16 choice 1). A and B keep a Pass or a Director review. C is
-    a Watch. Discard is a Drop. A rule that already holds a lead at Watch (it just moved, or its
-    size isn't clear) wins over A and B. An unknown fact never fails a lead (choice 3), so a
-    Discard stays a Watch for a person to check while the city or the size isn't known
-    (`unknown_core`), or the dampener checks haven't run (`unchecked`): the score is missing
-    points that a research would find."""
+) -> tuple[Result, Tier, RuleCheck | None]:
+    """The tier sets the result (PLAN-V16 choice 1): the result, the tier and the check that says
+    why. A and B keep a Pass or a Director review. C is a Watch. Discard is a Drop. A rule that
+    already holds a lead at Watch (it just moved, or its size isn't clear) wins over A and B. An
+    unknown fact never fails a lead (choice 3), so a Discard stays a Watch for a person to check
+    while the city or the size isn't known (`unknown_core`), or the dampener checks haven't run
+    (`unchecked`): the score is missing points that a research would find.
+
+    Growth first (PLAN-V29 T1-3, TBC with Levi): with no growth sign (`growth`), a lead is Tier C
+    at most, so a Watch, whatever its score. The score stays as it is, and the check says why."""
     tiers = rules.criteria.score.tiers
+    held: Result = "watch" if result in ("pass", "director_review") else result
+    if tier in ("A", "B") and not growth:
+        detail = (
+            f"Tier C at most, a score of {score} with no growth sign yet (like hiring, a merger or "
+            "a big contract): watch for one"
+        )
+        return held, "C", RuleCheck(rule=TIER_CHECK, outcome="flag", detail=detail)
     if tier in ("A", "B"):
-        return result, None
+        return result, tier, None
     if tier == "C":
         detail = (
             f"Tier C, a score of {score} (from {tiers.c} to {tiers.b - 1}): watch for a new sign"
         )
-        held: Result = "watch" if result in ("pass", "director_review") else result
-        return held, RuleCheck(rule=TIER_CHECK, outcome="flag", detail=detail)
+        return held, tier, RuleCheck(rule=TIER_CHECK, outcome="flag", detail=detail)
     if unknown_core or unchecked:
         missing = (
             "the city or the size isn't known"
@@ -1220,10 +1427,9 @@ def _by_tier(
         detail = (
             f"A score of {score} is under {tiers.c} (Discard), but {missing}, so a person checks it"
         )
-        held = "watch" if result in ("pass", "director_review") else result
-        return held, RuleCheck(rule=TIER_CHECK, outcome="flag", detail=detail)
+        return held, tier, RuleCheck(rule=TIER_CHECK, outcome="flag", detail=detail)
     detail = f"A score of {score} is under {tiers.c}: Discard"
-    return "drop", RuleCheck(rule=TIER_CHECK, outcome="fail", detail=detail)
+    return "drop", tier, RuleCheck(rule=TIER_CHECK, outcome="fail", detail=detail)
 
 
 def _staff_for_score(sized: SizeJudgement, rules: LeadFinderRules) -> tuple[int | None, str]:
@@ -1338,8 +1544,8 @@ def _score_parts(
         if metro and group
         else f"{place}: not one of the places we list"
     )
-    sector = facts.tier_group
-    in_sector = sector in criteria.industries.priority_sectors
+    sector = priority_sector(facts, rules)
+    in_sector = sector is not None
     matters = facts.office_matters.value
 
     # --- Change and timing (50)
@@ -1361,10 +1567,18 @@ def _score_parts(
     years = history.years_at
     lease = any(item.trigger.id == "lease_ending" for item in triggers)
     old_office = years is not None and years >= criteria.office_age.tenure_years
-    if lease:
-        constrained_detail = "Lease timing: the lease ends within 3 years"
+    # Growth first (PLAN-V29 T1-3): the office's limits only add to a growth sign
+    growth = has_growth_sign(triggers, rules)
+    constrained_known = not growth or lease or years is not None
+    if not growth:
+        constrained_points = 0
+        constrained_detail = "No growth sign yet: the office's limits only add to one"
     else:
-        constrained_detail = f"{years:.1f} years at this address" if years is not None else ""
+        constrained_points = score.office_constrained if lease or old_office else 0
+        if lease:
+            constrained_detail = "Lease timing: the lease ends within 3 years"
+        else:
+            constrained_detail = f"{years:.1f} years at this address" if years is not None else ""
 
     # --- Access (20)
     outsourcing, tie = states["outsourcing"], states["competitor_tie"]
@@ -1436,9 +1650,9 @@ def _score_parts(
             ),
             check(
                 "office_constrained",
-                score.office_constrained if lease or old_office else 0,
+                constrained_points,
                 score.office_constrained,
-                known=lease or years is not None,
+                known=constrained_known,
                 detail=constrained_detail,
             ),
         ],

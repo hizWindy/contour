@@ -193,6 +193,7 @@ ROUTES = [
     ("GET", f"{LF}/leads/export"),
     ("GET", f"{LF}/leads/map"),
     ("GET", f"{LF}/leads/reject-reasons"),
+    ("GET", f"{LF}/leads/marks"),  # PLAN-V29 T1-4
     ("GET", f"{LF}/leads/{{lead_id}}"),
     ("PATCH", f"{LF}/leads/{{lead_id}}"),
     ("GET", f"{LF}/leads/{{lead_id}}/similar"),
@@ -377,11 +378,18 @@ def test_the_event_union_is_in_the_file_with_all_nineteen_types(schema: dict[str
 def test_a_field_with_a_default_is_still_required_in_an_answer(schema: dict[str, Any]) -> None:
     """The website reads answers as complete: RunOut.stop_reason is always there (maybe null)."""
     components = schema["components"]["schemas"]
+    # PLAN-V29 T1-1's two run counts are left out of `required` on purpose (`optional_in_types`):
+    # the website's own counts were written before them. The API always sends them. So are T2-2's
+    # industries in the Start page's defaults.
+    later = {
+        "RunCounts": {"past_stage_before", "past_stage_after"},
+        "LeadFinderRunParams": {"industries"},
+    }
     for name in ("RunOut", "RunCaps", "RunCounts", "RunEstimate", "SettingField", "ImportResult"):
-        properties = set(components[name]["properties"])
+        properties = set(components[name]["properties"]) - later.get(name, set())
         assert set(components[name]["required"]) == properties, name
     for name in ("LeadCard", "HubSpotOut", "LeadFinderRunParams", "SourceOut"):
-        properties = set(components[name]["properties"])
+        properties = set(components[name]["properties"]) - later.get(name, set())
         assert set(components[name]["required"]) == properties, name
 
 
@@ -502,7 +510,12 @@ def test_export_facets_and_map_take_the_same_filters(schema: dict[str, Any]) -> 
     listed = {p["name"] for p in schema["paths"][f"{LF}/leads"]["get"]["parameters"]}
     paging = {"sort", "order", "limit", "offset"}
     filters = listed - paging
-    for name, extra in (("export", {"sort", "order"}), ("facets", set()), ("map", set())):
+    for name, extra in (
+        ("export", {"sort", "order"}),
+        ("facets", set()),
+        ("map", set()),
+        ("marks", set()),  # PLAN-V29 T1-4
+    ):
         parameters = {p["name"] for p in schema["paths"][f"{LF}/leads/{name}"]["get"]["parameters"]}
         assert parameters == filters | extra, name
 
@@ -683,6 +696,7 @@ def test_every_part_of_the_run_params_says_which_mode_uses_it(schema: dict[str, 
         "area",
         "triggers",
         "since_days",
+        "industries",  # PLAN-V29 T2-2
         "sources",
         "goal_leads",
         "target_companies",  # PLAN-V21
@@ -698,6 +712,7 @@ def test_every_part_of_the_run_params_says_which_mode_uses_it(schema: dict[str, 
         "area": "discovery",
         "triggers": "discovery",
         "since_days": "discovery",
+        "industries": "discovery",
         "sources": "discovery",
         "goal_leads": "discovery",
         "target_companies": "discovery",
@@ -753,6 +768,7 @@ def test_a_company_done_event_says_the_hubspot_status_in_words_the_website_can_s
         ("GET", f"{LF}/leads/export", None),
         ("GET", f"{LF}/leads/facets", None),
         ("GET", f"{LF}/leads/map", None),
+        ("GET", f"{LF}/leads/marks", None),  # PLAN-V29 T1-4
     ],
 )
 async def test_fixed_paths_are_not_swallowed_by_the_id_routes(
@@ -1740,7 +1756,7 @@ async def test_the_leads_list_rows_have_the_final_fields(
     await session.commit()
     body = (await db_client.get(f"{LF}/leads")).json()
     row = body["items"][0]
-    assert row["trigger_label"] == "Lease ending in 1 to 3 years, or a relocation"
+    assert row["trigger_label"] == "Lease ending in 1 to 3 years, no new office chosen"
     assert row["reason"] == "City: Melbourne. Alpha Pty is a good fit. Result: Pass."  # one line
     assert row["suburb"] == "Docklands"
     assert row["origin"] == "web"

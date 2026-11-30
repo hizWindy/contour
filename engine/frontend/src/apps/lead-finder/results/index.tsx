@@ -17,6 +17,10 @@
  * - Elsewhere, people who may send a lead to HubSpot get tick boxes too (PLAN-V27 T3-2), with
  *   "Select all on this page" in the Company header, and a bar to add the ticked leads to HubSpot
  *   in one batch (`send-bar.tsx`). The ticks stay while you page or filter, until cleared or sent.
+ * - Would call and Wouldn't call (PLAN-V29 T1-4): each row shows its mark, and a person who may
+ *   change the results marks it from the row (`mark-cell.tsx`). Under the filters, the marks of
+ *   every lead that matches: "Would call 12 · Wouldn't call 5 · Not marked 13", and why not
+ *   (`mark-counts.tsx`).
  */
 import type { OnChangeFn, SortingState } from '@tanstack/react-table'
 import { Download, Map as MapIcon, Table2 } from 'lucide-react'
@@ -44,14 +48,17 @@ import { Button } from '@/components/ui/button'
 import { Pending } from '@/components/skeletons'
 import { whenIdle } from '@/lib/idle'
 import { saveFile } from '@/lib/download'
+import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { useIsMobile } from '@/lib/use-mobile'
 import { formatNumber, pluralise } from '@/lib/format'
 import { toastProblem } from '@/lib/problems'
 import { sparing } from '@/shell/preload'
+import { MarkCounts } from '../mark-counts'
 import { listColumns, tableColumns, type Tick, type TickMode } from './columns'
 import { FilterBar } from './filter-bar'
 import { LeadPanel } from './lead-panel'
 import { ReviewBar } from './review-bar'
+import { RowMarksContext, type RowMarks } from './row-marks'
 import { SendBar } from './send-bar'
 import { TickContext } from './tick-context'
 import { loadCalendar, loadMapSplit } from './lazy-parts'
@@ -175,6 +182,13 @@ function ResultsContent() {
   const [active, setActive] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const isMobile = useIsMobile()
+  const phone = useMediaQuery(PHONE)
+  // The rows' marks (PLAN-V29 T1-4): in their own column, or under the name on a phone. A Viewer
+  // sees them as words.
+  const rowMarks: RowMarks = useMemo(
+    () => ({ place: phone ? 'name' : 'column', canMark: canReviewWrite }),
+    [phone, canReviewWrite],
+  )
   const queryClient = useQueryClient()
 
   const go = (next: ResultsState): void => {
@@ -367,35 +381,37 @@ function ResultsContent() {
   )
   const table = (columns: ReturnType<typeof tableColumns>, label: string, dense: boolean) => (
     <TickContext value={rowTick}>
-      <DataTable
-        label={label}
-        columns={columns}
-        data={page?.items ?? []}
-        getRowId={(row) => row.id}
-        sorting={sorting}
-        onSortingChange={onSortingChange}
-        page={{ pageIndex: state.page, pageSize: PAGE_SIZE, total: page?.total ?? 0 }}
-        onPageChange={(pageIndex) => {
-          go({ ...state, page: pageIndex })
-        }}
-        compact={dense}
-        activeRowId={activeRow}
-        onActiveRowChange={setActive}
-        onOpenRow={openLead}
-        onRowIntent={startLead}
-        onEscape={closeLead}
-        loading={leads.isFetching}
-        empty={
-          <Empty
-            filtered={filtered}
-            onClear={clearFilters}
-            hidden={hiddenInHubSpot}
-            onShowHidden={() => {
-              changeFilters({ show_in_hubspot: true })
-            }}
-          />
-        }
-      />
+      <RowMarksContext value={rowMarks}>
+        <DataTable
+          label={label}
+          columns={columns}
+          data={page?.items ?? []}
+          getRowId={(row) => row.id}
+          sorting={sorting}
+          onSortingChange={onSortingChange}
+          page={{ pageIndex: state.page, pageSize: PAGE_SIZE, total: page?.total ?? 0 }}
+          onPageChange={(pageIndex) => {
+            go({ ...state, page: pageIndex })
+          }}
+          compact={dense}
+          activeRowId={activeRow}
+          onActiveRowChange={setActive}
+          onOpenRow={openLead}
+          onRowIntent={startLead}
+          onEscape={closeLead}
+          loading={leads.isFetching}
+          empty={
+            <Empty
+              filtered={filtered}
+              onClear={clearFilters}
+              hidden={hiddenInHubSpot}
+              onShowHidden={() => {
+                changeFilters({ show_in_hubspot: true })
+              }}
+            />
+          }
+        />
+      </RowMarksContext>
     </TickContext>
   )
 
@@ -449,24 +465,29 @@ function ResultsContent() {
           onDone={unchoose}
         />
       ) : null}
-      <FilterBar
-        filters={state.filters}
-        facets={facets.data}
-        onChange={changeFilters}
-        onClear={clearFilters}
-        total={page?.total}
-        trailing={
-          mapView ? null : (
-            <DensityToggle
-              compact={compact}
-              onCompactChange={(next) => {
-                setCompact(next)
-                saveCompact(next)
-              }}
-            />
-          )
-        }
-      />
+      {/* The marks sit under the filters' own lines, as one more line about the list. */}
+      <div className="flex flex-col gap-2">
+        <FilterBar
+          filters={state.filters}
+          facets={facets.data}
+          onChange={changeFilters}
+          onClear={clearFilters}
+          total={page?.total}
+          trailing={
+            mapView ? null : (
+              <DensityToggle
+                compact={compact}
+                onCompactChange={(next) => {
+                  setCompact(next)
+                  saveCompact(next)
+                }}
+              />
+            )
+          }
+        />
+        {/* Nothing to count while the list failed or has no lead: its own box says so. */}
+        {leads.error || page?.total === 0 ? null : <MarkCounts query={filtersQuery} />}
+      </div>
       {leads.error ? (
         <ErrorState
           error={leads.error}

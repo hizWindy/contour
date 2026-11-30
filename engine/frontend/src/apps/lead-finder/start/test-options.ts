@@ -3,7 +3,44 @@
  * groups (PLAN-V16), three triggers, Find new leads alone (PLAN-V27), the three sources with
  * Property Daily switched off, and how many companies (PLAN-V21).
  */
-import type { RunOptions } from '@/api/types'
+import type { IndustryOption, RunOptions } from '@/api/types'
+
+/**
+ * Levi's top industries as the run options list them (PLAN-V29 T2-2), in the rules' order, none
+ * ticked at first. `OPTIONS` leaves them out, as an older backend did; a test adds them.
+ */
+export const INDUSTRIES: IndustryOption[] = [
+  {
+    id: 'energy_transition',
+    label: 'Energy transition',
+    roles: ['electrical engineers', 'grid engineers', 'renewables project managers'],
+    default: false,
+  },
+  {
+    id: 'defence',
+    label: 'Defence',
+    roles: ['systems engineers', 'software engineers', 'test engineers'],
+    default: false,
+  },
+  {
+    id: 'critical_minerals',
+    label: 'Critical minerals',
+    roles: ['geologists', 'metallurgists', 'mining engineers'],
+    default: false,
+  },
+  {
+    id: 'engineering_services',
+    label: 'Engineering and technical services',
+    roles: ['civil engineers', 'structural engineers', 'design engineers'],
+    default: false,
+  },
+  {
+    id: 'technology',
+    label: 'Technology and telecommunications',
+    roles: ['software engineers', 'data engineers', 'network engineers'],
+    default: false,
+  },
+]
 
 const AREAS = (city: string, inner: string) => [
   { id: 'cbd' as const, label: 'CBD', suburbs: [`${city} CBD`] },

@@ -15,6 +15,12 @@ in a new way, while it has fewer companies than its target: the signs' own searc
 Levi's source groups for them (2), the signs by sector group (3) and the signs by area (4).
 `make_slices(params, rules, sweep)` gives one slice for each city and sign in every sweep; the
 sweep only changes the searches its request suggests (`sweep_searches`).
+
+**Industries** (PLAN-V29 T2-2, choice 12, TBC with Levi, L4). Each of Levi's top industries a run
+picks (`params.industries`) is one more slice in each place, in sweep 1 only: its companies hiring
+the roles it hires when it grows (queries.yaml `industries`). The run's search cap still holds:
+when the industries don't all fit it, `within_search_cap` keeps the first ones in the rules' order
+and says which it left out. The signs always come first.
 """
 
 import re
@@ -49,6 +55,9 @@ class Slice(BaseModel):
     # PLAN-V21 T1-3: which sweep it is in, 1 to 4. Sweeps 2 to 4 add ":sweep<n>" to the id and the
     # sweep's words to the label, like "Melbourne: lease ending (by area)".
     sweep: int = 1
+    # PLAN-V29 T2-2: one of Levi's top industries, by id, for an industry's slice: its companies
+    # hiring the roles it hires when it grows. None for a sign's slice.
+    industry: str | None = None
 
     @property
     def sweep_id(self) -> SweepId:
@@ -59,9 +68,12 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
+def _place(city: str, area: AreaId) -> str:
+    return city if area == "all" else f"{city} ({AREA_WORDS[area]})"
+
+
 def _label(city: str, area: AreaId, trigger_id: str) -> str:
-    place = city if area == "all" else f"{city} ({AREA_WORDS[area]})"
-    return f"{place}: {trigger_id.replace('_', ' ')}"
+    return f"{_place(city, area)}: {trigger_id.replace('_', ' ')}"
 
 
 def sweep_label(rules: LeadFinderRules, sweep: int) -> str:
@@ -111,6 +123,7 @@ def make_slices(
     if not 1 <= sweep <= SWEEPS_MAX:
         raise ValueError(f"A run has sweeps 1 to {SWEEPS_MAX}, not {sweep}")
     known_triggers = {item.id for item in rules.criteria.triggers.every}
+    industries = rules.queries.industries
     national = rules.criteria.cities.national
     slices: list[Slice] = []
     if not web_picked(params):
@@ -134,7 +147,67 @@ def make_slices(
                     sweep=sweep,
                 )
             )
+        if sweep > 1:
+            continue  # an industry's searches are its own: they have no other way (PLAN-V29 T2-2)
+        for industry_id in params.industries:
+            industry = industries.get(industry_id)
+            if industry is None:
+                raise ValueError(f"The rules have no industry {industry_id!r}")
+            slices.append(
+                Slice(
+                    id=f"{_slug(city)}:industry:{industry_id}",
+                    trigger_id=industries.sign,
+                    city=city,
+                    area=area,
+                    label=f"{_place(city, area)}: {industry.label.lower()} (industry)",
+                    industry=industry_id,
+                )
+            )
     return slices
+
+
+def _industries_that_fit(
+    params: DiscoveryParams | LeadFinderRunParams,
+    settings: Settings,
+    caps: RunCaps,
+    rules: LeadFinderRules,
+) -> tuple[list[str], list[str]]:
+    """The run's industries that fit its search cap, and the ones left out (`within_search_cap`)."""
+    if not params.industries or not web_picked(params):
+        return list(params.industries), []
+    reserve = settings.slice_reserve_usd
+    room = int(caps.discovery_cap_usd // reserve) if reserve > 0 else 0
+    signs = len(make_slices(params.model_copy(update={"industries": []}), rules))
+    fit = max(0, (room - signs) // len(params.cities))
+    return params.industries[:fit], params.industries[fit:]
+
+
+def within_search_cap[Params: (DiscoveryParams, LeadFinderRunParams)](
+    params: Params, settings: Settings, caps: RunCaps, rules: LeadFinderRules
+) -> tuple[Params, list[str]]:
+    """The run's params with the industries that fit its search cap, and the ones left out, in
+    order (PLAN-V29 T2-2). The cap is the size check's: every slice of sweep 1 held at
+    `slice_reserve_usd` within discovery's share of the run cap. The signs always come first, and
+    the industries are kept in the rules' order, so the last ones go first. Each costs one slice
+    in each place. When the signs alone don't fit, every industry is left out, and the size check
+    refuses the run as before. Pure."""
+    kept, left_out = _industries_that_fit(params, settings, caps, rules)
+    if not left_out:
+        return params, []
+    return params.model_copy(update={"industries": kept}), left_out
+
+
+def left_out_words(left_out: Sequence[str], asked: int, rules: LeadFinderRules) -> str:
+    """The run feed's line for the industries the search cap left out (PLAN-V29 T2-2), like "Left
+    out 2 of the run's 5 industries, to stay within its search cap: Defence; Critical minerals.".
+    Semicolons part them, because a label can hold "and" ("Engineering and technical services")."""
+    industries = rules.queries.industries
+    labels = [found.label if (found := industries.get(i)) else i for i in left_out]
+    names = "; ".join(labels)
+    return (
+        f"Left out {len(left_out)} of the run's {asked} industries, to stay within its search "
+        f"cap: {names}."
+    )
 
 
 def slice_job_id(run_id: uuid.UUID, slice_: Slice) -> uuid.UUID:
@@ -186,6 +259,13 @@ def sweep_searches(rules: LeadFinderRules, slice_: Slice, values: dict[str, obje
     """
     sign = slice_.trigger_id
     wording = rules.queries.sweeps
+    if slice_.industry is not None:  # an industry's own searches (PLAN-V29 T2-2)
+        industries = rules.queries.industries
+        industry = industries.get(slice_.industry)
+        if industry is None:
+            return []
+        filled = {**values, "industry": industry.words, "roles": industry.roles_text}
+        return [template.format(**filled) for template in industries.searches]
     if slice_.sweep == 1:
         return [template.format(**values) for template in rules.queries.discovery[sign]]
     if slice_.sweep == 2:
@@ -237,9 +317,12 @@ def check_discovery_size(
 
     The rule: slices x `slice_reserve_usd` must not exceed `caps.discovery_cap_usd` (the share of
     the run cap that discovery may use). Pure: no await and no database, so the run manager and
-    the estimate can both call it. It is the `check` of the discovery `RunKind`.
+    the estimate can both call it. It is the `check` of the discovery `RunKind`. The industries
+    never make a run too big: the ones that don't fit are left out (`within_search_cap`).
     """
-    count = len(make_slices(params, rules or load_rules()))
+    rules = rules or load_rules()
+    kept, _ = _industries_that_fit(params, settings, caps, rules)
+    count = len(make_slices(params.model_copy(update={"industries": kept}), rules))
     reserve = settings.slice_reserve_usd
     needed = discovery_reserve_usd(count, settings)
     room = caps.discovery_cap_usd

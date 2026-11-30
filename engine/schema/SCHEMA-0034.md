@@ -1,8 +1,8 @@
 # Database schema 0034
 
-Migration `0034_v29_account_picks`, the newest one applied to the database `leadfinder_v29b`.
+Migration `0034_v29_account_picks`, the newest one applied to the database `leadfinder_v29a`.
 
-- **Tables:** 40 in 3 schemas (`core`, `lead_finder`, `companies`).
+- **Tables:** 44 in 4 schemas (`core`, `lead_finder`, `langgraph`, `companies`).
 - **Links:** 28 foreign keys and 11 soft links.
 - **Extensions:** `vector`.
 - **Made by** `engine/backend/scripts/schema_map.py` from the live database. Don't edit it by hand. Run the script after every migration. `--check` says whether this file is out of date.
@@ -12,10 +12,6 @@ Migration `0034_v29_account_picks`, the newest one applied to the database `lead
 - New table `companies.account_news` (6 columns).
 - New table `companies.account_picks` (10 columns).
 - New table `companies.account_scans` (15 columns).
-- Removed table `langgraph.checkpoint_blobs`.
-- Removed table `langgraph.checkpoint_migrations`.
-- Removed table `langgraph.checkpoint_writes`.
-- Removed table `langgraph.checkpoints`.
 
 ## Diagram
 
@@ -475,6 +471,7 @@ erDiagram
         text reject_note
         varchar tier
         varchar confidence
+        text useful_reason
     }
     lead_finder_rivals {
         uuid id PK
@@ -1460,6 +1457,7 @@ One row per researched company. `card` holds the whole lead card. The other colu
 | `reject_note` | text | yes |  |  |
 | `tier` | varchar(8) | yes |  |  |
 | `confidence` | varchar(8) | yes |  |  |
+| `useful_reason` | text | yes |  |  |
 
 **Indexes**
 
@@ -1481,6 +1479,8 @@ One row per researched company. `card` holds the whole lead card. The other colu
 - `ck_leads_origin`: (((origin) = ANY ((ARRAY['typed', 'web', 'hubspot']))))
 - `ck_leads_reject_reason`: (((reject_reason IS NULL) OR (reject_reason = ANY (ARRAY['too_small', 'wrong_industry', 'already_talking', 'bad_timing', 'not_a_real_sign', 'other']))))
 - `ck_leads_status`: (((status) = ANY ((ARRAY['new', 'watching', 'rejected', 'sent']))))
+- `ck_leads_useful_reason`: (((useful_reason IS NULL) OR (useful_reason = ANY (ARRAY['too_small', 'wrong_industry', 'already_talking', 'bad_timing', 'not_a_real_sign', 'past_stage', 'competitor', 'other']))))
+- `ck_leads_useful_reason_needs_no`: (((useful_reason IS NULL) OR (useful IS FALSE)))
 
 ### lead_finder.rivals
 
@@ -1525,6 +1525,73 @@ Signal Hire's company record, saved so a company is paid for once a month.
 **Indexes**
 
 - `ix_signalhire_details_slug`: btree (slug)
+
+## Tables in langgraph
+
+LangGraph's own checkpoint tables. LangGraph creates and updates them, not our migrations.
+
+### langgraph.checkpoint_blobs
+
+Large values that belong to a checkpoint.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `thread_id` | text | no | PK |  |
+| `checkpoint_ns` | text | no | PK |  |
+| `channel` | text | no | PK |  |
+| `version` | text | no | PK |  |
+| `type` | text | no |  |  |
+| `blob` | bytea | yes |  |  |
+
+**Indexes**
+
+- `checkpoint_blobs_thread_id_idx`: btree (thread_id)
+
+### langgraph.checkpoint_migrations
+
+The version of LangGraph's own tables.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `v` | integer | no | PK |  |
+
+### langgraph.checkpoint_writes
+
+The pending writes of a checkpoint step.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `thread_id` | text | no | PK |  |
+| `checkpoint_ns` | text | no | PK |  |
+| `checkpoint_id` | text | no | PK |  |
+| `task_id` | text | no | PK |  |
+| `idx` | integer | no | PK |  |
+| `channel` | text | no |  |  |
+| `type` | text | yes |  |  |
+| `blob` | bytea | no |  |  |
+| `task_path` | text | no |  |  |
+
+**Indexes**
+
+- `checkpoint_writes_thread_id_idx`: btree (thread_id)
+
+### langgraph.checkpoints
+
+A saved point in a run's graph, so a stopped run can continue.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `thread_id` | text | no | PK |  |
+| `checkpoint_ns` | text | no | PK |  |
+| `checkpoint_id` | text | no | PK |  |
+| `parent_checkpoint_id` | text | yes |  |  |
+| `type` | text | yes |  |  |
+| `checkpoint` | jsonb | no |  |  |
+| `metadata` | jsonb | no |  |  |
+
+**Indexes**
+
+- `checkpoints_thread_id_idx`: btree (thread_id)
 
 ## Tables in companies
 

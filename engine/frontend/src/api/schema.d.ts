@@ -1823,6 +1823,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lead-finder/leads/marks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How the leads are marked: Would call, Wouldn't call and not marked
+         * @description Counts the leads that match the filters by their mark (PLAN-V29 T1-4): Would call (`useful` true), Wouldn't call (false) and not marked (null), with how many Wouldn't call marks gave each reason. Takes the same filters as the list, so send the ones the page lists its leads with: Results' own, or `run_id` (and the run page's `tier` choice) for one run's leads, where every lead of the run counts. Free: our database only.
+         */
+        get: operations["lead_marks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lead-finder/leads/reject-reasons": {
         parameters: {
             query?: never;
@@ -1858,8 +1878,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Change a lead's status, note or feedback
-         * @description A merge patch: a field you leave out stays as it is, and `null` clears it. `status` is new, watching or rejected, and rejecting needs `reject_reason` (and `reject_note` for the reason other). Leaving rejected clears both. Setting the status to `new` removes the lead's outcome from memory; any other change replaces it. Returns the updated lead, so the Undo button can send back the exact values it had.
+         * Change a lead's status, note or mark
+         * @description A merge patch: a field you leave out stays as it is, and `null` clears it. `status` is new, watching or rejected, and rejecting needs `reject_reason` (and `reject_note` for the reason other). Leaving rejected clears both. The mark (PLAN-V29 T1-4), from the card or a Results row: `useful` true is Would call, false is Wouldn't call, and `useful_reason` says why not, with Wouldn't call only (422 on `body.useful_reason` beside any other mark, or for a word not in the list). Would call and `null` clear the reason. Setting the status to `new` removes the lead's outcome from memory; any other change replaces it. Returns the updated lead, so the Undo button can send back the exact values it had. A Viewer gets 403 `viewer_read_only`.
          */
         patch: operations["patch_lead"];
         trace?: never;
@@ -3895,6 +3915,33 @@ export interface components {
              */
             subject: string;
         };
+        /**
+         * AutomaticLookBack
+         * @description How far back an automatic run looks for news (PLAN-V29 T2-1, choice 11, TBC). An automatic
+         *     run is one a schedule starts, "Run now" included. The code is `jobs.look_back_days`.
+         *
+         *     - `first_days`: a place's first look, when it has had no finished automatic run in the last
+         *       `new_after_days`. 180 days, so a city's first round finds more.
+         *     - `then_days`: every look after that. 30 days, Levi's "four weeks".
+         *     - `new_after_days`: how long without a finished automatic run makes the next one a first look
+         *       again, like a city switched back on. 60 is TBC.
+         *
+         *     A run a person starts keeps the look-back they chose on the Start page.
+         */
+        AutomaticLookBack: {
+            /**
+             * First Days
+             * @enum {integer}
+             */
+            first_days: 7 | 14 | 30 | 90 | 180;
+            /** New After Days */
+            new_after_days: number;
+            /**
+             * Then Days
+             * @enum {integer}
+             */
+            then_days: 7 | 14 | 30 | 90 | 180;
+        };
         /** BatchPreview */
         BatchPreview: {
             /**
@@ -4916,8 +4963,8 @@ export interface components {
              * @description Up to 3 people a note names as the company's current leaders, best first: the head of property, facilities or workplace, then the COO, the CFO, the CEO. Name and job title only, never an email or phone number. Can be empty.
              */
             decision_makers: components["schemas"]["DecisionMaker"][];
-            /** @description When an office change might happen, like 2027 */
-            expected_move: components["schemas"]["Fact_str_"];
+            /** @description How far the company has got with its next office in that city, and when the change happens */
+            expected_move: components["schemas"]["ExpectedMove"];
             /**
              * Fitout Contractors
              * @description Names of design or fitout firms that did this company's office, only if a note names them. Firm names only. Can be empty.
@@ -4947,6 +4994,8 @@ export interface components {
             office_matters: components["schemas"]["Fact_bool_"];
             /** @description When the company moved into its current office in that city: YYYY or YYYY-MM. A new office it has already moved into or opened counts, even from news. Null if no note says. */
             office_since: components["schemas"]["Fact_str_"];
+            /** @description How many open roles the company advertises, in that city if the page says, from its careers page or a public job board. Null if no note gives a number. */
+            open_roles?: components["schemas"]["Fact_int_"];
             /**
              * Opening Line
              * @description A friendly first line for a sales email. Empty if there is nothing to say.
@@ -5420,6 +5469,7 @@ export interface components {
         };
         /** Criteria */
         Criteria: {
+            automatic_look_back: components["schemas"]["AutomaticLookBack"];
             /** Boosters */
             boosters: components["schemas"]["Item"][];
             cities: components["schemas"]["Cities"];
@@ -5434,6 +5484,7 @@ export interface components {
             industries: components["schemas"]["Industries"];
             /** Label */
             label: string;
+            move_stage: components["schemas"]["MoveStageRules"];
             never_suggest: components["schemas"]["NeverSuggest"];
             office_age: components["schemas"]["OfficeAge"];
             /** Results */
@@ -6033,6 +6084,11 @@ export interface components {
          *     - `office_incidental`: the office doesn't matter to how the company works, in an industry of
          *       `industries.check_office_size` (logistics, manufacturing, retail, hospitality...).
          *     - `tender_only`: a note says it buys its fitouts only through formal public tender portals.
+         *
+         *     An industry exclusion may also have `reason`, the words of its rule check with `{industry}`
+         *     for the company's industry, like "A competitor: {industry}" (PLAN-V29 T1-2; without it, the
+         *     label and the evidence), and `not_sectors`, the priority sectors its companies never count
+         *     in, even after an override (a competitor is never a professional services firm).
          */
         ExclusionRule: {
             /** Flag */
@@ -6050,8 +6106,51 @@ export interface components {
             label: string;
             /** Meaning */
             meaning?: string | null;
+            /** Not Sectors */
+            not_sectors?: string[];
+            /** Reason */
+            reason?: string | null;
             /** Unless */
             unless?: string[];
+        };
+        /**
+         * ExpectedMove
+         * @description When the company's next office change happens (`value`, as before PLAN-V29), and how far it
+         *     has got (`stage`, PLAN-V29 T1-1), with the note that says so. Like any fact, it stands only
+         *     with a page we read: without one the stage is `unknown` (`sources.check_sources`).
+         */
+        ExpectedMove: {
+            /**
+             * Evidence
+             * @description What the note says, as a short phrase like 'signed a lease at a new address'. Empty for none and unknown.
+             */
+            evidence: string | null;
+            /**
+             * Label
+             * @description confirmed: a source says it. estimated: worked out from sources. guessed: a reasonable guess. Empty when the value is null.
+             */
+            label: ("confirmed" | "estimated" | "guessed") | null;
+            /**
+             * Source Date
+             * @description The page's date: YYYY-MM-DD. Empty when it isn't known.
+             */
+            source_date: string | null;
+            /**
+             * Source Url
+             * @description The page it comes from, from the notes. Empty when the value is null.
+             */
+            source_url: string | null;
+            /**
+             * Stage
+             * @description How far it has got with its next office in that city: one of the stages in the instructions. unknown when no note says.
+             * @enum {string}
+             */
+            stage: "none" | "thinking" | "in_market" | "committed" | "under_way" | "moved" | "unknown";
+            /**
+             * Value
+             * @description When the office change happens or happened, like 2027 or 2026-03: the move, or the end of the refit. null when it isn't known
+             */
+            value: string | null;
         };
         /** FacetValue */
         FacetValue: {
@@ -6883,6 +6982,55 @@ export interface components {
             /** Priority Sectors */
             priority_sectors: string[];
         };
+        /**
+         * IndustryOption
+         * @description One of Levi's top industries a discovery run may search (PLAN-V29 T2-2, TBC with Levi, L4),
+         *     in the rules' order: the order a run keeps them in when they don't all fit its search cap.
+         */
+        IndustryOption: {
+            /**
+             * Default
+             * @description True when the Start page ticks it at first
+             */
+            default: boolean;
+            /**
+             * Id
+             * @description What a run's `industries` names
+             * @example energy_transition
+             */
+            id: string;
+            /**
+             * Label
+             * @example Energy transition
+             */
+            label: string;
+            /**
+             * Roles
+             * @description The roles it hires when it grows: its searches look for them
+             * @example [
+             *       "electrical engineers",
+             *       "grid engineers"
+             *     ]
+             */
+            roles: string[];
+        };
+        /**
+         * IndustrySearches
+         * @description Levi's top industries and their searches (PLAN-V29 T2-2). The code is `steps/plan.py`: a
+         *     run that picks an industry makes one more discovery request in each of its places, for
+         *     companies in it hiring its roles. They show `sign`.
+         *
+         *     - `searches`: each names `{industry}`, and at least one names `{roles}`. Never a company.
+         *     - `top`: the industries, in the order a run keeps them when they don't all fit its search cap.
+         */
+        IndustrySearches: {
+            /** Searches */
+            searches: string[];
+            /** Sign */
+            sign: string;
+            /** Top */
+            top: components["schemas"]["SearchIndustry"][];
+        };
         /** IntRange */
         IntRange: {
             /** Max */
@@ -7276,8 +7424,16 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-            /** Useful */
+            /**
+             * Useful
+             * @description The mark (PLAN-V29 T1-4): Would call (true), Wouldn't call (false), or none yet (null)
+             */
             useful: boolean | null;
+            /**
+             * Useful Reason
+             * @description Why not, with Wouldn't call: one of the reasons (PLAN-V29 T1-4). Empty for any other mark, and for a Wouldn't call given without one, like the older Not useful marks.
+             */
+            useful_reason?: ("too_small" | "wrong_industry" | "already_talking" | "bad_timing" | "not_a_real_sign" | "past_stage" | "competitor" | "other") | null;
             /** @description This research against the last research of the same company: new, upgraded, downgraded or unchanged, with one sentence. Empty for a card made before PLAN-V16 T1-10. */
             what_changed: components["schemas"]["WhatChanged"] | null;
             /** Why It Fits */
@@ -7342,10 +7498,10 @@ export interface components {
          * @description Every part with its default. The Start page shows these as the starting values.
          *
          *     A real run uses the model of its mode (above), which refuses the parts it doesn't use. So
-         *     send only the parts of your mode: `cities`, `area`, `triggers`, `since_days`, `sources`,
-         *     `target_companies`, `top_up` and `goal_leads` for discovery, `watchlist` for watchlist,
-         *     `companies`, `recheck` and `from_assistant` for company, and `caps` for every mode (testset has
-         *     nothing else).
+         *     send only the parts of your mode: `cities`, `area`, `triggers`, `since_days`, `industries`,
+         *     `sources`, `target_companies`, `top_up` and `goal_leads` for discovery, `watchlist` for
+         *     watchlist, `companies`, `recheck` and `from_assistant` for company, and `caps` for every mode
+         *     (testset has nothing else).
          */
         LeadFinderRunParams: {
             /**
@@ -7387,6 +7543,15 @@ export interface components {
              */
             goal_leads: number | null;
             /**
+             * Industries
+             * @description Used by mode discovery only (PLAN-V29 T2-2). Levi's top industries to search, by id (`industries` in the run options), each once. Each makes one more discovery request in each place: its companies hiring the roles it hires when it grows. Empty or left out: none. An automatic run searches all of them, whatever its schedule saved. When they don't all fit the run's search cap, the run keeps the first ones in the rules' order, and its feed says which it left out.
+             * @example [
+             *       "energy_transition",
+             *       "defence"
+             *     ]
+             */
+            industries?: string[];
+            /**
              * Recheck
              * @description Used by mode company only. Search again even when memory is fresh. Re-check sets it.
              * @default false
@@ -7394,7 +7559,7 @@ export interface components {
             recheck: boolean;
             /**
              * Since Days
-             * @description Used by mode discovery only. Only events from the last 7, 14, 30, 90 or 180 days. The Start page offers 7, 30, 90 and 180 (6 months), with 90 first; 14 is for a schedule that runs every 2 weeks. Automatic runs look back 30.
+             * @description Used by mode discovery only. Only events from the last 7, 14, 30, 90 or 180 days. The Start page offers 7, 30, 90 and 180 (6 months), with 90 first. An automatic run decides its own when it starts, whatever its schedule saved: 180 days on a place's first run in 60 days, then 30 (the rules' `automatic_look_back`, PLAN-V29 T2-1).
              * @default 90
              * @enum {integer}
              */
@@ -7450,6 +7615,49 @@ export interface components {
             /** Similarity */
             similarity: number;
         };
+        /**
+         * LeadMarkCounts
+         * @description How the leads that match the filters are marked: the plan's measure, and the next rule
+         *     change's (PLAN-V29 T1-4). `would_call + would_not_call + not_marked` is `total`, and the
+         *     reasons' counts plus `no_reason` are `would_not_call`.
+         */
+        LeadMarkCounts: {
+            /**
+             * No Reason
+             * @description Wouldn't call marks with no reason: the older Not useful marks, or one sent without a reason
+             * @example 1
+             */
+            no_reason: number;
+            /**
+             * Not Marked
+             * @description Not marked yet (`useful` null)
+             * @example 13
+             */
+            not_marked: number;
+            /**
+             * Reasons
+             * @description Every reason, with 0 where none was given: most used first, then in the list's order (other last)
+             */
+            reasons: components["schemas"]["MarkReasonCount"][];
+            /**
+             * Total
+             * @description Leads that match the filters
+             * @example 30
+             */
+            total: number;
+            /**
+             * Would Call
+             * @description Marked Would call (`useful` true)
+             * @example 12
+             */
+            would_call: number;
+            /**
+             * Would Not Call
+             * @description Marked Wouldn't call (`useful` false)
+             * @example 5
+             */
+            would_not_call: number;
+        };
         /** LeadPage */
         LeadPage: {
             /** Items */
@@ -7486,9 +7694,14 @@ export interface components {
             status?: ("new" | "watching" | "rejected") | null;
             /**
              * Useful
-             * @description Thumbs up or down. null clears it.
+             * @description The mark (PLAN-V29 T1-4): true is Would call, false is Wouldn't call. null clears it. Would call and null clear the reason too.
              */
             useful?: boolean | null;
+            /**
+             * Useful Reason
+             * @description Why not, with Wouldn't call only (`useful` false, sent now or already saved): too_small, wrong_industry, already_talking, bad_timing, not_a_real_sign, past_stage, competitor or other. Refused beside any other mark (422 on this field). It may be left out: the website asks for one, and older marks have none. Left out while the lead stays Wouldn't call, the saved reason stays; null clears it.
+             */
+            useful_reason?: ("too_small" | "wrong_industry" | "already_talking" | "bad_timing" | "not_a_real_sign" | "past_stage" | "competitor" | "other") | null;
         };
         /**
          * LeadProfile
@@ -7673,8 +7886,16 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-            /** Useful */
+            /**
+             * Useful
+             * @description The mark (PLAN-V29 T1-4): Would call (true), Wouldn't call (false), or none yet (null)
+             */
             useful: boolean | null;
+            /**
+             * Useful Reason
+             * @description Why not, with Wouldn't call: one of the reasons (PLAN-V29 T1-4). Empty for any other mark, and for a Wouldn't call given without one, like the older Not useful marks.
+             */
+            useful_reason?: ("too_small" | "wrong_industry" | "already_talking" | "bad_timing" | "not_a_real_sign" | "past_stage" | "competitor" | "other") | null;
             /** Web Searches */
             web_searches: number;
         };
@@ -7867,6 +8088,26 @@ export interface components {
             score: number;
             /** Suburb */
             suburb: string | null;
+        };
+        /** MarkReasonCount */
+        MarkReasonCount: {
+            /**
+             * Count
+             * @description Wouldn't call marks with this reason
+             * @example 3
+             */
+            count: number;
+            /**
+             * Label
+             * @description The reason in words
+             * @example Past the lead stage
+             */
+            label: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "too_small" | "wrong_industry" | "already_talking" | "bad_timing" | "not_a_real_sign" | "past_stage" | "competitor" | "other";
         };
         /**
          * MatchCandidate
@@ -8435,6 +8676,28 @@ export interface components {
             needs_approval: boolean;
             /** Title */
             title: string;
+        };
+        /**
+         * MoveStageRules
+         * @description Past the lead stage (PLAN-V29 T1-1, Levi 23 Nov: "probably beyond a lead"). The research's
+         *     `expected_move` has a stage (`fields.MoveStage`). The code is `scoring.past_stage`.
+         *
+         *     - `past_stage`: what a company that has picked its next office (committed or under_way) is.
+         *       `drop`: left out like an exclusion, with its reason and source, and a person can override
+         *       it. `watch`: a Watch. TBC with Levi (L1).
+         *     - `label`: the reason's words on the card.
+         *     - `in_market_sign`: the supporting sign a company looking for space gets. Never a main sign.
+         */
+        MoveStageRules: {
+            /** In Market Sign */
+            in_market_sign: string;
+            /** Label */
+            label: string;
+            /**
+             * Past Stage
+             * @enum {string}
+             */
+            past_stage: "drop" | "watch";
         };
         /**
          * MyLastNote
@@ -9424,6 +9687,7 @@ export interface components {
             discovery: {
                 [key: string]: string[];
             };
+            industries: components["schemas"]["IndustrySearches"];
             /** Source Groups */
             source_groups: {
                 [key: string]: components["schemas"]["SourceGroup"];
@@ -10529,6 +10793,16 @@ export interface components {
              */
             good: number;
             /**
+             * Past Stage After
+             * @description Leads the research found past the lead stage: left out, or held at Watch, as the Lead Finder's rules say. Worked out from the run's leads when it ends.
+             */
+            past_stage_after?: number;
+            /**
+             * Past Stage Before
+             * @description Companies left out before research as past the lead stage: discovery found only news of a signed lease or a move. They are in `skipped` too.
+             */
+            past_stage_before?: number;
+            /**
              * Researched
              * @description Companies researched and saved as leads
              * @default 0
@@ -10787,6 +11061,11 @@ export interface components {
             companies_limit: components["schemas"]["CompaniesLimit"];
             /** @description The starting values for every part of a run's `params`. The Start page must send only the parts of its mode in `POST /runs`: a part another mode owns is refused (422). Each part's description says which mode uses it. `caps` is used by every mode. */
             defaults: components["schemas"]["LeadFinderRunParams"];
+            /**
+             * Industries
+             * @description Levi's top industries a discovery run may search, for its `industries` (PLAN-V29 T2-2). Each is one more search request in each place. An automatic run searches all.
+             */
+            industries?: components["schemas"]["IndustryOption"][];
             /** Modes */
             modes: components["schemas"]["ModeOption"][];
             since_days: components["schemas"]["SinceDaysOption"];
@@ -11286,6 +11565,8 @@ export interface components {
             };
             city: components["schemas"]["CityPoints"];
             dampeners: components["schemas"]["DampenerPoints"];
+            /** Growth Signs */
+            growth_signs?: string[];
             /** Lease In Best Window */
             lease_in_best_window: number;
             /** Local Staff */
@@ -11460,6 +11741,27 @@ export interface components {
             team_max_notes: number;
             /** @description The tone presets (PLAN-V15). The API always sends it */
             tone?: components["schemas"]["ToneView"];
+        };
+        /**
+         * SearchIndustry
+         * @description One of Levi's top industries (PLAN-V29 T2-2, choice 12, TBC with Levi, L4).
+         *
+         *     - `label`: its name for people, on the Start page and in the run feed.
+         *     - `words`: what `{industry}` becomes in its searches, like "energy transition".
+         *     - `sector`: the priority sector it belongs to (`industries.priority_sectors` in criteria.yaml).
+         *     - `roles`: 3 to 6 roles it hires when it grows. `{roles}` becomes "a, b or c".
+         */
+        SearchIndustry: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Roles */
+            roles: string[];
+            /** Sector */
+            sector: string;
+            /** Words */
+            words: string;
         };
         /** SearchOut */
         SearchOut: {
@@ -26546,6 +26848,171 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MapOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    lead_marks: {
+        parameters: {
+            query?: {
+                /** @description Repeat the key to match several values */
+                result?: ("pass" | "director_review" | "watch" | "drop")[] | null;
+                /** @description Repeat the key to match several values */
+                city?: string[] | null;
+                /** @description A trigger id. Matches a lead with any of them. Repeat the key to match several values */
+                trigger?: string[] | null;
+                /** @description The exact industry, as the facets list it */
+                industry?: string[] | null;
+                /** @description Repeat the key to match several values */
+                industry_group?: string[] | null;
+                min_score?: number | null;
+                office_m2_min?: number | null;
+                office_m2_max?: number | null;
+                /** @description Repeat the key to match several values */
+                hubspot_status?: ("new" | "in_hubspot" | "open_deal" | "dissolved_deal" | "possible_match" | "quiet")[] | null;
+                /** @description Repeat the key to match several values */
+                status?: ("new" | "watching" | "rejected" | "sent")[] | null;
+                /** @description Where the company came from: hubspot (the watchlist), web (found by the research) or typed (a person typed the name). Repeat the key to match several values */
+                origin?: ("typed" | "web" | "hubspot")[] | null;
+                /** @description Only leads from this run */
+                run_id?: string | null;
+                /** @description Researched on or after this date (Melbourne time) */
+                created_since?: string | null;
+                /** @description Researched on or before this date (Melbourne time) */
+                created_until?: string | null;
+                /** @description Its trigger happened on or after this date */
+                trigger_since?: string | null;
+                /** @description Part of the company name. % and _ are plain text. */
+                q?: string | null;
+                /** @description Include leads made by the test set */
+                include_tests?: boolean;
+                /** @description One row for each company: its newest research. Left out, it is on, except when `run_id` is given: then every lead of that run is shown, even when a later run researched the company again. It is worked out BEFORE the other filters, so `status=rejected` lists the companies whose newest research is rejected: a company that was researched again after it was rejected is not in it (use `latest=false` or `run_id` to see the old row). A test-set lead and a real lead of one company are counted apart, so `include_tests=true` shows both. */
+                latest?: boolean | null;
+                /** @description Only leads whose facts are missing, because Claude couldn't fill in the answer form. Re-check them. */
+                facts_missing?: boolean;
+                /** @description A, B, C, discard or none: a lead with no tier yet (PLAN-V16, PLAN-V21 T2-1). Left out: A, B, C and none, so every lead but a Discard shows (and every lead with `excluded=true`). Repeat the key to match several values */
+                tier?: ("A" | "B" | "C" | "discard" | "none")[] | null;
+                /** @description Repeat the key to match several values */
+                confidence?: ("high" | "medium" | "low")[] | null;
+                /** @description priority, secondary, capital or regional: the city's group. Repeat the key to match several values */
+                city_group?: ("priority" | "secondary" | "capital" | "regional")[] | null;
+                /** @description true: only leads a property tool has a record of. false: the others. */
+                has_property?: boolean | null;
+                /** @description true: only leads left out by an exclusion that nobody overrode. false: the others. */
+                excluded?: boolean | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadMarkCounts"];
                 };
             };
             /** @description The request can't be understood */

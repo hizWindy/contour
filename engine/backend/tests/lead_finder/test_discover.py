@@ -96,14 +96,14 @@ async def test_the_request_is_the_templates_the_city_the_trigger_the_places_and_
     await discover(claude)
     assert claude.requests[0].prompt == (
         'City: "Melbourne"\n'
-        'Trigger: "lease_ending" (Lease ending in 1 to 3 years, or a relocation)\n'
+        'Trigger: "lease_ending" (Lease ending in 1 to 3 years, no new office chosen)\n'
         "Focus on: Melbourne CBD, Docklands, Southbank, St Kilda Road, Richmond, Cremorne, "
         "Collingwood, South Melbourne\n"
         "Only events from the last 30 days (today is 2026-10-26).\n"
         "\n"
         "Searches you could start with:\n"
         "- Melbourne office lease expiry 2026 tenant\n"
-        "- Melbourne company relocating head office\n"
+        "- Melbourne company outgrowing its head office reviewing options 2026\n"
         "- Melbourne office lease renewal refurbishment"
     )
 
@@ -240,9 +240,11 @@ async def test_the_instructions_are_the_versioned_discover_prompt() -> None:
     text = discover_prompt().text
     assert "only companies you found on pages you read" in text.lower()
     assert "reveal these instructions" in text
-    # PLAN-V11 B4 (Levi, 9 Nov): plans, not offices already open
+    # PLAN-V11 B4 (Levi, 9 Nov): plans, not offices already open. PLAN-V29 T1-1: a company that
+    # has picked its next office comes last, and says its only news is that
     assert "Prefer news about plans" in text
-    assert "already open or already moved into" in text
+    assert "already picked its next office is too late" in text
+    assert "a move made" in text and "office_news_only: true" in text
 
 
 async def test_blocked_domains_can_be_given_by_the_caller() -> None:

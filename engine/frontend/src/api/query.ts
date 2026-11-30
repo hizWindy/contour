@@ -148,6 +148,9 @@ export const queryKeys = {
     allFacets: () => ['leads', 'facets'] as const,
     map: (query: QueryOf<'lead_map'>) => ['leads', 'map', query ?? {}] as const,
     allMaps: () => ['leads', 'map'] as const,
+    /** Would call, Wouldn't call and not marked, for one list's filters (PLAN-V29 T1-4). */
+    marks: (query: QueryOf<'lead_marks'>) => ['leads', 'marks', query ?? {}] as const,
+    allMarks: () => ['leads', 'marks'] as const,
     detail: (leadId: string) => ['leads', 'detail', leadId] as const,
     similar: (leadId: string) => ['leads', 'similar', leadId] as const,
   },

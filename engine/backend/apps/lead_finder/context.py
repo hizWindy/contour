@@ -36,6 +36,10 @@ class Signal:
     url: str  # a page the search tools returned
     date: str | None = None  # when it happened, YYYY-MM-DD or YYYY-MM
     published: str | None = None  # when the page was published
+    # PLAN-V29 T1-1: the only news is that the company has already picked its next office (a lease
+    # signed, a space committed, a fitout started, a move made). Never a sign; a company with only
+    # such news is left out before research (`steps.choose`)
+    office_news_only: bool = False
 
 
 class CreditMeter:

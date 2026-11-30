@@ -1,13 +1,13 @@
 # Database schema 0033
 
-Migration `0033_v29_research`, the newest one applied to the database `leadfinder_v29b`.
+Migration `0033_v29_research`, the newest one applied to the database `leadfinder_v29a`.
 
 - **Tables:** 41 in 4 schemas (`core`, `lead_finder`, `langgraph`, `companies`).
 - **Links:** 28 foreign keys and 8 soft links.
 - **Extensions:** `vector`.
 - **Made by** `engine/backend/scripts/schema_map.py` from the live database. Don't edit it by hand. Run the script after every migration. `--check` says whether this file is out of date.
 
-## Changes since 0030
+## Changes since 0031
 
 - New table `companies.research_reports` (21 columns).
 
@@ -466,6 +466,7 @@ erDiagram
         text reject_note
         varchar tier
         varchar confidence
+        text useful_reason
     }
     lead_finder_rivals {
         uuid id PK
@@ -1414,6 +1415,7 @@ One row per researched company. `card` holds the whole lead card. The other colu
 | `reject_note` | text | yes |  |  |
 | `tier` | varchar(8) | yes |  |  |
 | `confidence` | varchar(8) | yes |  |  |
+| `useful_reason` | text | yes |  |  |
 
 **Indexes**
 
@@ -1435,6 +1437,8 @@ One row per researched company. `card` holds the whole lead card. The other colu
 - `ck_leads_origin`: (((origin) = ANY ((ARRAY['typed', 'web', 'hubspot']))))
 - `ck_leads_reject_reason`: (((reject_reason IS NULL) OR (reject_reason = ANY (ARRAY['too_small', 'wrong_industry', 'already_talking', 'bad_timing', 'not_a_real_sign', 'other']))))
 - `ck_leads_status`: (((status) = ANY ((ARRAY['new', 'watching', 'rejected', 'sent']))))
+- `ck_leads_useful_reason`: (((useful_reason IS NULL) OR (useful_reason = ANY (ARRAY['too_small', 'wrong_industry', 'already_talking', 'bad_timing', 'not_a_real_sign', 'past_stage', 'competitor', 'other']))))
+- `ck_leads_useful_reason_needs_no`: (((useful_reason IS NULL) OR (useful IS FALSE)))
 
 ### lead_finder.rivals
 

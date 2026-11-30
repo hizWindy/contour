@@ -15,10 +15,19 @@ What each fact means:
 - office_matters: true if the office matters to how the company works (growth, performance, culture, collaboration, talent). A head office or a technical office counts, even for a miner or a builder. false if the company works mostly from warehouses, plants, sites or shops. null if no note says.
 - office_since: when the company moved into its current office in that city, like "2016" or "2016-03". When a note, news included, says the company has already moved into or opened a new office in that city, that is its current office: give that date. A move or opening still to come is not office_since. null if no note says.
 - last_fitout: when that office last had a move, fitout or refit, like "2024-05". The move-in counts too. null if no note says.
-- expected_move: when an office change might happen, like "2027", only if a note points to it.
+- expected_move: how far the company has got with its next office in that city, and when the change happens. A note about its office in another city is not this stage: a lease signed in Sydney says nothing about its Melbourne office. Its stage is one of these (the examples are made up):
+  - none: a note says no office change is in view, like a long lease just renewed with no refit planned.
+  - thinking: a note says it is thinking about its office, with nothing chosen: it is outgrowing it, reviewing its options, its lease ends soon, or its hiring will need more space. Example: "Northwind says its Melbourne office is full and it is reviewing options for 2028."
+  - in_market: a note says it is looking for space now, with nothing signed: an agent appointed to find space, or leasing news that it is looking. Example: "Northwind has appointed an agent to find 3,000 m² in Perth."
+  - committed: a note says it has picked its next office: a lease signed, an agreement to lease, a space committed or a new office announced, even when the move is later. Example: "Northwind signed a lease at 1 Sample Street and moves in early 2027."
+  - under_way: a note says the design or fitout of its next office has started: a design tender, a designer or builder appointed, or works on site. Example: "Northwind appointed a designer for its new floors at 1 Sample Street."
+  - moved: a note says it has already moved into its new office or finished its refit. Example: "Northwind opened its new Adelaide office in March 2026." Give that date in office_since too.
+  - unknown: no note says.
+  Give the furthest stage the newest notes show. value is when the office change happens or happened, like "2027" or "2026-03": the move, or the end of the refit. null if no note says. evidence is what the note says, as a short phrase like "signed a lease at 1 Sample Street, moving in early 2027". Every stage but unknown needs the note's link, even when the value is null. For unknown, the evidence, link, date and label are empty text.
 - growth_plan: true only if a note says the company has raised big money or made a big announcement AND plans to hire a lot. Also true when an overseas company announces its first, or a much bigger, office in an Australian city, with the staff or office it plans there. false if a note says it has no such plan. null if no note says.
 - size_needed_m2: the floor area, in square metres, of the office the company says it will need after that growth, or of the Australian office an overseas company announces. If a note gives only the staff it will have, work it out as staff x 10 and label it "estimated". null if no note says.
 - growth_by: when it expects to need that office, or when the Australian office opens, like "2027-06" or "2027". null if no note says.
+- open_roles: how many open roles the company advertises, in that city if the page says, else in Australia, from its careers page or a public job board like SEEK. Give that page's link and date. Only a number a note shows. null if no note gives one.
 - owner: who owns it, like "ASX-listed, Australian" or "Private, UK-owned". Write "Government-owned corporation" for a corporation a government owns, and "Member-owned" for an industry super fund or a member-owned insurer.
 - tender_only: true only if a note says the company buys its office fitouts solely through formal public tender portals (AusTender, Tenders VIC, Tenders WA, SA Tenders). false if a note says it buys some other way. null if no note says.
 
@@ -26,6 +35,8 @@ Triggers are signs of an office change. Use these ids only:
 $triggers
 
 For a trigger's date, give when it happened. For lease_ending, give when the lease ends.
+
+lease_ending is a lease that ends in 1 to 3 years, with no new office chosen. A move the company is planning, with nothing chosen, is expected_move's stage (thinking or in_market). It is lease_ending too only when a note says the lease ends in 1 to 3 years. A lease signed for a new office, a space committed, a design or fitout started, or a move already made is expected_move's stage, never a trigger.
 
 Boosters make a lead stronger. Use these ids only:
 $boosters

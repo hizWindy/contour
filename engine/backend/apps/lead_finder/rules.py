@@ -23,6 +23,11 @@ PLACEHOLDERS = {"city", "area", "company", "year", "month_year"}
 # A sweep's searches (PLAN-V21 T1-3) never know a company. Sweep 3 adds a sector group's words and
 # sweep 4 a place; both add the sign's own words (`sweeps.terms`).
 SWEEP_PLACEHOLDERS = {"city", "area", "year", "month_year", "sector", "terms"}
+# An industry's searches (PLAN-V29 T2-2): a discovery search's, with the industry's own words and
+# the roles it hires when it grows. Never a company: discovery doesn't know one yet.
+INDUSTRY_PLACEHOLDERS = {"city", "area", "year", "month_year", "industry", "roles"}
+INDUSTRIES_MAX = 5  # Levi's top 5 (L4). Each is one more discovery request in each place of a run
+ROLES_MIN, ROLES_MAX = 3, 6  # the roles an industry hires when it grows (PLAN-V29 choice 12)
 # The four sweeps of a discovery run, in order (PLAN-V21 choice 2): the signs' own searches, Levi's
 # source groups for them, the signs by sector group, and the signs by area.
 SweepId = Literal["signs", "sources", "sectors", "areas"]
@@ -220,6 +225,11 @@ class ExclusionRule(Strict):
     - `office_incidental`: the office doesn't matter to how the company works, in an industry of
       `industries.check_office_size` (logistics, manufacturing, retail, hospitality...).
     - `tender_only`: a note says it buys its fitouts only through formal public tender portals.
+
+    An industry exclusion may also have `reason`, the words of its rule check with `{industry}`
+    for the company's industry, like "A competitor: {industry}" (PLAN-V29 T1-2; without it, the
+    label and the evidence), and `not_sectors`, the priority sectors its companies never count
+    in, even after an override (a competitor is never a professional services firm).
     """
 
     id: str = Field(pattern=r"^[a-z][a-z_]*$")
@@ -232,15 +242,20 @@ class ExclusionRule(Strict):
     # corporation, an industry super fund. It is not left out, and its card shows `flag` instead.
     unless: list[str] = Field(default_factory=list)
     flag: str | None = None
+    reason: str | None = Field(default=None, min_length=1)  # PLAN-V29 T1-2
+    not_sectors: list[str] = Field(default_factory=list)  # PLAN-V29 T1-2
 
     @model_validator(mode="after")
     def check_rule(self) -> Self:
         if self.kind == "industry" and not self.industry_groups:
             raise ValueError(f"exclusion {self.id}: an industry exclusion needs industry_groups")
-        if self.kind != "industry" and (self.industry_groups or self.unless or self.flag):
+        extras = self.industry_groups or self.unless or self.flag or self.reason or self.not_sectors
+        if self.kind != "industry" and extras:
             raise ValueError(f"exclusion {self.id}: only an industry exclusion has groups or words")
         if bool(self.unless) != bool(self.flag):
             raise ValueError(f"exclusion {self.id}: `unless` and `flag` go together")
+        if self.reason is not None and _placeholders(self.reason) != {"industry"}:
+            raise ValueError(f"exclusion {self.id}: `reason` needs {{industry}} and nothing else")
         return self
 
 
@@ -310,6 +325,27 @@ class DampenerRule(Strict):
         elif self.strength is None or any(value is not None for value in timing):
             raise ValueError(f"{self.id} needs a strength and no years or months")
         return self
+
+
+# The reason id of a lead left out as past the lead stage (PLAN-V29 T1-1), like an exclusion's id:
+# a person can override it. No exclusion in criteria.yaml may use it.
+PAST_STAGE_ID = "past_stage"
+
+
+class MoveStageRules(Strict):
+    """Past the lead stage (PLAN-V29 T1-1, Levi 23 Nov: "probably beyond a lead"). The research's
+    `expected_move` has a stage (`fields.MoveStage`). The code is `scoring.past_stage`.
+
+    - `past_stage`: what a company that has picked its next office (committed or under_way) is.
+      `drop`: left out like an exclusion, with its reason and source, and a person can override
+      it. `watch`: a Watch. TBC with Levi (L1).
+    - `label`: the reason's words on the card.
+    - `in_market_sign`: the supporting sign a company looking for space gets. Never a main sign.
+    """
+
+    past_stage: Literal["drop", "watch"]
+    label: str = Field(min_length=1)
+    in_market_sign: str = Field(pattern=r"^[a-z][a-z_]*$")
 
 
 class OfficeAge(Strict):
@@ -409,6 +445,34 @@ class Rivals(Strict):
     # Levi's competitor sweep (section 4, PLAN-V16 T1-4): it also runs for a good lead with one of
     # these signs, whatever its sector: a sector tailwind lifts the companies around it
     also_after: list[str] = Field(default_factory=list)
+
+
+# How far back a discovery run may look, in days: the same as `params.SinceDays` (a test keeps them
+# the same). The Start page offers 7, 30, 90 and 180.
+LookBackDays = Literal[7, 14, 30, 90, 180]
+
+
+class AutomaticLookBack(Strict):
+    """How far back an automatic run looks for news (PLAN-V29 T2-1, choice 11, TBC). An automatic
+    run is one a schedule starts, "Run now" included. The code is `jobs.look_back_days`.
+
+    - `first_days`: a place's first look, when it has had no finished automatic run in the last
+      `new_after_days`. 180 days, so a city's first round finds more.
+    - `then_days`: every look after that. 30 days, Levi's "four weeks".
+    - `new_after_days`: how long without a finished automatic run makes the next one a first look
+      again, like a city switched back on. 60 is TBC.
+
+    A run a person starts keeps the look-back they chose on the Start page."""
+
+    first_days: LookBackDays
+    then_days: LookBackDays
+    new_after_days: int = Field(ge=1, le=365)
+
+    @model_validator(mode="after")
+    def check_the_first_look_is_the_longest(self) -> Self:
+        if self.first_days < self.then_days:
+            raise ValueError("automatic_look_back.first_days can't be shorter than then_days")
+        return self
 
 
 class NeverSuggest(Strict):
@@ -524,6 +588,10 @@ class Score(Strict):
     unknown_share: float = Field(0.5, ge=0, le=1)
     dampeners: DampenerPoints
     tiers: Tiers
+    # PLAN-V29 T1-3, growth first (TBC with Levi, L3): a lead needs one of these signs to be Tier A
+    # or B, and office_constrained needs one too. The default only keeps it out of `required` in
+    # the website's types: `Criteria` refuses an empty list.
+    growth_signs: list[str] = Field(default_factory=list)
 
     @property
     def recency_max(self) -> int:
@@ -602,8 +670,10 @@ class Criteria(Strict):
     dampeners: list[DampenerRule]
     fit: Fit
     office_age: OfficeAge
+    move_stage: MoveStageRules  # PLAN-V29 T1-1
     triggers: Triggers
     rivals: Rivals
+    automatic_look_back: AutomaticLookBack  # PLAN-V29 T2-1
     boosters: list[Item]
     never_suggest: NeverSuggest
     sources_rank: list[str] = Field(min_length=1)
@@ -624,6 +694,10 @@ class Criteria(Strict):
         repeated = sorted({i for i in ids if ids.count(i) > 1})
         if repeated:
             raise ValueError(f"Exclusion ids appear twice: {', '.join(repeated)}")
+        if PAST_STAGE_ID in ids:
+            raise ValueError(
+                f"The exclusion id {PAST_STAGE_ID!r} is taken: a lead past the lead stage uses it"
+            )
         for kind in ("office_incidental", "tender_only"):
             if sum(1 for rule in self.exclusions if rule.kind == kind) > 1:
                 raise ValueError(f"At most one exclusion has the kind {kind}")
@@ -634,6 +708,12 @@ class Criteria(Strict):
             raise ValueError(
                 "An exclusion's industry group is also a Director review or a site-heavy group, "
                 f"or is in two exclusions: {', '.join(clashing)}"
+            )
+        sectors = set(self.industries.priority_sectors)
+        unknown = sorted({s for rule in self.exclusions for s in rule.not_sectors} - sectors)
+        if unknown:
+            raise ValueError(
+                f"An exclusion's not_sectors are not priority sectors: {', '.join(unknown)}"
             )
         return self
 
@@ -693,18 +773,64 @@ class Criteria(Strict):
             )
         return self
 
+    @model_validator(mode="after")
+    def check_in_market_sign(self) -> Self:
+        """The sign of a company looking for space supports other signs, never a main one
+        (PLAN-V29 choice 6). The code adds it from the move stage, so it is no other code sign."""
+        sign = self.move_stage.in_market_sign
+        supporting = {trigger.id for trigger in (*self.triggers.other, *self.triggers.weak)}
+        if sign not in supporting:
+            raise ValueError(
+                f"move_stage.in_market_sign {sign!r} must be an other or weak trigger, never a "
+                "main one"
+            )
+        if sign in (self.rivals.sign, self.office_age.tenure_sign):
+            raise ValueError(f"move_stage.in_market_sign {sign!r} is another rule's sign")
+        return self
+
+    @model_validator(mode="after")
+    def check_growth_signs_of_the_score(self) -> Self:
+        """Growth first (PLAN-V29 T1-3): the signs that let a lead be Tier A or B. Each is a sign
+        the rules know, listed once, and none is one the code adds from the office or the rivals
+        table: those are office signs, or someone else's growth."""
+        growth = self.score.growth_signs
+        if not growth:
+            raise ValueError("score.growth_signs needs at least one sign")
+        if len(set(growth)) != len(growth):
+            raise ValueError("score.growth_signs lists a sign twice")
+        unknown = sorted(set(growth) - {trigger.id for trigger in self.triggers.every})
+        if unknown:
+            raise ValueError(
+                f"score.growth_signs has signs that aren't triggers: {', '.join(unknown)}"
+            )
+        made = sorted(set(growth) & self.made_by_code)
+        if made:
+            raise ValueError(
+                f"score.growth_signs can't hold a sign the code adds: {', '.join(made)}"
+            )
+        return self
+
+    @property
+    def made_by_code(self) -> set[str]:
+        """The signs the code adds, never a search or Claude: the rivals' own (from the rivals
+        table), the old office's (from the office dates) and the one of a company looking for
+        space (from the move stage, PLAN-V29 T1-1)."""
+        return {self.rivals.sign, self.office_age.tenure_sign, self.move_stage.in_market_sign}
+
     @property
     def searchable_triggers(self) -> list[Item]:
-        """The signs a discovery search can look for: every sign but the rivals' own (it comes
-        from the rivals table) and the old office's (the code adds it from the office dates)."""
-        made_elsewhere = {self.rivals.sign, self.office_age.tenure_sign}
+        """The signs a discovery search can look for: every sign but the ones the code adds
+        (`made_by_code`)."""
+        made_elsewhere = self.made_by_code
         return [trigger for trigger in self.triggers.every if trigger.id not in made_elsewhere]
 
     @property
     def claude_triggers(self) -> list[Item]:
         """The signs Claude may report: every sign but the old office's, which the code adds from
-        the office dates (PLAN-V11 C1)."""
-        return [t for t in self.triggers.every if t.id != self.office_age.tenure_sign]
+        the office dates (PLAN-V11 C1), and the one of a company looking for space, which the
+        code adds from the move stage (PLAN-V29 T1-1)."""
+        made_elsewhere = {self.office_age.tenure_sign, self.move_stage.in_market_sign}
+        return [t for t in self.triggers.every if t.id not in made_elsewhere]
 
     @model_validator(mode="after")
     def check_stages(self) -> Self:
@@ -829,9 +955,83 @@ class Sweeps(Strict):
         return self
 
 
+Role = Annotated[str, Field(min_length=1, max_length=40)]
+
+
+class SearchIndustry(Strict):
+    """One of Levi's top industries (PLAN-V29 T2-2, choice 12, TBC with Levi, L4).
+
+    - `label`: its name for people, on the Start page and in the run feed.
+    - `words`: what `{industry}` becomes in its searches, like "energy transition".
+    - `sector`: the priority sector it belongs to (`industries.priority_sectors` in criteria.yaml).
+    - `roles`: 3 to 6 roles it hires when it grows. `{roles}` becomes "a, b or c".
+    """
+
+    id: str = Field(pattern=r"^[a-z][a-z_]*$", max_length=40)
+    label: str = Field(min_length=1, max_length=60)
+    words: str = Field(min_length=1, max_length=60)
+    sector: str = Field(min_length=1)
+    roles: list[Role] = Field(min_length=ROLES_MIN, max_length=ROLES_MAX)
+
+    @property
+    def roles_text(self) -> str:
+        """What `{roles}` becomes: "a, b or c"."""
+        *first, last = self.roles
+        return f"{', '.join(first)} or {last}" if first else last
+
+    @model_validator(mode="after")
+    def check_roles(self) -> Self:
+        keys = [" ".join(role.casefold().split()) for role in self.roles]
+        if len(set(keys)) != len(keys):
+            raise ValueError(f"The industry {self.id!r} lists a role twice")
+        return self
+
+
+class IndustrySearches(Strict):
+    """Levi's top industries and their searches (PLAN-V29 T2-2). The code is `steps/plan.py`: a
+    run that picks an industry makes one more discovery request in each of its places, for
+    companies in it hiring its roles. They show `sign`.
+
+    - `searches`: each names `{industry}`, and at least one names `{roles}`. Never a company.
+    - `top`: the industries, in the order a run keeps them when they don't all fit its search cap.
+    """
+
+    sign: str = Field(pattern=r"^[a-z][a-z_]*$")
+    searches: list[str] = Field(min_length=1)
+    top: list[SearchIndustry] = Field(min_length=1, max_length=INDUSTRIES_MAX)
+
+    @property
+    def ids(self) -> list[str]:
+        return [industry.id for industry in self.top]
+
+    def get(self, industry_id: str) -> SearchIndustry | None:
+        return next((industry for industry in self.top if industry.id == industry_id), None)
+
+    @model_validator(mode="after")
+    def check_industries(self) -> Self:
+        for template in self.searches:
+            unknown = _placeholders(template) - INDUSTRY_PLACEHOLDERS
+            if unknown:
+                raise ValueError(
+                    f"Unknown placeholder {sorted(unknown)} in industries.searches {template!r}"
+                )
+        if any("industry" not in _placeholders(template) for template in self.searches):
+            raise ValueError("Each industries.searches search needs {industry}")
+        if not any("roles" in _placeholders(template) for template in self.searches):
+            raise ValueError("At least one industries.searches search needs {roles}")
+        ids = self.ids
+        if len(set(ids)) != len(ids):
+            raise ValueError("industries.top lists an industry id twice")
+        labels = [industry.label.casefold() for industry in self.top]
+        if len(set(labels)) != len(labels):
+            raise ValueError("industries.top lists an industry label twice")
+        return self
+
+
 class Queries(Strict):
     areas: dict[str, dict[Literal["cbd", "inner"], list[str]]]
     discovery: dict[str, list[str]]
+    industries: IndustrySearches  # PLAN-V29 T2-2
     company: dict[Literal["property", "people", "money", "tenure", "dampeners"], list[str]]
     source_groups: dict[str, SourceGroup]
     sweeps: Sweeps  # PLAN-V21 T1-3
@@ -1015,7 +1215,21 @@ class LeadFinderRules(Strict):
         if no_areas:
             raise ValueError(f"No areas in queries.yaml for: {', '.join(no_areas)}")
         self._check_sweeps(trigger_ids)
+        self._check_industries(trigger_ids)
         return self
+
+    def _check_industries(self, searchable: set[str]) -> None:
+        """Levi's top industries (PLAN-V29 T2-2): their sign is one a search can look for, and each
+        belongs to one of his priority sectors."""
+        industries = self.queries.industries
+        if industries.sign not in searchable:
+            raise ValueError(f"industries.sign {industries.sign!r} isn't a sign a search can find")
+        sectors = self.criteria.industries.priority_sectors
+        outside = [i.id for i in industries.top if i.sector not in sectors]
+        if outside:
+            raise ValueError(
+                f"industries.top has industries outside the priority sectors: {', '.join(outside)}"
+            )
 
     def _check_sweeps(self, searchable: set[str]) -> None:
         """PLAN-V21 T1-3: every sign a run can search has wording for each sweep."""

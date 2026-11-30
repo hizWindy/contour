@@ -3,16 +3,18 @@
 import re
 import shutil
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from pydantic import ValidationError
 
-from apps.lead_finder.params import default_triggers, known_trigger_ids
+from apps.lead_finder.params import SinceDays, default_triggers, known_trigger_ids
 from apps.lead_finder.prompts import extract_prompt
 from apps.lead_finder.rules import (
     MAX_DAMPENER_SEARCHES,
     RULE_FILES,
     RULES_DIR,
+    LookBackDays,
     load_rules,
     read_rules,
     rules_version,
@@ -64,6 +66,7 @@ def test_rules_match_the_criteria_documents() -> None:
         "new_business_unit",
         "new_facility",
         "underperforming_workplace",
+        "in_market",  # PLAN-V29 T1-1: added by the code from the move stage
     ]
     assert [t.id for t in criteria.triggers.weak] == [
         "culture_change",
@@ -81,23 +84,25 @@ def test_rules_match_the_criteria_documents() -> None:
 
 
 def test_every_sign_has_the_strength_levi_gave_it() -> None:
-    """Levi's section 4 (PLAN-V16 T1-4): very high, high, medium or low. The ids stay."""
+    """Levi's section 4 (PLAN-V16 T1-4): very high, high, medium or low. The ids stay. Growth
+    first (PLAN-V29 T1-3, TBC with Levi, L3) moved four: lease_ending down from very high to
+    medium, fast_growth and merger_or_takeover up from high to very high, and hot_industry_growth
+    up from medium to high."""
     triggers = load_rules().criteria.triggers
     by_strength = {
         strength: [sign.id for sign in triggers.every if sign.strength == strength]
         for strength in ("very_high", "high", "medium", "low")
     }
-    assert by_strength["very_high"] == ["lease_ending", "long_tenure"]
+    assert by_strength["very_high"] == ["merger_or_takeover", "fast_growth", "long_tenure"]
     assert by_strength["high"] == [
-        "merger_or_takeover",
         "big_new_contract",
-        "fast_growth",
         "new_to_australia",
+        "hot_industry_growth",
         "capital_raise",
-        "tenant_advisor",
+        "tenant_advisor",  # an office sign: it can't make Tier A or B alone (T1-3)
     ]
     assert by_strength["medium"] == [
-        "hot_industry_growth",
+        "lease_ending",
         "office_consolidation",
         "return_to_office",
         "restructure",
@@ -105,6 +110,7 @@ def test_every_sign_has_the_strength_levi_gave_it() -> None:
         "new_business_unit",
         "new_facility",
         "underperforming_workplace",
+        "in_market",  # PLAN-V29 choice 6: a supporting sign
     ]
     assert by_strength["low"] == ["culture_change", "hiring_push", "rival_growth", "growth_list"]
     assert triggers.strength_of("capital_raise") == "high"
@@ -159,13 +165,15 @@ def test_every_place_has_a_group_and_a_search_area() -> None:
     assert cities.national not in cities.every
 
 
-def test_the_six_exclusions_are_levis_section_3() -> None:
+def test_the_exclusions_are_levis_section_3_and_the_competitors() -> None:
+    """Levi's six (PLAN-V16 T1-3), and the competitors (PLAN-V29 T1-2, TBC with Levi, L2)."""
     criteria = load_rules().criteria
     assert [(rule.id, rule.kind) for rule in criteria.exclusions] == [
         ("government", "industry"),
         ("not_for_profit", "industry"),
         ("law_firm", "industry"),
         ("big_bank", "industry"),
+        ("competitor", "industry"),
         ("office_incidental", "office_incidental"),
         ("tender_only", "tender_only"),
     ]
@@ -174,6 +182,7 @@ def test_the_six_exclusions_are_levis_section_3() -> None:
         "Standard not-for-profits",
         "Law firms",
         "Premium banks and finance",
+        "Fitout, interior design, workplace design, architecture and commercial builders",
     ]
     # They left the Director review (PLAN-V16 T1-3). The rest of the list stays (TBC).
     assert criteria.industries.director_review == [
@@ -764,7 +773,7 @@ def test_typo_in_a_key_stops_start_up(tmp_path: Path) -> None:
 
 def test_unknown_placeholder_stops_start_up(tmp_path: Path) -> None:
     rules_dir = copy_rules(tmp_path)
-    edit(rules_dir / "queries.yaml", '"{city} company relocating', '"{town} company relocating')
+    edit(rules_dir / "queries.yaml", '"{city} company outgrowing', '"{town} company outgrowing')
     with pytest.raises(ValidationError, match="Unknown placeholder"):
         read_rules(rules_dir)
 
@@ -971,4 +980,251 @@ def test_a_sweep_search_that_names_a_company_stops_start_up(tmp_path: Path) -> N
         '    - "{area} {company} {terms} {year}"',
     )
     with pytest.raises(ValidationError, match="Unknown placeholder"):
+        read_rules(rules_dir)
+
+
+# --- Past the lead stage (PLAN-V29 T1-1) ------------------------------------------------------
+
+
+def test_past_the_lead_stage_is_a_drop_with_a_supporting_sign_for_looking() -> None:
+    setting = load_rules().criteria.move_stage
+    assert (setting.past_stage, setting.label, setting.in_market_sign) == (
+        "drop",
+        "Past the lead stage",
+        "in_market",
+    )
+
+
+def test_the_in_market_sign_must_never_be_a_main_one(tmp_path: Path) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(
+        rules_dir / "criteria.yaml", "  in_market_sign: in_market", "  in_market_sign: fast_growth"
+    )
+    with pytest.raises(ValidationError, match="never a main one"):
+        read_rules(rules_dir)
+
+
+def test_past_stage_only_takes_drop_or_watch(tmp_path: Path) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(rules_dir / "criteria.yaml", "  past_stage: drop", "  past_stage: discard")
+    with pytest.raises(ValidationError, match="past_stage"):
+        read_rules(rules_dir)
+
+
+def test_no_exclusion_may_take_the_past_stage_id(tmp_path: Path) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(rules_dir / "criteria.yaml", "  - id: law_firm\n", "  - id: past_stage\n")
+    with pytest.raises(ValidationError, match="is taken"):
+        read_rules(rules_dir)
+
+
+# --- Competitors out (PLAN-V29 T1-2) ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "reason", ['"A competitor"', '"A competitor: {sector}"', '"A competitor: {industry} {city}"']
+)
+def test_an_exclusions_reason_needs_the_industry_and_nothing_else(
+    tmp_path: Path, reason: str
+) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(rules_dir / "criteria.yaml", 'reason: "A competitor: {industry}"', f"reason: {reason}")
+    with pytest.raises(ValidationError, match=r"needs \{industry\} and nothing else"):
+        read_rules(rules_dir)
+
+
+def test_only_an_industry_exclusion_has_a_reason(tmp_path: Path) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(
+        rules_dir / "criteria.yaml",
+        "    kind: tender_only #",
+        '    reason: "Tender only: {industry}"\n    kind: tender_only #',
+    )
+    with pytest.raises(ValidationError, match="only an industry exclusion has groups or words"):
+        read_rules(rules_dir)
+
+
+def test_an_exclusions_not_sectors_must_be_priority_sectors(tmp_path: Path) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(
+        rules_dir / "criteria.yaml",
+        "not_sectors: [Other corporate professional services]",
+        "not_sectors: [Professional services]",
+    )
+    with pytest.raises(ValidationError, match="not_sectors are not priority sectors"):
+        read_rules(rules_dir)
+
+
+# --- Growth first (PLAN-V29 T1-3, TBC with Levi, L3) ---------------------------------------------
+
+# The list as criteria.yaml has it (test_growth_first.py checks the signs)
+GROWTH_BLOCK = (
+    "  growth_signs:\n"
+    "    - fast_growth\n"
+    "    - merger_or_takeover\n"
+    "    - big_new_contract\n"
+    "    - new_to_australia\n"
+    "    - capital_raise\n"
+    "    - hot_industry_growth\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("growth", "words"),
+    [
+        ("", "score.growth_signs needs at least one sign"),  # left out
+        ("  growth_signs: []\n", "score.growth_signs needs at least one sign"),
+        (
+            GROWTH_BLOCK + "    - capital_raise\n",
+            "score.growth_signs lists a sign twice",
+        ),
+        (
+            GROWTH_BLOCK + "    - moon_base\n",
+            "score.growth_signs has signs that aren't triggers: moon_base",
+        ),
+        (
+            GROWTH_BLOCK + "    - long_tenure\n    - in_market\n",
+            "score.growth_signs can't hold a sign the code adds: in_market, long_tenure",
+        ),
+        (
+            GROWTH_BLOCK + "    - rival_growth\n",
+            "score.growth_signs can't hold a sign the code adds: rival_growth",
+        ),
+    ],
+    ids=["left out", "empty", "twice", "unknown", "the office's own", "a rival's"],
+)
+def test_wrong_growth_signs_stop_start_up(tmp_path: Path, growth: str, words: str) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(rules_dir / "criteria.yaml", GROWTH_BLOCK, growth)
+    with pytest.raises(ValidationError, match=re.escape(words)):
+        read_rules(rules_dir)
+
+
+# --- How far back an automatic run looks (PLAN-V29 T2-1, TBC) ------------------------------------
+
+
+def test_an_automatic_run_looks_back_6_months_first_then_levis_four_weeks() -> None:
+    criteria = load_rules().criteria
+    look_back = criteria.automatic_look_back
+    assert (look_back.first_days, look_back.then_days, look_back.new_after_days) == (180, 30, 60)
+    assert "automatic_look_back" in {note.key for note in criteria.tbc}
+    # The rules' look-backs are the ones a run may use (`params.SinceDays`)
+    assert get_args(LookBackDays) == get_args(SinceDays)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "words"),
+    [
+        ("  first_days: 180", "  first_days: 120", "first_days"),  # not a look-back a run may use
+        ("  then_days: 30", "  then_days: 21", "then_days"),
+        ("  first_days: 180", "  first_days: 14", "first_days can't be shorter than then_days"),
+        ("  new_after_days: 60", "  new_after_days: 0", "new_after_days"),
+        ("automatic_look_back:\n", "automatic_look_back_off:\n", "automatic_look_back"),
+    ],
+    ids=["first not a choice", "then not a choice", "first shorter", "no days", "left out"],
+)
+def test_a_wrong_automatic_look_back_stops_start_up(
+    tmp_path: Path, old: str, new: str, words: str
+) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(rules_dir / "criteria.yaml", old, new)
+    with pytest.raises(ValidationError, match=re.escape(words)):
+        read_rules(rules_dir)
+
+
+# --- Levi's top industries (PLAN-V29 T2-2, TBC with Levi, L4) ------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "words"),
+    [
+        (
+            "queries",
+            '    - "{city} {industry} company hiring {roles} {year}"',
+            '    - "{city} {industry} {company} hiring {roles} {year}"',
+            "Unknown placeholder ['company'] in industries.searches",
+        ),
+        (
+            "queries",
+            '    - "{city} {industry} company project pipeline expansion new jobs {year}"',
+            '    - "{city} company project pipeline expansion new jobs {year}"',
+            "Each industries.searches search needs {industry}",
+        ),
+        (
+            "queries",
+            '    - "{city} {industry} company hiring {roles} {year}"\n'
+            '    - "SEEK {city} {industry} jobs {roles} {month_year}"',
+            '    - "{city} {industry} company hiring {year}"\n'
+            '    - "SEEK {city} {industry} jobs {month_year}"',
+            "At least one industries.searches search needs {roles}",
+        ),
+        (
+            "queries",
+            '    - "{city} company merger announced {month_year}"',
+            '    - "{city} {industry} company merger announced {month_year}"',
+            "Unknown placeholder ['industry']",
+        ),
+        (
+            "queries",
+            "      roles: [geologists, metallurgists, mining engineers, process engineers]",
+            "      roles: [geologists, metallurgists]",
+            "roles",
+        ),
+        (
+            "queries",
+            "      roles: [geologists, metallurgists, mining engineers, process engineers]",
+            "      roles: [geologists, metallurgists, Geologists, process engineers]",
+            "lists a role twice",
+        ),
+        (
+            "queries",
+            "    - id: technology",
+            "    - id: defence",
+            "lists an industry id twice",
+        ),
+        (
+            "queries",
+            "      sector: Mining and resources",
+            "      sector: Life sciences and medtech",
+            "outside the priority sectors: critical_minerals",
+        ),
+        (
+            "queries",
+            "  sign: fast_growth # hiring as it grows",
+            "  sign: long_tenure",
+            "industries.sign 'long_tenure' isn't a sign a search can find",
+        ),
+    ],
+    ids=[
+        "a company",
+        "no industry",
+        "no roles",
+        "industry elsewhere",
+        "too few roles",
+        "a role twice",
+        "an id twice",
+        "not a priority sector",
+        "a sign no search finds",
+    ],
+)
+def test_wrong_industries_stop_start_up(
+    tmp_path: Path, file: str, old: str, new: str, words: str
+) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(rules_dir / f"{file}.yaml", old, new)
+    with pytest.raises(ValidationError, match=re.escape(words)):
+        read_rules(rules_dir)
+
+
+def test_more_than_levis_top_5_stop_start_up(tmp_path: Path) -> None:
+    rules_dir = copy_rules(tmp_path)
+    sixth = (
+        "    - id: insurance\n"
+        "      label: Insurance\n"
+        "      words: insurance\n"
+        "      sector: Selected financial and corporate services\n"
+        "      roles: [actuaries, underwriters, claims managers]\n"
+    )
+    edit(rules_dir / "queries.yaml", "\n# Watchlist:", f"{sixth}\n# Watchlist:")
+    with pytest.raises(ValidationError, match="List should have at most 5 items"):
         read_rules(rules_dir)

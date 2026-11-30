@@ -7,13 +7,15 @@ import {
   estimateErrors,
   initialForm,
   pickPlaces,
+  rolesWords,
   serverMode,
   targetChoice,
   tenureSummary,
+  toggleIndustry,
   wholeNumberOf,
   type StartForm,
 } from './form'
-import { OPTIONS } from './test-options'
+import { INDUSTRIES, OPTIONS } from './test-options'
 
 function estimate(changes: Partial<RunEstimate> = {}): RunEstimate {
   return {
@@ -264,5 +266,61 @@ describe('how many companies (PLAN-V21 T3-3), and no top up (PLAN-V27 choice 5)'
       error: null,
       pulledTo: null,
     })
+  })
+})
+
+describe("Levi's top industries (PLAN-V29 T2-2)", () => {
+  const options = { ...OPTIONS, industries: INDUSTRIES }
+
+  it('starts with the ones the backend ticks: none today, and none from an older backend', () => {
+    expect(initialForm(options).industries).toEqual([])
+    expect(initialForm(OPTIONS).industries).toEqual([])
+    const ticked = INDUSTRIES.map((item) => ({ ...item, default: item.id === 'defence' }))
+    expect(initialForm({ ...options, industries: ticked }).industries).toEqual(['defence'])
+  })
+
+  it("keeps the picks in the rules' order, so the same picks make the same body", () => {
+    const one = toggleIndustry(options, [], 'technology')
+    const two = toggleIndustry(options, one, 'energy_transition')
+    expect(two).toEqual(['energy_transition', 'technology'])
+    expect(toggleIndustry(options, two, 'technology')).toEqual(['energy_transition'])
+  })
+
+  it('sends each picked industry once, and leaves the list out when none is picked', () => {
+    const picked = { ...initialForm(options), industries: ['defence', 'energy_transition'] }
+    expect(bodyOf(picked, options).params).toMatchObject({
+      industries: ['energy_transition', 'defence'],
+    })
+    expect(bodyOf(initialForm(options), options).params).not.toHaveProperty('industries')
+    // All five, the most a run takes.
+    const all = { ...initialForm(options), industries: INDUSTRIES.map((item) => item.id) }
+    expect(bodyOf(all, options).params).toMatchObject({
+      industries: INDUSTRIES.map((item) => item.id),
+    })
+  })
+
+  it('never sends an industry the options no longer list, nor one for another kind of run', () => {
+    const stale = { ...initialForm(options), industries: ['space_tourism', 'defence'] }
+    expect(bodyOf(stale, options).params).toMatchObject({ industries: ['defence'] })
+    const watchlist = { ...stale, mode: 'watchlist' as const }
+    expect(bodyOf(watchlist, options).params).not.toHaveProperty('industries')
+  })
+
+  it('reads the roles as one phrase', () => {
+    expect(rolesWords(['geologists', 'metallurgists', 'mining engineers'])).toBe(
+      'geologists, metallurgists or mining engineers',
+    )
+    expect(rolesWords(['geologists'])).toBe('geologists')
+    expect(rolesWords([])).toBe('')
+  })
+
+  it("finds the server's word on the list by its field", () => {
+    const errors = estimateErrors(
+      estimate({
+        valid: false,
+        errors: [{ field: 'body.params.industries', message: 'List each industry once' }],
+      }),
+    )
+    expect(errorFor(errors, 'industries')).toBe('List each industry once')
   })
 })

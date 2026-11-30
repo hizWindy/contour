@@ -1,6 +1,6 @@
 # Company criteria, version 2
 
-**Draft.** Levi to confirm. Last updated 2026-11-10 (Levi's 9 Nov changes, [PLAN-V11](../../../plan/PLAN-V11.md), and the lead card's Why now, [PLAN-V12](../../../plan/PLAN-V12.md)). The engine now follows this version. It was built following [PLAN-V2.md](../../../plan/PLAN-V2.md), and [version 1](Criteria_v1.md) is the old one. Every number here is still **TBC** until Levi confirms it, and the engine reads them from `criteria.yaml`, so a change from Levi is an edit to that file.
+**Draft.** Levi to confirm. Last updated 2026-11-30 (how far back an automatic run looks, Levi's top industries and open roles, [PLAN-V29](../../../plan/PLAN-V29.md) T2-1 and T2-2; past the lead stage, competitors and growth first, T1-1 to T1-3; before that Levi's 9 Nov changes, [PLAN-V11](../../../plan/PLAN-V11.md), and the lead card's Why now, [PLAN-V12](../../../plan/PLAN-V12.md)). The engine now follows this version. It was built following [PLAN-V2.md](../../../plan/PLAN-V2.md), and [version 1](Criteria_v1.md) is the old one. Every number here is still **TBC** until Levi confirms it, and the engine reads them from `criteria.yaml`, so a change from Levi is an edit to that file.
 
 These rules decide which companies the research agent looks for, **before anyone calls them**. Everything new in this version is **TBC** (to be confirmed) until Levi checks it.
 
@@ -43,6 +43,23 @@ Levi said on 9 Nov that the tool finds too few leads, and some too late: Budget 
 | 4 | Years at the address | 5 of Timing's 15 points | 7 points, and 2 for no recent move (was 4). The lead card says the years first (section 6). |
 | 5 | Old office | No such sign | A main sign: 8+ years at the same address with no known office project since. Its own run: "Old offices" on Start a run (section 4). |
 
+### What changed on 30 Nov
+
+Levi said on 23 Nov that many leads came too late. One was about to move into its new head office. Another had "just signed a new lease … plans to move in early 27. So, that's no." Such a company is "probably beyond a lead". His rule: "we want publications about major growth but not where it's yet translated to physical office changes." He also asked for "our top five industries … make sure it picks up every trigger in those industries", like the roles a company hires when its pipeline grows. Built on 30 Nov 2026 ([PLAN-V29](../../../plan/PLAN-V29.md) T1-1 to T1-3, T2-1 and T2-2). All **TBC**.
+
+| # | Rule | Before 30 Nov | Since 30 Nov |
+|---|---|---|---|
+| 1 | Past the lead stage | A signed lease or an announced move counted as a lease ending, the strongest sign | A company that has picked its next office is a **Drop**, with the reason and its link (section 4) |
+| 2 | Looking for space | Only the tenant advisor sign (high), from news or Property Daily | The research's "looking for space" adds a supporting sign of medium strength, never a main one. The tenant advisor sign stays as it was |
+| 3 | Discovery | Searched for "office lease signed" and "tenant relocating" | Searches for companies thinking about space. A company whose only news is a signed lease or a move is left out before research, and the run counts it |
+| 4 | Property Daily | A future office was a lease ending sign | A future office, a space commitment and a design or fit-out stage mark the company past the lead stage |
+| 5 | Competitors | A design or architecture firm could earn the professional services points | Fitout, interior design, workplace design and architecture firms, and commercial builders, are left out as competitors: a **Drop** that says "A competitor: interior design". See [version 3](Criteria_v3.md), section 3 (PLAN-V29 T1-2) |
+| 6 | Growth first | Any sign could make a lead Tier A or B | A lead needs a growth sign to be Tier A or B. With only office signs or other news, it is Tier C at most, a **Watch**, and the card says why. The office's limits (9 points) count only beside a growth sign (section 4, PLAN-V29 T1-3) |
+| 7 | Sign strengths | Lease ending (or a relocation) very high, 25 points. Merger and fast growth high, 18. Booming industry medium, 10 | Lease ending in 1 to 3 years, no new office chosen: medium, 10. Merger and fast growth very high, 25. Booming industry high, 18 (PLAN-V29 T1-3) |
+| 8 | How far back an automatic run looks | 30 days, always (PLAN-V20) | 180 days on a city's first run in 60 days, then 30 days, Levi's "four weeks". The 60 days are our guess. A run a person starts keeps its own choice: 7, 30, 90 or 180 days, 90 at first. The caps don't change. See [version 3](Criteria_v3.md), section 8 |
+| 9 | Levi's top 5 industries | One sign, the booming industry, named energy transition, defence and critical minerals | Each industry is one more search request in each place of a run, for companies hiring the roles it hires when it grows: energy transition, defence, critical minerals, engineering and technical services, and technology and telecommunications (L4). Automatic runs search all 5. A run a person starts searches the ones they pick. When they don't all fit the run's search cap, the last ones are left out first, and the feed says so (PLAN-V29 T2-2) |
+| 10 | Open roles | Not asked | The research notes how many open roles a company advertises, from its careers page or a public job board, with the link and the date. It changes no result or score yet (PLAN-V29 T2-2) |
+
 ## 2. Does it fit?
 
 Fail any rule → **Drop**. The exceptions are the Director cases in section 5.
@@ -80,7 +97,7 @@ It needs at least one trigger: a sign of an office change. No trigger yet → **
 
 | Group | Triggers |
 |---|---|
-| Main | Lease ending in 1 to 3 years, or a relocation. A merger or acquisition: even when one company has an old office, a merger can still lead to a move (Levi, 9 Nov). A big new contract or project award that means a large increase in office staff (Levi, 9 Nov: "about 100 more" was too specific). Fast or planned headcount growth, like many job ads, big funding or growth news. **New to Australia:** an overseas company opening its first or a much bigger office in an Australian city (Levi, 5 Nov). **Growing with a booming industry**, like the energy transition, defence or critical minerals (Levi, 2 Nov). Both new ones are **TBC** as main signs. **An old office:** at the same address for 8 or more years, with no known office project in that time (Levi, 9 Nov, **TBC**). |
+| Main | Lease ending in 1 to 3 years, no new office chosen (since 30 Nov: no longer "or a relocation", which is now the move stage). A merger or acquisition: even when one company has an old office, a merger can still lead to a move (Levi, 9 Nov). A big new contract or project award that means a large increase in office staff (Levi, 9 Nov: "about 100 more" was too specific). Fast or planned headcount growth, like many job ads, big funding or growth news. **New to Australia:** an overseas company opening its first or a much bigger office in an Australian city (Levi, 5 Nov). **Growing with a booming industry**, like the energy transition, defence or critical minerals (Levi, 2 Nov). Both new ones are **TBC** as main signs. **An old office:** at the same address for 8 or more years, with no known office project in that time (Levi, 9 Nov, **TBC**). |
 | Other | Merging offices. Return to office. A restructure. A **new business unit**. A **leadership change that changes direction or strategy** (moved up from Weak). A **new engineering, project or manufacturing facility with a big office part**. An **underperforming workplace**, or a major business or industry change. |
 | Weak | Culture change. Pressure on talent, client experience or productivity, like a hiring push. **A rival of a booming company** (see below). |
 
@@ -102,6 +119,23 @@ Levi's brief gives an example website for mergers and acquisitions, but the link
 **Plans, not openings (Levi, 9 Nov).** The discovery searches look for companies that plan to move, open, expand or grow, like "plans to open Australian office" or "plans to double staff". They skip news of an office that is already open: that company has probably chosen its fitout.
 
 **Just moved: a Watch (Levi, 9 Nov, TBC).** A company that moved or fitted out in the last 12 months is a **Watch**, even with a sign: it has probably just set up its office, so it isn't in the market yet. Example: Budget Direct, found in Levi's Adelaide run of 6 Nov, had already opened its new office. News that an office has already opened counts as the move-in date. A Drop stays a Drop. A move or fitout in the last 3 years still lowers the rank (section 6). The 12 months is our guess.
+
+**Past the lead stage (Levi, 23 Nov, TBC).** The research says how far a company has got with its next office, with the date and the link. The stages are: no change in view, thinking about it, looking for space (in the market), committed, under way, moved, or not known.
+- **Committed** (a lease signed, a space committed, a new office announced) and **under way** (design or fitout started) are past the lead stage. The lead is a **Drop**, with its reason and source, like "Past the lead stage: signed a lease at 1 Sample Street (March 2026)". A person can override it, as with an exclusion.
+- The setting `move_stage.past_stage` can make it a **Watch** instead. Levi chooses (L1).
+- **Looking for space**, with nothing chosen, adds a supporting sign of medium strength. It is never a main sign.
+- **Moved** keeps the just-moved rules above: a Watch for 12 months, then the fitout dampener.
+- **Our readings (TBC):** news of a signed lease older than 18 months doesn't count, unless the move is still to come. That is the same age limit as a sign. News about the office the company has moved into since doesn't count either.
+- **Only the lead's city (TBC, L1):** a stage counts only for the office in the lead's city, as with Property Daily's records. A lease signed in Sydney doesn't make a Melbourne lead past the lead stage. The research is asked about that city, and the code leaves out a stage whose note names only other cities. Whether another city's office should count is for Levi.
+- **Before research:** discovery says when a company's only news is a signed lease or a move. Such a company is left out before research, so it costs nothing and takes no place in the run's target. The run counts it, and also counts the companies the research still finds past the lead stage ("Left out after research: 2, past the lead stage").
+- **Property Daily:** a future office, a space commitment (SC), a design tender (DT), design and documentation (DD) or a fit-out tender (FT) marks a company past the lead stage. So does a fitout given to a firm in the last 18 months. An older fitout is the last fitout, as before. Relocation planning (REL) should mark it as looking for space, but a record can't hold the category yet (**TBC**).
+
+**Growth first (Levi, 23 Nov, TBC).** A lead needs a growth sign to be Tier A or B. The growth signs are hiring or headcount growth, a merger or takeover, a big new contract, new to Australia, a capital raise, and growth in a booming industry.
+- With only office signs (a lease ending, an old office, a tenant advisor, looking for space) or other news, a lead is Tier C at most, a **Watch**. Its score stays, and the card says why, like "Tier C at most, a score of 66 with no growth sign yet (like hiring, a merger or a big contract): watch for one".
+- The office's limits (8+ years at the address, or a lease ending within 3 years) earn their 9 points only beside a growth sign.
+- Four strengths moved: a lease ending is medium (was very high), a merger and fast growth are very high (were high), and a booming industry is high (was medium). The points for each strength stay: very high 25, high 18, medium 10, low 4.
+- **Our readings (TBC):** a hiring push, a growth list, a new business unit and a new facility aren't growth signs. A tenant advisor is an office sign, and stays high. The strongest sign is still picked by strength, so an old office (very high) beside a big contract (high) earns 25, and the contract 8.
+- A planned move with no new office chosen is now the move stage (thinking about it, or looking for space), not a lease ending sign.
 
 **Not researched when tiny.** Before any paid search, HubSpot's and Signal Hire's staff numbers are read. When every one is under 50, and the company wasn't found with a growth sign, it is a Drop, "too small", with no Claude request.
 
@@ -157,7 +191,7 @@ New, from the Profile, and **TBC** with leadership. It replaces the boosters and
 | **Pass** | Fits and has a trigger | Active prospect | Sales looks into the need and access |
 | **Director review** | Fits and has a trigger, but is on the Director list | Active prospect | A Director decides |
 | **Watch** | Fits, but no trigger yet, or it moved or fitted out in the last 12 months (section 4) | Target account | Re-checked by the tool. Sales builds a relationship (**TBC**: for example, a monthly list). |
-| **Drop** | Fails a fit rule | Not a target | None |
+| **Drop** | Fails a fit rule, or is past the lead stage (section 4) | Not a target | None |
 
 The third stage, **qualified deal**, comes after sales meets the client and checks the [deal criteria](DEAL.md). The tool doesn't decide it.
 
@@ -254,6 +288,19 @@ The engine judged the 16 leads saved in the dev database again with the version 
 **Open from 10 Nov (PLAN-V12, the lead card's Why now):**
 - Is 5 to 7 years after the move-in a fair guess for when a lease ends?
 - Does Why now help you and the team decide who to call first?
+
+**Open from 30 Nov (PLAN-V29, past the lead stage):**
+- Past the lead stage: leave it out (Drop), or keep it as a Watch? (L1)
+- Is 18 months right for how old news of a signed lease can be and still count?
+- Is a fitout given to a firm in the last 18 months "under way", so past the lead stage?
+- Is looking for space a supporting sign of medium strength, never a main one?
+- Should a move in another city count? Today only the office in the lead's city does.
+
+**Open from 30 Nov (PLAN-V29, growth first, L3):**
+- May a lead with only lease or office news never be Tier A or B? On 15 Nov, version 3 made an old office alone a lead. Since 30 Nov it is Tier C at most.
+- Which signs count as growth? We left out a hiring push, a growth list, a new business unit and a new facility.
+- Is a tenant advisor an office sign, as now, or a growth sign?
+- Beside a growth sign, should an old office (very high) still be the strongest sign, or should the growth sign always lead?
 
 **Still open:**
 - Using a headcount tool for company numbers only.

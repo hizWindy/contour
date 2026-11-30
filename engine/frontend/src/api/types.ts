@@ -35,6 +35,14 @@ export type LeadDetail = Schemas['LeadDetail']
 export type LeadPage = Schemas['LeadPage']
 export type LeadFacets = Schemas['LeadFacets']
 export type LeadPatch = Schemas['LeadPatch']
+/**
+ * How the leads that match a list's filters are marked (PLAN-V29 T1-4): Would call, Wouldn't call
+ * with each reason, and not marked. `GET /leads/marks`.
+ */
+export type LeadMarkCounts = Schemas['LeadMarkCounts']
+export type MarkReasonCount = Schemas['MarkReasonCount']
+/** Why a person wouldn't call a lead: one word of the list (PLAN-V29 T1-4). */
+export type UsefulReason = MarkReasonCount['reason']
 /** Settles a possible HubSpot match: the same company as one candidate, or new (PLAN-V27 T1-3). */
 export type HubSpotPick = Schemas['HubSpotPick']
 export type MapPoint = Schemas['MapPoint']
@@ -49,6 +57,8 @@ export type LeadOrigin = LeadRow['origin']
 export type RunOptions = Schemas['RunOptions']
 export type CityOption = Schemas['CityOption']
 export type CityGroup = CityOption['group']
+/** One of Levi's top industries a discovery run may search, with the roles it hires (PLAN-V29). */
+export type IndustryOption = Schemas['IndustryOption']
 export type LeadFinderRules = Schemas['LeadFinderRules']
 export type SignStrength = Schemas['Sign']['strength']
 export type Tier = NonNullable<LeadRow['tier']>

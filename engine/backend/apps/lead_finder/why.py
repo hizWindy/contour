@@ -31,7 +31,14 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from apps.lead_finder.fields import CompanyFacts, Fact, MaybeText, TriggerFound
+from apps.lead_finder.fields import (
+    CompanyFacts,
+    ExpectedMove,
+    Fact,
+    MaybeText,
+    MoveStage,
+    TriggerFound,
+)
 from apps.lead_finder.prompts import Prompt, why_prompt
 from apps.lead_finder.rules import LeadFinderRules, Result
 from apps.lead_finder.sanitize import json_line, json_text, one_line
@@ -73,6 +80,9 @@ MAX_ASK = 2
 MAX_ASK_CHARS = 200
 MAX_LINKS = 6
 MAX_TEXT_FACT_CHARS = 80  # a free-text date like "late 2027", from a web page
+# The move stages whose date is the change to come (PLAN-V29 T1-1). unknown: also a card saved
+# before stages
+CHOOSING: frozenset[MoveStage] = frozenset({"thinking", "in_market", "unknown"})
 # What one Why now's answer is guessed to be, for the cost estimate before a paid command
 # (C3). TBC: E1 measures it. The form step's answers on 10 saved leads were 1,100 to 2,800.
 GUESSED_OUTPUT_TOKENS = 1_500
@@ -335,9 +345,11 @@ def when(facts: CompanyFacts, rules: LeadFinderRules, today: date) -> WhenLine:
 def _expected_move(
     facts: CompanyFacts, history: History, today: date, low: int, high: int
 ) -> tuple[str, Fact[str], Window | None] | None:
-    """An office change a note points to (`expected_move`), or else a move-in still to come."""
+    """An office change a note points to (`expected_move`), or else a move-in still to come. Only
+    while the company is still choosing (PLAN-V29 T1-1): once it has picked its next office or moved
+    in, the date is that office's, so the move-in and the estimate below say when."""
     move = facts.expected_move
-    if move.value:
+    if move.value and move.stage in CHOOSING:
         label = move.label or "estimated"
         if parse_date(move.value) is not None:  # '2027' or '2027-03'
             said = f" in {month_year(move.value)}"
@@ -634,6 +646,9 @@ def claude_view(
     for name in ("office_since", "office_m2", "last_fitout"):
         if _from_hidden(name, sources, hidden):
             update[name] = _unknown()
+    # A property tool's word that the company has picked its next office (PLAN-V29 T1-1)
+    if _hidden_link(facts.expected_move.source_url, hidden, rules):
+        update["expected_move"] = ExpectedMove.unknown()
     if _from_hidden("staff_in_city", sources, hidden):
         update["staff_in_city"] = _unknown()
         update["staff_from_linkedin"] = False

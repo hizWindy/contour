@@ -138,7 +138,7 @@ industries:
     - Engineering and technical services # engineering
     - Selected financial and corporate services # insurance, mid-tier financial services
     - Technology and telecommunications # technology
-    - Other corporate professional services # professional services, not legal
+    - Other corporate professional services # professional services, not legal, and not a competitor (the exclusion competitor, PLAN-V29 T1-2)
     - Mining and resources # resources head offices
 
 # Left out and not scored (Levi's section 3, PLAN-V16 T1-3, Criteria_v3.md). An excluded lead is a
@@ -174,6 +174,16 @@ exclusions:
     # old group held them too (Budget Direct, an insurer), so these words save a saved lead too.
     unless: [insurance, insurer, fund manager, funds management, investment management, wealth management, customer-owned, mutual, credit union, building society]
     flag: An insurer, a fund manager or a customer-owned bank, not a big bank. Flagged, not left out
+  # PLAN-V29 T1-2 (Levi, 23 Nov: a company buying an architecture firm is "basically a competitor of
+  # us"). It is caught because the buyer is itself in the group. Which firms count is TBC with Levi
+  # (L2). They never count as a professional services firm, the priority sector (not_sectors).
+  - id: competitor
+    label: A competitor
+    kind: industry
+    industry_groups: ["Fitout, interior design, workplace design, architecture and commercial builders"]
+    meaning: a firm whose own business is designing, fitting out or building offices and other workplaces, like an office fitout or refurbishment firm, an interior or workplace designer, an architect or a commercial builder. They are Contour's competitors. A company that only has design in its name, like a design software maker, is not in it, and neither is a builder of roads, mines or other civil works
+    reason: "A competitor: {industry}"
+    not_sectors: [Other corporate professional services]
   - id: office_incidental
     label: The office is incidental (most local staff are not office staff)
     kind: office_incidental # office_matters is false, in a site-heavy industry (check_office_size)
@@ -238,6 +248,24 @@ office_age:
   # result or a score.
   lease_guess_years: [5, 7]
 
+# Past the lead stage (PLAN-V29 T1-1, Levi 23 Nov: a company that has just signed a new lease is
+# "probably beyond a lead"; "we want publications about major growth but not where it's yet
+# translated to physical office changes"). The research's expected_move says how far a company has
+# got with its next office, with its date and source: none, thinking, in_market, committed,
+# under_way, moved or unknown. committed (a lease signed, a space committed, a new office announced)
+# and under_way (design or fitout started) are past the lead stage, and so is a Property Daily
+# space commitment, design tender, design and documentation or fit-out tender, or a future office
+# (property.py). past_stage says what that makes the lead: drop (left out like an exclusion, with
+# its reason and source; a person can override it) or watch. Such news older than triggers.
+# recent_months doesn't count, unless the move is still to come, and nor does news about the office
+# the company has moved into since. in_market (looking for space, nothing chosen) adds the
+# supporting sign in_market_sign. moved keeps the just-moved rules above. The code is
+# scoring.past_stage.
+move_stage:
+  past_stage: drop # drop or watch (TBC with Levi, L1)
+  label: Past the lead stage
+  in_market_sign: in_market
+
 triggers:
   window_years: 3
   best_window_years: [1, 3]
@@ -247,24 +275,24 @@ triggers:
   # strength is how much it counts in the score (T1-6). The group (main, other, weak) is only which
   # signs a run searches for by default: the main ones. The ids stay, so old leads keep their signs.
   main:
-    - id: lease_ending
-      label: Lease ending in 1 to 3 years, or a relocation
-      strength: very_high
+    - id: lease_ending # PLAN-V29 T1-3: no longer "or a relocation", since a decided move is past the lead stage (T1-1)
+      label: Lease ending in 1 to 3 years, no new office chosen
+      strength: medium # PLAN-V29 T1-3, growth first (TBC with Levi, L3). Was very_high
     - id: merger_or_takeover # PLAN-V11 B1, Levi 9 Nov: even with an old office, a merger can still lead to a move
       label: Merger or acquisition
-      strength: high
+      strength: very_high # PLAN-V29 T1-3, growth first (TBC with Levi, L3). Was high
     - id: big_new_contract # PLAN-V11 B1, Levi 9 Nov: "about 100 more office staff" was too specific
       label: Big new contract or project award that means a large increase in office staff
       strength: high
     - id: fast_growth
       label: Fast or planned headcount growth, like many job ads, big funding or growth news
-      strength: high # Levi: a hiring surge, open roles of 25% or more of the local staff
+      strength: very_high # Levi: a hiring surge, open roles of 25% or more of the local staff. PLAN-V29 T1-3, growth first (TBC, L3). Was high
     - id: new_to_australia # PLAN-V9 B3, Levi 5 Nov. Its size comes from the staff or office it announces here
       label: An overseas company opening its first or a much bigger office in an Australian city
       strength: high
     - id: hot_industry_growth # PLAN-V9 B4, Levi 2 Nov. Its searches name the industries (queries.yaml)
       label: Growing because its industry is booming, like the energy transition, defence or critical minerals
-      strength: medium # Levi calls it a sector tailwind. A good lead with it also starts the competitor sweep (rivals.also_after)
+      strength: high # Levi calls it a sector tailwind. A good lead with it also starts the competitor sweep (rivals.also_after). PLAN-V29 T1-3, growth first (TBC, L3). Was medium
     - id: long_tenure # PLAN-V11 C1, Levi 9 Nov. Added by the code from the office dates (office_age.tenure_years), so it has no search
       label: At the same address for 8 or more years, with no known fitout there in the last 5 years
       strength: very_high # Levi: 10 or more years is the strongest (T1-6 gives it more points)
@@ -296,6 +324,9 @@ triggers:
     - id: underperforming_workplace
       label: Underperforming workplace, or a major business or industry change
       strength: medium
+    - id: in_market # PLAN-V29 T1-1. Added by the code from the move stage (move_stage.in_market_sign), so it has no search
+      label: In the market for space, with no new office chosen yet
+      strength: medium # PLAN-V29 choice 6: a supporting sign, never a main one (TBC with Levi)
   weak:
     - id: culture_change
       label: Culture change
@@ -323,6 +354,16 @@ rivals:
   per_run: 5
   max_searches: 2 # web searches in the one request (about US$0.05 to US$0.10, TBC)
   sign: rival_growth
+
+# How far back an automatic run looks for news (PLAN-V29 T2-1, choice 11). An automatic run is one
+# a schedule starts, "Run now" included. A place's first look goes back first_days: a place with
+# no finished automatic run in the last new_after_days. After that, then_days. Each look-back is
+# one a run may use (7, 14, 30, 90 or 180 days). A run a person starts keeps the look-back they
+# chose on the Start page (7, 30, 90 or 180 days, 90 at first). The caps don't change. TBC.
+automatic_look_back:
+  first_days: 180 # 6 months, so a city's first round finds more
+  then_days: 30 # Levi's "four weeks" (23 Nov)
+  new_after_days: 60 # TBC
 
 # What Claude may report as evidence for the score. Each earns points in a score check below,
 # except can_pay: the Profile has no place for it, so it only shows on the card (and may break ties).
@@ -413,7 +454,7 @@ score:
     points_each: 8
     at_most: 2
     within_months: 12
-  office_constrained: 9 # 8+ years at the address, or a lease ending in 3 years
+  office_constrained: 9 # 8+ years at the address, or a lease ending in 3 years. Since PLAN-V29 T1-3, only with a growth sign
   # Access (20)
   no_lock_in: 10 # no outsourcing deal and no tie to a competitor found
   procurement: 6 # direct engagement and a values strategy, and no red flag
@@ -425,6 +466,19 @@ score:
   unknown_share: 0.5
   dampeners: { strong: 20, moderate: 10 } # taken off the score for each found dampener
   tiers: { a: 75, b: 55, c: 40 } # A 75+, B 55 to 74, C 40 to 54, Discard under 40
+  # Growth first (PLAN-V29 T1-3, Levi 23 Nov: "we want publications about major growth but not where
+  # it's yet translated to physical office changes"). A lead needs one of these signs to be Tier A
+  # or B, and office_constrained needs one too. With only office signs (a lease ending, an old
+  # office, a search for space, in the market) or other news, it is Tier C at most, which is a
+  # Watch. They are the growth signs of the plan's words. TBC with Levi (L3). size.growth_signs is
+  # another list, for the stop before research.
+  growth_signs:
+    - fast_growth
+    - merger_or_takeover
+    - big_new_contract
+    - new_to_australia
+    - capital_raise
+    - hot_industry_growth
 
 results: [pass, director_review, watch, drop]
 
@@ -474,9 +528,9 @@ tbc:
   - key: industries.director_review
     note: Version 2's list without Government, Law firms, Premium banks and finance and Standard not-for-profits, which are exclusions now (PLAN-V16 T1-3). Education, real estate agencies, hospitals and industry consultants stay a Director review, because Levi's notes don't list them as exclusions. Industry consultants may not need one, since his notes make professional services (not legal) a priority sector. Levi to say.
   - key: exclusions
-    note: Levi's section 3 (15 Nov, PLAN-V16 T1-3). Six kinds of company are left out and not scored, each with its reason and evidence, and a person can override one. Our readings, all TBC. All law firms are left out (his notes say "especially tier one and national"). Only the big four banks and other tier-one institutions are, not an insurer, a fund manager or a customer-owned bank, because insurance and mid-tier financial services are priority sectors. A government-owned corporation and an industry super fund are flagged, not left out. Tender portals count only when they are the company's only route.
+    note: Levi's section 3 (15 Nov, PLAN-V16 T1-3). Six kinds of company are left out and not scored, each with its reason and evidence, and a person can override one. Our readings, all TBC. All law firms are left out (his notes say "especially tier one and national"). Only the big four banks and other tier-one institutions are, not an insurer, a fund manager or a customer-owned bank, because insurance and mid-tier financial services are priority sectors. A government-owned corporation and an industry super fund are flagged, not left out. Tender portals count only when they are the company's only route. Since PLAN-V29 T1-2 (Levi, 23 Nov, L2), fitout, interior design, workplace design, architecture and commercial building firms are left out as competitors, and never count as Other corporate professional services. Which firms count is for Levi. Our reading includes a commercial builder that builds or fits out offices, and not a civil builder, or a company that only has design in its name.
   - key: industries.priority_sectors
-    note: Levi's list (section 2, PLAN-V16 T1-6) is energy, renewables, critical infrastructure, defence, engineering, insurance, mid-tier financial services, technology, professional services (not legal) and resources head offices. They replace version 2's tier 1 and tier 2, and each is one of the industry groups Claude files a company in. Our reading, for Levi to confirm. Life sciences and medtech was a tier 2 industry, and his list doesn't name it, so it earns no sector points now. Mining and resources is a priority sector for its head offices.
+    note: Levi's list (section 2, PLAN-V16 T1-6) is energy, renewables, critical infrastructure, defence, engineering, insurance, mid-tier financial services, technology, professional services (not legal) and resources head offices. They replace version 2's tier 1 and tier 2, and each is one of the industry groups Claude files a company in. Our reading, for Levi to confirm. Life sciences and medtech was a tier 2 industry, and his list doesn't name it, so it earns no sector points now. Mining and resources is a priority sector for its head offices. Since PLAN-V29 T1-2, a competitor (the competitor exclusion) never counts as Other corporate professional services, even when a person overrides the exclusion.
   - key: fit.local_team_runs_project
     note: Was "decides locally". Some of Contour's clients are owned overseas.
   - key: fit.healthy
@@ -494,15 +548,21 @@ tbc:
   - key: office_age.just_moved_months
     note: From Levi's 9 Nov example (Budget Direct had already set up its new Adelaide office when his run found it). The 12 months is our guess (PLAN-V11 B3).
   - key: office_age.tenure_years
-    note: Levi, 9 Nov, a second search for companies 8+ years at the same address with no known office project (PLAN-V11 C1). Open with Levi, the 8 years, and whether an old office alone is a Pass (a main sign, as now) or a Director review.
+    note: Levi, 9 Nov, a second search for companies 8+ years at the same address with no known office project (PLAN-V11 C1). Open with Levi, the 8 years, and whether an old office alone is a Pass or a Director review. Since PLAN-V29 T1-3 (growth first) it is Tier C at most, a Watch, until a growth sign comes (TBC, L3).
   - key: office_age.lease_guess_years
     note: Our proposal (PLAN-V12 B1). Office leases often run 5, 7 or 10 years, with options, so the guess is often wrong. It shows only on the lead card's Why now, marked estimated, and never changes a result or a score. Levi to confirm 5 to 7.
+  - key: move_stage.past_stage
+    note: PLAN-V29 T1-1, from Levi's 23 Nov meeting (a company that has just signed a new lease is "probably beyond a lead") and choice 6. A company that has picked its next office (a lease signed, a space committed, a new office announced, a design or fitout started) is a Drop, with its reason and source, and a person can override it. watch makes it a Watch instead. Open with Levi (L1). Our readings, also TBC. (1) Such news counts while its page is at most triggers.recent_months (18) old, or while the move is still to come, the same age limit as a sign. (2) News about the office the company has moved into since doesn't count, so the just-moved rules decide. (3) A Property Daily fitout given to a firm, or a report it files as a design tender, design and documentation or a fit-out tender, in the last 18 months, is a fitout under way. Older, it is the last fitout, as before. (4) Only the office in the lead's city counts, like Property Daily's records. A lease signed in Sydney doesn't make a Melbourne lead past the lead stage. The prompts ask about that city, and the code leaves out a stage whose note names only other cities. Whether another city's office should count is for Levi (L1).
+  - key: move_stage.in_market_sign
+    note: PLAN-V29 choice 6. A company looking for space with nothing chosen gets a supporting sign of medium strength, never a main one. Levi to confirm. Property Daily's relocation planning (REL) should give it too, but a record can't hold the report's category yet (TBC), so a Property Daily search for space is still tenant_advisor, as before.
   - key: triggers.consultant_window_months
     note: From the Profile and DEAL.md. Shown as text on the lead card. The tool can't see when a consultant is appointed.
   - key: triggers
     note: Version 2 adds three triggers (new facility, new business unit, underperforming workplace) and moves the leadership change up from weak to other, counting only when strategy changes. All from the Profile and Levi's brief, none confirmed.
   - key: triggers.main
     note: PLAN-V9 adds new_to_australia (Levi, 5 Nov) and hot_industry_growth (Levi, 2 Nov) to the main signs, so the schedules look for them. Whether they are main signs is for Levi. PLAN-V16 T1-4 adds capital_raise and tenant_advisor (Levi's section 4, both high), so a default run searches 8 signs, not 6, and each city's schedule too.
+  - key: automatic_look_back
+    note: PLAN-V29 choice 11 (Levi, 23 Nov, and Al-khair). A city's first automatic run looks back 6 months, so its first round finds more, then 30 days, Levi's "four weeks". Our readings, TBC. (1) A finished automatic run is a Find new leads run that a schedule started and that ended done, not failed, stopped or cut off. A run a person starts doesn't count. (2) The 60 days are our guess. A city with no finished automatic run in that time gets a first look again, like a city switched back on. (3) A run of several places looks back 6 months when any of them is new. (4) A look-back saved with a schedule no longer counts. Every automatic run follows this rule. (5) The caps don't change, so a 6-month run spends and researches no more than its limits allow.
   - key: rivals
     note: Our proposal (PLAN-V9 B5). Whether rivals with no news of their own are wanted is for Levi (PLAN-V9 A3). At most 5 a run, and the weak sign ranks them after real news. Levi's competitor sweep (section 4) also runs after a sector tailwind sign (also_after, PLAN-V16 T1-4), whatever the lead's sector.
   - key: cities.groups
@@ -514,7 +574,7 @@ tbc:
   - key: triggers.recent_months
     note: Levi's section 4 (PLAN-V16 T1-4) says to ignore a sign older than 18 months, unless it is a lease or tenure date. It was 12 months, our guess. The score's "other signs within 12 months" keeps its own 12 (T1-6).
   - key: triggers.other
-    note: The strengths are Levi's (section 4, PLAN-V16 T1-4). Where his notes are silent, version 2's other signs (new business unit, new facility, underperforming workplace) are medium, and the weak signs (culture change, hiring push, a rival of a booming company) are low. That is our reading. A strength is how much a sign counts in the score (T1-6). The group (main, other, weak) is only which signs a run searches for by default.
+    note: The strengths are Levi's (section 4, PLAN-V16 T1-4), and four moved with growth first (score.growth_signs, PLAN-V29 T1-3, TBC). Where his notes are silent, version 2's other signs (new business unit, new facility, underperforming workplace) are medium, and the weak signs (culture change, hiring push, a rival of a booming company) are low. That is our reading. A strength is how much a sign counts in the score (T1-6). The group (main, other, weak) is only which signs a run searches for by default.
   - key: office_age.tenure_fitout_years
     note: Levi's section 4 (PLAN-V16 T1-4), long tenure. 8 or more years at the address, a company that is stable or growing, and no known fitout there in the last 5 years. A year is enough for the move-in ("at this address since at least 2017"). Ten or more years is the strongest, so T1-6 gives it more points in the score.
   - key: dampeners
@@ -524,8 +584,10 @@ tbc:
   - key: sources_rank
     note: Levi, PLAN-V16 T1-7. Both property tools rank first, Property Daily then Arealytics (our order). They rank signs against each other. They are no longer points of a lead's score. Source quality is in the confidence.
   - key: score
-    note: Levi's three parts and every check's points are his (section 6, PLAN-V16 T1-6), and so are the tiers (A 75+, B 55 to 74, C 40 to 54, Discard under 40) and the deductions (strong 20, moderate 10). The points are the score before the dampeners. They replace the Profile's six parts. Our readings, TBC. (1) 50 to 99 local staff earns 2 (Levi, 9 Nov, 50+ still fits), and 100 to 149 earns 5. Local staff means the larger of the staff now and the staff the office size or a growth plan points to (10 m2 a person). (2) A place other than the five he names earns 1 for the city (our choice 5). (3) The office matters to how it works is the fact office_matters. (4) Favourable procurement is the booster buys_strategy (direct engagement and a values strategy), and a red flag found by the procurement check cancels it. (5) The office is constrained or ending is 8 or more years at the address, or a lease that ends in 3 years. Overflow space and split sites can't be judged yet. (6) A warm path in can't be judged yet. It needs HubSpot contacts and board lists, so nobody earns its 4 points and the best score is 96. (7) For other independent signs, any sign that counts, other than the strongest and the same sign twice, with a date in the last 12 months or still to come, or with no date (an unknown date doesn't fail a lead). (8) No outsourcing deal or lock-in earns its 10 only when both checks ran and found nothing. A card made before the dampener check has not been checked, so it earns 0 there until it is researched again. (9) Version 2's source points (Property Daily 10, official 8, news 5, job ads 2) no longer count in the score. Source quality is in the confidence now. They still rank signs against each other.
+    note: Levi's three parts and every check's points are his (section 6, PLAN-V16 T1-6), and so are the tiers (A 75+, B 55 to 74, C 40 to 54, Discard under 40) and the deductions (strong 20, moderate 10). The points are the score before the dampeners. They replace the Profile's six parts. Our readings, TBC. (1) 50 to 99 local staff earns 2 (Levi, 9 Nov, 50+ still fits), and 100 to 149 earns 5. Local staff means the larger of the staff now and the staff the office size or a growth plan points to (10 m2 a person). (2) A place other than the five he names earns 1 for the city (our choice 5). (3) The office matters to how it works is the fact office_matters. (4) Favourable procurement is the booster buys_strategy (direct engagement and a values strategy), and a red flag found by the procurement check cancels it. (5) The office is constrained or ending is 8 or more years at the address, or a lease that ends in 3 years, and since PLAN-V29 T1-3 only with a growth sign (score.growth_signs). Overflow space and split sites can't be judged yet. (6) A warm path in can't be judged yet. It needs HubSpot contacts and board lists, so it earns half its 4 points while it isn't known (PLAN-V21 T2-2), and the best score is 98. (7) For other independent signs, any sign that counts, other than the strongest and the same sign twice, with a date in the last 12 months or still to come, or with no date (an unknown date doesn't fail a lead). (8) No outsourcing deal or lock-in earns its 10 only when both checks ran and found nothing. A card made before the dampener check has not been checked, so it earns 0 there until it is researched again. (9) Version 2's source points (Property Daily 10, official 8, news 5, job ads 2) no longer count in the score. Source quality is in the confidence now. They still rank signs against each other.
   - key: score.tiers
     note: Levi's cuts (section 6). The tier sets the result (our choice 1, PLAN-V16). A and B are a Pass, or a Director review when a Director rule applies. C is a Watch. Discard is a Drop, and so is an exclusion. A rule that holds a lead at Watch (it just moved, or its size isn't clear) still wins over the tier. An unknown fact never fails a lead, so a Discard stays a Watch while the city or the size isn't known, or while the dampener checks haven't run (a lead researched before PLAN-V16 T1-5). Its score is missing points that a research would find.
+  - key: score.growth_signs
+    note: PLAN-V29 T1-3 (Levi, 23 Nov, L3). Growth first. A lead needs a growth sign to be Tier A or B, and the office's limits (office_constrained, 9 points) count only with one. With only office signs, it is Tier C at most, a Watch. Our readings, TBC. (1) The growth signs are the plan's words (hiring and headcount growth, a merger or takeover, a big new contract, new to Australia, a capital raise, growth in a hot industry). A hiring push (weak), a growth list, a rival's growth, a new business unit and a new facility are not growth signs, so a lead with only those is Tier C at most too. (2) The office signs are a lease ending, an old office (long_tenure), a tenant advisor or a search for space (tenant_advisor, kept high), and in the market. (3) Strengths change too. lease_ending goes down to medium (was very_high), fast_growth and merger_or_takeover up to very_high (were high), and hot_industry_growth up to high (was medium). The points of each strength stay (very_high 25, high 18, medium 10, low 4). (4) The strongest sign is still the strongest by strength, so an old office (very_high) with a high growth sign earns 25, and the growth sign 8 as another sign. (5) Tier C at most keeps the score as it is, and the card says why. (6) A planned move with nothing chosen is the move stage (thinking or in_market), no longer a lease_ending sign (the extract prompt).
   - key: score.dampeners
     note: Levi's deductions (section 6) are 20 for each strong dampener and 10 for each moderate one. A dampener that takes nothing off (waived) doesn't count. Several can add up, and the score doesn't go below 0.

@@ -65,12 +65,13 @@ HINT_75 = with_size(staff_hint_min=75, staff_min=100)
 def test_a_good_lead_passes_with_its_score() -> None:
     result = verdict()
     assert result.result == "pass"
-    # Fit: 250 staff 12, no priority sector 0, Melbourne 5, the office matters 5. Change: a lease
-    # end (a very high sign) 25, no other sign, a lease within 3 years 9. Access: no outsourcing
-    # deal or tie to a competitor 10, favourable procurement 6, and a warm path can't be judged
-    # yet, so it earns half its 4 points (PLAN-V21 T2-2).
-    assert result.score == result.score_before_dampeners == 22 + 34 + 18 == 74
-    assert result.tier == "B"
+    # Fit: 250 staff 12, no priority sector 0, Melbourne 5, the office matters 5. Change: a big new
+    # contract (a high growth sign) 18, the lease end as another sign 8, and a lease within 3 years
+    # 9, which counts beside a growth sign (PLAN-V29 T1-3). Access: no outsourcing deal or tie to a
+    # competitor 10, favourable procurement 6, and a warm path can't be judged yet, so it earns
+    # half its 4 points (PLAN-V21 T2-2).
+    assert result.score == result.score_before_dampeners == 22 + 35 + 18 == 75
+    assert result.tier == "A"
     assert result.fitout_aud == 2500 * 1500
 
 
@@ -85,7 +86,7 @@ def score_check(result: Verdict, id: str) -> ScoreCheck:
 def test_the_score_has_levis_three_parts_and_ten_checks() -> None:
     result = verdict()
     assert [(p.id, p.max) for p in result.parts] == [("fit", 30), ("change", 50), ("access", 20)]
-    assert [p.earned for p in result.parts] == [22, 34, 18]
+    assert [p.earned for p in result.parts] == [22, 35, 18]
     assert [c.id for p in result.parts for c in p.checks] == [
         "local_staff",
         "priority_sector",
@@ -99,15 +100,16 @@ def test_the_score_has_levis_three_parts_and_ten_checks() -> None:
         "warm_path",
     ]
     assert sum(p.max for p in result.parts) == 100
-    assert sum(p.earned for p in result.parts) == result.score == 74
+    assert sum(p.earned for p in result.parts) == result.score == 75
 
 
 def test_the_trigger_points_are_the_sum_of_their_three_parts() -> None:
     """The group, the source and the timing still rank signs against each other (they are no
     longer points of the lead's score)."""
-    (best,) = verdict().triggers
-    assert (best.group_points, best.source_points, best.timing_points) == (15, 5, 6)
-    assert best.points == 15 + 5 + 6
+    contract, lease = verdict().triggers
+    assert (contract.group_points, contract.source_points, contract.timing_points) == (15, 8, 4)
+    assert (lease.group_points, lease.source_points, lease.timing_points) == (15, 5, 6)
+    assert (contract.points, lease.points) == (15 + 8 + 4, 15 + 5 + 6)
 
 
 def test_a_warm_path_in_cannot_be_judged_yet() -> None:
@@ -210,8 +212,9 @@ def test_the_office_relevance_follows_what_the_research_says(
 @pytest.mark.parametrize(
     ("sign", "when", "points"),
     [
-        ("lease_ending", "2028-03", 25),  # very high
-        ("merger_or_takeover", "2026-09-01", 18),  # high
+        ("merger_or_takeover", "2026-09-01", 25),  # very high (PLAN-V29 T1-3, was high)
+        ("big_new_contract", "2026-09-01", 18),  # high
+        ("lease_ending", "2028-03", 10),  # medium (PLAN-V29 T1-3, was very high)
         ("restructure", "2026-09-01", 10),  # medium
         ("culture_change", "2026-09-01", 4),  # low
     ],
@@ -229,7 +232,7 @@ def test_the_strongest_sign_decides_whatever_the_order_or_the_date() -> None:
         ]
     )
     assert [item.trigger.id for item in result.triggers] == ["merger_or_takeover", "culture_change"]
-    assert score_check(result, "strongest_sign").earned == 18
+    assert score_check(result, "strongest_sign").earned == 25
 
 
 def test_no_sign_earns_nothing_for_the_strongest_sign() -> None:
@@ -239,7 +242,7 @@ def test_no_sign_earns_nothing_for_the_strongest_sign() -> None:
 
 
 SIGNS_OVER_TIME = [
-    trigger("merger_or_takeover", "2026-09-01"),  # the strongest: high
+    trigger("merger_or_takeover", "2026-09-01"),  # the strongest: very high
     trigger("restructure", "2026-08-01"),
     trigger("return_to_office", "2026-07-01"),
     trigger("new_ceo", "2026-06-01"),
@@ -266,10 +269,10 @@ def test_a_sign_with_no_date_or_still_to_come_counts_as_another() -> None:
     )
     assert score_check(undated, "other_signs").earned == 8
     lease = verdict(
-        triggers=[trigger("merger_or_takeover", "2026-09-01"), trigger("lease_ending", "2028-03")]
+        triggers=[trigger("lease_ending", "2028-03"), trigger("merger_or_takeover", "2026-09-01")]
     )
-    assert lease.triggers[0].trigger.id == "lease_ending"  # very high is the strongest
-    assert score_check(lease, "other_signs").earned == 8  # the merger is the other sign
+    assert lease.triggers[0].trigger.id == "merger_or_takeover"  # very high is the strongest
+    assert score_check(lease, "other_signs").earned == 8  # the lease, still to come, is another
 
 
 def test_the_same_sign_twice_is_not_an_independent_one() -> None:
@@ -285,14 +288,16 @@ def test_the_same_sign_twice_is_not_an_independent_one() -> None:
 
 
 def test_a_lease_within_3_years_or_8_years_at_the_address_is_a_constrained_office() -> None:
+    """Beside a growth sign, here a big new contract: without one it earns nothing (PLAN-V29
+    T1-3, test_growth_first.py)."""
     assert score_check(verdict(), "office_constrained").earned == 9  # a lease end in March 2028
-    quiet = [trigger("restructure", "2026-09-01")]
-    unknown = score_check(verdict(triggers=quiet), "office_constrained")
+    grows = [trigger("big_new_contract", "2026-09-01")]
+    unknown = score_check(verdict(triggers=grows), "office_constrained")
     assert (unknown.known, unknown.earned) == (False, 4)  # half of 9, rounded down
-    old = score_check(verdict(triggers=quiet, office_since=fact("2015")), "office_constrained")
+    old = score_check(verdict(triggers=grows, office_since=fact("2015")), "office_constrained")
     assert (old.known, old.earned) == (True, 9)
     assert old.detail == "11.3 years at this address"
-    young = score_check(verdict(triggers=quiet, office_since=fact("2019-06")), "office_constrained")
+    young = score_check(verdict(triggers=grows, office_since=fact("2019-06")), "office_constrained")
     assert (young.known, young.earned) == (True, 0)  # 7.4 years: not 8
 
 
@@ -329,15 +334,15 @@ def test_favourable_procurement_needs_the_evidence_and_no_red_flag() -> None:
 def test_a_strong_dampener_takes_20_off_and_a_moderate_one_10() -> None:
     fitout: dict[str, Any] = {"last_fitout": fact("2025-06")}  # 16 months ago: strong
     older: dict[str, Any] = {"last_fitout": fact("2023-03")}  # 3.6 years ago: moderate
-    assert verdict(**fitout).score_before_dampeners == 74
-    assert verdict(**fitout).score == 74 - 20
-    assert verdict(**older).score == 74 - 10
+    assert verdict(**fitout).score_before_dampeners == 75
+    assert verdict(**fitout).score == 75 - 20
+    assert verdict(**older).score == 75 - 10
 
 
 def test_a_found_outsourcing_deal_costs_its_check_and_its_dampener() -> None:
     result = verdict(dampeners=with_dampeners(found_dampener("outsourcing")))
-    assert result.score_before_dampeners == 74 - 10  # the no lock-in check earns nothing
-    assert result.score == 74 - 10 - 20  # and the strong dampener
+    assert result.score_before_dampeners == 75 - 10  # the no lock-in check earns nothing
+    assert result.score == 75 - 10 - 20  # and the strong dampener
 
 
 def test_dampeners_add_up_and_the_score_stops_at_zero() -> None:
@@ -348,7 +353,7 @@ def test_dampeners_add_up_and_the_score_stops_at_zero() -> None:
     )
     several = verdict(dampeners=answers)
     # lock-in 10 and procurement 6 are gone, and 20 + 10 + 10 come off
-    assert (several.score_before_dampeners, several.score) == (74 - 16, 74 - 16 - 40)
+    assert (several.score_before_dampeners, several.score) == (75 - 16, 75 - 16 - 40)
     assert verdict(dampeners=answers, healthy=fact(False, ASX)).score == 0  # 18 - 20, not below 0
 
 
@@ -361,7 +366,7 @@ def test_a_waived_dampener_takes_nothing_off() -> None:
     }
     result = verdict(**growing_fast)
     assert result.dampeners[0].waived is not None
-    assert result.score == result.score_before_dampeners == 74
+    assert result.score == result.score_before_dampeners == 75
 
 
 @pytest.mark.parametrize(
@@ -396,28 +401,31 @@ WEAK_LEAD: dict[str, Any] = {
 
 def test_tiers_a_and_b_are_a_pass() -> None:
     a = verdict(**STRONG_LEAD)
-    # Fit 30, change 25 + 8 + 9, access 16 and half the warm path's 4 (PLAN-V21 T2-2)
+    # Fit 30. Change: the merger 25, the lease as another sign 8, and the lease within 3 years 9.
+    # Access 16 and half the warm path's 4 (PLAN-V21 T2-2).
     assert (a.score, a.tier, a.result) == (90, "A", "pass")
-    b = verdict()
-    assert (b.tier, b.result) == ("B", "pass")
+    b = verdict(city=fact("Sydney"))  # the sample lead in Sydney: 75 - 5 + 2
+    assert (b.score, b.tier, b.result) == (72, "B", "pass")
 
 
 def test_tier_c_is_a_watch_that_says_why() -> None:
     result = verdict(triggers=[trigger("restructure", "2026-09-01")])
-    # Change: a medium sign 10, and half of 9 for an office whose state isn't known. Access 18.
-    assert (result.score, result.tier, result.result) == (22 + 14 + 18, "C", "watch")
+    # Change: a medium sign 10, and no growth sign, so nothing for the office's state (PLAN-V29
+    # T1-3). Access 18.
+    assert (result.score, result.tier, result.result) == (22 + 10 + 18, "C", "watch")
     (check,) = [c for c in result.checks if c.rule == TIER_CHECK]
     assert check.outcome == "flag"
-    assert check.detail == "Tier C, a score of 54 (from 40 to 54): watch for a new sign"
+    assert check.detail == "Tier C, a score of 50 (from 40 to 54): watch for a new sign"
 
 
 def test_discard_is_a_drop_that_says_why() -> None:
     result = verdict(**WEAK_LEAD)
-    # fit 2 + 5, change 4 and half of 9 (the office's state), access 10 and half of 4 (warm path)
-    assert result.score == 7 + (4 + 4) + (10 + 2)
+    # fit 2 + 5, change 4 (no growth sign, so nothing for the office's state), access 10 and half
+    # of 4 (warm path)
+    assert result.score == 7 + 4 + (10 + 2)
     assert (result.tier, result.result, result.stage) == ("discard", "drop", "Not a target")
     (check,) = [c for c in result.checks if c.rule == TIER_CHECK]
-    assert (check.outcome, check.detail) == ("fail", "A score of 27 is under 40: Discard")
+    assert (check.outcome, check.detail) == ("fail", "A score of 23 is under 40: Discard")
 
 
 def test_an_unknown_fact_never_drops_a_lead_it_stays_a_watch() -> None:
@@ -555,10 +563,11 @@ def test_a_drop_scores_zero_and_has_no_parts() -> None:
 
 def test_a_lead_with_no_sign_and_a_middling_fit_is_a_tier_c_watch() -> None:
     """No sign yet. Before PLAN-V21 it had 38 points, a Discard. With half points for what isn't
-    known yet (the office's state 4, the warm path 2) it has 44: Tier C, a Watch, never a good
-    lead (T2-2, TBC with Levi)."""
+    known yet (the warm path 2) it has 40: Tier C, a Watch, never a good lead (T2-2, TBC with
+    Levi). The office's state earned half of 9 too, until it needed a growth sign (PLAN-V29
+    T1-3)."""
     result = verdict(triggers=[])
-    assert (result.score, result.tier, result.result) == (44, "C", "watch")
+    assert (result.score, result.tier, result.result) == (40, "C", "watch")
     before = judge(make_facts(triggers=[]), NEW, with_share(0), TODAY)
     assert (before.score, before.tier, before.result) == (38, "discard", "drop")
 
@@ -567,10 +576,12 @@ def test_an_unhealthy_company_is_a_strong_dampener_not_a_drop() -> None:
     """Version 2 dropped a company in administration or cutting staff fast. Levi's notes make it a
     dampener (PLAN-V16 T1-6): 20 points off, and a flag on the card."""
     result = verdict(healthy=fact(False, ASX))
-    assert result.result == "watch"  # 74 - 20 = 54: Tier C
-    assert (result.score_before_dampeners, result.score, result.tier) == (74, 54, "C")
+    assert result.result == "pass"  # 75 - 20 = 55: Tier B
+    assert (result.score_before_dampeners, result.score, result.tier) == (75, 55, "B")
     (check,) = [c for c in result.checks if c.rule == "Healthy"]
     assert check.outcome == "flag"
+    lower = verdict(healthy=fact(False, ASX), office_matters=fact(False))
+    assert (lower.score, lower.tier, lower.result) == (70 - 20, "C", "watch")
 
 
 def size_check(result: Verdict) -> RuleCheck:
@@ -764,15 +775,16 @@ def test_a_place_that_is_not_listed_passes_with_a_check_the_city_flag() -> None:
 
 def test_no_sign_means_watch_when_the_fit_is_strong() -> None:
     result = verdict(triggers=[], tier_group="Technology and telecommunications")
-    assert result.result == "watch"  # Tier C: 52 points of fit, access and half points
+    assert result.result == "watch"  # Tier C: 48 points of fit, access and half points
     assert result.triggers == []
 
 
 def test_a_weak_trigger_still_counts_but_scores_lower() -> None:
     weak = verdict(triggers=[trigger("hiring_push", "2026-10-10")])
     assert [item.trigger.id for item in weak.triggers] == ["hiring_push"]
-    # a low sign is worth 4, and nothing says the office is tight: half of 9, not known yet
-    assert weak.score == 22 + (4 + 4) + 18
+    # a low sign is worth 4, and with no growth sign the office's state earns nothing (PLAN-V29
+    # T1-3)
+    assert weak.score == 22 + 4 + 18
     assert weak.score < verdict().score
 
 
@@ -837,8 +849,8 @@ def test_each_sign_on_the_card_says_how_strong_it_is() -> None:
         ]
     )
     assert {score.trigger.id: score.strength for score in result.triggers} == {
-        "lease_ending": "very_high",
         "capital_raise": "high",
+        "lease_ending": "medium",  # PLAN-V29 T1-3, was very high
         "new_ceo": "medium",
         "culture_change": "low",
     }
@@ -889,7 +901,7 @@ def test_a_recent_dissolved_deal_waits_unless_a_new_trigger_appears() -> None:
 
 
 def test_unhealthy_is_a_dampener_not_a_drop_and_a_local_team_that_cant_is() -> None:
-    assert verdict(healthy=fact(False)).result == "watch"  # 72 - 20: Tier C (it was a Drop)
+    assert verdict(healthy=fact(False)).result == "pass"  # 75 - 20: Tier B (it was a Drop)
     assert verdict(local_team_runs_project=fact(None)).result == "pass"
     assert verdict(local_team_runs_project=fact(False)).result == "drop"
 
@@ -1004,10 +1016,10 @@ def just_moved(result: Verdict) -> RuleCheck | None:
 
 
 def test_a_sign_and_a_move_4_months_ago_is_a_watch() -> None:
-    assert verdict().result == "pass"  # the sample passes, with a lease sign
+    assert verdict().result == "pass"  # the sample passes, with a growth sign and a lease
     growing = [trigger("fast_growth", "2026-10")]  # a growth sign, like Budget Direct's
     assert verdict(triggers=growing).result == "pass"
-    # The rule holds even a strong lead (Tier B after the strong dampener's 20 points: 88 - 20)
+    # The rule holds even a strong lead (Tier B after the strong dampener's 20 points: 90 - 20)
     held = verdict(**STRONG_LEAD, office_since=fact("2026-06"))
     assert (held.tier, held.result) == ("B", "watch")
     result = verdict(office_since=fact("2026-06"))
@@ -1019,7 +1031,7 @@ def test_a_sign_and_a_move_4_months_ago_is_a_watch() -> None:
         "Moved in June 2026, so probably not in the market yet",
     )
     assert history_check(result) is None  # one check says it all
-    assert result.parts and result.tier == "C"  # a Watch keeps its score and its tier (72 - 20)
+    assert result.parts and result.tier == "B"  # a Watch keeps its score and its tier (75 - 20)
 
 
 def test_a_move_14_months_ago_is_not_just_moved() -> None:
@@ -1027,8 +1039,8 @@ def test_a_move_14_months_ago_is_not_just_moved() -> None:
     assert just_moved(result) is None  # the 12-month rule doesn't apply
     check = history_check(result)
     assert check is not None and check.outcome == "flag"  # still in the last 3 years
-    assert result.dampeners[0].strength == "strong"  # so a strong dampener: 72 - 20 = 52
-    assert (result.tier, result.result) == ("C", "watch")
+    assert result.dampeners[0].strength == "strong"  # so a strong dampener: 75 - 20 = 55
+    assert (result.tier, result.result) == ("B", "pass")  # not held at Watch, unlike a recent move
 
 
 def test_a_drop_stays_a_drop_when_it_just_moved() -> None:
@@ -1089,9 +1101,13 @@ def test_9_years_with_no_fitout_gets_the_old_office_sign() -> None:
     )
     assert (sign.trigger.date, sign.trigger.source_url) == (None, NEWS)  # the move-in's source
     assert sign.timing_points == 1  # undated: the years at the address earn their own points
-    assert result.result == "pass"  # a main sign, alone enough (TBC with Levi: or a Director)
+    # An office sign alone: Tier C at most, a Watch (PLAN-V29 T1-3, TBC with Levi)
+    assert (result.score, result.tier, result.result) == (22 + 25 + 18, "C", "watch")
     assert score_check(result, "strongest_sign").earned == 25  # very high
-    assert score_check(result, "office_constrained").earned == 9  # 8+ years at the address
+    assert score_check(result, "office_constrained").earned == 0  # with no growth sign beside it
+    grows = verdict(triggers=[trigger("fast_growth", "2026-09-01")], office_since=fact("2017-06"))
+    assert (grows.tier, grows.result) == ("A", "pass")
+    assert score_check(grows, "office_constrained").earned == 9  # 8+ years at the address
 
 
 def test_9_years_with_a_fitout_in_2022_has_no_old_office_sign() -> None:
@@ -1156,8 +1172,10 @@ def test_claude_never_gives_the_old_office_sign() -> None:
 
 
 def test_real_news_ranks_above_the_old_office_sign() -> None:
-    result = verdict(office_since=fact("2017-06"))  # with the sample's fresh lease sign
-    assert [score.trigger.id for score in result.triggers] == ["lease_ending", "long_tenure"]
+    """Of two very high signs, the one in the news ranks first: its date and source rank it."""
+    merger = [trigger("merger_or_takeover", "2026-09-01")]
+    result = verdict(triggers=merger, office_since=fact("2017-06"))
+    assert [score.trigger.id for score in result.triggers] == ["merger_or_takeover", "long_tenure"]
 
 
 def test_unknown_size_with_a_trigger_needs_a_check() -> None:
@@ -1311,7 +1329,7 @@ def test_a_booming_industry_sign_counts_as_a_main_sign() -> None:
     )
     assert result.triggers[0].trigger.id == "hot_industry_growth"
     assert result.triggers[0].group == "main"
-    assert result.triggers[0].strength == "medium"  # a sector tailwind
+    assert result.triggers[0].strength == "high"  # a sector tailwind (PLAN-V29 T1-3, was medium)
 
 
 # --- Not known yet counts half (PLAN-V21 T2-2) ----------------------------------------------------
@@ -1340,7 +1358,7 @@ def test_a_check_that_fails_earns_nothing() -> None:
 def test_half_points_raise_the_score_but_not_the_confidence_or_the_points_checked() -> None:
     before = judge(make_facts(), NEW, with_share(0), TODAY)
     after = judge(make_facts(), NEW, with_share(0.5), TODAY)
-    assert (before.score, after.score) == (72, 74)  # the warm path's 2 of 4
+    assert (before.score, after.score) == (73, 75)  # the warm path's 2 of 4
     assert after.confidence == before.confidence
     assert [part.checked for part in after.parts] == [part.checked for part in before.parts]
     assert score_check(before, "warm_path").detail == ""

@@ -20,7 +20,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, computed_field
 
 from core.api.errors import FieldError
-from core.api.models import OutModel
+from core.api.models import OutModel, no_default_in_types, optional_in_types
 from core.hubspot.matching import Status as HubSpotStatus
 
 RunStatus = Literal["queued", "running", "done", "failed", "cancelled", "interrupted"]
@@ -52,6 +52,13 @@ class RunCaps(OutModel):
 
 class RunCounts(OutModel):
     """What a run has done so far. All zero until it does it."""
+
+    # PLAN-V29 T1-1's two counts are left out of `required` in the website's types, so the
+    # website's own counts, written before they existed, still type-check. The API always sends
+    # them.
+    model_config = ConfigDict(
+        json_schema_extra=optional_in_types("past_stage_before", "past_stage_after")
+    )
 
     slices: int = Field(0, description="Searches planned for discovery (a trigger in a city)")
     slices_done: int = 0
@@ -89,6 +96,20 @@ class RunCounts(OutModel):
     )
     sweeps_done: int = Field(0, description="Search sweeps finished so far")
     topped_up: int = Field(0, description="Companies added from the HubSpot watchlist")
+    # PLAN-V29 T1-1: companies past the lead stage (a lease signed, a space committed, a design or
+    # fitout under way), before and after research
+    past_stage_before: int = Field(
+        0,
+        description="Companies left out before research as past the lead stage: discovery found "
+        "only news of a signed lease or a move. They are in `skipped` too.",
+        json_schema_extra=no_default_in_types,
+    )
+    past_stage_after: int = Field(
+        0,
+        description="Leads the research found past the lead stage: left out, or held at Watch, "
+        "as the Lead Finder's rules say. Worked out from the run's leads when it ends.",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class RunOut(OutModel):
