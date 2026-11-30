@@ -215,8 +215,8 @@ def test_industries_that_pass_the_search_cap_are_left_out_last_first_and_said() 
     assert len(make_slices(fitted, RULES)) == 8 + 2 * 2
     check_discovery_size(params, SETTINGS, CAPS)  # the run is never too big for its industries
     assert left_out_words(left_out, 5, RULES) == (
-        "Left out 3 of the run's 5 industries, to stay within its search cap: Critical minerals, "
-        "Engineering and technical services and Technology and telecommunications."
+        "Left out 3 of the run's 5 industries, to stay within its search cap: Critical minerals; "
+        "Engineering and technical services; Technology and telecommunications."
     )
     assert left_out_words(["technology"], 2, RULES) == (
         "Left out 1 of the run's 2 industries, to stay within its search cap: Technology and "

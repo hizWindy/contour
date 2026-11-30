@@ -199,10 +199,11 @@ def within_search_cap[Params: (DiscoveryParams, LeadFinderRunParams)](
 
 def left_out_words(left_out: Sequence[str], asked: int, rules: LeadFinderRules) -> str:
     """The run feed's line for the industries the search cap left out (PLAN-V29 T2-2), like "Left
-    out 2 of the run's 5 industries, to stay within its search cap: Defence and Technology."."""
+    out 2 of the run's 5 industries, to stay within its search cap: Defence; Critical minerals.".
+    Semicolons part them, because a label can hold "and" ("Engineering and technical services")."""
     industries = rules.queries.industries
     labels = [found.label if (found := industries.get(i)) else i for i in left_out]
-    names = labels[0] if len(labels) == 1 else f"{', '.join(labels[:-1])} and {labels[-1]}"
+    names = "; ".join(labels)
     return (
         f"Left out {len(left_out)} of the run's {asked} industries, to stay within its search "
         f"cap: {names}."
