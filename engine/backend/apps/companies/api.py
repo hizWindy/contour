@@ -9,7 +9,7 @@ notes (PLAN-V14) in api_script.py, the call notes (PLAN-V17) in api_notes.py, Me
 (PLAN-V17) in api_meetings.py, and the Assistant (PLAN-V22) in api_assistant.py.
 """
 
-from typing import Annotated
+from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, Path, Query
 
@@ -22,6 +22,8 @@ from apps.companies import (
     meeting_store,
     store,
 )
+from apps.companies.accounts import api as accounts_api
+from apps.companies.accounts import picks as account_picks
 from apps.companies.deals import DealState
 from apps.companies.deps import LeadsDep
 from apps.companies.live_voice import api as live_voice_api
@@ -35,13 +37,15 @@ from apps.companies.schemas import (
     SortOrder,
     Source,
 )
-from core.api.access import SignedInDep, need
+from core.api.access import SignedInDep, can_feature, feature_not_allowed, need
 from core.api.deps import SessionDep, SettingsDep
 from core.api.errors import Problem
 from core.api.models import OFFSET_MAX, SafeText
 from core.api.signin import NowDep
+from core.auth import users
 
 router = APIRouter()
+ACCOUNTS_FEATURE: Final = "companies.research"  # My accounts goes with Research (choice 2)
 
 
 Key = Annotated[
@@ -76,12 +80,16 @@ def not_found() -> Problem:
         "then ties go A to Z. With the Lead Finder tick, its good leads that aren't in HubSpot "
         "yet are added (`source` lead, with no last activity, so they come last), and each row "
         "has the Lead Finder's newest result. `q` looks in the name, website and industry. "
-        "`city` matches the company's city or any of its offices."
+        "`city` matches the company's city or any of its offices. `worth_a_call` keeps only my "
+        "HubSpot companies most worth a call this month (My accounts, PLAN-V29): it needs the "
+        "Research tick (403 `feature_not_allowed` without), and with no HubSpot user it finds "
+        "none."
     ),
 )
 async def list_companies(
     session: SessionDep,
     leads: LeadsDep,
+    auth: SignedInDep,
     q: Annotated[SafeText | None, Query(max_length=200)] = None,
     city: Annotated[SafeText | None, Query(max_length=120)] = None,
     owner: Annotated[SafeText | None, Query(max_length=120)] = None,
@@ -91,7 +99,15 @@ async def list_companies(
     order: SortOrder | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = store.PAGE_SIZE,
     offset: Annotated[int, Query(ge=0, le=OFFSET_MAX)] = 0,
+    worth_a_call: Annotated[
+        bool, Query(description="Only my companies worth a call this month (My accounts)")
+    ] = False,
 ) -> CompanyPage:
+    only: tuple[str, ...] | None = None
+    if worth_a_call:
+        if not can_feature(auth, ACCOUNTS_FEATURE):
+            raise feature_not_allowed(ACCOUNTS_FEATURE, await users.platform_admin_name(session))
+        only = tuple(await account_picks.pick_ids(session, auth))
     query = store.ListQuery(
         q=q or None,
         city=city or None,
@@ -102,6 +118,7 @@ async def list_companies(
         order=order,
         limit=limit,
         offset=offset,
+        only=only,
     )
     return await store.list_companies(session, query, leads)
 
@@ -154,6 +171,7 @@ router.include_router(api_meetings.router)
 router.include_router(api_assistant.router)
 router.include_router(live_voice_api.router)  # PLAN-V28: live voice
 router.include_router(research_api.router)  # PLAN-V29 T3-2: Research
+router.include_router(accounts_api.router)  # PLAN-V29 T4-1: My accounts
 
 
 @router.get(

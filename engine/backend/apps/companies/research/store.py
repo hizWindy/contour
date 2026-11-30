@@ -18,7 +18,7 @@ calls nothing above it.
 """
 
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from datetime import datetime
 from decimal import Decimal
 from typing import Final
@@ -166,6 +166,29 @@ async def current(session: AsyncSession, company: Company) -> ResearchReport | N
 
 async def get(session: AsyncSession, report_id: uuid.UUID) -> ResearchReport | None:
     return await session.get(ResearchReport, report_id)
+
+
+async def fresh_for_hubspot(
+    session: AsyncSession, hubspot_ids: Collection[str], since: datetime
+) -> dict[str, ResearchReport]:
+    """The newest finished report of each of these HubSpot companies, finished since `since`
+    (My accounts' free pass, PLAN-V29 choice 24). One query for them all."""
+    if not hubspot_ids:
+        return {}
+    rows = await session.scalars(
+        select(ResearchReport)
+        .where(
+            ResearchReport.status == "done",
+            ResearchReport.hubspot_id.in_(sorted(hubspot_ids)),
+            ResearchReport.finished_at >= since,
+        )
+        .order_by(ResearchReport.hubspot_id, ResearchReport.finished_at.desc())
+    )
+    newest: dict[str, ResearchReport] = {}
+    for row in rows:
+        if row.hubspot_id is not None:
+            newest.setdefault(row.hubspot_id, row)
+    return newest
 
 
 # --- Core's run tables, read only --------------------------------------------------------------

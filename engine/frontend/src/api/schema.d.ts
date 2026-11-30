@@ -166,9 +166,29 @@ export interface paths {
         };
         /**
          * List companies
-         * @description One page of companies from the HubSpot copy. `sort`: `last_activity` (the default: the newest of HubSpot's Last activity date and Last contacted, newest first), `name`, `staff`, `lease` or `last_talk`; `order` turns it round. An empty value goes last, then ties go A to Z. With the Lead Finder tick, its good leads that aren't in HubSpot yet are added (`source` lead, with no last activity, so they come last), and each row has the Lead Finder's newest result. `q` looks in the name, website and industry. `city` matches the company's city or any of its offices.
+         * @description One page of companies from the HubSpot copy. `sort`: `last_activity` (the default: the newest of HubSpot's Last activity date and Last contacted, newest first), `name`, `staff`, `lease` or `last_talk`; `order` turns it round. An empty value goes last, then ties go A to Z. With the Lead Finder tick, its good leads that aren't in HubSpot yet are added (`source` lead, with no last activity, so they come last), and each row has the Lead Finder's newest result. `q` looks in the name, website and industry. `city` matches the company's city or any of its offices. `worth_a_call` keeps only my HubSpot companies most worth a call this month (My accounts, PLAN-V29): it needs the Research tick (403 `feature_not_allowed` without), and with no HubSpot user it finds none.
          */
         get: operations["list_companies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/accounts/picks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My accounts worth a call this month
+         * @description Free: our database only (PLAN-V29 choices 26 and 27). The signed-in person's HubSpot companies most worth a call, from the newest monthly scan that covers them (or `month`, like 2026-12), best first: Jump on this now first, then the score. Each has its reasons, each with its source, day and link. The property tools' lease ends show only with a Lead Finder tick. `scan` says how the month's scan went, and `scan_on` and `next_scan_on` when the next one runs. With no list, `empty_reason` says why: nobody signed in, no HubSpot user or not linked yet, the scan is off or hasn't run, it is running, or no company showed a change. Today's part asks with `limit=5`. Needs the Research tick.
+         */
+        get: operations["my_picks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2848,6 +2868,169 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccountPickOut
+         * @description One company worth a call this month.
+         */
+        AccountPickOut: {
+            /** City */
+            city: string | null;
+            /**
+             * Company
+             * @description Its name in our HubSpot copy now, or as it was at the scan if it has left
+             */
+            company: string;
+            /** Domain */
+            domain: string | null;
+            /**
+             * Hubspot Id
+             * @description The HubSpot company: its key on the Companies page
+             */
+            hubspot_id: string;
+            /**
+             * Jump
+             * @description Jump on this now: a new top leader, or a strong growth sign or merger, from the last 14 days. These come first
+             */
+            jump: boolean;
+            /**
+             * Last Activity
+             * @description The newest of HubSpot's last activity and last contacted, Melbourne time
+             */
+            last_activity: string | null;
+            /**
+             * Rank
+             * @description 1 is the most worth a call
+             * @example 1
+             */
+            rank: number;
+            /**
+             * Reasons
+             * @description Why it is worth a call: Jump first, then the strongest
+             */
+            reasons: components["schemas"]["AccountReason"][];
+            /**
+             * Score
+             * @description Its score: the best reason's points, and a little more
+             */
+            score: number;
+            /**
+             * Staff
+             * @description HubSpot's number of employees
+             */
+            staff: number | null;
+        };
+        /**
+         * AccountPicksPage
+         * @description My companies most worth a call this month, best first.
+         */
+        AccountPicksPage: {
+            /**
+             * Empty Reason
+             * @description Why there are none, in plain words: no sign-in, no HubSpot user, the scan is off or hasn't run yet, it is running, or no company showed a change
+             */
+            empty_reason: string | null;
+            /** Items */
+            items: components["schemas"]["AccountPickOut"][];
+            /**
+             * Month
+             * @description The month the list is for. None: no list yet
+             */
+            month: string | null;
+            /**
+             * Next Scan On
+             * @description When the next scan runs, Melbourne time. None while the scan is off
+             */
+            next_scan_on: string | null;
+            /** @description That month's scan */
+            scan: components["schemas"]["AccountScanOut"] | null;
+            /**
+             * Scan On
+             * @description The monthly scan is switched on
+             */
+            scan_on: boolean;
+            /**
+             * Total
+             * @description How many picks the month has
+             */
+            total: number;
+        };
+        /**
+         * AccountReason
+         * @description One reason a company is worth a call.
+         */
+        AccountReason: {
+            /**
+             * Day
+             * @description When it happened, or when the record says so. None: no day
+             */
+            day: string | null;
+            /**
+             * Jump
+             * @description This reason makes the company Jump on this now
+             */
+            jump: boolean;
+            /**
+             * Kind
+             * @description lease_end: the property tools' lease end, 1 to 3 years away. report_sign: a sign in the company's fresh research report. growth, leader, merger, office: the news check's growth sign, new top leader, merger or office news, from the last 30 days
+             * @enum {string}
+             */
+            kind: "lease_end" | "report_sign" | "growth" | "leader" | "merger" | "office";
+            /**
+             * Source
+             * @description Where it is from: Property Daily, Arealytics, Research, or the news page's site
+             * @example news.example.com
+             */
+            source: string;
+            /**
+             * Text
+             * @description The reason in plain words
+             * @example Property Daily: the lease ends March 2028.
+             */
+            text: string;
+            /**
+             * Url
+             * @description Its page: the news page, the tool's record, the sign's page, or /research/<id> for a report's sign without a page of its own
+             */
+            url: string | null;
+        };
+        /**
+         * AccountScanOut
+         * @description The month's scan, as the list says it.
+         */
+        AccountScanOut: {
+            /**
+             * Finished At
+             * @description When it ended. None while it runs
+             */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Month
+             * Format: date
+             * @description The month's first day
+             */
+            month: string;
+            /**
+             * News
+             * @description How far its news checks got: checked (it went through every company it meant to; one Claude couldn't answer waits for the next start), names_off (none: HubSpot names may not go to Claude), cap (stopped at the month's limit), daily_limit, or claude_off. None while it runs
+             */
+            news: ("checked" | "names_off" | "cap" | "daily_limit" | "claude_off") | null;
+            /**
+             * Status
+             * @description running, done, stopped (the backend stopped; its next start carries on) or failed
+             * @enum {string}
+             */
+            status: "running" | "done" | "stopped" | "failed";
+            /**
+             * Words
+             * @description What the list should say about it, in plain words, when anything: why the news was not checked, or why the scan stopped
+             */
+            words: string | null;
+        };
         /** ActivityItem */
         ActivityItem: {
             /**
@@ -14819,6 +15002,8 @@ export interface operations {
                 order?: ("asc" | "desc") | null;
                 limit?: number;
                 offset?: number;
+                /** @description Only my companies worth a call this month (My accounts) */
+                worth_a_call?: boolean;
             };
             header?: never;
             path?: never;
@@ -14833,6 +15018,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyPage"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    my_picks: {
+        parameters: {
+            query?: {
+                /** @description Companies on a page */
+                limit?: number;
+                /** @description Companies to skip */
+                offset?: number;
+                /** @description Another month's list, like 2026-11 */
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountPicksPage"];
                 };
             };
             /** @description The request can't be understood */

@@ -369,6 +369,23 @@ TEXT: dict[str, tuple[str, str]] = {
         "A company's finished report younger than this opens at once on the Research tab, with "
         "Research again. An older one stays in its history. 30 to start, TBC.",
     ),
+    "account_scan_cap_usd": (
+        "My accounts: monthly limit for news checks (US$)",
+        "The most the monthly scan's news checks may cost in a month (Melbourne months), every "
+        "person together. At the limit the scan stops checking news and keeps what it found. 0 "
+        "checks no news, and the free ranking still runs. US$40 to start, TBC.",
+    ),
+    "account_picks_per_owner": (
+        "My accounts: companies kept for each person",
+        "How many of a person's HubSpot companies the monthly scan keeps as worth a call, the "
+        "best first. Only a company with a change is kept. 50 to start, TBC with Levi.",
+    ),
+    "account_news_per_owner": (
+        "My accounts: news checks for each person",
+        "How many of a person's best companies, after the free ranking, get a news check each "
+        "month, at about US$0.05 a check (TBC). A company is checked once a month. 150 to start, "
+        "TBC.",
+    ),
     "match_fuzzy_min": (
         "Close-name score (0 to 100)",
         "How alike two company names must be to count as a possible match in HubSpot.",

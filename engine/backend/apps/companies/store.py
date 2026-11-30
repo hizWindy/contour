@@ -100,6 +100,8 @@ class ListQuery:
     order: SortOrder | None = None
     limit: int = PAGE_SIZE
     offset: int = 0
+    # Only these HubSpot companies (My accounts' "Worth a call", PLAN-V29): no leads then.
+    only: tuple[str, ...] | None = None
 
 
 # --- The list ----------------------------------------------------------------------------------
@@ -170,6 +172,8 @@ def _hubspot_rows(query: ListQuery, on: date, hook: CompanyLeads | None) -> AnyS
         lead_result.label("lead_result"),
         lead_score.label("lead_score"),
     ).select_from(joined)
+    if query.only is not None:
+        statement = statement.where(company.hubspot_id.in_(query.only))
     if query.q:
         pattern = _like(query.q)
         statement = statement.where(
@@ -264,7 +268,7 @@ async def list_companies(
     parts: list[AnySelect] = []
     if query.source in (None, "hubspot"):
         parts.append(_hubspot_rows(query, on, hook))
-    if hook is not None and query.source in (None, "lead"):
+    if hook is not None and query.source in (None, "lead") and query.only is None:
         lead_part = _lead_rows(query, hook)
         if lead_part is not None:
             parts.append(lead_part)

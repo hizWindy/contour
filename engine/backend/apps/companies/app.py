@@ -3,6 +3,7 @@ needs. Its rows from other projects come through their `company_leads` hook."""
 
 from fastapi import FastAPI
 
+from apps.companies.accounts.job import stop_account_scan
 from apps.companies.activity import ACTIVITY, SPEND_KINDS
 from apps.companies.api import router
 from apps.companies.data_tables import DATA_TABLES
@@ -79,8 +80,9 @@ async def stop_meeting_forms(app: FastAPI) -> None:
 
 async def stop_background(app: FastAPI) -> None:
     """What runs in the background stops when the backend does: the preps, the sorts, the
-    sending, the pre-reads, then live voice's talks (kept as dropped, so the browser can carry on
-    with the next backend, PLAN-V28 T1-4). One that fails never keeps the others running."""
+    sending, the pre-reads, live voice's talks (kept as dropped, so the browser can carry on with
+    the next backend, PLAN-V28 T1-4), then My accounts' scan (marked stopped, so its next start
+    carries on, PLAN-V29 T4-1). One that fails never keeps the others running."""
     try:
         await stop_preps(app)
     finally:
@@ -93,7 +95,10 @@ async def stop_background(app: FastAPI) -> None:
                 try:
                     await stop_meeting_forms(app)
                 finally:
-                    await stop_live_voice(app)
+                    try:
+                        await stop_live_voice(app)
+                    finally:
+                        await stop_account_scan(app)
 
 
 def check_rules() -> None:
@@ -116,7 +121,7 @@ APP = AppSpec(
     spend_kinds=SPEND_KINDS,
     editables=EDITABLES,  # calls not yet sent (PLAN-V26 T4-3)
     data_tables=DATA_TABLES,  # Admin's Data tab (PLAN-V26 Part 4)
-    jobs=JOBS,  # the morning search ahead (PLAN-V10 D5)
+    jobs=JOBS,  # the morning search ahead (PLAN-V10 D5), My accounts' scan (PLAN-V29)
     on_shutdown=stop_background,  # running preps and sorts stop and log their spend
     schemas=LIVE_VOICE_MESSAGES,  # live voice's socket messages, for the website (PLAN-V28)
     # A research's report is filled when its run ends, with nobody watching (PLAN-V29 T3-1)

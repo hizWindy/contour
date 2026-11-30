@@ -101,6 +101,10 @@ EDITABLE_KEYS: Final[list[str]] = [
     "model_deep",
     # Research (PLAN-V29 choice 19): how long a report opens at once
     "research_reuse_days",
+    # My accounts' monthly scan (PLAN-V29 choices 25, 26 and 28)
+    "account_scan_cap_usd",
+    "account_picks_per_owner",
+    "account_news_per_owner",
     "match_fuzzy_min",
     "match_profile_min",
     # Call prep (PLAN-V10 D3, D5)
@@ -516,6 +520,15 @@ class Settings(BaseSettings):
     # "Research again"; an older one stays in the company's history. 30, TBC (A2). The style above
     # is also the Research tab's (choice 17), shown as "Research style".
     research_reuse_days: int = Field(30, ge=1, le=365)
+    # My accounts (PLAN-V29 Part 4). The monthly scan is a job, off until it is switched on in
+    # Schedules (choice 23). Its news checks may cost at most `account_scan_cap_usd` a month,
+    # every person together (Melbourne months): US$40 suggested, TBC (A2). 0 checks no news, and
+    # the free ranking still runs. It keeps the best `account_picks_per_owner` of each person's
+    # HubSpot companies (50, TBC), and checks the news of their best `account_news_per_owner`
+    # after the free ranking (150, TBC, about US$0.05 each).
+    account_scan_cap_usd: Decimal = Field(Decimal("40"), ge=Decimal("0"), le=Decimal("200"))
+    account_picks_per_owner: int = Field(50, ge=5, le=200)
+    account_news_per_owner: int = Field(150, ge=0, le=500)
     match_fuzzy_min: int = Field(90, ge=70, le=100)  # close-name score, 0 to 100
     match_profile_min: float = Field(0.90, ge=0.70, le=1.0)  # look-alike similarity
 

@@ -121,6 +121,7 @@ ROUTES = [
     ("POST", f"{API}/companies/research/reports"),
     ("GET", f"{API}/companies/research/reports/{{report_id}}"),
     ("GET", f"{API}/companies/research/reports/{{report_id}}/findings"),
+    ("GET", f"{API}/companies/accounts/picks"),  # PLAN-V29 T4-1: My accounts
     ("POST", f"{API}/companies/assistant/voice/session"),  # PLAN-V28 T1-2
     ("GET", f"{API}/companies/assistant/voice/month"),  # PLAN-V28 T1-5
     ("POST", f"{API}/auth/login"),
