@@ -16,9 +16,11 @@ export interface DetailLine {
   value: string
 }
 
-/** Names for the ids a run's parameters hold: sign (trigger) labels and area labels. */
+/** Names for the ids a run's parameters hold: sign (trigger) labels and industry labels. */
 export interface DetailNames {
   triggers: ReadonlyMap<string, string>
+  /** Levi's top industries, by id (PLAN-V29 T2-2). An id with no name shows as it is. */
+  industries?: ReadonlyMap<string, string>
 }
 
 const AREA_WORDS: Record<string, string> = { cbd: 'CBD', inner: 'inner suburbs', all: 'whole city' }
@@ -66,6 +68,16 @@ export function setupLines(run: Run, names: DetailNames): DetailLine[] {
     lines.push({
       label: 'Signs',
       value: triggers.map((id) => names.triggers.get(id) ?? id).join('; '),
+    })
+  }
+
+  // PLAN-V29 T2-2: Levi's top industries it was asked to search too (an automatic run asks for
+  // all of them). Any the search cap left out are named in the run's feed.
+  const industries = strings(params.industries)
+  if (industries.length > 0) {
+    lines.push({
+      label: 'Industries',
+      value: industries.map((id) => names.industries?.get(id) ?? id).join('; '),
     })
   }
 

@@ -1,8 +1,8 @@
 /**
  * The details of one run, under its live progress:
  *
- * - `RunSetupCard`: what the run was asked to do (kind, cities and areas, signs, how far back,
- *   limits), when it ran and for how long, and the rules and prompt versions it used.
+ * - `RunSetupCard`: what the run was asked to do (kind, cities and areas, signs, industries, how
+ *   far back, limits), when it ran and for how long, and the rules and prompt versions it used.
  * - `RunCostSplit`: where the money went: finding companies vs researching them, and the average
  *   per company researched. Read from the run's search log.
  * - `RunLeads`: every company the run researched, as Levi's section 9 lists them (PLAN-V16
@@ -49,13 +49,17 @@ function Lines({ lines, label }: { lines: DetailLine[]; label: string }) {
 export function RunSetupCard({ run, className }: { run: Run; className?: string }) {
   const options = useRunOptions()
   const triggers = new Map((options.data?.triggers ?? []).map((item) => [item.id, item.label]))
+  const industries = new Map((options.data?.industries ?? []).map((item) => [item.id, item.label]))
   return (
     <Card className={className}>
       <CardHeader>
         <CardTitle className="text-section font-semibold">What it looked for</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <Lines label="What the run was asked to do" lines={setupLines(run, { triggers })} />
+        <Lines
+          label="What the run was asked to do"
+          lines={setupLines(run, { triggers, industries })}
+        />
         <Lines label="When it ran" lines={timingLines(run)} />
         <p className="text-caption break-words text-muted-foreground">
           Rules version {run.rules_version}. Prompts: {run.prompt_versions}.

@@ -57,6 +57,8 @@ export type LeadOrigin = LeadRow['origin']
 export type RunOptions = Schemas['RunOptions']
 export type CityOption = Schemas['CityOption']
 export type CityGroup = CityOption['group']
+/** One of Levi's top industries a discovery run may search, with the roles it hires (PLAN-V29). */
+export type IndustryOption = Schemas['IndustryOption']
 export type LeadFinderRules = Schemas['LeadFinderRules']
 export type SignStrength = Schemas['Sign']['strength']
 export type Tier = NonNullable<LeadRow['tier']>
