@@ -97,6 +97,10 @@ Added 30 Nov 2026. These use the plan's numbers (L1 to L11 in [PLAN-V29](../../.
   - Critical minerals: geologists, metallurgists, mining engineers, process engineers.
   - Engineering and technical services: civil, structural and design engineers, and project managers.
   - Technology and telecommunications: software, data and network engineers, and product managers.
+- **L5. Core Signal's cost.** Core Signal tells us a company's headcount 12 months ago and its job ads, which Signal Hire can't. It is built but switched off until you say yes. Its public pages (30 Nov) list plans from US$49 a month for 2,500 credits; reading one company costs 14 credits, so that plan covers about 178 companies a month. A run reads at most 20 new companies, and each is paid for once a month. Three questions go with it:
+  - May we pay for it, and which plan?
+  - Fast growth: is 20% more headcount in 12 months, or 10 or more job ads, right? Your hiring surge was open roles of 25% or more of the local staff. 10 job ads is a lot for a 60-person company and little for a 2,000-person one.
+  - May a company from HubSpot go to Core Signal (its website only)? Today it never does.
 
 ## Answers
 

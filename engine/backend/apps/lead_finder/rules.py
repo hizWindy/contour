@@ -100,6 +100,19 @@ class Cities(Strict):
 
 
 StaffSource = Literal["hubspot", "headcount_tool", "linkedin", "web_research"]
+# The sources of a company's growth numbers (PLAN-V29 T2-3): its headcount now and 12 months ago,
+# and its open jobs. Only Core Signal so far.
+GrowthSource = Literal["core_signal"]
+
+
+class GrowthNumbers(Strict):
+    """When a growth source's numbers add a sign, by code (PLAN-V29 choice 14, TBC with Levi): the
+    headcount grew `headcount_change_pct` per cent or more in 12 months, or the company advertises
+    `open_jobs` open jobs or more. The sign must be a growth sign of the score."""
+
+    sign: str = Field("fast_growth", pattern=r"^[a-z][a-z_]*$")
+    headcount_change_pct: int = Field(20, gt=0, le=1000)
+    open_jobs: int = Field(10, gt=0, le=100_000)
 
 
 class Size(Strict):
@@ -129,6 +142,11 @@ class Size(Strict):
     # is used when it can't be matched. auto: required while the Company API answers, and the
     # name as typed while it is switched off (a 403), so it turns strict by itself (PLAN-V4 C3).
     headcount_tool_name_check: Literal["required", "optional", "auto"]
+    # PLAN-V29 T2-3: where growth numbers come from. A source that isn't listed isn't asked, so the
+    # empty list keeps Core Signal off. A default_factory, so the website's types take both as
+    # optional: the Rules page's test data was written before them.
+    growth_sources: list[GrowthSource] = Field(default_factory=list)
+    growth_numbers: GrowthNumbers = Field(default_factory=GrowthNumbers)
 
     @model_validator(mode="after")
     def check_ranges(self) -> Self:
@@ -144,6 +162,8 @@ class Size(Strict):
             raise ValueError("growth_signs lists a sign twice")
         if len(set(self.staff_sources)) != len(self.staff_sources):
             raise ValueError("staff_sources lists a source twice")
+        if len(set(self.growth_sources)) != len(self.growth_sources):
+            raise ValueError("growth_sources lists a source twice")
         if self.office_m2_min >= self.office_m2_max:
             raise ValueError("office_m2_min must be below office_m2_max")
         low, high = self.director_band_m2
@@ -808,6 +828,16 @@ class Criteria(Strict):
             raise ValueError(
                 f"score.growth_signs can't hold a sign the code adds: {', '.join(made)}"
             )
+        return self
+
+    @model_validator(mode="after")
+    def check_growth_numbers_sign(self) -> Self:
+        """The sign a growth source's numbers add (PLAN-V29 T2-3) is one of the score's growth
+        signs, so it counts as growth first (T1-3). Claude and the searches still report it too:
+        the code adds its own beside theirs, and the same sign twice is never two signs."""
+        sign = self.size.growth_numbers.sign
+        if sign not in self.score.growth_signs:
+            raise ValueError(f"size.growth_numbers.sign {sign!r} must be one of score.growth_signs")
         return self
 
     @property

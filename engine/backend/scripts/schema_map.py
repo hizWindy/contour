@@ -134,6 +134,11 @@ PURPOSE = {
     "lead_finder.signalhire_details": (
         "Signal Hire's company record, saved so a company is paid for once a month."
     ),
+    "lead_finder.coresignal_details": (
+        "Core Signal's growth numbers for a company, by its website (PLAN-V29 T2-3): the "
+        "headcount now and 12 months before, and the job ads open, saved so a company is paid "
+        "for once a month. Counts and a company name only."
+    ),
     "companies.voice_sessions": (
         "One row for each live voice talk (PLAN-V28): who, when, its status and why it ended, "
         "tokens, seconds, tool calls, reconnects and the estimated US$. Counts only: no sound, no "

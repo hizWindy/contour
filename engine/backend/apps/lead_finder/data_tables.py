@@ -53,4 +53,16 @@ DATA_TABLES: Final = (
         search=("slug",),
         newest="fetched_at",
     ),
+    DataTable(  # PLAN-V29 T2-3: empty while Core Signal is off
+        "lead_finder.coresignal_details",
+        "Core Signal growth numbers",
+        GROUP,
+        (
+            C("fetched_at", "Read"),
+            C("domain", "Website"),
+            C("details", "Details"),
+        ),
+        search=("domain",),
+        newest="fetched_at",
+    ),
 )

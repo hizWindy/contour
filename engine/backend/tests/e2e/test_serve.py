@@ -22,6 +22,7 @@ from apps.companies.research import store as research_store
 from core.api.deps import claude_dependency
 from core.company_leads import CompanyReport
 from core.config import Settings, get_settings
+from core.coresignal.client import get_coresignal
 from core.hubspot.check import DEALS_WRITE_SCOPE
 from core.memory.embedder import get_embedder
 from core.signalhire.client import get_signalhire
@@ -85,12 +86,14 @@ def test_runs_and_the_research_route_use_the_fake_claude() -> None:
 @pytest.mark.usefixtures("settings_restored")
 def test_no_key_for_a_real_service_survives_into_the_fake_backend() -> None:
     """Whatever engine/.env holds, a run on the fake backend reaches neither Claude nor Signal
-    Hire."""
+    Hire, nor Core Signal (PLAN-V29 T2-3)."""
     use_e2e_database()
 
     assert os.environ["ANTHROPIC_API_KEY"] == ""
     assert os.environ["SIGNALHIRE_API_KEY"] == ""
     assert get_signalhire(get_settings()) is None  # so no client can be made, even if it is on
+    assert os.environ["CORESIGNAL_API_KEY"] == ""
+    assert get_coresignal(get_settings()) is None
 
 
 @pytest.mark.integration

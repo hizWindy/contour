@@ -788,6 +788,7 @@ async def run_graph(
         run=ctx,
         rules=rules or load_rules(),
         signalhire_credits=CreditMeter(ctx.settings.signalhire_max_credits_per_run),
+        coresignal_credits=CreditMeter(ctx.settings.coresignal_max_credits_per_run),
     )
     graph = build_graph().compile(checkpointer=ctx.checkpointer)
     config = cast(RunnableConfig, {"configurable": {"thread_id": str(ctx.run_id)}})

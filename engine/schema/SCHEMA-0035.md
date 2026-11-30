@@ -1,8 +1,8 @@
 # Database schema 0035
 
-Migration `0035_v29_deals`, the newest one applied to the database `leadfinder_joinmap`.
+Migration `0035_v29_deals`, the newest one applied to the database `leadfinder_t23map`.
 
-- **Tables:** 48 in 4 schemas (`core`, `lead_finder`, `langgraph`, `companies`).
+- **Tables:** 49 in 4 schemas (`core`, `lead_finder`, `langgraph`, `companies`).
 - **Links:** 31 foreign keys and 15 soft links.
 - **Extensions:** `vector`.
 - **Made by** `engine/backend/scripts/schema_map.py` from the live database. Don't edit it by hand. Run the script after every migration. `--check` says whether this file is out of date.
@@ -468,6 +468,11 @@ erDiagram
         varchar[] features
         boolean no_hubspot_user
         boolean live_voice
+    }
+    lead_finder_coresignal_details {
+        varchar domain PK
+        jsonb details
+        timestamptz fetched_at
     }
     lead_finder_leads {
         uuid id PK
@@ -1503,6 +1508,16 @@ The people who may sign in: the login names, the password's argon2id hash, and t
 ## Tables in lead_finder
 
 The Lead Finder only.
+
+### lead_finder.coresignal_details
+
+Core Signal's growth numbers for a company, by its website (PLAN-V29 T2-3): the headcount now and 12 months before, and the job ads open, saved so a company is paid for once a month. Counts and a company name only.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `domain` | varchar(100) | no | PK |  |
+| `details` | jsonb | no |  |  |
+| `fetched_at` | timestamptz | no |  |  |
 
 ### lead_finder.leads
 

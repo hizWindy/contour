@@ -18,7 +18,9 @@ The steps, in order:
    Signal Hire and the research each give a staff number, and the first source in
    `size.staff_sources` wins (the others stay on the card). The office's size, lease end and
    move-in date come from the first source in `data_sources` (the property tools, HubSpot, then the
-   research), and the records add their own signs. Apply the rules and the score.
+   research), and the records add their own signs. While Core Signal is on (PLAN-V29 T2-3), its
+   growth numbers go on the card and may add the fast growth sign (`coresignal_company.py`).
+   Apply the rules and the score.
 6. Why now (PLAN-V12, while `why_now_enabled` is on): for a Pass, a Watch or a Director review,
    one short Claude request with no web search writes why to call now (apps/lead_finder/why.py).
    It comes after the judging, so it never changes the result or the score. Then save the card,
@@ -40,7 +42,7 @@ What a run relies on:
   The same goes for Signal Hire: the transaction ends before it is asked.
 - A failure at Signal Hire is a line in the problems. It never stops a lead or a run
   (apps/lead_finder/headcount.py, signalhire_company.py). The same goes for the property tools'
-  lookup, and no connection is held while it reads a site.
+  lookup, and no connection is held while it reads a site, and for Core Signal.
 """
 
 import asyncio
@@ -59,6 +61,13 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder.context import CreditMeter, Origin, ResearchContext, Signal
+from apps.lead_finder.coresignal_company import (
+    GrowthFacts,
+    growth_for_card,
+    look_up_growth,
+    wants_growth,
+    with_growth_sign,
+)
 from apps.lead_finder.fields import (
     AngleNotes,
     CompanyCoreForm,
@@ -146,9 +155,11 @@ from apps.lead_finder.sourcing import (
 )
 from apps.lead_finder.tables import LIMITS, Lead, clip, company_key
 from apps.lead_finder.why import WhyNow, WhySkipped, why_skip, write_why_now
+from core.api.models import optional_in_types
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import Claude, ClaudeError, ClaudeUnavailable, Reply, WebTools
 from core.config import Settings
+from core.coresignal.client import CoreSignal, get_coresignal
 from core.hubspot.matching import (
     HubSpotMatch,
     MatchCandidate,
@@ -294,7 +305,12 @@ class ResearchCost(BaseModel):
 
 
 class LeadCard(BaseModel):
-    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+    # PLAN-V29 T2-3's growth numbers are left out of `required` in the website's types, so its
+    # test cards, written before them, still type-check. The API always sends them.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("growth"),
+    )
 
     id: uuid.UUID
     company: str
@@ -373,6 +389,13 @@ class LeadCard(BaseModel):
         default=None,
         description="Signal Hire's details for the company: its checked name, website, industry, "
         "offices and staff in all. Empty unless Signal Hire is on and knows the company.",
+    )
+    growth: GrowthFacts | None = Field(
+        default=None,
+        description="Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 "
+        "months before, the change in per cent and the job ads open, with their source and when "
+        "it was read, and the sign they added. Empty unless Core Signal is switched on and knows "
+        "the company's website.",
     )
     fact_sources: list[FactSource] = Field(
         default_factory=list,
@@ -491,8 +514,13 @@ class Job:
     too_small: str | None = None  # why the research stopped before Claude (PLAN-V9 B2)
     # What the property tools know (PLAN-V16 T1-8), read before the search. None: not looked up
     from_tools: CompanyProperty | None = None
-    # PLAN-V21 T1-8: a lead saved after a research error asks Signal Hire nothing
+    # PLAN-V21 T1-8: a lead saved after a research error asks Signal Hire nothing (and, since
+    # PLAN-V29 T2-3, Core Signal nothing either)
     no_signalhire: bool = False
+    # PLAN-V29 T2-3: the Core Signal credits this research may spend (the run's, shared), and
+    # whether it may pay at all: a re-fill uses saved copies only
+    growth_credits: CreditMeter = field(default_factory=lambda: CreditMeter(0))
+    growth_may_pay: bool = True
 
     @property
     def company(self) -> str:
@@ -530,9 +558,11 @@ async def research_company(
     today: date | None = None,
     context: ResearchContext | None = None,
     signalhire: SignalHire | None = None,
+    coresignal: CoreSignal | None = None,
 ) -> LeadCard:
-    """Researches one company. `signalhire` is for tests: a fake that answers from saved samples.
-    Without it, the client is made from the settings when there is a key (none when there isn't)."""
+    """Researches one company. `signalhire` and `coresignal` are for tests: fakes that answer from
+    saved samples. Without them, each client is made from the settings when there is a key (none
+    when there isn't)."""
     context = context or ResearchContext()
     now = datetime.now(UTC)
     key = company_key(request.company)
@@ -548,7 +578,7 @@ async def research_company(
     if job.too_small is not None:
         facts = empty_facts(job.company, job.too_small)
         card, hubspot, place, metro, profile_text = await _judge_and_card(
-            session, embedder, job, facts, [], covered, now, signalhire
+            session, embedder, job, facts, [], covered, now, signalhire, coresignal
         )
         card = await _why_now(session, job, claude, card)  # a Drop: says why, asks nothing
         await _save(session, embedder, job, card, hubspot, key, place, metro, profile_text)
@@ -593,7 +623,7 @@ async def research_company(
     # 5. HubSpot, rules, score. 6. Why now (PLAN-V12): after the judging, so it never changes the
     # result or the score. Then save.
     card, hubspot, place, metro, profile_text = await _judge_and_card(
-        session, embedder, job, facts, dropped, covered, now, signalhire
+        session, embedder, job, facts, dropped, covered, now, signalhire, coresignal
     )
     card = await _why_now(session, job, claude, card)
     await _save(session, embedder, job, card, hubspot, key, place, metro, profile_text)
@@ -631,6 +661,11 @@ def _new_job(
             if context.signalhire_credits is not None
             else CreditMeter(settings.signalhire_max_credits_per_run)
         ),
+        growth_credits=(
+            context.coresignal_credits
+            if context.coresignal_credits is not None
+            else CreditMeter(settings.coresignal_max_credits_per_run)
+        ),
     )
 
 
@@ -658,7 +693,7 @@ async def save_after_error(
         facts = empty_facts(job.company, RESEARCH_FAILED_SUMMARY)
         job.no_signalhire = True
         card, hubspot, place, metro, profile_text = await _judge_and_card(
-            session, embedder, job, facts, [], set(), now, None
+            session, embedder, job, facts, [], set(), now, None, None
         )
         await _save(
             session,
@@ -725,6 +760,7 @@ async def refill_lead(
             request_reserve_usd=settings.request_reserve_usd,
         ),
         today=today or now.date(),
+        growth_may_pay=False,  # Core Signal's saved copy only, as for Signal Hire (PLAN-V29 T2-3)
     )
     covered = await _notes_from_memory(session, job, now)
     await session.rollback()  # no connection waits on Claude
@@ -739,7 +775,7 @@ async def refill_lead(
         await session.commit()
 
     card, hubspot, place, metro, profile_text = await _judge_and_card(
-        session, embedder, job, facts, dropped, covered, now, None
+        session, embedder, job, facts, dropped, covered, now, None, None
     )
     card = await _why_now(session, job, claude, card)  # written again, from the new facts
     card = card.model_copy(
@@ -910,6 +946,7 @@ async def _judge_and_card(
     covered: set[str],
     now: datetime,
     signalhire: SignalHire | None,
+    coresignal: CoreSignal | None,
 ) -> tuple[LeadCard, HubSpotMatch, str | None, str | None, str]:
     """Step 5 before the save: the other sources, the rules and the score, and the card.
     Returns the card, the HubSpot match, the place, the metro city and the profile text."""
@@ -946,6 +983,10 @@ async def _judge_and_card(
     facts = record_signs(facts, job.from_tools, context.signals, metro, rules, job.today)
     facts, from_search = add_search_signs(facts, context.signals, rules)
     website = facts.website.value or request.website
+    # Core Signal's growth numbers (PLAN-V29 T2-3), while it is on: the card shows them, and they
+    # may add the fast growth sign before the rules judge the lead
+    growth = await _growth_step(session, job, website, coresignal, now)
+    facts = with_growth_sign(facts, growth, rules)
     staff, from_signalhire, signalhire_people = await _signalhire_step(
         session, job, facts, metro, website, signalhire
     )
@@ -990,6 +1031,7 @@ async def _judge_and_card(
         from_signalhire=from_signalhire,
         signalhire_people=signalhire_people,
         signalhire_company=details,
+        growth=growth,
         fact_sources=sources,
         dropped=dropped,
         problems=job.problems,
@@ -1363,6 +1405,48 @@ async def _signalhire_step(
         if owned is not None:
             await owned.aclose()
     return candidate, notes, people
+
+
+async def _growth_step(
+    session: AsyncSession,
+    job: Job,
+    website: str | None,
+    given: CoreSignal | None,
+    now: datetime,
+) -> GrowthFacts | None:
+    """Core Signal's growth numbers for the card (PLAN-V29 T2-3): the headcount now and 12 months
+    before, and the job ads open. Only while `core_signal` is in `size.growth_sources` and there is
+    a key (or a fake): else nothing is asked and nothing is said. Nothing for a company that came
+    from HubSpot, for one too small to research, or for a lead saved after an error: none of them
+    is paid for. A re-fill uses the saved copy only. Whatever goes wrong is a line in the card's
+    problems: the lead is still saved and the run goes on."""
+    if job.no_signalhire or job.too_small is not None:
+        return None
+    if not wants_growth(job.rules, origin=job.context.origin):
+        return None
+    owned = None if given is not None else get_coresignal(job.settings)  # closed below
+    client: CoreSignal | None = given if given is not None else owned
+    if client is None:  # no key: Core Signal is off
+        return None
+    try:
+        lookup = await look_up_growth(
+            client if job.growth_may_pay else None,
+            session,
+            website=website,
+            settings=job.settings,
+            credits=job.growth_credits,
+            now=now,
+        )
+    finally:
+        if owned is not None:
+            await owned.aclose()
+    job.problems.extend(lookup.problems)
+    if lookup.details is None:
+        return None
+    growth, other_company = growth_for_card(lookup.details, job.company, job.rules)
+    if other_company is not None:
+        job.problems.append(other_company)
+    return growth
 
 
 async def _too_small(session: AsyncSession, job: Job, given: SignalHire | None) -> str | None:

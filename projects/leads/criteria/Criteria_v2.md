@@ -1,6 +1,6 @@
 # Company criteria, version 2
 
-**Draft.** Levi to confirm. Last updated 2026-11-30 (how far back an automatic run looks, Levi's top industries and open roles, [PLAN-V29](../../../plan/PLAN-V29.md) T2-1 and T2-2; past the lead stage, competitors and growth first, T1-1 to T1-3; before that Levi's 9 Nov changes, [PLAN-V11](../../../plan/PLAN-V11.md), and the lead card's Why now, [PLAN-V12](../../../plan/PLAN-V12.md)). The engine now follows this version. It was built following [PLAN-V2.md](../../../plan/PLAN-V2.md), and [version 1](Criteria_v1.md) is the old one. Every number here is still **TBC** until Levi confirms it, and the engine reads them from `criteria.yaml`, so a change from Levi is an edit to that file.
+**Draft.** Levi to confirm. Last updated 2026-11-30 (Core Signal's headcount history, built but off, [PLAN-V29](../../../plan/PLAN-V29.md) T2-3; how far back an automatic run looks, Levi's top industries and open roles, T2-1 and T2-2; past the lead stage, competitors and growth first, T1-1 to T1-3; before that Levi's 9 Nov changes, [PLAN-V11](../../../plan/PLAN-V11.md), and the lead card's Why now, [PLAN-V12](../../../plan/PLAN-V12.md)). The engine now follows this version. It was built following [PLAN-V2.md](../../../plan/PLAN-V2.md), and [version 1](Criteria_v1.md) is the old one. Every number here is still **TBC** until Levi confirms it, and the engine reads them from `criteria.yaml`, so a change from Levi is an edit to that file.
 
 These rules decide which companies the research agent looks for, **before anyone calls them**. Everything new in this version is **TBC** (to be confirmed) until Levi checks it.
 
@@ -59,6 +59,7 @@ Levi said on 23 Nov that many leads came too late. One was about to move into it
 | 8 | How far back an automatic run looks | 30 days, always (PLAN-V20) | 180 days on a city's first run in 60 days, then 30 days, Levi's "four weeks". The 60 days are our guess. A run a person starts keeps its own choice: 7, 30, 90 or 180 days, 90 at first. The caps don't change. See [version 3](Criteria_v3.md), section 8 |
 | 9 | Levi's top 5 industries | One sign, the booming industry, named energy transition, defence and critical minerals | Each industry is one more search request in each place of a run, for companies hiring the roles it hires when it grows: energy transition, defence, critical minerals, engineering and technical services, and technology and telecommunications (L4). Automatic runs search all 5. A run a person starts searches the ones they pick. When they don't all fit the run's search cap, the last ones are left out first, and the feed says so (PLAN-V29 T2-2) |
 | 10 | Open roles | Not asked | The research notes how many open roles a company advertises, from its careers page or a public job board, with the link and the date. It changes no result or score yet (PLAN-V29 T2-2) |
+| 11 | Headcount history and job ads (Core Signal) | Not read: Signal Hire keeps no history | Built, but **off** until Levi agrees to its cost (L5). When on, Core Signal gives a company's headcount now and 12 months ago, and its job ads open, found by its website. The fast growth sign comes when the headcount grew 20% or more in 12 months, or there are 10 or more job ads. It changes nothing today (PLAN-V29 T2-3) |
 
 ## 2. Does it fit?
 
@@ -301,6 +302,11 @@ The engine judged the 16 leads saved in the dev database again with the version 
 - Which signs count as growth? We left out a hiring push, a growth list, a new business unit and a new facility.
 - Is a tenant advisor an office sign, as now, or a growth sign?
 - Beside a growth sign, should an old office (very high) still be the strongest sign, or should the growth sign always lead?
+
+**Open from 30 Nov (PLAN-V29, Core Signal, L5):**
+- May we pay for Core Signal? Its smallest plan is US$49 a month for 2,500 credits, about 178 companies (14 credits each). Bigger plans cost more.
+- Is fast growth right at 20% more headcount in 12 months, or 10 or more job ads? Your hiring surge was open roles of 25% or more of the local staff, and 10 job ads is a lot for a small company but little for a big one.
+- May a company from HubSpot go to Core Signal (only its website)? Today it never does.
 
 **Still open:**
 - Using a headcount tool for company numbers only.

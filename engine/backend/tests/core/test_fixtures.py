@@ -37,7 +37,7 @@ from apps.companies.tables import (
     ScriptPref,
     ScriptStyle,
 )
-from apps.lead_finder.tables import Lead, Rival, SignalHireDetails
+from apps.lead_finder.tables import CoreSignalDetails, Lead, Rival, SignalHireDetails
 from core.auth.models import AuditEntry, User, UserSession
 from core.config import get_settings
 from core.data.models import AdminEdit
@@ -101,6 +101,9 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
                 ),
                 SignalHireDetails(
                     signalhire_id=7, slug="acme", details={}, fetched_at=datetime.now(UTC)
+                ),
+                CoreSignalDetails(  # PLAN-V29 T2-3
+                    domain="northwind.example", details={}, fetched_at=datetime.now(UTC)
                 ),
                 HubSpotCompany(hubspot_id="1", name="Acme", source="export"),
                 HubSpotOwner(owner_id="11", name="Pat Lee"),

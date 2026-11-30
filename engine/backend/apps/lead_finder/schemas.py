@@ -386,9 +386,10 @@ class RivalOut(BaseModel):
 class LeadDetail(LeadCard):
     """The full lead card, and what a person has done with the lead."""
 
-    # PLAN-V29 T1-4's reason is left out of `required` in the website's types, so the website's
-    # own cards, written before it existed, still type-check. The API always sends it.
-    model_config = ConfigDict(json_schema_extra=optional_in_types("useful_reason"))
+    # PLAN-V29 T1-4's reason, and T2-3's growth numbers from the card, are left out of `required`
+    # in the website's types, so the website's own cards, written before them, still type-check.
+    # The API always sends them. (This replaces the card's own `json_schema_extra`.)
+    model_config = ConfigDict(json_schema_extra=optional_in_types("useful_reason", "growth"))
 
     status: LeadStatus
     reject_reason: RejectReason | None

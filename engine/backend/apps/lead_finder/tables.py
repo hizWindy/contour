@@ -312,3 +312,20 @@ class SignalHireDetails(Base):
     slug: Mapped[str] = mapped_column(String(100))  # Signal Hire's address for it, to find it again
     details: Mapped[dict[str, Any]] = mapped_column(JSONB)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CoreSignalDetails(Base):
+    """Core Signal's growth numbers for one company, kept for a while (PLAN-V29 T2-3).
+
+    Reading them costs 14 Core Signal credits, so a saved copy is used until it is older than
+    `coresignal_details_fresh_days`, and the same company is paid for once a month, not once for
+    each run. `domain` is the website it was asked by. `details` is the `CoreSignalCompany` of
+    core/coresignal/details.py: counts and the company's name, never a person or a contact.
+    """
+
+    __tablename__ = "coresignal_details"
+    __table_args__ = ({"schema": SCHEMA},)
+
+    domain: Mapped[str] = mapped_column(String(100), primary_key=True)  # like northwind.com.au
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

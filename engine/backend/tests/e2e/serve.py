@@ -63,6 +63,7 @@ WIPED_TABLES = (
     "core.users",
     "lead_finder.leads",
     "lead_finder.signalhire_details",
+    "lead_finder.coresignal_details",  # PLAN-V29 T2-3
     "core.searches",
     "core.memory",
     "core.run_events",
@@ -80,6 +81,7 @@ E2E_ENV_NAMES = (
     "POSTGRES_DB",
     "ANTHROPIC_API_KEY",
     "SIGNALHIRE_API_KEY",
+    "CORESIGNAL_API_KEY",  # PLAN-V29 T2-3
     "HUBSPOT_SERVICE_KEY",
     "HUBSPOT_NAMES_TO_CLAUDE_OK",
     "HUBSPOT_WRITE_ENABLED",
@@ -99,14 +101,15 @@ def use_e2e_database(
     hubspot_ok: bool = False, auth: bool = False, database: str = DATABASE
 ) -> None:
     """Points the settings at the e2e database (or the perf one) and blanks the Claude, Signal
-    Hire and HubSpot keys, so no run can reach them, whatever engine/.env holds. Sign-in is off
-    unless `auth`, and never Secure (the fake backend is plain http). Call before anything reads
-    the settings."""
+    Hire, Core Signal and HubSpot keys, so no run can reach them, whatever engine/.env holds.
+    Sign-in is off unless `auth`, and never Secure (the fake backend is plain http). Call before
+    anything reads the settings."""
     os.environ["POSTGRES_DB"] = database
     os.environ["AUTH_REQUIRED"] = "true" if auth else "false"
     os.environ["SESSION_COOKIE_SECURE"] = "false"
     os.environ["ANTHROPIC_API_KEY"] = ""
     os.environ["SIGNALHIRE_API_KEY"] = ""
+    os.environ["CORESIGNAL_API_KEY"] = ""
     os.environ["HUBSPOT_SERVICE_KEY"] = ""
     os.environ["HUBSPOT_NAMES_TO_CLAUDE_OK"] = "true" if hubspot_ok else "false"
     # HubSpot is the fake one below (`fake_hubspot`): the real client is never made, so writing

@@ -7410,6 +7410,87 @@ export interface components {
             text: string;
         };
         /**
+         * GrowthFacts
+         * @description A company's growth numbers on the lead card (PLAN-V29 T2-3), with their source.
+         */
+        GrowthFacts: {
+            /**
+             * Added Sign
+             * @description The sign these numbers added, fast_growth, when the count grew 20% or more in 12 months or there are 10 or more job ads open (TBC with Levi). Empty when they added none.
+             */
+            added_sign: string | null;
+            /**
+             * Company
+             * @description The company's name as the source has it
+             */
+            company: string | null;
+            /**
+             * Headcount 12M Ago
+             * @description The same count 12 months before
+             */
+            headcount_12m_ago: number | null;
+            /**
+             * Headcount Change 12M
+             * @description How much that count changed in 12 months, in per cent, like 24.0 for about a quarter more. Empty when either count isn't known.
+             */
+            headcount_change_12m: number | null;
+            /**
+             * Headcount Now
+             * @description The people a professional network lists at the company now: a count of profiles, not its real staff
+             */
+            headcount_now: number | null;
+            /**
+             * Open Jobs
+             * @description The job ads the company has open now
+             */
+            open_jobs: number | null;
+            /**
+             * Read At
+             * Format: date-time
+             * @description When the source was asked. A saved copy keeps it, so it can be a month old.
+             */
+            read_at: string;
+            /**
+             * Source
+             * @description Where the numbers come from: Core Signal
+             * @constant
+             */
+            source: "core_signal";
+            /**
+             * Url
+             * @description A page about the source. It has no page for each company.
+             */
+            url: string;
+            /**
+             * Website
+             * @description The website the source was asked by
+             */
+            website: string;
+        };
+        /**
+         * GrowthNumbers
+         * @description When a growth source's numbers add a sign, by code (PLAN-V29 choice 14, TBC with Levi): the
+         *     headcount grew `headcount_change_pct` per cent or more in 12 months, or the company advertises
+         *     `open_jobs` open jobs or more. The sign must be a growth sign of the score.
+         */
+        GrowthNumbers: {
+            /**
+             * Headcount Change Pct
+             * @default 20
+             */
+            headcount_change_pct: number;
+            /**
+             * Open Jobs
+             * @default 10
+             */
+            open_jobs: number;
+            /**
+             * Sign
+             * @default fast_growth
+             */
+            sign: string;
+        };
+        /**
          * GuidedQuestion
          * @description A question to ask on the call, with what to ask next for each likely answer.
          */
@@ -7870,6 +7951,8 @@ export interface components {
              * @description Numbers taken from Signal Hire, because neither the web research nor HubSpot found a staff number. Empty unless Signal Hire is switched on.
              */
             from_signalhire: string[];
+            /** @description Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 months before, the change in per cent and the job ads open, with their source and when it was read, and the sign they added. Empty unless Core Signal is switched on and knows the company's website. */
+            growth?: components["schemas"]["GrowthFacts"] | null;
             /** @description Local staff now and projected, each confirmed or estimated. Empty when neither is known. */
             headcount: components["schemas"]["Headcount"] | null;
             hubspot: components["schemas"]["HubSpotOut"];
@@ -8048,6 +8131,8 @@ export interface components {
              * @description Numbers taken from Signal Hire, because neither the web research nor HubSpot found a staff number. Empty unless Signal Hire is switched on.
              */
             from_signalhire: string[];
+            /** @description Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 months before, the change in per cent and the job ads open, with their source and when it was read, and the sign they added. Empty unless Core Signal is switched on and knows the company's website. */
+            growth?: components["schemas"]["GrowthFacts"] | null;
             /** @description Local staff now and projected, each confirmed or estimated. Empty when neither is known. */
             headcount: components["schemas"]["Headcount"] | null;
             hubspot: components["schemas"]["HubSpotOut"];
@@ -13040,8 +13125,11 @@ export interface components {
             estimated_floor: number;
             /** Grow Into Range Months */
             grow_into_range_months: number;
+            growth_numbers?: components["schemas"]["GrowthNumbers"];
             /** Growth Signs */
             growth_signs?: string[];
+            /** Growth Sources */
+            growth_sources?: "core_signal"[];
             /** Headcount Tool Multiplier */
             headcount_tool_multiplier: number;
             /**

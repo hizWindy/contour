@@ -43,9 +43,11 @@ class Signal:
 
 
 class CreditMeter:
-    """The Signal Hire company credits a run may still spend (PLAN-V4 C1). A credit is taken before
+    """The credits a run may still spend at a paid source: Signal Hire's company credits (PLAN-V4
+    C1), and Core Signal's credits on a meter of their own (PLAN-V29 T2-3). Credits are taken before
     the paid call, and every company of a run shares one meter, so the run can't spend more than
-    `signalhire_max_credits_per_run`. One event loop runs a run, so nothing needs a lock here."""
+    `signalhire_max_credits_per_run` or `coresignal_max_credits_per_run`. One event loop runs a run,
+    so nothing needs a lock here."""
 
     def __init__(self, limit: int) -> None:
         self.limit = limit
@@ -86,6 +88,8 @@ class ResearchContext:
     # The run's Signal Hire credits, shared by its companies. None: a research on its own gets
     # a meter of its own, set by the settings.
     signalhire_credits: CreditMeter | None = None
+    # The run's Core Signal credits (PLAN-V29 T2-3), shared the same way. None: a meter of its own.
+    coresignal_credits: CreditMeter | None = None
     focus: Focus = "growth"  # tenure: the lease and tenure run asks the office questions first
     # Who follows the research as it goes, like the Assistant (PLAN-V27 choice 19). None: nobody
     on_finding: OnFinding | None = None

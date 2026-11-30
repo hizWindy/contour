@@ -1,0 +1,665 @@
+"""Core Signal's growth numbers in the research (PLAN-V29 T2-3, choice 14): built, but off.
+
+What it proves (the plan's "Done when"):
+- no key means no call and no error;
+- with a key and the switch on, a company is read once a month;
+- the credit cap holds, and a timeout isn't retried;
+- the growth facts reach the card with their source, and fast_growth follows the numbers.
+A fake Core Signal answers from saved samples in the shape its docs show (tests/core/
+coresignal_fake.py), so no test costs a credit or reaches the network. Made-up companies only.
+"""
+
+import shutil
+from collections.abc import Iterator
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import psycopg
+import pytest
+from alembic import command
+from alembic.script import ScriptDirectory
+from psycopg import sql
+from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from apps.lead_finder.context import CreditMeter, ResearchContext
+from apps.lead_finder.coresignal_company import (
+    PROBLEM,
+    SOURCE_URL,
+    GrowthLookup,
+    change_in_12_months,
+    domain_of,
+    growth_for_card,
+    growth_sign,
+    look_up_growth,
+    same_company,
+    wants_growth,
+    with_growth_sign,
+)
+from apps.lead_finder.fields import TriggerFound
+from apps.lead_finder.research import ResearchRequest, research_company
+from apps.lead_finder.rules import RULE_FILES, RULES_DIR, LeadFinderRules, load_rules, read_rules
+from apps.lead_finder.scoring import judge
+from apps.lead_finder.tables import CoreSignalDetails, Lead
+from core.config import Settings, get_settings
+from core.coresignal import client as coresignal_client
+from core.coresignal.client import (
+    CREDITS_PER_COMPANY,
+    CoreSignalOutOfCredits,
+    CoreSignalTimeout,
+    CoreSignalUnavailable,
+)
+from core.coresignal.details import CoreSignalCompany
+from core.hubspot.matching import HubSpotMatch
+from tests.conftest import alembic_config, server_conninfo
+from tests.core.coresignal_fake import (
+    NORTHWIND,
+    SAMPLE_HIRING,
+    SAMPLE_LOGISTICS,
+    FakeCoreSignal,
+    rules_with_coresignal,
+)
+from tests.lead_finder.factories import FakeEmbedder
+from tests.lead_finder.samples import NEWS, FakeClaude, fact, make_facts
+
+db = pytest.mark.integration
+RULES = rules_with_coresignal(load_rules())  # Core Signal listed in size.growth_sources
+OFF = load_rules()  # as criteria.yaml has it: not listed
+SETTINGS = Settings(_env_file=None)
+READ_ON = datetime(2026, 11, 2, 9, 0, tzinfo=UTC)
+TODAY = date(2026, 11, 2)
+
+
+def details(**changes: Any) -> CoreSignalCompany:
+    """Northwind's numbers as the lookup keeps them: 250 to 310 people (24%), 14 job ads open."""
+    base = CoreSignalCompany(
+        website=NORTHWIND,
+        name="Northwind Logistics Pty Ltd",
+        country="Australia",
+        headcount_now=310,
+        headcount_12m_ago=250,
+        open_jobs=14,
+        fetched_at=READ_ON,
+    )
+    return base.model_copy(update=changes)
+
+
+async def lookup(
+    session: AsyncSession,
+    client: FakeCoreSignal | None,
+    *,
+    website: str | None = NORTHWIND,
+    credits: CreditMeter | None = None,
+    now: datetime = READ_ON,
+) -> GrowthLookup:
+    return await look_up_growth(
+        client,
+        session,
+        website=website,
+        settings=SETTINGS,
+        credits=credits if credits is not None else CreditMeter(280),
+        now=now,
+    )
+
+
+async def saved_rows(session: AsyncSession) -> list[CoreSignalDetails]:
+    return list((await session.scalars(select(CoreSignalDetails))).all())
+
+
+# --- Off by default -----------------------------------------------------------------------------
+
+
+def test_core_signal_is_off_in_the_rules_file_and_its_numbers_are_the_plans() -> None:
+    size = OFF.criteria.size
+    assert size.growth_sources == []  # not listed: off until Levi agrees to its cost (L5)
+    assert not wants_growth(OFF, origin="typed")
+    numbers = size.growth_numbers
+    assert (numbers.sign, numbers.headcount_change_pct, numbers.open_jobs) == (
+        "fast_growth",
+        20,
+        10,
+    )
+    assert numbers.sign in OFF.criteria.score.growth_signs  # it counts as growth first (T1-3)
+    tbc = {note.key for note in OFF.criteria.tbc}
+    assert {"size.growth_sources", "size.growth_numbers"} <= tbc
+
+
+def test_it_is_wanted_only_when_listed_and_never_for_a_company_from_hubspot() -> None:
+    assert wants_growth(RULES, origin="typed") and wants_growth(RULES, origin="web")
+    assert not wants_growth(RULES, origin="hubspot")  # no switch lets HubSpot's companies go yet
+
+
+def copy_rules(target: Path) -> Path:
+    for name in RULE_FILES:
+        shutil.copy(RULES_DIR / f"{name}.yaml", target / f"{name}.yaml")
+    return target
+
+
+def edit(path: Path, old: str, new: str) -> None:
+    content = path.read_text(encoding="utf-8")
+    assert old in content, f"{old!r} not found in {path.name}"
+    path.write_text(content.replace(old, new), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "words"),
+    [
+        (
+            "growth_sources: []",
+            "growth_sources: [core_signal, core_signal]",
+            "lists a source twice",
+        ),
+        ("growth_sources: []", "growth_sources: [signal_hire]", "growth_sources"),
+        ("    sign: fast_growth", "    sign: long_tenure", "must be one of score.growth_signs"),
+        ("    headcount_change_pct: 20", "    headcount_change_pct: 0", "headcount_change_pct"),
+        ("    open_jobs: 10", "    open_jobs: -1", "open_jobs"),
+    ],
+)
+def test_a_wrong_growth_rule_stops_start_up(tmp_path: Path, old: str, new: str, words: str) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(rules_dir / "criteria.yaml", old, new)
+    with pytest.raises(ValidationError, match=words):
+        read_rules(rules_dir)
+
+
+def test_listing_core_signal_is_all_it_takes_in_the_rules(tmp_path: Path) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(rules_dir / "criteria.yaml", "growth_sources: []", "growth_sources: [core_signal]")
+    assert wants_growth(read_rules(rules_dir), origin="typed")
+
+
+# --- When fast growth follows the numbers (pure code) ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("now", "before", "jobs", "sign"),
+    [
+        (310, 250, 14, "fast_growth"),  # 24% and 14 job ads
+        (240, 200, None, "fast_growth"),  # exactly 20%
+        (239, 200, None, None),  # 19.5%: never rounded up to 20%
+        (200, 200, 10, "fast_growth"),  # exactly 10 job ads, no growth
+        (200, 200, 9, None),
+        (150, 250, 30, "fast_growth"),  # shrinking, but 30 job ads open
+        (100, 0, None, None),  # nothing to compare with
+        (None, 200, None, None),
+        (310, None, 3, None),  # 12 months ago not known
+    ],
+)
+def test_fast_growth_follows_the_numbers(
+    now: int | None, before: int | None, jobs: int | None, sign: str | None
+) -> None:
+    growth, problem = growth_for_card(
+        details(headcount_now=now, headcount_12m_ago=before, open_jobs=jobs),
+        "Northwind Logistics",
+        RULES,
+    )
+    assert problem is None and growth is not None
+    assert growth.added_sign == sign
+    assert (growth_sign(growth, RULES) is None) == (sign is None)
+
+
+def test_the_marks_come_from_the_rules() -> None:
+    stricter = rules_with_coresignal(load_rules(), headcount_change_pct=30, open_jobs=20)
+    growth, _ = growth_for_card(details(), "Northwind Logistics", stricter)  # 24%, 14 job ads
+    assert growth is not None and growth.added_sign is None
+
+
+def test_the_change_is_in_per_cent_to_one_place() -> None:
+    assert change_in_12_months(310, 250) == 24.0
+    assert change_in_12_months(239, 200) == 19.5
+    assert change_in_12_months(150, 250) == -40.0
+    assert change_in_12_months(5, 0) is None and change_in_12_months(None, 3) is None
+
+
+def test_the_sign_names_core_signal_and_only_the_numbers_that_met_their_mark() -> None:
+    growth, _ = growth_for_card(details(), "Northwind", RULES)
+    sign = growth_sign(growth, RULES)
+    assert sign == TriggerFound(
+        id="fast_growth",
+        what_happened=(
+            "Core Signal: its headcount grew 24% in 12 months (250 to 310), and it has 14 job "
+            "ads open."
+        ),
+        date="2026-11-02",  # the day Core Signal was read, so the sign ages like any other
+        source_url=SOURCE_URL,
+        label="confirmed",
+    )
+    jobs_only, _ = growth_for_card(details(headcount_12m_ago=300), "Northwind", RULES)
+    words = growth_sign(jobs_only, RULES)
+    assert words is not None and words.what_happened == "Core Signal: it has 14 job ads open."
+
+
+@pytest.mark.parametrize(
+    ("asked", "found", "same"),
+    [
+        ("Northwind", "Northwind Logistics Pty Ltd", True),  # one starts the other
+        ("Northwind Logistics", "Northwind Logistics Pty Ltd", True),
+        ("Northwind Traders", "Northwind", True),
+        ("Northwind", None, True),  # no name: taken on its website
+        ("Northwind", "Southwind Holdings", False),
+        ("Sample Logistics", "Northwind Logistics", False),
+    ],
+)
+def test_the_record_found_by_the_website_must_be_the_same_company(
+    asked: str, found: str | None, same: bool
+) -> None:
+    assert same_company(asked, found) is same
+
+
+def test_another_companys_record_is_not_used_and_the_card_says_so() -> None:
+    growth, problem = growth_for_card(details(name="Southwind Holdings"), "Northwind", RULES)
+    assert growth is None
+    assert problem == (
+        f"{PROBLEM}: Core Signal's record for {NORTHWIND} is Southwind Holdings, another company, "
+        "so its numbers aren't used."
+    )
+
+
+def test_the_sign_joins_claudes_once_and_the_score_counts_it_as_growth() -> None:
+    """Claude found fast growth in the news too: both stay, the same sign is never two signs, and
+    a lead with only an office sign becomes growth-first's Tier A or B material."""
+    claudes = TriggerFound(
+        id="fast_growth",
+        what_happened="Northwind is hiring 60 people.",
+        date="2026-10-20",
+        source_url=NEWS,
+        label="confirmed",
+    )
+    with_claudes = make_facts(triggers=[claudes])
+    growth, _ = growth_for_card(details(), "Northwind", RULES)
+    once = with_growth_sign(with_claudes, growth, RULES)
+    twice = with_growth_sign(once, growth, RULES)
+    assert [sign.source_url for sign in twice.triggers] == [NEWS, SOURCE_URL]
+
+    lease_only = make_facts(triggers=[make_facts().triggers[0]])  # a lease ending, no growth
+    assert lease_only.triggers[0].id == "lease_ending"
+    before = judge(lease_only, HubSpotMatch(status="new"), RULES, TODAY)
+    after = judge(
+        with_growth_sign(lease_only, growth, RULES), HubSpotMatch(status="new"), RULES, TODAY
+    )
+    assert before.tier == "C"  # growth first: no growth sign, Tier C at most
+    assert after.triggers[0].trigger.id == "fast_growth"
+    assert after.triggers[0].strength == "very_high"
+    assert after.score > before.score and after.tier in ("A", "B")
+
+
+def test_no_numbers_or_none_that_met_their_mark_add_no_sign() -> None:
+    facts = make_facts()
+    assert with_growth_sign(facts, None, RULES) is facts
+    steady, _ = growth_for_card(details(headcount_now=255, open_jobs=2), "Northwind", RULES)
+    assert with_growth_sign(facts, steady, RULES) is facts
+
+
+@pytest.mark.parametrize(
+    ("website", "domain"),
+    [
+        ("northwind.com.au", "northwind.com.au"),
+        ("https://www.Northwind.com.au/about", "northwind.com.au"),
+        ("careers.northwind.com.au", "careers.northwind.com.au"),
+        ("northwind", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_core_signal_is_asked_by_a_bare_domain(website: str | None, domain: str | None) -> None:
+    assert domain_of(website) == domain
+
+
+# --- No key, no call, no error --------------------------------------------------------------------
+
+
+def no_client_may_be_made(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise AssertionError("a Core Signal client was made")
+
+    monkeypatch.setattr(coresignal_client.HttpCoreSignal, "__init__", refuse)
+
+
+def northwind_facts() -> Any:
+    """Claude's facts for Northwind: no website of its own, so the one asked with is used."""
+    return make_facts(name="Northwind Logistics", website=fact(None))
+
+
+async def research_northwind(
+    session: AsyncSession,
+    rules: LeadFinderRules,
+    *,
+    coresignal: FakeCoreSignal | None = None,
+    context: ResearchContext | None = None,
+    website: str = NORTHWIND,
+    company: str = "Northwind Logistics",
+) -> Any:
+    request = ResearchRequest(company=company, city="Melbourne", website=website)
+    return await research_company(
+        session,
+        FakeEmbedder(),
+        FakeClaude(facts=northwind_facts().model_copy(update={"name": company})),
+        rules,
+        get_settings(),
+        request,
+        context=context,
+        coresignal=coresignal,
+    )
+
+
+@db
+async def test_no_key_means_no_call_and_no_error(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Core Signal is listed in the rules, but the tests have no key: no client is made, nothing is
+    asked, and the card says nothing about it."""
+    no_client_may_be_made(monkeypatch)
+    card = await research_northwind(session, RULES)
+
+    assert card.growth is None
+    assert not [line for line in card.problems if "Core Signal" in line]
+    assert SOURCE_URL not in {sign.trigger.source_url for sign in card.triggers}
+    assert await saved_rows(session) == []
+
+
+@db
+async def test_with_the_switch_off_nothing_is_asked_even_with_a_key(session: AsyncSession) -> None:
+    fake = FakeCoreSignal()
+    card = await research_northwind(session, OFF, coresignal=fake)
+
+    assert fake.calls == [] and card.growth is None
+
+
+@db
+async def test_a_company_from_hubspot_is_never_sent(session: AsyncSession) -> None:
+    fake = FakeCoreSignal()
+    card = await research_northwind(
+        session, RULES, coresignal=fake, context=ResearchContext(origin="hubspot")
+    )
+    assert fake.calls == [] and card.growth is None
+
+
+@db
+async def test_without_a_client_only_a_saved_copy_is_used(session: AsyncSession) -> None:
+    """A re-fill passes no client: it reads the saved copy, and never pays."""
+    assert (await lookup(session, None)) == GrowthLookup()
+    await lookup(session, FakeCoreSignal())  # one read, saved
+    again = await lookup(session, None, now=READ_ON + timedelta(days=5))
+    assert again.from_saved and again.details == details()
+    assert again.credits_used == 0
+
+
+@db
+async def test_a_company_with_no_website_is_not_asked(session: AsyncSession) -> None:
+    fake = FakeCoreSignal()
+    assert await lookup(session, fake, website=None) == GrowthLookup()
+    assert fake.calls == []
+
+
+# --- Read once a month ----------------------------------------------------------------------------
+
+
+@db
+async def test_a_company_is_read_once_and_saved(session: AsyncSession) -> None:
+    fake, credits = FakeCoreSignal(), CreditMeter(280)
+    found = await lookup(session, fake, credits=credits)
+
+    assert found.details == details()
+    assert (found.from_saved, found.credits_used, found.problems) == (False, 14, [])
+    assert fake.calls == [NORTHWIND] and credits.used == CREDITS_PER_COMPANY
+    (row,) = await saved_rows(session)
+    assert (row.domain, row.fetched_at) == (NORTHWIND, READ_ON)
+    assert set(row.details) == set(CoreSignalCompany.model_fields)  # counts and a name, no more
+    assert "@" not in str(row.details) and "Jo Sample" not in str(row.details)
+
+
+@db
+async def test_a_second_read_within_the_month_uses_the_saved_copy_and_asks_nothing(
+    session: AsyncSession,
+) -> None:
+    await lookup(session, FakeCoreSignal())
+    second, credits = FakeCoreSignal(), CreditMeter(280)
+    found = await lookup(session, second, credits=credits, now=READ_ON + timedelta(days=29))
+
+    assert found.from_saved and found.details == details()
+    assert found.credits_used == 0 and credits.used == 0
+    assert second.calls == []
+
+
+@db
+async def test_a_copy_older_than_a_month_is_read_again_in_its_place(session: AsyncSession) -> None:
+    await lookup(session, FakeCoreSignal())
+    later = FakeCoreSignal()
+    found = await lookup(session, later, now=READ_ON + timedelta(days=31))
+
+    assert not found.from_saved and found.credits_used == 14 and later.calls == [NORTHWIND]
+    (row,) = await saved_rows(session)  # the new copy took the place of the old one
+    assert row.fetched_at == READ_ON + timedelta(days=31)
+
+
+@db
+async def test_a_website_core_signal_does_not_know_costs_nothing(session: AsyncSession) -> None:
+    fake, credits = FakeCoreSignal(answers={}), CreditMeter(280)
+    found = await lookup(session, fake, credits=credits)
+
+    assert found == GrowthLookup() and credits.used == 0
+    assert fake.calls == [NORTHWIND] and await saved_rows(session) == []
+
+
+# --- The credit cap, and failures -----------------------------------------------------------------
+
+
+@db
+async def test_the_run_cap_holds(session: AsyncSession) -> None:
+    """One meter for the whole run: 14 credits read one company, and the next isn't read."""
+    credits, fake = CreditMeter(14), FakeCoreSignal()
+    first = await lookup(session, fake, credits=credits)
+    second = await lookup(session, fake, website=SAMPLE_LOGISTICS, credits=credits)
+
+    assert first.details is not None and credits.used == 14
+    assert second.details is None and second.credits_used == 0
+    assert second.problems == [
+        f"{PROBLEM}: this run has used its 14 Core Signal credits, so they were not read."
+    ]
+    assert fake.calls == [NORTHWIND]  # no second paid call
+
+
+@db
+async def test_a_run_that_may_not_spend_reads_saved_copies_only(session: AsyncSession) -> None:
+    fake = FakeCoreSignal()
+    found = await lookup(session, fake, credits=CreditMeter(0))
+    assert found.problems == [
+        f"{PROBLEM}: this run reads saved copies only, so they were not read."
+    ]
+    assert fake.calls == []
+
+
+@db
+async def test_a_timeout_is_not_asked_again_and_its_credits_stay_counted(
+    session: AsyncSession,
+) -> None:
+    slow = CoreSignalTimeout("Core Signal took too long", "It didn't answer in time.")
+    fake, credits = FakeCoreSignal(failure=slow), CreditMeter(280)
+    found = await lookup(session, fake, credits=credits)
+
+    assert fake.calls == [NORTHWIND]  # one try only
+    assert found.details is None
+    assert found.problems == [f"{PROBLEM}: Core Signal took too long. It didn't answer in time."]
+    assert credits.used == found.credits_used == 14  # it may have been charged
+    assert await saved_rows(session) == []
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        CoreSignalUnavailable("Core Signal refused the key", "An admin needs to check it."),
+        CoreSignalOutOfCredits("Core Signal has no credits left", "The plan's are used up."),
+    ],
+)
+@db
+async def test_a_refused_answer_gives_its_credits_back(
+    session: AsyncSession, failure: CoreSignalUnavailable
+) -> None:
+    credits = CreditMeter(280)
+    found = await lookup(session, FakeCoreSignal(failure=failure), credits=credits)
+
+    assert found.problems == [f"{PROBLEM}: {failure.title}. {failure.detail}"]
+    assert credits.used == 0 and found.credits_used == 0  # only a 200 is charged
+
+
+@db
+async def test_a_bug_in_the_lookup_is_a_line_and_never_stops_the_lead(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("a bug")
+
+    monkeypatch.setattr("apps.lead_finder.coresignal_company.save_details", broken)
+    found = await lookup(session, FakeCoreSignal())
+    assert found.problems == [f"{PROBLEM}: they couldn't be read."]
+
+
+# --- On the card ----------------------------------------------------------------------------------
+
+
+@db
+async def test_the_growth_facts_reach_the_card_with_their_source_and_add_fast_growth(
+    session: AsyncSession,
+) -> None:
+    fake = FakeCoreSignal()
+    card = await research_northwind(session, RULES, coresignal=fake)
+
+    assert fake.calls == [NORTHWIND]
+    growth = card.growth
+    assert growth is not None
+    assert (growth.source, growth.url, growth.website) == ("core_signal", SOURCE_URL, NORTHWIND)
+    assert (growth.headcount_now, growth.headcount_12m_ago, growth.open_jobs) == (310, 250, 14)
+    assert growth.headcount_change_12m == 24.0
+    assert growth.added_sign == "fast_growth"
+    assert growth.company == "Northwind Logistics Pty Ltd"
+    ours = [sign for sign in card.triggers if sign.trigger.source_url == SOURCE_URL]
+    assert [sign.trigger.id for sign in ours] == ["fast_growth"]
+    assert ours[0].trigger.what_happened.startswith("Core Signal: its headcount grew 24%")
+    assert ours[0].strength == "very_high"
+
+    saved = await session.scalar(select(Lead.card).where(Lead.id == card.id))
+    assert saved is not None and saved["growth"]["headcount_change_12m"] == 24.0
+    assert any(sign["source_url"] == SOURCE_URL for sign in saved["facts"]["triggers"])
+
+
+@db
+async def test_numbers_under_the_marks_reach_the_card_but_add_no_sign(
+    session: AsyncSession,
+) -> None:
+    fake = FakeCoreSignal()
+    card = await research_northwind(
+        session, RULES, coresignal=fake, website=SAMPLE_LOGISTICS, company="Sample Logistics"
+    )
+
+    assert card.growth is not None and card.growth.added_sign is None
+    assert (card.growth.headcount_change_12m, card.growth.open_jobs) == (5.0, 3)
+    assert SOURCE_URL not in {sign.trigger.source_url for sign in card.triggers}
+
+
+@db
+async def test_another_companys_record_leaves_the_card_without_growth(
+    session: AsyncSession,
+) -> None:
+    """Sample Hiring's record, found by a website the research had wrong, isn't Northwind's."""
+    fake = FakeCoreSignal()
+    card = await research_northwind(session, RULES, coresignal=fake, website=SAMPLE_HIRING)
+
+    assert card.growth is None
+    assert any("is Sample Hiring, another company" in line for line in card.problems)
+    assert SOURCE_URL not in {sign.trigger.source_url for sign in card.triggers}
+
+
+@db
+async def test_a_runs_companies_share_one_meter(session: AsyncSession) -> None:
+    """A run passes its meter in the context, so its companies can't spend more than the cap."""
+    meter = CreditMeter(14)
+    first = await research_northwind(
+        session,
+        RULES,
+        coresignal=FakeCoreSignal(),
+        context=ResearchContext(coresignal_credits=meter),
+    )
+    second = await research_northwind(
+        session,
+        RULES,
+        coresignal=FakeCoreSignal(),
+        context=ResearchContext(coresignal_credits=meter),
+        website=SAMPLE_LOGISTICS,
+        company="Sample Logistics",
+    )
+    assert first.growth is not None and second.growth is None
+    assert any("this run has used its 14 Core Signal credits" in line for line in second.problems)
+
+
+# --- Migration 0032 (integration) -----------------------------------------------------------------
+
+MIGRATION = "0032_v29_coresignal"
+
+
+@pytest.fixture
+def scratch(database_url: str) -> Iterator[tuple[str, str]]:
+    """A throwaway database to move up and down: (Alembic's url, psycopg's conninfo). The shared
+    test database is never rolled back."""
+    settings = get_settings()
+    name = f"{settings.postgres_db}_migcs"
+    server = server_conninfo(settings)
+    drop = sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
+    with psycopg.connect(server, autocommit=True) as connection:
+        connection.execute(drop)
+        connection.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+    try:
+        yield settings.database_url(name), server_conninfo(settings, name)
+    finally:
+        with psycopg.connect(server, autocommit=True) as connection:
+            connection.execute(drop)
+
+
+def the_table(conninfo: str) -> tuple[object, list[str]]:
+    """The table and its columns."""
+    with psycopg.connect(conninfo, autocommit=True) as connection:
+        table = connection.execute(
+            "SELECT to_regclass('lead_finder.coresignal_details')"
+        ).fetchone()
+        columns = connection.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_schema = "
+            "'lead_finder' AND table_name = 'coresignal_details' ORDER BY ordinal_position"
+        ).fetchall()
+    return (table[0] if table else None), [column for (column,) in columns]
+
+
+@db
+def test_0032_adds_the_saved_copies_after_0031_and_runs_down(scratch: tuple[str, str]) -> None:
+    url, conninfo = scratch
+    config = alembic_config(url)
+    script = ScriptDirectory.from_config(config)
+    # One chain: 0031, then 0032, then the research reports (0033)
+    assert script.get_revision(MIGRATION).down_revision == "0031_v29_lead_marks"
+    assert script.get_revision("0033_v29_research").down_revision == MIGRATION
+    assert len(script.get_heads()) == 1
+
+    command.upgrade(config, "0031_v29_lead_marks")
+    assert the_table(conninfo) == (None, [])
+
+    command.upgrade(config, MIGRATION)
+    assert the_table(conninfo) == (
+        "lead_finder.coresignal_details",
+        ["domain", "details", "fetched_at"],
+    )
+    insert = (
+        "INSERT INTO lead_finder.coresignal_details (domain, details, fetched_at) "
+        "VALUES (%s, '{}', now())"
+    )
+    with psycopg.connect(conninfo, autocommit=True) as connection:
+        connection.execute(insert, (NORTHWIND,))
+        with pytest.raises(psycopg.errors.UniqueViolation):
+            connection.execute(insert, (NORTHWIND,))  # one saved copy for each website
+
+    command.upgrade(config, "head")
+    command.check(config)  # the model declares the same table
+
+    command.downgrade(config, "0031_v29_lead_marks")
+    assert the_table(conninfo) == (None, [])
+    command.upgrade(config, "head")
+    assert the_table(conninfo)[0] == "lead_finder.coresignal_details"

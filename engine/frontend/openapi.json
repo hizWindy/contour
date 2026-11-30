@@ -10008,6 +10008,147 @@
         "title": "FormSummary",
         "type": "object"
       },
+      "GrowthFacts": {
+        "description": "A company's growth numbers on the lead card (PLAN-V29 T2-3), with their source.",
+        "properties": {
+          "added_sign": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sign these numbers added, fast_growth, when the count grew 20% or more in 12 months or there are 10 or more job ads open (TBC with Levi). Empty when they added none.",
+            "title": "Added Sign"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The company's name as the source has it",
+            "title": "Company"
+          },
+          "headcount_12m_ago": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The same count 12 months before",
+            "title": "Headcount 12M Ago"
+          },
+          "headcount_change_12m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How much that count changed in 12 months, in per cent, like 24.0 for about a quarter more. Empty when either count isn't known.",
+            "title": "Headcount Change 12M"
+          },
+          "headcount_now": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The people a professional network lists at the company now: a count of profiles, not its real staff",
+            "title": "Headcount Now"
+          },
+          "open_jobs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The job ads the company has open now",
+            "title": "Open Jobs"
+          },
+          "read_at": {
+            "description": "When the source was asked. A saved copy keeps it, so it can be a month old.",
+            "format": "date-time",
+            "title": "Read At",
+            "type": "string"
+          },
+          "source": {
+            "const": "core_signal",
+            "description": "Where the numbers come from: Core Signal",
+            "title": "Source",
+            "type": "string"
+          },
+          "url": {
+            "description": "A page about the source. It has no page for each company.",
+            "title": "Url",
+            "type": "string"
+          },
+          "website": {
+            "description": "The website the source was asked by",
+            "title": "Website",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "url",
+          "company",
+          "website",
+          "headcount_now",
+          "headcount_12m_ago",
+          "headcount_change_12m",
+          "open_jobs",
+          "read_at",
+          "added_sign"
+        ],
+        "title": "GrowthFacts",
+        "type": "object"
+      },
+      "GrowthNumbers": {
+        "additionalProperties": false,
+        "description": "When a growth source's numbers add a sign, by code (PLAN-V29 choice 14, TBC with Levi): the\nheadcount grew `headcount_change_pct` per cent or more in 12 months, or the company advertises\n`open_jobs` open jobs or more. The sign must be a growth sign of the score.",
+        "properties": {
+          "headcount_change_pct": {
+            "default": 20,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1000.0,
+            "title": "Headcount Change Pct",
+            "type": "integer"
+          },
+          "open_jobs": {
+            "default": 10,
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000.0,
+            "title": "Open Jobs",
+            "type": "integer"
+          },
+          "sign": {
+            "default": "fast_growth",
+            "pattern": "^[a-z][a-z_]*$",
+            "title": "Sign",
+            "type": "string"
+          }
+        },
+        "title": "GrowthNumbers",
+        "type": "object"
+      },
       "GuidedQuestion": {
         "description": "A question to ask on the call, with what to ask next for each likely answer.",
         "properties": {
@@ -11091,6 +11232,17 @@
             "title": "From Signalhire",
             "type": "array"
           },
+          "growth": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrowthFacts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 months before, the change in per cent and the job ads open, with their source and when it was read, and the sign they added. Empty unless Core Signal is switched on and knows the company's website."
+          },
           "headcount": {
             "anyOf": [
               {
@@ -11577,6 +11729,17 @@
             },
             "title": "From Signalhire",
             "type": "array"
+          },
+          "growth": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrowthFacts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 months before, the change in per cent and the job ads open, with their source and when it was read, and the sign they added. Empty unless Core Signal is switched on and knows the company's website."
           },
           "headcount": {
             "anyOf": [
@@ -23018,11 +23181,22 @@
             "title": "Grow Into Range Months",
             "type": "integer"
           },
+          "growth_numbers": {
+            "$ref": "#/components/schemas/GrowthNumbers"
+          },
           "growth_signs": {
             "items": {
               "type": "string"
             },
             "title": "Growth Signs",
+            "type": "array"
+          },
+          "growth_sources": {
+            "items": {
+              "const": "core_signal",
+              "type": "string"
+            },
+            "title": "Growth Sources",
             "type": "array"
           },
           "headcount_tool_multiplier": {

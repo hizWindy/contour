@@ -77,6 +77,20 @@ size:
   # uses the name as typed now, and turns strict by itself once support switches it on: a short
   # or common name can match other companies' people.
   headcount_tool_name_check: auto
+  # PLAN-V29 T2-3 (choice 14): where a company's growth numbers come from: its headcount now and 12
+  # months ago, and its open jobs. A source that isn't listed isn't asked. core_signal (Core Signal:
+  # core/coresignal, apps/lead_finder/coresignal_company.py) is OFF: it isn't listed, and it also
+  # needs CORESIGNAL_API_KEY in engine/.env. Its cost goes to Levi first (L5). To turn it on, list it
+  # here: [core_signal]. It is asked only for a company with a known website, never for one that came
+  # from HubSpot, and a company is paid for once a month (14 credits).
+  growth_sources: []
+  # When those numbers add a sign, by code (TBC with Levi): the headcount grew this many per cent or
+  # more in 12 months, or the company advertises this many open jobs or more. The sign must be one
+  # of score.growth_signs.
+  growth_numbers:
+    sign: fast_growth
+    headcount_change_pct: 20
+    open_jobs: 10
 
 # Which source is main for which data (PLAN-V4 C2). In each list the first source with a value is
 # the one the rules use, and the sources after it are the backup: they fill in only when the ones
@@ -517,6 +531,10 @@ tbc:
     note: Signal Hire counts only the people it has on file, which is fewer than the real staff. 2 is our guess, like LinkedIn. The test of 5 companies (PLAN-V3 A4) gives the real ratio, and B1 sets the number. Levi confirms.
   - key: size.headcount_tool_name_check
     note: A short or common name can match other companies' people. required uses a Signal Hire count only when its Company API has matched the company name. optional also uses the name as typed, and the lead card says the name was not checked. auto is required while the Company API answers, and optional while it is off. Our account's Company API is off (checked 2 Nov), so auto works like optional for now, and turns strict by itself once support switches it on. Levi confirms, after the test shows whether the two give the same counts.
+  - key: size.growth_sources
+    note: PLAN-V29 choice 14. Core Signal is built but off, until Levi agrees to its cost (L5). Its public pages (30 Nov) put its company data on every plan, from US$49 a month for 2,500 credits. Reading one company costs 14 credits, so that plan covers about 178 companies a month. A run reads at most 20 new ones, and a company is paid for once a month. Only a company with a known website is asked, and never one that came from HubSpot, since no switch lets HubSpot's companies go to Core Signal yet.
+  - key: size.growth_numbers
+    note: PLAN-V29 choice 14, our numbers. Fast growth when the headcount grew 20% or more in 12 months, or the company advertises 10 or more open jobs. Levi's hiring surge was open roles of 25% or more of the local staff, which a flat 10 jobs doesn't follow for a big company. The headcount is the people a professional network lists at the company, not its real staff, and a small count moves a lot (8 to 10 people is 25%).
   - key: size.grow_into_range_months
     note: Levi's 29 Oct email says a small company that will soon grow into the range counts (Southern Launch, 30 to 40 staff, funding for 150). He didn't say how soon. 24 months is our guess.
   - key: size.director_band_m2

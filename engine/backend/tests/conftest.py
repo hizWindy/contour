@@ -61,6 +61,7 @@ if not re.fullmatch(r"[A-Za-z0-9_]{0,32}", TEST_DB_SUFFIX):
 os.environ["POSTGRES_DB"] = f"leadfinder_test{TEST_DB_SUFFIX}"
 os.environ.setdefault("EMBEDDING_THREADS", "2")
 os.environ["SIGNALHIRE_API_KEY"] = ""  # whatever engine/.env holds, no test reaches Signal Hire
+os.environ["CORESIGNAL_API_KEY"] = ""  # nor Core Signal (PLAN-V29 T2-3)
 os.environ["HUBSPOT_SERVICE_KEY"] = ""  # nor HubSpot
 os.environ["HUBSPOT_WRITE_ENABLED"] = "false"  # and nothing can write to it
 os.environ["HUBSPOT_SYNC_MAX_AGE_HOURS"] = "0"  # a test backend never syncs when it starts
@@ -110,6 +111,7 @@ TEST_TABLES = (
     "lead_finder.rivals",
     "lead_finder.leads",
     "lead_finder.signalhire_details",
+    "lead_finder.coresignal_details",  # PLAN-V29 T2-3
     "core.searches",
     "core.memory",
     "core.hubspot_writes",

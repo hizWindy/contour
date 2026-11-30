@@ -89,6 +89,8 @@ class RunCtx:
     rules: LeadFinderRules
     # The Signal Hire company credits the run may spend, shared by its companies (PLAN-V4 C1)
     signalhire_credits: CreditMeter = field(default_factory=lambda: CreditMeter(0))
+    # The Core Signal credits the run may spend, shared the same way (PLAN-V29 T2-3)
+    coresignal_credits: CreditMeter = field(default_factory=lambda: CreditMeter(0))
     stop_reason: str | None = None  # set when a cap stops the run; later work is skipped
     _caps_reported: set[str] = field(default_factory=set)
     # Discovery's share of the run's money (PLAN-V21 T1-4): a budget of its own, so a later sweep

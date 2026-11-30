@@ -425,6 +425,17 @@ class Settings(BaseSettings):
     signalhire_max_credits_per_run: int = Field(20, ge=0, le=1000)
     signalhire_details_fresh_days: int = Field(30, ge=1, le=365)
 
+    # --- Core Signal: a company's headcount 12 months ago and its open jobs (PLAN-V29 T2-3). ---
+    # core/coresignal. Off: None turns it off, and so does leaving core_signal out of
+    # size.growth_sources in criteria.yaml (it is out). Its cost goes to Levi first (L5).
+    coresignal_api_key: SecretStr | None = None
+    coresignal_timeout_seconds: float = Field(30, gt=0, le=120)
+    # Reading a company costs 14 Core Signal credits (its record and one bundle). A run spends at
+    # most this many (280 is 20 companies; a saved copy is free, so 0 means saved copies only), and
+    # a saved copy is used for this many days. Both TBC with Al-khair.
+    coresignal_max_credits_per_run: int = Field(280, ge=0, le=14_000)
+    coresignal_details_fresh_days: int = Field(30, ge=1, le=365)
+
     # --- Email (PLAN-V9 C1, env-only): core/email/sender.py ---------------------------
     # log writes each email to the log and sends nothing (the laptop and the tests). resend sends
     # through Resend's web API, with EMAIL_API_KEY and EMAIL_FROM.

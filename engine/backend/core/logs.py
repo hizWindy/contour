@@ -80,6 +80,7 @@ def _configured_secrets() -> tuple[str, ...]:
     for key in (
         settings.anthropic_api_key,
         settings.signalhire_api_key,
+        settings.coresignal_api_key,  # PLAN-V29 T2-3
         settings.hubspot_service_key,
         # The tools' logins (PLAN-V16 T2-8)
         settings.property_daily_username,
