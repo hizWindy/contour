@@ -22,7 +22,7 @@ from apps.companies import (
     meeting_store,
     store,
 )
-from apps.companies.deals import DealState
+from apps.companies.deals.stages import DealState
 from apps.companies.deps import LeadsDep
 from apps.companies.live_voice import api as live_voice_api
 from apps.companies.schemas import (

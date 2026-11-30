@@ -33,7 +33,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.assistant_schemas import AssistantChoice, AssistantPersonHit, Level
-from apps.companies.deals import CLOSED_STAGES
+from apps.companies.deals.stages import CLOSED_STAGES
 from apps.companies.meeting_store import MeetingSource, cancelled
 from apps.companies.notes import MELBOURNE
 from apps.companies.schemas import CompanyHit

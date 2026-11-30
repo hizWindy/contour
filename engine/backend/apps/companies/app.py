@@ -6,6 +6,8 @@ from fastapi import FastAPI
 from apps.companies.activity import ACTIVITY, SPEND_KINDS
 from apps.companies.api import router
 from apps.companies.data_tables import DATA_TABLES
+from apps.companies.deals.checks import load_rules as load_deal_rules
+from apps.companies.deals.playbook import load_playbook
 from apps.companies.editables import EDITABLES
 from apps.companies.jobs import JOBS
 from apps.companies.live_voice.messages import CONTRACT as LIVE_VOICE_MESSAGES
@@ -97,10 +99,12 @@ async def stop_background(app: FastAPI) -> None:
 
 
 def check_rules() -> None:
-    """The Companies page's one rules file is what a call may change (PLAN-V17 T2-3): the backend
-    won't start if it names a field the HubSpot field map doesn't have. The prep settings are
-    checked with the others."""
+    """The Companies page's rules files: what a call may change (PLAN-V17 T2-3), and the deal
+    checks and the playbook (PLAN-V29 T5-2). The backend won't start if one is wrong, or names a
+    field the HubSpot field map doesn't have. The prep settings are checked with the others."""
     check_note_fields()
+    load_deal_rules()
+    load_playbook()
 
 
 APP = AppSpec(

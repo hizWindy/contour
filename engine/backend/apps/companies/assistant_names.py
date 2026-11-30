@@ -39,7 +39,7 @@ from apps.companies import learned_store
 from apps.companies.assistant import person_key
 from apps.companies.assistant_find import ahead, company_hit
 from apps.companies.assistant_schemas import AssistantName, AssistantNames, NameKind
-from apps.companies.deals import stage_kind
+from apps.companies.deals.stages import stage_kind
 from apps.companies.facts import scrub
 from apps.companies.meeting_store import (
     MeetingSource,

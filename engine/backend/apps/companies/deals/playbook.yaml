@@ -1,0 +1,207 @@
+# What each deal stage needs, and good next steps (PLAN-V29 T5-2, choice 32). A first DRAFT from
+# the stage labels in Contour's HubSpot (3 Nov 2026), TBC with Levi: he will send the best-practice
+# scenarios and the must-have fields for each stage (L9).
+#
+# - fields: the names a stage's must-haves may use, with the words on screen. Our own deal
+#   columns (amount, close_date, next_step, next_activity, owner) and Contour's own deal fields,
+#   by our names in core/hubspot/fields.yaml (deal_custom).
+# - default: for a stage that isn't listed below.
+# - pipelines: each pipeline by its label, each active stage by its label, as HubSpot shows them.
+#   Labels are compared without case, spaces or dashes ("Proposal Submitted - <50%" is
+#   "proposal submitted <50%"). A closed stage isn't listed: its deals aren't active.
+#   The Whales Pipeline's three proposal labels are TBC.
+# - must_have: what a deal in the stage should have filled in. An empty one shows in "Missing: ...".
+# - next_steps: 1 to 5, three in this draft.
+#
+# The backend checks this file when it starts, and won't start if it is wrong.
+
+fields:
+  amount: amount
+  close_date: close date
+  next_step: next step
+  next_activity: next activity date
+  owner: owner
+  decision_maker_tagged: decision maker tagged
+  strong_incumbent: strong incumbent
+  two_contacts_added: two contacts added
+  second_contact_talked_to: second contact talked to
+  last_connected_call: last connected call
+  deal_overview: deal overview
+  risks_and_challenges: risks and challenges
+
+default:
+  must_have: [owner, next_step]
+  next_steps:
+    - Agree the next step with the client, and its date
+    - Check the decision maker is tagged on the deal
+    - Write what changed in the deal overview
+
+pipelines:
+  Sales Pipeline:
+    Unqualified Information Deal:
+      must_have: [owner, deal_overview]
+      next_steps:
+        - "Check the information: is a move, a growth step or a refit coming, and when?"
+        - Find who decides on the office, and add them to the deal
+        - Write what we know, and where it came from, in the deal overview
+    Verified Information Deal:
+      must_have: [owner, deal_overview, next_step]
+      next_steps:
+        - Call the decision maker to confirm the need and the timing
+        - Check the lease end and the size of the current office
+        - Add a second contact to the deal
+    Contour Validated Deal:
+      must_have: [owner, deal_overview, next_step, close_date]
+      next_steps:
+        - Book a first meeting to understand the brief
+        - Ask who else they are talking to
+        - Set an estimated amount and close date
+    Qualified Deal:
+      must_have: [owner, deal_overview, next_step, amount, close_date, decision_maker_tagged]
+      next_steps:
+        - Book a strategy meeting with the decision maker
+        - Confirm the budget, the timing and how they will decide
+        - Talk to a second contact at the client
+    Strategy Proposal Request:
+      must_have:
+        [owner, deal_overview, next_step, amount, close_date, decision_maker_tagged, strong_incumbent]
+      next_steps:
+        - Confirm the brief and the date the proposal is due
+        - Meet the people who will sign the proposal off
+        - Note any strong incumbent, and how we win against them
+    Early Strategy Engagement:
+      must_have: [owner, deal_overview, next_step, amount, close_date, decision_maker_tagged]
+      next_steps:
+        - Run the workplace strategy sessions and share what we find
+        - Keep the decision maker updated every two weeks
+        - Agree the next stage and its date
+    Handed Over to Client Relations:
+      must_have: [owner, next_step, amount, close_date]
+      next_steps:
+        - Hold the hand-over meeting with Client Relations
+        - Confirm the client's main contact after the hand-over
+        - Set the next step and its date in HubSpot
+    Proposal Submitted - <50%:
+      must_have:
+        [owner, next_step, amount, close_date, decision_maker_tagged, two_contacts_added]
+      next_steps:
+        - Follow up the proposal within a week
+        - Ask what would make them choose Contour
+        - Find out who else is pitching
+    Proposal Submitted - 50%:
+      must_have:
+        - owner
+        - next_step
+        - amount
+        - close_date
+        - decision_maker_tagged
+        - two_contacts_added
+        - second_contact_talked_to
+      next_steps:
+        - Book a proposal review with the decision maker
+        - Answer their open questions in writing
+        - Confirm the date they will decide
+    Proposal Submitted - 70%:
+      must_have:
+        - owner
+        - next_step
+        - amount
+        - close_date
+        - decision_maker_tagged
+        - two_contacts_added
+        - second_contact_talked_to
+      next_steps:
+        - Agree the fees and the terms
+        - Confirm who signs, and what they need before they sign
+        - Prepare the letter of intent
+    Design Engagement:
+      must_have: [owner, next_step, amount, close_date, decision_maker_tagged]
+      next_steps:
+        - Confirm the design brief and the programme
+        - Update the decision maker every two weeks
+        - Plan the step to a signed contract
+    LOI:
+      must_have: [owner, next_step, amount, close_date]
+      next_steps:
+        - Get the letter of intent signed
+        - Agree the contract and the programme
+        - Book the project kick-off
+    On Hold:
+      must_have: [owner, next_activity]
+      next_steps:
+        - Ask when to check in again, and set a task for that day
+        - Write what would restart the project in the deal overview
+        - Keep in touch with the decision maker every month
+
+  Leads:
+    Lead:
+      must_have: [owner]
+      next_steps:
+        - Check there is a move or a fitout in the next 1 to 3 years
+        - Find who decides on the office
+        - Move it to the Sales Pipeline once it is verified
+
+  Whales Pipeline:
+    Unqualified Deal:
+      must_have: [owner, deal_overview]
+      next_steps:
+        - "Check the size: staff, office space and the lease end"
+        - Find who decides on the office
+        - Write what we know in the deal overview
+    Validated Whale:
+      must_have: [owner, deal_overview, next_step]
+      next_steps:
+        - "Map the people involved: the decision maker, finance and property"
+        - Book a first meeting with the decision maker
+        - Note any strong incumbent
+    Qualified Deal - Pre Hand Over:
+      must_have: [owner, deal_overview, next_step, amount, close_date, decision_maker_tagged]
+      next_steps:
+        - Confirm the budget, the timing and how they will decide
+        - Prepare the hand-over pack for the pitch team
+        - Agree who leads the pitch
+    Handover/Active Pitching:
+      must_have: [owner, next_step, amount, close_date, decision_maker_tagged, strong_incumbent]
+      next_steps:
+        - Hold the hand-over meeting with the pitch team
+        - Agree the pitch plan and its dates
+        - Keep the decision maker updated every week
+    Proposal Submitted <50%:
+      must_have:
+        [owner, next_step, amount, close_date, decision_maker_tagged, two_contacts_added]
+      next_steps:
+        - Follow up the proposal within a week
+        - Ask what would make them choose Contour
+        - Find out who else is pitching
+    Proposal Submitted 50%:
+      must_have:
+        - owner
+        - next_step
+        - amount
+        - close_date
+        - decision_maker_tagged
+        - two_contacts_added
+        - second_contact_talked_to
+      next_steps:
+        - Book a proposal review with the decision maker
+        - Answer their open questions in writing
+        - Confirm the date they will decide
+    Proposal Submitted 70%:
+      must_have:
+        - owner
+        - next_step
+        - amount
+        - close_date
+        - decision_maker_tagged
+        - two_contacts_added
+        - second_contact_talked_to
+      next_steps:
+        - Agree the fees and the terms
+        - Confirm who signs, and what they need before they sign
+        - Plan the move to the Sales Pipeline once it is signed
+    Design Engagement:
+      must_have: [owner, next_step, amount, close_date, decision_maker_tagged]
+      next_steps:
+        - Confirm the design brief and the programme
+        - Update the decision maker every two weeks
+        - Plan the step to a signed contract
