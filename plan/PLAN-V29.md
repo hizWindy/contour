@@ -7,7 +7,7 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 - **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Being built since 30 Nov 2026 (`implement v29`), on `plan-v29`. Not on GitHub yet: the push is refused (S0).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 30 Nov 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 5 of 27 (T1-2, T1-3, T3-1, T3-2 and T5-1; T1-1 built, waiting for A6). M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 6 of 27 (T1-2, T1-3, T3-1, T3-2, T5-1 and T5-2; T1-1 built, waiting for A6). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -448,8 +448,9 @@ At claude.ai/code, in the environment's settings:
     - a full sync still removes deleted deals;
     - `deal_check.py` prints counts only, never a name: the active deals, and how many have an owner, an amount, a close date, a next step, contacts, and each custom field.
   - **Done on 30 Nov 2026** (`b66f668`, on `plan-v29-c`).
-- [ ] **T5-2. The checks and the rating.** (`apps/companies/deals/rules.yaml`, `checks.py`, `playbook.yaml`.) Choices 31 and 32.
+- [x] **T5-2. The checks and the rating.** (`apps/companies/deals/rules.yaml`, `checks.py`, `playbook.yaml`.) Choices 31 and 32.
   - **Done when:** pure-code tests pass for each check and the rating, with made-up deals, including the edges (14 days, 45 days, and no contacts copied yet).
+  - **Done on 30 Nov 2026** (`cffd0ff`, on `plan-v29-c`).
 - [ ] **T5-3. The review.** (`apps/companies/deals/review.py`, its prompt with a version, the fake Claude.) Choice 33.
   - **Done when:** tests pass: no email or phone reaches Claude; names are hidden while the switch is off; a line with no fact id is dropped; a review is reused for 7 days; and the day cap and `deal_review_enabled` stop it.
 - [ ] **T5-4. Filling fields and tasks.** (`core/hubspot/activities.py` or `writer.py`, a list of deal fields like `note_fields.yaml`, and the scope in the Companies `AppSpec`.) Choices 34 and 35.
@@ -645,4 +646,24 @@ In the order the build reaches them. None of them stops the build.
     - about 90 more free HubSpot reads per full sync, roughly 11 seconds.
   - **Found, for T5-3:** `next_step` is still saved with any email or phone number in it, as before. The new text fields are blanked. T5-3 must scrub `next_step` before it reaches Claude.
 - **Found, for a part check:** Companies' speed test (`test_companies_speed`) can fail on a new database (about 600 ms against its 300 ms limit). Its `fill()` runs `ANALYZE` but never commits, so Postgres plans with an earlier test's statistics. One `await db.commit()` after the `ANALYZE` loop fixes it.
-- **Next:** T1-4 here (the backend, then the website), T3-3 on `plan-v29-b`, and T5-2 on `plan-v29-c`.
+- 30 Nov 2026, T5-2 (`cffd0ff`, on `plan-v29-c`), built by the backend-agent.
+  - `apps/companies/deals/` is now a package. The old `deals.py` moved into it as `stages.py` (`git mv`), and the package re-exports its names, so every import still works. The old path can go after the merge.
+  - `rules.yaml` holds the 8 checks, most important first, each with its words and one suggested action. Its numbers: 14 days without contact (from `today_quiet_days`), 45 days in one stage, 90 days for a senior contact, and at most 1 contact. A deal is red from 2 flags and amber from 1.
+  - `playbook.yaml` has the 22 active stages (13 in the Sales Pipeline, 1 in Leads and 8 in the Whales Pipeline), each with its must-have fields and 3 next steps, and a default for any other stage.
+  - A check that needs contacts says "Needs HubSpot contacts" while none are copied, and doesn't count toward the rating. The deal facts hold no names, and only whether a next step exists, never its text. The Companies project checks both files at start-up.
+  - **TBC with Levi:** every number, sentence and senior title (L8), the playbook (L9), the Whales Pipeline's three proposal labels, and the real answers in the yes/no fields.
+  - **Choices for a look:**
+    - a deal never contacted counts as quiet, as on Today;
+    - a decision-maker field holding anything but a "no" counts as tagged;
+    - the senior check names the contact quiet the longest by role, like "the CFO", never a title or a name;
+    - the competitor check is a plain word match on "Risks and challenges". It ignores "no competitor", but won't catch every wording.
+  - **Checks:** 72 new pure-code tests; fast tests 3,950 passed, 45 skipped; Companies' integration 530 passed; the contract is unchanged.
+- 30 Nov 2026, T1-4's backend (`c948c1d`), built by the backend-agent.
+  - Migration `0031_v29_lead_marks` adds `leads.useful_reason`, with two checks: one word of the list, and a reason only beside Wouldn't call.
+  - The reasons, in the picker's order: Too small, Wrong industry, Already talking to them, Bad timing, Not a real sign, Past the lead stage, A competitor, Other.
+  - `GET /lead-finder/leads/marks` counts Would call, Wouldn't call, Not marked and each reason, with the list's own filters, for Results or one run. A Viewer may read the counts, but a mark gets 403 `viewer_read_only`.
+  - The memory line uses the new words, like "Wouldn't call: Northwind (Perth). Why not: A competitor."
+  - **For Al-khair:** the API doesn't force a reason with Wouldn't call; the website asks "Why not?". Forcing it would break Undo on an older "Not useful" mark, which has no reason.
+  - **Not built, as the plan doesn't name them:** marks in the CSV export, a mark filter on Results, marks in the Data tab, and sample marks in the e2e fake backend.
+  - **Checks:** fast tests 3,975 passed, 45 skipped; the Lead Finder's integration tests pass apart from the memory model and the older `top_up` test; the gates 3 passed; website types clean. On this branch the old route guard test walks 0 routes, so the helper ran `plan-v29-b`'s walk here: 153 routes, all guarded.
+- **Next:** T1-4's website half here, T3-3 on `plan-v29-b`, and T5-3 on `plan-v29-c`.
