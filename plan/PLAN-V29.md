@@ -7,7 +7,7 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 - **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Being built since 30 Nov 2026 (`implement v29`), on `plan-v29`. Not on GitHub yet: the push is refused (S0).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 30 Nov 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 7 of 27 (T1-2, T1-3, T3-1, T3-2, T5-1, T5-2 and T5-3). Built and waiting: T1-1 (A6), T1-4 and T3-3 (a look). M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 8 of 27 (T1-2, T1-3, T2-1, T3-1, T3-2, T5-1, T5-2 and T5-3). Built and waiting: T1-1 (A6), T1-4 and T3-3 (a look). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -385,8 +385,9 @@ At claude.ai/code, in the environment's settings:
 
 ## Part 2: more leads (volume)
 
-- [ ] **T2-1. 6 months first, then 30 days.** (`jobs.py`, `round.py`.) Choice 11.
+- [x] **T2-1. 6 months first, then 30 days.** (`jobs.py`, `round.py`.) Choice 11.
   - **Done when:** tests pass: a city's first automatic run looks back 180 days and the next one 30; a city with a finished automatic run in the last 60 days gets 30; and a run a person starts keeps the choice they made.
+  - **Done on 30 Nov 2026** (`874cd03`).
 - [ ] **T2-2. Industry searches and open roles.** (`queries.yaml`, the placeholders in `rules.py`, `params.py`, `steps/plan.py`, the Start page, the growth questions.) Choices 12 and 13.
   - **Done when:** tests pass: each industry makes its searches with its roles; the Start page's choice reaches the run; automatic runs use all 5; the search cap holds; and open roles come back with a link and a date.
 - [ ] **T2-3. Core Signal, built but off.** (New `core/coresignal/`, `apps/lead_finder/coresignal_company.py`, `0032_v29_coresignal`, the settings, the source lists, a fake in `tests/`.) Choice 14.
@@ -396,6 +397,7 @@ At claude.ai/code, in the environment's settings:
     - the credit cap holds, and a timeout isn't retried;
     - the growth facts reach the card with their source, and `fast_growth` follows the numbers.
     - The Log has Core Signal's endpoints, fields and credits, from its public docs.
+  - **Waiting for Core Signal's docs:** the cloud's network blocks them, so T2-3 is built last (see the Log).
 - [ ] **T2-4. Part 2 check.** As T1-6, plus PLAN-V27's replay test.
   - **Done when:** all pass, and the numbers are in the Log.
 
@@ -500,9 +502,13 @@ In the order the build reaches them. None of them stops the build.
   - The account scan: off, then a month cap (US$40 suggested, TBC).
   - `deal_review_enabled`: off, then a day cap (US$5 suggested, TBC).
   - Whether to raise `run_max_companies` (20), for more leads per run.
+  - `automatic_look_back.new_after_days`: 60 (T2-1). An automatic run looks back 180 days in a place with no finished automatic run in this many days.
 - **A3.** The paid checks: about US$26 in all.
 - **A4.** HubSpot scopes, in the HubSpot app the key belongs to: `crm.objects.contacts.read` (for the contact checks) and `crm.objects.deals.write` (for filling deal fields).
 - **A5.** The cloud set-up (optional).
+- **A7.** Two choices from T3-4:
+  - A ready call prep made before a research report is still reused for free, without the report, for `prep_reuse_days`. Recommended: make it again with the report for people with the Research tick. That costs one more prep request per new report.
+  - The Assistant's "Research Northwind" start still needs `lead_finder.start_run` (PLAN-V27), while the Research tab needs only the Research tick. Recommended: let the Research tick start it too.
 - **A6.** REL in the market (T1-1). A saved Property Daily record can't keep its report's category, so REL (relocation planning) can't mark a company `in_market`. It needs one new column, `category` on `core.property_records`. Recommended: add it in T1-4's migration `0031_v29_lead_marks`, so no number moves.
 
 **Levi, on the Lead Finder**
@@ -704,4 +710,23 @@ In the order the build reaches them. None of them stops the build.
     - names in a note, for people not in our contacts copy, can't be hidden;
     - Contour's own owners' names still go to Claude with names off. Ask Levi with L6;
     - the day cap can be passed by one review's cost.
-- **Next:** the Part 1 check (T1-6) and T2-1 here, T3-4 on `plan-v29-b`, and T5-4 on `plan-v29-c`.
+- 30 Nov 2026, T2-1 (`874cd03`), built by the rules-agent.
+  - Each automatic run works out how far back it looks when it starts. The numbers are rules values in `criteria.automatic_look_back`: 180 days first, then 30 (Levi's "four weeks"), and a place is new again after 60 days without a finished automatic run (TBC, in A2).
+  - **Our readings (TBC):**
+    - a schedule's saved `since_days` no longer counts, though `PATCH /schedules` still accepts it, so old schedules load;
+    - a run of several places looks back 180 days while any of them is new;
+    - a person's run doesn't count as a finished automatic run, and neither does one that failed, was stopped or was cut off. The national search ("Australia") keeps its own history.
+  - **The caps don't change.** Choice 11's "US$20 and 20 companies" are the limits of a person's run. An automatic run keeps its own: US$150 and 100 companies, lowered to what's left of the round's US$150. A test shows a 180-day run gets exactly those caps.
+  - The Schedules page now says "Searches Perth for the 8 main signs, looking back 180 days on its first run in 60 days, then 30 days." The Start page is unchanged.
+  - **Versions:** rules a52d39beba5a (was 8cf187351a3b). The prompts are unchanged.
+  - **Checks:** fast tests 3,982 passed, 45 skipped; `lead-finder forms` ok; the gates 3 passed; the Rules and Admin pages' tests pass. The Lead Finder's integration tests and `test_schedules`: 480 passed with a stand-in memory model, and the 1 failure is the older `top_up` test.
+- 30 Nov 2026, T3-4's backend (`c62b619`, on `plan-v29-b`), built by the backend-agent.
+  - **Call prep** adds a fresh report's facts as R1, R2 … just before the stage facts, under the same rules. A prep made with a report is marked `report_used`, and people without the Research tick never get one. Prompt version `prep-6`.
+  - `GET /research/current` gains `known`: HubSpot's view first, then, for people with a Lead Finder tick, the lead card, the lease end and the size, as the Assistant's block shows them. A sure HubSpot match finds the company's reports too. The list filters by `lead_id`, for the lead card.
+  - **The Assistant:** "Research Northwind" opens a fresh report first (`open_report`, with the Research tick), and a research it starts gets a report row.
+  - **Two fixes:** a failure sentence lower-cased proper names ("claude's daily limit"), and a report's own page gave a 500 while its research was still running (a T3-2 bug that the e2e fake backend hid).
+  - **For Al-khair:** A7 (an older prep's reuse, and who may start the Assistant's research).
+  - **Not done:** the morning search-ahead preps and the meeting forms don't use the report, because no person's tick is there to check.
+  - **Checks:** fast tests passed (the hook); Companies' integration 551 passed; the gates 3 passed; website 235 files, 3,654 tests.
+- 30 Nov 2026, T2-3 waits for Core Signal's docs. The cloud's network refuses `docs.coresignal.com` and `coresignal.com`: the proxy answers 403, and the fetch tool can't find them. The plan says to read the docs first, so T2-3 is built last. Then the session asks, on an approval card, to allow those two hosts. Until 0032 exists, the lanes' join chains 0033 after 0031.
+- **Next:** T2-2 here, T3-4's website on `plan-v29-b`, and T5-4 on `plan-v29-c`. The Part 1 check (T1-6) runs in `.worktrees/review`.
