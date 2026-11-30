@@ -16,9 +16,8 @@ routes are in api_deals.py.
   the website offers Copy. The scope is known from the connection check, else one free probe
   (`connection.write_scope_state`), kept for 10 minutes. With writing off, HubSpot isn't asked.
 - **Who may:** the Deals tick, and a Viewer never updates HubSpot (the routes say so); only
-  someone who may see the review (`review.may_see`: a review made with a research report needs
-  the Research tick). Whose deal it is limits nothing yet: choice 36 says everyone's deals (TBC
-  with Levi, L10).
+  someone who may see the deal (`visibility.may_see_deal`: everyone's, TBC with Levi, L10) and the
+  review (`review.may_see`: a review made with a research report needs the Research tick).
 - **The values:** a fill is written as the review gives it, with a number's $ and commas left
   out. A field off the fill list (`fills.yaml`) or a value with an email address or a phone number
   is never sent.
@@ -38,10 +37,12 @@ from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.companies.deals import visibility
 from apps.companies.deals.fills import FillField as ListedField
 from apps.companies.deals.fills import fill_field
 from apps.companies.deals.models import DealReview
 from apps.companies.deals.review import ReviewBody, ReviewFill, may_see
+from apps.companies.deals.visibility import DealAccess
 from apps.companies.facts import scrub
 from core.api.errors import Problem
 from core.api.models import OutModel
@@ -277,14 +278,15 @@ def review_of(row: HubSpotWrite | None, deal_id: str) -> uuid.UUID | None:
 
 
 async def _review(
-    session: AsyncSession, deal_id: str, review_id: uuid.UUID, *, reports: bool
+    session: AsyncSession, deal_id: str, review_id: uuid.UUID, *, access: DealAccess
 ) -> tuple[HubSpotDeal, DealReview]:
-    """The deal in our copy, and its review, when this person may see it."""
+    """The deal in our copy, and its review, when this person may see both (`may_see_deal`, L10,
+    and `may_see`: a review made with a research report needs the Research tick)."""
     deal = await session.get(HubSpotDeal, deal_id)
-    if deal is None:
+    if deal is None or not visibility.may_see_deal(access, deal.owner_id):
         raise deal_not_found()
     row = await session.get(DealReview, review_id)
-    if row is None or row.hubspot_deal_id != deal_id or not may_see(row, reports=reports):
+    if row is None or row.hubspot_deal_id != deal_id or not may_see(row, reports=access.reports):
         raise review_not_found()
     return deal, row
 
@@ -464,12 +466,12 @@ async def preview_fills(
     *,
     app: FastAPI,
     settings: Settings,
-    reports: bool,
+    access: DealAccess,
 ) -> DealFillOut:
     """The review's fills as HubSpot has the deal now, saved as a preview. A review whose fills
     were sent gives that write back, and HubSpot isn't asked. With updating deals not on yet,
     HubSpot isn't asked either (a probe of the scope apart), and the card's words come back."""
-    deal, row = await _review(session, deal_id, body.review_id, reports=reports)
+    deal, row = await _review(session, deal_id, body.review_id, access=access)
     fills = _picked(row, body.fields)
     known = await latest_write(session, APP, subject_of(row.id))
     if known is not None and known.status not in OPEN:  # sent, or being sent: once only
@@ -510,7 +512,7 @@ async def send_fills(
     *,
     app: FastAPI,
     settings: Settings,
-    reports: bool,
+    access: DealAccess,
 ) -> DealFillOut:
     """Writes the preview, once: empty fields only, a field filled since the preview held. A
     preview that was sent gives its write back, and nothing is sent again. Updating deals not on
@@ -519,7 +521,7 @@ async def send_fills(
     review_id = review_of(saved, deal_id)
     if saved is None or review_id is None:
         raise preview_not_found()
-    deal, row = await _review(session, deal_id, review_id, reports=reports)
+    deal, row = await _review(session, deal_id, review_id, access=access)
     if saved.status == "done":
         written = write_out(saved)
         return _out(deal, row, _in(written, _fills(row)), written, ready=True)
@@ -561,11 +563,11 @@ async def fills_of(
     *,
     app: FastAPI,
     settings: Settings,
-    reports: bool,
+    access: DealAccess,
 ) -> DealFillOut | None:
     """The review's write, if it has one: previewed, sent or part sent. None if none. It reads our
     log only, never HubSpot, so a Viewer may read it too."""
-    deal, row = await _review(session, deal_id, review_id, reports=reports)
+    deal, row = await _review(session, deal_id, review_id, access=access)
     known = await latest_write(session, APP, subject_of(row.id))
     if known is None:
         return None

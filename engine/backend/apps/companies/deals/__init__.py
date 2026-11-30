@@ -7,6 +7,12 @@ beside Today, call prep and the owners it uses (choice 1).
   (PLAN-V29 T5-2), and its names are still importable from here.
 - `checks.py` with `rules.yaml`: the free checks and the rating (choice 31).
 - `playbook.py` with `playbook.yaml`: each stage's must-have fields and next steps (choice 32).
+- `review.py` with `review.md`: the paid deal review (choice 33), saved in `models.py`.
+- `fills.py` with `fills.yaml`, and `update.py`: the fields a review may fill, and "Update
+  HubSpot" (choice 34).
+- `store.py`, `service.py`, `schemas.py` and `visibility.py`: the tab (choice 36): our copy's
+  deals with their companies and contacts, the owner picker, the list, one deal's page and its
+  review, and whose deals a person may see (L10).
 
 The Deals tab counts a deal as active when HubSpot doesn't mark its stage closed
 (`core.hubspot.deals`, choice 30). The Companies page and the matcher keep their own rule, in

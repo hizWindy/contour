@@ -1,20 +1,38 @@
-"""The Deals tab's routes (PLAN-V29), under /api/v1/companies/deals.
+"""The Deals tab's routes (PLAN-V29 T5-4 and T5-5), under /api/v1/companies/deals.
 
-Behind the Deals tick (`companies.deals`): a Viewer may read, but never updates HubSpot. T5-4's
-are "Update HubSpot" for a review's fills (the service is deals/update.py): the preview, the send
-after the website's 5-second hold with Undo, and the review's write as our log has it. "Make it a
-task" is Today's task route (`POST /companies/assistant/tasks`, with the deal's `deal_id`).
+Behind the Deals tick (`companies.deals`): a Viewer may read, but never starts a review or
+updates HubSpot. Whose deals a person may see is one check, `deals/visibility.may_see_deal`
+(everyone's for now, TBC with Levi, L10).
 
-The deal review's runner is made here on first use (`deal_review_runner`), for the review routes
-that come with the tab (T5-5); the backend stops it when it stops (`stop_deal_reviews`).
+- T5-5, the tab (deals/service.py): the owner picker, the list (red, then amber, then green), one
+  deal's page (free, so the website may fetch it ahead), and its review: started once the page is
+  open (POST), then read every 2 seconds until it is ready (GET).
+- T5-4, "Update HubSpot" for a review's fills (deals/update.py): the preview, the send after the
+  website's 5-second hold with Undo, and the review's write as our log has it. "Make it a task" is
+  Today's task route (`POST /companies/assistant/tasks`, with the deal's `deal_id`).
+
+The deal review's runner is made here on first use (`deal_review_runner`); the backend stops it
+when it stops (`stop_deal_reviews`).
 """
 
 import uuid
-from typing import Annotated
+from typing import Annotated, cast
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, Path, Query, Request, Response
 
-from apps.companies.deals.review import ReviewRunner
+from apps.companies.deals import service
+from apps.companies.deals.checks import Rating
+from apps.companies.deals.review import DealReviewOut, ReviewRunner
+from apps.companies.deals.schemas import (
+    PAGE_MAX,
+    PAGE_SIZE,
+    DealOut,
+    DealOwners,
+    DealPage,
+    DealReviewIn,
+    OwnerKey,
+    Search,
+)
 from apps.companies.deals.update import (
     DealFillIn,
     DealFillOut,
@@ -23,9 +41,12 @@ from apps.companies.deals.update import (
     preview_fills,
     send_fills,
 )
-from core.api.access import SignedInDep, can_feature, need
+from apps.companies.deals.visibility import DealAccess
+from core.api.access import SignedInDep, need
 from core.api.deps import SessionDep, SettingsDep
-from core.claude.client import get_claude
+from core.api.models import OFFSET_MAX
+from core.api.signin import NowDep
+from core.claude.client import Claude, get_claude
 from core.db.engine import get_sessionmaker
 
 router = APIRouter(prefix="/deals")
@@ -33,20 +54,221 @@ router = APIRouter(prefix="/deals")
 DealId = Annotated[
     str, Path(min_length=1, max_length=32, pattern=r"^[0-9]+$", description="HubSpot's deal id")
 ]
+ReviewId = Annotated[uuid.UUID, Path(description="The review's id, from its start")]
+Owner = Annotated[
+    OwnerKey,
+    Query(description="me (the default), everyone, or one owner's HubSpot id from /deals/owners"),
+]
+RatingFilter = Annotated[Rating | None, Query(description="Only red, amber or green deals")]
+Words = Annotated[Search | None, Query(description="Words in the deal's or company's name")]
 READS = need("companies.deals")
 CHANGES = need("companies.deals", write=True)
-RESEARCH = "companies.research"  # a review made with a research report needs this tick too
+
+
+def deal_access(auth: SignedInDep) -> DealAccess:
+    """Who is looking: their HubSpot owner, the Research tick, and whether they only read."""
+    return DealAccess.of(auth)
+
+
+AccessDep = Annotated[DealAccess, Depends(deal_access)]
+
+
+def _claude_of(app: FastAPI) -> Claude:
+    """The app's own Claude when it has one (the fake backend's), else the shared one, looked up
+    each time, as the run engine does."""
+    own = getattr(app.state, "claude_provider", None)
+    return cast(Claude, own()) if own is not None else get_claude()
 
 
 def deal_review_runner(request: Request) -> ReviewRunner:
-    """The app's deal review runner, made on first use, for the review routes (T5-5). The backend
-    stops it when it stops (`stop_deal_reviews`). A test puts its own in app.state."""
+    """The app's deal review runner, made on first use. The backend stops it when it stops
+    (`stop_deal_reviews`). A test puts its own in app.state."""
     runner: ReviewRunner | None = getattr(request.app.state, "deal_review_runner", None)
     if runner is None:
-        sessions = getattr(request.app.state, "session_factory", None) or get_sessionmaker()
-        runner = ReviewRunner(sessions=sessions, claude=get_claude)
-        request.app.state.deal_review_runner = runner
+        app = request.app
+        sessions = getattr(app.state, "session_factory", None) or get_sessionmaker()
+        runner = ReviewRunner(sessions=sessions, claude=lambda: _claude_of(app))
+        app.state.deal_review_runner = runner
     return runner
+
+
+RunnerDep = Annotated[ReviewRunner, Depends(deal_review_runner)]
+
+
+# --- The tab (T5-5) ------------------------------------------------------------------------------
+
+
+@router.get(
+    "",
+    response_model=DealPage,
+    dependencies=[Depends(READS)],
+    summary="The active deals, red first",
+    description=(
+        "The active deals (HubSpot doesn't mark their stage closed) of one owner: `me` (the "
+        "default), `everyone`, or an owner id from /deals/owners. Each row has the deal, its "
+        "company, stage, days in stage, amount, close date, last contact, its rating from the "
+        "free checks and its top flag. Red first, then amber, then green; then more flags first, "
+        "the more important top flag first, the sooner close date (none last) and the name: "
+        "the order Next deal (J and K) follows. `rating` and `q` (words in the deal's or "
+        "company's name) narrow it; `counts` are this owner's before them. Paged with `limit` "
+        "(1 to 200) and `offset`. With `me` and an account not linked to a HubSpot owner, the "
+        "list is empty and `sentence` says why. With sign-in off, `me` is everyone. It reads our "
+        "HubSpot copy only, so it is free. Behind the Deals tick (403 `feature_not_allowed`); a "
+        "Viewer may read it."
+    ),
+)
+async def list_deals(
+    session: SessionDep,
+    settings: SettingsDep,
+    access: AccessDep,
+    now: NowDep,
+    owner: Owner = "me",
+    rating: RatingFilter = None,
+    q: Words = None,
+    limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
+    offset: Annotated[int, Query(ge=0, le=OFFSET_MAX)] = 0,
+) -> DealPage:
+    return await service.deal_list(
+        session,
+        access,
+        owner=owner,
+        rating=rating,
+        q=q,
+        limit=limit,
+        offset=offset,
+        settings=settings,
+        now=now,
+    )
+
+
+@router.get(
+    "/owners",
+    response_model=DealOwners,
+    dependencies=[Depends(READS)],
+    summary="Whose deals: Me, a teammate or everyone",
+    description=(
+        "The Deals tab's owner picker: `me` (my HubSpot owner, when my account is linked) first, "
+        "then every other owner with active deals by name, each with how many active deals they "
+        "have, and `everyone` (all the active deals this person may see). Names only, never an "
+        "email. Not linked yet, or no HubSpot user: `me` is null and `me_sentence` says why. It "
+        "reads our copy only, so it is free. Behind the Deals tick; a Viewer may read it."
+    ),
+)
+async def list_deal_owners(session: SessionDep, access: AccessDep) -> DealOwners:
+    return await service.deal_owners(session, access)
+
+
+@router.get(
+    "/{deal_id}",
+    response_model=DealOut,
+    dependencies=[Depends(READS)],
+    summary="One deal",
+    description=(
+        "One active deal's page: its row as the list has it, its next step and dates, Contour's "
+        "own fields with a value, the contacts on it (null while our copy has no HubSpot "
+        "contacts), every check (most important first), the stage's missing fields and good "
+        "next steps (from the playbook), its review and the review's fills. Free: it never "
+        "starts a review, so the website may fetch it ahead. `review` is the one running, else a "
+        "ready one from the last 7 days, else one that failed then, else null. "
+        "`review_can_start` says whether POST /deals/{deal_id}/review may start one now, and "
+        "`review_note` why not. `owner`, `rating` and `q` are the list's: `position`, `total`, "
+        "`previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in "
+        "that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot "
+        "copy) or `deal_not_active` (HubSpot marks its stage closed now). Behind the Deals tick; "
+        "a Viewer may read it."
+    ),
+)
+async def read_deal(
+    deal_id: DealId,
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    access: AccessDep,
+    runner: RunnerDep,
+    now: NowDep,
+    owner: Owner = "me",
+    rating: RatingFilter = None,
+    q: Words = None,
+) -> DealOut:
+    return await service.deal_page(
+        session,
+        access,
+        deal_id,
+        owner=owner,
+        rating=rating,
+        q=q,
+        app=request.app,
+        settings=settings,
+        runner=runner,
+        now=now,
+    )
+
+
+@router.post(
+    "/{deal_id}/review",
+    response_model=DealReviewOut,
+    status_code=202,
+    dependencies=[Depends(CHANGES)],
+    summary="Review a deal",
+    description=(
+        "The deal's review, once its page is open (PLAN-V29 choice 33): a ready one from the "
+        "last `deal_review_reuse_days` (7) comes back free, with 200. Otherwise the one running "
+        "comes back, or a new one starts in the background: 202, `status` `reviewing`, with "
+        "`waiting_ahead` (requests ahead of it at Claude) while it waits. Read it every 2 "
+        "seconds with GET /deals/{deal_id}/reviews/{review_id} until `status` is `ready` (with "
+        "`review` and `sources`) or `failed` (with `error` in plain words). `again` (Review "
+        "again) starts a new one even when one is ready. One small Claude request, about "
+        "US$0.02 (TBC), within the day cap, the daily limit and the lanes. 409 `deal_review_off` "
+        "while deal reviews are off, `deal_review_day_cap` once today's reviews reach the day "
+        "cap, `deal_review_running` when someone else's review (made with a research report) is "
+        "running. 404 `deal_not_found` or `deal_not_active`. Behind the Deals tick; a Viewer gets "
+        "403 `viewer_read_only`: a Viewer's open never starts a paid review."
+    ),
+    responses={200: {"model": DealReviewOut, "description": "A ready review, shown again free"}},
+)
+async def start_deal_review(
+    deal_id: DealId,
+    body: DealReviewIn,
+    response: Response,
+    session: SessionDep,
+    settings: SettingsDep,
+    access: AccessDep,
+    runner: RunnerDep,
+    now: NowDep,
+) -> DealReviewOut:
+    review, ready = await service.open_review(
+        session, access, deal_id, again=body.again, settings=settings, runner=runner, now=now
+    )
+    if ready:
+        response.status_code = 200
+    return review
+
+
+@router.get(
+    "/{deal_id}/reviews/{review_id}",
+    response_model=DealReviewOut,
+    dependencies=[Depends(READS)],
+    summary="One review of a deal, as it is now",
+    description=(
+        "The review a start answered, read again: the page asks every 2 seconds while `status` "
+        "is `reviewing`, until it is `ready` or `failed`. A review a restart left running fails "
+        "here, in plain words. 404 `deal_not_found` or `review_not_found` (not this deal's, or "
+        "made with a research report and this person has no Research tick). Behind the Deals "
+        "tick; a Viewer may read it."
+    ),
+)
+async def read_deal_review(
+    deal_id: DealId,
+    review_id: ReviewId,
+    session: SessionDep,
+    access: AccessDep,
+    runner: RunnerDep,
+    now: NowDep,
+) -> DealReviewOut:
+    return await service.read_review(session, access, deal_id, review_id, runner=runner, now=now)
+
+
+# --- Update HubSpot (T5-4) -----------------------------------------------------------------------
 
 
 @router.get(
@@ -69,7 +291,7 @@ async def read_deal_fills(
     request: Request,
     session: SessionDep,
     settings: SettingsDep,
-    auth: SignedInDep,
+    access: AccessDep,
     review_id: Annotated[uuid.UUID, Query(description="The deal's review")],
 ) -> DealFillOut | None:
     return await fills_of(
@@ -78,7 +300,7 @@ async def read_deal_fills(
         review_id,
         app=request.app,
         settings=settings,
-        reports=can_feature(auth, RESEARCH),
+        access=access,
     )
 
 
@@ -112,7 +334,7 @@ async def preview_deal_fills(
     request: Request,
     session: SessionDep,
     settings: SettingsDep,
-    auth: SignedInDep,
+    access: AccessDep,
 ) -> DealFillOut:
     return await preview_fills(
         session,
@@ -120,7 +342,7 @@ async def preview_deal_fills(
         body,
         app=request.app,
         settings=settings,
-        reports=can_feature(auth, RESEARCH),
+        access=access,
     )
 
 
@@ -151,7 +373,7 @@ async def send_deal_fills(
     request: Request,
     session: SessionDep,
     settings: SettingsDep,
-    auth: SignedInDep,
+    access: AccessDep,
 ) -> DealFillOut:
     return await send_fills(
         session,
@@ -159,5 +381,5 @@ async def send_deal_fills(
         body,
         app=request.app,
         settings=settings,
-        reports=can_feature(auth, RESEARCH),
+        access=access,
     )

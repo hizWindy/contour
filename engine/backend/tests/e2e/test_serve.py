@@ -6,13 +6,19 @@ tests/lead_finder/test_flow.py.
 
 import os
 from collections.abc import Iterator
-from datetime import date
+from datetime import date, datetime, time
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.companies.deals import service
+from apps.companies.deals.checks import MELBOURNE
+from apps.companies.deals.models import DealReview
+from apps.companies.deals.visibility import DealAccess
 from core.api.deps import claude_dependency
-from core.config import get_settings
+from core.config import Settings, get_settings
+from core.hubspot.check import DEALS_WRITE_SCOPE
 from core.memory.embedder import get_embedder
 from core.signalhire.client import get_signalhire
 from tests.e2e.serve import (
@@ -20,11 +26,15 @@ from tests.e2e.serve import (
     DEMO_USERNAME,
     DEMO_WORDS,
     E2E_ENV_NAMES,
+    SAMPLE_COMPANIES,
+    SAMPLE_DEALS,
     SIGNALHIRE_SAMPLE,
     WIPED_TABLES,
+    add_sample_deals,
     build_app,
     demo_password,
     fake_claude,
+    fake_hubspot,
     research_signalhire_sample,
     sample_world,
     use_e2e_database,
@@ -90,6 +100,41 @@ async def test_the_signalhire_sample_shows_details_people_and_a_staff_conflict(
     assert card.signalhire_company.offices[0].head_office is True
     assert len(card.signalhire_people) == 2 and len(card.facts.decision_makers) == 1
     assert card.result == "pass" and card.problems == [] and card.dropped == []
+
+
+# --- The Deals tab's made-up deals (PLAN-V29 T5-5) --------------------------------------------
+
+
+@pytest.mark.integration
+async def test_the_deals_tab_has_a_red_an_amber_and_a_green_made_up_deal(
+    session: AsyncSession,
+) -> None:
+    deals = await add_sample_deals(session, TODAY)
+    again = await add_sample_deals(session, TODAY)  # each start writes them afresh
+    page = await service.deal_list(
+        session,
+        DealAccess.of(None),  # sign-in is off in the fake backend
+        owner="me",
+        rating=None,
+        q=None,
+        limit=50,
+        offset=0,
+        settings=Settings(_env_file=None),
+        now=datetime.combine(TODAY, time(9, 0), tzinfo=MELBOURNE),
+    )
+    assert deals == again == list(SAMPLE_DEALS)
+    assert [(row.deal_id, row.rating) for row in page.items] == [
+        (SAMPLE_DEALS[0], "red"),
+        (SAMPLE_DEALS[1], "amber"),
+        (SAMPLE_DEALS[2], "green"),
+    ]
+    assert {row.company_name for row in page.items} == {name for _, name in SAMPLE_COMPANIES}
+    reviews = (await session.scalars(select(DealReview))).all()
+    assert {review.hubspot_deal_id for review in reviews} == {SAMPLE_DEALS[1]}
+    assert {review.status for review in reviews} == {"ready"}
+    assert "companies.deal_reviews" in WIPED_TABLES
+    hubspot = fake_hubspot()
+    assert set(SAMPLE_DEALS) <= set(hubspot.deals) and DEALS_WRITE_SCOPE in hubspot.scopes
 
 
 # --- Sign-in in the fake backend (PLAN-V6 B4) -------------------------------------------------

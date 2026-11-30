@@ -51,6 +51,7 @@ from apps.companies.deals.checks import MELBOURNE, DealChecks, check_deal, deal_
 from apps.companies.deals.fills import fill_fields
 from apps.companies.deals.models import DealReview
 from apps.companies.deals.playbook import load_playbook
+from apps.companies.deals.store import deal_contacts
 from apps.companies.facts import (
     COMPANY_MARK,
     EMAIL_GONE,
@@ -66,6 +67,7 @@ from apps.companies.research.keys import Company
 from apps.companies.research.models import ResearchReport
 from apps.companies.research.store import current as current_report
 from core import work
+from core.api.models import OutModel
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import Claude, ClaudeError, Reply, claude_holder
 from core.company_leads import CompanyReport
@@ -76,7 +78,6 @@ from core.hubspot.models import (
     HubSpotCompany,
     HubSpotContact,
     HubSpotDeal,
-    HubSpotDealContact,
 )
 from core.searches.models import SearchLog
 from core.searches.service import log_reply
@@ -205,12 +206,12 @@ class DealReviewAnswer(BaseModel):
 FactKind = Literal["deal", "call", "report"]
 
 
-class ReviewLine(BaseModel):
+class ReviewLine(OutModel):
     text: str
     sources: list[str] = Field(description="The ids of the facts it rests on, like F3 or C2")
 
 
-class ReviewFill(BaseModel):
+class ReviewFill(OutModel):
     """A field a call note gives the value of: shown with its source call, never written by
     itself (T5-4 previews it, a person confirms, and only an empty field is written)."""
 
@@ -223,13 +224,13 @@ class ReviewFill(BaseModel):
     called_on: date | None = None
 
 
-class ReviewEmail(BaseModel):
+class ReviewEmail(OutModel):
     subject: str
     subject_sources: list[str]
     lines: list[ReviewLine]
 
 
-class ReviewBody(BaseModel):
+class ReviewBody(OutModel):
     """The checked review, as `companies.deal_reviews.review` keeps it."""
 
     this_week: ReviewLine | None = None
@@ -243,7 +244,7 @@ class ReviewBody(BaseModel):
 Day = date  # a field named `date` hides the type inside its class
 
 
-class ReviewSource(BaseModel):
+class ReviewSource(OutModel):
     id: str
     kind: FactKind
     label: str
@@ -251,7 +252,7 @@ class ReviewSource(BaseModel):
     url: str | None = None
 
 
-class DealReviewOut(BaseModel):
+class DealReviewOut(OutModel):
     """One review, for the Deals tab (T5-5)."""
 
     id: uuid.UUID
@@ -370,24 +371,6 @@ def _melbourne_day(moment: datetime | None) -> date | None:
     return moment.astimezone(MELBOURNE).date() if moment is not None else None
 
 
-async def _deal_contacts(session: AsyncSession, deal_id: str) -> list[HubSpotContact] | None:
-    """The contacts on the deal, or None while our copy has no contacts or no links to deals at
-    all (the key can't read contacts yet): the checks that need them then wait."""
-    contacts = await session.scalar(select(HubSpotContact.hubspot_id).limit(1))
-    links = await session.scalar(select(HubSpotDealContact.hubspot_deal_id).limit(1))
-    if contacts is None or links is None:
-        return None
-    found = await session.scalars(
-        select(HubSpotContact)
-        .join(
-            HubSpotDealContact, HubSpotDealContact.hubspot_contact_id == HubSpotContact.hubspot_id
-        )
-        .where(HubSpotDealContact.hubspot_deal_id == deal_id)
-        .order_by(HubSpotContact.name, HubSpotContact.hubspot_id)
-    )
-    return list(found)
-
-
 async def _calls(session: AsyncSession, company_id: str) -> list[HubSpotCall]:
     found = await session.scalars(
         select(HubSpotCall)
@@ -438,7 +421,7 @@ async def build_pack(
     if deal is None:
         return None
     company = await session.get(HubSpotCompany, deal.hubspot_company_id)
-    contacts = await _deal_contacts(session, deal_id)
+    contacts = await deal_contacts(session, deal_id)
     today = now.astimezone(MELBOURNE).date()
     facts = deal_facts(deal, company=company, contacts=contacts)
     checks = check_deal(facts, today=today, quiet_days=quiet_days)
@@ -822,7 +805,7 @@ def _stuck(row: DealReview, running: Callable[[uuid.UUID], bool], now: datetime)
     )
 
 
-async def _reviewing(
+async def running_review(
     session: AsyncSession, deal_id: str, running: Callable[[uuid.UUID], bool], now: datetime
 ) -> DealReview | None:
     """The review running for the deal, if any (the unique index allows one). One a restart left
@@ -837,6 +820,40 @@ async def _reviewing(
         await session.commit()
         return None
     return row
+
+
+async def current_review(
+    session: AsyncSession,
+    deal_id: str,
+    *,
+    settings: Settings,
+    reports: bool,
+    running: Callable[[uuid.UUID], bool] = lambda _: False,
+    now: datetime | None = None,
+) -> DealReview | None:
+    """The review a deal's page shows, free, without starting one (T5-5): the one running (one a
+    restart left running is failed first), else the newest ready one from the last
+    `deal_review_reuse_days`, else the newest that failed in that time. Without the Research tick
+    (`reports`), only a review made without a research report."""
+    now = now or datetime.now(UTC)
+    going = await running_review(session, deal_id, running, now)
+    if going is not None:
+        return going if may_see(going, reports=reports) else None
+    recent = select(DealReview).where(
+        DealReview.hubspot_deal_id == deal_id,
+        DealReview.created_at >= now - timedelta(days=settings.deal_review_reuse_days),
+    )
+    if not reports:
+        recent = recent.where(DealReview.report_used.is_(False))
+    for status in ("ready", "failed"):
+        found = await session.scalar(
+            recent.where(DealReview.status == status)
+            .order_by(DealReview.created_at.desc())
+            .limit(1)
+        )
+        if found is not None:
+            return found
+    return None
 
 
 async def start_review(
@@ -868,7 +885,7 @@ async def start_review(
         found = await session.scalar(ready.order_by(DealReview.created_at.desc()).limit(1))
         if found is not None:
             return ReviewStart(found, reused=True)
-    going = await _reviewing(session, deal_id, running, now)
+    going = await running_review(session, deal_id, running, now)
     if going is not None:
         return ReviewStart(going, joined=True)
     if not settings.deal_review_enabled:
@@ -884,7 +901,7 @@ async def start_review(
     except IntegrityError:
         # Another start for the same deal won the race: the unique index allows one running.
         await session.rollback()
-        going = await _reviewing(session, deal_id, running, now)
+        going = await running_review(session, deal_id, running, now)
         if going is None:
             raise
         return ReviewStart(going, joined=True)

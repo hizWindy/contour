@@ -6201,6 +6201,94 @@
         "title": "DateRange",
         "type": "object"
       },
+      "DealCheck": {
+        "description": "One check on the deal, flagged or not.",
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A flag's one suggested next step",
+            "title": "Action"
+          },
+          "id": {
+            "enum": [
+              "close_date_passed",
+              "no_next_step",
+              "no_contact",
+              "stuck_in_stage",
+              "senior_not_contacted",
+              "no_decision_maker",
+              "incumbent_or_competitor",
+              "few_contacts"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "state": {
+            "description": "flag: it counts toward the rating. clear: nothing to say. needs_contacts: our copy has no HubSpot contacts yet. not_known: our copy lacks the fact yet. Only a flag counts",
+            "enum": [
+              "flag",
+              "clear",
+              "needs_contacts",
+              "not_known"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "words": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A flag's words, or why it can't say yet ('Needs HubSpot contacts')",
+            "title": "Words"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "words",
+          "action"
+        ],
+        "title": "DealCheck",
+        "type": "object"
+      },
+      "DealField": {
+        "description": "One of Contour's own deal fields that has a value.",
+        "properties": {
+          "id": {
+            "description": "Our name for it, like deal_overview",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "description": "As HubSpot's screen shows it, emails and phones left out",
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "value"
+        ],
+        "title": "DealField",
+        "type": "object"
+      },
       "DealFillIn": {
         "additionalProperties": false,
         "description": "Which review's fills to preview.",
@@ -6467,6 +6555,67 @@
         "title": "DealFillSend",
         "type": "object"
       },
+      "DealFlag": {
+        "description": "A check that flags the deal: its words, and its one suggested next step.",
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The one suggested next step, like 'Call the main contact this week'",
+            "title": "Action"
+          },
+          "id": {
+            "enum": [
+              "close_date_passed",
+              "no_next_step",
+              "no_contact",
+              "stuck_in_stage",
+              "senior_not_contacted",
+              "no_decision_maker",
+              "incumbent_or_competitor",
+              "few_contacts"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "words": {
+            "description": "What a person reads, like 'No contact for 3 months'",
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "words",
+          "action"
+        ],
+        "title": "DealFlag",
+        "type": "object"
+      },
+      "DealLink": {
+        "properties": {
+          "deal_id": {
+            "title": "Deal Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "deal_id",
+          "name"
+        ],
+        "title": "DealLink",
+        "type": "object"
+      },
       "DealLookalike": {
         "description": "A HubSpot company with a deal that looks like this lead.",
         "properties": {
@@ -6534,6 +6683,700 @@
           "deal_names"
         ],
         "title": "DealLookalike",
+        "type": "object"
+      },
+      "DealOut": {
+        "description": "One deal's page: its facts, checks, what its stage needs, its review, and where it sits\nin the list (for Next deal, J and K).",
+        "properties": {
+          "checked_on": {
+            "format": "date",
+            "title": "Checked On",
+            "type": "string"
+          },
+          "checks": {
+            "description": "Every check, most important first",
+            "items": {
+              "$ref": "#/components/schemas/DealCheck"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "contacts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DealPerson"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The contacts on the deal. null: our copy has no HubSpot contacts yet",
+            "title": "Contacts"
+          },
+          "contacts_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HubSpot's own count of contacts on it",
+            "title": "Contacts Count"
+          },
+          "deal": {
+            "$ref": "#/components/schemas/DealRow"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/DealField"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "fills": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DealFillOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The review's fills and their update to HubSpot, if they were previewed"
+          },
+          "missing": {
+            "description": "The stage's must-haves the deal has empty",
+            "items": {
+              "$ref": "#/components/schemas/MissingOut"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "missing_words": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Like 'Missing: amount, close date'",
+            "title": "Missing Words"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DealLink"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deal after it in the list (J, Next deal)"
+          },
+          "next_activity": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Activity"
+          },
+          "next_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deal's next step, as HubSpot has it",
+            "title": "Next Step"
+          },
+          "next_steps": {
+            "description": "Good next steps at this stage, from the playbook",
+            "items": {
+              "type": "string"
+            },
+            "title": "Next Steps",
+            "type": "array"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its place in the list, 1 first. null: not in it",
+            "title": "Position"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DealLink"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deal before it in the list (K)"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DealReviewOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its review: running, ready from the last 7 days, or failed. null: none yet"
+          },
+          "review_can_start": {
+            "description": "POST /deals/{deal_id}/review may start one now (not a Viewer, reviews on, under the day cap)",
+            "title": "Review Can Start",
+            "type": "boolean"
+          },
+          "review_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a review can't start, in plain words",
+            "title": "Review Note"
+          },
+          "stage_entered": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Entered"
+          },
+          "stage_listed": {
+            "description": "False: the playbook doesn't list the stage",
+            "title": "Stage Listed",
+            "type": "boolean"
+          },
+          "total": {
+            "description": "How many deals the list has",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deal",
+          "next_step",
+          "next_activity",
+          "stage_entered",
+          "contacts_count",
+          "fields",
+          "contacts",
+          "checks",
+          "missing",
+          "missing_words",
+          "next_steps",
+          "stage_listed",
+          "review",
+          "review_can_start",
+          "review_note",
+          "fills",
+          "position",
+          "total",
+          "previous",
+          "next",
+          "checked_on"
+        ],
+        "title": "DealOut",
+        "type": "object"
+      },
+      "DealOwners": {
+        "description": "The owner picker: Me first, then each other owner with active deals, then everyone.",
+        "properties": {
+          "everyone": {
+            "description": "Every active deal this person may see",
+            "title": "Everyone",
+            "type": "integer"
+          },
+          "me": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnerChoice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "My HubSpot owner, when my account is linked"
+          },
+          "me_sentence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why Me can't be picked, in plain words",
+            "title": "Me Sentence"
+          },
+          "owners": {
+            "description": "Me first, then the rest by name",
+            "items": {
+              "$ref": "#/components/schemas/OwnerChoice"
+            },
+            "title": "Owners",
+            "type": "array"
+          }
+        },
+        "required": [
+          "me",
+          "me_sentence",
+          "owners",
+          "everyone"
+        ],
+        "title": "DealOwners",
+        "type": "object"
+      },
+      "DealPage": {
+        "description": "One page of the active deals, red first, then amber, then green.",
+        "properties": {
+          "checked_on": {
+            "description": "The day the checks were made, Melbourne time",
+            "format": "date",
+            "title": "Checked On",
+            "type": "string"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RatingCounts",
+            "description": "This owner's deals by rating, before `rating`, `q`"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DealRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "owner": {
+            "description": "The owner asked for: me, everyone or a HubSpot owner id",
+            "title": "Owner",
+            "type": "string"
+          },
+          "owner_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whose deals these are; null for everyone",
+            "title": "Owner Name"
+          },
+          "sentence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the list is empty when it can't be filled, in plain words (like an account not linked to a HubSpot owner yet, for Me)",
+            "title": "Sentence"
+          },
+          "total": {
+            "description": "Deals in this list, after `rating` and `q`",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owner",
+          "owner_name",
+          "sentence",
+          "items",
+          "total",
+          "counts",
+          "limit",
+          "offset",
+          "checked_on"
+        ],
+        "title": "DealPage",
+        "type": "object"
+      },
+      "DealPerson": {
+        "description": "A contact on the deal: never an email address or a phone number.",
+        "properties": {
+          "job_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Title"
+          },
+          "last_contact": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Melbourne day",
+            "title": "Last Contact"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "name",
+          "job_title",
+          "last_contact"
+        ],
+        "title": "DealPerson",
+        "type": "object"
+      },
+      "DealReviewIn": {
+        "additionalProperties": false,
+        "description": "Open a deal's review: the ready one, or a new one.",
+        "properties": {
+          "again": {
+            "default": false,
+            "description": "Review again: a new review even if one is ready",
+            "title": "Again",
+            "type": "boolean"
+          }
+        },
+        "title": "DealReviewIn",
+        "type": "object"
+      },
+      "DealReviewOut": {
+        "description": "One review, for the Deals tab (T5-5).",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deal_id": {
+            "title": "Deal Id",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed, in plain words",
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "report_used": {
+            "description": "Made with the company's research report",
+            "title": "Report Used",
+            "type": "boolean"
+          },
+          "reused": {
+            "description": "A ready review shown again, for free",
+            "title": "Reused",
+            "type": "boolean"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "reviewing",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "waiting_ahead": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many requests are ahead of it at Claude, while it waits",
+            "title": "Waiting Ahead"
+          }
+        },
+        "required": [
+          "id",
+          "deal_id",
+          "status",
+          "error",
+          "waiting_ahead",
+          "review",
+          "sources",
+          "report_used",
+          "reused",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "DealReviewOut",
+        "type": "object"
+      },
+      "DealRow": {
+        "description": "One active deal on the list, as the checks rate it.",
+        "properties": {
+          "amount_aud": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Aud"
+          },
+          "close_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Date"
+          },
+          "company_key": {
+            "description": "Its company's HubSpot id, for the Companies page",
+            "title": "Company Key",
+            "type": "string"
+          },
+          "company_name": {
+            "title": "Company Name",
+            "type": "string"
+          },
+          "days_in_stage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: our copy doesn't know it yet",
+            "title": "Days In Stage"
+          },
+          "deal_id": {
+            "description": "HubSpot's deal id",
+            "title": "Deal Id",
+            "type": "string"
+          },
+          "flags": {
+            "title": "Flags",
+            "type": "integer"
+          },
+          "hubspot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hubspot Url"
+          },
+          "last_contact": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest contact with the deal or its company (Melbourne day), as Today counts it",
+            "title": "Last Contact"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The owner's name, from our copy of HubSpot",
+            "title": "Owner"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Id"
+          },
+          "pipeline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The pipeline's label, like 'Sales Pipeline'",
+            "title": "Pipeline"
+          },
+          "rating": {
+            "description": "red from 2 flags, amber from 1, green with none (TBC)",
+            "enum": [
+              "green",
+              "amber",
+              "red"
+            ],
+            "title": "Rating",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stage's label, like 'Qualified Deal'",
+            "title": "Stage"
+          },
+          "top_flag": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DealFlag"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The most important flag, if any"
+          }
+        },
+        "required": [
+          "deal_id",
+          "name",
+          "company_key",
+          "company_name",
+          "pipeline",
+          "stage",
+          "days_in_stage",
+          "amount_aud",
+          "close_date",
+          "last_contact",
+          "rating",
+          "flags",
+          "top_flag",
+          "owner_id",
+          "owner",
+          "hubspot_url"
+        ],
+        "title": "DealRow",
         "type": "object"
       },
       "DecisionMaker": {
@@ -12814,6 +13657,25 @@
         "title": "MergedEvent",
         "type": "object"
       },
+      "MissingOut": {
+        "properties": {
+          "id": {
+            "description": "Our name for the field, like amount",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "MissingOut",
+        "type": "object"
+      },
       "ModeOption": {
         "properties": {
           "approved": {
@@ -13373,6 +14235,37 @@
           "url"
         ],
         "title": "OtherValue",
+        "type": "object"
+      },
+      "OwnerChoice": {
+        "properties": {
+          "deals": {
+            "description": "Their active deals",
+            "title": "Deals",
+            "type": "integer"
+          },
+          "is_me": {
+            "title": "Is Me",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Never an email",
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "description": "The HubSpot owner id, for the list's `owner`",
+            "title": "Owner Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner_id",
+          "name",
+          "deals",
+          "is_me"
+        ],
+        "title": "OwnerChoice",
         "type": "object"
       },
       "PartRule": {
@@ -15322,6 +16215,29 @@
         "title": "Queries",
         "type": "object"
       },
+      "RatingCounts": {
+        "properties": {
+          "amber": {
+            "title": "Amber",
+            "type": "integer"
+          },
+          "green": {
+            "title": "Green",
+            "type": "integer"
+          },
+          "red": {
+            "title": "Red",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "red",
+          "amber",
+          "green"
+        ],
+        "title": "RatingCounts",
+        "type": "object"
+      },
       "RebuildResult": {
         "properties": {
           "profiles_rebuilt": {
@@ -15687,6 +16603,167 @@
         "title": "ResetPasswordOut",
         "type": "object"
       },
+      "ReviewBody": {
+        "description": "The checked review, as `companies.deal_reviews.review` keeps it.",
+        "properties": {
+          "dropped": {
+            "default": 0,
+            "description": "Lines left out: no source we have, or a bad fill",
+            "title": "Dropped",
+            "type": "integer"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewEmail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fills": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewFill"
+            },
+            "title": "Fills",
+            "type": "array"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewLine"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "next_steps": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewLine"
+            },
+            "title": "Next Steps",
+            "type": "array"
+          },
+          "this_week": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewLine"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "this_week",
+          "next_steps",
+          "missing",
+          "fills",
+          "email",
+          "dropped"
+        ],
+        "title": "ReviewBody",
+        "type": "object"
+      },
+      "ReviewEmail": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "subject_sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Subject Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "subject",
+          "subject_sources",
+          "lines"
+        ],
+        "title": "ReviewEmail",
+        "type": "object"
+      },
+      "ReviewFill": {
+        "description": "A field a call note gives the value of: shown with its source call, never written by\nitself (T5-4 previews it, a person confirms, and only an empty field is written).",
+        "properties": {
+          "call_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HubSpot's id of that call",
+            "title": "Call Id"
+          },
+          "call_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Url"
+          },
+          "called_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Called On"
+          },
+          "field": {
+            "description": "Our name for the field, like decision_maker_tagged",
+            "title": "Field",
+            "type": "string"
+          },
+          "label": {
+            "description": "The field in words, like 'decision maker tagged'",
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "description": "The call's id in the review's facts, like C2",
+            "title": "Source",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "label",
+          "value",
+          "source",
+          "call_id",
+          "call_url",
+          "called_on"
+        ],
+        "title": "ReviewFill",
+        "type": "object"
+      },
       "ReviewItem": {
         "properties": {
           "company": {
@@ -15741,6 +16818,28 @@
           "problem"
         ],
         "title": "ReviewItem",
+        "type": "object"
+      },
+      "ReviewLine": {
+        "properties": {
+          "sources": {
+            "description": "The ids of the facts it rests on, like F3 or C2",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "sources"
+        ],
+        "title": "ReviewLine",
         "type": "object"
       },
       "ReviewOut": {
@@ -15882,6 +16981,59 @@
           "lead_ids"
         ],
         "title": "ReviewSendBody",
+        "type": "object"
+      },
+      "ReviewSource": {
+        "properties": {
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "deal",
+              "call",
+              "report"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "date",
+          "url"
+        ],
+        "title": "ReviewSource",
         "type": "object"
       },
       "ReviewStatusBody": {
@@ -30351,6 +31503,571 @@
         ]
       }
     },
+    "/companies/deals": {
+      "get": {
+        "description": "The active deals (HubSpot doesn't mark their stage closed) of one owner: `me` (the default), `everyone`, or an owner id from /deals/owners. Each row has the deal, its company, stage, days in stage, amount, close date, last contact, its rating from the free checks and its top flag. Red first, then amber, then green; then more flags first, the more important top flag first, the sooner close date (none last) and the name: the order Next deal (J and K) follows. `rating` and `q` (words in the deal's or company's name) narrow it; `counts` are this owner's before them. Paged with `limit` (1 to 200) and `offset`. With `me` and an account not linked to a HubSpot owner, the list is empty and `sentence` says why. With sign-in off, `me` is everyone. It reads our HubSpot copy only, so it is free. Behind the Deals tick (403 `feature_not_allowed`); a Viewer may read it.",
+        "operationId": "list_deals",
+        "parameters": [
+          {
+            "description": "me (the default), everyone, or one owner's HubSpot id from /deals/owners",
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "default": "me",
+              "description": "me (the default), everyone, or one owner's HubSpot id from /deals/owners",
+              "pattern": "^(?:me|everyone|[A-Za-z0-9_-]{1,32})$",
+              "title": "Owner",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only red, amber or green deals",
+            "in": "query",
+            "name": "rating",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "green",
+                    "amber",
+                    "red"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only red, amber or green deals",
+              "title": "Rating"
+            }
+          },
+          {
+            "description": "Words in the deal's or company's name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "pattern": "^[^\\x00]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Words in the deal's or company's name",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The active deals, red first",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/deals/owners": {
+      "get": {
+        "description": "The Deals tab's owner picker: `me` (my HubSpot owner, when my account is linked) first, then every other owner with active deals by name, each with how many active deals they have, and `everyone` (all the active deals this person may see). Names only, never an email. Not linked yet, or no HubSpot user: `me` is null and `me_sentence` says why. It reads our copy only, so it is free. Behind the Deals tick; a Viewer may read it.",
+        "operationId": "list_deal_owners",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealOwners"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Whose deals: Me, a teammate or everyone",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/deals/{deal_id}": {
+      "get": {
+        "description": "One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. Free: it never starts a review, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating` and `q` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). Behind the Deals tick; a Viewer may read it.",
+        "operationId": "read_deal",
+        "parameters": [
+          {
+            "description": "HubSpot's deal id",
+            "in": "path",
+            "name": "deal_id",
+            "required": true,
+            "schema": {
+              "description": "HubSpot's deal id",
+              "maxLength": 32,
+              "minLength": 1,
+              "pattern": "^[0-9]+$",
+              "title": "Deal Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "me (the default), everyone, or one owner's HubSpot id from /deals/owners",
+            "in": "query",
+            "name": "owner",
+            "required": false,
+            "schema": {
+              "default": "me",
+              "description": "me (the default), everyone, or one owner's HubSpot id from /deals/owners",
+              "pattern": "^(?:me|everyone|[A-Za-z0-9_-]{1,32})$",
+              "title": "Owner",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only red, amber or green deals",
+            "in": "query",
+            "name": "rating",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "green",
+                    "amber",
+                    "red"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only red, amber or green deals",
+              "title": "Rating"
+            }
+          },
+          {
+            "description": "Words in the deal's or company's name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "pattern": "^[^\\x00]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Words in the deal's or company's name",
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "One deal",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
     "/companies/deals/{deal_id}/fills": {
       "get": {
         "description": "The review's write as our log has it: previewed, sent, part sent or failed, with each fill's `state`. Null when its fills were never previewed. It reads our log only, never HubSpot, so it is free, and a Viewer may read it. `can_write` says whether Update HubSpot can be pressed now, as far as the backend knows; `waiting_for` has the card's words when updating deals isn't on yet. 404 `deal_not_found` (not in our HubSpot copy) or `review_not_found` (not this deal's, or made with a research report and this person has no Research tick). Behind the Deals tick (403 `feature_not_allowed`).",
@@ -30843,6 +32560,344 @@
           }
         ],
         "summary": "Check a deal review's fields before updating HubSpot",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/deals/{deal_id}/review": {
+      "post": {
+        "description": "The deal's review, once its page is open (PLAN-V29 choice 33): a ready one from the last `deal_review_reuse_days` (7) comes back free, with 200. Otherwise the one running comes back, or a new one starts in the background: 202, `status` `reviewing`, with `waiting_ahead` (requests ahead of it at Claude) while it waits. Read it every 2 seconds with GET /deals/{deal_id}/reviews/{review_id} until `status` is `ready` (with `review` and `sources`) or `failed` (with `error` in plain words). `again` (Review again) starts a new one even when one is ready. One small Claude request, about US$0.02 (TBC), within the day cap, the daily limit and the lanes. 409 `deal_review_off` while deal reviews are off, `deal_review_day_cap` once today's reviews reach the day cap, `deal_review_running` when someone else's review (made with a research report) is running. 404 `deal_not_found` or `deal_not_active`. Behind the Deals tick; a Viewer gets 403 `viewer_read_only`: a Viewer's open never starts a paid review.",
+        "operationId": "start_deal_review",
+        "parameters": [
+          {
+            "description": "HubSpot's deal id",
+            "in": "path",
+            "name": "deal_id",
+            "required": true,
+            "schema": {
+              "description": "HubSpot's deal id",
+              "maxLength": 32,
+              "minLength": 1,
+              "pattern": "^[0-9]+$",
+              "title": "Deal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DealReviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealReviewOut"
+                }
+              }
+            },
+            "description": "A ready review, shown again free"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Review a deal",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/deals/{deal_id}/reviews/{review_id}": {
+      "get": {
+        "description": "The review a start answered, read again: the page asks every 2 seconds while `status` is `reviewing`, until it is `ready` or `failed`. A review a restart left running fails here, in plain words. 404 `deal_not_found` or `review_not_found` (not this deal's, or made with a research report and this person has no Research tick). Behind the Deals tick; a Viewer may read it.",
+        "operationId": "read_deal_review",
+        "parameters": [
+          {
+            "description": "HubSpot's deal id",
+            "in": "path",
+            "name": "deal_id",
+            "required": true,
+            "schema": {
+              "description": "HubSpot's deal id",
+              "maxLength": 32,
+              "minLength": 1,
+              "pattern": "^[0-9]+$",
+              "title": "Deal Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The review's id, from its start",
+            "in": "path",
+            "name": "review_id",
+            "required": true,
+            "schema": {
+              "description": "The review's id, from its start",
+              "format": "uuid",
+              "title": "Review Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "One review of a deal, as it is now",
         "tags": [
           "Companies"
         ]
