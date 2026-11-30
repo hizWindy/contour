@@ -7,14 +7,14 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 - **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Being built since 30 Nov 2026 (`implement v29`), on `plan-v29`. Not on GitHub yet: the push is refused (S0).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 30 Nov 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 16 of 27 (T1-2, T1-3, T1-6, T2-1, T2-2, T3-1, T3-2, T3-4, T3-5, T4-1, T4-4, T5-1 to T5-4, T5-6). Built and waiting: T1-1 (A6), and T1-4, T3-3, T4-2 and T5-5 (a look). M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 17 of 27 (T1-2, T1-3, T1-6, T2-1 to T2-3, T3-1, T3-2, T3-4, T3-5, T4-1, T4-4, T5-1 to T5-4, T5-6). Built and waiting: T1-1 (A6), and T1-4, T3-3, T4-2 and T5-5 (a look). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
   - [PROJECTS.md](../PROJECTS.md), part 3 (Deal review: its checks and output);
   - the code on `master` (`eded4f04`), read on 30 Nov (see "What exists already");
   - Claude Code's docs on cloud sessions and environments (code.claude.com), read on 30 Nov;
-  - Core Signal's public pages, read on 30 Nov (its prices come from third-party listings, not confirmed).
+  - Core Signal's own API docs and pricing page (docs.coresignal.com and coresignal.com), read on 30 Nov for T2-3 (see the Log). The first draft took its prices from third-party listings.
 - **Comes after:** [PLAN-V28](PLAN-V28.md) (live voice), joined `master` and pushed on 26 Nov, not deployed. Its open steps stay with it, and so do PLAN-V27's, including T5-2 (the paid deep research test).
 
 ## What it does
@@ -283,7 +283,7 @@ The final words follow `engine/DESIGN.md` and PLAN-V15's words for errors.
   - one research, about US$0.40;
   - the account scan on 20 companies, about US$1;
   - 10 deal reviews, about US$0.20.
-- **To run** (TBC until measured): a research about US$0.40 a company; the account scan about US$7.50 an owner a month; a deal review about US$0.02. Core Signal is a monthly plan, with its cost TBC (L5).
+- **To run** (TBC until measured): a research about US$0.40 a company; the account scan about US$7.50 an owner a month; a deal review about US$0.02. Core Signal is a monthly plan, from US$49 for 2,500 credits. Reading a company costs 14 credits, so that plan covers about 178 companies a month (TBC, L5).
 - **New packages:** none expected. A new one needs Al-khair's OK.
 
 ## Who builds it
@@ -392,14 +392,14 @@ At claude.ai/code, in the environment's settings:
 - [x] **T2-2. Industry searches and open roles.** (`queries.yaml`, the placeholders in `rules.py`, `params.py`, `steps/plan.py`, the Start page, the growth questions.) Choices 12 and 13.
   - **Done when:** tests pass: each industry makes its searches with its roles; the Start page's choice reaches the run; automatic runs use all 5; the search cap holds; and open roles come back with a link and a date.
   - **Done on 30 Nov 2026** (backend `24e65b5`, website `85b43d8`, the left-out line's words `54bf4ba`). The Start page's Industries box waits for a look.
-- [ ] **T2-3. Core Signal, built but off.** (New `core/coresignal/`, `apps/lead_finder/coresignal_company.py`, `0032_v29_coresignal`, the settings, the source lists, a fake in `tests/`.) Choice 14.
+- [x] **T2-3. Core Signal, built but off.** (New `core/coresignal/`, `apps/lead_finder/coresignal_company.py`, `0032_v29_coresignal`, the settings, the source lists, a fake in `tests/`.) Choice 14.
   - **Done when:** tests with saved sample answers pass:
     - no key means no call and no error;
     - with a key and the switch on, a company is read once a month;
     - the credit cap holds, and a timeout isn't retried;
     - the growth facts reach the card with their source, and `fast_growth` follows the numbers.
     - The Log has Core Signal's endpoints, fields and credits, from its public docs.
-  - **Waiting for Core Signal's docs:** the cloud's network blocks them, so T2-3 is built last (see the Log).
+  - **Done on 30 Nov 2026** (`76ded5f`). It stays off: there is no key, and `size.growth_sources` is empty. It was built last, once a new environment let the session read Core Signal's docs (see the Log).
 - [ ] **T2-4. Part 2 check.** As T1-6, plus PLAN-V27's replay test.
   - **Done when:** all pass, and the numbers are in the Log.
 
@@ -515,9 +515,10 @@ In the order the build reaches them. None of them stops the build.
   - Whether to raise `run_max_companies` (20), for more leads per run.
   - `automatic_look_back.new_after_days`: 60 (T2-1). An automatic run looks back 180 days in a place with no finished automatic run in this many days.
   - The industry searches' cost (T2-2): each automatic run makes 5 more discovery requests per city. At past prices, a city's typical run goes from about US$25.20 to US$31.95, or US$54.79 to US$69.47 a month. Worth a look before the round is switched on.
+  - `CORESIGNAL_MAX_CREDITS_PER_RUN`: 280 credits (T2-3). The plan said "20"; one company costs 14 credits, so 280 is 20 companies. It matters only once Core Signal is on (L5).
 - **A3.** The paid checks: about US$26 in all.
 - **A4.** HubSpot scopes, in the HubSpot app the key belongs to: `crm.objects.contacts.read` (for the contact checks) and `crm.objects.deals.write` (for filling deal fields).
-- **A5.** The cloud set-up (optional).
+- **A5.** The cloud set-up (optional). Done in part on 30 Nov 2026: on an approval card, the session made a personal environment named "contour", with the setup script from "Cloud set-up" and Core Signal's two hosts allowed. Its script is unproven until a new session starts on it. Still optional: `huggingface.co` for the memory model, and the longer timeouts.
 - **A7.** Two choices from T3-4:
   - A ready call prep made before a research report is still reused for free, without the report, for `prep_reuse_days`. Recommended: make it again with the report for people with the Research tick. That costs one more prep request per new report.
   - The Assistant's "Research Northwind" start still needs `lead_finder.start_run` (PLAN-V27), while the Research tab needs only the Research tick. Recommended: let the Research tick start it too.
@@ -528,7 +529,10 @@ In the order the build reaches them. None of them stops the build.
 - **L2.** Which firms count as competitors?
 - **L3.** Growth first: may a lead with only lease news never be A or B?
 - **L4.** The top 5 industries, and the roles each hires when it grows.
-- **L5.** Core Signal's cost: a monthly plan, and historical headcount may need the premium plan.
+- **L5.** Core Signal (T2-3, built but off).
+  - May we pay, and which plan? Plans start at US$49 a month for 2,500 credits, about 178 companies. Its docs put the 12-month change and 3 years of monthly counts on every plan. Only the separate Historical Headcount API says "Contact sales", and T2-3 doesn't use it.
+  - Is fast growth right at 20% more headcount in 12 months, or 10 or more job ads?
+  - May a HubSpot company's website go to Core Signal? Today it never does.
 
 **Levi, on Research, My accounts and Deals**
 - **L6.** May HubSpot company names go to Claude for the monthly scan and the deal reviews? This is `HUBSPOT_NAMES_TO_CLAUDE_OK`. Call prep hides names while it's off. Whether live has it on is TBC.
@@ -947,4 +951,27 @@ In the order the build reaches them. None of them stops the build.
   - **Settings** has a Research group (reuse days, research style, the picks and news per owner), a Deals group (the review's three), and the scan's cap under Money.
   - **The route guard test** keeps the stricter walk: every route served, never fewer than 152.
   - **Checks on the joined code:** ruff, format (624 files) and mypy (579 files) clean; fast tests 4,261 passed, 45 skipped; the gates 3 passed; Companies' integration 1,196 passed, 0 failed; core's touched files pass but for the memory model; the website's lint, types and 3,945 tests (one known toast-timer flake under load, which passes alone).
-- **Next:** T2-3 (Core Signal). It waits for its docs: the session asks, on an approval card, for a personal environment that allows `docs.coresignal.com` and `coresignal.com`. Then T2-4, the Part 2 check, run on the whole branch as the last check.
+- 30 Nov 2026, the environment. Al-khair approved a new personal environment, "contour": limited network with package managers, plus `docs.coresignal.com` and `coresignal.com`, and the plan's setup script. This session moved onto its network. Its setup script didn't run here, so it is unproven until a new session starts on it. The push still gets 403.
+- 30 Nov 2026, T2-3 (`76ded5f`), built by the backend-agent. **Built, but off:** it needs `core_signal` in `size.growth_sources` (the list is empty) and `CORESIGNAL_API_KEY` (not set). No key was used, and Core Signal's API was never called.
+  - **Core Signal's docs** (docs.coresignal.com and its pricing page, read on 30 Nov):
+    - **The address and key:** `https://api.coresignal.com/cdapi/v2/...`, HTTPS only, with the key in an `apikey` header.
+    - **The call we use:** Enrich, `GET /company_multi_source/enrich?website=...`, which finds a company by its website. `bundle=` and `fields=` choose what comes back. A field outside the chosen bundles gets a 400.
+    - **Not used:** Collect (by Core Signal's id or name), free searches that return ids only, the Historical Headcount API (10 credits a record, "Contact sales") and the Jobs API (1 credit a job, records from May 2025).
+    - **Fields:** the headcount now (`employees_count_change.current`), its change over 12 months (`change_yearly`, and in per cent), a count for each month over 3 years (`employees_count_by_month`), and the job ads open (`active_job_postings_count_change.current`). A headcount is the people a professional network lists at the company, not its real staff.
+    - **Credits:** only an answer with status 200 is charged. Searches, empty results and failures are free. Each answer gives the balance left. A company record costs 10, plus 4 for the first bundle, so our call costs 14.
+    - **Plans a month:** a 7-day free trial (2,000 credits); Mini US$49 (2,500); Starter US$199 (12,000); Pro US$499 (35,000); and up to Elite US$5,000 (10 million). Credits last 30 days. Mini covers about 178 companies a month, about US$0.27 each.
+    - **Limits:** 5 requests a second on the trial, Mini and Starter, with a 429 past that.
+    - **L5's "premium plan":** the 12-month change and the monthly counts are in the Growth Signals bundle, on every plan from Mini. T2-3 uses that bundle, not the Historical Headcount API.
+    - **Not in the docs (TBC until there's a key):** whether every plan's key returns this bundle; what Enrich answers for a website it doesn't know (the code reads a 404 as "not known"); whether a request that timed out is charged; and how many Australian companies have growth data.
+  - **What it does:** for a company with a known website that didn't come from HubSpot, the research asks Enrich for the core record and the Growth Signals bundle. Only the bare domain is sent, never a name. `fields` names only what the code reads, so no phone, email or person comes back. The answer is saved for a month (`lead_finder.coresignal_details`, migration `0032_v29_coresignal`), so a company is paid for once a month. A re-fill reads saved copies only.
+  - **On the card:** `growth` has the two counts, the change in per cent and the job ads open, with Core Signal as the source and the day it was read. The code adds `fast_growth` when the headcount grew 20% or more in 12 months, or there are 10 or more job ads open (`size.growth_numbers`, TBC with Levi). A record whose name isn't the company's isn't used.
+  - **Brakes:** a run's companies share one credit meter of 280 credits (`CORESIGNAL_MAX_CREDITS_PER_RUN`), which is 20 companies (A2). A timeout isn't asked again, and its credits stay counted. Any other failure gives them back. A failure is a line in the card's problems, and never stops a lead or a run.
+  - **Also changed:**
+    - `.do/app.yaml` gets one comment line for the new key, which its test asks for. Nothing about the deploy changes.
+    - The Rules page has words for the two new keys.
+    - The criteria docs (version 2, item 11; version 3, question 14) and LEVI.md's L5 have the questions.
+    - The rules version moves from `744a82796727` to `aef4c2e9fd23`. No prompt changed.
+    - The chain is 0030, 0031, 0032, 0033, 0034, 0035, with one head. SCHEMA-0032.md is new, and 0033 to 0035 are drawn again with the new table.
+  - **Checks:** ruff, format and mypy clean; fast tests 4,323 passed, 45 skipped; the 82 Core Signal tests (20 with the database) pass; the gates 3 passed, twice. The integration folders fail only as before: the memory model, `COMPANIES.xlsx`, the older `top_up` test and the speed test on a new database. The contract matches a fresh run, and the website passes its types and its 3,945 tests in 251 files.
+  - **Not done (TBC, for a later plan):** the website doesn't show `growth` yet; My accounts' free pass doesn't read the saved numbers; there's no Health row and no sample in the e2e fake backend; and `rejudge` keeps a saved sign when the numbers change later.
+- **Next:** T2-4, the Part 2 check, run on the whole branch as the last check.
