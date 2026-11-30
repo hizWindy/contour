@@ -507,6 +507,7 @@ In the order the build reaches them. None of them stops the build.
   - `deal_review_enabled`: off, then a day cap (US$5 suggested, TBC).
   - Whether to raise `run_max_companies` (20), for more leads per run.
   - `automatic_look_back.new_after_days`: 60 (T2-1). An automatic run looks back 180 days in a place with no finished automatic run in this many days.
+  - The industry searches' cost (T2-2): each automatic run makes 5 more discovery requests per city. At past prices, a city's typical run goes from about US$25.20 to US$31.95, or US$54.79 to US$69.47 a month. Worth a look before the round is switched on.
 - **A3.** The paid checks: about US$26 in all.
 - **A4.** HubSpot scopes, in the HubSpot app the key belongs to: `crm.objects.contacts.read` (for the contact checks) and `crm.objects.deals.write` (for filling deal fields).
 - **A5.** The cloud set-up (optional).
@@ -782,4 +783,13 @@ In the order the build reaches them. None of them stops the build.
     - With a limit of 2 or more, two starts of one company at once could both pay, because the start has no lock.
     - Research-only people see HubSpot's view of a company (in HubSpot, an open deal, last worked), and its HubSpot name by id, without the Companies tick. For Al-khair's word.
     - `engine/AGENTS.md` still says "The core doesn't change.", which `AppSpec.run_finished` makes untrue (M4).
-- **Next:** T3-5's fixes on `plan-v29-b` after T4-1; T2-2, then T1-6's two rules fixes, here; T5-5's backend on `plan-v29-c`.
+- 30 Nov 2026, T2-2's backend (`24e65b5`), built by the rules-agent.
+  - **The industries** (`queries.yaml`, TBC with Levi, L4): energy transition, defence and critical minerals (`hot_industry_growth`'s three), then engineering and technical services, and technology and telecommunications. The last two are priority sectors that are tier 1 in the Target Customer Profile, and they hire as their project pipeline grows. Each has 4 roles, our draft.
+  - **The searches** use `{industry}` and `{roles}`, like "Perth defence company hiring systems engineers, software engineers, cleared project managers or test engineers 2026". Each looks for `fast_growth`. Start-up refuses a wrong list, a wrong placeholder, or more than 5 industries.
+  - **A run's industries:** each picked industry is one more discovery search in each place, in sweep 1, after the signs. When they don't fit the run's search cap, the last ones in the list are left out, and the feed and the estimate say which. Automatic runs use all 5. A person's run searches the ones they pick, and none at first.
+  - **Open roles:** the research asks how many open roles a company advertises, from its careers page or public job boards, with the link and the date (`open_roles`, in the second answer form, now 6,175 characters). It changes no result or score yet. A later step could use it for Levi's hiring surge: open roles of 25% or more of the local staff.
+  - **Versions:** rules 4ecd1215fd3b, research c70330255381, extract bb5a6c5f9270, discover 333fea3f2f0e. Why now is unchanged.
+  - **Checks:** fast tests 4,011 passed, 45 skipped; `lead-finder forms` ok; the gates 3 passed; website types clean. The Lead Finder's integration tests, schedules, the contract routes and the e2e server: 493 passed with a stand-in memory model, and the 1 failure is the older `top_up` test.
+  - **An older flaky test:** `test_sweeps.py::test_a_resume_in_the_middle_of_sweep_3_starts_at_sweep_3` fails about 1 run in 3 when its whole file runs, before this change too. It always passes alone.
+  - **For Al-khair:** the industry searches' cost, in A2.
+- **Next:** T2-2's website (in `.worktrees/review`) and T1-6's two rules fixes (here); T4-1, then T3-5's fixes, on `plan-v29-b`; T5-5's backend on `plan-v29-c`.
