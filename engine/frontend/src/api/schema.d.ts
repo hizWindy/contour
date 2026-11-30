@@ -4720,6 +4720,8 @@ export interface components {
             office_matters: components["schemas"]["Fact_bool_"];
             /** @description When the company moved into its current office in that city: YYYY or YYYY-MM. A new office it has already moved into or opened counts, even from news. Null if no note says. */
             office_since: components["schemas"]["Fact_str_"];
+            /** @description How many open roles the company advertises, in that city if the page says, from its careers page or a public job board. Null if no note gives a number. */
+            open_roles?: components["schemas"]["Fact_int_"];
             /**
              * Opening Line
              * @description A friendly first line for a sales email. Empty if there is nothing to say.
@@ -6591,6 +6593,55 @@ export interface components {
             /** Priority Sectors */
             priority_sectors: string[];
         };
+        /**
+         * IndustryOption
+         * @description One of Levi's top industries a discovery run may search (PLAN-V29 T2-2, TBC with Levi, L4),
+         *     in the rules' order: the order a run keeps them in when they don't all fit its search cap.
+         */
+        IndustryOption: {
+            /**
+             * Default
+             * @description True when the Start page ticks it at first
+             */
+            default: boolean;
+            /**
+             * Id
+             * @description What a run's `industries` names
+             * @example energy_transition
+             */
+            id: string;
+            /**
+             * Label
+             * @example Energy transition
+             */
+            label: string;
+            /**
+             * Roles
+             * @description The roles it hires when it grows: its searches look for them
+             * @example [
+             *       "electrical engineers",
+             *       "grid engineers"
+             *     ]
+             */
+            roles: string[];
+        };
+        /**
+         * IndustrySearches
+         * @description Levi's top industries and their searches (PLAN-V29 T2-2). The code is `steps/plan.py`: a
+         *     run that picks an industry makes one more discovery request in each of its places, for
+         *     companies in it hiring its roles. They show `sign`.
+         *
+         *     - `searches`: each names `{industry}`, and at least one names `{roles}`. Never a company.
+         *     - `top`: the industries, in the order a run keeps them when they don't all fit its search cap.
+         */
+        IndustrySearches: {
+            /** Searches */
+            searches: string[];
+            /** Sign */
+            sign: string;
+            /** Top */
+            top: components["schemas"]["SearchIndustry"][];
+        };
         /** IntRange */
         IntRange: {
             /** Max */
@@ -7058,10 +7109,10 @@ export interface components {
          * @description Every part with its default. The Start page shows these as the starting values.
          *
          *     A real run uses the model of its mode (above), which refuses the parts it doesn't use. So
-         *     send only the parts of your mode: `cities`, `area`, `triggers`, `since_days`, `sources`,
-         *     `target_companies`, `top_up` and `goal_leads` for discovery, `watchlist` for watchlist,
-         *     `companies`, `recheck` and `from_assistant` for company, and `caps` for every mode (testset has
-         *     nothing else).
+         *     send only the parts of your mode: `cities`, `area`, `triggers`, `since_days`, `industries`,
+         *     `sources`, `target_companies`, `top_up` and `goal_leads` for discovery, `watchlist` for
+         *     watchlist, `companies`, `recheck` and `from_assistant` for company, and `caps` for every mode
+         *     (testset has nothing else).
          */
         LeadFinderRunParams: {
             /**
@@ -7102,6 +7153,15 @@ export interface components {
              * @example 20
              */
             goal_leads: number | null;
+            /**
+             * Industries
+             * @description Used by mode discovery only (PLAN-V29 T2-2). Levi's top industries to search, by id (`industries` in the run options), each once. Each makes one more discovery request in each place: its companies hiring the roles it hires when it grows. Empty or left out: none. An automatic run searches all of them, whatever its schedule saved. When they don't all fit the run's search cap, the run keeps the first ones in the rules' order, and its feed says which it left out.
+             * @example [
+             *       "energy_transition",
+             *       "defence"
+             *     ]
+             */
+            industries?: string[];
             /**
              * Recheck
              * @description Used by mode company only. Search again even when memory is fresh. Re-check sets it.
@@ -9227,6 +9287,7 @@ export interface components {
             discovery: {
                 [key: string]: string[];
             };
+            industries: components["schemas"]["IndustrySearches"];
             /** Source Groups */
             source_groups: {
                 [key: string]: components["schemas"]["SourceGroup"];
@@ -10146,6 +10207,11 @@ export interface components {
             companies_limit: components["schemas"]["CompaniesLimit"];
             /** @description The starting values for every part of a run's `params`. The Start page must send only the parts of its mode in `POST /runs`: a part another mode owns is refused (422). Each part's description says which mode uses it. `caps` is used by every mode. */
             defaults: components["schemas"]["LeadFinderRunParams"];
+            /**
+             * Industries
+             * @description Levi's top industries a discovery run may search, for its `industries` (PLAN-V29 T2-2). Each is one more search request in each place. An automatic run searches all.
+             */
+            industries?: components["schemas"]["IndustryOption"][];
             /** Modes */
             modes: components["schemas"]["ModeOption"][];
             since_days: components["schemas"]["SinceDaysOption"];
@@ -10821,6 +10887,27 @@ export interface components {
             team_max_notes: number;
             /** @description The tone presets (PLAN-V15). The API always sends it */
             tone?: components["schemas"]["ToneView"];
+        };
+        /**
+         * SearchIndustry
+         * @description One of Levi's top industries (PLAN-V29 T2-2, choice 12, TBC with Levi, L4).
+         *
+         *     - `label`: its name for people, on the Start page and in the run feed.
+         *     - `words`: what `{industry}` becomes in its searches, like "energy transition".
+         *     - `sector`: the priority sector it belongs to (`industries.priority_sectors` in criteria.yaml).
+         *     - `roles`: 3 to 6 roles it hires when it grows. `{roles}` becomes "a, b or c".
+         */
+        SearchIndustry: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Roles */
+            roles: string[];
+            /** Sector */
+            sector: string;
+            /** Words */
+            words: string;
         };
         /** SearchOut */
         SearchOut: {

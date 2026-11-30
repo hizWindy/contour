@@ -90,6 +90,12 @@ Added 29 Nov 2026. These use the plan's numbers (L1 to L11 in [PLAN-V29](../../.
   - A hiring push, a growth list, a new business unit and a new facility aren't growth signs.
   - The strongest sign is still picked by strength. So an old office (very high) beside a big contract (high) earns 25, and the contract 8. Should the growth sign always lead instead?
   - On 15 Nov, an old office of 8+ years was a lead even without growth. Growth first makes it a Watch on its own. Which holds?
+- **L4. Top industries.** Which are your top 5 industries, and which roles does each hire when it grows? Each one adds a search for its companies hiring those roles, in each city of a run. Automatic runs search all 5. Our draft is below. The first three are the booming industries you named on 2 Nov. The last two are our choice: tier 1 in the Target Customer Profile, and they hire as their project pipeline grows.
+  - Energy transition: electrical engineers, grid engineers, renewables project managers, approvals specialists.
+  - Defence: systems engineers, software engineers, cleared project managers, test engineers.
+  - Critical minerals: geologists, metallurgists, mining engineers, process engineers.
+  - Engineering and technical services: civil, structural and design engineers, and project managers.
+  - Technology and telecommunications: software, data and network engineers, and product managers.
 
 ## Answers
 

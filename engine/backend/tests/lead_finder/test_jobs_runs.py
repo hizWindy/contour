@@ -32,6 +32,7 @@ from apps.lead_finder.jobs import (
     start_discovery,
 )
 from apps.lead_finder.params import DiscoveryParams, default_triggers
+from apps.lead_finder.rules import load_rules
 from core.runs.manager import RunManager
 from core.schedules import runner
 from core.schedules.jobs import JobContext, JobSkipped
@@ -81,8 +82,9 @@ def manager(
     return make_lf_manager(FakeClaude(), kinds=waiting_kinds(gate), settings=lf_settings(**limits))
 
 
-# An automatic run's limit of US$50, under a typical run at the placeholder prices (US$83.20:
-# 8 searches at US$0.40 and 80 companies at US$1.00), so a test can see a run refused.
+# An automatic run's limit of US$50, under a typical run at the placeholder prices (US$105.20:
+# 13 searches at US$0.40, the 8 main signs and the 5 top industries of PLAN-V29 T2-2, and 100
+# companies at US$1.00), so a test can see a run refused.
 LOW = [{"scheduled_run_cap_usd": Decimal("50")}]
 
 
@@ -159,7 +161,7 @@ async def test_a_typical_run_above_the_run_limit_does_not_start(
     reason = await refused(context_for(manager, schedule))
 
     assert (
-        "A typical run costs about US$83.20, which is more than the run limit of US$50.00."
+        "A typical run costs about US$105.20, which is more than the run limit of US$50.00."
         in reason
     )
     assert "US$1.00 a company, a default" in reason  # where the number came from
@@ -176,7 +178,7 @@ async def test_a_run_the_daily_limit_cannot_cover_does_not_start_until_there_is_
 
     reason = await refused(context)
 
-    assert reason == "A typical run costs about US$3.40, but only US$2.00 is left of today's limit."
+    assert reason == "A typical run costs about US$5.40, but only US$2.00 is left of today's limit."
     assert await all_runs(session_factory) == []
 
     # Once the day's spending is gone, the same choices start.
@@ -217,9 +219,10 @@ async def test_the_saved_choices_are_what_the_run_gets(
     result = await start_discovery(context_for(manager, schedule))
 
     run = await manager.get_run(uuid.UUID(result.ref))
-    # All but the look-back: an automatic run's is decided when it starts (PLAN-V29 T2-1), here a
-    # first look at both places
-    first_look = {**choices, "since_days": 180}
+    # All but the look-back and the industries: an automatic run's look-back is decided when it
+    # starts (PLAN-V29 T2-1), here a first look at both places, and it searches every one of the
+    # top industries (T2-2)
+    first_look = {**choices, "since_days": 180, "industries": load_rules().queries.industries.ids}
     assert run.params == DiscoveryParams.model_validate(first_look).model_dump(mode="json")
     assert run.params["cities"] == ["Perth", "Adelaide"] and run.params["area"] == {"Perth": "cbd"}
 
@@ -352,7 +355,7 @@ async def test_the_reason_it_didnt_start_is_kept_on_the_schedule(
     assert row.last_status == "skipped"
     assert (
         row.last_error
-        == "A typical run costs about US$3.40, but only US$2.00 is left of today's limit."
+        == "A typical run costs about US$5.40, but only US$2.00 is left of today's limit."
     )
     assert row.last_ref is None
     assert row.next_run_at == FIRST_MONDAY + timedelta(days=14)  # it waits for its next time

@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal, get_args
 from pydantic import (
     BaseModel,
     BeforeValidator,
+    ConfigDict,
     Field,
     ValidationInfo,
     WithJsonSchema,
@@ -18,6 +19,8 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+
+from core.api.models import optional_in_types
 
 Label = Literal["confirmed", "estimated", "guessed"]
 Angle = Literal["property", "people", "money", "tenure", "dampeners", "gaps"]
@@ -63,6 +66,7 @@ NEWER_FACTS = (
     # Not newer, but asked in the second form since PLAN-V29 T1-1: without that answer it is
     # unknown, like the others there
     "expected_move",
+    "open_roles",  # PLAN-V29 T2-2
 )
 NEWER_LISTS = (
     "fitout_contractors",
@@ -258,6 +262,11 @@ class DecisionMaker(BaseModel):
 
 
 class CompanyFacts(BaseModel):
+    # The API always sends open_roles (PLAN-V29 T2-2). Out of `required` in the website's types
+    # only, so test cards made before it still type-check. Claude's two forms are made from the
+    # fields alone (`_part_of_facts`), so they still need it.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("open_roles"))
+
     name: str
     website: Fact[str] = Field(description="The company's own website, like seek.com.au")
     city: Fact[str] = Field(description="The city of the office this lead is about")
@@ -305,6 +314,12 @@ class CompanyFacts(BaseModel):
     )
     growth_by: Fact[str] = Field(
         description="When it expects to need that office: YYYY-MM or YYYY. Null if no note says."
+    )
+    # PLAN-V29 T2-2 (choice 13): from a page the web tools returned, like any fact ("read, don't
+    # scrape"), with its link and date. It changes no result or score yet.
+    open_roles: Fact[int] = Field(
+        description="How many open roles the company advertises, in that city if the page says, "
+        "from its careers page or a public job board. Null if no note gives a number."
     )
     office_since: Fact[str] = Field(
         description="When the company moved into its current office in that city: YYYY or "
@@ -442,6 +457,7 @@ EXTRA_FACTS = (
     "contact_roles",
     "contour_angle",
     "expected_move",
+    "open_roles",  # PLAN-V29 T2-2: the first form has no room
 )
 
 

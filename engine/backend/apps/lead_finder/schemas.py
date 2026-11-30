@@ -129,6 +129,19 @@ class SinceDaysOption(BaseModel):
     default: int
 
 
+class IndustryOption(BaseModel):
+    """One of Levi's top industries a discovery run may search (PLAN-V29 T2-2, TBC with Levi, L4),
+    in the rules' order: the order a run keeps them in when they don't all fit its search cap."""
+
+    id: str = Field(description="What a run's `industries` names", examples=["energy_transition"])
+    label: str = Field(examples=["Energy transition"])
+    roles: list[str] = Field(
+        description="The roles it hires when it grows: its searches look for them",
+        examples=[["electrical engineers", "grid engineers"]],
+    )
+    default: bool = Field(description="True when the Start page ticks it at first")
+
+
 class ModeOption(BaseModel):
     mode: str
     title: str
@@ -185,9 +198,19 @@ class TopUpOption(BaseModel):
 class RunOptions(BaseModel):
     """Everything the Start page needs to draw itself."""
 
+    # The API always sends `industries` (PLAN-V29 T2-2). Out of `required` in the website's types
+    # only, so the Start page's test options made before it still type-check.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("industries"))
+
     cities: list[CityOption]
     triggers: list[TriggerOption]
     since_days: SinceDaysOption
+    industries: list[IndustryOption] = Field(
+        description=(
+            "Levi's top industries a discovery run may search, for its `industries` (PLAN-V29 "
+            "T2-2). Each is one more search request in each place. An automatic run searches all."
+        )
+    )
     modes: list[ModeOption]
     watchlist_cities: list[str] = Field(
         default_factory=list,

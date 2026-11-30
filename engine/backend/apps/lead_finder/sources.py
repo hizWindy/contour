@@ -34,6 +34,7 @@ FACT_FIELDS = (
     "office_since",
     "last_fitout",
     "tender_only",
+    "open_roles",  # PLAN-V29 T2-2
 )
 BLOCKED = "blocked"
 ID_MAX_CHARS = 40  # a trigger or booster id, when it is echoed in a message

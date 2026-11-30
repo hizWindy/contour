@@ -1130,3 +1130,101 @@ def test_a_wrong_automatic_look_back_stops_start_up(
     edit(rules_dir / "criteria.yaml", old, new)
     with pytest.raises(ValidationError, match=re.escape(words)):
         read_rules(rules_dir)
+
+
+# --- Levi's top industries (PLAN-V29 T2-2, TBC with Levi, L4) ------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "words"),
+    [
+        (
+            "queries",
+            '    - "{city} {industry} company hiring {roles} {year}"',
+            '    - "{city} {industry} {company} hiring {roles} {year}"',
+            "Unknown placeholder ['company'] in industries.searches",
+        ),
+        (
+            "queries",
+            '    - "{city} {industry} company project pipeline expansion new jobs {year}"',
+            '    - "{city} company project pipeline expansion new jobs {year}"',
+            "Each industries.searches search needs {industry}",
+        ),
+        (
+            "queries",
+            '    - "{city} {industry} company hiring {roles} {year}"\n'
+            '    - "SEEK {city} {industry} jobs {roles} {month_year}"',
+            '    - "{city} {industry} company hiring {year}"\n'
+            '    - "SEEK {city} {industry} jobs {month_year}"',
+            "At least one industries.searches search needs {roles}",
+        ),
+        (
+            "queries",
+            '    - "{city} company merger announced {month_year}"',
+            '    - "{city} {industry} company merger announced {month_year}"',
+            "Unknown placeholder ['industry']",
+        ),
+        (
+            "queries",
+            "      roles: [geologists, metallurgists, mining engineers, process engineers]",
+            "      roles: [geologists, metallurgists]",
+            "roles",
+        ),
+        (
+            "queries",
+            "      roles: [geologists, metallurgists, mining engineers, process engineers]",
+            "      roles: [geologists, metallurgists, Geologists, process engineers]",
+            "lists a role twice",
+        ),
+        (
+            "queries",
+            "    - id: technology",
+            "    - id: defence",
+            "lists an industry id twice",
+        ),
+        (
+            "queries",
+            "      sector: Mining and resources",
+            "      sector: Life sciences and medtech",
+            "outside the priority sectors: critical_minerals",
+        ),
+        (
+            "queries",
+            "  sign: fast_growth # hiring as it grows",
+            "  sign: long_tenure",
+            "industries.sign 'long_tenure' isn't a sign a search can find",
+        ),
+    ],
+    ids=[
+        "a company",
+        "no industry",
+        "no roles",
+        "industry elsewhere",
+        "too few roles",
+        "a role twice",
+        "an id twice",
+        "not a priority sector",
+        "a sign no search finds",
+    ],
+)
+def test_wrong_industries_stop_start_up(
+    tmp_path: Path, file: str, old: str, new: str, words: str
+) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(rules_dir / f"{file}.yaml", old, new)
+    with pytest.raises(ValidationError, match=re.escape(words)):
+        read_rules(rules_dir)
+
+
+def test_more_than_levis_top_5_stop_start_up(tmp_path: Path) -> None:
+    rules_dir = copy_rules(tmp_path)
+    sixth = (
+        "    - id: insurance\n"
+        "      label: Insurance\n"
+        "      words: insurance\n"
+        "      sector: Selected financial and corporate services\n"
+        "      roles: [actuaries, underwriters, claims managers]\n"
+    )
+    edit(rules_dir / "queries.yaml", "\n# Watchlist:", f"{sixth}\n# Watchlist:")
+    with pytest.raises(ValidationError, match="List should have at most 5 items"):
+        read_rules(rules_dir)

@@ -92,12 +92,14 @@ from apps.lead_finder.steps.discover import Found, discover_slice  # noqa: E402
 from apps.lead_finder.steps.merge import Merged, merge  # noqa: E402
 from apps.lead_finder.steps.plan import (  # noqa: E402
     Slice,
+    left_out_words,
     make_slices,
     run_cities,
     slice_job_id,
     sweep_label,
     sweeps_for,
     web_picked,
+    within_search_cap,
 )
 from apps.lead_finder.steps.state import (  # noqa: E402
     CompanyTask,
@@ -174,7 +176,13 @@ async def plan(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
     if state["mode"] != "discovery":
         await ctx.emit_event(PlanReadyData(slices=0, companies=len(state["known"]), labels=[]))
         return {}
-    slices = make_slices(ctx.params, run.rules)
+    # Levi's top industries that fit the run's search cap (PLAN-V29 T2-2): the feed says which
+    # were left out
+    fitted, left_out = within_search_cap(ctx.params, ctx.settings, ctx.caps, run.rules)
+    if left_out:
+        words = left_out_words(left_out, len(ctx.params.industries), run.rules)
+        await ctx.emit_event(RunProblemData(message=words))
+    slices = make_slices(fitted, run.rules)
     counts = ctx.totals.counts
     counts.slices = len(slices)
     counts.target = target_of(ctx)

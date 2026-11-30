@@ -4,15 +4,26 @@ from typing import Any
 
 import pytest
 
-from apps.lead_finder.fields import NEWER_FACTS, NEWER_LISTS, NEWER_TEXTS, CompanyFacts
+from apps.lead_finder.fields import (
+    COMPANY_FORMS,
+    NEWER_FACTS,
+    NEWER_LISTS,
+    NEWER_TEXTS,
+    CompanyFacts,
+)
 from tests.lead_finder.samples import make_facts
 
 NEWER = (*NEWER_FACTS, *NEWER_LISTS, *NEWER_TEXTS)
 
 
 def test_the_form_asks_claude_for_every_fact() -> None:
-    required = set(CompanyFacts.model_json_schema()["required"])
-    assert set(NEWER) <= required  # no defaults in the form Claude sees
+    """Claude fills the facts in two forms (PLAN-V20), and every fact is required in them: no
+    defaults in the forms Claude sees. The card's own schema may leave one out of `required` for
+    the website's types only (open_roles, PLAN-V29 T2-2)."""
+    required = {name for form in COMPANY_FORMS for name in form.model_json_schema()["required"]}
+    assert set(NEWER) <= required
+    assert required == set(CompanyFacts.model_fields)
+    assert "open_roles" not in CompanyFacts.model_json_schema()["required"]
 
 
 @pytest.mark.parametrize("name", NEWER_FACTS)

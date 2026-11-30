@@ -372,13 +372,17 @@ def test_a_field_with_a_default_is_still_required_in_an_answer(schema: dict[str,
     """The website reads answers as complete: RunOut.stop_reason is always there (maybe null)."""
     components = schema["components"]["schemas"]
     # PLAN-V29 T1-1's two run counts are left out of `required` on purpose (`optional_in_types`):
-    # the website's own counts were written before them. The API always sends them.
-    later = {"RunCounts": {"past_stage_before", "past_stage_after"}}
+    # the website's own counts were written before them. The API always sends them. So are T2-2's
+    # industries in the Start page's defaults.
+    later = {
+        "RunCounts": {"past_stage_before", "past_stage_after"},
+        "LeadFinderRunParams": {"industries"},
+    }
     for name in ("RunOut", "RunCaps", "RunCounts", "RunEstimate", "SettingField", "ImportResult"):
         properties = set(components[name]["properties"]) - later.get(name, set())
         assert set(components[name]["required"]) == properties, name
     for name in ("LeadCard", "HubSpotOut", "LeadFinderRunParams", "SourceOut"):
-        properties = set(components[name]["properties"])
+        properties = set(components[name]["properties"]) - later.get(name, set())
         assert set(components[name]["required"]) == properties, name
 
 
@@ -685,6 +689,7 @@ def test_every_part_of_the_run_params_says_which_mode_uses_it(schema: dict[str, 
         "area",
         "triggers",
         "since_days",
+        "industries",  # PLAN-V29 T2-2
         "sources",
         "goal_leads",
         "target_companies",  # PLAN-V21
@@ -700,6 +705,7 @@ def test_every_part_of_the_run_params_says_which_mode_uses_it(schema: dict[str, 
         "area": "discovery",
         "triggers": "discovery",
         "since_days": "discovery",
+        "industries": "discovery",
         "sources": "discovery",
         "goal_leads": "discovery",
         "target_companies": "discovery",

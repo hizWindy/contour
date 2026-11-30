@@ -202,6 +202,7 @@ def _facts_of(company: Merged) -> CompanyFacts:
         growth_plan=_unknown(),
         size_needed_m2=_unknown(),
         growth_by=_unknown(),
+        open_roles=_unknown(),
         office_matters=_unknown(),
         tier_group=None,
         office_since=_unknown(),

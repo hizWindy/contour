@@ -19,6 +19,7 @@ from apps.lead_finder.schemas import (
     AreaOption,
     CityOption,
     CompaniesLimit,
+    IndustryOption,
     ModeOption,
     OptionCaps,
     RunOptions,
@@ -116,6 +117,15 @@ def build_run_options(
         cities=city_options,
         triggers=trigger_options,
         since_days=SinceDaysOption(choices=list(SINCE_DAYS_CHOICES), default=defaults.since_days),
+        industries=[
+            IndustryOption(
+                id=industry.id,
+                label=industry.label,
+                roles=list(industry.roles),
+                default=industry.id in defaults.industries,  # none at first (TBC)
+            )
+            for industry in rules.queries.industries.top
+        ],
         modes=[
             ModeOption(
                 mode=kind.mode,

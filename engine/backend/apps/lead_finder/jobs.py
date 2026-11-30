@@ -12,6 +12,10 @@ days, when it has had no finished automatic run in the last 60 days. After that,
 "four weeks". A look-back saved with a schedule (`since_days`, before PLAN-V29) no longer counts. A
 run a person starts keeps the look-back they chose on the Start page.
 
+**Levi's top industries** (PLAN-V29 T2-2, TBC with Levi, L4): an automatic run searches all of them
+(queries.yaml `industries`), whatever its schedule saved. Each is one more search request in each
+place, and the run's search cap still holds (`steps.plan.within_search_cap`).
+
 **The four default schedules:** one for each city, every 2 weeks at 7:00 am Melbourne time, on
 different days of the same fortnight: Melbourne on Monday, Adelaide on Tuesday, Perth on Wednesday
 and Sydney on Thursday (a secondary city, so its leads can pass). All are **off**: each run costs
@@ -207,8 +211,10 @@ def _refusal(problem: Problem) -> str:
 
 def scheduled_params(settings: dict[str, Any], since_days: int) -> dict[str, Any]:
     """A schedule's saved choices as a run's params, looking back `since_days`: the automatic
-    run's look-back (`look_back_days`), whatever look-back the schedule saved (PLAN-V29 T2-1)."""
-    return {**settings, "since_days": since_days}
+    run's look-back (`look_back_days`), whatever look-back the schedule saved (PLAN-V29 T2-1). It
+    searches every one of Levi's top industries, whatever the schedule saved (PLAN-V29 T2-2)."""
+    industries = load_rules().queries.industries.ids
+    return {**settings, "since_days": since_days, "industries": industries}
 
 
 def places_of(settings: dict[str, Any]) -> list[str]:
@@ -350,9 +356,9 @@ def _and_list(words: list[str]) -> str:
 
 def describe_discovery(settings: dict[str, Any]) -> str:
     """The saved choices in a sentence, for the Schedules page, with the automatic look-back
-    (PLAN-V29 T2-1): "Searches Perth for the 8 main signs, looking back 180 days on its first run
-    in 60 days, then 30 days." A look-back saved with the schedule doesn't count, so it isn't
-    said."""
+    (PLAN-V29 T2-1) and the top industries (T2-2): "Searches Perth for the 8 main signs and the 5
+    top industries, looking back 180 days on its first run in 60 days, then 30 days." A
+    look-back saved with the schedule doesn't count, so it isn't said."""
     look_back = load_rules().criteria.automatic_look_back
     try:
         params = DiscoveryParams.model_validate(scheduled_params(settings, look_back.then_days))
@@ -362,10 +368,12 @@ def describe_discovery(settings: dict[str, Any]) -> str:
         signs = f"the {len(params.triggers)} main signs"
     else:
         signs = f"{len(params.triggers)} {'sign' if len(params.triggers) == 1 else 'signs'}"
+    count = len(params.industries)
+    industries = f" and the {count} top {'industry' if count == 1 else 'industries'}"
     return (
-        f"Searches {_and_list(params.cities)} for {signs}, looking back {look_back.first_days} "
-        f"days on its first run in {look_back.new_after_days} days, then {look_back.then_days} "
-        "days."
+        f"Searches {_and_list(params.cities)} for {signs}{industries}, looking back "
+        f"{look_back.first_days} days on its first run in {look_back.new_after_days} days, then "
+        f"{look_back.then_days} days."
     )
 
 

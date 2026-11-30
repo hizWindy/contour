@@ -226,6 +226,7 @@ def make_facts(**changes: Any) -> CompanyFacts:
         growth_plan=fact(None),
         size_needed_m2=fact(None),
         growth_by=fact(None),
+        open_roles=fact(None),
         office_matters=fact(True),
         tier_group=None,
         office_since=fact(None),

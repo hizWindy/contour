@@ -160,6 +160,8 @@ def discover_request(rules: LeadFinderRules, slice_: Slice, since_days: int, tod
     """The text sent with the discovery instructions. Only these parts, and nothing else:
 
     - the city and the trigger (as JSON text, with the trigger's label from the rules);
+    - for an industry's slice, the industry and the roles it hires when it grows, from the rules
+      (PLAN-V29 T2-2);
     - for sweeps 2 to 4, which sweep it is (PLAN-V21 T1-3);
     - the places to focus on (from queries.yaml);
     - how recent the news must be, and today's date;
@@ -188,6 +190,13 @@ def discover_request(rules: LeadFinderRules, slice_: Slice, since_days: int, tod
         if slice_.sweep > 1
         else ""
     )
+    industry = rules.queries.industries.get(slice_.industry) if slice_.industry else None
+    trade = (
+        f"Industry: {json_text(industry.label, 60)}. When it grows, it hires "
+        f"{industry.roles_text}. Look for companies in this industry hiring these roles.\n"
+        if industry is not None
+        else ""
+    )
     focus = ", ".join(focus_places(rules, slice_.city, slice_.area))
     # The national search (PLAN-V16 T1-2) has no city: the answer form's `city` says where each
     # company's office is, and the code keeps only the places the rules list.
@@ -200,6 +209,7 @@ def discover_request(rules: LeadFinderRules, slice_: Slice, since_days: int, tod
     return (
         f"City: {json_text(slice_.city, 60)}\n"
         f"Trigger: {json_text(slice_.trigger_id, 60)} ({label})\n"
+        f"{trade}"
         f"{sweep}"
         f"Focus on: {focus}\n"
         f"{where}"

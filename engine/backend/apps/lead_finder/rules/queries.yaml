@@ -1,5 +1,6 @@
 # Search templates for the Lead Finder.
-# The engine fills in {city}, {area}, {company}, {year} and {month_year}.
+# The engine fills in {city}, {area}, {company}, {year} and {month_year}. The industries' searches
+# also have {industry} and {roles} (PLAN-V29 T2-2), and the sweeps {sector} and {terms}.
 # Every trigger in criteria.yaml needs at least one discovery template.
 # The areas and the wording are first drafts (TBC). The hand-test will show what works.
 
@@ -116,6 +117,48 @@ discovery:
     - "{city} company culture change program {year}"
   hiring_push:
     - "{city} company hiring push {year}"
+
+# Levi's top 5 industries (PLAN-V29 T2-2, choice 12; Levi, 23 Nov: "our top five industries ... make
+# sure it picks up every trigger in those industries", like the roles a company hires when its
+# pipeline grows). TBC with Levi (L4). A run that picks an industry makes one more discovery request
+# in each of its places: its companies hiring the roles it hires when it grows, so they show the
+# sign below. {industry} is the industry's words and {roles} its roles ("a, b or c"). Automatic
+# runs search all of them. A run a person starts searches the ones they pick on the Start page.
+# When they don't all fit the run's search cap, the plan keeps the first ones in this order.
+# The first three are hot_industry_growth's (Levi, 2 Nov). The last two are priority sectors that
+# are tier 1 in the Target Customer Profile and hire for a growing project pipeline (our choice).
+industries:
+  sign: fast_growth # hiring as it grows
+  searches:
+    - "{city} {industry} company hiring {roles} {year}"
+    - "SEEK {city} {industry} jobs {roles} {month_year}"
+    - "{city} {industry} company project pipeline expansion new jobs {year}"
+  top:
+    - id: energy_transition
+      label: Energy transition
+      words: energy transition
+      sector: Energy and infrastructure
+      roles: [electrical engineers, grid engineers, renewables project managers, approvals specialists]
+    - id: defence
+      label: Defence
+      words: defence
+      sector: Defence and advanced manufacturing
+      roles: [systems engineers, software engineers, cleared project managers, test engineers]
+    - id: critical_minerals
+      label: Critical minerals
+      words: critical minerals
+      sector: Mining and resources
+      roles: [geologists, metallurgists, mining engineers, process engineers]
+    - id: engineering_services
+      label: Engineering and technical services
+      words: engineering consultancy
+      sector: Engineering and technical services
+      roles: [civil engineers, structural engineers, design engineers, project managers]
+    - id: technology
+      label: Technology and telecommunications
+      words: technology or telecommunications
+      sector: Technology and telecommunications
+      roles: [software engineers, data engineers, network engineers, product managers]
 
 # Watchlist: each company is searched from three angles: property, people and money, and then the
 # dampeners (PLAN-V16 T1-5). A lease and tenure run (Old offices on Start a run, PLAN-V11 C2) asks

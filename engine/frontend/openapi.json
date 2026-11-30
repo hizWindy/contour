@@ -4439,6 +4439,10 @@
             "$ref": "#/components/schemas/Fact_str_",
             "description": "When the company moved into its current office in that city: YYYY or YYYY-MM. A new office it has already moved into or opened counts, even from news. Null if no note says."
           },
+          "open_roles": {
+            "$ref": "#/components/schemas/Fact_int_",
+            "description": "How many open roles the company advertises, in that city if the page says, from its careers page or a public job board. Null if no note gives a number."
+          },
           "opening_line": {
             "anyOf": [
               {
@@ -8895,6 +8899,88 @@
         "title": "Industries",
         "type": "object"
       },
+      "IndustryOption": {
+        "description": "One of Levi's top industries a discovery run may search (PLAN-V29 T2-2, TBC with Levi, L4),\nin the rules' order: the order a run keeps them in when they don't all fit its search cap.",
+        "properties": {
+          "default": {
+            "description": "True when the Start page ticks it at first",
+            "title": "Default",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "What a run's `industries` names",
+            "examples": [
+              "energy_transition"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Energy transition"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "roles": {
+            "description": "The roles it hires when it grows: its searches look for them",
+            "examples": [
+              [
+                "electrical engineers",
+                "grid engineers"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "roles",
+          "default"
+        ],
+        "title": "IndustryOption",
+        "type": "object"
+      },
+      "IndustrySearches": {
+        "additionalProperties": false,
+        "description": "Levi's top industries and their searches (PLAN-V29 T2-2). The code is `steps/plan.py`: a\nrun that picks an industry makes one more discovery request in each of its places, for\ncompanies in it hiring its roles. They show `sign`.\n\n- `searches`: each names `{industry}`, and at least one names `{roles}`. Never a company.\n- `top`: the industries, in the order a run keeps them when they don't all fit its search cap.",
+        "properties": {
+          "searches": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Searches",
+            "type": "array"
+          },
+          "sign": {
+            "pattern": "^[a-z][a-z_]*$",
+            "title": "Sign",
+            "type": "string"
+          },
+          "top": {
+            "items": {
+              "$ref": "#/components/schemas/SearchIndustry"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Top",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sign",
+          "searches",
+          "top"
+        ],
+        "title": "IndustrySearches",
+        "type": "object"
+      },
       "IntRange": {
         "properties": {
           "max": {
@@ -10199,7 +10285,7 @@
       },
       "LeadFinderRunParams": {
         "additionalProperties": false,
-        "description": "Every part with its default. The Start page shows these as the starting values.\n\nA real run uses the model of its mode (above), which refuses the parts it doesn't use. So\nsend only the parts of your mode: `cities`, `area`, `triggers`, `since_days`, `sources`,\n`target_companies`, `top_up` and `goal_leads` for discovery, `watchlist` for watchlist,\n`companies`, `recheck` and `from_assistant` for company, and `caps` for every mode (testset has\nnothing else).",
+        "description": "Every part with its default. The Start page shows these as the starting values.\n\nA real run uses the model of its mode (above), which refuses the parts it doesn't use. So\nsend only the parts of your mode: `cities`, `area`, `triggers`, `since_days`, `industries`,\n`sources`, `target_companies`, `top_up` and `goal_leads` for discovery, `watchlist` for\nwatchlist, `companies`, `recheck` and `from_assistant` for company, and `caps` for every mode\n(testset has nothing else).",
         "properties": {
           "area": {
             "additionalProperties": {
@@ -10269,6 +10355,21 @@
               20
             ],
             "title": "Goal Leads"
+          },
+          "industries": {
+            "description": "Used by mode discovery only (PLAN-V29 T2-2). Levi's top industries to search, by id (`industries` in the run options), each once. Each makes one more discovery request in each place: its companies hiring the roles it hires when it grows. Empty or left out: none. An automatic run searches all of them, whatever its schedule saved. When they don't all fit the run's search cap, the run keeps the first ones in the rules' order, and its feed says which it left out.",
+            "examples": [
+              [
+                "energy_transition",
+                "defence"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Industries",
+            "type": "array"
           },
           "recheck": {
             "default": false,
@@ -15379,6 +15480,9 @@
             "title": "Discovery",
             "type": "object"
           },
+          "industries": {
+            "$ref": "#/components/schemas/IndustrySearches"
+          },
           "source_groups": {
             "additionalProperties": {
               "$ref": "#/components/schemas/SourceGroup"
@@ -15393,6 +15497,7 @@
         "required": [
           "areas",
           "discovery",
+          "industries",
           "company",
           "source_groups",
           "sweeps"
@@ -17283,6 +17388,14 @@
             "$ref": "#/components/schemas/LeadFinderRunParams",
             "description": "The starting values for every part of a run's `params`. The Start page must send only the parts of its mode in `POST /runs`: a part another mode owns is refused (422). Each part's description says which mode uses it. `caps` is used by every mode."
           },
+          "industries": {
+            "description": "Levi's top industries a discovery run may search, for its `industries` (PLAN-V29 T2-2). Each is one more search request in each place. An automatic run searches all.",
+            "items": {
+              "$ref": "#/components/schemas/IndustryOption"
+            },
+            "title": "Industries",
+            "type": "array"
+          },
           "modes": {
             "items": {
               "$ref": "#/components/schemas/ModeOption"
@@ -18751,6 +18864,55 @@
           "team_max_notes"
         ],
         "title": "ScriptStyleOut",
+        "type": "object"
+      },
+      "SearchIndustry": {
+        "additionalProperties": false,
+        "description": "One of Levi's top industries (PLAN-V29 T2-2, choice 12, TBC with Levi, L4).\n\n- `label`: its name for people, on the Start page and in the run feed.\n- `words`: what `{industry}` becomes in its searches, like \"energy transition\".\n- `sector`: the priority sector it belongs to (`industries.priority_sectors` in criteria.yaml).\n- `roles`: 3 to 6 roles it hires when it grows. `{roles}` becomes \"a, b or c\".",
+        "properties": {
+          "id": {
+            "maxLength": 40,
+            "pattern": "^[a-z][a-z_]*$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 3,
+            "title": "Roles",
+            "type": "array"
+          },
+          "sector": {
+            "minLength": 1,
+            "title": "Sector",
+            "type": "string"
+          },
+          "words": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "words",
+          "sector",
+          "roles"
+        ],
+        "title": "SearchIndustry",
         "type": "object"
       },
       "SearchOut": {

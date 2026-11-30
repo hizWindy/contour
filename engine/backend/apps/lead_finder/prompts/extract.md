@@ -27,6 +27,7 @@ What each fact means:
 - growth_plan: true only if a note says the company has raised big money or made a big announcement AND plans to hire a lot. Also true when an overseas company announces its first, or a much bigger, office in an Australian city, with the staff or office it plans there. false if a note says it has no such plan. null if no note says.
 - size_needed_m2: the floor area, in square metres, of the office the company says it will need after that growth, or of the Australian office an overseas company announces. If a note gives only the staff it will have, work it out as staff x 10 and label it "estimated". null if no note says.
 - growth_by: when it expects to need that office, or when the Australian office opens, like "2027-06" or "2027". null if no note says.
+- open_roles: how many open roles the company advertises, in that city if the page says, else in Australia, from its careers page or a public job board like SEEK. Give that page's link and date. Only a number a note shows. null if no note gives one.
 - owner: who owns it, like "ASX-listed, Australian" or "Private, UK-owned". Write "Government-owned corporation" for a corporation a government owns, and "Member-owned" for an industry super fund or a member-owned insurer.
 - tender_only: true only if a note says the company buys its office fitouts solely through formal public tender portals (AusTender, Tenders VIC, Tenders WA, SA Tenders). false if a note says it buys some other way. null if no note says.
 

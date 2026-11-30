@@ -34,7 +34,8 @@ SMALL = {
     "since_days": 14,
     "caps": {"max_companies": 3},
 }
-# At the placeholder prices: 1 slice (US$0.40) and 3 companies (US$3.00) are US$3.40 a typical run.
+# At the placeholder prices: 6 slices (US$2.40: the sign and, since PLAN-V29 T2-2, the 5 top
+# industries of an automatic run) and 3 companies (US$3.00) are US$5.40 a typical run.
 
 
 @dataclass

@@ -180,8 +180,9 @@ TENURE_GAP = "when it moved into its current office in that city, and any move o
 ANGLE_FOCUS = {
     "property": "its offices: where they are, how big (m² or floors), who owns the building, "
     "the lease and when it ends, and any move, new office, refit or merging of offices",
-    "people": "its staff: how many work in each Australian city, hiring, growth, return to "
-    "office, restructures, staff cuts, and a new CEO. Also who leads it: the names and job "
+    "people": "its staff: how many work in each Australian city, hiring (how many open roles it "
+    "advertises, from its careers page or public job boards), growth, return to office, "
+    "restructures, staff cuts, and a new CEO. Also who leads it: the names and job "
     "titles of the CEO, COO, CFO and the head of property, facilities or workplace, from its "
     "own website (a leadership or team page), annual report, ASX announcements or news",
     "money": "its business: big new contracts, takeovers and mergers, fast growth, money "
@@ -1643,6 +1644,7 @@ def empty_facts(company: str, summary: str = "Nothing useful was found.") -> Com
         growth_plan=unknown(),
         size_needed_m2=unknown(),
         growth_by=unknown(),
+        open_roles=unknown(),
         office_matters=unknown(),
         tier_group=None,
         office_since=unknown(),

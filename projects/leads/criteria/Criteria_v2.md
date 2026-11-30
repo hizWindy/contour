@@ -1,6 +1,6 @@
 # Company criteria, version 2
 
-**Draft.** Levi to confirm. Last updated 2026-11-30 (how far back an automatic run looks, [PLAN-V29](../../../plan/PLAN-V29.md) T2-1; past the lead stage, competitors and growth first, T1-1 to T1-3; before that Levi's 9 Nov changes, [PLAN-V11](../../../plan/PLAN-V11.md), and the lead card's Why now, [PLAN-V12](../../../plan/PLAN-V12.md)). The engine now follows this version. It was built following [PLAN-V2.md](../../../plan/PLAN-V2.md), and [version 1](Criteria_v1.md) is the old one. Every number here is still **TBC** until Levi confirms it, and the engine reads them from `criteria.yaml`, so a change from Levi is an edit to that file.
+**Draft.** Levi to confirm. Last updated 2026-11-30 (how far back an automatic run looks, Levi's top industries and open roles, [PLAN-V29](../../../plan/PLAN-V29.md) T2-1 and T2-2; past the lead stage, competitors and growth first, T1-1 to T1-3; before that Levi's 9 Nov changes, [PLAN-V11](../../../plan/PLAN-V11.md), and the lead card's Why now, [PLAN-V12](../../../plan/PLAN-V12.md)). The engine now follows this version. It was built following [PLAN-V2.md](../../../plan/PLAN-V2.md), and [version 1](Criteria_v1.md) is the old one. Every number here is still **TBC** until Levi confirms it, and the engine reads them from `criteria.yaml`, so a change from Levi is an edit to that file.
 
 These rules decide which companies the research agent looks for, **before anyone calls them**. Everything new in this version is **TBC** (to be confirmed) until Levi checks it.
 
@@ -59,11 +59,13 @@ Levi said on 23 Nov that many leads came too late. One was about to move into it
 
 ### What changed on 30 Nov
 
-Built on 30 Nov ([PLAN-V29](../../../plan/PLAN-V29.md) T2-1), so a city's first round finds more. **TBC.**
+Built on 30 Nov ([PLAN-V29](../../../plan/PLAN-V29.md) T2-1 and T2-2), so a run finds more. Levi on 23 Nov: "our top five industries … make sure it picks up every trigger in those industries", like the roles a company hires when its pipeline grows. **TBC.**
 
 | # | Rule | Before 30 Nov | Since 30 Nov |
 |---|---|---|---|
 | 1 | How far back an automatic run looks | 30 days, always (PLAN-V20) | 180 days on a city's first run in 60 days, then 30 days, Levi's "four weeks". The 60 days are our guess. A run a person starts keeps its own choice: 7, 30, 90 or 180 days, 90 at first. The caps don't change. See [version 3](Criteria_v3.md), section 8 |
+| 2 | Levi's top 5 industries | One sign, the booming industry, named energy transition, defence and critical minerals | Each industry is one more search request in each place of a run, for companies hiring the roles it hires when it grows: energy transition, defence, critical minerals, engineering and technical services, and technology and telecommunications (L4). Automatic runs search all 5. A run a person starts searches the ones they pick. When they don't all fit the run's search cap, the last ones are left out first, and the feed says so (PLAN-V29 T2-2) |
+| 3 | Open roles | Not asked | The research notes how many open roles a company advertises, from its careers page or a public job board, with the link and the date. It changes no result or score yet (PLAN-V29 T2-2) |
 
 ## 2. Does it fit?
 

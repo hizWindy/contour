@@ -30,7 +30,7 @@ from apps.lead_finder.params import (
     WatchlistOptions,
     WatchlistParams,
 )
-from apps.lead_finder.rules import load_rules
+from apps.lead_finder.rules import LeadFinderRules, load_rules
 from apps.lead_finder.run_email import run_finished
 from apps.lead_finder.run_sources import (
     SOURCE_WORDS,
@@ -43,9 +43,11 @@ from apps.lead_finder.schemas import WatchItem
 from apps.lead_finder.steps.discover import MAX_CANDIDATES
 from apps.lead_finder.steps.plan import (
     check_discovery_size,
+    left_out_words,
     make_slices,
     sweeps_for,
     web_picked,
+    within_search_cap,
 )
 from apps.lead_finder.steps.state import CompanyTask
 from apps.lead_finder.testing import load_testset
@@ -334,6 +336,18 @@ def target_cost(
 async def estimate_discovery(ctx: EstimateContext[DiscoveryParams]) -> RunEstimate:
     ctx = replace(ctx, params=web_only(ctx.params, ctx.settings))  # PLAN-V27 choice 8
     rules = load_rules()
+    # Levi's top industries that fit the search cap (PLAN-V29 T2-2), as the run will keep them
+    asked = len(ctx.params.industries)
+    fitted, left_out = within_search_cap(ctx.params, ctx.settings, ctx.caps, rules)
+    estimate = await _estimate_discovery(replace(ctx, params=fitted), rules)
+    if left_out:
+        estimate.warnings.append(left_out_words(left_out, asked, rules))
+    return estimate
+
+
+async def _estimate_discovery(
+    ctx: EstimateContext[DiscoveryParams], rules: LeadFinderRules
+) -> RunEstimate:
     slices = len(make_slices(ctx.params, rules))
     # The property tools' new items are in our copy, so they are counted now, free (PLAN-V16
     # T1-8). A slice keeps at most 10 companies; how many it finds isn't known before the run.

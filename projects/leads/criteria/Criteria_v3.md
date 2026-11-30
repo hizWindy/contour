@@ -1,6 +1,6 @@
 # Company criteria, version 3
 
-**Draft.** Levi to confirm. Last updated 2026-11-30 (competitors left out, growth first and how far back automatic runs look, [PLAN-V29](../../../plan/PLAN-V29.md) T1-2, T1-3 and T2-1; before that [PLAN-V16](../../../plan/PLAN-V16.md), Track 1). This is Levi's refinement notes of 15 Nov 2026 (`documents/lead-finder-docs/LEVI_LEAD_FINDER_REFINEMENT.MD`, kept off GitHub), in plain words and with his section numbers. [Version 2](Criteria_v2.md) stays as the old version. The engine follows version 3 only after PLAN-V16 is merged. It reads every number from `criteria.yaml`, so a change from Levi is an edit to that file.
+**Draft.** Levi to confirm. Last updated 2026-11-30 (competitors left out, growth first and how far back automatic runs look, top industries and open roles, [PLAN-V29](../../../plan/PLAN-V29.md) T1-2, T1-3, T2-1 and T2-2; before that [PLAN-V16](../../../plan/PLAN-V16.md), Track 1). This is Levi's refinement notes of 15 Nov 2026 (`documents/lead-finder-docs/LEVI_LEAD_FINDER_REFINEMENT.MD`, kept off GitHub), in plain words and with his section numbers. [Version 2](Criteria_v2.md) stays as the old version. The engine follows version 3 only after PLAN-V16 is merged. It reads every number from `criteria.yaml`, so a change from Levi is an edit to that file.
 
 **TBC** means to be confirmed. It marks what Levi's notes don't say, where we had to choose. The questions for Levi are at the end.
 
@@ -247,6 +247,7 @@ On every run, search each source group, and record which source supports each fa
 - **A discovery run asks the groups of its sign.** Example: a merger run adds the ACCC register, AFR Street Talk and ASX scheme searches. These are suggestions to Claude. They don't raise the search limits.
 - **The two property tools rank first** among sources: Property Daily, then Arealytics (our order). The rank orders signs against each other. It is no longer points of the score.
 - **Claude's web tool never reads either tool's site.** Both are on the blocked list. Only our connector reads them (T1-8). **TBC with Al-khair and Levi:** whether Claude may read Arealytics's public pages.
+- **Open roles (PLAN-V29 T2-2, TBC).** The research notes how many open roles a company advertises, from its careers page or a public job board like SEEK, with the link and the date. Only what web search returns counts: read, don't scrape. It changes no result or score yet. Levi's hiring surge (open roles of 25%+ of the local staff) could use it later.
 
 **The tools in the research (PLAN-V16 T1-8, 15 Nov). Our reading, TBC.**
 - **Arealytics is dropped from PLAN-V16.** Its site refused automated access (T2-2), so it is always "off" for now. The rules below name it so an API (W1) could take its place with no rule change.
@@ -254,7 +255,7 @@ On every run, search each source group, and record which source supports each fa
 - **The office now:** a lease that still runs, or a move that has happened. With no lease end known, the only address a tool has in that city. With several such addresses we don't guess: a past office looks the same.
 - **Which source wins:** for the office's size, its lease end and when it moved in, Property Daily, then Arealytics, then HubSpot, then the web research. The others stay on the card. **A change:** HubSpot's lease end and move-in date now come before the web research's. Before, they only filled a gap. HubSpot's office size ("Office Space Size") is used for the first time.
 - **A flag** when two sizes are more than 1.25 times apart (example: 1,400 m² against 900 m²), or two dates more than 12 months apart (**TBC**).
-- **Signs from records** (code, never Claude): a lease ending in 12 to 36 months, or a move still to come, is "lease ending or a relocation". A search for space is "tenant advisor". A fitout, done or already given to a firm, is the last fitout, so it feeds the dampener. 8+ years at the address feeds long tenure.
+- **Signs from records** (code, never Claude): a lease ending in 12 to 36 months is "lease ending in 1 to 3 years, no new office chosen". A move still to come marks the company past the lead stage (PLAN-V29 T1-1). A search for space is "tenant advisor". A fitout, done or already given to a firm, is the last fitout, so it feeds the dampener. 8+ years at the address feeds long tenure.
 - **What Claude reads:** Property Daily's office facts as short hints in the searches, while `property_daily_to_claude_ok` is on. Arealytics's never (`arealytics_to_claude_ok` is off). The Why now and call prep follow the same switches.
 - **Discovery** can also look in the tools' new items (`sources` on a run): free, from our copy. A run without the web makes no web searches for companies. An item that is only a dampener (a fitout already given) never brings a company in.
 
@@ -285,6 +286,13 @@ Run four passes. Say plainly what couldn't be checked. Accuracy matters more tha
 - **A first run** is one in a city with no finished automatic run in the last 60 days. So a city switched back on after 2 months gets 6 months again. The 60 days are our guess.
 - **Finished** means a run that a schedule started and that ended done. A run a person starts doesn't count, and nor does one that failed or was stopped. A run of several places looks back 6 months while any of them is new.
 - **The caps don't change.** A 6-month run spends and researches no more than its limits allow. The numbers are in `criteria.yaml` (`automatic_look_back`).
+
+**Levi's top industries (PLAN-V29 T2-2, 30 Nov, TBC with Levi, L4).** "Our top five industries … make sure it picks up every trigger in those industries", like the roles a company hires when its pipeline grows (Levi, 23 Nov).
+- **The five:** energy transition, defence and critical minerals (the booming industries Levi named on 2 Nov), then engineering and technical services, and technology and telecommunications. The last two are our choice: priority sectors that are tier 1 in the Target Customer Profile, and that hire as their project pipeline grows.
+- **Each industry** has 3 to 6 roles it hires when it grows, like systems engineers and software engineers for defence. Its searches name them, like "Perth defence company hiring systems engineers, software engineers, cleared project managers or test engineers 2026". Its companies show the fast growth sign.
+- **A run** makes one more search request for each industry in each of its places. Automatic runs search all 5. A run a person starts searches the ones they pick on the Start page, none at first.
+- **The search cap holds.** When the industries don't all fit, the run keeps the first ones in the order above, and the feed and the estimate say which it left out. The signs always come first.
+- **The words** are in `queries.yaml` (`industries`). The backend won't start if an industry has fewer than 3 or more than 6 roles, isn't in a priority sector, or its searches don't name it.
 
 ## 9. Output
 
@@ -330,3 +338,4 @@ These are marked **TBC** above. Each is our proposal until he confirms it.
 10. Which firms count as competitors (L2, PLAN-V29): fitout, interior design, workplace design and architecture firms, and commercial builders? Is a commercial builder of base buildings one, or only one that builds or fits out offices?
 11. Growth first (L3, PLAN-V29): may a lead with only lease or office news never be Tier A or B? On 15 Nov, long tenure alone was a lead (section 4). Which signs count as growth, and is a tenant advisor one?
 12. How far back automatic runs look (PLAN-V29 choice 11): 6 months on a city's first run, then 30 days. Are 60 days without a finished run the right time for a first look again?
+13. Your top 5 industries and the roles each hires when it grows (L4, PLAN-V29). We started with energy transition, defence, critical minerals, engineering and technical services, and technology and telecommunications.
