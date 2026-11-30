@@ -7,7 +7,7 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 - **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Being built since 30 Nov 2026 (`implement v29`), on `plan-v29`. Not on GitHub yet: the push is refused (S0).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 30 Nov 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 15 of 27 (T1-2, T1-3, T1-6, T2-1, T2-2, T3-1, T3-2, T3-4, T3-5, T4-1, T5-1 to T5-4, T5-6). Built and waiting: T1-1 (A6), and T1-4, T3-3, T4-2 and T5-5 (a look). M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 16 of 27 (T1-2, T1-3, T1-6, T2-1, T2-2, T3-1, T3-2, T3-4, T3-5, T4-1, T4-4, T5-1 to T5-4, T5-6). Built and waiting: T1-1 (A6), and T1-4, T3-3, T4-2 and T5-5 (a look). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -445,9 +445,9 @@ At claude.ai/code, in the environment's settings:
   - **Built on 30 Nov 2026** (`65db8e0`, on `plan-v29-b`), **waiting for a look.**
 - [ ] **T4-3. The real check** (at the laptop). Free: the free pass on the laptop's copy, for one owner (counts only). Paid, on Al-khair's word and after L6: the news pass on 20 companies (about US$1).
   - **Done when:** the Log has the counts, the cost per company and the time.
-- [ ] **T4-4. Part 4 check.** As T1-6, plus the `flow-trace` skill on a scan.
+- [x] **T4-4. Part 4 check.** As T1-6, plus the `flow-trace` skill on a scan.
   - **Done when:** all pass, and the numbers are in the Log.
-  - **Checked on 30 Nov 2026, fixes to come:** it passes with four should-fix items (see the Log).
+  - **Done on 30 Nov 2026:** checked on `65db8e0`, and its four should-fix items fixed in `040d5fe` (see the Log).
 
 ## Part 5: Deals
 
@@ -501,7 +501,7 @@ In the order the build reaches them. None of them stops the build.
 3. **Screens to look at:** T1-4, T2-2 (the Start page's Industries box, and Open roles on the card), T3-3, T4-2 and T5-5, the People tab's Research and Deals ticks (T3-1), and the research links on the company page, call prep, the Assistant and the lead card (T3-4).
 4. **Free checks:** T1-5 (rejudge), T4-3 (the free pass) and T5-7 (`hubspot-check` and `deal_check.py`).
 5. **Paid checks, on your word:** T1-5 (the test set and one run, about US$24), T3-6 (one research, about US$0.40) and T4-3 (20 news checks, about US$1).
-6. **Then** `merge v29` (M1) and `deploy v29` (M2). M1 also looks at T3-1's core change (`AppSpec.run_finished`, see the Log).
+6. **Then** `merge v29` (M1) and `deploy v29` (M2). M1 also looks at the two core changes: T3-1's `AppSpec.run_finished`, and T4-4's `JobContext.by_hand` (see the Log).
 
 ## Waiting on
 
@@ -903,4 +903,13 @@ In the order the build reaches them. None of them stops the build.
   - **Checks:** the full website suite 238 files and 3,694 tests; lint, types and prettier clean. The first visit is about the same (253.9 to 254.3 kB gzip).
   - **For the look (TBC):** the Deals part's layout and buttons at both widths, the "which deal?" card, the words, and the task's body (the check's words).
   - **Ideas, not built:** "Open in HubSpot" on a line, an N key for Not now, and the deal page telling the voice bar its company.
-- **Next:** the Part 5 check (T5-7) in `.worktrees/review-b`; T4-4's fixes on `plan-v29-b`.
+- 30 Nov 2026, T4-4's fixes (`040d5fe`), by the backend-agent.
+  - **S1:** the scanner checks for a running scan and starts its task inside one lock, so two starts at once give one scan and one spend. The test fails with the lock taken out.
+  - **S2:** the core `JobContext` gains `by_hand` (default False), set only by Run now, and the scan reads it. Run now with sign-in off now runs, and a start on time still skips a finished month. A one-field core change, for Al-khair's look at M1.
+  - **S3:** a report sign's words are cleaned of emails and phones inside `sign_reason`, so every caller gets it.
+  - **S4:** an answer that doesn't fit is asked once more within the cap, with call prep's retry line, then saved as unknown, never as "nothing found". The list says "The news of 2 companies couldn't be read, so the next start asks again." The month isn't done then, so the next start asks only those companies and any not yet checked. New columns `account_news.answered` and `account_scans.news_unknown` went into 0034, which isn't deployed. A database already at the old 0034 needs remaking.
+  - "First Monday of next month" shows only when a month is done for good.
+  - **Still true:** with sign-in off, My accounts says "Nobody is signed in", so T4-3 reads its counts from the Data tab (the scans, news checks and picks tables).
+  - **Checks:** fast tests 4,094 passed; Companies' integration 585 passed, and the 1 failure is the speed test on a new database; core schedules and lanes 96 passed; the gates 3 passed.
+- 30 Nov 2026, **Part 4 joined `plan-v29`** (`994a2eb`), from `plan-v29-b` (T4-1, T4-2 and the fixes). No conflicts. The chain is 0030, 0031, 0033, 0034, with one head, and SCHEMA-0034.md matches a database migrated afresh. **Checks on the joined code:** the website's 3,800 tests, the gates, and 270 integration tests where the parts meet (My accounts, research, the Companies routes, schedules, route guards and ticks, fixtures and migrations).
+- **Next:** the Part 5 check (T5-7) in `.worktrees/review-b`, then Part 5's join. T2-3 waits for Core Signal's docs.
