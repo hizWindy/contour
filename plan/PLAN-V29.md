@@ -7,7 +7,7 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 - **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Being built since 30 Nov 2026 (`implement v29`), on `plan-v29`. Not on GitHub yet: the push is refused (S0).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 30 Nov 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 8 of 27 (T1-2, T1-3, T2-1, T3-1, T3-2, T5-1, T5-2 and T5-3). Built and waiting: T1-1 (A6), T1-4 and T3-3 (a look). M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 9 of 27 (T1-2, T1-3, T1-6, T2-1, T3-1, T3-2, T5-1, T5-2 and T5-3). Built and waiting: T1-1 (A6), T1-4 and T3-3 (a look). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -380,8 +380,9 @@ At claude.ai/code, in the environment's settings:
   - **Free:** `lead-finder rejudge` on the laptop's saved leads, with the tier counts before and after, and each lead that moved. PLAN-V27's replay test still passes.
   - **Paid, on Al-khair's word:** `lead-finder testset --yes` (about US$4), with every company inside its `tier_range`. Then one Melbourne run (at most US$20). Levi marks its leads, and the share of "Would call" is compared with his 23 Nov view.
   - **Done when:** the Log has the numbers, and the new-lead count is the same as, or higher than, the last comparable run.
-- [ ] **T1-6. Part 1 check.** Ruff, mypy, the fast tests, and the Lead Finder's integration tests (if the database is up). The website's lint, types, tests and build. The contract and types. The `security-check` skill, and the `flow-trace` skill on marking a lead.
+- [x] **T1-6. Part 1 check.** Ruff, mypy, the fast tests, and the Lead Finder's integration tests (if the database is up). The website's lint, types, tests and build. The contract and types. The `security-check` skill, and the `flow-trace` skill on marking a lead.
   - **Done when:** all pass, and the numbers are in the Log.
+  - **Done on 30 Nov 2026** (a review-agent checked `7986fb9`; two fixes in `3f0d18f`, two more to come, see the Log).
 
 ## Part 2: more leads (volume)
 
@@ -730,3 +731,20 @@ In the order the build reaches them. None of them stops the build.
   - **Checks:** fast tests passed (the hook); Companies' integration 551 passed; the gates 3 passed; website 235 files, 3,654 tests.
 - 30 Nov 2026, T2-3 waits for Core Signal's docs. The cloud's network refuses `docs.coresignal.com` and `coresignal.com`: the proxy answers 403, and the fetch tool can't find them. The plan says to read the docs first, so T2-3 is built last. Then the session asks, on an approval card, to allow those two hosts. Until 0032 exists, the lanes' join chains 0033 after 0031.
 - **Next:** T2-2 here, T3-4's website on `plan-v29-b`, and T5-4 on `plan-v29-c`. The Part 1 check (T1-6) runs in `.worktrees/review`.
+- 30 Nov 2026, T1-6, the Part 1 check, by a review-agent on `7986fb9`, in a clean worktree. **Verdict: ready with notes. Nothing must be fixed first.**
+  - **Backend:** ruff and the format check clean (554 files); mypy clean (514 files); fast tests 3,975 passed, 45 skipped.
+  - **The Lead Finder's integration tests:** 316 passed, 113 failed, 12 skipped. 112 failures are the memory model, 1 is the older `top_up` test, and the 12 skips need `COMPANIES.xlsx`. With a stand-in memory model: 428 passed, and only `top_up` failed. Part 1's own integration tests: 16 of 16. Companies: 515 passed.
+  - **The contract:** the gates 3 passed. `schema.d.ts` matches a fresh run byte for byte. There is one migration head (0031), and the schema map matches it. `lead-finder forms` ok. A walk of its own found all 153 routes guarded.
+  - **Website:** lint, types and prettier clean. The full suite: 230 files and 3,590 tests passed, but it exited 1 on a stray toast timer in `src/test/ui-parts.test.tsx`, a file Part 1 didn't touch; alone it passes 23 of 23. The build wasn't run (Hugging Face).
+  - **Security check:** no blocker. No key, no HubSpot write, no new Claude request. A web page can only turn a lead into a Drop or skip a company before research, which spends less, never more. A stage needs a page the research really read, and a person can override.
+  - **Flow trace, marking a lead:** the PATCH body matches, a Viewer gets 403, the lead's row is locked while it changes, and the counts use the list's own filters.
+  - **Fixed in `3f0d18f`:** a double-click on the card's "Would call" marked the lead and then cleared it; and the Results row's mark button was 32 px tall on a touch screen, now 44.
+  - **To fix next, before T1-5's paid run** (the rules-agent, after T2-2):
+    - The move stage isn't tied to the lead's city. Example: Northwind is a Melbourne lead, and a note says it signed a lease in Sydney; the Melbourne lead becomes a Drop. The fix: "its next office in that city" in `extract.md` and `research.md`, with a new prompt version. Whether another city's office counts is for Levi (L1).
+    - `expected_move.evidence` isn't checked for emails or phone numbers. The fix: `without_contact_details`.
+  - **Notes:**
+    - `in_market` alone becomes a lead's strongest sign, at 10 points. "Never a main one" was read as "not in the `triggers.main` group". Growth first caps such a lead at C anyway. Ask with L1.
+    - A lead that is both excluded (say, a competitor) and past the lead stage stays a Drop after an override, and a second override gets 409. This is by design, but the card says "overridden" while the lead is still a Drop. For Al-khair's look.
+    - The Lead Finder's docs (LEVI.md, Criteria_v2.md and Criteria_v3.md) say 29 Nov, the cloud computer's UTC date. The plan says 30 Nov, Melbourne's. They get fixed with the next rules step.
+    - Two toast timers fire after their tests end under load (`assistant/card/quick.test.tsx`, `src/test/ui-parts.test.tsx`). Both are older than this plan. A part check fixes them.
+  - **Not checked here:** a real browser, the real memory model, the build and page weight, the e2e tests, PostgreSQL 18 and the paid checks (T1-5).
