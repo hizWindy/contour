@@ -62,6 +62,8 @@
  *
  * - **Research** (PLAN-V27 T4-2): a research command opens its own card (`research.tsx`), which
  *   asks once, with the cost, and starts the run in the background.
+ * - **Which deal** (PLAN-V29 T5-6): "What's next on the Northwind deal?" that isn't sure which
+ *   deal opens its own small card to pick one (`deal.tsx`).
  *
  * Its code loads with the voice bar's, late, never in the first visit (`host.tsx`).
  */
@@ -177,6 +179,7 @@ import { pickByVoice, yesOrNo } from './choose'
 import type { CompanyVoice, ShownChoice } from './company'
 import { useCompanyFind } from './find'
 import { keepCardDraft } from './drafts'
+import { DealCard } from './deal'
 import { heldPatchOf, keepUntilSorted } from './held'
 import { inTextBox, pickByKey, suggestionIn, typingKey } from './keys'
 import { startHold } from './hold'
@@ -1768,11 +1771,16 @@ export default function ReviewCard(props: ReviewCardProps) {
   const preRead = request.kind === 'command' && request.command.action === 'pre_read'
   // PLAN-V27 T4-2: a research to ask about, or a maybe to settle first.
   const research = request.kind === 'command' && request.command.action === 'research'
+  // PLAN-V29 T5-6: which deal to open, when the command isn't sure.
+  const deal = request.kind === 'command' && request.command.action === 'open_deal'
   useEffect(() => {
-    if (!preRead && !research && first === null) onClose()
-  }, [preRead, research, first, onClose])
+    if (!preRead && !research && !deal && first === null) onClose()
+  }, [preRead, research, deal, first, onClose])
   if (request.kind === 'command' && preRead) {
     return <PreReadCard command={request.command} open={props.open} onClose={onClose} />
+  }
+  if (request.kind === 'command' && deal) {
+    return <DealCard command={request.command} open={props.open} onClose={onClose} />
   }
   if (request.kind === 'command' && research) {
     return (

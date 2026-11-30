@@ -30,6 +30,8 @@ export const KEYS_NAME = 'Keys'
 export const COMPANY = 'Company'
 export const WHO = 'Who'
 export const MEETING = 'Meeting'
+/** Which deal to open (PLAN-V29 T5-6). */
+export const DEAL = 'Deal'
 export const NO_ONE = 'No one in particular'
 export const HOW_IT_WENT = 'How it went'
 export const THE_NOTE = 'The note'
@@ -63,6 +65,7 @@ export const WHICH_COMPANY = 'Which company?'
 export const WHICH_PERSON = 'Which person?'
 export const WHICH_TEAMMATE = 'Which teammate?'
 export const WHICH_MEETING = 'Which meeting?'
+export const WHICH_DEAL = 'Which deal?'
 
 // --- The suggestion part (PLAN-V25 T1-2 and T2-2, choices 4 to 7 and 11; TBC at Al-khair's look) ---
 

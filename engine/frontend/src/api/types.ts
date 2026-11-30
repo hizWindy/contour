@@ -234,6 +234,9 @@ export type AssistantChange = Schemas['AssistantChange']
 export type AssistantRecipient = Schemas['AssistantRecipient']
 export type AssistantTask = Schemas['AssistantTask']
 export type AssistantMeetingHit = Schemas['AssistantMeetingHit']
+/** PLAN-V29 T5-6: `open_deal`, the deal a command means, or the choices. */
+export type AssistantDeal = Schemas['AssistantDeal']
+export type AssistantDealHit = Schemas['AssistantDealHit']
 // PLAN-V25 T1-1 and T2-1: a company or a person to pick, with its reason (and its detail)
 export type AssistantChoice = Schemas['AssistantChoice']
 export type AssistantPersonHit = Schemas['AssistantPersonHit']
@@ -284,6 +287,9 @@ export type TodayTask = Schemas['TodayTask']
 export type TodayMeeting = Schemas['TodayMeeting']
 export type TodayDeal = Schemas['TodayDeal']
 export type TodayCompany = Schemas['TodayCompany']
+/** PLAN-V29 T5-6: a deal's top check and one action, in Today's Deals part, and its Not now. */
+export type TodayDealStep = Schemas['TodayDealStep']
+export type DealNotNowOut = Schemas['DealNotNowOut']
 
 // The Deals tab (PLAN-V29 T5-5): the owner picker, the list of active deals (red first), one
 // deal's page, its review (T5-3) and the review's fills for HubSpot (T5-4)

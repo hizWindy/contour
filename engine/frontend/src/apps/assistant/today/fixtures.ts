@@ -1,8 +1,8 @@
 /**
  * Today's answer for the tests (PLAN-V22 T2-2), with made-up names only: Sample Logistics Pty Ltd,
- * Vitera Pty Ltd, Jo Sample. Only tests import it; the app never does.
+ * Vitera Pty Ltd, Northwind Pty Ltd, Jo Sample. Only tests import it; the app never does.
  */
-import type { Today, TodayDeal, TodayMeeting, TodayTask } from '@/api/types'
+import type { Today, TodayDeal, TodayDealStep, TodayMeeting, TodayTask } from '@/api/types'
 
 /** The day the tests run on (Melbourne): Thursday 19 November 2026. */
 export const TEST_NOW = new Date('2026-11-19T09:00:00+11:00')
@@ -10,6 +10,7 @@ export const TEST_DAY = '2026-11-19'
 
 export const SAMPLE = { key: '201', name: 'Sample Logistics Pty Ltd' }
 export const VITERA = { key: '202', name: 'Vitera Pty Ltd' }
+export const NORTHWIND = { key: '301', name: 'Northwind Pty Ltd' }
 
 export function task(change: Partial<TodayTask> = {}): TodayTask {
   return {
@@ -54,6 +55,45 @@ export function deal(change: Partial<TodayDeal> = {}): TodayDeal {
     hubspot_url: 'https://app.hubspot.com/deals/1/d1',
     ...change,
   }
+}
+
+/**
+ * A deal's next step (PLAN-V29 T5-6): its top check and one action, red first. Its id is HubSpot's
+ * deal id, digits only, as the Not now route takes it.
+ */
+export function step(change: Partial<TodayDealStep> = {}): TodayDealStep {
+  return {
+    id: '501',
+    name: 'Northwind fitout',
+    company: NORTHWIND,
+    stage: 'Qualified Deal',
+    rating: 'red',
+    flags: 3,
+    check: 'senior_not_contacted',
+    words: 'Not contacted for 3 months: the CFO',
+    action: 'Call the CFO: not contacted for 3 months',
+    task_kind: 'call',
+    hubspot_url: 'https://app.hubspot.com/contacts/1/record/0-3/501',
+    ...change,
+  }
+}
+
+/** A second line, amber: one flag, and its action a to-do. */
+export function amberStep(change: Partial<TodayDealStep> = {}): TodayDealStep {
+  return step({
+    id: '502',
+    name: 'Vitera new office',
+    company: VITERA,
+    stage: 'Strategy Proposal Request',
+    rating: 'amber',
+    flags: 1,
+    check: 'no_next_step',
+    words: 'No next step',
+    action: 'Agree a next step and its date',
+    task_kind: 'todo',
+    hubspot_url: null,
+    ...change,
+  })
 }
 
 /** A full day: a task in each group, a meeting today and tomorrow, calls waiting, and a deal. */

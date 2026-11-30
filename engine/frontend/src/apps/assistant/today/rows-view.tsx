@@ -1,14 +1,16 @@
 /**
- * Today's rows (PLAN-V22 T2-2): a task, a meeting, a kind of call waiting, and a deal that needs a
- * nudge. Each row is the same shell: its words on the left, its buttons on the right (under the
- * words on a phone), and one main button: Log a call, Draft the pre-read, or Open.
+ * Today's rows (PLAN-V22 T2-2): a task, a meeting, a kind of call waiting, a deal's next step
+ * (PLAN-V29 T5-6), and a deal that needs a nudge. Each row is the same shell: its words on the
+ * left, its buttons on the right (under the words on a phone), and one main button: Log a call,
+ * Draft the pre-read, Open deal, or Open.
  *
  * - **The active row** (J and K, a click, or the focus) has the selected tint and the Navy edge,
  *   as Call logs' cards do. Enter on it does its main button. The rows are plain rows, never a list
  *   box or a menu, so V still opens the voice bar on Today.
  * - **Each button's name ends with its row** (a screen reader hears many such buttons), and "Done"
  *   and "Log a call" show their key (D, L) on a laptop.
- * - **Every status has an icon and a word:** overdue, a pre-read's state, why a deal needs a nudge.
+ * - **Every status has an icon and a word:** overdue, a pre-read's state, a deal's rating (the
+ *   Deals tab's own mark), why a deal needs a nudge.
  */
 import {
   Clock,
@@ -21,8 +23,9 @@ import {
 } from 'lucide-react'
 import { useId, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import type { TodayDeal, TodayMeeting, TodayTask } from '@/api/types'
+import type { TodayDeal, TodayDealStep, TodayMeeting, TodayTask } from '@/api/types'
 import { StatusLine } from '@/apps/companies/meetings/row-parts'
+import { RatingMark } from '@/apps/deals/rating'
 import { dayText } from '@/apps/companies/meetings/words'
 import { needsLookTail, toConfirmTail } from '@/apps/companies/words'
 import { useOpensHubSpot } from '@/auth/hubspot-user'
@@ -32,7 +35,7 @@ import { formatTime } from '@/lib/format'
 import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 import type { CallsTab } from './rows'
-import { DONE, dueWords, KIND_WORDS, NEW_TAB, OPEN_IN_HUBSPOT } from './words'
+import { DONE, dueWords, KIND_WORDS, MAKE_TASK, NEW_TAB, NOT_NOW, OPEN_IN_HUBSPOT } from './words'
 
 /** A row's main button: a page of the app, another site, or something done here. */
 export type RowAct =
@@ -192,7 +195,7 @@ export function KeyButton({
   )
 }
 
-// --- The four kinds of row ---------------------------------------------------------------------
+// --- The kinds of row ------------------------------------------------------------------------------
 
 export interface RowBase {
   id: string
@@ -339,6 +342,81 @@ export function DealRow({ deal, ...base }: RowBase & { deal: TodayDeal }) {
           {base.main && 'href' in base.main ? null : (
             <HubSpotLink href={deal.hubspot_url} context={context} />
           )}
+        </>
+      }
+    />
+  )
+}
+
+/**
+ * A deal's next step (PLAN-V29 T5-6, choice 37): its one action first, like "Call the CFO: not
+ * contacted for 3 months", then the company and the deal, and its rating with its top check.
+ * Make it a task, Open deal (the main button) and Not now.
+ */
+export function StepRow({
+  step,
+  onTask,
+  onNotNow,
+  ...base
+}: RowBase & {
+  step: TodayDealStep
+  /** Make it a task, or null for a Viewer, who sends nothing. */
+  onTask: (() => void) | null
+  /** Not now, or null for a Viewer. */
+  onNotNow: (() => void) | null
+}) {
+  const labelId = useId()
+  const companyId = useId()
+  const context = `: ${step.company.name}, ${step.name}`
+  return (
+    <RowShell
+      {...base}
+      labelledBy={`${labelId} ${companyId}`}
+      words={
+        <div className="flex min-w-0 flex-col gap-1">
+          <p id={labelId} className="font-semibold break-words text-foreground">
+            {step.action}
+          </p>
+          <p className="break-words text-foreground">
+            <span id={companyId}>{step.company.name}</span>
+            <span className="text-muted-foreground">
+              {` · ${step.name}`}
+              {step.stage ? ` · ${step.stage}` : null}
+            </span>
+          </p>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted-foreground">
+            <RatingMark rating={step.rating} />
+            <span className="break-words">{step.words}</span>
+          </p>
+        </div>
+      }
+      buttons={
+        <>
+          {onTask ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="touch:h-11"
+              onClick={onTask}
+            >
+              {MAKE_TASK}
+              <span className="sr-only">{context}</span>
+            </Button>
+          ) : null}
+          {base.main ? <ActButton act={base.main} context={context} /> : null}
+          {onNotNow ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="touch:h-11"
+              onClick={onNotNow}
+            >
+              {NOT_NOW}
+              <span className="sr-only">{context}</span>
+            </Button>
+          ) : null}
         </>
       }
     />
