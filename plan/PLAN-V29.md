@@ -476,6 +476,7 @@ At claude.ai/code, in the environment's settings:
   - **Done on 30 Nov 2026** (backend `ebff683`, website `464329d`, on `plan-v29-c`). Its screens wait for a look with T5-5.
 - [ ] **T5-7. Part 5 check.** As T1-6, plus the `flow-trace` skill on opening a deal, filling a field and making a task. At the laptop (free): `uv run engine hubspot-check` (does the key have the contacts read and deals write scopes?), and `deal_check.py` on the laptop's copy.
   - **Done when:** all pass, and the numbers are in the Log.
+  - **Checked on 30 Nov 2026, fixes to come:** it passes with four should-fix items (see the Log). The free checks at the laptop wait for Al-khair.
 
 ## Merge, checks and going live
 
@@ -912,4 +913,20 @@ In the order the build reaches them. None of them stops the build.
   - **Still true:** with sign-in off, My accounts says "Nobody is signed in", so T4-3 reads its counts from the Data tab (the scans, news checks and picks tables).
   - **Checks:** fast tests 4,094 passed; Companies' integration 585 passed, and the 1 failure is the speed test on a new database; core schedules and lanes 96 passed; the gates 3 passed.
 - 30 Nov 2026, **Part 4 joined `plan-v29`** (`994a2eb`), from `plan-v29-b` (T4-1, T4-2 and the fixes). No conflicts. The chain is 0030, 0031, 0033, 0034, with one head, and SCHEMA-0034.md matches a database migrated afresh. **Checks on the joined code:** the website's 3,800 tests, the gates, and 270 integration tests where the parts meet (My accounts, research, the Companies routes, schedules, route guards and ticks, fixtures and migrations).
-- **Next:** the Part 5 check (T5-7) in `.worktrees/review-b`, then Part 5's join. T2-3 waits for Core Signal's docs.
+- 30 Nov 2026, T5-7, the Part 5 check, by a review-agent on `464329d`, in a clean worktree. **Verdict: ready with notes. Nothing must be fixed before the join,** but S1 before the first paid deal reviews (M2).
+  - **Checks:** ruff, the format check (593 files) and mypy (550 files) clean; fast tests 3,999 passed, 45 skipped. Companies' integration: 578 passed, 0 failed. The 37 core files Part 5 touched, with every HubSpot sync and writer test, and `test_serve.py`: 978 passed, and the 2 failures are the memory model. The gates 3 passed; the contract matches fresh runs (8 new routes, 27 new schemas); one head (0035); the schema map matches. `deal_check.py` on 3 made-up deals with names and a phone number printed counts only. Website: 238 files and 3,694 tests passed; `vite build` passes.
+  - **Should-fix:**
+    - **S1:** the review keeps any email address or phone number that Claude writes itself, in "This week", the next steps and the suggested email. Case: a call note says "jo [at] northwind [dot] com", which the input scrub misses. Fix: scrub the answer too, as the pre-read and call notes do.
+    - **S2:** accounts marked "No HubSpot user" see "Open in HubSpot" on deals, and "Make it a task" is always refused for them with words they can't follow. Fix: hide the links, and offer only Copy.
+    - **S3:** after "Update HubSpot", the list and Today show the old rating until they are read again.
+    - **S4:** a review start that fails for a passing reason, like a busy database, has no Try again.
+  - **Notes:**
+    - The search box takes 200 characters, but the route 100.
+    - **L10:** the task route doesn't ask `may_see_deal` for a deal; it needs that check once Levi answers.
+    - **L6, known limits:** while contacts aren't copied (A4), only the company's names are hidden. A person's name in a call note or the next step, and our owners' names, still reach Claude, as in call prep.
+    - **Speed:** every deal page, each J or K step, the prefetches and Today work out the whole list. 1,501 made-up deals took 123 to 279 ms a pass here. Measure on the laptop's copy (T5-7).
+    - **For Al-khair's word:** Deals-only people see company names, contacts and what the calls say, through the review, without the Companies or Call logs tick, like T3-5's Research note.
+    - An older test fixture name, "Vitera Pty Ltd", isn't a "Sample …" name, and it isn't confirmed whether it is a real company. Rename it at a tidy-up.
+    - **For the look:** the rating uses the result colours, and the deal page has no Navy button (DESIGN.md's checklist, item 9).
+  - **Not confirmed in real HubSpot:** whether reading deal-to-contact links needs the contacts scope, and whether linking a new task to a deal needs a deals scope.
+- **Next:** T5-7's fixes (S1 in `.worktrees/review-b`, the website items on `plan-v29-c`), then Part 5's join. T2-3 waits for Core Signal's docs.
