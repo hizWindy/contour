@@ -742,7 +742,7 @@ In the order the build reaches them. None of them stops the build.
   - **Security check:** no blocker. No key, no HubSpot write, no new Claude request. A web page can only turn a lead into a Drop or skip a company before research, which spends less, never more. A stage needs a page the research really read, and a person can override.
   - **Flow trace, marking a lead:** the PATCH body matches, a Viewer gets 403, the lead's row is locked while it changes, and the counts use the list's own filters.
   - **Fixed in `3f0d18f`:** a double-click on the card's "Would call" marked the lead and then cleared it; and the Results row's mark button was 32 px tall on a touch screen, now 44.
-  - **To fix next, before T1-5's paid run** (the rules-agent, after T2-2):
+  - **Fixed in `fac6840`, before T1-5's paid run** (the rules-agent, after T2-2):
     - The move stage isn't tied to the lead's city. Example: Northwind is a Melbourne lead, and a note says it signed a lease in Sydney; the Melbourne lead becomes a Drop. The fix: "its next office in that city" in `extract.md` and `research.md`, with a new prompt version. Whether another city's office counts is for Levi (L1).
     - `expected_move.evidence` isn't checked for emails or phone numbers. The fix: `without_contact_details`.
   - **Notes:**
@@ -793,3 +793,10 @@ In the order the build reaches them. None of them stops the build.
   - **An older flaky test:** `test_sweeps.py::test_a_resume_in_the_middle_of_sweep_3_starts_at_sweep_3` fails about 1 run in 3 when its whole file runs, before this change too. It always passes alone.
   - **For Al-khair:** the industry searches' cost, in A2.
 - **Next:** T2-2's website (in `.worktrees/review`) and T1-6's two rules fixes (here); T4-1, then T3-5's fixes, on `plan-v29-b`; T5-5's backend on `plan-v29-c`.
+- 30 Nov 2026, T1-6's two rules fixes (`fac6840`), by the rules-agent.
+  - **The move stage is the lead's city's.** The prompts ask about "its next office in that city", and say a lease signed in Sydney says nothing about its Melbourne office. A code check in `sources.py` also marks the stage unknown when its evidence names only other places from the rules, like the Property Daily path's city check. When unsure, it keeps the lead. A note that names no city still counts (TBC with Levi, L1).
+  - The move's evidence goes through `without_contact_details`: an email becomes "[email left out]", a phone "[number left out]".
+  - **An older gap, not changed here:** the card's other free text is never checked for emails or phones: talking points, fitout contractors, the Contour angle, a dampener's evidence and "can reverse", the summary and opening line, a sign's "what happened", a booster's evidence, and the industry and owner values. T3-5's fixes scrub the research report, which copies most of them.
+  - This plan's entries in LEVI.md and the criteria docs are dated 30 Nov 2026 now.
+  - **Versions:** rules 744a82796727, research 7afc736dd0b7, extract 9ea5a6bdc82a. discover and why are unchanged.
+  - **Checks:** fast tests 4,019 passed, 45 skipped; `lead-finder forms` ok (the second form 6,188 characters); the gates 3 passed. The Lead Finder's integration tests: 458 passed with a stand-in memory model, and the 1 failure is the older `top_up` test.
