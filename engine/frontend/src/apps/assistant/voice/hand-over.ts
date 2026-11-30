@@ -195,8 +195,10 @@ function researchAnswer(
   const place = placeOf(research, name, canPrep)
   if (place) {
     go(place.to)
-    // The server's line says it for a lead card and for call prep; without call prep, ours.
-    tell(canPrep && command.read_back ? command.read_back : place.line)
+    // The server's line says it for a report, a lead card and call prep; without call prep, ours
+    // (the server's says call prep opens).
+    const serverSaysIt = research.next === 'open_report' || canPrep
+    tell(serverSaysIt && command.read_back ? command.read_back : place.line)
     return CLOSE
   }
   openCard({ kind: 'command', command, words: heard.words, source: heard.source })

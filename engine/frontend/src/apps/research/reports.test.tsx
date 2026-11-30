@@ -47,7 +47,7 @@ const FAILED = reportRow({
   result: null,
   tier: null,
   score: null,
-  error: "The research didn't finish: Claude's daily limit is reached. Try again later.",
+  error: "The research didn't finish. Claude's daily limit is reached. Try again later.",
 })
 
 function Address() {

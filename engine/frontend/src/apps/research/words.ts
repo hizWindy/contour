@@ -23,6 +23,7 @@ export {
   RESEARCH_PURPOSE,
   RUNNING_WORD,
 } from './names'
+export { OPEN_REPORT, researchedWords } from './link-words'
 
 // --- The box -------------------------------------------------------------------------------------
 
@@ -37,13 +38,11 @@ export const BOX_HINT = "Type a company's name to see what we already have. It's
 export const CHECKING = 'Checking what we already have.'
 /** What we know, as a region's name for a screen reader. */
 export const WHAT_WE_KNOW = 'What we already have'
+/** The lines of what we know of the company (T3-4's `known`), as a list's name. */
+export const KNOWN_LABEL = 'What we know'
 export const NOTHING_YET = 'No research of this company yet.'
 export const READ_FAILED = "What we have couldn't be read. Try again in a minute."
 
-/** "Research: 3 days ago" (the plan's words), from when it finished. */
-export function researchedWords(row: Pick<ReportRow, 'finished_at' | 'created_at'>): string {
-  return `Research: ${formatRelative(row.finished_at ?? row.created_at)}`
-}
 /** After an older report's line. */
 export function olderWords(days: number): string {
   return `Older than ${String(days)} days.`
@@ -53,7 +52,6 @@ export function goingWords(row: Pick<ReportRow, 'created_at' | 'started_by'>): s
   const by = row.started_by ? ` by ${row.started_by}` : ''
   return `Being researched now: started ${formatRelative(row.created_at)}${by}.`
 }
-export const OPEN_REPORT = 'Open the report'
 export const FOLLOW_IT = 'Follow it'
 export const START_RESEARCH = 'Start research'
 export const STARTING = 'Starting'

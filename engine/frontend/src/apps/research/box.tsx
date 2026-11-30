@@ -5,9 +5,12 @@
  *   once on Enter) the company goes in the address, and the box asks what we already have on it
  *   (`GET /current`): free, with no Claude request. A link that comes with the company filled in,
  *   like Home's box or "Research again", asks at once.
- * - **What we already have:** a research of it going now ("Being researched now", with Follow it),
- *   its current report ("Research: 3 days ago", with its result and Open the report; an older one
- *   says it is older than the days a report stays fresh), or nothing yet.
+ * - **What we already have:** first what we know of it, line by line as the Assistant's research
+ *   card says it, each with its source's link (`known`, T3-4: HubSpot's view, then, for people
+ *   with a Lead Finder tick, its lead card and Property Daily's lease end and size); then a
+ *   research of it going now ("Being researched now", with Follow it), its current report
+ *   ("Research: 3 days ago", with its result and Open the report; an older one says it is older
+ *   than the days a report stays fresh), or nothing yet.
  * - **The one question,** because it spends money: the server's own words, like "Research
  *   Northwind? About US$0.40.", with Start research. Not while one is going: starting would give
  *   that one back. A Viewer reads what we have, and gets the viewers' words instead.
@@ -40,11 +43,12 @@ import {
   useCurrentReport,
   type CurrentAsk,
 } from '@/api/hooks/research'
-import type { CurrentReport, ReportRow } from '@/api/types'
+import type { CurrentReport, ReportRow, ResearchFact } from '@/api/types'
 import { useCanWrite, useIsViewer, usePlatformAdminName, viewerReadOnlyWords } from '@/auth/can'
 import { ErrorState } from '@/components/error-state'
 import { ResultBadge } from '@/components/result-badge'
 import { PendingText } from '@/components/skeletons'
+import { SourceLink } from '@/components/source-link'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -72,6 +76,7 @@ import {
   CITY_PLACEHOLDER,
   FOLLOW_IT,
   goingWords,
+  KNOWN_LABEL,
   NAME_LABEL,
   NAME_PLACEHOLDER,
   NOTHING_YET,
@@ -125,6 +130,30 @@ function Line({
   )
 }
 
+/**
+ * What we know of the company, free, each line as the server wrote it, with its source's link
+ * where there is one. A report line is left out: the report's own line below says it once.
+ */
+function Known({ known }: { known: readonly ResearchFact[] }) {
+  const lines = known.filter((fact) => fact.kind !== 'report')
+  if (lines.length === 0) return null
+  return (
+    <ul aria-label={KNOWN_LABEL} data-slot="research-known" className="flex flex-col gap-1.5">
+      {lines.map((fact) => (
+        <li key={`${fact.kind}:${fact.text}`} className="text-ui text-pretty text-foreground">
+          {fact.text}
+          {fact.url ? (
+            <>
+              {' '}
+              <SourceLink href={fact.url} className="text-caption" />
+            </>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** A still dot in the progress colour: something is going (DESIGN.md: nothing pulses). */
 function LiveDot() {
   return <span className="mx-1 size-2 shrink-0 rounded-xs bg-progress" />
@@ -151,6 +180,7 @@ function Answer({ answer, stale, again, canStart, starting, onStart, viewerWords
       className={cn('flex flex-col gap-3', stale && 'opacity-60')}
       aria-busy={stale || undefined}
     >
+      <Known known={answer.known ?? []} />
       {running ? <Going row={running} /> : null}
       {report ? (
         <Line

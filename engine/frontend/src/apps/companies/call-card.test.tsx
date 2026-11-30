@@ -427,6 +427,24 @@ function renderHeader(changes: Partial<ScriptHeaderProps> = {}) {
   return { ...renderWithProviders(<ScriptHeader {...props} />), onResearch }
 }
 
+describe('a prep written before the research report (PLAN-V29 T3-4)', () => {
+  it('says so, and that Research again uses the report; it never presses it by itself', () => {
+    const { onResearch } = renderHeader({ beforeReport: true })
+    expect(
+      screen.getByText('Written before the research report. Research again to use it.'),
+    ).toBeInTheDocument()
+    expect(onResearch).not.toHaveBeenCalled()
+  })
+
+  it('only says so to someone who can’t research again, and nothing for the free script', () => {
+    const first = renderHeader({ beforeReport: true, canResearch: false })
+    expect(screen.getByText('Written before the research report.')).toBeInTheDocument()
+    first.unmount()
+    renderHeader({ beforeReport: true, madeFrom: 'hubspot', prep: undefined })
+    expect(screen.queryByText(/Written before the research report/)).toBeNull()
+  })
+})
+
 describe('"Research again" in the script header', () => {
   it('says what it does and what it costs, and a press asks for a new prep at once', async () => {
     const { user, onResearch } = renderHeader({

@@ -123,6 +123,44 @@ export function startBody(asked: CurrentAsk): ResearchStartIn {
   }
 }
 
+// --- Links from other pages (T3-4, choice 20) -------------------------------------------------
+
+/** A company as the Companies page knows it: its key (a HubSpot id, or "lead:<id>"), and more. */
+export interface ResearchCompany {
+  key: string
+  name: string
+  city?: string | null
+  domain?: string | null
+}
+
+/** The HubSpot company it is, when its key is one. */
+function hubspotIdOf(company: ResearchCompany): string | null {
+  return HUBSPOT_ID.test(company.key) ? company.key : null
+}
+
+/** What `GET /research/current` is asked: by HubSpot id when there is one, else by the name. */
+export function currentAskOf(company: ResearchCompany): CurrentAsk {
+  const hubspotId = hubspotIdOf(company)
+  if (hubspotId) return { hubspot_id: hubspotId }
+  const city = company.city?.trim()
+  const website = company.domain?.trim()
+  return {
+    name: company.name.trim(),
+    ...(city ? { city } : {}),
+    ...(website ? { website } : {}),
+  }
+}
+
+/** "Research this company": the box, filled in with the company. */
+export function researchThisHref(company: ResearchCompany): string {
+  return researchHref({
+    company: company.name,
+    city: company.city ?? '',
+    website: company.domain ?? '',
+    hubspotId: hubspotIdOf(company),
+  })
+}
+
 // --- Reports -------------------------------------------------------------------------------------
 
 export interface ReportsView {

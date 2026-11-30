@@ -1,10 +1,13 @@
 /**
- * The Research tab: what the research cost and searched, its problems, what the source check left
- * out, the run that found it, older researches of the same company, what each page said, and the
- * rivals to check (PLAN-V9 B5).
+ * The Findings tab (the Research tab until PLAN-V29 T3-4, choice 20, so it isn't confused with the
+ * Research tab of the menu): for people with the Research tick, a link to the report made from this
+ * card ("Research: 3 days ago · Open"), then what the research cost and searched, its problems,
+ * what the source check left out, the run that found it, older researches of the same company,
+ * what each page said, and the rivals to check (PLAN-V9 B5).
  */
 import { Link } from 'react-router'
 import type { LeadDetail } from '@/api/types'
+import { LeadReportLink } from '@/apps/research/research-link'
 import { Money } from '@/components/money'
 import { ResultBadge } from '@/components/result-badge'
 import { SourceLink } from '@/components/source-link'
@@ -41,6 +44,7 @@ function Notes({ lead }: { lead: LeadDetail }) {
 function Research({ lead }: { lead: LeadDetail }) {
   return (
     <Section title="Research">
+      <LeadReportLink leadId={lead.id} />
       <p>
         Cost <Money value={lead.research.cost_usd} /> of a <Money value={lead.research.cap_usd} />{' '}
         cap, {formatNumber(lead.research.web_searches)} web searches.
@@ -122,7 +126,7 @@ function Rivals({ lead }: { lead: LeadDetail }) {
   )
 }
 
-export function ResearchTab({ lead }: { lead: LeadDetail }) {
+export function FindingsTab({ lead }: { lead: LeadDetail }) {
   return (
     <>
       <Research lead={lead} />

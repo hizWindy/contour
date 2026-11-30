@@ -5,8 +5,10 @@
  * - At the top, the quick view (card/quick-view.tsx): what a person needs to decide, and the
  *   actions, without scrolling on a laptop.
  * - Under it, the details in tabs, one file each in card/: Overview, Facts, Signs, Score and rules,
- *   HubSpot and look-alikes, Research. The arrow keys move between the tabs. The tab stays when the
- *   side panel moves to another lead, so a person can compare the same tab across leads.
+ *   HubSpot and look-alikes, Findings (called Research until PLAN-V29 T3-4: the menu has a Research
+ *   tab now, and Findings links to this card's report there). The arrow keys move between the tabs.
+ *   The tab stays when the side panel moves to another lead, so a person can compare the same tab
+ *   across leads.
  *
  * Every text came from a web page or from Claude, so all of it is rendered as plain text, and every
  * link goes through `SourceLink` (http and https only, opens in a new tab, shows the host).
@@ -19,7 +21,7 @@ import { QuickView } from './card/quick-view'
 import { FactsTab } from './card/tab-facts'
 import { HubSpotTab } from './card/tab-hubspot'
 import { OverviewTab } from './card/tab-overview'
-import { ResearchTab } from './card/tab-research'
+import { FindingsTab } from './card/tab-research'
 import { ScoreTab } from './card/tab-score'
 import { SignsTab } from './card/tab-signs'
 
@@ -37,7 +39,7 @@ const TABS: readonly CardTab[] = [
   { id: 'signs', label: 'Signs', Body: SignsTab, pair: false },
   { id: 'score', label: 'Score and rules', Body: ScoreTab, pair: true },
   { id: 'hubspot', label: 'HubSpot and look-alikes', Body: HubSpotTab, pair: true },
-  { id: 'research', label: 'Research', Body: ResearchTab, pair: true },
+  { id: 'findings', label: 'Findings', Body: FindingsTab, pair: true },
 ]
 
 export interface LeadCardViewProps {

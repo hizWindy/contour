@@ -231,6 +231,58 @@ describe.each([
       expect(navy()).toEqual(['Follow it'])
     })
 
+    it('shows what we know of the company first, each line with its source (T3-4)', async () => {
+      width()
+      mockApi({
+        '/api/v1/auth/me': SIGN_IN_OFF,
+        [CURRENT]: currentReport({
+          report: reportRow(),
+          fresh: true,
+          known: [
+            {
+              kind: 'hubspot',
+              text: 'Northwind is in HubSpot. Last worked 3 Oct.',
+              day: '2026-10-03',
+              source: 'HubSpot',
+              url: null,
+            },
+            {
+              kind: 'lease_end',
+              text: 'Property Daily, 3 Oct: lease ends March 2028.',
+              day: '2026-10-03',
+              source: 'Property Daily',
+              url: 'https://www.propertydaily.example.com/northwind-lease',
+            },
+            // The report's own line says it once (DESIGN.md "Say it once").
+            {
+              kind: 'report',
+              text: 'Research, 27 Nov: a B lead.',
+              day: '2026-11-27',
+              source: 'Research',
+              url: null,
+            },
+          ],
+        }),
+        [REPORTS]: reportPage([]),
+      })
+      renderBox('/research?company=Northwind')
+
+      const list = await known().findByRole('list', { name: 'What we know' })
+      const lines = within(list).getAllByRole('listitem')
+      expect(lines.map((line) => line.textContent)).toEqual([
+        'Northwind is in HubSpot. Last worked 3 Oct.',
+        expect.stringContaining('Property Daily, 3 Oct: lease ends March 2028.'),
+      ])
+      expect(within(lines[1]).getByRole('link')).toHaveAttribute(
+        'href',
+        'https://www.propertydaily.example.com/northwind-lease',
+      )
+      // Then the report's line, and the question.
+      expect(known().getByText('Research: 3 days ago')).toBeInTheDocument()
+      expect(known().queryByText('Research, 27 Nov: a B lead.')).toBeNull()
+      expect(known().getByText('Research Northwind? About US$0.38.')).toBeInTheDocument()
+    })
+
     it('says plainly when there is no research of it yet', async () => {
       width()
       mockApi({

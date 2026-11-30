@@ -669,6 +669,26 @@ describe("call prep's script in the same shape", () => {
     expect(guide.questions[0]?.followUps).toEqual([{ answer: 'Move', ask: 'Who is helping you?' }])
     expect(guide.dropped).toBe(2)
   })
+
+  it("gives a line from the research report (R1 ...) the Research tab's icon, and a web page still wins", () => {
+    const script = {
+      opener: [{ text: 'I hear Northwind is hiring 40 people.', sources: ['R2'] }],
+      why_now: [{ text: 'It is hiring, as the news said.', sources: ['R2', 'W1'] }],
+      questions: [],
+      if_they_say: [],
+      goal: null,
+      dropped: 0,
+    } as unknown as PrepScript
+    const guide = guideFromPrep(
+      script,
+      new Map([
+        ['R2', 'Research report: sign'],
+        ['W1', 'Northwind hires 40'],
+      ]),
+    )
+    expect(guide.opener[0]).toMatchObject({ why: 'Research report: sign', icon: 'report' })
+    expect(guide.whyNow[0]?.icon).toBe('web')
+  })
 })
 
 describe('short money', () => {

@@ -245,7 +245,8 @@ export function ResearchCard({
     startedRef.current = startResearch(body, key).then(
       (started) => {
         const shown = name || started.company
-        addResearch(started.run_id, shown)
+        // Its report lands in the Research tab (PLAN-V29 T3-4): the progress links to it.
+        addResearch(started.run_id, shown, started.report_id ?? null)
         onClose()
         return ok(startedWords(shown))
       },

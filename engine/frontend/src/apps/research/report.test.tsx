@@ -182,7 +182,7 @@ describe.each([
         tier: null,
         score: null,
         fresh: false,
-        error: "The research didn't finish: claude's daily limit is reached. Try again later.",
+        error: "The research didn't finish. Claude's daily limit is reached. Try again later.",
       })
       act(() => {
         stream.emitMessage(runEvent(2, 'run_finished', { status: 'done', cost_usd: '0.02' }))
@@ -195,7 +195,7 @@ describe.each([
       ).toBeInTheDocument()
       expect(
         screen.getByText(
-          "The research didn't finish: claude's daily limit is reached. Try again later.",
+          "The research didn't finish. Claude's daily limit is reached. Try again later.",
         ),
       ).toBeInTheDocument()
       // Research again is the next step.

@@ -43,6 +43,7 @@ export type GuideIcon =
   | 'office'
   | 'people'
   | 'quiet'
+  | 'report'
   | 'staff'
   | 'standard'
   | 'web'
@@ -1112,6 +1113,8 @@ export function guideTone(input: GuideInput): GuideLine {
 function iconFor(why: string | null, sources: string[]): GuideIcon {
   if (sources.some((id) => id.startsWith('W'))) return 'web'
   const label = why?.toLowerCase() ?? ''
+  // A fact from the company's research report (R1, R2 ..., PLAN-V29 T3-4): the Research tab's own.
+  if (label.startsWith('research report')) return 'report'
   if (label.includes('call')) return 'call'
   if (label.includes('deal')) return 'deal'
   if (label.includes('office')) return 'lease'
