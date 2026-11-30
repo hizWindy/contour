@@ -7,7 +7,7 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 - **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Being built since 30 Nov 2026 (`implement v29`), on `plan-v29`. Not on GitHub yet: the push is refused (S0).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 30 Nov 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 13 of 27 (T1-2, T1-3, T1-6, T2-1, T2-2, T3-1, T3-2, T3-4, T4-1, T5-1 to T5-4). Built and waiting: T1-1 (A6), and T1-4, T3-3 and T4-2 (a look). M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 14 of 27 (T1-2, T1-3, T1-6, T2-1, T2-2, T3-1, T3-2, T3-4, T3-5, T4-1, T5-1 to T5-4). Built and waiting: T1-1 (A6), and T1-4, T3-3, T4-2 and T5-5 (a look). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -425,9 +425,9 @@ At claude.ai/code, in the environment's settings:
     - "Research Northwind" opens a fresh report, and puts a new one in the tab;
     - the lead card links to its report.
   - **Done on 30 Nov 2026** (backend `c62b619`, website `6751589`, on `plan-v29-b`).
-- [ ] **T3-5. Part 3 check.** As T1-6, plus the `flow-trace` skill on "Research a company", from the box to the report, and the `security-check` skill on names, scrubbing and access.
+- [x] **T3-5. Part 3 check.** As T1-6, plus the `flow-trace` skill on "Research a company", from the box to the report, and the `security-check` skill on names, scrubbing and access.
   - **Done when:** all pass, and the numbers are in the Log.
-  - **Checked on 30 Nov 2026, fixes to come:** one must-fix and four should-fix items (see the Log).
+  - **Done on 30 Nov 2026:** checked on `6751589`, and its must-fix and should-fix items fixed in `fddb510` (see the Log).
 - [ ] **T3-6. One real research** (at the laptop, about US$0.40, on Al-khair's word), on a company of his choice.
   - **Done when:** the report's cost and time are in the Log, with no company name.
 
@@ -469,6 +469,7 @@ At claude.ai/code, in the environment's settings:
   - **Done on 30 Nov 2026** (`ef7c228`, on `plan-v29-c`).
 - [ ] **T5-5. The tab.** (F `apps/deals/`, `modules.ts` with Deal review out of `PLANNED`, made-up deals in the e2e fake backend.) Choice 36.
   - **Done when:** website tests pass at 1440 and 390 px: the owner picker, the list and its order, the deal page, the review's states, the fill preview with the hold and Undo, Next deal with J and K, the prefetch test and the design checks. Then Al-khair has looked.
+  - **Built on 30 Nov 2026** (backend `b7b7d7c`, website `898cb93`, on `plan-v29-c`), **waiting for a look.**
 - [ ] **T5-6. Today and voice.** (`today.py`, `store.py`, F `apps/assistant/today/`, the command step.) Choices 37 and 38.
   - **Done when:** tests pass: Today's Deals part keeps its nudges and adds the top check and one action; "Not now" hides it for 7 days; and "What's next on the Northwind deal?" opens the deal, typed or said.
 - [ ] **T5-7. Part 5 check.** As T1-6, plus the `flow-trace` skill on opening a deal, filling a field and making a task. At the laptop (free): `uv run engine hubspot-check` (does the key have the contacts read and deals write scopes?), and `deal_check.py` on the laptop's copy.
@@ -851,4 +852,25 @@ In the order the build reaches them. None of them stops the build.
   - **Checks:** the full website suite 242 files and 3,800 tests; lint, types and prettier clean; `vite build` passes, and the new words sit in a 1.2 kB chunk that the first visit doesn't load.
   - **For the look (TBC):** My accounts at 390 px, the badge and the reason icons, the two tabs, Today's part placed last, the filter as a chip, and every new word.
   - **Not done:** there is no month picker (another month only through the address), and the e2e fake backend has no sample picks.
-- **Next:** the Part 4 check (T4-4) in `.worktrees/review`; T3-5's fixes here; T5-5's website on `plan-v29-c`; T5-6's backend in `.worktrees/review-b`.
+- 30 Nov 2026, T3-5's fixes (`fddb510`), by the backend-agent. Each new test fails without its fix.
+  - **Signal Hire (the must-fix):** a run of a HubSpot company from the Research tab, or from the Assistant, which had the same leak, is now marked as from HubSpot. Signal Hire keeps to its own switch, and the company is still researched, as choice 17 asks. A recording fake Signal Hire got 4 calls before the fix and 0 after, while a typed company still reaches it.
+  - **Contact details:** every text in a saved report goes through `without_contact_details`; links and dates stay. The docs no longer say a report holds no person's name.
+  - **Names to Claude:** the Research tab sends the name in its box, as the Assistant does, and HubSpot's spelling only while names are on. The report keeps our copy's name and key.
+  - **The key:** a found website or HubSpot match changes a report's key only when its company's name matches the name asked for. A domain's owners are the HubSpot companies in our copy with it. A research typed under another name (like "NW Logistics" for "Northwind Logistics Pty Ltd") keeps its name key, even when its website is right.
+  - **A name asked with no city** opens a report saved with a city. A HubSpot company keeps its own city, so call prep never gets another city's report.
+  - **Busy:** a start while another run is going says "Research is busy. Another research is running. Try again in a few minutes." (409 `run_already_active`).
+  - **For Al-khair:**
+    - A lead from such a research acts like a watchlist lead: on its card, Research again and Why now wait for the names switch, and Results lists it under HubSpot.
+    - With names off, a HubSpot company's run still gets its city from our copy, since a city isn't a name.
+  - **Checks:** fast tests 4,076 passed, 45 skipped; the gates 3 passed; the Companies research tests 114 passed; the Lead Finder's run tests pass apart from the memory model and the older `top_up` test.
+  - **Found, older:** the contract gate fails when it runs in the same pytest run as `tests/companies` or `tests/e2e`, because a `confidence` list's order follows whichever model Pydantic sees first. Run the gates alone, as their conftest says.
+- 30 Nov 2026, T5-5's website (`898cb93`, on `plan-v29-c`), built by the frontend-agent. It waits for Al-khair's look.
+  - **The list:** an owner picker (Me first, then teammates, then Everyone, with counts). An empty Me waits for the picker, so "No active deals." never flashes. Deals are red, then amber, then green, with each one's top flag and step, and J, K and Enter.
+  - **A deal's page:** its facts, the 8 checks, what's missing, the next steps and its review. The review starts once the page has been open 2 seconds (`REVIEW_DELAY_MS`, TBC), so stepping through deals doesn't pay for each. It is read every 2 seconds until it is ready.
+  - **Fills and "Make it a task":** a preview, then the 5-second hold with Undo, then the send, with Copy while updating deals isn't on. J, K and Next deal replace the history entry, so Back reaches the list in one step.
+  - The three deal review settings are in a Deals group in Settings. On this branch the menu is Companies, Deals, Assistant, Lead Finder; Research goes before Deals at the join.
+  - **Checks:** the full website suite 236 files and 3,639 tests; lint, types and prettier clean.
+  - **Size:** the first visit grew by 3.8 kB gzip (244.2 to 248.0 kB), mostly the bundler moving shared parts into files of their own. Opening the list adds 35 kB, and a deal page 18 kB. For a speed check (TBC).
+  - **For the look (TBC):** the 2-second wait and the review's states, the rating colours (Terracotta, Ochre and Olive, while DESIGN.md keeps colour for results), the words, and the owner column only for Everyone.
+  - **Not done:** the old `/deal-review` address now shows Not found (a redirect would be one route), and the e2e tests in a real browser.
+- **Next:** the Part 4 check (T4-4) in `.worktrees/review`; T5-6's backend in `.worktrees/review-b`.
