@@ -7,7 +7,7 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 - **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Being built since 30 Nov 2026 (`implement v29`), on `plan-v29`. Not on GitHub yet: the push is refused (S0).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 30 Nov 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 10 of 27 (T1-2, T1-3, T1-6, T2-1, T3-1, T3-2, T3-4, T5-1, T5-2 and T5-3). Built and waiting: T1-1 (A6), T1-4 and T3-3 (a look). M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 11 of 27 (T1-2, T1-3, T1-6, T2-1, T3-1, T3-2, T3-4, T5-1 to T5-4). Built and waiting: T1-1 (A6), T1-4 and T3-3 (a look). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -426,6 +426,7 @@ At claude.ai/code, in the environment's settings:
   - **Done on 30 Nov 2026** (backend `c62b619`, website `6751589`, on `plan-v29-b`).
 - [ ] **T3-5. Part 3 check.** As T1-6, plus the `flow-trace` skill on "Research a company", from the box to the report, and the `security-check` skill on names, scrubbing and access.
   - **Done when:** all pass, and the numbers are in the Log.
+  - **Checked on 30 Nov 2026, fixes to come:** one must-fix and four should-fix items (see the Log).
 - [ ] **T3-6. One real research** (at the laptop, about US$0.40, on Al-khair's word), on a company of his choice.
   - **Done when:** the report's cost and time are in the Log, with no company name.
 
@@ -460,8 +461,9 @@ At claude.ai/code, in the environment's settings:
 - [x] **T5-3. The review.** (`apps/companies/deals/review.py`, its prompt with a version, the fake Claude.) Choice 33.
   - **Done when:** tests pass: no email or phone reaches Claude; names are hidden while the switch is off; a line with no fact id is dropped; a review is reused for 7 days; and the day cap and `deal_review_enabled` stop it.
   - **Done on 30 Nov 2026** (`d5d1442`, on `plan-v29-c`).
-- [ ] **T5-4. Filling fields and tasks.** (`core/hubspot/activities.py` or `writer.py`, a list of deal fields like `note_fields.yaml`, and the scope in the Companies `AppSpec`.) Choices 34 and 35.
+- [x] **T5-4. Filling fields and tasks.** (`core/hubspot/activities.py` or `writer.py`, a list of deal fields like `note_fields.yaml`, and the scope in the Companies `AppSpec`.) Choices 34 and 35.
   - **Done when:** tests with `FakeHubSpot` pass: only empty fields are written, and only once; a field HubSpot changed since the preview is held; without the scope or the switch, nothing is sent and the card says why; and "Make it a task" makes one task.
+  - **Done on 30 Nov 2026** (`ef7c228`, on `plan-v29-c`).
 - [ ] **T5-5. The tab.** (F `apps/deals/`, `modules.ts` with Deal review out of `PLANNED`, made-up deals in the e2e fake backend.) Choice 36.
   - **Done when:** website tests pass at 1440 and 390 px: the owner picker, the list and its order, the deal page, the review's states, the fill preview with the hold and Undo, Next deal with J and K, the prefetch test and the design checks. Then Al-khair has looked.
 - [ ] **T5-6. Today and voice.** (`today.py`, `store.py`, F `apps/assistant/today/`, the command step.) Choices 37 and 38.
@@ -731,7 +733,6 @@ In the order the build reaches them. None of them stops the build.
   - **Not done:** the morning search-ahead preps and the meeting forms don't use the report, because no person's tick is there to check.
   - **Checks:** fast tests passed (the hook); Companies' integration 551 passed; the gates 3 passed; website 235 files, 3,654 tests.
 - 30 Nov 2026, T2-3 waits for Core Signal's docs. The cloud's network refuses `docs.coresignal.com` and `coresignal.com`: the proxy answers 403, and the fetch tool can't find them. The plan says to read the docs first, so T2-3 is built last. Then the session asks, on an approval card, to allow those two hosts. Until 0032 exists, the lanes' join chains 0033 after 0031.
-- **Next:** T2-2 here, T3-4's website on `plan-v29-b`, and T5-4 on `plan-v29-c`. The Part 1 check (T1-6) runs in `.worktrees/review`.
 - 30 Nov 2026, T1-6, the Part 1 check, by a review-agent on `7986fb9`, in a clean worktree. **Verdict: ready with notes. Nothing must be fixed first.**
   - **Backend:** ruff and the format check clean (554 files); mypy clean (514 files); fast tests 3,975 passed, 45 skipped.
   - **The Lead Finder's integration tests:** 316 passed, 113 failed, 12 skipped. 112 failures are the memory model, 1 is the older `top_up` test, and the 12 skips need `COMPANIES.xlsx`. With a stand-in memory model: 428 passed, and only `top_up` failed. Part 1's own integration tests: 16 of 16. Companies: 515 passed.
@@ -757,4 +758,28 @@ In the order the build reaches them. None of them stops the build.
   - **Checks:** 31 new website tests at 1440 and 390 px; the full suite 236 files and 3,685 tests, exit 0; lint, types and prettier clean; `test_serve.py` 11 passed.
   - **For the look (TBC):** where the links sit, and the new words.
   - **Not done:** while a research is running and no report is fresh, the company page and call prep still say "Research this company". The box shows that it is running.
-- **Next:** T2-2 here, T4-1 on `plan-v29-b` with the Part 3 check (T3-5) in `.worktrees/review-b`, and T5-4 on `plan-v29-c`.
+- 30 Nov 2026, T5-4 (`ef7c228`, on `plan-v29-c`), built by the backend-agent.
+  - **Filling a field:** `core/hubspot/fills.py`, a sibling of the core writer that shares its claim, step log and `core.hubspot_writes`. The preview marks each fill "write", "kept" (HubSpot has a value) or "refused" (no such field, not a choice, a bad date or number). The send reads the deal again and writes only the fields still empty, in one change, once. A field filled since the preview is held. Our copy of the deal is updated at once.
+  - **The fields a fill may write** (`apps/companies/deals/fills.yaml`, TBC with Levi): next step, close date, amount, strong incumbent, second contact talked to, last connected call, deal overview, and risks and challenges. "Decision maker tagged" and "two contacts added" are left out, because a call note can't tell them.
+  - **The scope:** `crm.objects.deals.write` is its own part of the Companies project, so only "Filling deal fields waits for crm.objects.deals.write." shows on the Admin page, and call notes keep sending without it. The connection check and `engine hubspot-check` list it (18 requests now). Until the scope and `HUBSPOT_WRITE_ENABLED` are both there, nothing is sent, and the answer is 409 `deal_updates_off`: "Updating deals isn't on yet. Ask your Platform admin."
+  - **The routes** (behind the Deals tick; a Viewer reads only): `GET /companies/deals/{deal_id}/fills`, `POST …/fills/preview` and `POST …/fills`.
+  - **"Make it a task"** goes through Today's task route, and links the task to the deal too. With only the Deals tick, a task needs a deal: without one it is 403 `feature_not_allowed`, "Your account can add a task only to a deal. …".
+  - The deal review's runner stops at shutdown. This lane fixed the route guard test too, which overlaps T3-2's fix; the join keeps one.
+  - **Checks:** fast tests 3,973 passed; Companies' integration 551 passed, 1 failed (`test_races.py`, a call prep race under load that passes alone 3 of 3); core's integration fails only the baseline's 20; the gates 3 passed; website types clean.
+  - **TBC:** the 8 fields and their hints (Levi); the kinds of Contour's own fields in HubSpot; and a date-and-time field sent as midnight UTC shows about 11 am in Melbourne.
+  - **For Al-khair:** A4 (`crm.objects.deals.write`). Whose deals a person sees limits nothing yet (L10).
+  - **For T5-5:** the review routes, the owner picker for a Deals-only person (`GET /companies/team` needs the Meetings or Call logs tick), and placing T5-3's three settings in Settings.
+- 30 Nov 2026, T3-5, the Part 3 check, by a review-agent on `6751589`, in a clean worktree. **Verdict: not yet; one must-fix.**
+  - **Checks:** ruff, the format check (568 files) and mypy (528 files) clean; fast tests 3,868 passed, 45 skipped. Companies' integration: 551 passed, and the 1 failure is the speed test. Core, the files Part 3 touched: 527 passed, and the 1 failure is the memory model. `test_company_report.py` 8 of 8. With a stand-in memory model, every memory-model failure passes. The gates 3 passed. The contract matches fresh runs, and there is one migration head. Website: 236 files and 3,685 tests passed.
+  - **Must-fix:** a HubSpot company researched from the Research tab goes to Signal Hire under its HubSpot name, even while `HUBSPOT_NAMES_TO_SIGNALHIRE_OK` is off. Its run is marked "typed", not "hubspot". The fix: mark it as from HubSpot in the run's params, and add a test with a fake Signal Hire that gets no call while both switches are off.
+  - **Should-fix:**
+    - Saved reports keep email addresses and phone numbers from the card's summary, signs, Why now and notes. Call prep's R facts are scrubbed, but the report page isn't. The fix: `without_contact_details` on every text in the report, and the docs corrected. They also say reports hold no person's name, which isn't true.
+    - Names to Claude say two things. With names off, the Assistant (PLAN-V27) sends the rep's own words, like "north wind". The Research tab sends HubSpot's spelling, like "Northwind Pty Ltd". The fix: the Research tab sends the name in its box, as the Assistant does (`run_name`).
+    - A wrong website can move a report to another company: the report is keyed by the domain or HubSpot match the research found. Then another company's call prep gets Northwind's R facts. The fix: change the key only when the found name matches the name asked for.
+    - The Assistant misses a report saved with a city, because it looks the company up with no city. So "Research Northwind" offers to pay again.
+  - **Notes:**
+    - Only one run goes at a time (`max_concurrent_runs` 1). While any run is going, a Research start gets "A run is already going. Wait for it to finish, or stop it, then start this one." A Research-only person can't stop a run, so the box needs words of its own.
+    - With a limit of 2 or more, two starts of one company at once could both pay, because the start has no lock.
+    - Research-only people see HubSpot's view of a company (in HubSpot, an open deal, last worked), and its HubSpot name by id, without the Companies tick. For Al-khair's word.
+    - `engine/AGENTS.md` still says "The core doesn't change.", which `AppSpec.run_finished` makes untrue (M4).
+- **Next:** T3-5's fixes on `plan-v29-b` after T4-1; T2-2, then T1-6's two rules fixes, here; T5-5's backend on `plan-v29-c`.
