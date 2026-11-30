@@ -79,6 +79,10 @@ export const OPEN = 'Open'
 export const OPEN_IN_HUBSPOT = 'Open in HubSpot'
 export const NEW_TAB = '(opens in a new tab)'
 export const DRAFT_PRE_READ = 'Draft the pre-read'
+/** A deal's line in the Deals part (PLAN-V29 T5-6, choice 37). */
+export const MAKE_TASK = 'Make it a task'
+export const OPEN_DEAL = 'Open deal'
+export const NOT_NOW = 'Not now'
 export const SPEAK = 'Speak'
 /** Sync's description: what it reads. */
 export const SYNC_TASKS_NOTE = 'Reads your HubSpot tasks now.'
@@ -142,6 +146,23 @@ export const NOT_YOUR_TASK = "That task isn't yours in HubSpot, so it wasn't cha
 
 /** The task is gone from HubSpot (404 `task_not_found`). */
 export const TASK_GONE = "That task isn't in HubSpot any more. Today is read again."
+
+// --- Not now on a deal's line (PLAN-V29 T5-6: at once, with Undo) ----------------------------------
+
+/** The toast after a Not now: the line is off Today for 7 days (TBC), for me only. */
+export function notNowWords(deal: string): string {
+  return `Off Today for 7 days: ${deal}`
+}
+
+/** After Undo: the line is on Today again. */
+export function backOnTodayWords(deal: string): string {
+  return `Back on Today: ${deal}`
+}
+
+/** A Not now that didn't go: the line is back, and says why. */
+export const STILL_ON_TODAY = 'The deal is still on Today'
+/** An Undo that didn't go. */
+export const STILL_OFF_TODAY = 'The deal is still off Today'
 
 // --- Loading and failing ---------------------------------------------------------------------------
 

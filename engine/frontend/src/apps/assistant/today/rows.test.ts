@@ -1,22 +1,32 @@
 /**
  * Today's rules (PLAN-V22 T2-2, choices 6 and 8): the parts a person sees, the tasks' groups, the
- * order J and K move through, when the day is empty, and a row's company for L and V. Made-up
- * names only.
+ * order J and K move through, when the day is empty, and a row's company for L and V. PLAN-V29
+ * T5-6: the Deals part's lines, before the nudges, and a nudge left out for a deal with a line.
+ * Made-up names only.
  */
 import { describe, expect, it } from 'vitest'
 import { THREE_PICKS } from '@/apps/research/test-accounts'
-import { deal, meeting, task, today, VITERA } from './fixtures'
+import { amberStep, deal, meeting, NORTHWIND, step, task, today, VITERA } from './fixtures'
 import {
   callsRows,
   companyOf,
+  dealStepsOf,
   nextRowId,
   nothingToday,
+  nudgesOf,
   onPageOfRow,
   rowsOf,
   taskGroups,
   type TodayRow,
 } from './rows'
-import { dealsMoreWords, dueWords, soonWords, tasksMoreWords } from './words'
+import {
+  backOnTodayWords,
+  dealsMoreWords,
+  dueWords,
+  notNowWords,
+  soonWords,
+  tasksMoreWords,
+} from './words'
 
 describe('the rows J and K move through', () => {
   it('go tasks, meetings, calls, then deals, the most urgent first', () => {
@@ -62,6 +72,55 @@ describe('the rows J and K move through', () => {
     expect(rowsOf(today({ meetings: [typed] }), { soonOpen: false })).toContainEqual(
       expect.objectContaining({ id: 'meeting:f9' }),
     )
+  })
+})
+
+describe("the Deals part's lines (PLAN-V29 T5-6)", () => {
+  it('come before the nudges, red first as the server sends them', () => {
+    const day = today({ parts: ['deals'], deal_steps: [step(), amberStep()] })
+    expect(rowsOf(day, { soonOpen: false }).map((row) => row.id)).toEqual([
+      'step:501',
+      'step:502',
+      'deal:d1',
+    ])
+  })
+
+  it('leave the companies worth a call this month last, after the nudges (PLAN-V29 T4-2)', () => {
+    const day = today({ parts: ['deals'], deal_steps: [step()] })
+    const picks = THREE_PICKS.slice(0, 1)
+    expect(rowsOf(day, { soonOpen: false, picks }).map((row) => row.id)).toEqual([
+      'step:501',
+      'deal:d1',
+      'pick:9001',
+    ])
+  })
+
+  it('leave out the nudge of a deal that has a line (TBC), and keep the others', () => {
+    const lined = deal({ id: '501', company: NORTHWIND, name: 'Northwind fitout' })
+    const day = today({ deals: [lined, deal()], deal_steps: [step()] })
+    expect(nudgesOf(day).map((one) => one.id)).toEqual(['d1'])
+    expect(nudgesOf(today()).map((one) => one.id)).toEqual(['d1'])
+  })
+
+  it('are none from a server that sends none', () => {
+    const day = today()
+    delete day.deal_steps
+    expect(dealStepsOf(day)).toEqual([])
+    expect(rowsOf(day, { soonOpen: false }).filter((row) => row.kind === 'step')).toEqual([])
+  })
+
+  it("count in the day, and give L and V the deal's company", () => {
+    const only = today({ parts: ['deals'], deals: [], deal_steps: [step()] })
+    expect(nothingToday(only)).toBe(false)
+    expect(nothingToday({ ...only, deal_steps: [] })).toBe(true)
+    const [row] = rowsOf(only, { soonOpen: false })
+    expect(companyOf(row)).toEqual(NORTHWIND)
+    expect(onPageOfRow(row)).toEqual({ company_key: '301' })
+  })
+
+  it('say Not now and its Undo in plain words', () => {
+    expect(notNowWords('Northwind fitout')).toBe('Off Today for 7 days: Northwind fitout')
+    expect(backOnTodayWords('Northwind fitout')).toBe('Back on Today: Northwind fitout')
   })
 })
 

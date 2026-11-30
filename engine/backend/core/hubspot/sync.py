@@ -13,13 +13,18 @@ How one sync goes:
    in the last `hubspot_full_sync_days`. A changes sync with more changes than HubSpot's search
    can page through (10,000) becomes a full one.
 3. **Read** (`read_hubspot`): owners, deal stages and field definitions, then the companies and
-   deals, a page of 100 at a time. Nothing is saved yet, except how far it has read: every
-   `PROGRESS_EVERY` records the row's `companies_read` and `deals_read` are updated, so the
-   website's "Sync with HubSpot" shows the sync moving (PLAN-V10 F2).
+   deals, a page of 100 at a time, then the contacts on the deals read (PLAN-V29 T5-1, 100
+   deals a request). Nothing is saved yet, except how far it has read: every `PROGRESS_EVERY`
+   records the row's `companies_read` and `deals_read` are updated, so the website's "Sync with
+   HubSpot" shows the sync moving (PLAN-V10 F2). Reading the deals' contacts needs access to
+   contacts: without it, or when HubSpot fails there, the sync goes on with a warning and our
+   copy keeps the links it had.
 4. **Save** (`save_snapshot`) everything in ONE transaction: owners and their HubSpot teams (the
-   teams replaced in full, PLAN-V18), companies (an export row with the same id is replaced;
-   `last_activity` never moves back), their offices, and the deals whose company is in our copy. A
-   full sync then removes the companies and deals HubSpot no longer has. If anything fails,
+   teams replaced in full, PLAN-V18), every pipeline's stages with HubSpot's closed flag
+   (replaced in full, PLAN-V29 T5-1), companies (an export row with the same id is replaced;
+   `last_activity` never moves back), their offices, the deals whose company is in our copy, and
+   those deals' contacts (replaced for the deals read). A full sync then removes the companies
+   and deals HubSpot no longer has, and a removed deal's contacts go with it. If anything fails,
    nothing is saved. Then, in the "people" phase, contacts and calls are copied (`people.py`),
    each account is matched to its HubSpot owner by email, in memory (`owners.py`, PLAN-V17
    T1-4), and the meetings from 90 days back to 60 days ahead replace our copy of them
@@ -64,6 +69,7 @@ from core.hubspot.client import (
     HubSpotMissingScope,
     HubSpotObject,
     Owner,
+    Pipeline,
     PropertyInfo,
 )
 from core.hubspot.importer import DealRow
@@ -74,9 +80,11 @@ from core.hubspot.mapping import (
     Lookups,
     Problems,
     company_rows,
+    deal_contact_rows,
     deal_row,
     labelled_fields,
     load_field_map,
+    stage_rows,
 )
 from core.hubspot.meetings import copy_meetings
 from core.hubspot.models import HubSpotCompany, HubSpotDeal, HubSpotSync
@@ -85,6 +93,8 @@ from core.hubspot.people import WAITING as PEOPLE_WAITING
 from core.hubspot.people import read_people, save_people
 from core.hubspot.profiles import rebuild_profiles
 from core.hubspot.service import (
+    replace_deal_contacts,
+    replace_deal_stages,
     replace_offices,
     replace_owner_teams,
     upsert_company_rows,
@@ -111,6 +121,15 @@ CANCELLED_AFTER_SAVE = (
 AFTER_SAVE: tuple[str, ...] = ("people", "profiles")  # the phases after the save has committed
 PROFILES_FAILED = (
     "The data was saved, but the company profiles weren't rebuilt. The next sync rebuilds them."
+)
+# The contacts on each deal (PLAN-V29 T5-1). The scope's name is for the admin who adds it.
+DEAL_CONTACTS_WAITING = (
+    "Deals were copied without who is on them: waiting for HubSpot access to contacts "
+    "(crm.objects.contacts.read)."
+)
+DEAL_CONTACTS_FAILED = (
+    "The contacts on deals weren't copied this time. The deals were, and the contacts on them "
+    "from before stay."
 )
 
 PROGRESS_EVERY = 500  # records read between two saves of how far a sync has got
@@ -220,6 +239,11 @@ class Snapshot:
     companies_read: int = 0
     deals_read: int = 0
     warnings: list[str] = field(default_factory=list)
+    # The deal pipelines and their stages, with HubSpot's closed flags (PLAN-V29 T5-1).
+    pipelines: list[Pipeline] = field(default_factory=list)
+    # deal id -> its contacts' ids, for the deals read. None when they couldn't be read: our
+    # copy then keeps the links it has.
+    deal_contacts: dict[str, tuple[str, ...]] | None = None
 
 
 class TooManyChanges(Exception):
@@ -353,10 +377,12 @@ async def read_hubspot(
     owners = {owner.id: owner for owner in archived} | {owner.id: owner for owner in active}
     snapshot.owners = list(owners.values())
     pipelines = await hubspot.pipelines("deals")
+    snapshot.pipelines = list(pipelines)
     company_fields = await hubspot.properties("companies")
     deal_fields = await hubspot.properties("deals")
     snapshot.warnings += missing_fields(fields, company_fields, deal_fields)
     labelled = set(labelled_fields(fields))
+    custom = set(fields.deal_custom.values())
     problems = Problems()
     convert = Converter(
         Lookups.build(
@@ -364,6 +390,7 @@ async def read_hubspot(
             pipelines=pipelines,
             company_fields=[item for item in company_fields if item.name in labelled],
             time_zone=account.time_zone,
+            deal_fields=[item for item in deal_fields if item.name in custom],
         ),
         problems,
     )
@@ -397,8 +424,34 @@ async def read_hubspot(
             row = deal_row(record, fields, convert, company_id=companies.get(record.id))
             if row is not None:
                 snapshot.deals.append(row)
-    snapshot.warnings += problems.lines()
+    snapshot.deal_contacts, contact_warnings = await read_deal_contacts(
+        hubspot, [deal.hubspot_deal_id for deal in snapshot.deals]
+    )
+    snapshot.warnings += problems.lines() + contact_warnings
     return snapshot
+
+
+async def read_deal_contacts(
+    hubspot: HubSpot, deal_ids: Sequence[str]
+) -> tuple[dict[str, tuple[str, ...]] | None, list[str]]:
+    """The contacts on each of these deals, by id (PLAN-V29 T5-1), and the sync's warnings.
+
+    HubSpot gives a deal's contacts only to a key that may read contacts. Without that access,
+    or when HubSpot fails here, the answer is None with one warning, and the sync goes on: our
+    copy keeps the links it has. A deal with no contact isn't in the answer."""
+    if not deal_ids:
+        return {}, []
+    try:
+        links = await hubspot.linked("deals", "contacts", deal_ids)
+    except HubSpotMissingScope:
+        return None, [DEAL_CONTACTS_WAITING]
+    except HubSpotError as error:
+        log.warning("hubspot_deal_contacts_failed", extra={"reason": error.title})
+        return None, [DEAL_CONTACTS_FAILED]
+    except Exception:
+        log.exception("hubspot_deal_contacts_failed")
+        return None, [DEAL_CONTACTS_FAILED]
+    return {deal_id: tuple(link.id for link in found) for deal_id, found in links.items()}, []
 
 
 async def _every(
@@ -450,16 +503,23 @@ async def _changed(
 def missing_fields(
     fields: FieldMap, companies: Sequence[PropertyInfo], deals: Sequence[PropertyInfo]
 ) -> list[str]:
-    """A warning naming every field in fields.yaml that HubSpot doesn't have."""
+    """One warning naming every field in the field map (fields.yaml) that HubSpot doesn't have.
+    The sync goes on: those stay empty in our copy. The words name HubSpot's fields only, never
+    our file, as the sync's warnings show on the Admin page (PLAN-V15 "Words for errors")."""
     have_companies = {item.name for item in companies}
     have_deals = {item.name for item in deals}
-    missing = [name for name in fields.company_properties() if name not in have_companies]
-    missing += [f"deal field {name}" for name in fields.deal_properties() if name not in have_deals]
-    if not missing:
+    lacking = [name for name in fields.company_properties() if name not in have_companies]
+    lacking_deals = [name for name in fields.deal_properties() if name not in have_deals]
+    parts = []
+    if lacking:
+        parts.append(f"no company field named {', '.join(lacking)}")
+    if lacking_deals:
+        parts.append(f"no deal field named {', '.join(lacking_deals)}")
+    if not parts:
         return []
     return [
-        f"HubSpot has no field named {', '.join(missing)}. Fix core/hubspot/fields.yaml; until "
-        "then those columns stay empty."
+        f"HubSpot has {' and '.join(parts)}. Those stay empty in our copy, and the rest was "
+        "saved. Tell the developer, who updates the list of fields the sync reads."
     ]
 
 
@@ -475,6 +535,8 @@ class Saved:
     companies_removed: int = 0
     deals_removed: int = 0
     changed_company_ids: set[str] = field(default_factory=set)
+    deal_stages: int = 0  # PLAN-V29 T5-1
+    deal_contacts: int | None = None  # None: not read this time, so our copy kept its links
 
 
 async def save_snapshot(
@@ -505,6 +567,11 @@ async def save_snapshot(
             for t in o.teams
         ],
     )
+    # Every pipeline's stages with HubSpot's closed flag (PLAN-V29 T5-1), replaced in full: every
+    # sync reads every pipeline. An empty answer is more likely a fault, so it changes nothing.
+    stages = stage_rows(snapshot.pipelines)
+    if stages:
+        saved.deal_stages = await replace_deal_stages(session, stages)
     companies = [item.company for item in snapshot.companies]
     company_ids = [company.hubspot_id for company in companies]
     written = set(
@@ -529,9 +596,17 @@ async def save_snapshot(
     deals = [deal for deal in snapshot.deals if deal.hubspot_company_id in known]
     saved.deals_skipped = snapshot.deals_read - len(deals)
     saved.deals = await upsert_deals(session, deals, source=SOURCE, saved_before=started_at)
+    # The contacts on the deals just saved (PLAN-V29 T5-1), replaced for those deals only. Only
+    # the sync writes them, so a deal another save kept (PLAN-V15 T1-5) takes them too.
+    if snapshot.deal_contacts is not None:
+        deal_ids = [deal.hubspot_deal_id for deal in deals]
+        saved.deal_contacts = await replace_deal_contacts(
+            session, deal_ids, deal_contact_rows(snapshot.deal_contacts, deal_ids)
+        )
 
     # Removing what HubSpot no longer has needs a full read, and never runs on an empty one: an
-    # empty answer is more likely a fault than a HubSpot with no companies.
+    # empty answer is more likely a fault than a HubSpot with no companies. A removed deal's
+    # contacts go with it (the database's foreign key).
     if full and companies:
         older = [] if started_at is None else [HubSpotCompany.imported_at < started_at]
         gone = await session.execute(

@@ -15,6 +15,9 @@
  *   HubSpot company that isn't quiet opens its call prep, each with its line in a toast. A new or
  *   quiet company, or a maybe, opens the research card, which asks once with the cost. With no
  *   name, the bar asks for one.
+ * - `open_deal` (PLAN-V29 T5-6, choice 38): "What's next on the Northwind deal?". A deal the
+ *   command is sure of opens its page on the Deals tab at once. A likely one, or several, opens a
+ *   small card to pick from (`card/deal.tsx`). None says why in the bar, with Try again.
  * - `unknown` shows its read-back (what the Assistant can do), with Try again.
  * - `unclear` (PLAN-V23 T1-6) stops before any card: the words wait in the bar's text line, with
  *   the stop line ("We didn't catch that clearly...") and "Say it again".
@@ -132,6 +135,29 @@ export function preReadPath(formId: string): string {
   return `${MEETINGS_PATH}/${encodeURIComponent(formId)}`
 }
 
+/** A deal's page on the Deals tab (written here for the same reason). A test checks the route. */
+export function dealPath(dealId: string): string {
+  return `/deals/${encodeURIComponent(dealId)}`
+}
+
+/** "What's next on the Northwind deal?": its page, the card to pick one, or why not. */
+function dealAnswer(
+  heard: Extract<Heard, { kind: 'command' }>,
+  go: (to: string) => void,
+): AfterAnswer {
+  const { command } = heard
+  const deal = command.deal
+  if (deal?.level === 'sure' && deal.found) {
+    go(dealPath(deal.found.id))
+    return CLOSE
+  }
+  if (deal && (deal.found !== null || deal.choices.length > 0)) {
+    openCard({ kind: 'command', command, words: heard.words, source: heard.source })
+    return CLOSE
+  }
+  return { kind: 'show', line: command.read_back, unsure: command.unsure, again: true }
+}
+
 /** POST /meetings/forms for a HubSpot meeting: the server reads its own place. */
 export const startPreRead: StartPreRead = async (meetingId, signal) =>
   unwrap(
@@ -231,6 +257,7 @@ export function handOver(
     return CLOSE
   }
   if (command.action === 'research') return researchAnswer(heard, go, canPrep(), tell)
+  if (command.action === 'open_deal') return dealAnswer(heard, go)
   if (command.action === 'pre_read' && command.meeting?.found) {
     return openMeeting(command.meeting.found, go, start, signal)
   }

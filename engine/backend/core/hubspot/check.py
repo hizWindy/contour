@@ -2,7 +2,7 @@
 
 HubSpot has no call that lists a service key's scopes, so the check tries one small thing for
 each and reads the answer. The probes run at the same time (the client's pacer keeps to HubSpot's
-rate, 8 requests a second), so the whole check, 17 requests, takes 2 to 3 seconds (an estimate),
+rate, 8 requests a second), so the whole check, 18 requests, takes 2 to 3 seconds (an estimate),
 not one after another (PLAN-V13 T1-2: Admin's Health tab gives each check 5 seconds). Free, and it
 changes nothing:
 - a read scope: read one record of that kind. A "missing scopes" answer means no, and the detail
@@ -45,6 +45,9 @@ MISSING_DETAIL = "HubSpot said this permission is missing."
 # answer is right whatever the name turns out to be.
 ACTIVITY_WRITE_SCOPE = "crm.objects.contacts.write"
 ACTIVITY_WRITE_KINDS: tuple[WriteScopeProbe, ...] = ("calls", "notes", "tasks")
+# Filling a deal's empty fields from the Deals tab (PLAN-V29 T5-4, A4). The key lacked it on
+# 15 Nov 2026 (its probe answered 403).
+DEALS_WRITE_SCOPE = "crm.objects.deals.write"
 
 
 @dataclass(frozen=True)
@@ -118,6 +121,12 @@ PROBES: tuple[Probe, ...] = (
         "write",
         "Add and update companies, and add notes to them",
         lambda hubspot: _write(hubspot, "companies"),
+    ),
+    Probe(
+        DEALS_WRITE_SCOPE,
+        "write",
+        "Fill a deal's empty fields",
+        lambda hubspot: _write(hubspot, "deals"),
     ),
     Probe("crm.lists.write", "write", "Add companies to a list", lambda h: _write(h, "lists")),
     Probe(

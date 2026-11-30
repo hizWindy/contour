@@ -48,7 +48,7 @@ from typing import Final
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from apps.companies.deals import stage_kind
+from apps.companies.deals.stages import stage_kind
 from apps.companies.facts import day, scrub
 from apps.companies.links import company_link
 from apps.companies.note_fields import NotOnTheList, hubspot_property

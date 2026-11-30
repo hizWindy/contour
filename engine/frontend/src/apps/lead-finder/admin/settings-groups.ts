@@ -1,17 +1,19 @@
 /**
  * Which group each setting is in, on Admin's Settings (PLAN-V13 T1-9): Money, Claude, Runs, Why now,
- * Call prep, Research (PLAN-V29 T3-3), Sources (PLAN-V16 T3-6: Property Daily and Arealytics) and
- * Call notes. A setting the backend adds later and nobody placed yet goes under Runs, so it is never
- * hidden.
+ * Call prep, Research (PLAN-V29 T3-3), Sources (PLAN-V16 T3-6: Property Daily and Arealytics), Call
+ * notes and Deals (PLAN-V29 T5-5). A setting the backend adds later and nobody placed yet goes under
+ * Runs, so it is never hidden.
  *
  * Call notes (PLAN-V17 T3-7) holds the switches: call notes on, Claude sorts them, and pre-meeting
  * forms on (shown again with Meetings, T3-9). Research holds how long a report opens at once and the
  * research style, which the Research tab and the Assistant share (PLAN-V29 choices 17 and 19; TBC
  * at Al-khair's look), and how many companies My accounts' monthly scan keeps and checks the news
  * of for each person (T4-2). The scan's monthly limit is with the other US$ limits, in Money.
+ * Deals (PLAN-V29 T5-5) holds the deal review's three: on or off, its day cap and how long a review
+ * is reused.
  */
 export type GroupId =
-  'money' | 'claude' | 'runs' | 'why' | 'prep' | 'research' | 'sources' | 'notes'
+  'money' | 'claude' | 'runs' | 'why' | 'prep' | 'research' | 'sources' | 'notes' | 'deals'
 
 export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'money', label: 'Money' },
@@ -22,6 +24,7 @@ export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'research', label: 'Research' },
   { value: 'sources', label: 'Sources' },
   { value: 'notes', label: 'Call notes' },
+  { value: 'deals', label: 'Deals' },
 ]
 
 const GROUP_OF: Record<string, GroupId> = {
@@ -93,6 +96,10 @@ const GROUP_OF: Record<string, GroupId> = {
   today_quiet_days: 'notes', // PLAN-V22 T2-2: the days without contact that make a deal quiet on Today
   name_hints_max: 'notes', // PLAN-V23 T2-4: the most names the mic listens for (T1-1)
   notify_owner_calls: 'notes', // PLAN-V23 T2-4: the owner's FYI task for someone else's call (T2-2)
+  // PLAN-V29 T5-3: the deal review on the Deals tab. Off by default, a day cap, and reuse (A2).
+  deal_review_enabled: 'deals',
+  deal_review_cap_usd: 'deals',
+  deal_review_reuse_days: 'deals',
 }
 
 /**

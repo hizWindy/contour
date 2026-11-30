@@ -1,0 +1,89 @@
+/**
+ * The review's suggested email (PLAN-V29 choice 35): a subject and 3 to 5 lines, each with its
+ * sources. It shows as text with Copy. Contour sends no email itself.
+ *
+ * "Make it a task" adds it as one HubSpot email task, due today, on the deal's company and linked
+ * to the deal (`task-dialog.tsx`: its preview, the 5-second hold with Undo, then the send, under
+ * one Idempotency-Key). A Viewer sees the email, and no button. Someone with no HubSpot user can't
+ * have a task of their own in HubSpot (the server refuses it, PLAN-V23 T3-2), and this page can't
+ * give it to a teammate: they get Copy only, and the line says why.
+ */
+import { ListTodo } from 'lucide-react'
+import { useState } from 'react'
+import type { AssistantTaskIn, DealRow, ReviewEmail } from '@/api/types'
+import { useNoHubSpotUser } from '@/auth/hubspot-user'
+import { Button } from '@/components/ui/button'
+import { HOLD_MS } from '@/lib/hold'
+import { CopyButton } from './copy-button'
+import { emailText, taskBodyOf, type SourceMap } from './review-data'
+import { Sourced } from './sources'
+import TaskDialog from './task-dialog'
+import { MAKE_TASK } from './words'
+
+/** Why there is only Copy, for someone with no HubSpot user (the server's own first sentence). */
+const NO_USER_LINE =
+  "Contour sends no email itself. You don't have a HubSpot user, so this can't go to HubSpot as a task. Copy it instead."
+
+export function EmailPart({
+  deal,
+  email,
+  sources,
+  canTask,
+  holdMs = HOLD_MS,
+}: {
+  deal: DealRow
+  email: ReviewEmail
+  sources: SourceMap
+  /** Not a Viewer: Make it a task shows. */
+  canTask: boolean
+  holdMs?: number
+}) {
+  const [open, setOpen] = useState(false)
+  const [run, setRun] = useState(0)
+  const [body, setBody] = useState<AssistantTaskIn | null>(null)
+  const noUser = useNoHubSpotUser()
+  return (
+    <section aria-labelledby="deal-email" className="flex flex-col gap-2">
+      <h3 id="deal-email" className="text-ui font-semibold">
+        Suggested email
+      </h3>
+      <div className="flex flex-col gap-2 rounded-md border bg-card px-3 py-2">
+        <p>
+          <span className="text-muted-foreground">Subject: </span>
+          <Sourced text={email.subject} ids={email.subject_sources} sources={sources} />
+        </p>
+        {email.lines.map((line, index) => (
+          <p key={`${String(index)}-${line.text}`}>
+            <Sourced text={line.text} ids={line.sources} sources={sources} />
+          </p>
+        ))}
+      </div>
+      <p className="text-caption text-muted-foreground">
+        {noUser
+          ? NO_USER_LINE
+          : 'Contour sends no email itself. Copy it, or make it a task in HubSpot.'}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <CopyButton text={emailText(email)} label="Copy the email" />
+        {canTask && !noUser ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setBody(taskBodyOf(deal, email))
+              setRun((now) => now + 1)
+              setOpen(true)
+            }}
+          >
+            <ListTodo aria-hidden="true" />
+            {MAKE_TASK}
+          </Button>
+        ) : null}
+      </div>
+      {body ? (
+        <TaskDialog key={run} open={open} onOpenChange={setOpen} body={body} holdMs={holdMs} />
+      ) : null}
+    </section>
+  )
+}

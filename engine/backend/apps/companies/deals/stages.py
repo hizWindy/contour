@@ -1,4 +1,5 @@
-"""What a deal's stage means on the Companies page (PLAN-V10 B2). Pure code.
+"""What a deal's stage means on the Companies page (PLAN-V10 B2). Pure code. It was
+`apps/companies/deals.py` until PLAN-V29 T5-2 made the `deals` package.
 
 The stages are HubSpot's labels, compared in lower case. In Contour's HubSpot (9 Nov copy):
 "Ordered - Contract Signed" is a won deal (1,815 deals), "Closed lost" and "Dissolved" are closed,

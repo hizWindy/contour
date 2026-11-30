@@ -211,4 +211,37 @@ DATA_TABLES: Final = (
         search=("company_name", "owner_id"),
         newest="created_at",
     ),
+    # PLAN-V29 T5-3: each review of a deal. The review itself is read on the Deals tab, so it
+    # isn't listed here.
+    DataTable(
+        "companies.deal_reviews",
+        "Deal reviews",
+        GROUP,
+        (
+            C("created_at", "Started"),
+            C("hubspot_deal_id", "Deal id"),
+            C("status", "Status"),
+            C("report_used", "Used a research report"),
+            C("cost_usd", "Cost (US$)"),
+            C("made_by", "Started by (id)"),
+            C("finished_at", "Finished"),
+            C("error", "Error"),
+        ),
+        search=("hubspot_deal_id", "status"),
+        newest="created_at",
+    ),
+    # PLAN-V29 T5-6: each person's "Not now" on a deal's line in Today.
+    DataTable(
+        "companies.deal_not_now",
+        "Deals: Not now on Today",
+        GROUP,
+        (
+            C("created_at", "Hidden"),
+            C("hubspot_deal_id", "Deal id"),
+            C("user_id", "Person id"),
+            C("hidden_until", "Shows again"),
+        ),
+        search=("hubspot_deal_id",),
+        newest="created_at",
+    ),
 )

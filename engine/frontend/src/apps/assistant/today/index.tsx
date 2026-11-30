@@ -25,6 +25,12 @@
  * - **Pre-reads for you** (PLAN-V23 T2-4) come right after the meetings (`pre-reads.tsx`).
  * - **"Add task" and "Email the team"** (PLAN-V23 T4-3) open the review card empty. No AI reads
  *   anything, so they work while the AI is off or busy; Ctrl+K has them too.
+ * - **The Deals part** (PLAN-V29 T5-6, choice 37): first my deals' next steps, red first, each
+ *   with its top check and one action, like "Call the CFO: not contacted for 3 months", and Make
+ *   it a task (the Deals tab's task dialog: the preview, the 5-second hold with Undo, the send),
+ *   Open deal (Enter) and Not now (off Today for 7 days, at once, with Undo: `use-not-now.ts`).
+ *   Then the deals that need a nudge, but those with a line of their own (TBC). J, K, Enter, L and
+ *   V work on the new lines as on the others.
  * - **After L** (or a row's "Log a call"), as the Log call panel closes, the focus goes back to the
  *   row it came from (PLAN-V23 T4-3), so J and K carry on from there by keyboard.
  * - **Worth a call this month** (PLAN-V29 T4-2, choice 27): for people with the Research tick, my
@@ -43,7 +49,15 @@ import { useAccountPicks } from '@/api/hooks/accounts'
 import { todayKey, useToday } from '@/api/hooks/assistant'
 import { useCallNoteOptions } from '@/api/hooks/call-note-counts'
 import { useStartMeetingForm } from '@/api/hooks/meetings'
-import type { AccountPick, Today, TodayCompany, TodayMeeting, TodayTask } from '@/api/types'
+import type {
+  AccountPick,
+  AssistantTaskIn,
+  Today,
+  TodayCompany,
+  TodayDealStep,
+  TodayMeeting,
+  TodayTask,
+} from '@/api/types'
 import type { LogTarget } from '@/apps/companies/call-logs/log-call'
 import { callLogsHref } from '@/apps/companies/call-logs/params'
 import { preReadHref } from '@/apps/companies/meetings/params'
@@ -54,6 +68,7 @@ import { seeAllWords, WORTH_A_CALL_THIS_MONTH } from '@/apps/research/account-wo
 import { ACCOUNTS_HREF, TODAY_PICKS } from '@/apps/research/params'
 import { useCan, useCanWrite, useIsViewer } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
+import { useNoHubSpotUser } from '@/auth/hubspot-user'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { ListExit, ListExitItem } from '@/components/motion'
@@ -74,14 +89,17 @@ import {
   callsRows,
   companyOf,
   dealRowId,
+  dealStepsOf,
   meetingRowId,
   nextRowId,
   nothingToday,
+  nudgesOf,
   onPageOfRow,
   pickRowId,
   preReadsOf,
   rowsOf,
   sees,
+  stepRowId,
   taskGroups,
   taskRowId,
   type TodayRow,
@@ -92,12 +110,14 @@ import {
   DealRow,
   MeetingRow,
   PickRow,
+  StepRow,
   TaskRow,
   type RowAct,
   type RowBase,
 } from './rows-view'
 import { SpeakBar } from './speak-bar'
 import { useTaskDone } from './use-done'
+import { useNotNow } from './use-not-now'
 import { useTodaySync } from './use-sync'
 import {
   CALLS,
@@ -117,6 +137,7 @@ import {
   NOTHING_DUE_NEXT,
   NOTHING_DUE_NEXT_TOUCH,
   OPEN,
+  OPEN_DEAL,
   OPEN_IN_HUBSPOT,
   PRE_READS,
   purposeWords,
@@ -132,9 +153,29 @@ import {
 } from './words'
 
 const TodayLogCall = lazy(() => import('./log-call'))
+// The Deals tab's task dialog (PLAN-V29 T5-6): its code loads the first time a line asks for it.
+const DealTaskDialog = lazy(() => import('@/apps/deals/task-dialog'))
 
 function companyHref(key: string): string {
   return `/companies/${encodeURIComponent(key)}`
+}
+
+/** A deal's page on the Deals tab, in my deals' list. */
+function dealHref(dealId: string): string {
+  return `/deals/${encodeURIComponent(dealId)}`
+}
+
+/** A deal's one action as a HubSpot task, due today, on its company and the deal (choice 37). */
+function taskOf(step: TodayDealStep, day: string): AssistantTaskIn {
+  return {
+    company_key: step.company.key,
+    subject: step.action.slice(0, 200),
+    // Why, in the deal check's words: "Not contacted for 3 months: the CFO" (TBC).
+    body: step.words.slice(0, 2000),
+    due: day,
+    kind: step.task_kind,
+    deal_id: step.id,
+  }
 }
 
 function rowSelector(id: string): string {
@@ -251,6 +292,12 @@ function TodayParts({
   const picks: readonly AccountPick[] = canResearch ? (picked.data?.items ?? []) : []
   const canDraft = useCanWrite('companies.meetings')
   const canLogCalls = useCanWrite('companies.call_logs')
+  // A deal's line: Make it a task and Not now change things, so not for a Viewer.
+  const canDeals = useCanWrite('companies.deals')
+  // No HubSpot user: a task of their own is always refused. The server leaves the Deals part out
+  // for them anyway (PLAN-V23 choice 16): this is only a guard.
+  const noHubSpotUser = useNoHubSpotUser()
+  const notNow = useNotNow()
   const callsOn = useCallNoteOptions(canLogCalls).data?.enabled === true
   const logOn = canLogCalls && callsOn
   const done = useTaskDone()
@@ -261,6 +308,9 @@ function TodayParts({
   const [activeId, setActiveId] = useState<string | null>(null)
   const [logging, setLogging] = useState<LogTarget | null>(null)
   const [logAsked, setLogAsked] = useState(false)
+  // Make it a task on a deal's line: drawn again for each open, so it keeps one key per task.
+  const [dealTask, setDealTask] = useState<{ body: AssistantTaskIn; run: number } | null>(null)
+  const [dealTaskOpen, setDealTaskOpen] = useState(false)
   // The row Log call was opened from: the focus goes back to it as the panel closes.
   const logRow = useRef<string | null>(null)
 
@@ -320,16 +370,29 @@ function TodayParts({
     )
   }
 
-  const tickDone = (task: TodayTask): void => {
-    const id = taskRowId(task)
-    // The focus doesn't leave with the row: it moves on to the next one.
+  /** The focus doesn't leave with a row: it moves on to the next one. */
+  const moveOnFrom = (id: string): void => {
     const next = nextRowId(ids, id)
     const focused = document.activeElement?.closest(rowSelector(id))
     if (activeId === id || focused) {
       setActiveId(next)
       if (next) focusRow(next)
     }
+  }
+
+  const tickDone = (task: TodayTask): void => {
+    moveOnFrom(taskRowId(task))
     done(task)
+  }
+
+  const hideStep = (step: TodayDealStep): void => {
+    moveOnFrom(stepRowId(step))
+    notNow(step)
+  }
+
+  const makeTask = (step: TodayDealStep): void => {
+    setDealTask((now) => ({ body: taskOf(step, day), run: (now?.run ?? 0) + 1 }))
+    setDealTaskOpen(true)
   }
 
   /** A row's main button. */
@@ -373,6 +436,8 @@ function TodayParts({
         return { label: OPEN, to: preReadHref(row.preRead.form_id) }
       case 'calls':
         return { label: OPEN, to: callLogsHref(row.tab) }
+      case 'step':
+        return { label: OPEN_DEAL, to: dealHref(row.step.id) }
       case 'deal': {
         const { deal } = row
         if (canCompanies) return { label: OPEN, to: companyHref(deal.company.key) }
@@ -464,6 +529,8 @@ function TodayParts({
     [TOMORROW_LABEL, today.meetings.filter((meeting) => meeting.day === 'tomorrow')],
   ]
   const calls = callsRows(today)
+  const steps = dealStepsOf(today)
+  const nudges = nudgesOf(today)
 
   const tasksPart = sees(today, 'tasks') ? (
     <Part title={TASKS}>
@@ -583,11 +650,40 @@ function TodayParts({
       ) : null}
       {sees(today, 'deals') ? (
         <Part title={DEALS}>
-          {today.deals.length === 0 ? (
-            <PartLine serif>{NO_DEALS}</PartLine>
-          ) : (
+          {steps.length === 0 && nudges.length === 0 ? <PartLine serif>{NO_DEALS}</PartLine> : null}
+          {/* My deals' next steps first, red first: a Not now fades the line out. */}
+          {steps.length > 0 ? (
+            <ListExit className="divide-y border-t">
+              {steps.map((step) => {
+                const row: TodayRow = { kind: 'step', id: stepRowId(step), step }
+                return (
+                  <ListExitItem key={row.id}>
+                    <StepRow
+                      {...base(row)}
+                      step={step}
+                      onTask={
+                        canDeals && !noHubSpotUser
+                          ? () => {
+                              makeTask(step)
+                            }
+                          : null
+                      }
+                      onNotNow={
+                        canDeals
+                          ? () => {
+                              hideStep(step)
+                            }
+                          : null
+                      }
+                    />
+                  </ListExitItem>
+                )
+              })}
+            </ListExit>
+          ) : null}
+          {nudges.length > 0 ? (
             <ul className="divide-y border-t">
-              {today.deals.map((deal) => {
+              {nudges.map((deal) => {
                 const row: TodayRow = { kind: 'deal', id: dealRowId(deal), deal }
                 return (
                   <li key={row.id}>
@@ -596,7 +692,7 @@ function TodayParts({
                 )
               })}
             </ul>
-          )}
+          ) : null}
           {today.deals_more > 0 ? <PartLine>{dealsMoreWords(today.deals_more)}</PartLine> : null}
         </Part>
       ) : null}
@@ -638,6 +734,16 @@ function TodayParts({
       ) : (
         <div className="flex max-w-3xl flex-col gap-6">{otherParts}</div>
       )}
+      {dealTask ? (
+        <Suspense fallback={null}>
+          <DealTaskDialog
+            key={dealTask.run}
+            open={dealTaskOpen}
+            onOpenChange={setDealTaskOpen}
+            body={dealTask.body}
+          />
+        </Suspense>
+      ) : null}
       {logAsked ? (
         <Suspense fallback={null}>
           <TodayLogCall

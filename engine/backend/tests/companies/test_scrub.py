@@ -1,7 +1,8 @@
 """No contact details are stored or sent to Claude (AGENTS.md, Safety): `scrub` blanks every email
 address and phone number. A date written with dashes, dots or slashes has 8 digits too, and is
 kept (PLAN-V17 T2-5), so a lease date typed in a call note isn't lost. An email said out loud, or
-typed half way, is blanked too (T2-9). No database, no network.
+typed half way, is blanked too (T2-9), and so is one written with "[dot]" or "(dot)" (PLAN-V29
+T5-7). No database, no network.
 """
 
 import time
@@ -78,6 +79,25 @@ def test_an_email_said_out_loud_or_half_typed_is_blanked(said: str, left: str) -
 
 
 @pytest.mark.parametrize(
+    ("written", "left"),
+    [
+        ("jo [at] northwind [dot] com", EMAIL_GONE),
+        ("jo (at) northwind (dot) com", EMAIL_GONE),
+        ("Jo [AT] Northwind [DOT] Com", EMAIL_GONE),
+        ("jo[at]northwind[dot]com", EMAIL_GONE),
+        ("jo (at) northwind [dot] com.au", EMAIL_GONE),
+        (
+            "Reply to jo [dot] sample [at] northwind [dot] com [dot] au today.",
+            f"Reply to {EMAIL_GONE} today.",
+        ),
+    ],
+)
+def test_an_email_written_with_bracketed_dots_is_blanked(written: str, left: str) -> None:
+    """A written "[dot]" or "(dot)" counts like " dot ", as "[at]" and "(at)" count like " at "."""
+    assert scrub(written) == left
+
+
+@pytest.mark.parametrize(
     "words",
     [
         "Meeting at 10.30 on Tuesday.",
@@ -87,6 +107,12 @@ def test_an_email_said_out_loud_or_half_typed_is_blanked(said: str, left: str) -
         "A lift at No.5 and a lease at 2.5 floors.",
         "The fitout was A$12,500,000 in 2019.",  # money: a comma is never a separator
         "Two options at 1,250 and 2,400 square metres.",
+        # Brackets, and the word dot alone (PLAN-V29 T5-7)
+        "Use dot points (not a wall of text) at the meeting.",
+        "Ask [at] the front desk for the plans.",
+        "We met at the office (dot points to follow).",
+        "Sample Logistics (Perth) [draft] at level 3.",
+        "A polka dot logo at 2.5 m wide, (dot) or [dot] on its own.",
     ],
 )
 def test_ordinary_words_with_at_dots_or_money_stay(words: str) -> None:

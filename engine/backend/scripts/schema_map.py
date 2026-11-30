@@ -88,7 +88,20 @@ PURPOSE = {
         "One row per office of a HubSpot company. In HubSpot these are company fields, one "
         "group per city, so an office is replaced with its company."
     ),
-    "core.hubspot_deals": "HubSpot deals: the stage label, the pipeline, amount and close date.",
+    "core.hubspot_deals": (
+        "HubSpot deals: the stage label, the pipeline, amount and close date, and for the Deals "
+        "tab the time in stage, the last and next activity, the count of contacts and Contour's "
+        "own fields (PLAN-V29)."
+    ),
+    "core.hubspot_deal_stages": (
+        "Every stage of every HubSpot deal pipeline, with its labels, its place and HubSpot's own "
+        "closed flag. A deal is active when its stage isn't closed. The sync replaces them all "
+        "each time (PLAN-V29)."
+    ),
+    "core.hubspot_deal_contacts": (
+        "Which contacts are on each HubSpot deal: two ids, nothing else. Saved once the key may "
+        "read contacts. A link goes with its deal (PLAN-V29)."
+    ),
     "core.hubspot_owners": "HubSpot users who own records: the id and name only, never an email.",
     "core.hubspot_owner_teams": (
         "The HubSpot team each owner is in, for Meetings' My team: ids and the team's name only. "
@@ -146,6 +159,17 @@ PURPOSE = {
         "Each HubSpot owner's companies most worth a call in a month (PLAN-V29), ranked from 1, "
         "with the score, Jump on this now, and the reasons with their sources and links."
     ),
+    "companies.deal_reviews": (
+        "One row for each review of a deal (PLAN-V29): reviewing, then ready with the checked "
+        "review and the facts it cites, or failed with why in plain words. Its cost, whether it "
+        "used the company's research report, who started it and when. One runs for a deal at a "
+        "time. No email address or phone number."
+    ),
+    "companies.deal_not_now": (
+        "One person's Not now on a deal's line in Today (PLAN-V29): the deal and when its line "
+        "shows again (7 days on). One a person and deal; with sign-in off, nobody signed in has "
+        "one of their own."
+    ),
     "langgraph.checkpoints": "A saved point in a run's graph, so a stopped run can continue.",
     "langgraph.checkpoint_blobs": "Large values that belong to a checkpoint.",
     "langgraph.checkpoint_writes": "The pending writes of a checkpoint step.",
@@ -180,6 +204,11 @@ COLUMN_NOTES = {
     "core.hubspot_companies.last_activity": (
         "HubSpot's Last activity date. Never moves back; a call that lands moves it at once."
     ),
+    "core.hubspot_deals.pipeline_id": "With stage_id, finds the stage and its closed flag.",
+    "core.hubspot_deals.stage_entered_at": "When it entered its stage: its time in stage.",
+    "core.hubspot_deals.custom_fields": (
+        "Contour's own deal fields by our name, as HubSpot shows them. No email or phone number."
+    ),
 }
 
 # Columns that hold another table's key but have no foreign key, so nothing in the database
@@ -203,6 +232,26 @@ SOFT_LINKS = (
         "a meeting's company may not be in our copy, and one must not stop a read",
     ),
     ("core.hubspot_owner_teams.owner_id", "core.hubspot_owners.owner_id", "the same reason"),
+    (
+        "core.hubspot_deals.stage_id",
+        "core.hubspot_deal_stages.stage_id",
+        "with pipeline_id: a stage HubSpot removes must not stop a sync",
+    ),
+    (
+        "core.hubspot_deal_contacts.hubspot_contact_id",
+        "core.hubspot_contacts.hubspot_id",
+        "our copy of contacts is replaced at each sync, and needs the contacts scope",
+    ),
+    (
+        "companies.deal_reviews.hubspot_deal_id",
+        "core.hubspot_deals.hubspot_deal_id",
+        "a deal HubSpot removes leaves our copy, and its old reviews simply aren't shown",
+    ),
+    (
+        "companies.deal_not_now.hubspot_deal_id",
+        "core.hubspot_deals.hubspot_deal_id",
+        "a deal HubSpot removes leaves our copy, and its Not now is simply never read",
+    ),
     (
         "companies.research_reports.lead_id",
         "lead_finder.leads.id",

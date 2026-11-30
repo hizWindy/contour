@@ -14,6 +14,8 @@ words. The route is in api_assistant.py.
   does with no request when the words are too short to be a command ("um", "a").
 - **"Research Northwind"** (PLAN-V27 T4-1) needs no request when the words are plainly research
   and a name, or research alone: code settles it from what we know (assistant_research.py).
+- **"What's next on the Northwind deal?"** (PLAN-V29 T5-6) needs no request either when the words
+  are plainly that: code opens the deal from our copy (assistant_deals.py).
 - **Limits:** 2,000 characters a command; 20 commands a minute a person (kept in memory, so they
   start again when the backend restarts, TBC); and 15 seconds for Claude's answer (TBC: M2
   measures it). On an open card, a plain "send it" or "cancel" needs no request.
@@ -41,6 +43,7 @@ from apps.companies.assistant_form import (
     blank_answer,
     card_shortcut,
     command_prompt,
+    deal_shortcut,
     research_shortcut,
     unclear_shortcut,
 )
@@ -65,7 +68,7 @@ log = logging.getLogger(__name__)
 
 APP = "companies"
 STEP = "assistant:command"
-PROMPT_VERSION = "assistant-4"  # PLAN-V27 T4-1: research
+PROMPT_VERSION = "assistant-5"  # PLAN-V29 T5-6: open_deal (assistant-4: research)
 # A short sort into one of a few actions, so the lowest effort: quick and cheap. M2 checks it gets
 # at least 18 of 20 right; if not, medium is next (TBC).
 EFFORT = "low"
@@ -252,6 +255,7 @@ async def read_command(
     answer = (
         card_shortcut(said, body.card)
         or research_shortcut(said, body.card)
+        or deal_shortcut(said, body.card)
         or unclear_shortcut(said)
     )
     if answer is None:

@@ -1,11 +1,13 @@
 """The Assistant's routes (PLAN-V22, the contract's parts 1 to 4), under
 /api/v1/companies/assistant.
 
-Behind the Call logs or the Meetings tick. Viewers get no V (choice 18), so the command step
-refuses one, though it changes nothing; every route that changes something refuses one too. The
-services are assistant.py (the command), today.py (Today), assistant_tasks.py (a task on its
-own, Done and reopen), team_email.py (the team email), assistant_find.py (a company said again
-on the card, PLAN-V24) and assistant_research.py (research in the Assistant, PLAN-V27 Part 4).
+Behind the Call logs or the Meetings tick; adding a task takes the Deals tick too, but only on a
+deal (PLAN-V29 T5-4: the Deals tab's "Make it a task"). Viewers get no V (choice 18), so the
+command step refuses one, though it changes nothing; every route that changes something refuses
+one too. The services are assistant.py (the command), today.py (Today), assistant_tasks.py (a
+task on its own, Done and reopen), team_email.py (the team email), assistant_find.py (a company
+said again on the card, PLAN-V24) and assistant_research.py (research in the Assistant, PLAN-V27
+Part 4).
 """
 
 import uuid
@@ -49,6 +51,8 @@ from apps.companies.assistant_schemas import (
     TeamEmail,
     Today,
 )
+from apps.companies.deals import not_now
+from apps.companies.deals.not_now import DealNotNowOut
 from apps.companies.deps import LeadsDep
 from apps.companies.notes import MELBOURNE
 from apps.companies.team_email import TeamEmailBook
@@ -156,6 +160,9 @@ CardKey = Annotated[
     ),
 ]
 CHANGES = need("companies.call_logs", "companies.meetings", write=True)
+# A task on its own: the Deals tab's "Make it a task" too (PLAN-V29 T5-4, choice 35). With the
+# Deals tick only, the service takes a task only on a deal (`assistant_tasks.may_add_any_task`).
+TASK_CHANGES = need("companies.call_logs", "companies.meetings", "companies.deals", write=True)
 
 
 @router.post(
@@ -243,7 +250,10 @@ async def read_assistant_command(
         "those who may see the lead). `calls`: my "
         "notes to confirm and those that need a look. `deals`: my open deals whose close date "
         "has passed or whose company nobody has talked to for `quiet_days` days, at most 50 "
-        "(`deals_more`). `checked_at`: when the tasks were read. No Claude request: it is free. "
+        "(`deals_more`). `deal_steps` (PLAN-V29 T5-6): with the Deals tick (never a Viewer), my "
+        "active deals with a check to act on, red first, at most 10, each with its top check and "
+        "one action, without those I said Not now to. `checked_at`: when the tasks were read. "
+        "No Claude request: it is free. "
         "Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may "
         "read it."
     ),
@@ -273,6 +283,48 @@ async def read_today(
         fresh=fresh,
         leads=leads,
     )
+
+
+# --- Not now on a deal's line in Today (PLAN-V29 T5-6, choice 37) --------------------------------
+
+DEAL_CHANGES = need("companies.deals", write=True)
+DealId = Annotated[
+    str, Path(min_length=1, max_length=32, pattern=r"^[0-9]+$", description="HubSpot's deal id")
+]
+
+
+@router.post(
+    "/today/deals/{deal_id}/not-now",
+    response_model=DealNotNowOut,
+    dependencies=[Depends(DEAL_CHANGES)],
+    summary="Not now: hide a deal's line in Today",
+    description=(
+        "Hides one deal's line in Today's `deal_steps` for 7 days (TBC), for me only. Pressed "
+        "again, the 7 days start again. Free: nothing goes to HubSpot. 404 `deal_not_found` "
+        "for a deal our copy hasn't. Needs the Deals tick; a Viewer gets 403 "
+        "`viewer_read_only`."
+    ),
+)
+async def deal_not_now(
+    deal_id: DealId, session: SessionDep, auth: SignedInDep, now: NowDep
+) -> DealNotNowOut:
+    return await not_now.hide(session, auth, deal_id, now)
+
+
+@router.delete(
+    "/today/deals/{deal_id}/not-now",
+    status_code=204,
+    dependencies=[Depends(DEAL_CHANGES)],
+    summary="Show a deal's line in Today again",
+    description=(
+        "Takes my Not now away (the toast's Undo): the deal's line shows in Today again at once. "
+        "Nothing to take away is fine (204). 404 `deal_not_found` for a deal our copy hasn't. "
+        "Needs the Deals tick; a Viewer gets 403 `viewer_read_only`."
+    ),
+)
+async def deal_show_again(deal_id: DealId, session: SessionDep, auth: SignedInDep) -> Response:
+    await not_now.show_again(session, auth, deal_id)
+    return Response(status_code=204)
 
 
 # --- The mic's hint list (PLAN-V23 T1-1) ---------------------------------------------------------
@@ -447,7 +499,7 @@ async def start_assistant_research(
 @router.post(
     "/tasks/preview",
     response_model=WriteOut,
-    dependencies=[Depends(CHANGES)],
+    dependencies=[Depends(TASK_CHANGES)],
     summary="Check a task before adding it",
     description=(
         "What adding this task would do: the company as HubSpot has it now (one free read), "
@@ -456,10 +508,14 @@ async def start_assistant_research(
         "and whether HubSpot can be written now (`can_write`, `waiting_for`). Nothing is sent; "
         "it works while writing is off. `owner_id`: me by default, or a teammate from GET "
         "/team. The task is due at 9:00 am on its day, Melbourne time. Send the card's "
-        "`Idempotency-Key`: the send with the same key adds this task once. 404 "
+        "`Idempotency-Key`: the send with the same key adds this task once. With `deal_id` "
+        "(the Deals tab's 'Make it a task', PLAN-V29), the task is linked to the deal too. 404 "
         "`company_not_found`. 422 `not_in_hubspot` (a Lead Finder company), `task_empty`, "
-        "`task_in_past`, `day_out_of_range`, `owner_not_found`. 503 `hubspot_not_connected` or "
-        "`hubspot_unavailable` (HubSpot didn't answer). A Viewer gets 403 `viewer_read_only`."
+        "`task_in_past`, `day_out_of_range`, `owner_not_found`, `deal_not_on_company`. 503 "
+        "`hubspot_not_connected` or `hubspot_unavailable` (HubSpot didn't answer). Behind the "
+        "Call logs, the Meetings or the Deals tick; with the Deals tick only, a task needs "
+        "`deal_id` (403 `feature_not_allowed` without it, before anything is checked). A Viewer "
+        "gets 403 `viewer_read_only`."
     ),
 )
 async def preview_assistant_task(
@@ -480,11 +536,14 @@ async def preview_assistant_task(
     "/tasks",
     response_model=WriteOut,
     status_code=201,
-    dependencies=[Depends(CHANGES)],
+    dependencies=[Depends(TASK_CHANGES)],
     summary="Add a task",
     description=(
         "Adds one HubSpot task on the company, for me or a teammate, through the same writer "
-        "as a call note's follow-ups, and answers with the write: `status` (`done` when it is "
+        "as a call note's follow-ups. The Deals tab's 'Make it a task' (PLAN-V29 choice 35) "
+        "sends a deal review's suggested email here as one task (`kind` `email`, its subject "
+        "and lines, `deal_id`), linked to the deal too: Contour sends no email itself. It "
+        "answers with the write: `status` (`done` when it is "
         "in HubSpot, `failed` or `uncertain` otherwise) and its step `task:1` in words, with "
         "HubSpot's id once made. HubSpot's search may take a few seconds to show it; Today "
         "shows it at once. Send an `Idempotency-Key`: the same key from the same person gives "
@@ -494,8 +553,10 @@ async def preview_assistant_task(
         "while the same task is being sent. 429 `too_many_tasks` over 20 new tasks in a "
         "minute for one person (TBC), with `Retry-After`; a repeated key isn't counted. 404 "
         "`company_not_found`. 422 `not_in_hubspot`, `task_empty`, `task_in_past`, "
-        "`day_out_of_range`, `owner_not_found`. 503 `hubspot_unavailable`. A Viewer gets 403 "
-        "`viewer_read_only`."
+        "`day_out_of_range`, `owner_not_found`, `deal_not_on_company`. 503 "
+        "`hubspot_unavailable`. Behind the Call logs, the Meetings or the Deals tick; with the "
+        "Deals tick only, a task needs `deal_id` (403 `feature_not_allowed` without it, and "
+        "nothing is sent). A Viewer gets 403 `viewer_read_only`."
     ),
     responses={200: {"model": WriteOut, "description": "The first task added with this key"}},
 )

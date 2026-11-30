@@ -6,6 +6,9 @@
  *   T2-4), calls, deals. A person sees only the parts the server lists for them (`parts`). Then the
  *   website's own part, "Worth a call this month" (PLAN-V29 T4-2): my top 5 picks from My accounts,
  *   for the Research tick, read apart from Today's answer, so it is never one of its `parts`.
+ * - **The Deals part** (PLAN-V29 T5-6, choice 37): each deal's top check and one action first,
+ *   red first (`deal_steps`), then the deals that need a nudge. A deal with a line of its own
+ *   isn't nudged as well (TBC): a deal whose close date passed is both.
  * - **The tasks' groups:** overdue, today's, then the next 7 days' (folded). Inside a group the
  *   server's order stays.
  * - **J and K** move through every row on screen, in the page's order. The folded group's rows
@@ -19,6 +22,7 @@ import type {
   Today,
   TodayCompany,
   TodayDeal,
+  TodayDealStep,
   TodayMeeting,
   TodayPart,
   TodayTask,
@@ -34,6 +38,7 @@ export type TodayRow =
   | { kind: 'meeting'; id: string; meeting: TodayMeeting }
   | { kind: 'pre_read'; id: string; preRead: TodayPreRead }
   | { kind: 'calls'; id: string; tab: CallsTab; count: number }
+  | { kind: 'step'; id: string; step: TodayDealStep }
   | { kind: 'deal'; id: string; deal: TodayDeal }
   | { kind: 'pick'; id: string; pick: AccountPick }
 
@@ -67,6 +72,21 @@ export function dealRowId(deal: Pick<TodayDeal, 'id'>): string {
 
 export function pickRowId(pick: Pick<AccountPick, 'hubspot_id'>): string {
   return `pick:${pick.hubspot_id}`
+}
+
+export function stepRowId(step: Pick<TodayDealStep, 'id'>): string {
+  return `step:${step.id}`
+}
+
+/** My deals' top checks and one action each: none from a server that doesn't send them yet. */
+export function dealStepsOf(today: Pick<Today, 'deal_steps'>): readonly TodayDealStep[] {
+  return today.deal_steps ?? []
+}
+
+/** The deals that need a nudge, but those with a line of their own above them (TBC). */
+export function nudgesOf(today: Pick<Today, 'deals' | 'deal_steps'>): readonly TodayDeal[] {
+  const lined = new Set(dealStepsOf(today).map((step) => step.id))
+  return today.deals.filter((deal) => !lined.has(deal.id))
 }
 
 /** True when this person sees the part. */
@@ -122,7 +142,8 @@ export function rowsOf(
   }
   if (sees(today, 'calls')) rows.push(...callsRows(today))
   if (sees(today, 'deals')) {
-    for (const deal of today.deals) rows.push({ kind: 'deal', id: dealRowId(deal), deal })
+    for (const step of dealStepsOf(today)) rows.push({ kind: 'step', id: stepRowId(step), step })
+    for (const deal of nudgesOf(today)) rows.push({ kind: 'deal', id: dealRowId(deal), deal })
   }
   for (const pick of picks) rows.push({ kind: 'pick', id: pickRowId(pick), pick })
   return rows
@@ -139,7 +160,7 @@ export function nothingToday(today: Today): boolean {
     (!sees(today, 'meetings') || today.meetings.length === 0) &&
     (!sees(today, 'pre_reads') || preReadsOf(today).length === 0) &&
     (!sees(today, 'calls') || today.calls.to_confirm + today.calls.needs_look === 0) &&
-    (!sees(today, 'deals') || today.deals.length === 0)
+    (!sees(today, 'deals') || (today.deals.length === 0 && dealStepsOf(today).length === 0))
   )
 }
 
@@ -153,6 +174,8 @@ export function companyOf(row: TodayRow | undefined): TodayCompany | null {
       return row.meeting.company
     case 'pre_read':
       return row.preRead.company
+    case 'step':
+      return row.step.company
     case 'deal':
       return row.deal.company
     case 'pick':

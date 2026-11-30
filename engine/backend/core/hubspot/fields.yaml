@@ -136,3 +136,24 @@ deals:
   last_contacted: notes_last_contacted
   next_step: hs_next_step
   hubspot_updated_at: hs_lastmodifieddate
+  # PLAN-V29 T5-1, for the Deals tab's checks (choice 29). HubSpot's own fields.
+  stage_entered_at: hs_v2_date_entered_current_stage # "Date entered current stage": time in stage
+  last_activity: notes_last_updated # "Last activity date"
+  next_activity_at: notes_next_activity_date # "Next activity date"
+  contacts_count: num_associated_contacts # "Number of associated contacts"
+
+# Contour's own deal fields (PLAN-V29 T5-1, choice 29), for the Deals tab's checks and review.
+# Left: our name for it, which the checks read. Right: HubSpot's internal field name. The names
+# are from Contour's HubSpot (PLAN-V29, "What exists already"); the final list is TBC with Levi.
+# Each is saved in core.hubspot_deals.custom_fields as HubSpot's screen shows it: a pick list or
+# a yes/no as its label, a date as YYYY-MM-DD (a date and time as its day in Melbourne), a number
+# as written, and a text with every email and phone number left out. An empty field isn't kept.
+# A line added here needs no migration: the next full sync fills it for every deal.
+deal_custom:
+  decision_maker_tagged: have_you_tagged_the_decision_maker_
+  strong_incumbent: is_there_a_strong_incumbent_
+  two_contacts_added: have_you_added_2_relevant_contacts_to_the_deal_
+  second_contact_talked_to: have_you_talked_to_a_second_client_contact_
+  last_connected_call: last_connected_call
+  deal_overview: deal_overview
+  risks_and_challenges: risks___challenges

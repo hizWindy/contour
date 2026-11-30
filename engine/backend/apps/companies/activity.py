@@ -11,6 +11,7 @@ from sqlalchemy import Text, cast, func, literal, select
 
 from apps.companies import assistant, meeting_form, notes
 from apps.companies.accounts import news as account_news
+from apps.companies.deals import review
 from apps.companies.tables import CallNote, MeetingForm, Prep
 from core.activity import ActivityPart, Rows
 
@@ -19,6 +20,7 @@ CALL_NOTES: Final = "Call notes"
 ASSISTANT: Final = "The Assistant"
 PRE_READS: Final = "Pre-reads"
 ACCOUNT_NEWS: Final = "My accounts' news checks"  # PLAN-V29 T4-1, from Run now
+DEAL_REVIEWS: Final = "Deal reviews"  # PLAN-V29 T5-3
 
 SPEND_KINDS: Final = {
     "prep:web": PREPS,
@@ -27,6 +29,7 @@ SPEND_KINDS: Final = {
     assistant.STEP: ASSISTANT,
     meeting_form.STEP: PRE_READS,
     account_news.STEP: ACCOUNT_NEWS,
+    review.STEP: DEAL_REVIEWS,
 }
 
 CALL_STATES: Final = {

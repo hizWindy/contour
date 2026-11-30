@@ -124,6 +124,19 @@ ROUTES = [
     ("GET", f"{API}/companies/accounts/picks"),  # PLAN-V29 T4-1: My accounts
     ("POST", f"{API}/companies/assistant/voice/session"),  # PLAN-V28 T1-2
     ("GET", f"{API}/companies/assistant/voice/month"),  # PLAN-V28 T1-5
+    # Deals (PLAN-V29 T5-5): the tab's owner picker, list, deal page and review.
+    ("GET", f"{API}/companies/deals"),
+    ("GET", f"{API}/companies/deals/owners"),
+    ("GET", f"{API}/companies/deals/{{deal_id}}"),
+    ("POST", f"{API}/companies/deals/{{deal_id}}/review"),
+    ("GET", f"{API}/companies/deals/{{deal_id}}/reviews/{{review_id}}"),
+    # Deals (PLAN-V29 T5-4): Update HubSpot with a deal review's fills.
+    ("GET", f"{API}/companies/deals/{{deal_id}}/fills"),
+    ("POST", f"{API}/companies/deals/{{deal_id}}/fills/preview"),
+    ("POST", f"{API}/companies/deals/{{deal_id}}/fills"),
+    # Not now on a deal's line in Today (PLAN-V29 T5-6)
+    ("POST", f"{API}/companies/assistant/today/deals/{{deal_id}}/not-now"),
+    ("DELETE", f"{API}/companies/assistant/today/deals/{{deal_id}}/not-now"),
     ("POST", f"{API}/auth/login"),
     ("POST", f"{API}/auth/logout"),
     ("POST", f"{API}/auth/logout-everywhere"),

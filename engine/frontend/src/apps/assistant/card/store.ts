@@ -65,15 +65,18 @@ export function openedCard(): CardRequest | null {
   return current
 }
 
+/** The cards that ask one question and take no turns: a pre-read's, and which deal to open. */
+const ASKS_ONLY: ReadonlySet<AssistantCommand['action']> = new Set(['pre_read', 'open_deal'])
+
 /**
  * Whether the card open now hears the voice bar's conversation (PLAN-V24 T2-3): a call's, a task's
- * or an email's does. A pre-read's question and Log call with the AI off don't: they end it, as
- * they closed the bar before.
+ * or an email's does. A pre-read's question, which deal to open (PLAN-V29 T5-6) and Log call with
+ * the AI off don't: they end it, as they closed the bar before.
  */
 export function cardShownOf(request: CardRequest | null): CardShown {
   if (request === null) return null
   if (request.kind === 'dictation') return 'other'
-  if (request.kind === 'command' && request.command.action === 'pre_read') return 'other'
+  if (request.kind === 'command' && ASKS_ONLY.has(request.command.action)) return 'other'
   return 'hears'
 }
 

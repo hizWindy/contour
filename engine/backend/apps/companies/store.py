@@ -33,7 +33,7 @@ from sqlalchemy import (
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import ColumnElement
 
-from apps.companies.deals import CLOSED_STAGES, WON_STAGES, DealState, stage_kind
+from apps.companies.deals.stages import CLOSED_STAGES, WON_STAGES, DealState, stage_kind
 from apps.companies.relationship import Pieces, relationship_of
 from apps.companies.schemas import (
     CompanyCall,

@@ -99,6 +99,12 @@ def _routes_with_guards(app: FastAPI) -> list[tuple[str, frozenset[str], list[tu
     return found
 
 
+def api_route_guards(app: FastAPI) -> list[tuple[str, frozenset[str], list[tuple[Any, ...]]]]:
+    """Every API route's full path, its methods and its guards: the walk below, for other tests
+    (the Companies routes behind the Research or Deals tick only, PLAN-V29)."""
+    return [route for route in _routes_with_guards(app) if route[0].startswith("/api/")]
+
+
 def test_every_api_route_has_an_explicit_access_guard() -> None:
     """Every route on create_app() must declare its tick/role/app guard or be an explicit
     public, self-auth, or shared-read route (PLAN-V19 T1-4). The walk sees every route the app

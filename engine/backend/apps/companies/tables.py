@@ -32,6 +32,9 @@ model is in `research/models.py`, imported here for the same reason.
 
 My accounts' monthly scan, the news it checked and its picks (PLAN-V29 T4-1) are in
 `accounts/models.py`, imported here for the same reason.
+
+`companies.deal_reviews` keeps each review of a deal (PLAN-V29 T5-3). Its model is in
+`deals/models.py`, imported here for the same reason.
 """
 
 import uuid
@@ -58,6 +61,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql.elements import TextClause
 
 import apps.companies.accounts.models  # My accounts' scan and picks, PLAN-V29
+import apps.companies.deals.models  # the deal reviews, PLAN-V29
 import apps.companies.live_voice.models  # live voice's talks, PLAN-V28
 import apps.companies.research.models  # noqa: F401  (the research reports, PLAN-V29)
 import core.auth.models  # a prep points at core.users

@@ -13,6 +13,12 @@ routes are in api_assistant.py.
 - **No HubSpot user** (PLAN-V23 T3-2, choice 15): a task for myself, from an account marked "No
   HubSpot user", would land in HubSpot with no owner, where nobody sees it, so it is refused (409
   `no_hubspot_user`) and nothing is written. A task for a teammate goes as before.
+- **On a deal** (PLAN-V29 T5-4, choice 35): the Deals tab's "Make it a task" sends the review's
+  suggested email as one task (kind `email`), with the deal's id. The task is linked to the deal
+  as well as the company, and the deal must be one of the company's in our copy (422
+  `deal_not_on_company`). Contour sends no email itself. Someone with the Deals tick but neither
+  the Call logs nor the Meetings tick may add a task only on a deal: without `deal_id`, 403
+  `feature_not_allowed` (`NEEDS_A_DEAL`), and nothing is checked or sent.
 - **Done and reopen** (core's `tasks.set_status`): the task is read again and must be mine (403
   `not_your_task` otherwise, and nothing is written; 409 `no_hubspot_link` when my account has no
   HubSpot owner linked). Each is a row in `core.hubspot_writes`.
@@ -44,6 +50,7 @@ from apps.companies.note_batch import ActivityWriter
 from apps.companies.note_store import DAY_RANGE_DETAIL, LAST_DAY, sending_state
 from apps.companies.notes import MELBOURNE
 from apps.companies.today import TaskCopy
+from core.api.access import can_feature
 from core.api.errors import Problem
 from core.auth import users
 from core.auth.sessions import AuthContext
@@ -52,7 +59,7 @@ from core.hubspot import tasks as core_tasks
 from core.hubspot.activities import CONTOUR_ZONE, TASK_DUE_TIME, ActivityRequest, TaskIn
 from core.hubspot.client import HubSpotError, HubSpotNotFound, HubSpotWritesOff
 from core.hubspot.connection import open_hubspot
-from core.hubspot.models import HubSpotCompany, HubSpotOwner
+from core.hubspot.models import HubSpotCompany, HubSpotDeal, HubSpotOwner
 from core.hubspot.owners import hubspot_user
 from core.hubspot.tasks import OPEN, OpenTask, subject_of
 from core.hubspot.writer import OPEN as REPLANNED
@@ -67,6 +74,12 @@ PRIORITY: Final = "medium"
 RETRY_SECONDS: Final = 30
 PLATFORM_ADMIN: Final = "the Platform admin"
 TASKS_PER_MINUTE: Final = 20  # added by one person (T1-6, TBC, as for commands)
+# The ticks that may add any task. With the Deals tick alone, a task needs a deal (PLAN-V29 T5-4).
+ANY_TASK_TICKS: Final = ("companies.call_logs", "companies.meetings")
+NEEDS_A_DEAL: Final = (
+    "Your account can add a task only to a deal. Open the deal in Deals and press Make it a "
+    "task, or ask your Platform admin for the Call logs tick."
+)
 
 # --- The words (PLAN-V15 "Words for errors", PLAN-V22 "Words for when things go wrong") ---------
 
@@ -104,6 +117,26 @@ def task_in_past() -> Problem:
 
 def day_out_of_range() -> Problem:
     return Problem(422, "That day is out of range", DAY_RANGE_DETAIL, code="day_out_of_range")
+
+
+def needs_a_deal() -> Problem:
+    """A task without a deal, from someone with the Deals tick only (403)."""
+    return Problem(403, "Not open to you", NEEDS_A_DEAL, code="feature_not_allowed")
+
+
+def may_add_any_task(auth: AuthContext | None) -> bool:
+    """The Call logs or the Meetings tick (an Admin has every tick; sign-in off: anyone). Without
+    either, the Deals tick adds a task only on a deal."""
+    return any(can_feature(auth, tick) for tick in ANY_TASK_TICKS)
+
+
+def deal_not_on_company() -> Problem:
+    return Problem(
+        422,
+        "That deal isn't this company's",
+        "Pick the deal again, or add the task to the company only.",
+        code="deal_not_on_company",
+    )
 
 
 def owner_not_found() -> Problem:
@@ -245,8 +278,12 @@ async def task_request(
     key: str,
     now: datetime,
 ) -> tuple[ActivityRequest, str]:
-    """The write for one task, checked: the company in our HubSpot copy, words, a day from today,
-    and a teammate on the team list. Also the company's name."""
+    """The write for one task, checked: a deal when the person has the Deals tick only, the
+    company in our HubSpot copy, words, a day from today, a teammate on the team list, and the
+    deal (if any) one of the company's. Also the company's name."""
+    deal_id = (body.deal_id or "").strip() or None
+    if deal_id is None and not may_add_any_task(auth):
+        raise needs_a_deal()  # before anything else is looked up
     company_key = body.company_key.strip()
     if company_key.startswith("lead:"):
         raise not_in_hubspot()
@@ -278,11 +315,25 @@ async def task_request(
             raise owner_not_found()
     elif auth is not None and hubspot_user(auth.user) == "none":
         raise no_hubspot_user()  # for myself, with no HubSpot user: nobody would see it
+    if deal_id is not None:
+        # Not asked here: `deals.visibility.may_see_deal` for this deal's owner. It is true for
+        # every deal today, so nothing is missed yet. When Levi answers L10 (may every rep see
+        # every owner's deals?), this needs that check too, or a task could name a deal its
+        # maker may not see (PLAN-V29 T5-7).
+        on_company = await session.scalar(
+            select(HubSpotDeal.hubspot_deal_id).where(
+                HubSpotDeal.hubspot_deal_id == deal_id,
+                HubSpotDeal.hubspot_company_id == company_key,
+            )
+        )
+        if on_company is None:
+            raise deal_not_on_company()
     rep = await writer.owner_of(session, auth.user.id if auth is not None else None)
     request = ActivityRequest(
         app=APP,
         subject=write_subject(auth, key),
         company_id=company_key,
+        deal_id=deal_id,
         owner_id=rep,
         tasks=[
             TaskIn(

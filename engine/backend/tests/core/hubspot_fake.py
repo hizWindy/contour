@@ -28,6 +28,12 @@ touches no real data. It follows the `HubSpot` protocol (core/hubspot/client.py)
 - A company search by name (PLAN-V23 T1-3): CONTAINS_TOKEN matches a word of the field (letters
   and digits, any case), with * for any letters, as HubSpot's docs say (its own word rules are
   TBC).
+- A deal may have people on it (PLAN-V29 T5-1): `add_deal(..., contacts=[...])`, which
+  `linked("deals", "contacts")` answers. Like every link, the fake reads them with the first
+  kind's scope. HubSpot is expected to refuse them without the contacts scope (TBC): a test that
+  wants that refusal queues it in `fail["linked_deals_contacts"]`.
+- A deal's fields are written with the deals write scope (PLAN-V29 T5-4, `DEALS_WRITE_SCOPE`).
+  The fake key starts without it, as Contour's did on 15 Nov 2026 (A4): `grant_deal_writes`.
 """
 
 import fnmatch
@@ -37,7 +43,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import count
 
-from core.hubspot.check import ACTIVITY_WRITE_SCOPE
+from core.hubspot.check import ACTIVITY_WRITE_SCOPE, DEALS_WRITE_SCOPE
 from core.hubspot.client import (
     LINK_TYPES,
     PAGE_SIZE,
@@ -141,7 +147,44 @@ def _plain(name: str) -> PropertyInfo:
     return PropertyInfo(name, name, "string", "text", "companyinformation", False)
 
 
+def deal_field(
+    name: str, kind: str, field_type: str, choices: tuple[Choice, ...] = ()
+) -> PropertyInfo:
+    return PropertyInfo(name, name, kind, field_type, "dealinformation", False, choices)
+
+
+YES_NO_CHOICES = (Choice("Yes", "true"), Choice("No", "false"))
+# Contour's own deal fields (fields.yaml `deal_custom`, PLAN-V29 T5-1), each of a different kind,
+# as HubSpot could define them. Their real kinds are TBC until they are read at the laptop.
+CUSTOM_DEAL_FIELDS = (
+    deal_field("have_you_tagged_the_decision_maker_", "bool", "booleancheckbox", YES_NO_CHOICES),
+    deal_field(
+        "is_there_a_strong_incumbent_",
+        "enumeration",
+        "select",
+        (Choice("Yes", "yes"), Choice("No", "no"), Choice("Not sure", "not_sure")),
+    ),
+    deal_field("have_you_added_2_relevant_contacts_to_the_deal_", "enumeration", "checkbox"),
+    deal_field("have_you_talked_to_a_second_client_contact_", "bool", "booleancheckbox"),
+    deal_field("last_connected_call", "datetime", "date"),
+    deal_field("deal_overview", "string", "textarea"),
+    deal_field("risks___challenges", "string", "html"),
+)
+
+
+def deal_definitions(leave_out: Sequence[str] = ()) -> list[PropertyInfo]:
+    """Every deal field the field map reads, Contour's own with their kinds: for
+    `FakeHubSpot(deal_fields=...)`. `leave_out` names the fields this HubSpot lacks."""
+    from core.hubspot.mapping import load_field_map
+
+    kinds = {item.name: item for item in CUSTOM_DEAL_FIELDS}
+    names = load_field_map().deal_properties()
+    return [kinds.get(name, _plain(name)) for name in names if name not in leave_out]
+
+
 def _write_scope(object_type: str) -> str:
+    if object_type == "deals":
+        return DEALS_WRITE_SCOPE
     return ACTIVITY_WRITE_SCOPE if object_type in ACTIVITY_WRITES else "crm.objects.companies.write"
 
 
@@ -156,7 +199,7 @@ class FakeRecord:
     properties: dict[str, str | None]
     updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     companies: tuple[str, ...] = ()  # for a deal or an activity: its companies, the first primary
-    contacts: tuple[str, ...] = ()  # for an activity: the people on it
+    contacts: tuple[str, ...] = ()  # for an activity or a deal: the people on it
     deals: tuple[str, ...] = ()  # for an activity: its deals
     hidden_for: int = 0  # searches of its kind still to pass before it shows in them
 
@@ -220,8 +263,21 @@ class FakeHubSpot:
         self.companies[company_id] = record
         return record
 
-    def add_deal(self, deal_id: str, company: str | None, **properties: str | None) -> FakeRecord:
-        record = FakeRecord(deal_id, dict(properties), companies=(company,) if company else ())
+    def add_deal(
+        self,
+        deal_id: str,
+        company: str | None,
+        *,
+        contacts: Sequence[str] = (),
+        **properties: str | None,
+    ) -> FakeRecord:
+        """A deal under `company`, its primary one, with `contacts` on it (PLAN-V29 T5-1)."""
+        record = FakeRecord(
+            deal_id,
+            dict(properties),
+            companies=(company,) if company else (),
+            contacts=tuple(contacts),
+        )
         self.deals[deal_id] = record
         return record
 
@@ -295,6 +351,11 @@ class FakeHubSpot:
     def grant_writes(self) -> None:
         self.scopes |= set(WRITE_SCOPES)
         self.writes_allowed = True
+
+    def grant_deal_writes(self) -> None:
+        """The deals write scope too (PLAN-V29 T5-4, A4), and writing on."""
+        self.grant_writes()
+        self.scopes.add(DEALS_WRITE_SCOPE)
 
     def _call(self, name: str, scope: str | None = None) -> None:
         self.calls.append(name)

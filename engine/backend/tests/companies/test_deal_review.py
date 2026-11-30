@@ -1,0 +1,464 @@
+"""The deal review (PLAN-V29 T5-3, choice 33), end to end on the test database with the fake
+Claude (`tests/lead_finder/samples.py`), which records every request.
+
+Done when (PLAN-V29 T5-3):
+- no email or phone reaches Claude: not from the next step, which our copy keeps as HubSpot has
+  it, nor from a field, a call note or a contact;
+- names are hidden while the names switch (`hubspot_names_to_claude_ok`, L6) is off;
+- a line with no fact id is dropped;
+- a review is reused for 7 days;
+- the day cap and `deal_review_enabled` stop it.
+
+Also: the request is in the search log with the prompt's version, a research report is used only
+for someone with the Research tick, the daily limit fails a review in plain words, and a review
+left running by a restart doesn't block the next one. Made-up names only (Northwind, Jo Sample,
+Pat Owner).
+"""
+
+import re
+import uuid
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from apps.companies.deals.models import DealReview
+from apps.companies.deals.review import (
+    DAILY_LIMIT,
+    STEP,
+    STUCK,
+    AnswerEmail,
+    AnswerFill,
+    AnswerLine,
+    DealReviewAnswer,
+    ReviewContext,
+    ReviewRefused,
+    ReviewRunner,
+    day_cap_words,
+    melbourne_midnight,
+    prompt,
+    review_out,
+    start_review,
+)
+from apps.companies.research.models import ResearchReport
+from core.claude.daily import DailyLimitReached
+from core.company_leads import CompanyReport
+from core.config import Settings
+from core.hubspot.models import (
+    HubSpotCall,
+    HubSpotCompany,
+    HubSpotContact,
+    HubSpotDeal,
+    HubSpotDealContact,
+)
+from core.searches.models import SearchLog
+from tests.lead_finder.samples import FakeClaude
+
+pytestmark = pytest.mark.integration
+EMAIL = re.compile(r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+")
+LONG_NUMBER = re.compile(r"\d[\d\s().-]{6,}\d")
+NAMES = ("Northwind", "northwind.example", "Jo Sample", "Sample")
+ON = Settings(deal_review_enabled=True)
+
+
+def ago(**time: float) -> datetime:
+    return datetime.now(UTC) - timedelta(**time)
+
+
+async def northwind(session: AsyncSession) -> None:
+    """A deal at Northwind with a contact on it and two calls. Every text holds an email or a
+    phone number, as HubSpot can."""
+    session.add(
+        HubSpotCompany(
+            hubspot_id="101",
+            name="Northwind",
+            domain="northwind.example",
+            city="Melbourne",
+            source="api",
+        )
+    )
+    session.add(
+        HubSpotContact(
+            hubspot_id="201",
+            hubspot_company_id="101",
+            first_name="Jo",
+            last_name="Sample",
+            name="Jo Sample",
+            job_title="CFO",
+            email="jo.sample@northwind.example",
+            phone="0412 345 678",
+            last_activity=ago(days=100),
+        )
+    )
+    await session.flush()
+    session.add(
+        HubSpotDeal(
+            hubspot_deal_id="501",
+            hubspot_company_id="101",
+            name="Northwind - Fitout",
+            stage="Qualified Deal",
+            pipeline="Sales Pipeline",
+            pipeline_id="default",
+            stage_id="presentationscheduled",
+            owner="Pat Owner",
+            owner_id="11",
+            last_contacted=(ago(days=20)).date(),
+            next_step="Email jo.sample@northwind.example or call 0412 345 678 about the floors",
+            stage_entered_at=ago(days=60),
+            contacts_count=1,
+            custom_fields={
+                "decision_maker_tagged": "No",
+                "deal_overview": "Two floors. Ask Jo Sample on (03) 9000 1234.",
+                "risks_and_challenges": "A rival firm is pitching: jo@northwind.example knows.",
+            },
+            source="api",
+        )
+    )
+    await session.flush()
+    session.add_all(
+        [
+            HubSpotDealContact(hubspot_deal_id="501", hubspot_contact_id="201"),
+            HubSpotCall(
+                hubspot_id="301",
+                hubspot_company_id="101",
+                hubspot_contact_id="201",
+                called_at=ago(days=5),
+                outcome="Connected",
+                owner="Pat Owner",
+                note="Spoke to Jo Sample (jo.sample@northwind.example, 0412 345 678). They need "
+                "two floors by March. We spoke to their COO as well.",
+                hubspot_url="https://app.hubspot.com/calls/301",
+            ),
+            HubSpotCall(
+                hubspot_id="302",
+                hubspot_company_id="101",
+                called_at=ago(days=40),
+                outcome="Left voicemail",
+                note="Left a message for Northwind on +61 3 9000 5678.",
+            ),
+        ]
+    )
+    await session.commit()
+
+
+async def review(
+    sessions: async_sessionmaker[AsyncSession],
+    fake: FakeClaude,
+    *,
+    settings: Settings = ON,
+    reports: bool = False,
+    again: bool = False,
+) -> DealReview:
+    """Starts a review of the Northwind deal and runs it to the end, as the Deals tab will."""
+    async with sessions() as session:
+        started = await start_review(
+            session, "501", settings=settings, reports=reports, made_by=None, again=again
+        )
+    if started.new:
+        runner = ReviewRunner(sessions=sessions, claude=lambda: fake)
+        await runner.run(started.review.id, ReviewContext.of(settings, reports=reports))
+    async with sessions() as session:
+        row = await session.get(DealReview, started.review.id)
+        assert row is not None
+        return row
+
+
+def asked(fake: FakeClaude) -> list[str]:
+    """Every request's text, its instructions too."""
+    return [f"{call.system}\n{call.prompt}" for call in fake.requests if call.step == "deal_review"]
+
+
+def facts_sent(fake: FakeClaude) -> list[str]:
+    """Every request's facts, without the instructions (which explain the marks)."""
+    return [call.prompt for call in fake.requests if call.step == "deal_review"]
+
+
+# --- No email or phone, and names only with the switch ----------------------------------------
+
+
+async def test_no_email_or_phone_reaches_claude_and_names_stay_hidden_while_off(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await northwind(session)
+    fake = FakeClaude()
+    row = await review(session_factory, fake)
+
+    assert row.status == "ready", row.error
+    (sent,) = asked(fake)
+    assert EMAIL.search(sent) is None, EMAIL.search(sent)
+    assert LONG_NUMBER.search(sent) is None, LONG_NUMBER.search(sent)
+    for name in NAMES:
+        assert name not in sent, name
+    (facts,) = facts_sent(fake)
+    assert "{company}" in facts and "{person1}" in facts and "Names are hidden" in facts
+    assert "CFO" in sent and "Pat Owner" in sent  # a role, and Contour's own owner, stay
+    assert row.facts["names_ok"] is False and row.report_used is False
+
+
+async def test_with_the_names_switch_on_names_go_but_no_email_or_phone(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await northwind(session)
+    fake = FakeClaude()
+    names_on = Settings(deal_review_enabled=True, hubspot_names_to_claude_ok=True)
+    row = await review(session_factory, fake, settings=names_on)
+
+    (sent,) = asked(fake)
+    (facts,) = facts_sent(fake)
+    assert "Northwind" in facts and "Jo Sample" in facts and "{company}" not in facts
+    assert EMAIL.search(sent) is None and LONG_NUMBER.search(sent) is None
+    assert row.facts["names_ok"] is True
+
+
+# --- A line with no fact id is dropped -----------------------------------------------------------
+
+
+def line(text: str, *sources: str) -> AnswerLine:
+    return AnswerLine(text=text, sources=list(sources))
+
+
+async def test_a_line_with_no_fact_id_is_dropped_and_names_are_written_back(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await northwind(session)
+    fake = FakeClaude(
+        review_answer=DealReviewAnswer(
+            this_week=line("Call {person1} at {company} to agree the floors.", "C1"),
+            next_steps=[
+                line("A step that rests on nothing."),
+                line("A step that cites a fact we don't have.", "F99"),
+                line("Tag the decision maker on the deal.", "F1"),
+            ],
+            missing=[line("Who signs the contract.", "F1")],
+            fills=[
+                AnswerFill(field="second_contact_talked_to", value="Yes, the COO", source="C1"),
+                AnswerFill(field="decision_maker_tagged", value="Yes", source="C1"),  # filled
+                AnswerFill(field="amount", value="A$2M", source="F2"),  # not a call
+            ],
+            email=AnswerEmail(
+                subject=line("Your two floors", "C1"),
+                lines=[
+                    line("Hi {person1}, thanks for your time on the call.", "C1"),
+                    line("You said you need two floors by March.", "C1"),
+                    line("Could we visit the site next week?", "F1"),
+                ],
+            ),
+        )
+    )
+    row = await review(session_factory, fake)
+
+    out = review_out(row)
+    assert out.status == "ready" and out.review is not None
+    body = out.review
+    assert body.this_week is not None
+    assert body.this_week.text == "Call Jo Sample at Northwind to agree the floors."
+    assert [step.text for step in body.next_steps] == ["Tag the decision maker on the deal."]
+    assert [fill.field for fill in body.fills] == ["second_contact_talked_to"]
+    assert body.fills[0].call_id == "301" and body.fills[0].source == "C1"
+    assert body.email is not None and body.email.lines[0].text.startswith("Hi Jo Sample,")
+    assert body.dropped == 4  # two steps and two fills
+    assert {source.id for source in out.sources} == {"C1", "F1"}
+    assert row.facts["dropped"] == 4
+
+
+# --- Reused for 7 days ----------------------------------------------------------------------------
+
+
+async def test_a_review_is_reused_for_7_days_and_review_again_makes_a_new_one(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await northwind(session)
+    fake = FakeClaude()
+    first = await review(session_factory, fake)
+    assert len(asked(fake)) == 1
+
+    async with session_factory() as other:
+        reused = await start_review(other, "501", settings=ON, reports=False, made_by=None)
+    assert reused.reused and reused.review.id == first.id
+    assert len(asked(fake)) == 1  # nothing asked of Claude, nothing spent
+
+    # Still within 7 days: reused. After 7 days: a new one.
+    async with session_factory() as other:
+        await other.execute(
+            update(DealReview).where(DealReview.id == first.id).values(created_at=ago(days=6))
+        )
+        await other.commit()
+        assert (await start_review(other, "501", settings=ON, reports=False, made_by=None)).reused
+        await other.execute(
+            update(DealReview).where(DealReview.id == first.id).values(created_at=ago(days=8))
+        )
+        await other.commit()
+    second = await review(session_factory, fake)
+    assert second.id != first.id and len(asked(fake)) == 2
+
+    third = await review(session_factory, fake, again=True)  # "Review again"
+    assert third.id not in (first.id, second.id) and len(asked(fake)) == 3
+
+
+# --- The day cap and the switch stop it -----------------------------------------------------------
+
+
+async def spend_today(session: AsyncSession, usd: str, *, at: datetime | None = None) -> None:
+    session.add(
+        SearchLog(
+            app="companies",
+            step=STEP,
+            model="claude-sonnet-5-5",
+            cost_usd=Decimal(usd),
+            answer_ok=True,
+            created_at=at or datetime.now(UTC),
+        )
+    )
+    await session.commit()
+
+
+async def test_deal_review_enabled_off_stops_a_new_review_but_a_ready_one_still_shows(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await northwind(session)
+    fake = FakeClaude()
+    off = Settings(deal_review_enabled=False)
+    assert Settings().deal_review_enabled is False  # off by default
+    with pytest.raises(ReviewRefused) as refused:
+        await start_review(session, "501", settings=off, reports=False, made_by=None)
+    assert refused.value.code == "deal_review_off"
+    assert refused.value.title == "Deal reviews are off"
+    assert await session.scalar(select(func.count()).select_from(DealReview)) == 0
+    assert fake.requests == []
+
+    made = await review(session_factory, fake)  # made while it was on
+    async with session_factory() as other:
+        again = await start_review(other, "501", settings=off, reports=False, made_by=None)
+    assert again.reused and again.review.id == made.id  # free, so it still shows
+
+
+async def test_the_day_cap_stops_a_review_before_claude_is_asked(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await northwind(session)
+    fake = FakeClaude()
+    assert Settings().deal_review_cap_usd == Decimal("5")  # low by default (TBC, A2)
+    # Yesterday's spending in Melbourne doesn't count.
+    await spend_today(
+        session, "5.00", at=melbourne_midnight(datetime.now(UTC)) - timedelta(hours=1)
+    )
+    await spend_today(session, "4.99")
+    started = await start_review(session, "501", settings=ON, reports=False, made_by=None)
+    assert started.new  # 4.99 of 5.00: one more may start
+    review_id = started.review.id
+
+    await spend_today(session, "0.01")  # the cap is reached before it runs
+    runner = ReviewRunner(sessions=session_factory, claude=lambda: fake)
+    await runner.run(review_id, ReviewContext.of(ON, reports=False))
+    session.expire_all()
+    failed = await session.get(DealReview, review_id)
+    assert failed is not None and failed.status == "failed"
+    assert failed.error == day_cap_words(Decimal("5"))
+    assert fake.requests == []
+
+    with pytest.raises(ReviewRefused) as refused:
+        await start_review(session, "501", settings=ON, reports=False, made_by=None)
+    assert refused.value.code == "deal_review_day_cap"
+    assert "US$5.00" in refused.value.detail and fake.requests == []
+
+
+async def test_the_daily_limit_for_all_of_claude_fails_it_in_plain_words(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await northwind(session)
+    limit = DailyLimitReached(
+        cap=Decimal("50"), spent=Decimal("50"), held=Decimal("0"), needed=Decimal("0.80")
+    )
+    row = await review(session_factory, FakeClaude(error=limit))
+    assert (row.status, row.error) == ("failed", DAILY_LIMIT)
+
+
+# --- The search log, the report, and a review left running ----------------------------------------
+
+
+async def test_the_request_is_in_the_search_log_with_the_prompts_version(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await northwind(session)
+    row = await review(session_factory, FakeClaude())
+    logged = (await session.scalars(select(SearchLog).where(SearchLog.step == STEP))).all()
+    assert [(log.job_id, log.prompt_version, log.subject) for log in logged] == [
+        (row.id, prompt().version, None)  # no company name while names are off
+    ]
+    assert row.cost_usd == Decimal("0.02") and logged[0].cost_usd == Decimal("0.02")
+    assert row.facts["prompt_version"] == prompt().version
+
+
+async def a_fresh_report(session: AsyncSession) -> None:
+    report = CompanyReport(
+        lead_id=uuid.uuid4(),
+        company="Northwind",
+        hubspot_id="101",
+        result="pass",
+        result_label="Pass",
+        tier="A",
+        score=81,
+        summary="Northwind is hiring 40 staff in Melbourne this year.",
+        researched_at=ago(days=3),
+    )
+    session.add(
+        ResearchReport(
+            company_key="hubspot:101",
+            company_name="Northwind",
+            hubspot_id="101",
+            name_key="northwind",
+            status="done",
+            style="standard",
+            report=report.model_dump(mode="json"),
+            finished_at=ago(days=3),
+        )
+    )
+    await session.commit()
+
+
+async def test_a_fresh_report_is_used_only_for_someone_with_the_research_tick(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await northwind(session)
+    await a_fresh_report(session)
+    fake = FakeClaude()
+    without = await review(session_factory, fake, reports=False)
+    assert without.report_used is False and "R1 (" not in asked(fake)[0]
+
+    with_tick = await review(session_factory, fake, reports=True, again=True)
+    assert with_tick.report_used is True
+    sent = asked(fake)[1]
+    assert "R1 (" in sent and "hiring 40 staff" in sent and "Northwind" not in sent
+
+    # Someone without the Research tick never gets the review made with the report.
+    async with session_factory() as other:
+        theirs = await start_review(other, "501", settings=ON, reports=False, made_by=None)
+        mine = await start_review(other, "501", settings=ON, reports=True, made_by=None)
+    assert theirs.reused and theirs.review.id == without.id
+    assert mine.reused and mine.review.id == with_tick.id
+
+
+async def test_a_review_left_running_by_a_restart_never_blocks_the_next(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await northwind(session)
+    left = DealReview(hubspot_deal_id="501", status="reviewing", created_at=ago(minutes=10))
+    session.add(left)
+    await session.commit()
+    left_id = left.id
+    row = await review(session_factory, FakeClaude())
+    assert row.status == "ready" and row.id != left_id
+    session.expire_all()
+    stuck = await session.get(DealReview, left_id)
+    assert stuck is not None and (stuck.status, stuck.error) == ("failed", STUCK)
+
+
+async def test_a_deal_our_copy_doesnt_have_is_refused_in_plain_words(
+    session: AsyncSession,
+) -> None:
+    with pytest.raises(ReviewRefused) as refused:
+        await start_review(session, "999", settings=ON, reports=False, made_by=None)
+    assert refused.value.code == "deal_not_found"
+    assert refused.value.detail.endswith("then open the deal again.")

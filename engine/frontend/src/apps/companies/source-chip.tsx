@@ -9,8 +9,17 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { formatDate } from '@/lib/format'
 import { safeHref } from '@/lib/safe-href'
 
-/** A source id (F3, W1) with its label in a tooltip, and a link for a web page. */
-export function SourceChip({ id, source }: { id: string; source: PrepSource | undefined }) {
+/**
+ * A source id (F3, W1) with its label in a tooltip, and a link for a web page. It reads only the
+ * label, the date and the link, so a deal review's sources (PLAN-V29 T5-5) use it too.
+ */
+export function SourceChip({
+  id,
+  source,
+}: {
+  id: string
+  source: Pick<PrepSource, 'label' | 'date' | 'url'> | undefined
+}) {
   const href = safeHref(source?.url)
   const chip = (
     <span className="inline-flex h-5 items-center rounded-sm border border-input px-1 text-caption leading-none font-semibold text-muted-foreground tabular-nums">

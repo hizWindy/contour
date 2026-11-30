@@ -9,6 +9,7 @@
  *   the tasks it read from HubSpot for 5 minutes a person, so opening Today again costs HubSpot
  *   nothing. Sync (`fresh=true`) reads them again, at most once a minute a person.
  * - **A task done, or open again** (T1-4): each at once, in HubSpot. Undo is the reopen.
+ * - **Not now on a deal's line** (PLAN-V29 T5-6): hidden from my Today for 7 days. Undo shows it.
  */
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '../client'
@@ -19,6 +20,7 @@ import type {
   AssistantResearch,
   AssistantResearchIn,
   AssistantResearchStarted,
+  DealNotNowOut,
   Today,
 } from '../types'
 
@@ -112,6 +114,26 @@ export async function reopenTask(taskId: string): Promise<void> {
   unwrap(
     await api.POST('/companies/assistant/tasks/{task_id}/reopen', {
       params: { path: { task_id: taskId } },
+    }),
+  )
+}
+
+// --- Not now on a deal's line (PLAN-V29 T5-6, choice 37) -----------------------------------------
+
+/** Hides a deal's line in Today for 7 days, for me only. Free: nothing goes to HubSpot. */
+export async function hideDealStep(dealId: string): Promise<DealNotNowOut> {
+  return unwrap(
+    await api.POST('/companies/assistant/today/deals/{deal_id}/not-now', {
+      params: { path: { deal_id: dealId } },
+    }),
+  )
+}
+
+/** Shows the line again, the Undo of Not now (204), or the `ApiProblem`. */
+export async function showDealStepAgain(dealId: string): Promise<void> {
+  unwrap(
+    await api.DELETE('/companies/assistant/today/deals/{deal_id}/not-now', {
+      params: { path: { deal_id: dealId } },
     }),
   )
 }

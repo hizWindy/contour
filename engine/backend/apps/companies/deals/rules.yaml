@@ -1,0 +1,114 @@
+# The deal checks and the rating (PLAN-V29 T5-2, choice 31). Free: pure code in checks.py, no AI,
+# no HubSpot call. Every number, list and sentence here is TBC with Levi (L8).
+#
+# Each check reads our copy of HubSpot: the deal, its company and the contacts on it. A check
+# that can't say yet never counts toward the rating and never guesses: with no contacts copied
+# yet, it says "Needs HubSpot contacts".
+#
+# checks: most important first. A deal's first flag is its top one, on the Deals list and Today.
+# - words: what a person reads when the check flags a deal. Code fills in {span} ("14 days",
+#   "3 months"), {role} ("the CFO", never a person's name) and {contacts} ("one contact").
+# - words_none: the words when there is none at all (no contact on record, no contacts).
+# - words_text: the incumbent check's words when only the risks text names a competitor.
+# - action, action_none: the one suggested next step for a flag. Today shows the top one.
+# - days, most: the check's number.
+#
+# "No contact" takes its number from the setting today_quiet_days (14), the one Today uses, so
+# the Deals tab and Today agree. The backend checks this file when it starts, and won't start if
+# it is wrong.
+
+rating:
+  red_from: 2 # flags: red from 2, amber from 1, green with none
+  amber_from: 1
+
+# What a check that can't say yet shows instead. It never counts toward the rating.
+waiting:
+  needs_contacts: Needs HubSpot contacts
+  not_known: Not known yet. The next full HubSpot sync fills it in.
+
+checks:
+  - id: close_date_passed
+    words: "The close date passed {span} ago"
+    action: Agree a new close date with the client, then change it in HubSpot
+  - id: no_next_step # its text is never read here: only whether there is one
+    words: No next step
+    action: Agree the next step with the client, then add it in HubSpot
+  - id: no_contact
+    words: "No contact for {span}"
+    words_none: No contact on record
+    action: Call the main contact this week
+  - id: stuck_in_stage
+    days: 45
+    words: "In this stage for {span}"
+    action: Agree what moves the deal to its next stage
+  - id: senior_not_contacted
+    days: 90
+    words: "Not contacted for {span}: {role}"
+    words_none: "No contact on record: {role}"
+    action: "Call {role}: not contacted for {span}"
+    action_none: "Call {role}: no contact on record"
+  - id: no_decision_maker
+    words: No decision maker tagged
+    action: Find the decision maker and tag them on the deal
+  - id: incumbent_or_competitor
+    words: A strong incumbent is named
+    words_text: A competitor is named in the risks
+    action: Plan how we win against them, and write it in the deal overview
+  - id: few_contacts
+    most: 1
+    words: "Only {contacts} on the deal"
+    words_none: No contacts on the deal
+    action: Add a second contact to the deal
+
+# Contour's own deal fields the checks read, by our names in core/hubspot/fields.yaml (deal_custom).
+fields:
+  decision_maker: decision_maker_tagged
+  incumbent: strong_incumbent
+  risks: [risks_and_challenges]
+
+# How a yes or a no reads in a yes/no field, in lower case (TBC: the fields' real choices). A
+# decision maker field with any other value counts as tagged: it may name the person.
+answers:
+  yes_words: ["yes", "true", "y", "done"]
+  no_words: ["no", "false", "n", "not yet", "not sure", "unknown"]
+
+# Words in the risks that name a competitor, in lower case. A word with one of `not_after` in the
+# three words before it doesn't count ("no strong competitor").
+competitors:
+  words: ["competitor", "competitors", "competing", "competition", "rival", "rivals", "incumbent"]
+  not_after: ["no", "not", "without", "nil"]
+
+# Who counts as senior, by words in the job title, most senior first. The first role that matches
+# names the person on screen by their role, like "the CFO", never by their name. A title with a
+# word from `not_senior` is never senior ("Executive Assistant to the CEO").
+senior_titles:
+  roles:
+    - role: the CEO
+      words: ["ceo", "chief executive", "managing director", "md"]
+    - role: the CFO
+      words: ["cfo", "chief financial officer", "finance director", "head of finance"]
+    - role: the COO
+      words: ["coo", "chief operating officer", "operations director", "head of operations"]
+    - role: the head of property
+      words:
+        - head of property
+        - property director
+        - head of workplace
+        - workplace director
+        - head of real estate
+        - head of facilities
+        - facilities director
+    - role: the head of people
+      words: ["chro", "chief people officer", "head of people", "people director", "hr director"]
+    - role: a senior leader
+      words:
+        - chief
+        - director
+        - general manager
+        - gm
+        - head of
+        - partner
+        - founder
+        - president
+        - vp
+  not_senior: ["assistant", "coordinator", "administrator", "intern", "graduate", "ea to", "pa to"]

@@ -1,0 +1,572 @@
+"""The deal checks and the rating (PLAN-V29 T5-2, choice 31). Free and pure code: no AI, no
+database and no HubSpot call, so the same deal always gets the same answer.
+
+- **The rules** are data, in `rules.yaml` (every number and sentence TBC with Levi, L8). The
+  backend checks the file when it starts (`load_rules`, through the project's `check_rules`), and
+  won't start if a check is missing, a sentence uses a blank code doesn't fill, or a field isn't
+  one of Contour's own deal fields in the HubSpot field map.
+- **The facts** (`DealFacts`) are what our copy holds about one deal, built by `deal_facts` from
+  the deal, its company and the contacts on it. No name of a deal, a company or a person. The
+  next step's text isn't in them, only whether there is one: it may hold an email address or a
+  phone number, and nothing here passes it on.
+- **The checks** (`check_deal`), most important first, as `rules.yaml` lists them: the close date
+  has passed; no next step and no next activity date; no contact for `today_quiet_days` (14, the
+  setting Today uses, counted the way Today counts it); in one stage for 45 days or more; a senior
+  contact not contacted for 90 days; no decision maker tagged; a strong incumbent or a competitor
+  named; one contact or none.
+- **A check that can't say yet** never guesses and never counts toward the rating: with no
+  contacts copied yet it says "Needs HubSpot contacts", and with no time in stage yet it says it
+  isn't known yet.
+- **The rating** counts the flags: red from 2, amber from 1, green with none (TBC). A deal's top
+  flag is its first, for the Deals list and Today.
+
+The checks are for active deals: a stage HubSpot doesn't mark closed (`core.hubspot.deals`).
+"""
+
+import re
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from datetime import date, datetime
+from decimal import Decimal
+from functools import lru_cache
+from pathlib import Path
+from string import Formatter
+from typing import Final, Literal, Self, get_args
+from zoneinfo import ZoneInfo
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from core.hubspot.mapping import FieldMap, load_field_map
+from core.hubspot.models import HubSpotCompany, HubSpotContact, HubSpotDeal
+
+RULES_FILE: Final = Path(__file__).with_name("rules.yaml")
+MELBOURNE: Final = ZoneInfo("Australia/Melbourne")
+
+CheckId = Literal[
+    "close_date_passed",
+    "no_next_step",
+    "no_contact",
+    "stuck_in_stage",
+    "senior_not_contacted",
+    "no_decision_maker",
+    "incumbent_or_competitor",
+    "few_contacts",
+]
+CHECK_IDS: Final[tuple[CheckId, ...]] = get_args(CheckId)
+# flag: it counts toward the rating. clear: nothing to say. needs_contacts: our copy has no
+# contacts yet. not_known: our copy lacks the fact (a time in stage before the next full sync).
+CheckState = Literal["flag", "clear", "needs_contacts", "not_known"]
+Rating = Literal["green", "amber", "red"]
+LOOK_BACK_WORDS: Final = 3  # a competitor word with a "no" this many words before it doesn't count
+
+# The blanks each check's words and actions may use (code fills them), and what else its entry in
+# rules.yaml must have.
+BLANKS: Final[Mapping[CheckId, frozenset[str]]] = {
+    "close_date_passed": frozenset({"span"}),
+    "no_next_step": frozenset(),
+    "no_contact": frozenset({"span"}),
+    "stuck_in_stage": frozenset({"span"}),
+    "senior_not_contacted": frozenset({"span", "role"}),
+    "no_decision_maker": frozenset(),
+    "incumbent_or_competitor": frozenset(),
+    "few_contacts": frozenset({"contacts"}),
+}
+NEEDS: Final[Mapping[CheckId, frozenset[str]]] = {
+    "close_date_passed": frozenset(),
+    "no_next_step": frozenset(),
+    "no_contact": frozenset({"words_none"}),
+    "stuck_in_stage": frozenset({"days"}),
+    "senior_not_contacted": frozenset({"days", "words_none", "action_none"}),
+    "no_decision_maker": frozenset(),
+    "incumbent_or_competitor": frozenset({"words_text"}),
+    "few_contacts": frozenset({"most", "words_none"}),
+}
+
+
+# --- The rules file ----------------------------------------------------------------------------
+
+
+def _words(value: Iterable[str]) -> tuple[str, ...]:
+    """A list of words or phrases as code compares them: lower case, single spaces, each once."""
+    found = [" ".join(item.casefold().split()) for item in value]
+    if any(not item for item in found):
+        raise ValueError("an empty word")
+    return tuple(dict.fromkeys(found))
+
+
+class CheckRule(BaseModel):
+    """One check as rules.yaml writes it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: CheckId
+    words: str = Field(min_length=1, max_length=120)
+    words_none: str | None = Field(None, min_length=1, max_length=120)
+    words_text: str | None = Field(None, min_length=1, max_length=120)
+    action: str = Field(min_length=1, max_length=120)
+    action_none: str | None = Field(None, min_length=1, max_length=120)
+    days: int | None = Field(None, ge=1, le=3650)
+    most: int | None = Field(None, ge=0, le=20)
+
+    @model_validator(mode="after")
+    def _complete(self) -> Self:
+        lacking = sorted(name for name in NEEDS[self.id] if getattr(self, name) is None)
+        if lacking:
+            raise ValueError(f"the check {self.id} needs {', '.join(lacking)}")
+        allowed = BLANKS[self.id]
+        for name in ("words", "words_none", "words_text", "action", "action_none"):
+            text = getattr(self, name)
+            if text is None:
+                continue
+            used = {blank for _, blank, _, _ in Formatter().parse(text) if blank is not None}
+            if not used <= allowed:
+                wrong = ", ".join(sorted(used - allowed)) or "{}"
+                raise ValueError(f"the check {self.id} can't fill {wrong} in its {name}")
+        return self
+
+
+class _Rating(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    red_from: int = Field(ge=1, le=20)
+    amber_from: int = Field(ge=1, le=20)
+
+    @model_validator(mode="after")
+    def _in_order(self) -> Self:
+        if self.amber_from > self.red_from:
+            raise ValueError("amber_from can't be more than red_from")
+        return self
+
+
+class _Waiting(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    needs_contacts: str = Field(min_length=1, max_length=120)
+    not_known: str = Field(min_length=1, max_length=120)
+
+
+class _Fields(BaseModel):
+    """Contour's own deal fields the checks read, by our names in the HubSpot field map."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    decision_maker: str
+    incumbent: str
+    risks: tuple[str, ...] = ()
+
+
+class _Answers(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    yes_words: tuple[str, ...] = Field(min_length=1)
+    no_words: tuple[str, ...] = Field(min_length=1)
+
+    @field_validator("yes_words", "no_words")
+    @classmethod
+    def _lower(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        return _words(value)
+
+    @model_validator(mode="after")
+    def _apart(self) -> Self:
+        both = sorted(set(self.yes_words) & set(self.no_words))
+        if both:
+            raise ValueError(f"{both[0]!r} is both a yes and a no")
+        return self
+
+
+class _Competitors(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    words: tuple[str, ...] = Field(min_length=1)
+    not_after: tuple[str, ...] = ()  # single words, like "no"
+
+    @field_validator("words", "not_after")
+    @classmethod
+    def _lower(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        return _words(value)
+
+    @field_validator("not_after")
+    @classmethod
+    def _single(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if any(" " in word for word in value):
+            raise ValueError("not_after takes single words, like 'no'")
+        return value
+
+
+class _Role(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    role: str = Field(min_length=1, max_length=40)
+    words: tuple[str, ...] = Field(min_length=1)
+
+    @field_validator("words")
+    @classmethod
+    def _lower(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        return _words(value)
+
+
+class _SeniorTitles(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    roles: tuple[_Role, ...] = Field(min_length=1)
+    not_senior: tuple[str, ...] = ()
+
+    @field_validator("not_senior")
+    @classmethod
+    def _lower(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        return _words(value)
+
+
+class DealRules(BaseModel):
+    """rules.yaml, checked: every check once, each with what it needs."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    rating: _Rating
+    waiting: _Waiting
+    checks: tuple[CheckRule, ...]
+    fields: _Fields
+    answers: _Answers
+    competitors: _Competitors
+    senior_titles: _SeniorTitles
+
+    @field_validator("checks")
+    @classmethod
+    def _every_check_once(cls, value: tuple[CheckRule, ...]) -> tuple[CheckRule, ...]:
+        ids = [rule.id for rule in value]
+        twice = sorted({item for item in ids if ids.count(item) > 1})
+        if twice:
+            raise ValueError(f"the check {twice[0]} is listed twice")
+        lacking = [item for item in CHECK_IDS if item not in ids]
+        if lacking:
+            raise ValueError(f"the check {lacking[0]} isn't listed")
+        return value
+
+    def rule(self, check_id: CheckId) -> CheckRule:
+        return next(rule for rule in self.checks if rule.id == check_id)
+
+
+def read_rules(path: Path, field_map: FieldMap) -> DealRules:
+    """Reads and checks a rules file. Raises ValueError (Pydantic's, or naming the field) when it
+    is wrong, or names a field that isn't one of Contour's own deal fields in the map."""
+    rules = DealRules.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
+    ours = set(field_map.deal_custom)
+    named = [rules.fields.decision_maker, rules.fields.incumbent, *rules.fields.risks]
+    for name in named:
+        if name not in ours:
+            raise ValueError(
+                f"The deal checks read the field {name!r}, which isn't one of Contour's own deal "
+                "fields in the HubSpot field map (deal_custom)."
+            )
+    return rules
+
+
+@lru_cache
+def load_rules() -> DealRules:
+    """The rules in use, read once and checked. Restart the backend after editing them."""
+    return read_rules(RULES_FILE, load_field_map())
+
+
+# --- The facts ---------------------------------------------------------------------------------
+
+
+class DealContact(BaseModel):
+    """One contact on a deal, as the checks read it: the job title and the day of the last
+    contact. Never a name, an email address or a phone number."""
+
+    model_config = ConfigDict(frozen=True)
+
+    title: str | None = None
+    last_contact: date | None = None
+
+
+class DealFacts(BaseModel):
+    """What the checks and the playbook read about one deal, from our copy of HubSpot. Days are
+    Melbourne days. Not for the website as it is: `custom` holds the deal's own texts."""
+
+    model_config = ConfigDict(frozen=True)
+
+    pipeline: str | None = None  # labels, like "Sales Pipeline" and "Qualified Deal"
+    stage: str | None = None
+    owner_id: str | None = None
+    amount: Decimal | None = None
+    close_date: date | None = None
+    stage_entered: date | None = None
+    last_contact: date | None = Field(
+        None, description="The newest of the deal's and its company's last contact, as Today has it"
+    )
+    has_next_step: bool = False  # never the next step's text
+    next_activity: date | None = None
+    contacts_count: int | None = Field(None, description="HubSpot's own count of contacts")
+    contacts: tuple[DealContact, ...] | None = Field(
+        None, description="The contacts on the deal. None: our copy has no contacts yet"
+    )
+    custom: Mapping[str, str] = Field(default_factory=dict)  # Contour's own fields, by our name
+
+
+def melbourne_day(moment: datetime | None) -> date | None:
+    return moment.astimezone(MELBOURNE).date() if moment is not None else None
+
+
+def last_contact_day(*days: date | None) -> date | None:
+    """The newest of these days, or None when none is known (like Postgres's GREATEST)."""
+    known = [day for day in days if day is not None]
+    return max(known) if known else None
+
+
+def deal_facts(
+    deal: HubSpotDeal,
+    *,
+    company: HubSpotCompany | None,
+    contacts: Sequence[HubSpotContact] | None,
+) -> DealFacts:
+    """The facts of one deal from our copy. `contacts` are the contacts on the deal, or None when
+    our copy holds no contacts at all yet (the key can't read them): the checks that need them
+    then wait instead of guessing. The last contact is counted as Today counts it
+    (`store.deals_to_nudge`): the newest of the deal's last contacted, and its company's last
+    contacted and last activity."""
+    return DealFacts(
+        pipeline=deal.pipeline,
+        stage=deal.stage,
+        owner_id=deal.owner_id,
+        amount=deal.amount_aud,
+        close_date=deal.close_date,
+        stage_entered=melbourne_day(deal.stage_entered_at),
+        last_contact=last_contact_day(
+            deal.last_contacted,
+            company.last_contacted if company is not None else None,
+            melbourne_day(company.last_activity) if company is not None else None,
+        ),
+        has_next_step=bool((deal.next_step or "").strip()),
+        next_activity=melbourne_day(deal.next_activity_at),
+        contacts_count=deal.contacts_count,
+        contacts=None
+        if contacts is None
+        else tuple(
+            DealContact(title=contact.job_title, last_contact=melbourne_day(contact.last_activity))
+            for contact in contacts
+        ),
+        custom=dict(deal.custom_fields or {}),
+    )
+
+
+# --- The checks --------------------------------------------------------------------------------
+
+
+class CheckResult(BaseModel):
+    """One check on one deal. `words` is what a person reads: a flag's, or why it can't say yet.
+    `action` is a flag's one suggested next step. Neither holds a name or the deal's own text."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: CheckId
+    state: CheckState
+    words: str | None = None
+    action: str | None = None
+
+
+class DealChecks(BaseModel):
+    """Every check on one deal, most important first, and the rating they make."""
+
+    model_config = ConfigDict(frozen=True)
+
+    rating: Rating
+    flags: int = Field(description="How many checks flag the deal")
+    top: CheckResult | None = Field(None, description="The first flag: the most important one")
+    results: tuple[CheckResult, ...]
+
+
+def span(days: int) -> str:
+    """How long, in plain words: "1 day", "14 days", then months from 60 days ("3 months")."""
+    if days >= 60:
+        return f"{days // 30} months"
+    return "1 day" if days == 1 else f"{days} days"
+
+
+def _contacts(count: int) -> str:
+    return "one contact" if count == 1 else f"{count} contacts"
+
+
+def _clean(value: str | None) -> str:
+    return " ".join((value or "").casefold().split())
+
+
+def _flag(rule: CheckRule, *, none: bool = False, text: bool = False, **blanks: str) -> CheckResult:
+    words = rule.words_text if text else rule.words_none if none else rule.words
+    action = rule.action_none if none and rule.action_none else rule.action
+    return CheckResult(
+        id=rule.id,
+        state="flag",
+        words=(words or rule.words).format(**blanks),
+        action=action.format(**blanks),
+    )
+
+
+def _clear(rule: CheckRule) -> CheckResult:
+    return CheckResult(id=rule.id, state="clear")
+
+
+def _waiting(rule: CheckRule, rules: DealRules, state: CheckState) -> CheckResult:
+    words = rules.waiting.needs_contacts if state == "needs_contacts" else rules.waiting.not_known
+    return CheckResult(id=rule.id, state=state, words=words)
+
+
+def _has(text: str, phrase: str) -> bool:
+    """Whether `phrase` is in `text` as whole words (both already lower case)."""
+    return re.search(rf"(?<![a-z0-9]){re.escape(phrase)}(?![a-z0-9])", text) is not None
+
+
+def senior_role(title: str | None, rules: DealRules) -> tuple[str, int] | None:
+    """The role a job title names, like ("the CFO", 1), with its place in the rules (0 is the
+    most senior), or None when the title isn't senior."""
+    text = _clean(title)
+    if not text or any(_has(text, word) for word in rules.senior_titles.not_senior):
+        return None
+    for rank, role in enumerate(rules.senior_titles.roles):
+        if any(_has(text, word) for word in role.words):
+            return role.role, rank
+    return None
+
+
+def names_competitor(text: str | None, rules: DealRules) -> bool:
+    """Whether a text names a competitor: one of the words, without "no" or the like in the
+    `LOOK_BACK_WORDS` words before it ("no strong competitor" doesn't count)."""
+    clean = _clean(text)
+    for word in rules.competitors.words:
+        for found in re.finditer(rf"(?<![a-z0-9]){re.escape(word)}(?![a-z0-9])", clean):
+            before = re.findall(r"[a-z0-9']+", clean[: found.start()])[-LOOK_BACK_WORDS:]
+            if not set(before) & set(rules.competitors.not_after):
+                return True
+    return False
+
+
+Check = Callable[[DealFacts, date, DealRules, CheckRule, int], CheckResult]
+
+
+def _close_date_passed(
+    facts: DealFacts, today: date, rules: DealRules, rule: CheckRule, quiet_days: int
+) -> CheckResult:
+    if facts.close_date is None or facts.close_date >= today:
+        return _clear(rule)
+    return _flag(rule, span=span((today - facts.close_date).days))
+
+
+def _no_next_step(
+    facts: DealFacts, today: date, rules: DealRules, rule: CheckRule, quiet_days: int
+) -> CheckResult:
+    if facts.has_next_step or facts.next_activity is not None:
+        return _clear(rule)
+    return _flag(rule)
+
+
+def _no_contact(
+    facts: DealFacts, today: date, rules: DealRules, rule: CheckRule, quiet_days: int
+) -> CheckResult:
+    """As Today: no contact for `quiet_days` days or more, or ever."""
+    if facts.last_contact is None:
+        return _flag(rule, none=True)
+    days = (today - facts.last_contact).days
+    return _flag(rule, span=span(days)) if days >= quiet_days else _clear(rule)
+
+
+def _stuck_in_stage(
+    facts: DealFacts, today: date, rules: DealRules, rule: CheckRule, quiet_days: int
+) -> CheckResult:
+    if facts.stage_entered is None:
+        return _waiting(rule, rules, "not_known")
+    days = (today - facts.stage_entered).days
+    return _flag(rule, span=span(days)) if days >= (rule.days or 0) else _clear(rule)
+
+
+def _senior_not_contacted(
+    facts: DealFacts, today: date, rules: DealRules, rule: CheckRule, quiet_days: int
+) -> CheckResult:
+    """The senior contact quiet the longest (never first), the most senior on a tie."""
+    if facts.contacts is None:
+        return _waiting(rule, rules, "needs_contacts")
+    quiet: list[tuple[int, int, int, str]] = []
+    for contact in facts.contacts:
+        found = senior_role(contact.title, rules)
+        if found is None:
+            continue
+        role, rank = found
+        if contact.last_contact is None:
+            quiet.append((0, 0, rank, role))
+            continue
+        days = (today - contact.last_contact).days
+        if days >= (rule.days or 0):
+            quiet.append((1, -days, rank, role))
+    if not quiet:
+        return _clear(rule)
+    never, minus_days, _, role = min(quiet)
+    if never == 0:
+        return _flag(rule, none=True, role=role)
+    return _flag(rule, role=role, span=span(-minus_days))
+
+
+def _no_decision_maker(
+    facts: DealFacts, today: date, rules: DealRules, rule: CheckRule, quiet_days: int
+) -> CheckResult:
+    """Tagged when the field holds a yes, or any other answer than a no (it may name them)."""
+    value = _clean(facts.custom.get(rules.fields.decision_maker))
+    if value and value not in rules.answers.no_words:
+        return _clear(rule)
+    return _flag(rule)
+
+
+def _incumbent_or_competitor(
+    facts: DealFacts, today: date, rules: DealRules, rule: CheckRule, quiet_days: int
+) -> CheckResult:
+    if _clean(facts.custom.get(rules.fields.incumbent)) in rules.answers.yes_words:
+        return _flag(rule)
+    if any(names_competitor(facts.custom.get(name), rules) for name in rules.fields.risks):
+        return _flag(rule, text=True)
+    return _clear(rule)
+
+
+def _few_contacts(
+    facts: DealFacts, today: date, rules: DealRules, rule: CheckRule, quiet_days: int
+) -> CheckResult:
+    """HubSpot's own count, else the contacts our copy has on the deal."""
+    count = facts.contacts_count
+    if count is None and facts.contacts is not None:
+        count = len(facts.contacts)
+    if count is None:
+        return _waiting(rule, rules, "needs_contacts")
+    if count > (rule.most or 0):
+        return _clear(rule)
+    return _flag(rule, none=True) if count == 0 else _flag(rule, contacts=_contacts(count))
+
+
+CHECKS: Final[Mapping[CheckId, Check]] = {
+    "close_date_passed": _close_date_passed,
+    "no_next_step": _no_next_step,
+    "no_contact": _no_contact,
+    "stuck_in_stage": _stuck_in_stage,
+    "senior_not_contacted": _senior_not_contacted,
+    "no_decision_maker": _no_decision_maker,
+    "incumbent_or_competitor": _incumbent_or_competitor,
+    "few_contacts": _few_contacts,
+}
+
+
+def rating_of(flags: int, rules: DealRules) -> Rating:
+    if flags >= rules.rating.red_from:
+        return "red"
+    return "amber" if flags >= rules.rating.amber_from else "green"
+
+
+def check_deal(
+    facts: DealFacts, *, today: date, quiet_days: int, rules: DealRules | None = None
+) -> DealChecks:
+    """Every check on one deal, in the rules' order, and its rating. `today` is the Melbourne
+    day; `quiet_days` is the setting `today_quiet_days`, the one Today uses."""
+    rules = rules or load_rules()
+    results = tuple(CHECKS[rule.id](facts, today, rules, rule, quiet_days) for rule in rules.checks)
+    flags = [result for result in results if result.state == "flag"]
+    return DealChecks(
+        rating=rating_of(len(flags), rules),
+        flags=len(flags),
+        top=flags[0] if flags else None,
+        results=results,
+    )

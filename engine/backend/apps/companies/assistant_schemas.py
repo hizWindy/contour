@@ -16,6 +16,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from apps.companies.deals.checks import CheckId, Rating
 from apps.companies.schemas import (
     MAX_RECIPIENTS,
     Address,
@@ -33,6 +34,7 @@ from core.api.models import SafeText, no_default_in_types, optional_in_types
 
 # unclear (PLAN-V23 choice 4): the words are too unclear to make a command. The bar stops before
 # the card, with the words in `read_back`. research (PLAN-V27 T4-1): "Research Northwind".
+# open_deal (PLAN-V29 T5-6): "What's next on the Northwind deal?" opens the deal.
 AssistantAction = Literal[
     "pre_read",
     "log_call",
@@ -40,6 +42,7 @@ AssistantAction = Literal[
     "email",
     "open",
     "research",
+    "open_deal",
     "change",
     "send",
     "cancel",
@@ -550,6 +553,43 @@ class AssistantResearchStarted(Out):
     )
 
 
+class TodayCompany(Out):
+    key: str = Field(description="The company's key: its HubSpot id", examples=["201"])
+    name: str
+
+
+class AssistantDealHit(Out):
+    """One active deal a command may mean (PLAN-V29 T5-6), as the Deals tab rates it."""
+
+    id: str = Field(description="HubSpot's deal id: its page on the Deals tab")
+    name: str
+    company: TodayCompany
+    stage: str | None = Field(description="HubSpot's stage, like Qualified Deal")
+    rating: Rating = Field(description="red, amber or green, as on the Deals tab")
+    top_flag: str | None = Field(description="Its top check in words, if any")
+    owner: str | None = Field(description="Its owner's name, from our copy of HubSpot")
+
+
+class AssistantDeal(Out):
+    """The deal a command means (PLAN-V29 T5-6, `open_deal`): an active deal (HubSpot doesn't mark
+    its stage closed), found by its company or its own name."""
+
+    heard: str = Field(
+        description="The company's or the deal's name as heard. Empty when the command named "
+        "none: the company on screen"
+    )
+    found: AssistantDealHit | None = Field(
+        description="The deal to open: the one that matches. None when several do, or none"
+    )
+    choices: list[AssistantDealHit] = Field(
+        description="Two or more that match, as the Deals tab orders them (red first), at most 5"
+    )
+    level: Level = Field(
+        description="sure: open it at once. likely: suggest it (the company was a likely "
+        "match). unsure: pick one of the choices, or none matched"
+    )
+
+
 class AssistantCommand(Out):
     """What a command would do. Nothing is written or sent: the review card does that."""
 
@@ -557,7 +597,7 @@ class AssistantCommand(Out):
     # them optional.
     model_config = ConfigDict(
         json_schema_extra=optional_in_types(
-            "call_type", "outcome", "quick", "follow_up_day", "research"
+            "call_type", "outcome", "quick", "follow_up_day", "research", "deal"
         )
     )
 
@@ -615,6 +655,12 @@ class AssistantCommand(Out):
         "other actions",
         json_schema_extra=no_default_in_types,
     )
+    deal: AssistantDeal | None = Field(
+        None,
+        description="For open_deal (PLAN-V29 T5-6): the deal to open, or the choices. None for "
+        "other actions",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 # --- Today (T1-3, the contract's part 2) ---------------------------------------------------------
@@ -632,11 +678,6 @@ TaskGroup = Literal["overdue", "today", "soon"]
 TaskPriorityName = Literal["low", "medium", "high"]
 MeetingDay = Literal["today", "tomorrow"]
 DealReason = Literal["close_date_passed", "quiet"]
-
-
-class TodayCompany(Out):
-    key: str = Field(description="The company's key: its HubSpot id", examples=["201"])
-    name: str
 
 
 class TodayTask(Out):
@@ -708,11 +749,42 @@ class TodayDeal(Out):
     hubspot_url: str | None
 
 
+# A deal line's rating (PLAN-V29 choice 37): only a deal with a check to act on has one.
+DealStepRating = Literal["red", "amber"]
+
+
+class TodayDealStep(Out):
+    """One of my active deals with its top check and one suggested action (PLAN-V29 T5-6,
+    choice 37), for "Make it a task", "Open deal" and "Not now"."""
+
+    id: str = Field(
+        description="HubSpot's deal id: its page on the Deals tab, the task's `deal_id`, and "
+        "Not now's"
+    )
+    name: str
+    company: TodayCompany
+    stage: str | None = Field(description="HubSpot's stage, like Qualified Deal")
+    rating: DealStepRating = Field(description="red from 2 flags, amber from 1 (TBC)")
+    flags: int = Field(description="How many of the deal's checks flag it")
+    check: CheckId = Field(description="Its top check: the Deals tab's top flag")
+    words: str = Field(description="The check in words, like 'Not contacted for 3 months: the CFO'")
+    action: str = Field(
+        description="The one suggested action, like 'Call the CFO: not contacted for 3 months'. "
+        "Make it a task uses it as the task's subject"
+    )
+    task_kind: NoteTaskKind = Field(
+        description="The task's kind for Make it a task: call when the action is a call to "
+        "make, else todo"
+    )
+    hubspot_url: str | None
+
+
 class Today(Out):
     """The Assistant's first page: my day, the most urgent first. Free: no Claude request."""
 
-    # Added in PLAN-V23 T2-3: the API always sends it, and the website's types leave it optional.
-    model_config = ConfigDict(json_schema_extra=optional_in_types("pre_reads"))
+    # Added in PLAN-V23 T2-3 and PLAN-V29 T5-6: the API always sends them, and the website's types
+    # leave them optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("pre_reads", "deal_steps"))
 
     parts: list[TodayPart] = Field(
         description="The parts this person sees, in order. A part left out also comes back empty"
@@ -741,6 +813,14 @@ class Today(Out):
         "without contact"
     )
     deals_more: int = Field(description="More such deals beyond the ones listed (50 at most)")
+    deal_steps: list[TodayDealStep] = Field(
+        default_factory=list,
+        description="PLAN-V29 T5-6: my active deals (HubSpot doesn't mark the stage closed) with "
+        "a check to act on, each with its top check and one suggested action: red first, as the "
+        "Deals tab orders them, at most 10, without the ones I said Not now to in the last 7 "
+        "days. Only with the Deals tick, never for a Viewer",
+        json_schema_extra=no_default_in_types,
+    )
     quiet_days: int = Field(description="The days without contact that make a deal quiet")
     checked_at: datetime = Field(
         description="When the tasks shown were read from HubSpot. When none could be read: when "
@@ -781,6 +861,18 @@ class AssistantTaskIn(BaseModel):
         max_length=32,
         pattern=r"^[A-Za-z0-9_-]+$",
         description="A teammate's HubSpot owner id, from GET /team. None: me",
+    )
+    deal_id: str | None = Field(
+        None,
+        max_length=32,
+        pattern=r"^[0-9]+$",
+        description=(
+            "The deal the task is about (PLAN-V29 T5-4: the Deals tab's 'Make it a task'): the "
+            "task is linked to the deal too. One of the company's deals in our HubSpot copy "
+            "(422 `deal_not_on_company` otherwise). None: the company only, which needs the Call "
+            "logs or the Meetings tick: with the Deals tick only, 403 `feature_not_allowed`"
+        ),
+        examples=["501"],
     )
 
 

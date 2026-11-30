@@ -23,6 +23,10 @@ It is for clicking through the website (and for browser checks) without the real
   the days a report stays fresh ("Sample Logistics Pty Ltd", 45 days), and one that didn't finish
   ("Sample Health Partners"). A research started in the tab runs with the FakeClaude, so its
   findings arrive as a real one's do.
+- Three made-up active deals are added at start for the Deals tab (PLAN-V29 T5-5): one red, one
+  amber with a ready review, and one green, for two made-up owners (`add_sample_deals`). The fake
+  HubSpot has them too, and may write their fields, so "Update HubSpot" can be tried. Deal reviews
+  stay off until the Settings page turns them on; then the FakeClaude writes them.
 - Sign-in is OFF, whatever engine/.env says, so the website works as it always has. `--auth` turns
   it on (`AUTH_REQUIRED=true`) and makes a demo Admin, `demo@example.test` (or `demo`), with a new
   random password printed once when it starts. The sign-in tables are wiped on every start, so the
@@ -67,6 +71,7 @@ WIPED_TABLES = (
     "core.hubspot_writes",
     "core.hubspot_syncs",
     "companies.research_reports",
+    "companies.deal_reviews",
 )
 
 
@@ -202,6 +207,242 @@ def fake_claude(today: date, delay_seconds: float = DELAY_SECONDS) -> "FakeClaud
     )
 
 
+# The Deals tab's made-up deals (PLAN-V29 T5-5): their ids are far from the export's.
+SAMPLE_OWNERS = (("990000001", "Sam Example"), ("990000002", "Alex Example"))
+SAMPLE_COMPANIES = (
+    ("990000101", "Northwind"),
+    ("990000102", "Sample Logistics Pty Ltd"),
+    ("990000103", "Sample Freight Pty Ltd"),
+)
+SAMPLE_DEALS = ("990000501", "990000502", "990000503")  # red, amber, green
+SAMPLE_PIPELINE = "default"
+SAMPLE_STAGES = (  # (id, label, closed, order): the fake HubSpot's Sales Pipeline
+    ("34700939", "Unqualified Information Deal", False, 0),
+    ("presentationscheduled", "Qualified Deal", False, 3),
+    ("closedwon", "Ordered - Contract Signed", True, 12),
+)
+
+
+def sample_deal_rows(today: date) -> list[dict[str, Any]]:
+    """The three made-up deals as our copy keeps them: red (six flags), amber (a strong
+    incumbent named) and green (nothing to flag)."""
+    red, amber, green = SAMPLE_DEALS
+    (sam, _), (alex, _) = SAMPLE_OWNERS
+    base = {"pipeline": "Sales Pipeline", "pipeline_id": SAMPLE_PIPELINE, "source": "api"}
+    return [
+        base
+        | {
+            "hubspot_deal_id": red,
+            "hubspot_company_id": SAMPLE_COMPANIES[0][0],
+            "name": "Northwind - Fitout",
+            "stage": "Qualified Deal",
+            "stage_id": "presentationscheduled",
+            "amount_aud": 450_000,
+            "close_date": today - timedelta(days=20),
+            "owner": "Sam Example",
+            "owner_id": sam,
+            "last_contacted": today - timedelta(days=40),
+            "next_step": None,
+            "stage_entered_at": _at(today - timedelta(days=70)),
+            "contacts_count": 1,
+            "custom_fields": {},
+        },
+        base
+        | {
+            "hubspot_deal_id": amber,
+            "hubspot_company_id": SAMPLE_COMPANIES[1][0],
+            "name": "Sample Logistics - Level 3",
+            "stage": "Qualified Deal",
+            "stage_id": "presentationscheduled",
+            "amount_aud": 180_000,
+            "close_date": today + timedelta(days=60),
+            "owner": "Sam Example",
+            "owner_id": sam,
+            "last_contacted": today - timedelta(days=3),
+            "next_step": "Send the floor plan",
+            "stage_entered_at": _at(today - timedelta(days=10)),
+            "contacts_count": 3,
+            "custom_fields": {"decision_maker_tagged": "Yes", "strong_incumbent": "Yes"},
+        },
+        base
+        | {
+            "hubspot_deal_id": green,
+            "hubspot_company_id": SAMPLE_COMPANIES[2][0],
+            "name": "Sample Freight - New office",
+            "stage": "Unqualified Information Deal",
+            "stage_id": "34700939",
+            "amount_aud": None,
+            "close_date": today + timedelta(days=90),
+            "owner": "Alex Example",
+            "owner_id": alex,
+            "last_contacted": today - timedelta(days=2),
+            "next_step": "Book the site visit",
+            "stage_entered_at": _at(today - timedelta(days=5)),
+            "contacts_count": 2,
+            "custom_fields": {"decision_maker_tagged": "Yes", "strong_incumbent": "No"},
+        },
+    ]
+
+
+def _at(day: date) -> Any:
+    from datetime import UTC, datetime, time
+
+    return datetime.combine(day, time(1, 0), tzinfo=UTC)
+
+
+def sample_review(deal_id: str, today: date) -> Any:
+    """A ready review of the amber deal, as the FakeClaude would write it: each line with its
+    source, a fill from the one call, and an email."""
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from apps.companies.deals.models import DealReview
+    from apps.companies.deals.review import (
+        ReviewBody,
+        ReviewEmail,
+        ReviewFill,
+        ReviewLine,
+        ReviewSource,
+    )
+
+    called = today - timedelta(days=3)
+    body = ReviewBody(
+        this_week=ReviewLine(
+            text="Ask who the other fitout firm is, and what they offered.", sources=["F9", "C1"]
+        ),
+        next_steps=[
+            ReviewLine(text="Send the floor plan for level 3.", sources=["F6"]),
+            ReviewLine(text="Book a site visit with their operations lead.", sources=["C1"]),
+        ],
+        missing=[ReviewLine(text="The budget for the fitout.", sources=["F2"])],
+        fills=[
+            ReviewFill(
+                field="second_contact_talked_to",
+                label="Second contact talked to",
+                value="Yes",
+                source="C1",
+                call_id="990000301",
+                called_on=called,
+            )
+        ],
+        email=ReviewEmail(
+            subject="Level 3 floor plan",
+            subject_sources=["F6"],
+            lines=[
+                ReviewLine(text="Hi, thanks for your time on the phone this week.", sources=["C1"]),
+                ReviewLine(
+                    text="As promised, the floor plan for level 3 is attached.", sources=["F6"]
+                ),
+                ReviewLine(
+                    text="Could we visit the site next week to walk through it?", sources=["C1"]
+                ),
+            ],
+        ),
+    )
+    sources = [
+        ReviewSource(id="C1", kind="call", label="HubSpot call", date=called),
+        ReviewSource(id="F2", kind="deal", label="HubSpot: deal"),
+        ReviewSource(id="F6", kind="deal", label="HubSpot: next step"),
+        ReviewSource(id="F9", kind="deal", label="HubSpot: field"),
+    ]
+    return DealReview(
+        hubspot_deal_id=deal_id,
+        status="ready",
+        facts={"deal": 12, "calls": 1, "report": 0, "names_ok": False, "rating": "amber"},
+        review=body.model_dump(mode="json"),
+        sources=[source.model_dump(mode="json") for source in sources],
+        report_used=False,
+        cost_usd=Decimal("0.02"),
+        finished_at=datetime.now(UTC),
+    )
+
+
+async def add_sample_deals(session: Any, today: date) -> list[str]:
+    """The Deals tab's made-up deals in our copy: their owners, companies, the Sales Pipeline's
+    stages, a call with the amber deal's company and a ready review of it. Written afresh on
+    every start. Returns the deals' ids."""
+    from datetime import UTC, datetime, time
+
+    from sqlalchemy import delete
+    from sqlalchemy.dialects.postgresql import insert
+
+    from core.hubspot.models import (
+        HubSpotCall,
+        HubSpotCompany,
+        HubSpotDeal,
+        HubSpotDealStage,
+        HubSpotOwner,
+    )
+
+    companies = [company_id for company_id, _ in SAMPLE_COMPANIES]
+    await session.execute(delete(HubSpotCall).where(HubSpotCall.hubspot_company_id.in_(companies)))
+    await session.execute(delete(HubSpotCompany).where(HubSpotCompany.hubspot_id.in_(companies)))
+    for owner_id, name in SAMPLE_OWNERS:
+        owner = insert(HubSpotOwner).values(owner_id=owner_id, name=name, archived=False)
+        await session.execute(
+            owner.on_conflict_do_update(
+                index_elements=[HubSpotOwner.owner_id], set_={"name": name, "archived": False}
+            )
+        )
+    for stage_id, label, closed, order in SAMPLE_STAGES:
+        stage = insert(HubSpotDealStage).values(
+            pipeline_id=SAMPLE_PIPELINE,
+            stage_id=stage_id,
+            pipeline="Sales Pipeline",
+            label=label,
+            display_order=order,
+            closed=closed,
+        )
+        await session.execute(
+            stage.on_conflict_do_update(
+                index_elements=[HubSpotDealStage.pipeline_id, HubSpotDealStage.stage_id],
+                set_={"label": label, "closed": closed, "display_order": order},
+            )
+        )
+    session.add_all(
+        HubSpotCompany(hubspot_id=company_id, name=name, city="Melbourne", source="api")
+        for company_id, name in SAMPLE_COMPANIES
+    )
+    await session.flush()
+    session.add_all(HubSpotDeal(**row) for row in sample_deal_rows(today))
+    session.add(
+        HubSpotCall(
+            hubspot_id="990000301",
+            hubspot_company_id=SAMPLE_COMPANIES[1][0],
+            called_at=datetime.combine(today - timedelta(days=3), time(1, 0), tzinfo=UTC),
+            outcome="Connected",
+            owner="Sam Example",
+            note="They like our design, but another fitout firm is pitching. We spoke to their "
+            "operations lead as well.",
+        )
+    )
+    await session.flush()
+    session.add(sample_review(SAMPLE_DEALS[1], today))
+    await session.commit()
+    return list(SAMPLE_DEALS)
+
+
+def add_sample_hubspot(fake: Any, today: date) -> None:
+    """The made-up deals in the fake HubSpot, with their fields' kinds, so "Update HubSpot" can
+    preview and fill them (the fake key may write deals)."""
+    from tests.core.hubspot_fake import deal_definitions
+
+    fake.grant_deal_writes()
+    fake.deal_fields = deal_definitions()
+    for company_id, name in SAMPLE_COMPANIES:
+        fake.add_company(company_id, name=name, city="Melbourne")
+    for row in sample_deal_rows(today):
+        fake.add_deal(
+            row["hubspot_deal_id"],
+            row["hubspot_company_id"],
+            dealname=row["name"],
+            dealstage=row["stage_id"],
+            pipeline=SAMPLE_PIPELINE,
+            closedate=row["close_date"].isoformat(),
+            hubspot_owner_id=row["owner_id"],
+        )
+
+
 def fake_hubspot() -> Any:
     """A fake HubSpot holding the export's companies, offices and deals, with every permission,
     so the connection page, "Sync now" and "Send to HubSpot" all work without touching the real
@@ -215,7 +456,11 @@ def fake_hubspot() -> Any:
 
     fake = FakeHubSpot()
     fake.grant_writes()
-    fake.owners_active = [Owner("1", "Sample Owner", False)]
+    fake.owners_active = [
+        Owner("1", "Sample Owner", False),
+        *(Owner(owner_id, name, False) for owner_id, name in SAMPLE_OWNERS),
+    ]
+    add_sample_hubspot(fake, date.today())
     if not EXPORT.is_file():
         return fake
     export = read_export(EXPORT)
@@ -629,6 +874,18 @@ async def seed_research_reports(now: datetime) -> str:
     return f"Added {len(rows)} research reports for the Research tab (all fake)."
 
 
+async def seed_deals_sample(today: date) -> str:
+    """Adds the Deals tab's made-up deals to the e2e database."""
+    from core.db.engine import get_engine, get_sessionmaker
+
+    try:
+        async with get_sessionmaker()() as session:
+            deals = await add_sample_deals(session, today)
+    finally:
+        await get_engine().dispose()
+    return f"Added {len(deals)} made-up deals for the Deals tab: red, amber and green."
+
+
 async def serve(app: "FastAPI") -> None:
     import uvicorn
 
@@ -696,6 +953,8 @@ def main(argv: list[str] | None = None) -> int:
     print(seeded, file=sys.stderr)
     reports = asyncio.run(seed_research_reports(datetime.now(UTC)), loop_factory=loop_factory())
     print(reports, file=sys.stderr)
+    deals = asyncio.run(seed_deals_sample(date.today()), loop_factory=loop_factory())
+    print(deals, file=sys.stderr)
     if args.auth:
         password = demo_password()
         print(asyncio.run(make_demo_admin(password), loop_factory=loop_factory()), file=sys.stderr)

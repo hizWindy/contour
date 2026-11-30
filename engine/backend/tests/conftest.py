@@ -88,6 +88,8 @@ TEST_TABLES = (
     "companies.account_news",
     "companies.account_picks",
     "companies.research_reports",  # PLAN-V29 T3-1
+    "companies.deal_not_now",  # PLAN-V29 T5-6
+    "companies.deal_reviews",  # PLAN-V29 T5-3
     "companies.voice_sessions",
     "companies.learned_names",
     "companies.meeting_forms",
@@ -114,6 +116,8 @@ TEST_TABLES = (
     "core.hubspot_syncs",
     "core.hubspot_owner_teams",
     "core.hubspot_owners",
+    "core.hubspot_deal_contacts",  # PLAN-V29 T5-1
+    "core.hubspot_deal_stages",  # PLAN-V29 T5-1
     "core.hubspot_deals",
     "core.hubspot_offices",
     "core.hubspot_companies",

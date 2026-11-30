@@ -114,6 +114,10 @@ EDITABLE_KEYS: Final[list[str]] = [
     "prep_reuse_days",
     "model_prep",
     "search_ahead_cap_usd",
+    # Deal reviews on the Deals tab (PLAN-V29 T5-3)
+    "deal_review_enabled",
+    "deal_review_cap_usd",
+    "deal_review_reuse_days",
     # Property Daily (PLAN-V16)
     "property_daily_enabled",
     "source_pages_per_day",
@@ -145,6 +149,7 @@ CEILINGS: Final[dict[str, str]] = {
     "daily_cap_usd": "hard_daily_cap_usd",
     "prep_cap_usd": "hard_company_cap_usd",
     "search_ahead_cap_usd": "hard_daily_cap_usd",
+    "deal_review_cap_usd": "hard_daily_cap_usd",  # PLAN-V29 T5-3
     "run_company_concurrency": "hard_concurrency",
     "run_discover_concurrency": "hard_concurrency",
     "max_concurrent_runs": "hard_concurrency",
@@ -540,6 +545,13 @@ class Settings(BaseSettings):
     prep_reuse_days: int = Field(7, ge=1, le=30)  # a ready prep is reused this long, for free
     model_prep: ClaudeModel | None = "claude-sonnet-5-5"  # None: claude_model
     search_ahead_cap_usd: Decimal = Field(Decimal("5"), ge=Decimal("1"), le=Decimal("100"))
+
+    # --- Deal reviews (PLAN-V29 T5-3, choice 33). Off until Al-khair switches them on (A2). ---
+    # One small Claude request on model_prep when a deal is opened (about US$0.02, TBC). The day
+    # cap counts every deal review since midnight in Melbourne: US$5 to start (TBC, A2).
+    deal_review_enabled: StrictBool = False
+    deal_review_cap_usd: Decimal = Field(Decimal("5"), ge=Decimal("1"), le=Decimal("100"))
+    deal_review_reuse_days: int = Field(7, ge=1, le=30)  # a ready review is reused this long, free
 
     # --- Property Daily and Arealytics (PLAN-V16). Each is off until Al-khair switches it on. ---
     # Our connectors read each tool in a browser of their own (core/browser, core/sources), at a

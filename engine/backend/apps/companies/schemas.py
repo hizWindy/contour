@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from apps.companies.deals import DealState, StageKind
+from apps.companies.deals.stages import DealState, StageKind
 from core.api.models import SafeText, no_default_in_types, optional_in_types
 from core.config import VoiceTool
 from core.hubspot.meetings import Meeting, MeetingsState, MeetingWhere

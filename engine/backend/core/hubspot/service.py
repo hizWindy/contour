@@ -16,9 +16,12 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.hubspot.importer import CompanyRow, DealRow, HubSpotExport, OfficeRow
+from core.hubspot.mapping import DealContactRow, DealStageRow
 from core.hubspot.models import (
     HubSpotCompany,
     HubSpotDeal,
+    HubSpotDealContact,
+    HubSpotDealStage,
     HubSpotOffice,
     HubSpotOwner,
     HubSpotOwnerTeam,
@@ -158,6 +161,33 @@ async def upsert_owners(session: AsyncSession, owners: Sequence[dict[str, Any]])
             )
         )
     return len(owners)
+
+
+async def replace_deal_stages(session: AsyncSession, stages: Sequence[DealStageRow]) -> int:
+    """Replaces every pipeline stage with these (PLAN-V29 T5-1): a stage HubSpot removed goes,
+    and one it renamed or closed takes its new label and flag. The caller commits, and never
+    sends an empty list (an empty answer is more likely a fault). Returns how many rows."""
+    rows = [stage.model_dump() for stage in stages]
+    await session.execute(delete(HubSpotDealStage))
+    for chunk in _chunks(rows):
+        await session.execute(insert(HubSpotDealStage).values(list(chunk)))
+    return len(rows)
+
+
+async def replace_deal_contacts(
+    session: AsyncSession, deal_ids: Sequence[str], links: Sequence[DealContactRow]
+) -> int:
+    """Replaces the contacts on these deals with `links` (PLAN-V29 T5-1): a contact taken off a
+    deal goes, and a deal with no link left keeps none. Other deals keep theirs. Every deal must
+    be in our copy. The caller commits. Returns how many links it saved."""
+    for ids in _chunks(list(dict.fromkeys(deal_ids)), ID_CHUNK):
+        await session.execute(
+            delete(HubSpotDealContact).where(HubSpotDealContact.hubspot_deal_id.in_(list(ids)))
+        )
+    rows = [link.model_dump() for link in links]
+    for chunk in _chunks(rows):
+        await session.execute(insert(HubSpotDealContact).values(list(chunk)))
+    return len(rows)
 
 
 async def replace_owner_teams(session: AsyncSession, teams: Sequence[dict[str, Any]]) -> int:

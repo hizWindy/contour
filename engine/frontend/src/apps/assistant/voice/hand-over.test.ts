@@ -4,13 +4,21 @@
  * its page (starting it first if need be), and any other answer shows its read-back. Made-up names
  * only.
  */
+import { matchRoutes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiProblem } from '@/api/client'
-import type { AssistantCommand, AssistantMeetingHit, AssistantOpen } from '@/api/types'
+import type {
+  AssistantCommand,
+  AssistantDeal,
+  AssistantDealHit,
+  AssistantMeetingHit,
+  AssistantOpen,
+} from '@/api/types'
 import { LEAD_FINDER } from '@/apps/lead-finder/module'
+import { routes } from '@/router'
 import { OLD_PATHS } from '../old-addresses'
 import { closeCard, openedCard } from '../card/store'
-import { handOver, LEAD_FINDER_START, pageFor } from './hand-over'
+import { dealPath, handOver, LEAD_FINDER_START, pageFor } from './hand-over'
 import { closeVoiceBar, openVoiceBar } from './store'
 import { MOVED_UNDER_COMPANIES, onPageOf } from './on-page'
 
@@ -257,6 +265,97 @@ describe('handOver', () => {
       unsure: null,
       again: false,
     })
+  })
+})
+
+describe('open_deal (PLAN-V29 T5-6): "What\'s next on the Northwind deal?"', () => {
+  const NORTHWIND_FITOUT: AssistantDealHit = {
+    id: '501',
+    name: 'Northwind fitout',
+    company: { key: '301', name: 'Northwind Pty Ltd' },
+    stage: 'Qualified Deal',
+    rating: 'red',
+    top_flag: 'Not contacted for 3 months: the CFO',
+    owner: 'Jo Sample',
+  }
+
+  function dealCommand(deal: AssistantDeal, change: Partial<AssistantCommand> = {}) {
+    return {
+      kind: 'command' as const,
+      command: command({
+        action: 'open_deal',
+        read_back: 'Open Northwind fitout.',
+        note_text: null,
+        deal,
+        ...change,
+      }),
+      words: "What's next on the Northwind deal?",
+      source: 'typed' as const,
+    }
+  }
+
+  it('a deal it is sure of opens its page on the Deals tab, with no card', () => {
+    const go = vi.fn<(to: string) => void>()
+    const after = handOver(
+      dealCommand({ heard: 'Northwind', found: NORTHWIND_FITOUT, choices: [], level: 'sure' }),
+      { go },
+    )
+    expect(after).toEqual({ kind: 'close' })
+    expect(go).toHaveBeenCalledWith('/deals/501')
+    expect(openedCard()).toBeNull()
+  })
+
+  it('a likely deal, or several, opens the card to pick one, and opens nothing yet', () => {
+    const go = vi.fn<(to: string) => void>()
+    const likely = dealCommand({
+      heard: 'North wind',
+      found: NORTHWIND_FITOUT,
+      choices: [],
+      level: 'likely',
+    })
+    expect(handOver(likely, { go })).toEqual({ kind: 'close' })
+    expect(openedCard()).toMatchObject({ kind: 'command', command: { action: 'open_deal' } })
+    closeCard()
+    const several = dealCommand(
+      {
+        heard: 'Northwind',
+        found: null,
+        choices: [NORTHWIND_FITOUT, { ...NORTHWIND_FITOUT, id: '502', name: 'Northwind stage 2' }],
+        level: 'unsure',
+      },
+      { read_back: 'Which Northwind Pty Ltd deal?' },
+    )
+    expect(handOver(several, { go })).toEqual({ kind: 'close' })
+    expect(openedCard()).toMatchObject({ kind: 'command', command: { action: 'open_deal' } })
+    closeCard()
+    expect(go).not.toHaveBeenCalled()
+  })
+
+  it('none says why in the bar, with Try again', () => {
+    const go = vi.fn<(to: string) => void>()
+    const after = handOver(
+      dealCommand(
+        { heard: 'Vitera', found: null, choices: [], level: 'unsure' },
+        {
+          read_back: 'Open a deal.',
+          unsure: 'No active deal matches "Vitera". Say its company or its name again.',
+        },
+      ),
+      { go },
+    )
+    expect(after).toEqual({
+      kind: 'show',
+      line: 'Open a deal.',
+      unsure: 'No active deal matches "Vitera". Say its company or its name again.',
+      again: true,
+    })
+    expect(go).not.toHaveBeenCalled()
+    expect(openedCard()).toBeNull()
+  })
+
+  it("its address is the Deals tab's own page for one deal", () => {
+    expect(dealPath('501')).toBe('/deals/501')
+    expect(matchRoutes(routes, dealPath('501'))?.at(-1)?.route.path).toBe(':dealId')
   })
 })
 
