@@ -47,13 +47,17 @@ class NewsClaude:
         *,
         fail: Mapping[str, BaseException] | None = None,
         hold: str | None = None,
+        unfit: Mapping[str, int] | None = None,
     ) -> None:
         self.answers = dict(answers or {})
         self.fail = dict(fail or {})
         self.hold = hold  # the company whose check waits for `release`
+        # How many of a company's next requests give an answer that doesn't fit the form
+        self.unfit = dict(unfit or {})
         self.release = asyncio.Event()
         self.waiting = asyncio.Event()
         self.asked: list[str] = []
+        self.prompts: list[str] = []
         self.webs: list[WebTools | None] = []
 
     async def ask[T: BaseModel](
@@ -69,6 +73,7 @@ class NewsClaude:
     ) -> Reply[T]:
         name = prompt.split("\n", 1)[0].removeprefix("Company: ")
         self.asked.append(name)
+        self.prompts.append(prompt)
         self.webs.append(web)
         if name == self.hold:
             self.waiting.set()
@@ -76,10 +81,13 @@ class NewsClaude:
         if name in self.fail:
             raise self.fail[name]
         items, cost, pages = self.answers.get(name, ((), "0.05", ()))
+        fits = self.unfit.get(name, 0) <= 0
+        if not fits:
+            self.unfit[name] -= 1
         return Reply(
             model=model or "claude-sonnet-5-5",
-            stop_reason="end_turn",
-            parsed=NewsAnswer(items=list(items)),  # type: ignore[arg-type]
+            stop_reason="end_turn" if fits else "max_tokens",
+            parsed=NewsAnswer(items=list(items)) if fits else None,  # type: ignore[arg-type]
             text="",
             sources=tuple(Source(url=page) for page in pages),
             queries=(f"{name} news",),

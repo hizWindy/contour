@@ -207,6 +207,36 @@ async def test_while_the_scan_is_on_an_empty_list_says_when_it_comes(world: Worl
     assert done["next_scan_on"] == first_monday(next_month(month_of(NOW).first)).isoformat()
 
 
+async def test_a_month_cut_short_scans_again_next_monday_and_says_why(world: World) -> None:
+    """PLAN-V29 T4-4: the words promise next month only once this month is done for good."""
+    await linked(world, "josample", "o1", WITH_RESEARCH)
+    await scan_on(world)
+    async with world.factory() as db:
+        db.add(
+            AccountScan(
+                month=month_of(NOW).first,
+                status="done",
+                news="daily_limit",
+                news_unknown=2,
+                owner_ids=["o1"],
+                owners=1,
+                cap_usd=40,
+                finished_at=NOW,
+            )
+        )
+        await db.commit()
+
+    async with signed_in(world, "josample") as jo:
+        page = (await jo.get(PICKS)).json()
+
+    next_day = (NOW + timedelta(days=3)).astimezone(MELBOURNE).date()
+    assert page["next_scan_on"] == next_day.isoformat()  # next Monday, not next month
+    assert page["scan"]["words"] == (f"{words.NEWS_WORDS['daily_limit']} {words.unknown_news(2)}")
+    assert page["scan"]["words"].endswith(
+        "The news of 2 companies couldn't be read, so the next start asks again."
+    )
+
+
 async def test_a_running_scan_and_another_month_say_so(world: World) -> None:
     await linked(world, "josample", "o1", WITH_RESEARCH)
     month = month_of(NOW).first

@@ -7,8 +7,8 @@
   limit or without Claude.
 - **Off by default,** because its news checks cost money: a Platform admin switches it on in
   Admin, Schedules. "Run now" starts it at any time, also while it is off, and pays only for
-  companies not checked yet that month. A start on time has nobody; "Run now" has the person who
-  pressed it (`core.work`), which is how the two are told apart.
+  companies not checked yet that month. The scheduler says which it is (`JobContext.by_hand`),
+  also with sign-in off, where nobody is signed in either way (PLAN-V29 T4-4).
 - **The estimate** for the Schedules page: about US$0.05 a news check (TBC), within what is left
   of the month's cap. Free while HubSpot names may not go to Claude.
 
@@ -25,7 +25,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from apps.companies.accounts import store, words
 from apps.companies.accounts.news import STEP
 from apps.companies.accounts.scan import APP, AccountScanner, month_of
-from core import work
 from core.claude.client import configure_claude, get_claude
 from core.config import Settings
 from core.db.engine import get_sessionmaker
@@ -78,7 +77,7 @@ async def _settings(app: FastAPI) -> Settings:
 async def start_account_scan(context: JobContext) -> JobResult:
     settings = await _settings(context.app)
     configure_claude(settings)  # the daily limit and the lanes as the Settings page has them
-    on_time = work.current().user_id is None
+    on_time = not context.by_hand
     ref = await scanner_of(context.app).begin(settings, context.now, on_time=on_time)
     return JobResult(ref=ref)
 

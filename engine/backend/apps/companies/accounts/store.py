@@ -165,9 +165,22 @@ async def news_of(
 
 
 async def checked_this_month(session: AsyncSession, month: date) -> set[str]:
-    """The companies already checked this month."""
-    rows = await session.scalars(select(AccountNews.hubspot_id).where(AccountNews.month == month))
+    """The companies already checked this month, with an answer that fit its form. One whose
+    news is unknown isn't: the next start asks it again (PLAN-V29 T4-4)."""
+    rows = await session.scalars(
+        select(AccountNews.hubspot_id).where(
+            AccountNews.month == month, AccountNews.answered.is_(True)
+        )
+    )
     return set(rows)
+
+
+async def unknown_this_month(session: AsyncSession, month: date) -> int:
+    """How many companies' news is unknown this month: their answer didn't fit its form."""
+    count = await session.scalar(
+        select(func.count()).where(AccountNews.month == month, AccountNews.answered.is_(False))
+    )
+    return int(count or 0)
 
 
 async def month_spent(
@@ -212,11 +225,13 @@ async def save_news(
     hubspot_id: str,
     items: Sequence[dict[str, Any]],
     cost: Decimal,
+    answered: bool = True,
 ) -> None:
-    """Keeps one check's news. A second check of the month (only if two scans raced) adds its
-    cost and keeps the newer items. Not committed."""
+    """Keeps one check's news: what it found, or unknown (`answered` false) when Claude's answer
+    didn't fit its form. A second check of the month (one of unknown news, asked again) adds its
+    cost and keeps the newer answer. Not committed."""
     statement = insert(AccountNews).values(
-        month=month, hubspot_id=hubspot_id, items=list(items), cost_usd=cost
+        month=month, hubspot_id=hubspot_id, items=list(items), cost_usd=cost, answered=answered
     )
     await session.execute(
         statement.on_conflict_do_update(
@@ -224,6 +239,7 @@ async def save_news(
             set_={
                 # By name: `excluded.items` would be the column collection's own method
                 "items": statement.excluded["items"],
+                "answered": statement.excluded["answered"],
                 "cost_usd": AccountNews.cost_usd + statement.excluded["cost_usd"],
                 "checked_at": func.now(),
             },

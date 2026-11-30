@@ -8,6 +8,10 @@ the id of the run or sync it made, or raises `JobSkipped` with a reason a person
 `default` is the schedule made for the job at the first start (it is never made again, and never
 changed by the next start, so a person's edits and switch-offs stay).
 
+`JobContext.by_hand` is True for "Run now" and False for a start on time, so a job may treat the
+two apart (PLAN-V29 T4-4: My accounts' monthly scan skips a finished month on time, never by
+hand). With sign-in off nobody is signed in either way, so the person can't tell them apart.
+
 Three more hooks serve the Schedules page (PLAN-V6 D3). All are optional:
 - `estimate`: what one start costs and whether it would start now (`JobEstimate`). A job that costs
   nothing answers with zeros, so the page can say "Free"; a job with no hook shows no estimate.
@@ -36,6 +40,7 @@ class JobContext:
     schedule_id: uuid.UUID
     settings: dict[str, Any]  # the schedule's own choices (JSON)
     now: datetime
+    by_hand: bool = False  # "Run now", not a start on time
 
 
 @dataclass(frozen=True)

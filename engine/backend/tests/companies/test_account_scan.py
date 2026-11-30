@@ -20,10 +20,10 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import func, select
 
-from apps.companies.accounts import words
+from apps.companies.accounts import news, words
 from apps.companies.accounts.job import start_account_scan
 from apps.companies.accounts.models import AccountNews, AccountScan
-from apps.companies.accounts.scan import AccountScanner, month_of
+from apps.companies.accounts.scan import AccountScanner, is_final, month_of
 from apps.companies.notes import MELBOURNE
 from apps.companies.research.keys import Company
 from core import work
@@ -59,7 +59,7 @@ def today() -> date:
     return NOW.astimezone(MELBOURNE).date()
 
 
-def a_fresh_report_of(hubspot_id: str, name: str) -> object:
+def a_fresh_report_of(hubspot_id: str, name: str, *, what: str | None = None) -> object:
     body = CompanyReport.model_validate(
         {
             "lead_id": uuid.uuid4(),
@@ -73,7 +73,7 @@ def a_fresh_report_of(hubspot_id: str, name: str) -> object:
                 ReportSign(
                     kind="fast_growth",
                     label="Fast growth",
-                    what_happened=f"{name} is hiring 40 staff in Perth",
+                    what_happened=what or f"{name} is hiring 40 staff in Perth",
                     date=(today() - timedelta(days=20)).isoformat(),
                     strength="high",
                     points=18,
@@ -348,35 +348,40 @@ async def test_a_start_on_time_skips_a_done_month_and_run_now_starts_it_again(
         sessions=world.factory, claude=NewsClaude, lead_projects=("lead_finder",)
     )
     world.app.state.account_scanner = scanner
-    context = JobContext(world.app, uuid.uuid4(), {}, NOW)
+    on_time = JobContext(world.app, uuid.uuid4(), {}, NOW)
+    by_hand = JobContext(world.app, uuid.uuid4(), {}, NOW, by_hand=True)
 
-    started = await start_account_scan(context)  # on time: nobody pressed it
+    started = await start_account_scan(on_time)
     await scanner.wait()
     assert started.ref == f"account-scan:{month_of(NOW).first:%Y-%m}"
     with pytest.raises(JobSkipped) as skipped:
-        await start_account_scan(context)
+        await start_account_scan(on_time)
     assert skipped.value.reason.startswith("This month's accounts were picked on ")
     assert "first Monday of" in skipped.value.reason
+    with work.doing(work.Work("jobs", uuid.uuid4())), pytest.raises(JobSkipped):
+        await start_account_scan(on_time)  # a person doesn't make it Run now: the scheduler does
 
-    with work.doing(work.Work("jobs", uuid.uuid4())):  # "Run now" keeps who pressed it
-        again = await start_account_scan(context)
+    # "Run now", with sign-in off too, where nobody is signed in (PLAN-V29 T4-4)
+    assert work.current().user_id is None
+    again = await start_account_scan(by_hand)
     await scanner.wait()
     assert again.ref == started.ref
     assert (await the_scan(world)).status == "done"
 
 
 @pytest.mark.parametrize(
-    ("news", "skips"),
+    ("news", "unknown", "skips"),
     [
-        ("checked", True),
-        ("names_off", True),
-        ("cap", True),
-        ("daily_limit", False),
-        ("claude_off", False),
+        ("checked", 0, True),
+        ("checked", 2, False),  # some companies' news couldn't be read: asked again
+        ("names_off", 0, True),
+        ("cap", 0, True),
+        ("daily_limit", 0, False),
+        ("claude_off", 0, False),
     ],
 )
 async def test_a_start_on_time_carries_on_a_month_cut_short_by_the_daily_limit(
-    world: World, news: str, skips: bool
+    world: World, news: str, unknown: int, skips: bool
 ) -> None:
     async with world.factory() as db:
         db.add(
@@ -384,6 +389,7 @@ async def test_a_start_on_time_carries_on_a_month_cut_short_by_the_daily_limit(
                 month=month_of(NOW).first,
                 status="done",
                 news=news,
+                news_unknown=unknown,
                 cap_usd=Decimal("40"),
                 finished_at=NOW - timedelta(days=1),
             )
@@ -424,3 +430,118 @@ async def test_a_scan_the_backend_stops_is_marked_stopped_and_carries_on(world: 
     await scanner.wait()
     assert claude.asked == ["Sample Logistics Pty Ltd", "Sample Quiet Pty Ltd"]
     assert (await the_scan(world)).status == "done"
+
+
+# --- The Part 4 check's fixes (PLAN-V29 T4-4) -----------------------------------------------------
+
+
+async def test_two_starts_at_once_run_one_scan_and_pay_once(world: World) -> None:
+    """Run now in two tabs, or Run now as the schedule fires (S1)."""
+    await linked(world, "josample", "o1", WITH_BOTH)
+    await three_companies(world)
+    claude = NewsClaude(hold="Northwind Pty Ltd")
+    scanner = AccountScanner(
+        sessions=world.factory, claude=lambda: claude, lead_projects=("lead_finder",)
+    )
+    names_on = scan_settings(hubspot_names_to_claude_ok=True)
+
+    answers = await asyncio.gather(
+        scanner.begin(names_on, NOW, on_time=False),
+        scanner.begin(names_on, NOW, on_time=False),
+        return_exceptions=True,
+    )
+    await asyncio.wait_for(claude.waiting.wait(), timeout=10)
+    claude.release.set()
+    await scanner.wait()
+
+    assert sorted(type(answer).__name__ for answer in answers) == ["JobSkipped", "str"]
+    refused = next(answer for answer in answers if isinstance(answer, JobSkipped))
+    assert refused.reason == words.STILL_RUNNING
+    assert sorted(claude.asked) == sorted(set(claude.asked))  # each company once
+    async with world.factory() as db:
+        scans = await db.scalar(select(func.count()).select_from(AccountScan))
+        paid = await db.scalar(
+            select(func.count()).select_from(SearchLog).where(SearchLog.step == "account_news")
+        )
+    assert (scans, paid) == (1, 3)
+
+
+async def test_a_report_signs_words_lose_emails_and_phones_in_the_picks(world: World) -> None:
+    """S3: the picks never rely on the report having been cleaned."""
+    await linked(world, "josample", "o1", WITH_BOTH)
+    await add(world, owned("102", "Sample Logistics Pty Ltd", "o1"))
+    said = "Sample Logistics is hiring: call Jo Sample on 0412 345 678 or jo.sample@sample.example"
+    await add(world, a_fresh_report_of("102", "Sample Logistics Pty Ltd", what=said))
+
+    await scan(world, NewsClaude(), scan_settings(), now=NOW)
+
+    (pick,) = await picks_of(world, "o1")
+    text = pick.reasons[0]["text"]
+    assert "0412" not in text and "jo.sample@" not in text
+    assert "[number left out]" in text and "[email left out]" in text
+
+
+async def test_an_answer_that_doesnt_fit_is_asked_once_more_then_kept_as_unknown(
+    world: World,
+) -> None:
+    """S4: never "nothing found" for an answer that didn't fit, and asked again next time."""
+    await linked(world, "josample", "o1", WITH_BOTH)
+    await three_companies(world)
+    leader = a_news_item("leader", 5, today=today())
+    claude = NewsClaude(
+        {"Sample Quiet Pty Ltd": ([leader], "0.05", [leader.url])},
+        unfit={"Northwind Pty Ltd": 2, "Sample Quiet Pty Ltd": 1},
+    )
+    names_on = scan_settings(hubspot_names_to_claude_ok=True)
+
+    await scan(world, claude, names_on, now=NOW)
+
+    assert claude.asked == [
+        "Northwind Pty Ltd",  # didn't fit
+        "Northwind Pty Ltd",  # nor its one more try: unknown
+        "Sample Logistics Pty Ltd",
+        "Sample Quiet Pty Ltd",  # didn't fit
+        "Sample Quiet Pty Ltd",  # its one more try fits
+    ]
+    assert claude.prompts[1].endswith(news.RETRY) and not claude.prompts[0].endswith(news.RETRY)
+    async with world.factory() as db:
+        rows = {row.hubspot_id: row for row in (await db.scalars(select(AccountNews))).all()}
+        paid = await db.scalar(
+            select(func.count()).select_from(SearchLog).where(SearchLog.step == "account_news")
+        )
+    assert (rows["101"].answered, rows["101"].items, rows["101"].cost_usd) == (
+        False,
+        [],
+        Decimal("0.10"),
+    )
+    assert rows["103"].answered and rows["103"].items[0]["kind"] == "leader"
+    assert paid == 5  # every request that was paid is in the search log
+    done = await the_scan(world)
+    assert (done.news, done.news_checked, done.news_unknown) == ("checked", 2, 1)
+    assert not is_final(done)
+    quiet = next(pick for pick in await picks_of(world, "o1") if pick.hubspot_id == "103")
+    assert quiet.jump  # the second try's news counts
+
+    # The next start on time isn't skipped: it asks the unknown company again, and only it
+    claude.asked = []
+    await scan(world, claude, names_on, now=NOW, on_time=True)
+    assert claude.asked == ["Northwind Pty Ltd"]
+    again = await the_scan(world)
+    assert (again.news_checked, again.news_unknown) == (3, 0)
+    assert is_final(again)
+
+
+async def test_no_second_try_without_room_in_the_cap(world: World) -> None:
+    await linked(world, "josample", "o1", WITH_BOTH)
+    await add(world, owned("201", "Sample Company 0", "o1"))
+    claude = NewsClaude({"Sample Company 0": ((), "0.25", ())}, unfit={"Sample Company 0": 2})
+
+    # 0.00 + the 0.20 hold fits under US$0.40; after the first 0.25, one more try doesn't
+    settings = scan_settings(hubspot_names_to_claude_ok=True, account_scan_cap_usd=Decimal("0.40"))
+    await scan(world, claude, settings, now=NOW)
+
+    assert claude.asked == ["Sample Company 0"]
+    async with world.factory() as db:
+        row = await db.scalar(select(AccountNews))
+    assert row is not None and (row.answered, row.cost_usd) == (False, Decimal("0.25"))
+    assert (await the_scan(world)).news_unknown == 1

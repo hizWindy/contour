@@ -92,6 +92,20 @@ def test_a_report_sign_counts_by_its_strength_and_keeps_its_link() -> None:
     assert rank.sign_reason("  ", strength="high", day_text=None, url=None) is None
 
 
+def test_a_report_signs_words_lose_any_email_or_phone() -> None:
+    """PLAN-V29 T4-4: whatever the report holds, as the news's words do."""
+    reason = rank.sign_reason(
+        "Northwind is hiring: call Jo Sample on 0412 345 678 or jo.sample@northwind.example",
+        strength="high",
+        day_text=None,
+        url=None,
+    )
+    assert reason is not None
+    assert reason.text == (
+        "Research: Northwind is hiring: call Jo Sample on [number left out] or [email left out]."
+    )
+
+
 def test_a_news_item_counts_by_its_kind_and_says_its_site() -> None:
     growth = news_reason("growth", 3, strong=True)
     office = news_reason("office", 3)

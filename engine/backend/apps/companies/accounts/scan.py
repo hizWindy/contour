@@ -43,7 +43,7 @@ from apps.companies.accounts.store import Lease, Owned, Owner, PickRow
 from apps.companies.notes import MELBOURNE
 from apps.companies.research import store as research_store
 from apps.companies.research.models import ResearchReport
-from core.claude.client import Claude, ClaudeError, ClaudeUnavailable, get_claude
+from core.claude.client import Claude, ClaudeError, ClaudeUnavailable, Reply, get_claude
 from core.claude.daily import DailyLimitReached
 from core.company_leads import CompanyReport
 from core.config import Settings
@@ -83,6 +83,13 @@ def month_of(now: datetime) -> Month:
 
 def next_month(first: date) -> date:
     return (first + timedelta(days=32)).replace(day=1)
+
+
+def is_final(scan: AccountScan) -> bool:
+    """The month's scan is done for good: a start on time skips the month. One whose news checks
+    stopped at the daily limit or without Claude, or left a company's news unknown, carries on at
+    the next start on time."""
+    return scan.status == "done" and scan.news in FINAL_NEWS and scan.news_unknown == 0
 
 
 def first_monday(first: date) -> date:
@@ -240,6 +247,8 @@ class AccountScanner:
         self.claude = claude
         self.lead_projects = frozenset(lead_projects)
         self._task: asyncio.Task[None] | None = None
+        # One start at a time: the check and the task's start never interleave (PLAN-V29 T4-4).
+        self._starting = asyncio.Lock()
 
     def running(self) -> bool:
         return self._task is not None and not self._task.done()
@@ -247,36 +256,33 @@ class AccountScanner:
     async def begin(self, settings: Settings, now: datetime, *, on_time: bool) -> str:
         """Marks the month's scan running and starts it in the background; its ref for the
         Schedules page. `JobSkipped` while one runs here, and for a start on time in a month
-        whose scan is done for good (`FINAL_NEWS`); "Run now" starts it again."""
-        if self.running():
-            raise JobSkipped(words.STILL_RUNNING)
-        month = month_of(now)
-        async with self.sessions() as session:
-            row = await store.scan_of(session, month.first)
-            if (
-                on_time
-                and row is not None
-                and row.status == "done"
-                and row.finished_at
-                and (row.news in FINAL_NEWS)
-            ):
-                done_on = row.finished_at.astimezone(MELBOURNE).date()
-                raise JobSkipped(words.done_already(done_on, next_month(month.first)))
-            people = await store.owners(session, self.lead_projects)
-            row = _reset(row, month.first) if row is not None else AccountScan(month=month.first)
-            row.owner_ids = [owner.owner_id for owner in people]
-            row.owners = len(people)
-            row.cap_usd = settings.account_scan_cap_usd
-            session.add(row)
-            try:
-                await session.commit()
-            except IntegrityError:  # another start made the month's row a moment ago
-                raise JobSkipped(words.STILL_RUNNING) from None
-            scan_id = row.id
-        log.info("account_scan_started", extra={"scan_id": str(scan_id), "owners": len(people)})
-        self._task = asyncio.create_task(
-            self._guarded(scan_id, people, settings, now), name="account-scan"
-        )
+        whose scan is done for good (`is_final`); "Run now" starts it again. Two starts at once
+        (Run now in two tabs, or as the schedule fires) take turns: the second finds the first
+        running, so one scan runs and pays once."""
+        async with self._starting:
+            if self.running():
+                raise JobSkipped(words.STILL_RUNNING)
+            month = month_of(now)
+            async with self.sessions() as session:
+                row = await store.scan_of(session, month.first)
+                if on_time and row is not None and is_final(row) and row.finished_at is not None:
+                    done_on = row.finished_at.astimezone(MELBOURNE).date()
+                    raise JobSkipped(words.done_already(done_on, next_month(month.first)))
+                people = await store.owners(session, self.lead_projects)
+                row = AccountScan(month=month.first) if row is None else _reset(row, month.first)
+                row.owner_ids = [owner.owner_id for owner in people]
+                row.owners = len(people)
+                row.cap_usd = settings.account_scan_cap_usd
+                session.add(row)
+                try:
+                    await session.commit()
+                except IntegrityError:  # another backend made the month's row a moment ago
+                    raise JobSkipped(words.STILL_RUNNING) from None
+                scan_id = row.id
+            log.info("account_scan_started", extra={"scan_id": str(scan_id), "owners": len(people)})
+            self._task = asyncio.create_task(
+                self._guarded(scan_id, people, settings, now), name="account-scan"
+            )
         return f"account-scan:{month.first:%Y-%m}"
 
     async def stop(self) -> None:
@@ -332,6 +338,7 @@ class AccountScanner:
             row.status, row.news, row.finished_at = "done", state, datetime.now(UTC)
             row.cost_usd = spent
             row.news_planned, row.news_checked = progress.planned, progress.checked
+            row.news_unknown = await store.unknown_this_month(session, month.first)
             await session.commit()
         log.info(
             "account_scan_done",
@@ -408,47 +415,109 @@ class AccountScanner:
         except ClaudeUnavailable:
             return "claude_off", progress
         model = settings.model_prep or settings.claude_model
+        cap = settings.account_scan_cap_usd
         for candidate in todo:
-            if progress.spent + HOLD_USD > settings.account_scan_cap_usd:
+            if progress.spent + HOLD_USD > cap:
                 return "cap", progress
             company = targets[candidate.hubspot_id]
-            target = news.Target(company.hubspot_id, company.name, company.city, company.domain)
+            stopped = await self._check_one(
+                scan_id,
+                claude,
+                company,
+                month=month,
+                today=today,
+                model=model,
+                cap=cap,
+                progress=progress,
+            )
+            if stopped is not None:
+                return stopped, progress
+            await self._note(scan_id, progress)
+        return "checked", progress
+
+    async def _check_one(
+        self,
+        scan_id: uuid.UUID,
+        claude: Claude,
+        company: Owned,
+        *,
+        month: Month,
+        today: date,
+        model: str,
+        cap: Decimal,
+        progress: Progress,
+    ) -> str | None:
+        """One company's news check: one request, and one more if its answer didn't fit the form
+        and the cap has room. Each reply goes to the search log as it comes, so what was paid is
+        always counted. Then the news is saved, or saved as unknown after two answers that didn't
+        fit (never as "nothing found"). Why the pass stops (`daily_limit` or `claude_off`), else
+        None. A Claude error on this company leaves it for the next start."""
+        target = news.Target(company.hubspot_id, company.name, company.city, company.domain)
+        cost = Decimal(0)
+        for again in (False, True):
             try:
-                reply = await news.ask_news(claude, target, today=today, model=model)
+                reply = await news.ask_news(claude, target, today=today, model=model, again=again)
             except DailyLimitReached:
-                return "daily_limit", progress
+                return "daily_limit"
             except ClaudeUnavailable:
-                return "claude_off", progress
+                return "claude_off"
             except ClaudeError as error:  # this company waits for the next start
                 log.warning(
                     "account_news_failed",
                     extra={"scan_id": str(scan_id), "kind": type(error).__name__},
                 )
-                continue
-            items = news.checked_items(reply.parsed, (page.url for page in reply.sources), today)
-            async with self.sessions() as session:
-                log_reply(
-                    session,
-                    reply,
-                    app=APP,
-                    step=news.STEP,
-                    job_id=scan_id,
-                    subject=company.name,
-                    prompt_version=news.PROMPT_VERSION,
-                    note=NOTE,
-                )
-                await store.save_news(
-                    session,
-                    month=month.first,
-                    hubspot_id=company.hubspot_id,
-                    items=items,
-                    cost=reply.cost_usd,
-                )
-                await session.commit()
+                return None
+            await self._log(scan_id, company.name, reply)
+            cost += reply.cost_usd
             progress.spent += reply.cost_usd
-            progress.checked += 1
-            await self._note(scan_id, progress)
-        return "checked", progress
+            if reply.parsed is not None:
+                pages = (page.url for page in reply.sources)
+                items = news.checked_items(reply.parsed, pages, today)
+                await self._save(month, company, items, cost=cost, answered=True)
+                progress.checked += 1
+                return None
+            log.info(
+                "account_news_unfit",
+                extra={"scan_id": str(scan_id), "again": again, "stop": reply.stop_reason},
+            )
+            if progress.spent + HOLD_USD > cap:
+                break  # no room in the month's cap for one more try
+        await self._save(month, company, [], cost=cost, answered=False)
+        return None
+
+    async def _log(self, scan_id: uuid.UUID, subject: str, reply: Reply[news.NewsAnswer]) -> None:
+        async with self.sessions() as session:
+            log_reply(
+                session,
+                reply,
+                app=APP,
+                step=news.STEP,
+                job_id=scan_id,
+                subject=subject,
+                prompt_version=news.PROMPT_VERSION,
+                note=NOTE,
+            )
+            await session.commit()
+
+    async def _save(
+        self,
+        month: Month,
+        company: Owned,
+        items: Sequence[dict[str, Any]],
+        *,
+        cost: Decimal,
+        answered: bool,
+    ) -> None:
+        async with self.sessions() as session:
+            await store.save_news(
+                session,
+                month=month.first,
+                hubspot_id=company.hubspot_id,
+                items=items,
+                cost=cost,
+                answered=answered,
+            )
+            await session.commit()
 
     async def _note(self, scan_id: uuid.UUID, progress: Progress) -> None:
         """The scan's counts so far, for the Data tab while it runs."""
@@ -465,5 +534,5 @@ def _reset(row: AccountScan, first: date) -> AccountScan:
     row.month = first
     row.status, row.news, row.error, row.finished_at = "running", None, None, None
     row.started_at = datetime.now(UTC)
-    row.companies = row.picks = row.news_planned = row.news_checked = 0
+    row.companies = row.picks = row.news_planned = row.news_checked = row.news_unknown = 0
     return row

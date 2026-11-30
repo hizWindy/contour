@@ -1,6 +1,6 @@
 # Database schema 0034
 
-Migration `0034_v29_account_picks`, the newest one applied to the database `leadfinder_v29a`.
+Migration `0034_v29_account_picks`, the newest one applied to the database `leadfinder_v29b`.
 
 - **Tables:** 44 in 4 schemas (`core`, `lead_finder`, `langgraph`, `companies`).
 - **Links:** 28 foreign keys and 11 soft links.
@@ -9,9 +9,9 @@ Migration `0034_v29_account_picks`, the newest one applied to the database `lead
 
 ## Changes since 0033
 
-- New table `companies.account_news` (6 columns).
+- New table `companies.account_news` (7 columns).
 - New table `companies.account_picks` (10 columns).
-- New table `companies.account_scans` (15 columns).
+- New table `companies.account_scans` (16 columns).
 
 ## Diagram
 
@@ -499,6 +499,7 @@ erDiagram
         date month
         varchar hubspot_id "soft link"
         jsonb items
+        boolean answered
         numeric cost_usd
         timestamptz checked_at
     }
@@ -525,6 +526,7 @@ erDiagram
         integer picks
         integer news_planned
         integer news_checked
+        integer news_unknown
         numeric cost_usd
         numeric cap_usd
         text error
@@ -1607,6 +1609,7 @@ What the monthly scan's news check found for one HubSpot company in one month (P
 | `month` | date | no |  |  |
 | `hubspot_id` | varchar(32) | no | soft -> core.hubspot_companies.hubspot_id | the same reason |
 | `items` | jsonb | no |  |  |
+| `answered` | boolean | no |  |  |
 | `cost_usd` | numeric(12,6) | no |  |  |
 | `checked_at` | timestamptz | no |  |  |
 
@@ -1662,6 +1665,7 @@ My accounts' monthly scan (PLAN-V29), one row a month: running, done, stopped or
 | `picks` | integer | no |  |  |
 | `news_planned` | integer | no |  |  |
 | `news_checked` | integer | no |  |  |
+| `news_unknown` | integer | no |  |  |
 | `cost_usd` | numeric(12,6) | no |  |  |
 | `cap_usd` | numeric(12,2) | no |  |  |
 | `error` | text | yes |  |  |
@@ -1674,7 +1678,7 @@ My accounts' monthly scan (PLAN-V29), one row a month: running, done, stopped or
 
 **Checks**
 
-- `ck_account_scans_counts`: (((owners >= 0) AND (companies >= 0) AND (picks >= 0) AND (news_planned >= 0) AND (news_checked >= 0)))
+- `ck_account_scans_counts`: (((owners >= 0) AND (companies >= 0) AND (picks >= 0) AND (news_planned >= 0) AND (news_checked >= 0) AND (news_unknown >= 0)))
 - `ck_account_scans_error`: ((((status) = ANY ((ARRAY['stopped', 'failed']))) = (error IS NOT NULL)))
 - `ck_account_scans_finished_at`: ((((status) = 'running') = (finished_at IS NULL)))
 - `ck_account_scans_money`: (((cost_usd >= (0)) AND (cap_usd >= (0))))

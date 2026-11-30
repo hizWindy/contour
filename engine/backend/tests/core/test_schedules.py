@@ -288,6 +288,21 @@ async def test_a_due_schedule_starts_once_and_moves_to_its_next_time(
     assert len(fake.calls) == 1
 
 
+async def test_a_job_can_tell_run_now_from_a_start_on_time(session_factory: Factory) -> None:
+    """PLAN-V29 T4-4: `by_hand` is True for Run now only, also with sign-in off, where nobody is
+    signed in either way (My accounts' scan skips a finished month on time, never by hand)."""
+    fake = Fake()
+    schedule_id = await add_schedule(session_factory)
+    clock = make_clock()
+    loop = scheduler(session_factory, clock, fake)
+
+    await loop.run_now(schedule_id)
+    clock.now = FIRST_MONDAY
+    await loop.tick()
+
+    assert [context.by_hand for context in fake.calls] == [True, False]
+
+
 async def test_a_schedule_missed_while_the_backend_was_off_runs_once_when_it_is_back(
     session_factory: Factory,
 ) -> None:

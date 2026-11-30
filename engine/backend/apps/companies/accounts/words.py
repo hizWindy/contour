@@ -34,6 +34,13 @@ NEWS_WORDS: Final[dict[str, str]] = {
     "claude_off": "The news checks couldn't reach Claude, so the list is ranked from our own data.",
 }
 
+
+def unknown_news(count: int) -> str:
+    """Some companies' news couldn't be read: Claude's answer didn't fit its form, twice."""
+    companies = "1 company" if count == 1 else f"{count} companies"
+    return f"The news of {companies} couldn't be read, so the next start asks again."
+
+
 # Why a scan ended early
 STOPPED: Final = "The scan stopped when the backend restarted. It carries on at its next start."
 FAILED: Final = (

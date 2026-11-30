@@ -8,7 +8,9 @@
   month's news checks cost (an exact decimal, to a millionth) under which cap.
 - `companies.account_news`: one row a month for each HubSpot company the news pass checked, with
   what it found (each item's kind, words, day, link and strength, as JSON) and what it cost. One
-  a month for each company (a unique index), so a second start reuses it.
+  a month for each company (a unique index), so a second start reuses it. `answered` is false
+  when Claude's answer didn't fit its form twice: the news is unknown, and the next start asks
+  again (the scan counts them in `news_unknown`).
 - `companies.account_picks`: each HubSpot owner's companies most worth a call that month, ranked
   from 1, each with its score, "Jump on this now" and its reasons (each with its source and link,
   as JSON). One rank and one row for each company, per owner and month (two unique indexes).
@@ -74,6 +76,7 @@ def upgrade() -> None:
         sa.Column("picks", sa.Integer(), server_default="0", nullable=False),
         sa.Column("news_planned", sa.Integer(), server_default="0", nullable=False),
         sa.Column("news_checked", sa.Integer(), server_default="0", nullable=False),
+        sa.Column("news_unknown", sa.Integer(), server_default="0", nullable=False),
         _cost(),
         sa.Column("cap_usd", sa.Numeric(precision=12, scale=2), nullable=False),
         sa.Column("error", sa.Text(), nullable=True),
@@ -97,7 +100,7 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint(
             "owners >= 0 AND companies >= 0 AND picks >= 0 AND news_planned >= 0 "
-            "AND news_checked >= 0",
+            "AND news_checked >= 0 AND news_unknown >= 0",
             name=op.f("ck_account_scans_counts"),
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_account_scans")),
@@ -115,6 +118,7 @@ def upgrade() -> None:
             server_default=EMPTY_LIST,
             nullable=False,
         ),
+        sa.Column("answered", sa.Boolean(), server_default=sa.text("true"), nullable=False),
         _cost(),
         _when("checked_at"),
         sa.CheckConstraint("cost_usd >= 0", name=op.f("ck_account_news_cost")),

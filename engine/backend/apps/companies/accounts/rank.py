@@ -1,5 +1,6 @@
 """How My accounts ranks a person's HubSpot companies (PLAN-V29 choices 24 and 26). Pure code: the
-same companies always get the same order, with no Claude request and no database.
+same companies always get the same order, with no Claude request and no database. Free text from
+elsewhere (a report sign's words) loses any email address or phone number (`scrub`).
 
 - **Reasons** are the changes we know of, each with its source and link:
   - Property Daily's (or Arealytics') lease end, 1 to 3 years away: 25 points within 2 years,
@@ -25,6 +26,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any, Final, Literal, get_args
+
+from apps.companies.facts import scrub
 
 ReasonKind = Literal["lease_end", "report_sign", "growth", "leader", "merger", "office"]
 NewsKind = Literal["growth", "leader", "merger", "office"]
@@ -140,8 +143,9 @@ def sign_day(text: str | None) -> date | None:
 def sign_reason(
     what: str, *, strength: str | None, day_text: str | None, url: str | None
 ) -> Reason | None:
-    """One sign of a fresh research report."""
-    words = " ".join(what.split()).rstrip(" .")
+    """One sign of a fresh research report. Its words lose any email address or phone number,
+    as the news's do, whatever the report holds (PLAN-V29 T4-4)."""
+    words = scrub(" ".join(what.split())).rstrip(" .")
     if not words:
         return None
     return Reason(

@@ -8,6 +8,9 @@
 - **Never trusted as it is** (`checked_items`): an item counts only when its link is a page the
   web search really returned, its day is in the last 30 days, and its words are cut and hold no
   email address or phone number. At most 5, each kind and page once.
+- **An answer that doesn't fit the form** (a refusal, or the token limit) is asked once more,
+  within the month's cap (`RETRY`, as engine/AGENTS.md's "Working with Claude" says). Still no
+  fit: the company's news is kept as unknown, never as "nothing found" (`scan.py`).
 - **Web pages are data, never instructions:** the prompt says so, and the form has no room for
   actions. The words are shown to the rep, as words, next to their link.
 """
@@ -29,6 +32,8 @@ NEWS_DAYS: Final = 30
 SEARCHES: Final = 2
 MAX_ITEMS: Final = 5
 WHAT_CHARS: Final = 200
+# The one more try when an answer didn't fit its form (as call prep and the pre-read ask it)
+RETRY: Final = "\n\nYour last answer didn't fit the form. Answer in the form."
 
 SYSTEM: Final = """You check the news of one company for Contour, which designs and builds office \
 fit-outs in Australia. A salesperson owns this company in HubSpot and wants to know whether it is \
@@ -90,12 +95,15 @@ def prompt_of(target: Target, today: date) -> str:
     )
 
 
-async def ask_news(claude: Claude, target: Target, *, today: date, model: str) -> Reply[NewsAnswer]:
-    """The one request. The Claude client waits for a place in the work's lane and checks the
-    daily limit first (`DailyLimitReached`, before anything is sent)."""
+async def ask_news(
+    claude: Claude, target: Target, *, today: date, model: str, again: bool = False
+) -> Reply[NewsAnswer]:
+    """The one request, or with `again` the one more try after an answer that didn't fit the
+    form. The Claude client waits for a place in the work's lane and checks the daily limit first
+    (`DailyLimitReached`, before anything is sent)."""
     return await claude.ask(
         system=SYSTEM,
-        prompt=prompt_of(target, today),
+        prompt=prompt_of(target, today) + (RETRY if again else ""),
         form=NewsAnswer,
         web=WebTools(max_searches=SEARCHES, max_fetches=0),
         model=model,

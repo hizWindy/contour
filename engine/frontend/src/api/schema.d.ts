@@ -3047,7 +3047,7 @@ export interface components {
             status: "running" | "done" | "stopped" | "failed";
             /**
              * Words
-             * @description What the list should say about it, in plain words, when anything: why the news was not checked, or why the scan stopped
+             * @description What the list should say about it, in plain words, when anything: why the news was not checked, why the scan stopped, or that some companies' news couldn't be read (their answer didn't fit, twice), so the next start asks again
              */
             words: string | null;
         };

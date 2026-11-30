@@ -8,7 +8,8 @@
 - `companies.account_news`: one row a month for each HubSpot company the news pass checked, with
   what it found (each item with its kind, its words, its day, its link and whether it is strong)
   and what the check cost. A second start in the same month reuses it, so a company is paid for
-  once a month.
+  once a month. One whose answer didn't fit its form, twice, is kept as unknown (`answered`
+  false), and the next start asks it again.
 - `companies.account_picks`: each HubSpot owner's companies most worth a call that month, ranked,
   each with its score, "Jump on this now" and its reasons, each reason with its source and link.
   They are kept by the owner's HubSpot id, so two accounts linked to one HubSpot user share one
@@ -67,7 +68,7 @@ class AccountScan(Base):
         CheckConstraint("jsonb_typeof(owner_ids) = 'array'", name="owner_ids"),
         CheckConstraint(
             "owners >= 0 AND companies >= 0 AND picks >= 0 AND news_planned >= 0 "
-            "AND news_checked >= 0",
+            "AND news_checked >= 0 AND news_unknown >= 0",
             name="counts",
         ),
         {"schema": SCHEMA},
@@ -88,6 +89,9 @@ class AccountScan(Base):
     picks: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     news_planned: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     news_checked: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Companies whose news is unknown this month: Claude's answer didn't fit its form, twice
+    # (PLAN-V29 T4-4). The next start asks them again.
+    news_unknown: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     cost_usd: Mapped[Decimal] = mapped_column(
         Numeric(12, COST_PLACES), default=Decimal(0), server_default="0"
     )
@@ -117,6 +121,9 @@ class AccountNews(Base):
     items: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, default=list, server_default=text("'[]'::jsonb")
     )
+    # False: Claude's answer didn't fit its form, twice, so the news is unknown (not "nothing
+    # found"), and the next start asks again (PLAN-V29 T4-4).
+    answered: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     cost_usd: Mapped[Decimal] = mapped_column(
         Numeric(12, COST_PLACES), default=Decimal(0), server_default="0"
     )

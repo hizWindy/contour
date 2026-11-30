@@ -117,13 +117,13 @@ class Scheduler:
             claim = await service.begin_now(db, schedule_id, now)
         if claim is None:
             raise LookupError(str(schedule_id))
-        return await self._fire(claim, now)
+        return await self._fire(claim, now, by_hand=True)
 
-    async def _fire(self, claim: service.Claimed, now: datetime) -> Fired:
+    async def _fire(self, claim: service.Claimed, now: datetime, *, by_hand: bool = False) -> Fired:
         spec = self._jobs.get(claim.job)
         if spec is None:
             return await self._finish(claim, "failed", reason=NOT_INSTALLED)
-        context = JobContext(self._app, claim.id, dict(claim.settings), now)
+        context = JobContext(self._app, claim.id, dict(claim.settings), now, by_hand=by_hand)
         try:
             if spec.running is not None and await spec.running(context):
                 return await self._finish(claim, "skipped", reason=STILL_RUNNING)

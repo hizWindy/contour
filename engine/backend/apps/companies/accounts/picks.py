@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.companies.accounts import store, words
 from apps.companies.accounts.job import ACCOUNT_SCAN
 from apps.companies.accounts.models import AccountScan
-from apps.companies.accounts.scan import first_monday, month_of, next_month
+from apps.companies.accounts.scan import first_monday, is_final, month_of, next_month
 from apps.companies.accounts.schemas import (
     AccountNewsState,
     AccountPickOut,
@@ -38,17 +38,20 @@ log = logging.getLogger(__name__)
 
 
 def scan_out(scan: AccountScan) -> AccountScanOut:
-    said: str | None = None
-    if scan.status in ("stopped", "failed"):
-        said = scan.error
-    elif scan.status == "done" and scan.news is not None:
-        said = words.NEWS_WORDS.get(scan.news)
+    said: list[str] = []
+    if scan.status in ("stopped", "failed") and scan.error:
+        said.append(scan.error)
+    elif scan.status == "done":
+        if scan.news is not None and scan.news in words.NEWS_WORDS:
+            said.append(words.NEWS_WORDS[scan.news])
+        if scan.news_unknown:
+            said.append(words.unknown_news(scan.news_unknown))
     return AccountScanOut(
         id=scan.id,
         month=scan.month,
         status=cast(AccountScanStatus, scan.status),  # the table's check keeps it to the list
         news=cast(AccountNewsState | None, scan.news),
-        words=said,
+        words=" ".join(said) or None,
         finished_at=scan.finished_at,
     )
 
@@ -67,13 +70,14 @@ def reasons_out(saved: Sequence[dict[str, Any]], *, property_ok: bool) -> list[A
 
 async def next_scan(session: AsyncSession, now: datetime) -> tuple[bool, date | None]:
     """Whether the monthly scan is on, and the day it scans next: the first Monday of next month
-    once this month's is done, else the schedule's next day."""
+    once this month's is done for good (`scan.is_final`), else the schedule's next day. A month
+    cut short by the daily limit, or with news still unknown, carries on next Monday."""
     schedule = await store.schedule_of(session, ACCOUNT_SCAN)
     if schedule is None or not schedule.enabled or schedule.next_run_at is None:
         return False, None
     month = month_of(now)
     current = await store.scan_of(session, month.first)
-    if current is not None and current.status == "done":
+    if current is not None and is_final(current):
         return True, first_monday(next_month(month.first))
     return True, schedule.next_run_at.astimezone(MELBOURNE).date()
 

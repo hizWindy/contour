@@ -170,6 +170,7 @@ DATA_TABLES: Final = (
             C("companies", "Companies"),
             C("picks", "Picks"),
             C("news_checked", "News checked"),
+            C("news_unknown", "News unknown"),
             C("cost_usd", "Cost (US$)"),
             C("cap_usd", "Month's cap (US$)"),
             C("started_at", "Started"),
@@ -186,6 +187,7 @@ DATA_TABLES: Final = (
         (
             C("month", "Month"),
             C("hubspot_id", "HubSpot id"),
+            C("answered", "Answer fit its form"),
             C("cost_usd", "Cost (US$)"),
             C("checked_at", "Checked"),
         ),
