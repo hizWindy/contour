@@ -63,6 +63,8 @@ export function startedWords(name: string): string {
 // --- Reports -------------------------------------------------------------------------------------
 
 export const REPORTS_TITLE = 'Reports'
+/** The two views' tabs, as a list's name for a screen reader (T4-2). */
+export const VIEWS_LABEL = 'What to show'
 export const REPORTS_LABEL = 'Research reports'
 export const WHO_LABEL = 'Whose reports'
 export const WHO_WORDS: Record<ReportWho, string> = { all: 'All', mine: 'Mine', team: 'My team' }

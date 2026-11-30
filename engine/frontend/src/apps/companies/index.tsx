@@ -17,15 +17,19 @@
  *   dialog closes the dialog first.
  * - On a phone (PLAN-V10 G1) the list is cards (`company-cards.tsx`), the filters sit behind one
  *   Filters button, and the prep box stays pinned to the top while the list scrolls.
+ * - With the Research tick, "Worth a call" keeps my companies picked this month (PLAN-V29 T4-2).
+ *   When none is, the empty list points to My accounts, which says why.
  */
 import type { OnChangeFn, SortingState } from '@tanstack/react-table'
 import { Building2 } from 'lucide-react'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { companyQueryOptions, useCompanies, useCompanyFacets } from '@/api/hooks'
 import { useCallNoteOptions } from '@/api/hooks/call-notes'
 import type { CompanyDetail, CompanyPerson, CompanyRow } from '@/api/types'
+import { OPEN_MY_ACCOUNTS, WORTH_EMPTY, WORTH_EMPTY_WHY } from '@/apps/research/account-words'
+import { ACCOUNTS_HREF } from '@/apps/research/params'
 import { useCan, useCanWrite } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
 import { DataTable, DensityToggle } from '@/components/data-table'
@@ -49,6 +53,7 @@ import {
   PAGE_SIZE,
   readCompanies,
   SORT_KEYS,
+  withAccess,
   writeCompanies,
   type CompaniesState,
   type CompanyFilters,
@@ -74,8 +79,25 @@ function saveCompact(compact: boolean): void {
   }
 }
 
-function Empty({ filtered, onClear }: { filtered: boolean; onClear: () => void }) {
-  return filtered ? (
+function Empty({ filters, onClear }: { filters: CompanyFilters; onClear: () => void }) {
+  const filtered = activeFilterCount(filters)
+  // "Worth a call" alone: none of my companies is picked, and My accounts says why (no HubSpot
+  // user, the scan is off or hasn't run). With other filters too, they may be why.
+  if (filters.worthACall && filtered === 1) {
+    return (
+      <EmptyState
+        title={WORTH_EMPTY}
+        description={WORTH_EMPTY_WHY}
+        headingLevel={3}
+        action={
+          <Button asChild variant="outline">
+            <Link to={ACCOUNTS_HREF}>{OPEN_MY_ACCOUNTS}</Link>
+          </Button>
+        }
+      />
+    )
+  }
+  return filtered > 0 ? (
     <EmptyState
       title="No companies match these filters."
       description="Clear a filter or two to see more."
@@ -100,7 +122,9 @@ function CompaniesContent() {
   const navigate = useNavigate()
   const canPrep = useCan('companies.call_prep')
   const canLogNotes = useCanWrite('companies.call_logs')
-  const state = readCompanies(params)
+  const canResearch = useCan('companies.research')
+  // "Worth a call" only with the Research tick, as the prefetch asks (PLAN-V29 T4-2).
+  const state = withAccess(readCompanies(params), canResearch)
   const [compact, setCompact] = useState(savedCompact)
   const [active, setActive] = useState<string | null>(null)
   const [prep, setPrep] = useState<PrepTarget | null>(null)
@@ -206,7 +230,6 @@ function CompaniesContent() {
     if (notesOn) letters.l = onRow(logRow)
     return letters
   }, [rows, canPrep, prepRow, logRow, notesOn])
-  const filtered = activeFilterCount(state.filters) > 0
   const activeRow = state.company ?? active
 
   const sorting: SortingState = [{ id: state.sort, desc: state.order === 'desc' }]
@@ -236,6 +259,7 @@ function CompaniesContent() {
         filters={state.filters}
         facets={facets.data}
         leadsShown={leadsShown}
+        worthShown={canResearch}
         onChange={changeFilters}
         onClear={clearFilters}
         total={page?.total}
@@ -276,7 +300,7 @@ function CompaniesContent() {
                 behavior: window.matchMedia(REDUCED_MOTION).matches ? 'auto' : 'smooth',
               })
             }}
-            empty={<Empty filtered={filtered} onClear={clearFilters} />}
+            empty={<Empty filters={state.filters} onClear={clearFilters} />}
           />
         </div>
       ) : (
@@ -308,7 +332,7 @@ function CompaniesContent() {
             onEscape={closeCompany}
             rowLetters={rowLetters}
             loading={companies.isFetching}
-            empty={<Empty filtered={filtered} onClear={clearFilters} />}
+            empty={<Empty filters={state.filters} onClear={clearFilters} />}
           />
         </div>
       )}

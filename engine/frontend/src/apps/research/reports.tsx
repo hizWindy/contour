@@ -287,7 +287,8 @@ export function Reports() {
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-3">
-      <h2 id={titleId} className="text-section font-semibold text-foreground">
+      {/* Its tab says it on screen (T4-2); the heading keeps the page's outline. */}
+      <h2 id={titleId} className="sr-only">
         {REPORTS_TITLE}
       </h2>
       <div data-slot="reports-toolbar" className="flex flex-wrap items-center gap-3">

@@ -3,7 +3,9 @@
  * each can be tested on its own:
  *
  * - **The parts,** the most urgent first: tasks, meetings, the pre-reads sent to me (PLAN-V23
- *   T2-4), calls, deals. A person sees only the parts the server lists for them (`parts`).
+ *   T2-4), calls, deals. A person sees only the parts the server lists for them (`parts`). Then the
+ *   website's own part, "Worth a call this month" (PLAN-V29 T4-2): my top 5 picks from My accounts,
+ *   for the Research tick, read apart from Today's answer, so it is never one of its `parts`.
  * - **The tasks' groups:** overdue, today's, then the next 7 days' (folded). Inside a group the
  *   server's order stays.
  * - **J and K** move through every row on screen, in the page's order. The folded group's rows
@@ -11,6 +13,7 @@
  * - **A row's company,** for L (log a call) and for the voice bar's `on_page` (choice 8).
  */
 import type {
+  AccountPick,
   AssistantOnPage,
   Schemas,
   Today,
@@ -32,6 +35,7 @@ export type TodayRow =
   | { kind: 'pre_read'; id: string; preRead: TodayPreRead }
   | { kind: 'calls'; id: string; tab: CallsTab; count: number }
   | { kind: 'deal'; id: string; deal: TodayDeal }
+  | { kind: 'pick'; id: string; pick: AccountPick }
 
 export const TASK_ORDER: readonly TodayTask['group'][] = ['overdue', 'today', 'soon']
 
@@ -61,6 +65,10 @@ export function dealRowId(deal: Pick<TodayDeal, 'id'>): string {
   return `deal:${deal.id}`
 }
 
+export function pickRowId(pick: Pick<AccountPick, 'hubspot_id'>): string {
+  return `pick:${pick.hubspot_id}`
+}
+
 /** True when this person sees the part. */
 export function sees(today: Pick<Today, 'parts'>, part: TodayPart): boolean {
   return today.parts.includes(part)
@@ -87,8 +95,14 @@ export function callsRows(today: Pick<Today, 'calls'>): Extract<TodayRow, { kind
     .map(([tab, count]) => ({ kind: 'calls', id: callsRowId(tab), tab, count }))
 }
 
-/** Every row on screen, in the page's order: what J and K move through. */
-export function rowsOf(today: Today, { soonOpen }: { soonOpen: boolean }): TodayRow[] {
+/**
+ * Every row on screen, in the page's order: what J and K move through. `picks` are the website's
+ * "Worth a call this month", last.
+ */
+export function rowsOf(
+  today: Today,
+  { soonOpen, picks = [] }: { soonOpen: boolean; picks?: readonly AccountPick[] },
+): TodayRow[] {
   const rows: TodayRow[] = []
   if (sees(today, 'tasks')) {
     for (const { group, tasks } of taskGroups(today.tasks)) {
@@ -110,6 +124,7 @@ export function rowsOf(today: Today, { soonOpen }: { soonOpen: boolean }): Today
   if (sees(today, 'deals')) {
     for (const deal of today.deals) rows.push({ kind: 'deal', id: dealRowId(deal), deal })
   }
+  for (const pick of picks) rows.push({ kind: 'pick', id: pickRowId(pick), pick })
   return rows
 }
 
@@ -140,6 +155,8 @@ export function companyOf(row: TodayRow | undefined): TodayCompany | null {
       return row.preRead.company
     case 'deal':
       return row.deal.company
+    case 'pick':
+      return { key: row.pick.hubspot_id, name: row.pick.company }
     case 'calls':
       return null
   }

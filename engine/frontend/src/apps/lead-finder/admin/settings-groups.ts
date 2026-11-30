@@ -7,7 +7,8 @@
  * Call notes (PLAN-V17 T3-7) holds the switches: call notes on, Claude sorts them, and pre-meeting
  * forms on (shown again with Meetings, T3-9). Research holds how long a report opens at once and the
  * research style, which the Research tab and the Assistant share (PLAN-V29 choices 17 and 19; TBC
- * at Al-khair's look).
+ * at Al-khair's look), and how many companies My accounts' monthly scan keeps and checks the news
+ * of for each person (T4-2). The scan's monthly limit is with the other US$ limits, in Money.
  */
 export type GroupId =
   'money' | 'claude' | 'runs' | 'why' | 'prep' | 'research' | 'sources' | 'notes'
@@ -30,6 +31,7 @@ const GROUP_OF: Record<string, GroupId> = {
   daily_cap_usd: 'money',
   company_cap_usd: 'money',
   live_voice_month_cap_usd: 'money', // PLAN-V28 T1-1: with the other US$ limits
+  account_scan_cap_usd: 'money', // PLAN-V29 T4-2: My accounts' monthly scan, every person together
   request_reserve_usd: 'money',
   slice_reserve_usd: 'money',
   discovery_share: 'money',
@@ -48,6 +50,9 @@ const GROUP_OF: Record<string, GroupId> = {
   // report opens at once (`research_reuse_days`, 30, TBC).
   assistant_research_style: 'research',
   research_reuse_days: 'research',
+  // PLAN-V29 T4-2: My accounts' scan keeps 50 a person (TBC) and checks the news of 150 (TBC).
+  account_picks_per_owner: 'research',
+  account_news_per_owner: 'research',
   run_max_companies: 'runs',
   target_companies_default: 'runs', // PLAN-V21 T1-4: the target and the sweeps
   discovery_max_sweeps: 'runs',

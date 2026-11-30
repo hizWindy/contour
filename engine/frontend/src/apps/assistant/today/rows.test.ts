@@ -4,6 +4,7 @@
  * names only.
  */
 import { describe, expect, it } from 'vitest'
+import { THREE_PICKS } from '@/apps/research/test-accounts'
 import { deal, meeting, task, today, VITERA } from './fixtures'
 import {
   callsRows,
@@ -40,6 +41,17 @@ describe('the rows J and K move through', () => {
       (row) => row.id,
     )
     expect(ids).toEqual(['meeting:m1', 'meeting:m2', 'deal:d1'])
+  })
+
+  it('end with the companies worth a call this month (PLAN-V29 T4-2), Today’s parts or none', () => {
+    const picks = THREE_PICKS.slice(0, 2)
+    expect(
+      rowsOf(today({ parts: ['deals'] }), { soonOpen: false, picks }).map((row) => row.id),
+    ).toEqual(['deal:d1', 'pick:9001', 'pick:9002'])
+    expect(rowsOf(today({ parts: [] }), { soonOpen: false, picks }).map((row) => row.id)).toEqual([
+      'pick:9001',
+      'pick:9002',
+    ])
   })
 
   it('give a meeting typed in for a pre-read its pre-read’s id', () => {
@@ -136,6 +148,12 @@ describe('a row’s company, for L and V', () => {
     })
     expect(onPageOfRow(byId('deal:d1'))).toEqual({ company_key: '201' })
     expect(onPageOfRow(undefined)).toBeNull()
+  })
+
+  it('is the company worth a call, by its HubSpot id', () => {
+    const [northwind] = rowsOf(today({ parts: [] }), { soonOpen: false, picks: THREE_PICKS })
+    expect(companyOf(northwind)).toEqual({ key: '9001', name: 'Northwind' })
+    expect(onPageOfRow(northwind)).toEqual({ company_key: '9001' })
   })
 })
 
