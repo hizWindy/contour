@@ -5,6 +5,7 @@
  * lead.", "Open the lead card", "Add to HubSpot" and "It's new". Every other line here is new, so it
  * is TBC until Al-khair's look. Plain, sentence case, no em dash, no setting name.
  */
+import { formatDate } from '@/lib/format'
 import { resultLabel } from '@/lib/labels'
 
 // --- The card ----------------------------------------------------------------------------------
@@ -39,6 +40,13 @@ export function openingPageWords(name: string): string {
 /** A lead card from the last 30 days, picked from a maybe (TBC). */
 export function openingLeadWords(name: string): string {
   return `${name} has a recent lead card. Opening it.`
+}
+/**
+ * A fresh research report (PLAN-V29 T3-4), picked from a maybe: the server's own line for a
+ * command, with the day it was finished (TBC).
+ */
+export function openingReportWords(name: string, finishedOn: string): string {
+  return `${name} has a research report from ${formatDate(finishedOn)}. Opening it.`
 }
 
 // --- The progress ------------------------------------------------------------------------------
@@ -91,6 +99,8 @@ export function couldNotWords(name: string, reason: string): string {
 export const CANT_FOLLOW = "This research can't be followed here. It's on the Runs page."
 
 export const OPEN_LEAD_CARD = 'Open the lead card'
+/** Its report in the Research tab (PLAN-V29 T3-4), for people with the Research tick (TBC). */
+export const OPEN_THE_REPORT = 'Open the report'
 export const ADD_TO_HUBSPOT = 'Add to HubSpot'
 export const OPEN_THE_RUN = 'Open the run'
 /** Hides one research. The run goes on, on the Runs page. */

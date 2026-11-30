@@ -24,6 +24,16 @@ export const NO_PEOPLE =
 export const PREP_OFF =
   'Call scripts are switched off. The facts from HubSpot still show. An admin can switch them on.'
 
+/**
+ * A prep written before the company's fresh research report (PLAN-V29 T3-4). With Research again
+ * there to press, it says what pressing it does (TBC).
+ */
+export function beforeReportWords(canResearch: boolean): string {
+  return canResearch
+    ? 'Written before the research report. Research again to use it.'
+    : 'Written before the research report.'
+}
+
 // Call notes around the app (PLAN-V17 T3-7): the menu's count, Home's quick buttons, Ctrl+K.
 
 export const LOG_A_CALL = 'Log a call'

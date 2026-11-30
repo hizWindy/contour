@@ -26,6 +26,9 @@ and the company they mean.
 
 `companies.voice_sessions` keeps each live voice talk's counts (PLAN-V28 T1-2). Its model is in
 `live_voice/models.py`, imported here so the migrations see it.
+
+`companies.research_reports` keeps each research of a company and its report (PLAN-V29 T3-1). Its
+model is in `research/models.py`, imported here for the same reason.
 """
 
 import uuid
@@ -51,7 +54,8 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql.elements import TextClause
 
-import apps.companies.live_voice.models  # noqa: F401  (live voice's talks, PLAN-V28)
+import apps.companies.live_voice.models  # live voice's talks, PLAN-V28
+import apps.companies.research.models  # noqa: F401  (the research reports, PLAN-V29)
 import core.auth.models  # a prep points at core.users
 import core.hubspot.models  # noqa: F401  (a call note points at core.hubspot_writes)
 from core.db.base import CORE_SCHEMA, Base

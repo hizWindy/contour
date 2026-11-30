@@ -33,6 +33,11 @@
  * - **V over the panel** (PLAN-V23 T4-1): on a laptop, V opens the voice bar over it, with the
  *   prepped company as the one a command uses when it names none. V in a box still types a "v",
  *   and Esc while the bar is open closes the bar, not the panel.
+ * - **Research** (PLAN-V29 T3-4, choice 20), for people with the Research tick: under the quick
+ *   look, "Research: 3 days ago · Open" while the company's report is fresh, else "Research this
+ *   company". A fresh report's facts reach call prep as R1, R2 ..., which a script's lines cite
+ *   like F and W. A prep written before the report says so, with Research again (it isn't made
+ *   again by itself: whether an older prep is reused for free is Al-khair's call).
  */
 import {
   Building2,
@@ -52,6 +57,7 @@ import { prepLost } from '@/api/hooks/companies'
 import { toneInUse, useScriptStyle } from '@/api/hooks/script'
 import type { CompanyPerson } from '@/api/types'
 import { closeVoiceBar, isVoiceBarOpen } from '@/apps/assistant/voice/store'
+import { ResearchLink } from '@/apps/research/research-link'
 import { useCan, useCanWrite } from '@/auth/can'
 import { ErrorState } from '@/components/error-state'
 import { PushView } from '@/components/motion'
@@ -542,6 +548,18 @@ export function PrepSheet({ target, onClose, onChangeTarget, onOpenCompany }: Pr
                       today={today}
                       onOpenCompany={onOpenCompany && companyKey ? openCompany : undefined}
                     />
+                    <ResearchLink
+                      company={
+                        companyKey
+                          ? {
+                              key: companyKey,
+                              name: companyName,
+                              city: quick.data?.city ?? company.data?.city ?? null,
+                              domain: company.data?.domain ?? null,
+                            }
+                          : null
+                      }
+                    />
                     <CallingRow
                       people={quick.data?.people ?? company.data?.people ?? []}
                       waiting={
@@ -614,6 +632,11 @@ export function PrepSheet({ target, onClose, onChangeTarget, onOpenCompany }: Pr
                         failed={Boolean(problem) || prep.data?.status === 'failed'}
                         toneNow={toneNow}
                         copyAt={facts.data?.copy_at ?? null}
+                        beforeReport={
+                          Boolean(facts.data?.report_id) &&
+                          prep.data?.status === 'ready' &&
+                          prep.data.report_used === false
+                        }
                         canResearch={canWritePrep}
                         onResearch={() => {
                           ask(true)

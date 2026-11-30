@@ -1,12 +1,16 @@
 /**
  * Which group each setting is in, on Admin's Settings (PLAN-V13 T1-9): Money, Claude, Runs, Why now,
- * Call prep, Sources (PLAN-V16 T3-6: Property Daily and Arealytics) and Call notes. A setting the
- * backend adds later and nobody placed yet goes under Runs, so it is never hidden.
+ * Call prep, Research (PLAN-V29 T3-3), Sources (PLAN-V16 T3-6: Property Daily and Arealytics) and
+ * Call notes. A setting the backend adds later and nobody placed yet goes under Runs, so it is never
+ * hidden.
  *
  * Call notes (PLAN-V17 T3-7) holds the switches: call notes on, Claude sorts them, and pre-meeting
- * forms on (shown again with Meetings, T3-9).
+ * forms on (shown again with Meetings, T3-9). Research holds how long a report opens at once and the
+ * research style, which the Research tab and the Assistant share (PLAN-V29 choices 17 and 19; TBC
+ * at Al-khair's look).
  */
-export type GroupId = 'money' | 'claude' | 'runs' | 'why' | 'prep' | 'sources' | 'notes'
+export type GroupId =
+  'money' | 'claude' | 'runs' | 'why' | 'prep' | 'research' | 'sources' | 'notes'
 
 export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'money', label: 'Money' },
@@ -14,6 +18,7 @@ export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'runs', label: 'Runs' },
   { value: 'why', label: 'Why now' },
   { value: 'prep', label: 'Call prep' },
+  { value: 'research', label: 'Research' },
   { value: 'sources', label: 'Sources' },
   { value: 'notes', label: 'Call notes' },
 ]
@@ -39,7 +44,10 @@ const GROUP_OF: Record<string, GroupId> = {
   claude_runs_concurrency: 'claude',
   claude_jobs_concurrency: 'claude',
   model_deep: 'claude', // PLAN-V27 Part 5: Quick Deep Research's questions
-  assistant_research_style: 'claude',
+  // PLAN-V29 T3-3: "Research style", for the Research tab and the Assistant, and how many days a
+  // report opens at once (`research_reuse_days`, 30, TBC).
+  assistant_research_style: 'research',
+  research_reuse_days: 'research',
   run_max_companies: 'runs',
   target_companies_default: 'runs', // PLAN-V21 T1-4: the target and the sweeps
   discovery_max_sweeps: 'runs',

@@ -10,7 +10,9 @@
  *   join at the end, and the list scrolls inside its own box, so nothing jumps while it is read.
  * - **The end:** "Done: Northwind is a B lead.", with "Open the lead card" and "Add to HubSpot",
  *   which opens the same preview a lead card's send does (`SendToHubSpotDialog`), for people who may
- *   send leads. A failure, a stop or a limit says so plainly, with "Open the run".
+ *   send leads. A failure, a stop or a limit says so plainly, with "Open the run". The research
+ *   lands in the Research tab too (PLAN-V29 T3-4): for people with the Research tick, either end
+ *   adds "Open the report", its page there, and the tab's lists are read again.
  * - **Status:** a still dot and what it has cost so far while it runs (DESIGN.md: nothing pulses).
  * - **A screen reader** hears one polite line as a research starts and one as it ends, from the
  *   panel's one live region, never each finding.
@@ -24,8 +26,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 // From the hooks' index, which the first visit has: a direct import splits a file out of it.
 import { refreshLeads, usePreviewLeadHubSpot, useSendLeadHubSpot } from '@/api/hooks'
+import { researchKeys } from '@/api/hooks/research'
 import { queryKeys } from '@/api/query'
-import { useCanWrite } from '@/auth/can'
+import { reportPath } from '@/apps/research/params'
+import { useCan, useCanWrite } from '@/auth/can'
 import { SendToHubSpotDialog } from '@/components/hubspot/send-to-hubspot-dialog'
 import { SourceLink } from '@/components/source-link'
 import { Button } from '@/components/ui/button'
@@ -44,6 +48,7 @@ import {
   hideWords,
   NOTHING_YET,
   OPEN_LEAD_CARD,
+  OPEN_THE_REPORT,
   OPEN_THE_RUN,
   RESEARCH_NAME,
   researchingWords,
@@ -145,9 +150,20 @@ function AddToHubSpot({ leadId, name }: { leadId: string; name: string }) {
   )
 }
 
+/** Its page in the Research tab (PLAN-V29 T3-4): a quiet button, as the lead card is the main one. */
+function OpenReport({ reportId }: { reportId: string }) {
+  return (
+    <Button asChild variant="outline" size="sm" className="touch:h-11">
+      <Link to={reportPath(reportId)}>{OPEN_THE_REPORT}</Link>
+    </Button>
+  )
+}
+
 function ResearchItem({ research }: { research: Research }) {
   const { state, status, error } = useRunEvents(research.runId)
   const canSend = useCanWrite('lead_finder.send_to_hubspot')
+  // Its report in the Research tab, for people who may read reports.
+  const reportId = useCan('companies.research') ? research.reportId : null
   const titleId = useId()
   const name = research.name
   const done = state.feed.findLast((item) => item.type === 'company_done')
@@ -179,6 +195,8 @@ function ResearchItem({ research }: { research: Research }) {
     if (!end) return
     refreshLeads(queryClient)
     void queryClient.invalidateQueries({ queryKey: queryKeys.runs.lists() })
+    // And in the Research tab, where it landed (PLAN-V29 T3-4).
+    void queryClient.invalidateQueries({ queryKey: researchKeys.lists() })
   }, [end, queryClient])
 
   return (
@@ -239,15 +257,18 @@ function ResearchItem({ research }: { research: Research }) {
           <Button asChild size="sm" className="touch:h-11">
             <Link to={leadPath(leadId)}>{OPEN_LEAD_CARD}</Link>
           </Button>
+          {reportId ? <OpenReport reportId={reportId} /> : null}
           {canSend && tier?.toLowerCase() !== 'discard' ? (
             <AddToHubSpot leadId={leadId} name={name} />
           ) : null}
         </div>
       ) : end ? (
-        <div>
+        <div className="flex flex-wrap items-center gap-2">
           <Button asChild variant="outline" size="sm" className="touch:h-11">
             <Link to={`/runs/${encodeURIComponent(research.runId)}`}>{OPEN_THE_RUN}</Link>
           </Button>
+          {/* A failed report says why, in plain words. */}
+          {reportId ? <OpenReport reportId={reportId} /> : null}
         </div>
       ) : null}
     </section>

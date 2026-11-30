@@ -11,7 +11,10 @@
  * - a lead card from the last 30 days and a HubSpot company's call prep open with no POST;
  * - a maybe shows the best guess and "It's new", and a pick reads the free block with the words as
  *   heard, never the choice's name;
- * - `can_start: false` shows the blocked words and starts nothing; a 409 or a 403 shows plain words.
+ * - `can_start: false` shows the blocked words and starts nothing; a 409 or a 403 shows plain words;
+ * - PLAN-V29 T3-4 (choice 20): a fresh research report opens at once in the Research tab
+ *   (`open_report`), and a research it starts lands in the tab: its progress links to its report,
+ *   for people with the Research tick, and the tab's lists are read again at the end.
  *
  * Made-up names only: Northwind, Northwind Pty Ltd, Sample Logistics Pty Ltd, Jo Sample.
  */
@@ -19,6 +22,8 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SignIn } from '@/api/hooks/auth'
+import { researchKeys } from '@/api/hooks/research'
 import { queryKeys } from '@/api/query'
 import type { AssistantChoice, AssistantCommand, AssistantResearch, RunEvent } from '@/api/types'
 import { FakeMic } from '@/apps/companies/call-notes/mic/fake-mic'
@@ -128,6 +133,36 @@ function event(seq: number, type: RunEvent['type'], data: Record<string, unknown
 }
 
 const STARTED = { run_id: TEST_RUN_ID, company: 'Northwind', status: 'queued' }
+/** PLAN-V29 T3-4: the start answers its report in the Research tab too. */
+const REPORT_ID = '7b2f0c1e-1111-2222-3333-444444444444'
+const STARTED_WITH_REPORT = { ...STARTED, report_id: REPORT_ID }
+/** The company's fresh research report, as the server settles it (`open_report`). */
+const FRESH_REPORT = {
+  id: REPORT_ID,
+  finished_on: '2026-11-27',
+  result: 'pass',
+  tier: 'B',
+  link: `/research/${REPORT_ID}`,
+}
+/** Someone who may start a research (the Lead Finder's Start a run) but not read reports. */
+const NO_RESEARCH_TICK: SignIn = {
+  state: 'signed_in',
+  user: {
+    id: '11111111-2222-3333-4444-555555555555',
+    email: 'jo@example.test',
+    username: 'jo',
+    name: 'Jo Sample',
+    position: null,
+    role: 'staff',
+    apps: ['companies', 'lead_finder'],
+    features: [
+      'companies.call_logs',
+      'companies.companies',
+      'lead_finder.start_run',
+      'lead_finder.results',
+    ],
+  },
+}
 
 // --- The page ------------------------------------------------------------------------------------
 
@@ -139,9 +174,14 @@ function Where() {
 interface Show {
   answers?: Record<string, unknown>
   source?: 'mic' | 'typed'
+  /** Who is signed in. Left out: sign-in is off, so every tick. */
+  me?: SignIn
 }
 
-function show(made: AssistantCommand, { answers = {}, source = 'typed' }: Show = {}) {
+function show(
+  made: AssistantCommand,
+  { answers = {}, source = 'typed', me = { state: 'off' } }: Show = {},
+) {
   const mic = new FakeMic()
   const calls = mockApi({
     [API.options]: options(),
@@ -152,7 +192,7 @@ function show(made: AssistantCommand, { answers = {}, source = 'typed' }: Show =
     ...answers,
   })
   const queryClient = createTestQueryClient()
-  queryClient.setQueryData(queryKeys.auth.me(), { state: 'off' })
+  queryClient.setQueryData(queryKeys.auth.me(), me)
   const view = renderWithProviders(
     <>
       <CardHost env={mic.env()} makeTool={mic.tool} times={{ guard: 0, preview: 0 }} />
@@ -529,6 +569,165 @@ describe.each([
       await screen.findByText('Northwind Pty Ltd is in HubSpot. Opening its call prep.'),
     ).toBeInTheDocument()
     expect(posts()).toHaveLength(0)
+  })
+
+  // --- PLAN-V29 T3-4: the Research tab ------------------------------------------------------------
+
+  it('a picked company with a fresh research report opens it in the Research tab, with no POST', async () => {
+    size()
+    const { user, posts } = show(maybeCommand(), {
+      answers: {
+        [RESEARCH]: () =>
+          Response.json(
+            research({
+              company: 'Northwind',
+              company_key: NORTHWIND.key,
+              hubspot: 'in_hubspot',
+              next: 'open_report',
+              question: null,
+              report: FRESH_REPORT,
+            }),
+          ),
+      },
+    })
+    await user.click(within(await card()).getByRole('button', { name: 'Use it' }))
+    await waitFor(() => {
+      expect(screen.getByTestId('where')).toHaveTextContent(`/research/${REPORT_ID}`)
+    })
+    expect(
+      await screen.findByText(
+        'Northwind Pty Ltd has a research report from 27 Nov 2026. Opening it.',
+      ),
+    ).toBeInTheDocument()
+    expect(posts()).toHaveLength(0)
+  })
+
+  it('a research it starts lands in the Research tab: its progress links to its report', async () => {
+    size()
+    const { user, posts, queryClient } = show(researchCommand(), {
+      answers: {
+        [RESEARCH]: (call: Call) =>
+          call.method === 'POST'
+            ? Response.json(STARTED_WITH_REPORT, { status: 201 })
+            : Response.json(research()),
+      },
+    })
+    const refreshed = vi.spyOn(queryClient, 'invalidateQueries')
+    await user.click(within(await card()).getByRole('button', { name: /Start research/ }))
+    await waitFor(() => {
+      expect(posts()).toHaveLength(1)
+    })
+    const source = await stream()
+    // While it runs, the progress shows its findings; the report waits for the end.
+    expect(within(tray()).queryByRole('link', { name: 'Open the report' })).toBeNull()
+
+    send(
+      source,
+      event(1, 'company_done', {
+        name: 'Northwind',
+        lead_id: LEAD_ID,
+        result: 'pass',
+        score: 71,
+        cost_usd: '0.36',
+        hubspot_status: 'new',
+        tier: 'B',
+      }),
+    )
+    send(source, event(2, 'run_finished', { status: 'done', cost_usd: '0.36', counts: {} }))
+    expect(within(tray()).getByRole('link', { name: 'Open the report' })).toHaveAttribute(
+      'href',
+      `/research/${REPORT_ID}`,
+    )
+    // The lead card stays the main button; the report is the quiet one beside it.
+    expect(within(tray()).getByRole('link', { name: 'Open the lead card' })).toHaveAttribute(
+      'data-variant',
+      'default',
+    )
+    expect(within(tray()).getByRole('link', { name: 'Open the report' })).toHaveAttribute(
+      'data-variant',
+      'outline',
+    )
+    // The tab's lists are read again, so the report shows there at once.
+    expect(refreshed).toHaveBeenCalledWith({ queryKey: researchKeys.lists() })
+  })
+
+  it('links a failed research to its report too, which says why', async () => {
+    size()
+    const { user, posts } = show(researchCommand(), {
+      answers: {
+        [RESEARCH]: (call: Call) =>
+          call.method === 'POST'
+            ? Response.json(STARTED_WITH_REPORT, { status: 201 })
+            : Response.json(research()),
+      },
+    })
+    await user.click(within(await card()).getByRole('button', { name: /Start research/ }))
+    await waitFor(() => {
+      expect(posts()).toHaveLength(1)
+    })
+    const source = await stream()
+    send(source, event(1, 'run_finished', { status: 'failed', cost_usd: '0.02', counts: {} }))
+    expect(within(tray()).getByRole('link', { name: 'Open the run' })).toBeInTheDocument()
+    expect(within(tray()).getByRole('link', { name: 'Open the report' })).toHaveAttribute(
+      'href',
+      `/research/${REPORT_ID}`,
+    )
+  })
+
+  it('shows no report link to someone without the Research tick', async () => {
+    size()
+    const { user, posts } = show(researchCommand(), {
+      me: NO_RESEARCH_TICK,
+      answers: {
+        [RESEARCH]: (call: Call) =>
+          call.method === 'POST'
+            ? Response.json(STARTED_WITH_REPORT, { status: 201 })
+            : Response.json(research()),
+      },
+    })
+    await user.click(within(await card()).getByRole('button', { name: /Start research/ }))
+    await waitFor(() => {
+      expect(posts()).toHaveLength(1)
+    })
+    const source = await stream()
+    send(
+      source,
+      event(1, 'company_done', {
+        name: 'Northwind',
+        lead_id: LEAD_ID,
+        result: 'pass',
+        score: 71,
+        cost_usd: '0.36',
+        hubspot_status: 'new',
+        tier: 'B',
+      }),
+    )
+    send(source, event(2, 'run_finished', { status: 'done', cost_usd: '0.36', counts: {} }))
+    expect(within(tray()).getByRole('link', { name: 'Open the lead card' })).toBeInTheDocument()
+    expect(within(tray()).queryByRole('link', { name: 'Open the report' })).toBeNull()
+  })
+
+  it('"Research Northwind" opens a fresh report at once, with the server\'s line, call prep or not', () => {
+    size()
+    const calls = mockApi({})
+    const made = researchCommand(
+      research({ next: 'open_report', question: null, report: FRESH_REPORT }),
+      { read_back: 'Northwind has a research report from 27 Nov. Opening it.' },
+    )
+    const heard = {
+      kind: 'command',
+      command: made,
+      words: 'research Northwind',
+      source: 'typed',
+    } as const
+    for (const canPrep of [true, false]) {
+      const go = vi.fn()
+      const tell = vi.fn()
+      expect(handOver(heard, { go, tell, canPrep: () => canPrep })).toEqual({ kind: 'close' })
+      expect(go).toHaveBeenCalledWith(`/research/${REPORT_ID}`)
+      expect(tell).toHaveBeenCalledWith('Northwind has a research report from 27 Nov. Opening it.')
+    }
+    expect(calls).toHaveLength(0)
   })
 })
 

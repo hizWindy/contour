@@ -99,6 +99,8 @@ EDITABLE_KEYS: Final[list[str]] = [
     # Quick Deep Research, a test (PLAN-V27 Part 5)
     "assistant_research_style",
     "model_deep",
+    # Research (PLAN-V29 choice 19): how long a report opens at once
+    "research_reuse_days",
     "match_fuzzy_min",
     "match_profile_min",
     # Call prep (PLAN-V10 D3, D5)
@@ -510,6 +512,10 @@ class Settings(BaseSettings):
     # The loop's questions use `model_deep`; the facts step keeps the research's own model.
     assistant_research_style: Literal["standard", "deep"] = "standard"
     model_deep: ClaudeModel = "claude-sonnet-5-5"
+    # Research (PLAN-V29 choice 19): a finished report younger than this opens at once, with
+    # "Research again"; an older one stays in the company's history. 30, TBC (A2). The style above
+    # is also the Research tab's (choice 17), shown as "Research style".
+    research_reuse_days: int = Field(30, ge=1, le=365)
     match_fuzzy_min: int = Field(90, ge=70, le=100)  # close-name score, 0 to 100
     match_profile_min: float = Field(0.90, ge=0.70, le=1.0)  # look-alike similarity
 

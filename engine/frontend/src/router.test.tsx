@@ -14,7 +14,7 @@ import { renderWithProviders } from '@/test/render'
 // answers 404: a page then shows its title and a plain error, which is enough here. A run or a
 // lead that is missing shows the full Not found page instead (PLAN-V15 T2-4), so those two answer
 // with a server fault: their page then shows its own title and a plain error too.
-const DETAIL = /\/(runs|lead-finder\/leads)\/[0-9a-f-]{36}$/
+const DETAIL = /\/(runs|lead-finder\/leads|companies\/research\/reports)\/[0-9a-f-]{36}$/
 
 beforeEach(() => {
   vi.stubGlobal(
@@ -63,6 +63,9 @@ describe('the router', () => {
     ['/assistant/meetings', 'Client meetings', ['Assistant', 'Meetings']],
     // Companies is one page again (PLAN-V22), so its trail is one word.
     ['/companies', 'Companies', ['Companies']],
+    // Research (PLAN-V29 T3-3): one page, and a report of its own under it.
+    ['/research', 'Research', ['Research']],
+    ['/research/0f3c9a2e-1111-2222-3333-444444444444', 'Report', ['Research', 'Report']],
     // A pre-read's own page sits under Meetings (T3-10). Every call answers 404 here, so it
     // says, under its own title, that it can't find the pre-read.
     [
@@ -169,6 +172,7 @@ describe('the router', () => {
     ['/runs/0f3c9a2e-1111-2222-3333-444444444444', 404, "We can't find that"],
     ['/leads/99999999-2222-3333-4444-555555555555', 404, "We can't find that"],
     ['/leads/99999999-2222-3333-4444-555555555555', 403, "This page isn't open to you"],
+    ['/research/0f3c9a2e-1111-2222-3333-444444444444', 404, "We can't find that"],
   ])(
     'shows the full page for %s when it answers %i (PLAN-V15 T2-4)',
     async (path, status, title) => {
@@ -209,8 +213,9 @@ describe('the router', () => {
         expect(group.getByRole('link', { name: item.label })).toHaveAttribute('href', item.to)
       }
     }
-    // PLAN-V22 choice 1: Home, Companies (one page, so a plain link), the Assistant's group
-    // (Today, Meetings, Call logs), then the Lead Finder's. "Relationships" is gone.
+    // PLAN-V22 choice 1 and PLAN-V29's menu ("Decided in chat", 5): Home, Companies and Research
+    // (one page each, so plain links), the Assistant's group (Today, Meetings, Call logs), then
+    // the Lead Finder's. "Relationships" is gone.
     expect(COMPANIES.pages).toHaveLength(1)
     expect(menu.queryByRole('group', { name: 'Relationships' })).toBeNull()
     const assistant = within(menu.getByRole('group', { name: ASSISTANT.name }))
@@ -220,7 +225,7 @@ describe('the router', () => {
       '/assistant/call-logs',
     ])
     const links = menu.getAllByRole('link').map((link) => link.getAttribute('href'))
-    expect(links.slice(0, 3)).toEqual(['/', '/companies', '/assistant'])
+    expect(links.slice(0, 4)).toEqual(['/', '/companies', '/research', '/assistant'])
     expect(links.indexOf('/assistant/call-logs')).toBeLessThan(links.indexOf('/start'))
     expect(menu.getByRole('link', { name: ADMIN.label })).toHaveAttribute('href', '/admin')
     // Rules and the Test set are the Lead Finder's own, not shared Admin tabs.

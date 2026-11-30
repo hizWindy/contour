@@ -260,7 +260,7 @@ def test_the_prompt_says_dont_introduce_for_every_stage_but_cold(name: str) -> N
         assert "Don't introduce Contour or say what we do" in prompt
     assert "If the stage isn't cold, don't say who Contour is or what we do." in SYSTEM
     assert "On a switchboard call that isn't cold, ask for the person we last spoke with" in SYSTEM
-    assert PROMPT_VERSION == "prep-5"
+    assert PROMPT_VERSION == "prep-6"
 
 
 # --- The company panel and the facts pack -------------------------------------------------------

@@ -18,6 +18,8 @@ export interface Research {
   runId: string
   /** The company as the card showed it. */
   name: string
+  /** Its report in the Research tab (PLAN-V29 T3-4), filled when the run ends. */
+  reportId: string | null
 }
 
 let researches: readonly Research[] = []
@@ -37,10 +39,10 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** A research started: it shows at the end of the list, so none moves while it is read. */
-export function addResearch(runId: string, name: string): void {
+export function addResearch(runId: string, name: string, reportId: string | null = null): void {
   if (researches.some((research) => research.runId === runId)) return
   made += 1
-  researches = [...researches, { id: made, runId, name }]
+  researches = [...researches, { id: made, runId, name, reportId }]
   tell()
 }
 

@@ -126,6 +126,12 @@ PURPOSE = {
         "tokens, seconds, tool calls, reconnects and the estimated US$. Counts only: no sound, no "
         "words, no names. The resume handle is cleared when the talk ends."
     ),
+    "companies.research_reports": (
+        "One row for each research of a company (PLAN-V29): the company as asked for and its key, "
+        "the run, the style, the cost, who started it and when, and once the run ends the "
+        "report (facts with sources, signs, tier and score, Why now, findings) or why it failed. "
+        "No email address or phone number."
+    ),
     "langgraph.checkpoints": "A saved point in a run's graph, so a stopped run can continue.",
     "langgraph.checkpoint_blobs": "Large values that belong to a checkpoint.",
     "langgraph.checkpoint_writes": "The pending writes of a checkpoint step.",
@@ -183,6 +189,16 @@ SOFT_LINKS = (
         "a meeting's company may not be in our copy, and one must not stop a read",
     ),
     ("core.hubspot_owner_teams.owner_id", "core.hubspot_owners.owner_id", "the same reason"),
+    (
+        "companies.research_reports.lead_id",
+        "lead_finder.leads.id",
+        "by design: Companies never depends on another project's tables",
+    ),
+    (
+        "companies.research_reports.hubspot_id",
+        "core.hubspot_companies.hubspot_id",
+        "a HubSpot record can be merged or deleted in HubSpot",
+    ),
 )
 
 INTERNAL = "('pg_catalog', 'information_schema', 'pg_toast', 'public')"

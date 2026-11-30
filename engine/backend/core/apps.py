@@ -14,12 +14,15 @@ from core.hubspot.needs import HubSpotNeeds
 
 if TYPE_CHECKING:
     from pydantic.json_schema import JsonSchemaMode
+    from sqlalchemy.ext.asyncio import AsyncSession
 
     # Only for the type. Importing it would load the Claude client into every migration.
     from core.activity import ActivityPart
     from core.company_leads import CompanyLeads
+    from core.config import Settings
     from core.data.edits import Editable
     from core.data.spec import DataTable
+    from core.runs.schemas import RunOut
     from core.runs.types import RunKind
     from core.schedules.jobs import JobSpec
 
@@ -63,6 +66,14 @@ class AppSpec:
     # API contract the website's types come from. Each is (a type, "validation" for what the
     # backend reads or "serialization" for what it sends). `EngineApp.openapi` adds them.
     schemas: "tuple[tuple[Any, JsonSchemaMode], ...]" = ()
+    # PLAN-V29 T3-1: called once ANY project's run has ended for good (done, failed or cancelled),
+    # after its last write and its kind's own `finished` hook, with (the app, the run, a session,
+    # the run's settings). The run engine calls it in the backend that ran the run, so it happens
+    # with nobody watching. Companies fills the report of a research it started. It is given at
+    # most a minute, and a failure is logged and never changes the run.
+    run_finished: "Callable[[FastAPI, RunOut, AsyncSession, Settings], Awaitable[None]] | None" = (
+        None
+    )
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

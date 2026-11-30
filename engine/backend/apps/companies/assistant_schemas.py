@@ -385,14 +385,16 @@ class AssistantChange(Out):
 # and not quiet, its call prep opens as Companies opens it. ask: new or quiet, so the card asks
 # before spending ("Research Northwind? About US$0.40."). choose: more than one company may be
 # meant, best guess first (PLAN-V25's suggestion form, in `company`). needs_name: no company named.
-ResearchNext = Literal["open_lead", "open_prep", "ask", "choose", "needs_name"]
+# open_report (PLAN-V29 choice 20): the company's fresh research report opens, first of all.
+ResearchNext = Literal["open_report", "open_lead", "open_prep", "ask", "choose", "needs_name"]
 # HubSpot's view of the company, from our copy: new (not there), in_hubspot, open_deal,
 # dissolved_deal, quiet (nobody has worked it for `hubspot_quiet_months`) or possible_match.
 ResearchHubSpot = Literal[
     "new", "in_hubspot", "open_deal", "dissolved_deal", "quiet", "possible_match"
 ]
-# What a known line is about: HubSpot, the last lead card, or a property tool's lease end or size.
-ResearchFactKind = Literal["hubspot", "lead", "lease_end", "size"]
+# What a known line is about: HubSpot, the fresh research report (PLAN-V29), the last lead card, or
+# a property tool's lease end or size.
+ResearchFactKind = Literal["hubspot", "report", "lead", "lease_end", "size"]
 
 
 class ResearchFact(Out):
@@ -405,7 +407,7 @@ class ResearchFact(Out):
     )
     day: date | None = Field(description="The day it is from. None: no day (like not in HubSpot)")
     source: str = Field(
-        description="Where it is from: HubSpot, Lead Finder, Property Daily or Arealytics"
+        description="Where it is from: HubSpot, Research, Lead Finder, Property Daily or Arealytics"
     )
     url: str | None = Field(description="The page it came from, for a property tool's fact")
 
@@ -420,10 +422,25 @@ class ResearchCard(Out):
     link: str = Field(description="The card's page, like /leads/<id>")
 
 
+class ResearchReportLink(Out):
+    """The company's fresh research report (PLAN-V29 choice 20), which the card opens."""
+
+    id: uuid.UUID
+    finished_on: date = Field(description="The day it was finished, Melbourne time")
+    result: str | None = Field(description="Like pass, director_review, watch or drop")
+    tier: str | None = Field(description="Levi's tier: A, B, C or discard. None: no tier")
+    link: str = Field(description="Its page, like /research/<id>")
+
+
 class AssistantResearch(Out):
     """A research command, settled from what we already know: free, with no Claude request
     (PLAN-V27 choice 17). Nothing is started: the card's Enter, 'yes' or tap does that, through
     POST /assistant/research."""
+
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("report"),
+    )
 
     company: str = Field(
         description="The name to research, as the card sends it to POST /assistant/research. "
@@ -447,8 +464,13 @@ class AssistantResearch(Out):
     )
     area_m2: int | None = Field(description="Its office size in square metres, from the same copy")
     known: list[ResearchFact] = Field(
-        description="What we know, as the card's lines, in order: HubSpot, the lead card, the "
-        "lease end, the size"
+        description="What we know, as the card's lines, in order: HubSpot, the research report, "
+        "the lead card, the lease end, the size"
+    )
+    report: ResearchReportLink | None = Field(
+        None,
+        description="Its fresh research report (younger than the reuse days), which `open_report` "
+        "opens. Only for people with the Research tick (PLAN-V29)",
     )
     next: ResearchNext
     question: str | None = Field(
@@ -510,12 +532,22 @@ class AssistantResearchIn(BaseModel):
 class AssistantResearchStarted(Out):
     """A research of one company, started in the background."""
 
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("report_id"),
+    )
+
     run_id: uuid.UUID = Field(
         description="The run: follow it with GET /runs/{run_id}/events (finding, company_done "
         "with the tier, then run_finished)"
     )
     company: str = Field(description="The name being researched")
     status: str = Field(description="The run's status now: queued or running")
+    report_id: uuid.UUID | None = Field(
+        None,
+        description="Its report in the Research tab (PLAN-V29), filled when the run ends: "
+        "/research/<id>, and its findings through GET /companies/research/reports/{id}/findings",
+    )
 
 
 class AssistantCommand(Out):

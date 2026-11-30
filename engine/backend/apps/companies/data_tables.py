@@ -134,4 +134,26 @@ DATA_TABLES: Final = (
         search=("status", "end_reason"),
         newest="created_at",
     ),
+    # The research reports (PLAN-V29 T3-1): what was researched and how it went. The report
+    # itself is read on the Research tab, so it isn't listed here.
+    DataTable(
+        "companies.research_reports",
+        "Research reports",
+        GROUP,
+        (
+            C("created_at", "Started"),
+            C("company_name", "Company"),
+            C("city", "City"),
+            C("status", "Status"),
+            C("style", "Style"),
+            C("tier", "Tier"),
+            C("score", "Score"),
+            C("cost_usd", "Cost (US$)"),
+            C("made_by", "Started by (id)"),
+            C("finished_at", "Finished"),
+            C("error", "Error"),
+        ),
+        search=("company_name", "status"),
+        newest="created_at",
+    ),
 )

@@ -11,6 +11,9 @@
  *   After a failure, "Try again". While it waits for a place at Claude, how many are ahead
  *   (PLAN-V26 T1-2).
  * - **On a phone** the button is full width under the title.
+ * - **Written before the research report** (PLAN-V29 T3-4): a prep older than the company's fresh
+ *   research report says so, as the tone hint does, and Research again writes one with it. It is
+ *   never made again by itself (TBC with Al-khair: reuse the older one for free, or not).
  */
 import { CircleCheck, CircleDashed, RefreshCw } from 'lucide-react'
 import { useId } from 'react'
@@ -24,7 +27,7 @@ import { formatMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
 import type { CallGuide } from './playbook'
 import { copyWords, toneHint } from './style-words'
-import { PREP_OFF } from './words'
+import { beforeReportWords, PREP_OFF } from './words'
 
 /** The id of the title, for the section's `aria-labelledby`. */
 export const SCRIPT_TITLE_ID = 'sales-script'
@@ -101,6 +104,11 @@ export interface ScriptHeaderProps {
   toneNow?: ToneKey | null
   /** When the last HubSpot sync finished (`copy_at`), or null when not known. */
   copyAt?: string | null
+  /**
+   * The prep was written before the company's fresh research report (`facts.report_id` set, the
+   * prep's `report_used` false): a line says so. Only people with the Research tick get either.
+   */
+  beforeReport?: boolean
   /** False for Viewer / accounts without Companies Call prep write access. Defaults to true. */
   canResearch?: boolean
   onResearch: () => void
@@ -127,6 +135,10 @@ export function ScriptHeader(props: ScriptHeaderProps) {
   const hint = useId()
   const tone = props.madeFrom === 'claude' ? toneHint(props.prep?.tone_used, props.toneNow) : null
   const copy = copyWords(props.copyAt)
+  const before =
+    props.madeFrom === 'claude' && props.beforeReport === true
+      ? beforeReportWords(canResearch && enabled === true)
+      : null
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -139,6 +151,7 @@ export function ScriptHeader(props: ScriptHeaderProps) {
           </p>
           {copy ? <p className="basis-full text-caption text-foreground">{copy}</p> : null}
           {tone ? <p className="basis-full text-caption text-foreground">{tone}</p> : null}
+          {before ? <p className="basis-full text-caption text-foreground">{before}</p> : null}
         </div>
         {canResearch ? (
           <div className="flex shrink-0 flex-col gap-1 sm:w-64 sm:items-end">

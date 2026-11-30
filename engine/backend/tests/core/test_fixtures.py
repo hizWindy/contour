@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import (
 from sse_starlette.sse import AppStatus, EventSourceResponse
 
 from apps.companies.live_voice.models import VoiceSession
+from apps.companies.research.models import ResearchReport
 from apps.companies.tables import (
     CallNote,
     LearnedName,
@@ -191,6 +192,14 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
                     service="gemini_api",
                     model="gemini-3.8-live",
                     prompt_version="test",
+                ),
+                ResearchReport(
+                    company_key="name:acme|",
+                    company_name="Acme",
+                    name_key="acme",
+                    style="standard",
+                    run_id=run.id,
+                    made_by=person.id,
                 ),
                 HubSpotDeal(hubspot_deal_id="9", hubspot_company_id="1", name="Acme fit-out"),
                 RunEvent(run_id=run.id, seq=1, type="run_started", data={}),

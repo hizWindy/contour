@@ -387,7 +387,7 @@ describe('the People tab (choice 4)', () => {
     const legends = [...sheet.querySelectorAll('fieldset > legend')].map(
       (legend) => legend.textContent,
     )
-    expect(legends).toEqual(['Companies', 'Assistant', 'Lead Finder'])
+    expect(legends).toEqual(['Companies', 'Research', 'Deals', 'Assistant', 'Lead Finder'])
     const ticks = (name: string) =>
       within(dialog.getByRole('group', { name }))
         .getAllByRole('checkbox')
@@ -395,6 +395,8 @@ describe('the People tab (choice 4)', () => {
     expect(ticks('Companies')).toEqual(['Companies', 'Call prep'])
     expect(ticks('Assistant')).toEqual(['Call logs', 'Meetings'])
     expect(FEATURE_GROUPS.map((group) => group.app)).toEqual([
+      'companies',
+      'companies',
       'companies',
       'companies',
       'lead_finder',
@@ -437,8 +439,14 @@ describe('Home (T2-3 gives the Assistant its own card)', () => {
 })
 
 describe('the rest of the app', () => {
-  it('lists the projects as the menu reads: Companies, the Assistant, then the Lead Finder', () => {
-    expect(MODULES.map((module) => module.name)).toEqual(['Companies', 'Assistant', 'Lead Finder'])
+  it('lists the projects as the menu reads: Companies, Research, the Assistant, then the Lead Finder', () => {
+    // PLAN-V29 T3-3 put Research right after Companies ("Decided in chat", 5).
+    expect(MODULES.map((module) => module.name)).toEqual([
+      'Companies',
+      'Research',
+      'Assistant',
+      'Lead Finder',
+    ])
     expect(ASSISTANT.app).toBe('companies')
   })
 

@@ -2,6 +2,8 @@
  * Where a research command goes (PLAN-V27 T4-2, choice 18), in plain functions the voice bar's
  * hand-over and the research card share:
  *
+ * - `open_report` (PLAN-V29 T3-4, choice 20): the company's fresh research report opens at once, in
+ *   the Research tab. Only people with the Research tick get it. No new research, no cost.
  * - `open_lead`: the lead card from the last 30 days opens at once. No new research, no cost.
  * - `open_prep`: a HubSpot company that isn't quiet opens its call prep, on the company's page, as
  *   Companies' "Prep a call" does (`?prep=1`). Someone without call prep gets its page, and is told.
@@ -11,9 +13,15 @@
  * "no" or "cancel" closes the card.
  */
 import type { AssistantResearch } from '@/api/types'
+import { reportPath } from '@/apps/research/params'
 import { yesOrNo } from './choose'
 import { sendOrCancel } from './draft'
-import { openingLeadWords, openingPageWords, openingPrepWords } from './research-words'
+import {
+  openingLeadWords,
+  openingPageWords,
+  openingPrepWords,
+  openingReportWords,
+} from './research-words'
 
 /** A company's page with its call prep open (`company-page.tsx` reads `prep`). */
 export function prepPath(companyKey: string): string {
@@ -34,6 +42,12 @@ export function placeOf(
   name: string,
   canPrep: boolean,
 ): { to: string; line: string } | null {
+  if (research.next === 'open_report' && research.report) {
+    return {
+      to: reportPath(research.report.id),
+      line: openingReportWords(name, research.report.finished_on),
+    }
+  }
   if (research.next === 'open_lead' && research.lead) {
     return { to: research.lead.link, line: openingLeadWords(name) }
   }

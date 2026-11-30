@@ -1596,7 +1596,7 @@
             "title": "Hubspot"
           },
           "known": {
-            "description": "What we know, as the card's lines, in order: HubSpot, the lead card, the lease end, the size",
+            "description": "What we know, as the card's lines, in order: HubSpot, the research report, the lead card, the lease end, the size",
             "items": {
               "$ref": "#/components/schemas/ResearchFact"
             },
@@ -1642,6 +1642,7 @@
           },
           "next": {
             "enum": [
+              "open_report",
               "open_lead",
               "open_prep",
               "ask",
@@ -1662,6 +1663,17 @@
             ],
             "description": "For ask, when it can start: 'Research Northwind? About US$0.40.' None otherwise",
             "title": "Question"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchReportLink"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its fresh research report (younger than the reuse days), which `open_report` opens. Only for people with the Research tick (PLAN-V29)"
           }
         },
         "required": [
@@ -1763,6 +1775,19 @@
             "description": "The name being researched",
             "title": "Company",
             "type": "string"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its report in the Research tab (PLAN-V29), filled when the run ends: /research/<id>, and its findings through GET /companies/research/reports/{id}/findings",
+            "title": "Report Id"
           },
           "run_id": {
             "description": "The run: follow it with GET /runs/{run_id}/events (finding, company_done with the tier, then run_finished)",
@@ -5074,6 +5099,175 @@
         "title": "CompanyProperty",
         "type": "object"
       },
+      "CompanyReport": {
+        "description": "One company's research as a report (see the module text).",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The city of the office it is about",
+            "title": "City"
+          },
+          "company": {
+            "description": "The name the research found",
+            "title": "Company",
+            "type": "string"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its website's domain, like northwind.com.au",
+            "title": "Domain"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/ReportFact"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/ReportFinding"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "hubspot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The HubSpot company it surely is. Empty: not in HubSpot, or not sure",
+            "title": "Hubspot Id"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "lead_id": {
+            "description": "The card it was made from",
+            "format": "uuid",
+            "title": "Lead Id",
+            "type": "string"
+          },
+          "left_out": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the research left it out, like 'Law firm. ...'. Empty: it wasn't",
+            "title": "Left Out"
+          },
+          "researched_at": {
+            "description": "When the card was saved",
+            "format": "date-time",
+            "title": "Researched At",
+            "type": "string"
+          },
+          "result": {
+            "enum": [
+              "pass",
+              "director_review",
+              "watch",
+              "drop"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "result_label": {
+            "examples": [
+              "Director review"
+            ],
+            "title": "Result Label",
+            "type": "string"
+          },
+          "score": {
+            "description": "0 to 100",
+            "title": "Score",
+            "type": "integer"
+          },
+          "signs": {
+            "items": {
+              "$ref": "#/components/schemas/ReportSign"
+            },
+            "title": "Signs",
+            "type": "array"
+          },
+          "summary": {
+            "description": "What happened, in one or two sentences",
+            "title": "Summary",
+            "type": "string"
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "enum": [
+                  "A",
+                  "B",
+                  "C",
+                  "discard"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Levi's tier. Empty: an older card",
+            "title": "Tier"
+          },
+          "why_now": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportWhyNow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Empty: it wasn't written"
+          }
+        },
+        "required": [
+          "lead_id",
+          "company",
+          "result",
+          "result_label",
+          "score",
+          "summary",
+          "researched_at"
+        ],
+        "title": "CompanyReport",
+        "type": "object"
+      },
       "CompanyRow": {
         "properties": {
           "city": {
@@ -5615,6 +5809,74 @@
           "tbc"
         ],
         "title": "Criteria",
+        "type": "object"
+      },
+      "CurrentReport": {
+        "description": "What we already have on one company, free: what we know of it, its current report, a\nresearch going now, and what a new one costs.",
+        "properties": {
+          "cost_usd": {
+            "description": "About what a new research costs: past research, else the plan's US$0.40",
+            "title": "Cost Usd",
+            "type": "string"
+          },
+          "fresh": {
+            "description": "The current report is younger than `reuse_days`",
+            "title": "Fresh",
+            "type": "boolean"
+          },
+          "known": {
+            "description": "What we already know, free, as the Assistant's research card says it, in order: HubSpot's view from our copy (new, in HubSpot, an open deal, a dissolved deal, quiet or a maybe, with the day it was last worked), then, only for people with a Lead Finder tick, its lead card from the last 30 days and Property Daily's (or Arealytics') lease end and size from our copy, each with its day and source",
+            "items": {
+              "$ref": "#/components/schemas/ResearchFact"
+            },
+            "title": "Known",
+            "type": "array"
+          },
+          "question": {
+            "description": "The one question before a research, because it spends money",
+            "examples": [
+              "Research Northwind? About US$0.40."
+            ],
+            "title": "Question",
+            "type": "string"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportRow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its current report: the newest finished one. Empty: none yet"
+          },
+          "reuse_days": {
+            "description": "How many days a report opens at once",
+            "title": "Reuse Days",
+            "type": "integer"
+          },
+          "running": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportRow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A research of it going now. Starting another gives this one back"
+          }
+        },
+        "required": [
+          "report",
+          "fresh",
+          "running",
+          "reuse_days",
+          "cost_usd",
+          "question"
+        ],
+        "title": "CurrentReport",
         "type": "object"
       },
       "Dampener": {
@@ -13804,7 +14066,9 @@
                     "companies.companies",
                     "companies.call_logs",
                     "companies.meetings",
-                    "companies.call_prep"
+                    "companies.call_prep",
+                    "companies.research",
+                    "companies.deals"
                   ],
                   "type": "string"
                 },
@@ -14063,7 +14327,9 @@
                     "companies.companies",
                     "companies.call_logs",
                     "companies.meetings",
-                    "companies.call_prep"
+                    "companies.call_prep",
+                    "companies.research",
+                    "companies.deals"
                   ],
                   "type": "string"
                 },
@@ -14501,6 +14767,19 @@
             "title": "Prep Enabled",
             "type": "boolean"
           },
+          "report_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The company's fresh research report whose facts are in the pack, R1, R2 ... (PLAN-V29): open it at /research/<id>. None: no fresh report, or no Research tick",
+            "title": "Report Id"
+          },
           "staff": {
             "anyOf": [
               {
@@ -14610,6 +14889,11 @@
                 "type": "null"
               }
             ]
+          },
+          "report_used": {
+            "description": "It was written with the company's research report (R1, R2 ...). Shown only to people with the Research tick (PLAN-V29). False for a prep before 30 Nov",
+            "title": "Report Used",
+            "type": "boolean"
           },
           "reused": {
             "description": "True when a ready prep from the last days came back",
@@ -14881,16 +15165,18 @@
             "title": "Date"
           },
           "id": {
-            "description": "F1, F2 ... for a fact from the pack, W1, W2 ... for a web page",
+            "description": "F1, F2 ... for a fact from the pack, R1, R2 ... for one from the company's research report (PLAN-V29), W1, W2 ... for a web page",
             "title": "Id",
             "type": "string"
           },
           "kind": {
+            "description": "`report`: from the company's research report",
             "enum": [
               "hubspot",
               "call",
               "memory",
               "lead",
+              "report",
               "web"
             ],
             "title": "Kind",
@@ -15647,6 +15933,798 @@
         "title": "Relationship",
         "type": "object"
       },
+      "ReportFact": {
+        "description": "One fact of a report, with where it came from.",
+        "properties": {
+          "certainty": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "estimated",
+                  "guessed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "confirmed (a source says it), estimated or guessed. Empty: not said",
+            "title": "Certainty"
+          },
+          "key": {
+            "description": "Which fact, like staff_in_city",
+            "examples": [
+              "staff_in_city"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "description": "What it is, in words",
+            "examples": [
+              "Staff in the city"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where the value came from",
+            "enum": [
+              "web",
+              "hubspot",
+              "signalhire",
+              "property_daily",
+              "arealytics"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The page's date, YYYY-MM-DD or YYYY-MM, when known",
+            "title": "Source Date"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The page it rests on, if any",
+            "title": "Source Url"
+          },
+          "value": {
+            "description": "The value, in words",
+            "examples": [
+              "320"
+            ],
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value",
+          "source"
+        ],
+        "title": "ReportFact",
+        "type": "object"
+      },
+      "ReportFinding": {
+        "description": "What one source said: a short summary, not a quote.",
+        "properties": {
+          "angle": {
+            "description": "What the search looked at, like property or people",
+            "title": "Angle",
+            "type": "string"
+          },
+          "from_memory": {
+            "description": "true: from saved notes, not a new search",
+            "title": "From Memory",
+            "type": "boolean"
+          },
+          "published": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The page's date, YYYY-MM-DD, when known",
+            "title": "Published"
+          },
+          "text": {
+            "examples": [
+              "Northwind opened a second Melbourne office in 2025."
+            ],
+            "title": "Text",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "url",
+          "angle",
+          "from_memory"
+        ],
+        "title": "ReportFinding",
+        "type": "object"
+      },
+      "ReportOut": {
+        "description": "One research, with its report once done.",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The city asked for, if any",
+            "title": "City"
+          },
+          "company": {
+            "description": "The company as it was researched",
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Company",
+            "type": "string"
+          },
+          "cost_usd": {
+            "description": "What its run cost, in US dollars",
+            "title": "Cost Usd",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its website's domain, when known",
+            "title": "Domain"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it ended without a report, in plain words",
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "fresh": {
+            "description": "Done, and younger than the reuse days: it opens at once, with Research again",
+            "title": "Fresh",
+            "type": "boolean"
+          },
+          "hubspot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The HubSpot company it is, when known",
+            "title": "Hubspot Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mine": {
+            "description": "The signed-in person started it",
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompanyReport"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The report. Empty until it is done"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "pass, director_review, watch or drop, once done",
+            "examples": [
+              "pass"
+            ],
+            "title": "Result"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its run of one company, while it is kept",
+            "title": "Run Id"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "0 to 100, once done",
+            "title": "Score"
+          },
+          "started_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who started it, by name. Empty with sign-in off, or for an account gone",
+            "title": "Started By"
+          },
+          "status": {
+            "description": "running: the research is going. done: the report is ready. failed: it ended without one, and `error` says why",
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "style": {
+            "description": "The research style it ran with",
+            "enum": [
+              "standard",
+              "deep"
+            ],
+            "title": "Style",
+            "type": "string"
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A, B, C or discard, once done",
+            "examples": [
+              "B"
+            ],
+            "title": "Tier"
+          }
+        },
+        "required": [
+          "id",
+          "company",
+          "city",
+          "domain",
+          "hubspot_id",
+          "status",
+          "style",
+          "result",
+          "tier",
+          "score",
+          "cost_usd",
+          "error",
+          "started_by",
+          "mine",
+          "fresh",
+          "run_id",
+          "created_at",
+          "finished_at",
+          "report"
+        ],
+        "title": "ReportOut",
+        "type": "object"
+      },
+      "ReportPage": {
+        "description": "A page of reports, newest first.",
+        "properties": {
+          "empty_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why Mine or My team can't pick anything out, in plain words. Empty when it can, and always for All",
+            "title": "Empty Reason"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReportRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "who": {
+            "description": "The filter used: all, mine or team",
+            "enum": [
+              "all",
+              "mine",
+              "team"
+            ],
+            "title": "Who",
+            "type": "string"
+          }
+        },
+        "required": [
+          "total",
+          "items",
+          "who",
+          "empty_reason"
+        ],
+        "title": "ReportPage",
+        "type": "object"
+      },
+      "ReportRow": {
+        "description": "One research of a company, as lists show it.",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The city asked for, if any",
+            "title": "City"
+          },
+          "company": {
+            "description": "The company as it was researched",
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Company",
+            "type": "string"
+          },
+          "cost_usd": {
+            "description": "What its run cost, in US dollars",
+            "title": "Cost Usd",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its website's domain, when known",
+            "title": "Domain"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it ended without a report, in plain words",
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "fresh": {
+            "description": "Done, and younger than the reuse days: it opens at once, with Research again",
+            "title": "Fresh",
+            "type": "boolean"
+          },
+          "hubspot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The HubSpot company it is, when known",
+            "title": "Hubspot Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "mine": {
+            "description": "The signed-in person started it",
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "pass, director_review, watch or drop, once done",
+            "examples": [
+              "pass"
+            ],
+            "title": "Result"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its run of one company, while it is kept",
+            "title": "Run Id"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "0 to 100, once done",
+            "title": "Score"
+          },
+          "started_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who started it, by name. Empty with sign-in off, or for an account gone",
+            "title": "Started By"
+          },
+          "status": {
+            "description": "running: the research is going. done: the report is ready. failed: it ended without one, and `error` says why",
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "style": {
+            "description": "The research style it ran with",
+            "enum": [
+              "standard",
+              "deep"
+            ],
+            "title": "Style",
+            "type": "string"
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A, B, C or discard, once done",
+            "examples": [
+              "B"
+            ],
+            "title": "Tier"
+          }
+        },
+        "required": [
+          "id",
+          "company",
+          "city",
+          "domain",
+          "hubspot_id",
+          "status",
+          "style",
+          "result",
+          "tier",
+          "score",
+          "cost_usd",
+          "error",
+          "started_by",
+          "mine",
+          "fresh",
+          "run_id",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "ReportRow",
+        "type": "object"
+      },
+      "ReportSign": {
+        "description": "One sign of growth or of an office change, best first.",
+        "properties": {
+          "checked": {
+            "description": "false for a sign the search found that the research didn't find again",
+            "title": "Checked",
+            "type": "boolean"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it happened, YYYY-MM-DD or YYYY-MM. For a lease: when it ends",
+            "title": "Date"
+          },
+          "kind": {
+            "description": "The sign's id, like fast_growth",
+            "examples": [
+              "fast_growth"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "description": "The sign, in words",
+            "title": "Label",
+            "type": "string"
+          },
+          "points": {
+            "description": "What it added to the score's sign part",
+            "title": "Points",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "web",
+              "hubspot",
+              "signalhire",
+              "property_daily",
+              "arealytics"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "strength": {
+            "anyOf": [
+              {
+                "enum": [
+                  "very_high",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How much it counts. Empty: not rated",
+            "title": "Strength"
+          },
+          "what_happened": {
+            "examples": [
+              "Northwind is hiring 40 staff in Melbourne this year."
+            ],
+            "title": "What Happened",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "what_happened",
+          "points",
+          "source",
+          "checked"
+        ],
+        "title": "ReportSign",
+        "type": "object"
+      },
+      "ReportWhyNow": {
+        "description": "Why call now: the reason, what probably happens next, the questions to ask, and the lines\ncode wrote from the facts.",
+        "properties": {
+          "ask": {
+            "description": "1 or 2 questions for the call",
+            "items": {
+              "type": "string"
+            },
+            "title": "Ask",
+            "type": "array"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "likely_next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Likely Next"
+          },
+          "links": {
+            "description": "The pages the reason rests on",
+            "items": {
+              "type": "string"
+            },
+            "title": "Links",
+            "type": "array"
+          },
+          "missing": {
+            "description": "Key facts not found",
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How big the job is, in a line",
+            "title": "Size"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the company might move, in a line",
+            "title": "When"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ReportWhyNow",
+        "type": "object"
+      },
       "ResearchCard": {
         "description": "The company's newest lead card from the last 30 days.",
         "properties": {
@@ -15749,6 +16827,7 @@
           "kind": {
             "enum": [
               "hubspot",
+              "report",
               "lead",
               "lease_end",
               "size"
@@ -15757,7 +16836,7 @@
             "type": "string"
           },
           "source": {
-            "description": "Where it is from: HubSpot, Lead Finder, Property Daily or Arealytics",
+            "description": "Where it is from: HubSpot, Research, Lead Finder, Property Daily or Arealytics",
             "title": "Source",
             "type": "string"
           },
@@ -15787,6 +16866,60 @@
           "url"
         ],
         "title": "ResearchFact",
+        "type": "object"
+      },
+      "ResearchReportLink": {
+        "description": "The company's fresh research report (PLAN-V29 choice 20), which the card opens.",
+        "properties": {
+          "finished_on": {
+            "description": "The day it was finished, Melbourne time",
+            "format": "date",
+            "title": "Finished On",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "link": {
+            "description": "Its page, like /research/<id>",
+            "title": "Link",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Like pass, director_review, watch or drop",
+            "title": "Result"
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Levi's tier: A, B, C or discard. None: no tier",
+            "title": "Tier"
+          }
+        },
+        "required": [
+          "id",
+          "finished_on",
+          "result",
+          "tier",
+          "link"
+        ],
+        "title": "ResearchReportLink",
         "type": "object"
       },
       "ResearchRequest": {
@@ -15841,6 +16974,97 @@
           "company"
         ],
         "title": "ResearchRequest",
+        "type": "object"
+      },
+      "ResearchStartIn": {
+        "additionalProperties": false,
+        "description": "A company to research: a name, plus a city or a website if known, or a HubSpot company\npicked from our copy.",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The city of the office, if known, like Melbourne",
+            "examples": [
+              "Melbourne"
+            ],
+            "title": "City"
+          },
+          "company": {
+            "description": "The company's name: 2 to 80 characters and at most 8 words, letters, digits, spaces and & ' . , - ( ) / (422 `research_name` otherwise). For a HubSpot company picked from our copy (`hubspot_id`), the name in our copy is the one researched",
+            "examples": [
+              "Northwind"
+            ],
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Company",
+            "type": "string"
+          },
+          "hubspot_id": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The HubSpot company it is, when picked from our copy (404 `company_not_found` when our copy doesn't have it)",
+            "examples": [
+              "301"
+            ],
+            "title": "Hubspot Id"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The company's website, if known, like northwind.com.au. It goes in the report's key (HubSpot id, else domain, else name and city); the research finds the website for itself",
+            "examples": [
+              "northwind.com.au"
+            ],
+            "title": "Website"
+          }
+        },
+        "required": [
+          "company"
+        ],
+        "title": "ResearchStartIn",
+        "type": "object"
+      },
+      "ResearchStarted": {
+        "description": "A research that started, or the one already going for the company.",
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/ReportRow"
+          },
+          "started": {
+            "description": "true: this request started it (a repeat with the same Idempotency-Key says true again). false: a research of this company was already going, so this is it",
+            "title": "Started",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "report",
+          "started"
+        ],
+        "title": "ResearchStarted",
         "type": "object"
       },
       "ResetPasswordIn": {
@@ -33123,6 +34347,949 @@
         ]
       }
     },
+    "/companies/research/current": {
+      "get": {
+        "description": "Free, at once, with no Claude request (PLAN-V29 choices 18 and 19). The company is a HubSpot company picked from our copy (`hubspot_id`), or a name with its city and website if known. `known` is what we already know, as the Assistant's research card says it: HubSpot's view from our copy, then (only with a Lead Finder tick) its lead card from the last 30 days and Property Daily's lease end and size. The company page and call prep use it with `hubspot_id` for \"Research: 3 days ago\" or \"Research this company\". `report` is its current report: the newest finished one, `fresh` while it is younger than `reuse_days` (it then opens at once, with Research again). `running` is a research of it going now: starting another gives this one back. `question` is the one question a new research asks, because it spends money, with `cost_usd` from past research or the plan's US$0.40. 404 `company_not_found` for a HubSpot id our copy doesn't have; 422 `research_name` with neither a name nor a HubSpot id. Needs the Research tick.",
+        "operationId": "read_current",
+        "parameters": [
+          {
+            "description": "The company's name, as typed. Not needed with `hubspot_id`",
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "The company's name, as typed. Not needed with `hubspot_id`",
+              "examples": [
+                "Northwind"
+              ],
+              "maxLength": 120,
+              "pattern": "^[^\\x00]*$",
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Its city, if known",
+            "in": "query",
+            "name": "city",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "pattern": "^[^\\x00]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its city, if known",
+              "title": "City"
+            }
+          },
+          {
+            "description": "Its website, if known, for the key",
+            "in": "query",
+            "name": "website",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 300,
+                  "pattern": "^[^\\x00]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its website, if known, for the key",
+              "title": "Website"
+            }
+          },
+          {
+            "description": "The HubSpot company, when picked",
+            "in": "query",
+            "name": "hubspot_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9]{1,32}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The HubSpot company, when picked",
+              "title": "Hubspot Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "What we already have on a company",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/research/reports": {
+      "get": {
+        "description": "Every report, newest first, a page at a time (PLAN-V29 choice 18). `who`: `all` (the default), `mine` (the ones I started) or `team` (started by the people in my HubSpot teams, as Meetings' My team reads them). `q` finds a company by its name or domain. `lead_id` gives the report made from that lead card, for the card's Findings tab. Mine and My team need sign-in and a HubSpot link: when they can't pick anything out, `empty_reason` says why. A report still running whose run is over is filled first. Needs the Research tick.",
+        "operationId": "list_reports",
+        "parameters": [
+          {
+            "description": "all, mine or team",
+            "in": "query",
+            "name": "who",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "description": "all, mine or team",
+              "enum": [
+                "all",
+                "mine",
+                "team"
+              ],
+              "title": "Who",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Part of a company's name or domain",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Part of a company's name or domain",
+              "maxLength": 120,
+              "pattern": "^[^\\x00]*$",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Reports on a page",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "Reports on a page",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Reports to skip",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Reports to skip",
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the report made from this lead card: the card's Findings link",
+            "in": "query",
+            "name": "lead_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the report made from this lead card: the card's Findings link",
+              "title": "Lead Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Research reports",
+        "tags": [
+          "Companies"
+        ]
+      },
+      "post": {
+        "description": "Starts a research of one company in the background and answers its report at once, `running` (PLAN-V29 choices 17 to 19). It is the same Lead Finder run of one company the Assistant starts: the People lane behind people's own requests, at most 2 Claude requests at once, each finding as it arrives (GET /reports/{report_id}/findings), and the company cap, the run cap and the daily limit stop it as they stop any run. About US$0.40 a company (TBC). The report is filled when the run ends, with nobody watching. A HubSpot company picked from our copy (`hubspot_id`) is researched under its own name, which goes to Claude because the person asked for it. A typed website goes in the report's key. While a research of the same company is going, this answers that one with `started` false (200) and starts nothing. Send an `Idempotency-Key`: the same key and body give back the first report. Needs the Research tick, and a Viewer gets 403 `viewer_read_only`. 404 `company_not_found`; 409 `run_already_active` while the run limit is full, `idempotency_key_reused` for a key sent with another body; 422 `research_name` for a name or city that can't be researched; 503 `runs_not_ready` while the run engine isn't running, `research_unavailable` when no project researches.",
+        "operationId": "start_research",
+        "parameters": [
+          {
+            "description": "Any unique text (a UUID is fine), made when the box asks. The same key and body give back the first report",
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9._:-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Any unique text (a UUID is fine), made when the box asks. The same key and body give back the first report",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResearchStartIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchStarted"
+                }
+              }
+            },
+            "description": "One was already going"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Research a company",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/research/reports/{report_id}": {
+      "get": {
+        "description": "One report, with its body once done (`report`, core's `CompanyReport`): the facts with their sources, the signs, the result, tier and score, Why now and the findings. A report still running whose run is over is filled first. 404 `report_not_found`. Needs the Research tick.",
+        "operationId": "read_report",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Report Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "One research report",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/research/reports/{report_id}/findings": {
+      "get": {
+        "description": "The research's run, relayed for everyone with the Research tick (PLAN-V29 choice 21), with or without the Lead Finder tick: after replaying the saved events after `after` (or the `Last-Event-ID` header, whichever is higher), each `finding` as it arrives, then `company_done` (or `company_failed`, `company_skipped`) and `run_finished`, which ends it. Nothing else of the run. Each message has an `id` (the run's seq) and `data` (the event as JSON, a `RunEvent`) and no `event:` line, so read it with `EventSource.onmessage`. 204 once the run is over with nothing left to replay, so the browser stops asking; then GET the report. 404 `report_not_found`, 429 when too many people are watching.",
+        "operationId": "stream_findings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "report_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Report Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only events with a higher seq",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Only events with a higher seq",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Sent by the browser when it reconnects",
+            "in": "header",
+            "name": "last-event-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sent by the browser when it reconnects",
+              "title": "Last-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Server-sent events: an `id:` line and a `data:` line, one `RunEvent`"
+          },
+          "204": {
+            "description": "The run is over and has no event after `after`"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many people are watching"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "A research's findings as they arrive (server-sent events)",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
     "/companies/script-edits": {
       "delete": {
         "description": "Removes my line for this slot, so the draft shows again. Nothing there is fine.",
@@ -35228,7 +37395,7 @@
     },
     "/companies/{key}/facts": {
       "get": {
-        "description": "The facts pack for a company and, with `contact_id`, a person at it: each fact with its source. Free and quick, so the modal shows it at once. No Claude request is made. `my_last_note` is my newest call note on the company that isn't in HubSpot yet (only my own; with sign-in off, the notes nobody signed in made), for Last talk. A call logged in HubSpot is in the facts at once, as the newest talk.",
+        "description": "The facts pack for a company and, with `contact_id`, a person at it: each fact with its source. Free and quick, so the modal shows it at once. No Claude request is made. `my_last_note` is my newest call note on the company that isn't in HubSpot yet (only my own; with sign-in off, the notes nobody signed in made), for Last talk. A call logged in HubSpot is in the facts at once, as the newest talk. With the Research tick, the company's fresh research report comes too, as R1, R2 ... just before the stage facts, and `report_id` says which (PLAN-V29).",
         "operationId": "get_facts",
         "parameters": [
           {

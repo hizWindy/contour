@@ -10,11 +10,14 @@ with a fake Claude that records every request and a fake run engine:
 - without the Lead Finder's Start a run tick the card says so and the route starts nothing (403),
   and a Viewer can't start one;
 - the start route hands the run engine one company marked `from_assistant`, so its caps, the run
-  limit and the daily limit apply as to any run (tests/lead_finder/test_assistant_runs.py runs it).
+  limit and the daily limit apply as to any run (tests/lead_finder/test_assistant_runs.py runs it);
+- with the Research tick, a fresh research report opens first (`open_report`, PLAN-V29 T3-4),
+  and a research the Assistant starts lands in the Research tab, as a report row.
 
 Made-up names only (Northwind, Sample Logistics, Jo Sample).
 """
 
+import uuid
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -25,14 +28,17 @@ import pytest
 
 from apps.companies.assistant import Assistant
 from apps.companies.assistant_research import NEEDS_LEAD_FINDER, NO_NAME, SAY_THE_NAME
+from apps.companies.research.keys import Company
 from apps.lead_finder.params import CompanyParams
 from core.api.deps import settings_dependency
 from core.api.errors import Problem
 from core.hubspot.matching import forget_loaded_copy
+from core.runs.models import Run
 from core.runs.schemas import RunCreate, RunEstimate
 from core.runs.validation import parse_params
 from core.sources.models import PropertyRecordRow
 from tests.companies.helpers import API, add, company
+from tests.companies.research_world import a_report
 from tests.companies.test_assistant_api import (
     COMING,
     COMPANIES,
@@ -53,15 +59,21 @@ RESEARCH = f"{API}/assistant/research"
 LEAD_FINDER = ("lead_finder.start_run", "lead_finder.results")
 WITH_LEAD_FINDER = (*COMPANIES, *LEAD_FINDER)
 RUN_ID = "00000000-0000-4000-8000-000000000001"
+REPORTS = f"{API}/research/reports"
 
 
 class FakeRuns:
-    """The run engine: `start` checks the params as the real one does and keeps each start, and
-    `estimate` says what one company costs."""
+    """The run engine: `start` checks the params as the real one does, keeps each start and saves
+    its run (a research's report row points at it), and `estimate` says what one company
+    costs. The first run is `RUN_ID`, each later one a new run, and a repeated Idempotency-Key
+    gives its run again, as the real one does."""
 
-    def __init__(self) -> None:
+    def __init__(self, world: World) -> None:
+        self.world = world
         self.started: list[tuple[str, str, dict[str, Any], str | None]] = []
         self.refuse: Problem | None = None
+        self.made: list[uuid.UUID] = []
+        self.keys: dict[str, uuid.UUID] = {}
 
     async def start(
         self,
@@ -74,7 +86,17 @@ class FakeRuns:
         if self.refuse is not None:
             raise self.refuse
         self.started.append((app, mode, params, idempotency_key))
-        return SimpleNamespace(id=RUN_ID, status="queued")
+        run_id = self.keys.get(idempotency_key) if idempotency_key else None
+        if run_id is None:
+            run_id = uuid.uuid4() if self.made else uuid.UUID(RUN_ID)
+            self.made.append(run_id)
+            if idempotency_key:
+                self.keys[idempotency_key] = run_id
+        async with self.world.factory() as db:
+            if await db.get(Run, run_id) is None:
+                db.add(Run(id=run_id, app=app, mode=mode, params=params))
+                await db.commit()
+        return SimpleNamespace(id=run_id, status="queued")
 
     async def estimate(self, body: RunCreate, *, scheduled: bool = False) -> RunEstimate:
         return RunEstimate(valid=True, cost_usd_low=Decimal("0.3712"))
@@ -114,7 +136,7 @@ def meetings(world: World) -> FakeMeetings:
 
 @pytest.fixture
 def runs(world: World) -> FakeRuns:
-    made = FakeRuns()
+    made = FakeRuns(world)
     world.app.state.run_manager = made
     return made
 
@@ -445,7 +467,13 @@ async def test_the_start_hands_the_run_engine_one_company_from_the_assistant(
         nobody = await client.post(RESEARCH)  # no body: 422 before anything starts
 
     assert started.status_code == 201, started.text
-    assert started.json() == {"run_id": RUN_ID, "company": "Northwind", "status": "queued"}
+    answer = started.json()
+    assert {key: answer[key] for key in ("run_id", "company", "status")} == {
+        "run_id": RUN_ID,
+        "company": "Northwind",
+        "status": "queued",
+    }
+    assert uuid.UUID(answer["report_id"])  # its report, in the Research tab (PLAN-V29)
     assert runs.started == [
         (
             "lead_finder",
@@ -577,3 +605,95 @@ async def test_the_block_for_a_choice_picked_or_a_new_name_is_free(
     assert (new["next"], new["hubspot"], new["company"]) == ("ask", "new", "Northwind")
     assert gone.status_code == 404
     assert nothing["next"] == "needs_name"
+
+
+# --- The research report (PLAN-V29 T3-4) ---------------------------------------------------------
+
+WITH_RESEARCH = (*WITH_LEAD_FINDER, "companies.research")
+
+
+async def test_research_northwind_opens_a_fresh_report_with_the_research_tick(
+    world: World,
+    settings: dict[str, Any],
+    claude: CommandClaude,
+    meetings: FakeMeetings,
+    runs: FakeRuns,
+) -> None:
+    await a_copy(world)
+    row = a_report(Company.of("Northwind"), finished=START - timedelta(days=3))
+    row.tier = "B"
+    await add(world, row)
+    async with rep(world, features=WITH_RESEARCH) as client:
+        found = await ask(client, "Research Northwind")
+    async with rep(world, "kim", features=WITH_LEAD_FINDER) as client:
+        without = await ask(client, "Research Northwind")
+
+    assert claude.asked == []  # plainly research and a name: free
+    research = found["research"]
+    assert research["next"] == "open_report"
+    assert research["report"] == {
+        "id": str(row.id),
+        "finished_on": "2026-11-01",
+        "result": None,
+        "tier": "B",
+        "link": f"/research/{row.id}",
+    }
+    assert found["read_back"] == "Northwind has a research report from 1 Nov. Opening it."
+    assert lines(found)[:2] == ["Northwind: not in HubSpot.", "Research, 1 Nov: a B lead."]
+    # Without the Research tick, the report isn't theirs to open: the card asks, as before
+    assert (without["research"]["next"], without["research"]["report"]) == ("ask", None)
+    assert "Research, 1 Nov" not in " ".join(lines(without))
+    assert runs.started == []
+
+
+async def test_a_stale_report_leaves_the_card_to_ask_again(
+    world: World,
+    settings: dict[str, Any],
+    claude: CommandClaude,
+    meetings: FakeMeetings,
+    runs: FakeRuns,
+) -> None:
+    await a_copy(world)
+    await add(world, a_report(Company.of("Northwind"), finished=START - timedelta(days=45)))
+    async with rep(world, features=WITH_RESEARCH) as client:
+        found = await ask(client, "Research Northwind")
+    assert (found["research"]["next"], found["research"]["report"]) == ("ask", None)
+
+
+async def test_a_research_the_assistant_starts_lands_in_the_research_tab(
+    world: World,
+    settings: dict[str, Any],
+    claude: CommandClaude,
+    meetings: FakeMeetings,
+    runs: FakeRuns,
+) -> None:
+    await a_copy(world)
+    pick = {"company": "Sample", "company_key": "201", "said": "Sample Logistics"}
+    async with rep(world, features=WITH_RESEARCH) as client:
+        started = await client.post(RESEARCH, json={"company": "Northwind", "city": "Perth"})
+        assert started.status_code == 201, started.text
+        listed = (await client.get(REPORTS)).json()
+        picked = await client.post(RESEARCH, json=pick, headers={"Idempotency-Key": "card-2"})
+        again = await client.post(RESEARCH, json=pick, headers={"Idempotency-Key": "card-2"})
+        assert picked.status_code == 201, picked.text
+        hubspot = (await client.get(f"{REPORTS}/{picked.json()['report_id']}")).json()
+        reports = (await client.get(REPORTS)).json()["items"]
+    report_id = started.json()["report_id"]
+    (row,) = [item for item in listed["items"] if item["id"] == report_id]
+    assert (row["company"], row["city"], row["status"], row["run_id"]) == (
+        "Northwind",
+        "Perth",
+        "running",
+        RUN_ID,
+    )
+    assert row["mine"] is True and row["started_by"] == "Mia Sample"
+    # A HubSpot company's report is under the HubSpot company, whatever words went to Claude
+    assert runs.started[1][2]["companies"][0]["name"] == "Sample Logistics"
+    assert (hubspot["company"], hubspot["city"], hubspot["hubspot_id"]) == (
+        "Sample Logistics Pty Ltd",
+        "Perth",
+        "201",
+    )
+    # The same start again (the same Idempotency-Key) is the same run, so the same report
+    assert again.json()["report_id"] == picked.json()["report_id"]
+    assert len(reports) == 2

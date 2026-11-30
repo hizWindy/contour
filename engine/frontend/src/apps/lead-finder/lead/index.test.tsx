@@ -110,7 +110,7 @@ describe('the lead page', () => {
 
     const hubspot = await openTab(user, 'HubSpot and look-alikes')
     expect(await within(hubspot).findByText('This lead has no profile yet.')).toBeInTheDocument()
-    const research = await openTab(user, 'Research')
+    const research = await openTab(user, 'Findings')
     expect(within(research).getByText(/A summary of each page/)).toBeInTheDocument()
   })
 
@@ -192,7 +192,8 @@ describe('the lead page', () => {
       'Signs',
       'Score and rules',
       'HubSpot and look-alikes',
-      'Research',
+      // Research until PLAN-V29 T3-4: the menu has a Research tab now.
+      'Findings',
     ])
     overview.focus()
     await user.keyboard('{ArrowRight}')
@@ -200,7 +201,7 @@ describe('the lead page', () => {
     expect(screen.getByRole('tab', { name: 'Facts' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('table', { name: /Facts about Acme Software/ })).toBeInTheDocument()
     await user.keyboard('{End}')
-    expect(screen.getByRole('tab', { name: 'Research' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Findings' })).toHaveAttribute('aria-selected', 'true')
     await user.keyboard('{Home}')
     expect(overview).toHaveAttribute('aria-selected', 'true')
   })
@@ -216,7 +217,7 @@ describe('the lead page', () => {
     mockApi(makeLead({ notes }))
     const { user } = renderLead()
 
-    const research = await openTab(user, 'Research')
+    const research = await openTab(user, 'Findings')
     const list = within(research).getByRole('list', { name: 'What each source said' })
     expect(within(list).getAllByRole('listitem')).toHaveLength(3)
     const more = within(research).getByRole('button', { name: 'Show all 5' })
@@ -652,7 +653,7 @@ describe('the lead page', () => {
   it('shows a hostile note as text and never links to javascript', async () => {
     mockApi(makeLead())
     const { container, user } = renderLead()
-    await openTab(user, 'Research')
+    await openTab(user, 'Findings')
     expect(await screen.findByText(HOSTILE)).toBeInTheDocument()
     expect(container.querySelector('img')).toBeNull()
     for (const link of container.querySelectorAll('a')) {

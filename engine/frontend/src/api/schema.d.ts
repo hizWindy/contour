@@ -1001,6 +1001,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/research/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What we already have on a company
+         * @description Free, at once, with no Claude request (PLAN-V29 choices 18 and 19). The company is a HubSpot company picked from our copy (`hubspot_id`), or a name with its city and website if known. `known` is what we already know, as the Assistant's research card says it: HubSpot's view from our copy, then (only with a Lead Finder tick) its lead card from the last 30 days and Property Daily's lease end and size. The company page and call prep use it with `hubspot_id` for "Research: 3 days ago" or "Research this company". `report` is its current report: the newest finished one, `fresh` while it is younger than `reuse_days` (it then opens at once, with Research again). `running` is a research of it going now: starting another gives this one back. `question` is the one question a new research asks, because it spends money, with `cost_usd` from past research or the plan's US$0.40. 404 `company_not_found` for a HubSpot id our copy doesn't have; 422 `research_name` with neither a name nor a HubSpot id. Needs the Research tick.
+         */
+        get: operations["read_current"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/research/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Research reports
+         * @description Every report, newest first, a page at a time (PLAN-V29 choice 18). `who`: `all` (the default), `mine` (the ones I started) or `team` (started by the people in my HubSpot teams, as Meetings' My team reads them). `q` finds a company by its name or domain. `lead_id` gives the report made from that lead card, for the card's Findings tab. Mine and My team need sign-in and a HubSpot link: when they can't pick anything out, `empty_reason` says why. A report still running whose run is over is filled first. Needs the Research tick.
+         */
+        get: operations["list_reports"];
+        put?: never;
+        /**
+         * Research a company
+         * @description Starts a research of one company in the background and answers its report at once, `running` (PLAN-V29 choices 17 to 19). It is the same Lead Finder run of one company the Assistant starts: the People lane behind people's own requests, at most 2 Claude requests at once, each finding as it arrives (GET /reports/{report_id}/findings), and the company cap, the run cap and the daily limit stop it as they stop any run. About US$0.40 a company (TBC). The report is filled when the run ends, with nobody watching. A HubSpot company picked from our copy (`hubspot_id`) is researched under its own name, which goes to Claude because the person asked for it. A typed website goes in the report's key. While a research of the same company is going, this answers that one with `started` false (200) and starts nothing. Send an `Idempotency-Key`: the same key and body give back the first report. Needs the Research tick, and a Viewer gets 403 `viewer_read_only`. 404 `company_not_found`; 409 `run_already_active` while the run limit is full, `idempotency_key_reused` for a key sent with another body; 422 `research_name` for a name or city that can't be researched; 503 `runs_not_ready` while the run engine isn't running, `research_unavailable` when no project researches.
+         */
+        post: operations["start_research"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/research/reports/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One research report
+         * @description One report, with its body once done (`report`, core's `CompanyReport`): the facts with their sources, the signs, the result, tier and score, Why now and the findings. A report still running whose run is over is filled first. 404 `report_not_found`. Needs the Research tick.
+         */
+        get: operations["read_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/research/reports/{report_id}/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A research's findings as they arrive (server-sent events)
+         * @description The research's run, relayed for everyone with the Research tick (PLAN-V29 choice 21), with or without the Lead Finder tick: after replaying the saved events after `after` (or the `Last-Event-ID` header, whichever is higher), each `finding` as it arrives, then `company_done` (or `company_failed`, `company_skipped`) and `run_finished`, which ends it. Nothing else of the run. Each message has an `id` (the run's seq) and `data` (the event as JSON, a `RunEvent`) and no `event:` line, so read it with `EventSource.onmessage`. 204 once the run is over with nothing left to replay, so the browser stops asking; then GET the report. 404 `report_not_found`, 429 when too many people are watching.
+         */
+        get: operations["stream_findings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/script-edits": {
         parameters: {
             query?: never;
@@ -1258,7 +1342,7 @@ export interface paths {
         };
         /**
          * What we know, before any Claude request
-         * @description The facts pack for a company and, with `contact_id`, a person at it: each fact with its source. Free and quick, so the modal shows it at once. No Claude request is made. `my_last_note` is my newest call note on the company that isn't in HubSpot yet (only my own; with sign-in off, the notes nobody signed in made), for Last talk. A call logged in HubSpot is in the facts at once, as the newest talk.
+         * @description The facts pack for a company and, with `contact_id`, a person at it: each fact with its source. Free and quick, so the modal shows it at once. No Claude request is made. `my_last_note` is my newest call note on the company that isn't in HubSpot yet (only my own; with sign-in off, the notes nobody signed in made), for Last talk. A call logged in HubSpot is in the facts at once, as the newest talk. With the Research tick, the company's fresh research report comes too, as R1, R2 ... just before the stage facts, and `report_id` says which (PLAN-V29).
          */
         get: operations["get_facts"];
         put?: never;
@@ -3474,7 +3558,7 @@ export interface components {
             hubspot: ("new" | "in_hubspot" | "open_deal" | "dissolved_deal" | "quiet" | "possible_match") | null;
             /**
              * Known
-             * @description What we know, as the card's lines, in order: HubSpot, the lead card, the lease end, the size
+             * @description What we know, as the card's lines, in order: HubSpot, the research report, the lead card, the lease end, the size
              */
             known: components["schemas"]["ResearchFact"][];
             /**
@@ -3493,12 +3577,14 @@ export interface components {
              * Next
              * @enum {string}
              */
-            next: "open_lead" | "open_prep" | "ask" | "choose" | "needs_name";
+            next: "open_report" | "open_lead" | "open_prep" | "ask" | "choose" | "needs_name";
             /**
              * Question
              * @description For ask, when it can start: 'Research Northwind? About US$0.40.' None otherwise
              */
             question: string | null;
+            /** @description Its fresh research report (younger than the reuse days), which `open_report` opens. Only for people with the Research tick (PLAN-V29) */
+            report?: components["schemas"]["ResearchReportLink"] | null;
         };
         /**
          * AssistantResearchIn
@@ -3540,6 +3626,11 @@ export interface components {
              * @description The name being researched
              */
             company: string;
+            /**
+             * Report Id
+             * @description Its report in the Research tab (PLAN-V29), filled when the run ends: /research/<id>, and its findings through GET /companies/research/reports/{id}/findings
+             */
+            report_id?: string | null;
             /**
              * Run Id
              * Format: uuid
@@ -4947,6 +5038,84 @@ export interface components {
              */
             records: components["schemas"]["PropertyRecord"][];
         };
+        /**
+         * CompanyReport
+         * @description One company's research as a report (see the module text).
+         */
+        CompanyReport: {
+            /**
+             * City
+             * @description The city of the office it is about
+             */
+            city?: string | null;
+            /**
+             * Company
+             * @description The name the research found
+             */
+            company: string;
+            /**
+             * Domain
+             * @description Its website's domain, like northwind.com.au
+             */
+            domain?: string | null;
+            /** Facts */
+            facts?: components["schemas"]["ReportFact"][];
+            /** Findings */
+            findings?: components["schemas"]["ReportFinding"][];
+            /**
+             * Hubspot Id
+             * @description The HubSpot company it surely is. Empty: not in HubSpot, or not sure
+             */
+            hubspot_id?: string | null;
+            /** Industry */
+            industry?: string | null;
+            /**
+             * Lead Id
+             * Format: uuid
+             * @description The card it was made from
+             */
+            lead_id: string;
+            /**
+             * Left Out
+             * @description Why the research left it out, like 'Law firm. ...'. Empty: it wasn't
+             */
+            left_out?: string | null;
+            /**
+             * Researched At
+             * Format: date-time
+             * @description When the card was saved
+             */
+            researched_at: string;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "pass" | "director_review" | "watch" | "drop";
+            /**
+             * Result Label
+             * @example Director review
+             */
+            result_label: string;
+            /**
+             * Score
+             * @description 0 to 100
+             */
+            score: number;
+            /** Signs */
+            signs?: components["schemas"]["ReportSign"][];
+            /**
+             * Summary
+             * @description What happened, in one or two sentences
+             */
+            summary: string;
+            /**
+             * Tier
+             * @description Levi's tier. Empty: an older card
+             */
+            tier?: ("A" | "B" | "C" | "discard") | null;
+            /** @description Empty: it wasn't written */
+            why_now?: components["schemas"]["ReportWhyNow"] | null;
+        };
         /** CompanyRow */
         CompanyRow: {
             /** City */
@@ -5150,6 +5319,43 @@ export interface components {
             /** Tbc */
             tbc: components["schemas"]["TbcNote"][];
             triggers: components["schemas"]["Triggers"];
+        };
+        /**
+         * CurrentReport
+         * @description What we already have on one company, free: what we know of it, its current report, a
+         *     research going now, and what a new one costs.
+         */
+        CurrentReport: {
+            /**
+             * Cost Usd
+             * @description About what a new research costs: past research, else the plan's US$0.40
+             */
+            cost_usd: string;
+            /**
+             * Fresh
+             * @description The current report is younger than `reuse_days`
+             */
+            fresh: boolean;
+            /**
+             * Known
+             * @description What we already know, free, as the Assistant's research card says it, in order: HubSpot's view from our copy (new, in HubSpot, an open deal, a dissolved deal, quiet or a maybe, with the day it was last worked), then, only for people with a Lead Finder tick, its lead card from the last 30 days and Property Daily's (or Arealytics') lease end and size from our copy, each with its day and source
+             */
+            known?: components["schemas"]["ResearchFact"][];
+            /**
+             * Question
+             * @description The one question before a research, because it spends money
+             * @example Research Northwind? About US$0.40.
+             */
+            question: string;
+            /** @description Its current report: the newest finished one. Empty: none yet */
+            report: components["schemas"]["ReportRow"] | null;
+            /**
+             * Reuse Days
+             * @description How many days a report opens at once
+             */
+            reuse_days: number;
+            /** @description A research of it going now. Starting another gives this one back */
+            running: components["schemas"]["ReportRow"] | null;
         };
         /**
          * Dampener
@@ -8615,7 +8821,7 @@ export interface components {
              * Features
              * @description Ticks for this account. Left out: the role's starting ticks, or the Call logs tick only for No HubSpot user.
              */
-            features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep")[] | null;
+            features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep" | "companies.research" | "companies.deals")[] | null;
             /**
              * Hubspot Owner Id
              * @description Their HubSpot user: an active owner's id from GET /hubspot/owners. A new person needs this or `no_hubspot_user` (422 `hubspot_choice_missing` for neither)
@@ -8713,7 +8919,7 @@ export interface components {
             /** Active */
             active?: boolean | null;
             /** Features */
-            features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep")[] | null;
+            features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep" | "companies.research" | "companies.deals")[] | null;
             /**
              * Live Voice
              * @description Live voice (paid by the minute) for this person (PLAN-V28 choice 16): true or false. It works only while the server has live voice on, and with the Call logs or the Meetings tick. A change applies to their next talk
@@ -8893,6 +9099,11 @@ export interface components {
              * @description False: call scripts are switched off (Settings)
              */
             prep_enabled: boolean;
+            /**
+             * Report Id
+             * @description The company's fresh research report whose facts are in the pack, R1, R2 ... (PLAN-V29): open it at /research/<id>. None: no fresh report, or no Research tick
+             */
+            report_id?: string | null;
             /** Staff */
             staff: number | null;
         };
@@ -8930,6 +9141,11 @@ export interface components {
              */
             made_by: string | null;
             person: components["schemas"]["PrepPerson"] | null;
+            /**
+             * Report Used
+             * @description It was written with the company's research report (R1, R2 ...). Shown only to people with the Research tick (PLAN-V29). False for a prep before 30 Nov
+             */
+            report_used?: boolean;
             /**
              * Reused
              * @description True when a ready prep from the last days came back
@@ -9024,14 +9240,15 @@ export interface components {
             date: string | null;
             /**
              * Id
-             * @description F1, F2 ... for a fact from the pack, W1, W2 ... for a web page
+             * @description F1, F2 ... for a fact from the pack, R1, R2 ... for one from the company's research report (PLAN-V29), W1, W2 ... for a web page
              */
             id: string;
             /**
              * Kind
+             * @description `report`: from the company's research report
              * @enum {string}
              */
-            kind: "hubspot" | "call" | "memory" | "lead" | "web";
+            kind: "hubspot" | "call" | "memory" | "lead" | "report" | "web";
             /**
              * Label
              * @description Where it came from, like 'HubSpot: Perth office'
@@ -9363,6 +9580,385 @@ export interface components {
             stage: "open_deal" | "customer" | "past_customer" | "lost_deal" | "contacted" | "cold";
         };
         /**
+         * ReportFact
+         * @description One fact of a report, with where it came from.
+         */
+        ReportFact: {
+            /**
+             * Certainty
+             * @description confirmed (a source says it), estimated or guessed. Empty: not said
+             */
+            certainty?: ("confirmed" | "estimated" | "guessed") | null;
+            /**
+             * Key
+             * @description Which fact, like staff_in_city
+             * @example staff_in_city
+             */
+            key: string;
+            /**
+             * Label
+             * @description What it is, in words
+             * @example Staff in the city
+             */
+            label: string;
+            /**
+             * Source
+             * @description Where the value came from
+             * @enum {string}
+             */
+            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics";
+            /**
+             * Source Date
+             * @description The page's date, YYYY-MM-DD or YYYY-MM, when known
+             */
+            source_date?: string | null;
+            /**
+             * Source Url
+             * @description The page it rests on, if any
+             */
+            source_url?: string | null;
+            /**
+             * Value
+             * @description The value, in words
+             * @example 320
+             */
+            value: string;
+        };
+        /**
+         * ReportFinding
+         * @description What one source said: a short summary, not a quote.
+         */
+        ReportFinding: {
+            /**
+             * Angle
+             * @description What the search looked at, like property or people
+             */
+            angle: string;
+            /**
+             * From Memory
+             * @description true: from saved notes, not a new search
+             */
+            from_memory: boolean;
+            /**
+             * Published
+             * @description The page's date, YYYY-MM-DD, when known
+             */
+            published?: string | null;
+            /**
+             * Text
+             * @example Northwind opened a second Melbourne office in 2025.
+             */
+            text: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * ReportOut
+         * @description One research, with its report once done.
+         */
+        ReportOut: {
+            /**
+             * City
+             * @description The city asked for, if any
+             */
+            city: string | null;
+            /**
+             * Company
+             * @description The company as it was researched
+             * @example Northwind
+             */
+            company: string;
+            /**
+             * Cost Usd
+             * @description What its run cost, in US dollars
+             */
+            cost_usd: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Domain
+             * @description Its website's domain, when known
+             */
+            domain: string | null;
+            /**
+             * Error
+             * @description Why it ended without a report, in plain words
+             */
+            error: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Fresh
+             * @description Done, and younger than the reuse days: it opens at once, with Research again
+             */
+            fresh: boolean;
+            /**
+             * Hubspot Id
+             * @description The HubSpot company it is, when known
+             */
+            hubspot_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Mine
+             * @description The signed-in person started it
+             */
+            mine: boolean;
+            /** @description The report. Empty until it is done */
+            report: components["schemas"]["CompanyReport"] | null;
+            /**
+             * Result
+             * @description pass, director_review, watch or drop, once done
+             * @example pass
+             */
+            result: string | null;
+            /**
+             * Run Id
+             * @description Its run of one company, while it is kept
+             */
+            run_id: string | null;
+            /**
+             * Score
+             * @description 0 to 100, once done
+             */
+            score: number | null;
+            /**
+             * Started By
+             * @description Who started it, by name. Empty with sign-in off, or for an account gone
+             */
+            started_by: string | null;
+            /**
+             * Status
+             * @description running: the research is going. done: the report is ready. failed: it ended without one, and `error` says why
+             * @enum {string}
+             */
+            status: "running" | "done" | "failed";
+            /**
+             * Style
+             * @description The research style it ran with
+             * @enum {string}
+             */
+            style: "standard" | "deep";
+            /**
+             * Tier
+             * @description A, B, C or discard, once done
+             * @example B
+             */
+            tier: string | null;
+        };
+        /**
+         * ReportPage
+         * @description A page of reports, newest first.
+         */
+        ReportPage: {
+            /**
+             * Empty Reason
+             * @description Why Mine or My team can't pick anything out, in plain words. Empty when it can, and always for All
+             */
+            empty_reason: string | null;
+            /** Items */
+            items: components["schemas"]["ReportRow"][];
+            /** Total */
+            total: number;
+            /**
+             * Who
+             * @description The filter used: all, mine or team
+             * @enum {string}
+             */
+            who: "all" | "mine" | "team";
+        };
+        /**
+         * ReportRow
+         * @description One research of a company, as lists show it.
+         */
+        ReportRow: {
+            /**
+             * City
+             * @description The city asked for, if any
+             */
+            city: string | null;
+            /**
+             * Company
+             * @description The company as it was researched
+             * @example Northwind
+             */
+            company: string;
+            /**
+             * Cost Usd
+             * @description What its run cost, in US dollars
+             */
+            cost_usd: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Domain
+             * @description Its website's domain, when known
+             */
+            domain: string | null;
+            /**
+             * Error
+             * @description Why it ended without a report, in plain words
+             */
+            error: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Fresh
+             * @description Done, and younger than the reuse days: it opens at once, with Research again
+             */
+            fresh: boolean;
+            /**
+             * Hubspot Id
+             * @description The HubSpot company it is, when known
+             */
+            hubspot_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Mine
+             * @description The signed-in person started it
+             */
+            mine: boolean;
+            /**
+             * Result
+             * @description pass, director_review, watch or drop, once done
+             * @example pass
+             */
+            result: string | null;
+            /**
+             * Run Id
+             * @description Its run of one company, while it is kept
+             */
+            run_id: string | null;
+            /**
+             * Score
+             * @description 0 to 100, once done
+             */
+            score: number | null;
+            /**
+             * Started By
+             * @description Who started it, by name. Empty with sign-in off, or for an account gone
+             */
+            started_by: string | null;
+            /**
+             * Status
+             * @description running: the research is going. done: the report is ready. failed: it ended without one, and `error` says why
+             * @enum {string}
+             */
+            status: "running" | "done" | "failed";
+            /**
+             * Style
+             * @description The research style it ran with
+             * @enum {string}
+             */
+            style: "standard" | "deep";
+            /**
+             * Tier
+             * @description A, B, C or discard, once done
+             * @example B
+             */
+            tier: string | null;
+        };
+        /**
+         * ReportSign
+         * @description One sign of growth or of an office change, best first.
+         */
+        ReportSign: {
+            /**
+             * Checked
+             * @description false for a sign the search found that the research didn't find again
+             */
+            checked: boolean;
+            /**
+             * Date
+             * @description When it happened, YYYY-MM-DD or YYYY-MM. For a lease: when it ends
+             */
+            date?: string | null;
+            /**
+             * Kind
+             * @description The sign's id, like fast_growth
+             * @example fast_growth
+             */
+            kind: string;
+            /**
+             * Label
+             * @description The sign, in words
+             */
+            label: string;
+            /**
+             * Points
+             * @description What it added to the score's sign part
+             */
+            points: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics";
+            /** Source Url */
+            source_url?: string | null;
+            /**
+             * Strength
+             * @description How much it counts. Empty: not rated
+             */
+            strength?: ("very_high" | "high" | "medium" | "low") | null;
+            /**
+             * What Happened
+             * @example Northwind is hiring 40 staff in Melbourne this year.
+             */
+            what_happened: string;
+        };
+        /**
+         * ReportWhyNow
+         * @description Why call now: the reason, what probably happens next, the questions to ask, and the lines
+         *     code wrote from the facts.
+         */
+        ReportWhyNow: {
+            /**
+             * Ask
+             * @description 1 or 2 questions for the call
+             */
+            ask?: string[];
+            /** Confidence */
+            confidence?: ("high" | "medium" | "low") | null;
+            /** Likely Next */
+            likely_next?: string | null;
+            /**
+             * Links
+             * @description The pages the reason rests on
+             */
+            links?: string[];
+            /**
+             * Missing
+             * @description Key facts not found
+             */
+            missing?: string[];
+            /** Reason */
+            reason: string;
+            /**
+             * Size
+             * @description How big the job is, in a line
+             */
+            size?: string | null;
+            /**
+             * When
+             * @description When the company might move, in a line
+             */
+            when?: string | null;
+        };
+        /**
          * ResearchCard
          * @description The company's newest lead card from the last 30 days.
          */
@@ -9421,10 +10017,10 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "hubspot" | "lead" | "lease_end" | "size";
+            kind: "hubspot" | "report" | "lead" | "lease_end" | "size";
             /**
              * Source
-             * @description Where it is from: HubSpot, Lead Finder, Property Daily or Arealytics
+             * @description Where it is from: HubSpot, Research, Lead Finder, Property Daily or Arealytics
              */
             source: string;
             /**
@@ -9437,6 +10033,38 @@ export interface components {
              * @description The page it came from, for a property tool's fact
              */
             url: string | null;
+        };
+        /**
+         * ResearchReportLink
+         * @description The company's fresh research report (PLAN-V29 choice 20), which the card opens.
+         */
+        ResearchReportLink: {
+            /**
+             * Finished On
+             * Format: date
+             * @description The day it was finished, Melbourne time
+             */
+            finished_on: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Link
+             * @description Its page, like /research/<id>
+             */
+            link: string;
+            /**
+             * Result
+             * @description Like pass, director_review, watch or drop
+             */
+            result: string | null;
+            /**
+             * Tier
+             * @description Levi's tier: A, B, C or discard. None: no tier
+             */
+            tier: string | null;
         };
         /**
          * ResearchRequest
@@ -9465,6 +10093,49 @@ export interface components {
              * @example cultureamp.com
              */
             website?: string | null;
+        };
+        /**
+         * ResearchStartIn
+         * @description A company to research: a name, plus a city or a website if known, or a HubSpot company
+         *     picked from our copy.
+         */
+        ResearchStartIn: {
+            /**
+             * City
+             * @description The city of the office, if known, like Melbourne
+             * @example Melbourne
+             */
+            city?: string | null;
+            /**
+             * Company
+             * @description The company's name: 2 to 80 characters and at most 8 words, letters, digits, spaces and & ' . , - ( ) / (422 `research_name` otherwise). For a HubSpot company picked from our copy (`hubspot_id`), the name in our copy is the one researched
+             * @example Northwind
+             */
+            company: string;
+            /**
+             * Hubspot Id
+             * @description The HubSpot company it is, when picked from our copy (404 `company_not_found` when our copy doesn't have it)
+             * @example 301
+             */
+            hubspot_id?: string | null;
+            /**
+             * Website
+             * @description The company's website, if known, like northwind.com.au. It goes in the report's key (HubSpot id, else domain, else name and city); the research finds the website for itself
+             * @example northwind.com.au
+             */
+            website?: string | null;
+        };
+        /**
+         * ResearchStarted
+         * @description A research that started, or the one already going for the company.
+         */
+        ResearchStarted: {
+            report: components["schemas"]["ReportRow"];
+            /**
+             * Started
+             * @description true: this request started it (a repeat with the same Idempotency-Key says true again). false: a research of this company was already going, so this is it
+             */
+            started: boolean;
         };
         /** ResetPasswordIn */
         ResetPasswordIn: {
@@ -20240,6 +20911,654 @@ export interface operations {
                 };
             };
             /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_current: {
+        parameters: {
+            query?: {
+                /** @description The company's name, as typed. Not needed with `hubspot_id` */
+                name?: string;
+                /** @description Its city, if known */
+                city?: string | null;
+                /** @description Its website, if known, for the key */
+                website?: string | null;
+                /** @description The HubSpot company, when picked */
+                hubspot_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentReport"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_reports: {
+        parameters: {
+            query?: {
+                /** @description all, mine or team */
+                who?: "all" | "mine" | "team";
+                /** @description Part of a company's name or domain */
+                q?: string;
+                /** @description Reports on a page */
+                limit?: number;
+                /** @description Reports to skip */
+                offset?: number;
+                /** @description Only the report made from this lead card: the card's Findings link */
+                lead_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportPage"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    start_research: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Any unique text (a UUID is fine), made when the box asks. The same key and body give back the first report */
+                "idempotency-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResearchStartIn"];
+            };
+        };
+        responses: {
+            /** @description One was already going */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchStarted"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchStarted"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    stream_findings: {
+        parameters: {
+            query?: {
+                /** @description Only events with a higher seq */
+                after?: number;
+            };
+            header?: {
+                /** @description Sent by the browser when it reconnects */
+                "last-event-id"?: string | null;
+            };
+            path: {
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-sent events: an `id:` line and a `data:` line, one `RunEvent` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description The run is over and has no event after `after` */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many people are watching */
             429: {
                 headers: {
                     [name: string]: unknown;

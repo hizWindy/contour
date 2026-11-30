@@ -236,7 +236,7 @@ class CompanySearch(Out):
 
 # --- Call prep (PLAN-V10 D2 to D4) ---------------------------------------------------------------
 
-SourceKind = Literal["hubspot", "call", "memory", "lead", "web"]
+SourceKind = Literal["hubspot", "call", "memory", "lead", "report", "web"]
 PrepStatus = Literal["searching", "ready", "failed"]
 PrepKind = Literal["person", "cold"]
 PrepTrigger = Literal["person", "search_ahead"]
@@ -244,8 +244,11 @@ StillThere = Literal["yes", "no", "unknown", "not_checked"]
 
 
 class PrepSource(Out):
-    id: str = Field(description="F1, F2 ... for a fact from the pack, W1, W2 ... for a web page")
-    kind: SourceKind
+    id: str = Field(
+        description="F1, F2 ... for a fact from the pack, R1, R2 ... for one from the company's "
+        "research report (PLAN-V29), W1, W2 ... for a web page"
+    )
+    kind: SourceKind = Field(description="`report`: from the company's research report")
     label: str = Field(description="Where it came from, like 'HubSpot: Perth office'")
     url: str | None
     date: date | None
@@ -268,7 +271,7 @@ class PrepFacts(Out):
 
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
-        json_schema_extra=optional_in_types("copy_at", "my_last_note"),
+        json_schema_extra=optional_in_types("copy_at", "my_last_note", "report_id"),
     )
 
     company_key: str
@@ -304,6 +307,11 @@ class PrepFacts(Out):
         None,
         description="My newest call note on this company that isn't in HubSpot yet, for Last talk "
         "(PLAN-V17). None when there is none, or while call notes are off",
+    )
+    report_id: uuid.UUID | None = Field(
+        None,
+        description="The company's fresh research report whose facts are in the pack, R1, R2 ... "
+        "(PLAN-V29): open it at /research/<id>. None: no fresh report, or no Research tick",
     )
 
 
@@ -382,7 +390,7 @@ class PrepOut(Out):
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
         json_schema_extra=optional_in_types(
-            "style_used", "tone_used", "stage_used", "waiting_ahead"
+            "style_used", "tone_used", "stage_used", "waiting_ahead", "report_used"
         ),
     )
 
@@ -419,6 +427,12 @@ class PrepOut(Out):
         None,
         description="While it waits over a second for Claude: how many requests are ahead of it "
         "in its lane (PLAN-V26). None when it isn't waiting",
+        json_schema_extra=no_default_in_types,
+    )
+    report_used: bool = Field(
+        False,
+        description="It was written with the company's research report (R1, R2 ...). Shown only "
+        "to people with the Research tick (PLAN-V29). False for a prep before 30 Nov",
         json_schema_extra=no_default_in_types,
     )
 

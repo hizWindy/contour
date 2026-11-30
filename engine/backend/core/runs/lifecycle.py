@@ -53,7 +53,7 @@ from core.db import engine as db_engine
 from core.memory.embedder import get_embedder
 from core.prefs import service as prefs_service
 from core.runs.checkpoint import PoolCheckpointer
-from core.runs.manager import RunManager, kinds_from_specs
+from core.runs.manager import RunManager, kinds_from_specs, watchers_from_specs
 from core.runs.types import CheckpointerSource, ClaudeProvider, SettingsProvider
 
 log = logging.getLogger(__name__)
@@ -163,6 +163,7 @@ def build(
         acquire_lock=backend_lock.acquire,
         release_lock=backend_lock.release,
         lock_alive=backend_lock.still_held,
+        watchers=watchers_from_specs(app, app.state.apps),  # PLAN-V29 T3-1
     )
 
 

@@ -257,6 +257,24 @@ export type ResearchFact = Schemas['ResearchFact']
 export type AssistantResearchIn = Schemas['AssistantResearchIn']
 export type AssistantResearchStarted = Schemas['AssistantResearchStarted']
 
+// PLAN-V29 T3-3: the Research tab, on T3-2's routes. A research as lists show it, one with its
+// report, a page of them, what we already have on a company (free), a start, and the report's parts
+// (core's `CompanyReport`: the facts with their sources, the signs, Why now and the findings).
+export type ReportRow = Schemas['ReportRow']
+export type ReportOut = Schemas['ReportOut']
+export type ReportPage = Schemas['ReportPage']
+export type ReportWho = ReportPage['who']
+export type ReportStatus = ReportRow['status']
+export type CurrentReport = Schemas['CurrentReport']
+export type ResearchStartIn = Schemas['ResearchStartIn']
+export type ResearchStarted = Schemas['ResearchStarted']
+export type CompanyReport = Schemas['CompanyReport']
+export type ReportFact = Schemas['ReportFact']
+export type ReportSign = Schemas['ReportSign']
+export type ReportWhyNow = Schemas['ReportWhyNow']
+export type ReportFinding = Schemas['ReportFinding']
+export type ReportSource = ReportFact['source']
+
 // The Assistant's names (PLAN-V23 Part 1): the hint list, learned names and adding a company
 export type AssistantName = Schemas['AssistantName']
 export type AssistantNames = Schemas['AssistantNames']

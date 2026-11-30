@@ -15,6 +15,7 @@ from apps.companies.note_batch import NoteSender
 from apps.companies.note_fields import check_note_fields
 from apps.companies.notes import NoteSorter
 from apps.companies.prep import PrepRunner
+from apps.companies.research.service import run_finished as fill_research_reports
 from core.apps import AppSpec
 from core.hubspot.check import ACTIVITY_WRITE_SCOPE
 from core.hubspot.needs import HubSpotNeeds
@@ -118,4 +119,6 @@ APP = AppSpec(
     jobs=JOBS,  # the morning search ahead (PLAN-V10 D5)
     on_shutdown=stop_background,  # running preps and sorts stop and log their spend
     schemas=LIVE_VOICE_MESSAGES,  # live voice's socket messages, for the website (PLAN-V28)
+    # A research's report is filled when its run ends, with nobody watching (PLAN-V29 T3-1)
+    run_finished=fill_research_reports,
 )
