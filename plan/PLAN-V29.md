@@ -7,7 +7,7 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 - **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Being built since 30 Nov 2026 (`implement v29`), on `plan-v29`. Not on GitHub yet: the push is refused (S0).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 30 Nov 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 6 of 27 (T1-2, T1-3, T3-1, T3-2, T5-1 and T5-2; T1-1 built, waiting for A6). M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 7 of 27 (T1-2, T1-3, T3-1, T3-2, T5-1, T5-2 and T5-3). Built and waiting: T1-1 (A6), T1-4 and T3-3 (a look). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -375,6 +375,7 @@ At claude.ai/code, in the environment's settings:
   - **Done on 30 Nov 2026** (`65f254c`).
 - [ ] **T1-4. Would call and Wouldn't call.** (`0031_v29_lead_marks`, `api_leads.py`, `lead_store.py`, the card's actions, the Results row, the run summary.) Choice 10.
   - **Done when:** backend and website tests pass, at 1440 and 390 px: marking from the card and from the row, the reason, the counts on Results and on a run, and a Viewer can't mark. Then Al-khair has looked.
+  - **Built on 30 Nov 2026** (backend `c948c1d`, website `bd33d78`), **waiting for a look.**
 - [ ] **T1-5. The proof** (at the laptop).
   - **Free:** `lead-finder rejudge` on the laptop's saved leads, with the tier counts before and after, and each lead that moved. PLAN-V27's replay test still passes.
   - **Paid, on Al-khair's word:** `lead-finder testset --yes` (about US$4), with every company inside its `tier_range`. Then one Melbourne run (at most US$20). Levi marks its leads, and the share of "Would call" is compared with his 23 Nov view.
@@ -412,6 +413,7 @@ At claude.ai/code, in the environment's settings:
   - **Done on 30 Nov 2026** (`9e85533`, on `plan-v29-b`).
 - [ ] **T3-3. The tab.** (F `apps/research/`, `modules.ts` with Research out of `PLANNED`, the Home card, the menu order, the `router.tsx` fix, made-up reports in the e2e fake backend.) Choice 18.
   - **Done when:** website tests pass at 1440 and 390 px: the search box, what we know, the cost question, findings as they arrive, the report page, Reports with its filters, the menu order (Decided in chat, 5), the prefetch test and the design checks. Then Al-khair has looked.
+  - **Built on 30 Nov 2026** (`8507bb9`, on `plan-v29-b`), **waiting for a look.**
 - [ ] **T3-4. The links:** the company page, call prep's facts (`facts.py`, `prep.py`, `api_preps.py`), the Assistant's `open_report`, and the lead card's "Findings" tab. Choice 20.
   - **Done when:** tests pass:
     - a fresh report shows on the company page and in call prep;
@@ -451,8 +453,9 @@ At claude.ai/code, in the environment's settings:
 - [x] **T5-2. The checks and the rating.** (`apps/companies/deals/rules.yaml`, `checks.py`, `playbook.yaml`.) Choices 31 and 32.
   - **Done when:** pure-code tests pass for each check and the rating, with made-up deals, including the edges (14 days, 45 days, and no contacts copied yet).
   - **Done on 30 Nov 2026** (`cffd0ff`, on `plan-v29-c`).
-- [ ] **T5-3. The review.** (`apps/companies/deals/review.py`, its prompt with a version, the fake Claude.) Choice 33.
+- [x] **T5-3. The review.** (`apps/companies/deals/review.py`, its prompt with a version, the fake Claude.) Choice 33.
   - **Done when:** tests pass: no email or phone reaches Claude; names are hidden while the switch is off; a line with no fact id is dropped; a review is reused for 7 days; and the day cap and `deal_review_enabled` stop it.
+  - **Done on 30 Nov 2026** (`d5d1442`, on `plan-v29-c`).
 - [ ] **T5-4. Filling fields and tasks.** (`core/hubspot/activities.py` or `writer.py`, a list of deal fields like `note_fields.yaml`, and the scope in the Companies `AppSpec`.) Choices 34 and 35.
   - **Done when:** tests with `FakeHubSpot` pass: only empty fields are written, and only once; a field HubSpot changed since the preview is held; without the scope or the switch, nothing is sent and the card says why; and "Make it a task" makes one task.
 - [ ] **T5-5. The tab.** (F `apps/deals/`, `modules.ts` with Deal review out of `PLANNED`, made-up deals in the e2e fake backend.) Choice 36.
@@ -666,4 +669,39 @@ In the order the build reaches them. None of them stops the build.
   - **For Al-khair:** the API doesn't force a reason with Wouldn't call; the website asks "Why not?". Forcing it would break Undo on an older "Not useful" mark, which has no reason.
   - **Not built, as the plan doesn't name them:** marks in the CSV export, a mark filter on Results, marks in the Data tab, and sample marks in the e2e fake backend.
   - **Checks:** fast tests 3,975 passed, 45 skipped; the Lead Finder's integration tests pass apart from the memory model and the older `top_up` test; the gates 3 passed; website types clean. On this branch the old route guard test walks 0 routes, so the helper ran `plan-v29-b`'s walk here: 153 routes, all guarded.
-- **Next:** T1-4's website half here, T3-3 on `plan-v29-b`, and T5-3 on `plan-v29-c`.
+- 30 Nov 2026, T1-4's website (`bd33d78`), built by the frontend-agent. It waits for Al-khair's look.
+  - **The card:** "Would call" marks at once. "Wouldn't call" opens "Why not?" with the 8 reasons, and the button then reads "Wouldn't call: A competitor". Every change shows a toast with Undo. An older "Not useful" mark reads "no reason yet" and can be given one.
+  - **Results:** a Mark column after Score, with one menu per row. On a phone, the mark sits under the company's name. A mark doesn't reload the list.
+  - **The counts** show on Results (with its own filters) and on each run. Only reasons above 0 show, and "No reason given" comes last. A Viewer sees the mark in words, with no buttons.
+  - **Checks:** lint, `tsc -b` and prettier clean; the full website suite ran twice, 230 files and 3,590 tests. The first visit stays the same size (64 bytes smaller, gzip). Results adds 3.8 kB, the lead page 2.2 kB and the run page 1.4 kB. `npm run build` can't run here: its first step downloads the speech model files from Hugging Face.
+  - **For the look (TBC):** the icons (a phone, a crossed-out phone and a dashed circle, with no colour); taller rows on a phone; the words ("Mark", "Not marked", "Clear the mark", and toasts like "Marked Northwind as Would call."); and the reason inside the button's label.
+  - **Not built, as the plan doesn't name them:** marks on the run page's own rows, a mark filter, marks in the CSV, and sample marks in the e2e fake backend.
+- 30 Nov 2026, T3-3 (`8507bb9`, on `plan-v29-b`), built by the frontend-agent. It waits for Al-khair's look.
+  - **The box** ("Research a company": a name, plus a city or website if known) asks `GET /current` 250 ms after the last key. It shows a research going now ("Follow it"), or the current report ("Research: 3 days ago", and "Older than 30 days." when stale), then the server's question with "Start research". A start sends one `Idempotency-Key` per company. A Viewer gets no start button.
+  - **Reports:** All, Mine and My team (hidden while sign-in is off), a search, 25 a page, and why a list is empty, with "Show all reports".
+  - **A report's page** shows each finding as it arrives, then the report: the result, tier, summary, Why now, signs, facts and findings, with links. It has "All reports of Northwind" and "Research again".
+  - **The menu** reads Home, Companies, Research, Assistant, Lead Finder (Deals joins after Research in T5-5). There is a Home card and the prefetch. Settings has a new "Research" group: `research_reuse_days`, and "Research style", moved from the Claude group.
+  - **A fix in `router.tsx`:** Home's prefetch asked by the module's id, where the backend's project was meant (`lead-finder`, not `lead_finder`). So a signed-in person's Home never fetched the Lead Finder's data early.
+  - The e2e fake backend has three made-up reports: one fresh, one 45 days old and one that didn't finish. Their links use `example.com`.
+  - **Checks:** 92 new website tests. The page tests run as a laptop (1440) and a phone (390); jsdom checks the media queries and the phone menu, not real widths. The full suite: 235 files, 3,654 tests. `test_serve.py` 11 passed.
+  - **Size:** the first visit's JavaScript went from 244.2 to 246.0 kB gzip. Opening Research adds about 4.0 kB, plus 1.9 kB of words. `scripts/bundle-report.js` couldn't run, as before this plan: it builds in memory, but the service-worker plugin reads `dist/index.html`. M1 checks the page weight on the laptop.
+  - **A flaky test, older than this plan:** in `assistant/card/quick.test.tsx` a toast timer fires after the test ends. Under load, that makes the full suite exit 1 in 2 runs of 3, and the file passes alone. A part check fixes it.
+  - **For the look (TBC):** which button is Navy ("Follow it" while one is going, "Open the report" while the report is fresh, else "Start research"); Research using Companies' Heath colour; the new Settings group; and every new line of words.
+  - **Not done:** the box has no HubSpot company picker, because `GET /companies/search` needs other ticks. My accounts is T4-2. No page was seen in a real browser.
+  - **Given to T3-4:** "What we know" for a company with no report: HubSpot's view and Property Daily's lease end. And a fix for words that read "claude's daily limit is reached".
+- 30 Nov 2026, T5-3 (`d5d1442`, on `plan-v29-c`), built by the backend-agent.
+  - **The facts Claude gets:** F (the deal, its free checks and its stage's playbook), C (the company's last 10 calls) and R (its research report, only when under 30 days old and for someone with the Research tick).
+  - Emails and phone numbers are blanked first, `next_step` included. With the names switch off, the company is written `{company}` and each person `{person1}`, `{person2}`.
+  - A line that cites no known fact is dropped. A fill must name an empty field, cite a call, and hold no email or phone. An email under 3 lines is dropped whole.
+  - A ready review from the last 7 days is free. A start joins one already running, and is refused while reviews are off or at the day cap. A review left running by a restart is failed first, so it never blocks the next one.
+  - The one Claude request goes through the caps, the daily limit and the lanes, like call prep's. It is logged as step `deal_review`, with no company name.
+  - Prompt `deal-review-0d43148115d9`. The table `companies.deal_reviews` went into `0035_v29_deals`, not a new number. Admin's Data tab lists it, and the Activity page names the spend "Deal reviews".
+  - **Settings:** `deal_review_enabled` off, `deal_review_cap_usd` US$5 (between US$1 and 100), and `deal_review_reuse_days` 7. Only the Platform admin changes them.
+  - **Checks:** fast tests 3,960 passed; Companies' integration 540 passed, 1 failed (the speed test again); core's integration fails only the baseline's 20. The contract is unchanged.
+  - **TBC:** about US$0.02 a review, the US$5 cap, the 7 days, the 30-day report window (a constant for now), which fields a fill may write, and the prompt's wording.
+  - **Known limits, the same as call prep's:**
+    - a first name under 3 letters (like "Jo") isn't hidden alone, though the full name and the last name are;
+    - names in a note, for people not in our contacts copy, can't be hidden;
+    - Contour's own owners' names still go to Claude with names off. Ask Levi with L6;
+    - the day cap can be passed by one review's cost.
+- **Next:** the Part 1 check (T1-6) and T2-1 here, T3-4 on `plan-v29-b`, and T5-4 on `plan-v29-c`.
