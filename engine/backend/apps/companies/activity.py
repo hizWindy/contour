@@ -10,6 +10,7 @@ from typing import Final
 from sqlalchemy import Text, cast, func, literal, select
 
 from apps.companies import assistant, meeting_form, notes
+from apps.companies.deals import review
 from apps.companies.tables import CallNote, MeetingForm, Prep
 from core.activity import ActivityPart, Rows
 
@@ -17,6 +18,7 @@ PREPS: Final = "Preps"
 CALL_NOTES: Final = "Call notes"
 ASSISTANT: Final = "The Assistant"
 PRE_READS: Final = "Pre-reads"
+DEAL_REVIEWS: Final = "Deal reviews"  # PLAN-V29 T5-3
 
 SPEND_KINDS: Final = {
     "prep:web": PREPS,
@@ -24,6 +26,7 @@ SPEND_KINDS: Final = {
     notes.STEP: CALL_NOTES,
     assistant.STEP: ASSISTANT,
     meeting_form.STEP: PRE_READS,
+    review.STEP: DEAL_REVIEWS,
 }
 
 CALL_STATES: Final = {

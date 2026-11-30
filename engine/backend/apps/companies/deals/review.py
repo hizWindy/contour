@@ -1,0 +1,1063 @@
+"""The deal review (PLAN-V29 T5-3, choice 33): one small Claude request when someone opens a deal.
+It writes what to do on the deal this week, up to 3 next steps, what's missing, the fields a call
+note can fill, and one suggested email. Paid and small: about US$0.02 a deal (TBC).
+
+- **The facts** (`build_pack`, free): the deal's fields from our copy, its checks and rating
+  (`checks.py`), its stage's playbook and what's missing (`playbook.py`), the contacts on it, the
+  company's last 10 logged calls, and its current research report when it is fresh (30 days, TBC)
+  and the person may see reports. Each fact has an id: F for the deal, C for a call, R for the
+  report.
+- **What reaches Claude** is made from those facts only (`review_prompt`), never from raw rows:
+  every email address and phone number is blanked (`facts.scrub`, the next step's text too,
+  which our copy keeps as HubSpot has it), and while `hubspot_names_to_claude_ok` is off (L6) the
+  company is written {company} and each person {person1}, {person2} ... (`facts.hide`). No web
+  search.
+- **No made-up facts** (`check_answer`): a line that cites no fact id the facts have is dropped;
+  a fill must name an empty field, cite a call, and hold no email or phone number; the email keeps
+  its subject and 3 to 5 lines, or goes. Hidden names are written back for the person reading it.
+- **Brakes:** `deal_review_enabled` (off by default), the day cap for all deal reviews together
+  (`deal_review_cap_usd`, US$5 TBC, counted from the search log since midnight in Melbourne), the
+  daily limit for all Claude spending and the lanes (the shared client). A ready review is reused
+  for free for `deal_review_reuse_days` (7). "Review again" makes a new one.
+- **Saving:** `companies.deal_reviews` (`models.py`), one row for each review. The request goes in
+  the search log (step `deal_review`), so the daily limit and the day cap count it.
+
+The prompt is `review.md`, with a version from its fingerprint. The routes come with the Deals tab
+(T5-5): they check the Deals tick, and keep a review made with a research report from anyone
+without the Research tick (`may_see`).
+"""
+
+import asyncio
+import contextlib
+import hashlib
+import logging
+import uuid
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from functools import lru_cache
+from pathlib import Path
+from typing import Final, Literal
+
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from apps.companies.deals.checks import MELBOURNE, DealChecks, check_deal, deal_facts, span
+from apps.companies.deals.models import DealReview
+from apps.companies.deals.playbook import load_playbook
+from apps.companies.facts import (
+    COMPANY_MARK,
+    EMAIL_GONE,
+    PHONE_GONE,
+    day,
+    hide,
+    money,
+    scrub,
+    store_clean_name,
+)
+from apps.companies.prep import claude_words
+from apps.companies.research.keys import Company
+from apps.companies.research.models import ResearchReport
+from apps.companies.research.store import current as current_report
+from core import work
+from core.claude.budget import Budget, BudgetSpent
+from core.claude.client import Claude, ClaudeError, Reply, claude_holder
+from core.company_leads import CompanyReport
+from core.config import Settings
+from core.hubspot.mapping import load_field_map
+from core.hubspot.models import (
+    HubSpotCall,
+    HubSpotCompany,
+    HubSpotContact,
+    HubSpotDeal,
+    HubSpotDealContact,
+)
+from core.searches.models import SearchLog
+from core.searches.service import log_reply
+
+log = logging.getLogger(__name__)
+
+APP: Final = "companies"
+STEP: Final = "deal_review"  # in the search log, which the day cap reads
+PROMPT_FILE: Final = Path(__file__).with_name("review.md")
+REPORT_FRESH_DAYS: Final = 30  # choice 19's research_reuse_days, TBC: a setting with T3-2
+MAX_CALLS: Final = 10
+NOTE_CHARS: Final = 600  # a call note is cut to this many characters
+TEXT_CHARS: Final = 400  # a next step, a field's text or a report line
+LINE_CHARS: Final = 300  # a line of the review
+FILL_CHARS: Final = 200
+MAX_NEXT_STEPS: Final = 3
+MAX_MISSING: Final = 4
+MAX_SIGNS: Final = 3
+EMAIL_LINES: Final = (3, 5)
+STUCK_MINUTES: Final = 5  # a review still running after this, with no task behind it, has failed
+# Our own deal columns a call note may fill. Contour's own deal fields may be filled too. Which
+# ones T5-4 really writes is its list (TBC).
+FILLABLE_COLUMNS: Final = ("amount", "close_date", "next_step")
+EM_DASH: Final = chr(0x2014)  # the website shows no em dashes (DESIGN.md)
+EN_DASH: Final = chr(0x2013)
+
+# --- The words (PLAN-V15 "Words for errors": what happened, then what to do) ---------------------
+
+OFF_TITLE: Final = "Deal reviews are off"
+OFF_DETAIL: Final = (
+    "Deal reviews are switched off. An admin can switch them on in Admin, Settings. The deal's "
+    "checks still show."
+)
+DAY_CAP_TITLE: Final = "Deal reviews have reached today's limit"
+DEAL_GONE_TITLE: Final = "We can't find that deal"
+DEAL_GONE: Final = (
+    "This deal is no longer in our HubSpot copy. Sync with HubSpot, then open the deal again."
+)
+STOPPED: Final = "Contour stopped while this review was running. Review it again."
+STUCK: Final = "Contour restarted while this review was running. Review it again."
+INCOMPLETE: Final = "Claude's answer came back incomplete. Review it again."
+SERVER_FAULT: Final = "Something went wrong on our side while writing the review. Review it again."
+DAILY_LIMIT: Final = (
+    "Claude has reached today's limit for all of Contour. It starts again tomorrow. An admin can "
+    "raise the limit."
+)
+CLAUDE_WORDS: Final = {
+    "claude_busy": "Claude is busy right now. Try again in a minute.",
+    "unreachable": "Our server can't reach Claude. Try again in a few minutes.",
+    "claude_setup": "Claude isn't set up correctly. An admin needs to check the Claude key.",
+    "timeout": "Claude took too long to answer. Nothing was lost. Try again.",
+    "claude_error": "Claude couldn't write the review. Try again in a minute.",
+}
+
+
+def day_cap_words(cap: Decimal) -> str:
+    return (
+        f"Deal reviews have reached today's limit of US${cap:.2f}. They start again tomorrow. An "
+        "admin can raise it in Admin, Settings."
+    )
+
+
+class ReviewRefused(Exception):
+    """A review that can't start. `code` is for code; `title` and `detail` are for a person."""
+
+    def __init__(self, code: str, title: str, detail: str) -> None:
+        super().__init__(detail)
+        self.code = code
+        self.title = title
+        self.detail = detail
+
+
+# --- The prompt --------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Prompt:
+    text: str
+    version: str  # "deal-review-" and the first 12 characters of the file's SHA-256
+
+
+@lru_cache
+def prompt() -> Prompt:
+    """The instructions, read once. The version changes with every edit of the file."""
+    raw = PROMPT_FILE.read_bytes().replace(b"\r\n", b"\n")
+    return Prompt(
+        raw.decode("utf-8").strip(), "deal-review-" + hashlib.sha256(raw).hexdigest()[:12]
+    )
+
+
+# --- The answer form ---------------------------------------------------------------------------
+# No field may be null: Anthropic limits "null or a value" fields in strict forms
+# (core.claude.forms).
+
+
+class AnswerLine(BaseModel):
+    text: str = Field(description="One short sentence.")
+    sources: list[str] = Field(
+        description="The ids of the facts this line rests on, like F3 or C2. A line with none is "
+        "removed."
+    )
+
+
+class AnswerFill(BaseModel):
+    field: str = Field(description="An empty field, by its name exactly as listed.")
+    value: str = Field(description="Its value, as short as the call note allows.")
+    source: str = Field(description="The call it comes from: C1, C2 ...")
+
+
+class AnswerEmail(BaseModel):
+    subject: AnswerLine = Field(description="The email's subject.")
+    lines: list[AnswerLine] = Field(description="3 to 5 short lines, from the greeting to the ask.")
+
+
+class DealReviewAnswer(BaseModel):
+    this_week: AnswerLine = Field(description="The one thing to do on this deal this week.")
+    next_steps: list[AnswerLine] = Field(description="Up to 3 next steps, the most useful first.")
+    missing: list[AnswerLine] = Field(
+        description="Up to 4 things we don't know yet that this stage needs."
+    )
+    fills: list[AnswerFill] = Field(
+        description="Empty fields a call note gives the value of. Empty when none does."
+    )
+    email: AnswerEmail = Field(description="One short email to the client's main contact.")
+
+
+# --- What a review keeps, and what the website gets -----------------------------------------------
+
+FactKind = Literal["deal", "call", "report"]
+
+
+class ReviewLine(BaseModel):
+    text: str
+    sources: list[str] = Field(description="The ids of the facts it rests on, like F3 or C2")
+
+
+class ReviewFill(BaseModel):
+    """A field a call note gives the value of: shown with its source call, never written by
+    itself (T5-4 previews it, a person confirms, and only an empty field is written)."""
+
+    field: str = Field(description="Our name for the field, like decision_maker_tagged")
+    label: str = Field(description="The field in words, like 'decision maker tagged'")
+    value: str
+    source: str = Field(description="The call's id in the review's facts, like C2")
+    call_id: str | None = Field(None, description="HubSpot's id of that call")
+    call_url: str | None = None
+    called_on: date | None = None
+
+
+class ReviewEmail(BaseModel):
+    subject: str
+    subject_sources: list[str]
+    lines: list[ReviewLine]
+
+
+class ReviewBody(BaseModel):
+    """The checked review, as `companies.deal_reviews.review` keeps it."""
+
+    this_week: ReviewLine | None = None
+    next_steps: list[ReviewLine] = Field(default_factory=list)
+    missing: list[ReviewLine] = Field(default_factory=list)
+    fills: list[ReviewFill] = Field(default_factory=list)
+    email: ReviewEmail | None = None
+    dropped: int = Field(0, description="Lines left out: no source we have, or a bad fill")
+
+
+Day = date  # a field named `date` hides the type inside its class
+
+
+class ReviewSource(BaseModel):
+    id: str
+    kind: FactKind
+    label: str
+    date: Day | None = None
+    url: str | None = None
+
+
+class DealReviewOut(BaseModel):
+    """One review, for the Deals tab (T5-5)."""
+
+    id: uuid.UUID
+    deal_id: str
+    status: Literal["reviewing", "ready", "failed"]
+    error: str | None = Field(None, description="Why it failed, in plain words")
+    waiting_ahead: int | None = Field(
+        None, description="How many requests are ahead of it at Claude, while it waits"
+    )
+    review: ReviewBody | None = None
+    sources: list[ReviewSource] = Field(default_factory=list)
+    report_used: bool = Field(description="Made with the company's research report")
+    reused: bool = Field(description="A ready review shown again, for free")
+    created_at: datetime
+    finished_at: datetime | None = None
+
+
+def wait_key(review_id: uuid.UUID) -> str:
+    """What a review's wait at Claude is asked by (PLAN-V26 T1-2)."""
+    return f"deal_review:{review_id}"
+
+
+def review_out(row: DealReview, *, reused: bool = False) -> DealReviewOut:
+    status: Literal["reviewing", "ready", "failed"] = (
+        "ready" if row.status == "ready" else "failed" if row.status == "failed" else "reviewing"
+    )
+    return DealReviewOut(
+        id=row.id,
+        deal_id=row.hubspot_deal_id,
+        status=status,
+        error=row.error,
+        waiting_ahead=claude_holder.lanes.ahead(wait_key(row.id))
+        if status == "reviewing"
+        else None,
+        review=ReviewBody.model_validate(row.review) if row.review else None,
+        sources=[ReviewSource.model_validate(item) for item in row.sources or []],
+        report_used=row.report_used,
+        reused=reused,
+        created_at=row.created_at,
+        finished_at=row.finished_at,
+    )
+
+
+def may_see(row: DealReview, *, reports: bool) -> bool:
+    """A review made with the company's research report needs the Research tick (choice 20)."""
+    return reports or not row.report_used
+
+
+# --- The facts ---------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ReviewFact:
+    id: str  # F1, C1, R1 ...
+    text: str  # as our copy has it: scrubbed, and names hidden, only when it goes to Claude
+    kind: FactKind
+    label: str
+    when: date | None = None
+    url: str | None = None
+    call_id: str | None = None
+
+
+@dataclass
+class ReviewPack:
+    """Everything one review is written from. Free to build."""
+
+    deal_id: str
+    company_name: str
+    checks: DealChecks
+    facts: list[ReviewFact] = field(default_factory=list)
+    names: list[tuple[str, str]] = field(default_factory=list)  # (name, mark) to hide
+    people: dict[str, str] = field(default_factory=dict)  # a person's mark -> their name
+    fillable: dict[str, str] = field(default_factory=dict)  # empty fields: our name -> words
+    report_used: bool = False
+
+    def add(
+        self,
+        kind: FactKind,
+        text: str,
+        label: str,
+        *,
+        when: date | None = None,
+        url: str | None = None,
+        call_id: str | None = None,
+    ) -> None:
+        letter = {"deal": "F", "call": "C", "report": "R"}[kind]
+        number = sum(fact.kind == kind for fact in self.facts) + 1
+        self.facts.append(ReviewFact(f"{letter}{number}", text, kind, label, when, url, call_id))
+
+    def by_id(self) -> dict[str, ReviewFact]:
+        return {fact.id: fact for fact in self.facts}
+
+    def person(self, name: str | None) -> str | None:
+        """The person's name, tidied, and their mark kept for hiding it: {person1} for the first
+        person seen, {person2} for the next. The facts keep the name; it is hidden only when it
+        goes to Claude with names off."""
+        clean = " ".join((name or "").split())
+        if not clean:
+            return None
+        if any(known.casefold() == clean.casefold() for known in self.people.values()):
+            return clean
+        mark = f"{{person{len(self.people) + 1}}}"
+        self.people[mark] = clean
+        self.names.append((clean, mark))
+        self.names += [(part, mark) for part in clean.split() if len(part) >= 3]
+        return clean
+
+
+def _cut(text: str, limit: int) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else f"{text[: limit - 3].rstrip()}..."
+
+
+def _melbourne_day(moment: datetime | None) -> date | None:
+    return moment.astimezone(MELBOURNE).date() if moment is not None else None
+
+
+async def _deal_contacts(session: AsyncSession, deal_id: str) -> list[HubSpotContact] | None:
+    """The contacts on the deal, or None while our copy has no contacts or no links to deals at
+    all (the key can't read contacts yet): the checks that need them then wait."""
+    contacts = await session.scalar(select(HubSpotContact.hubspot_id).limit(1))
+    links = await session.scalar(select(HubSpotDealContact.hubspot_deal_id).limit(1))
+    if contacts is None or links is None:
+        return None
+    found = await session.scalars(
+        select(HubSpotContact)
+        .join(
+            HubSpotDealContact, HubSpotDealContact.hubspot_contact_id == HubSpotContact.hubspot_id
+        )
+        .where(HubSpotDealContact.hubspot_deal_id == deal_id)
+        .order_by(HubSpotContact.name, HubSpotContact.hubspot_id)
+    )
+    return list(found)
+
+
+async def _calls(session: AsyncSession, company_id: str) -> list[HubSpotCall]:
+    found = await session.scalars(
+        select(HubSpotCall)
+        .where(HubSpotCall.hubspot_company_id == company_id)
+        .order_by(HubSpotCall.called_at.desc().nulls_last(), HubSpotCall.hubspot_id)
+        .limit(MAX_CALLS)
+    )
+    return list(found)
+
+
+async def _names_of(session: AsyncSession, ids: set[str]) -> dict[str, str]:
+    """Contact id -> the name our copy has, for the people on these calls."""
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(HubSpotContact.hubspot_id, HubSpotContact.name).where(
+            HubSpotContact.hubspot_id.in_(sorted(ids))
+        )
+    )
+    return {contact_id: name for contact_id, name in rows.all()}
+
+
+async def _fresh_report(
+    session: AsyncSession, company: HubSpotCompany, now: datetime
+) -> ResearchReport | None:
+    report = await current_report(
+        session,
+        Company.of(
+            company.name, city=company.city, website=company.domain, hubspot_id=company.hubspot_id
+        ),
+    )
+    if report is None or report.report is None or report.finished_at is None:
+        return None
+    return report if report.finished_at >= now - timedelta(days=REPORT_FRESH_DAYS) else None
+
+
+async def build_pack(
+    session: AsyncSession,
+    deal_id: str,
+    *,
+    now: datetime,
+    quiet_days: int,
+    reports: bool,
+) -> ReviewPack | None:
+    """The facts one review is written from, or None when our copy has no such deal. `reports`:
+    the person may see research reports (the Research tick), so a fresh one is in the facts."""
+    deal = await session.get(HubSpotDeal, deal_id)
+    if deal is None:
+        return None
+    company = await session.get(HubSpotCompany, deal.hubspot_company_id)
+    contacts = await _deal_contacts(session, deal_id)
+    today = now.astimezone(MELBOURNE).date()
+    facts = deal_facts(deal, company=company, contacts=contacts)
+    checks = check_deal(facts, today=today, quiet_days=quiet_days)
+    playbook = load_playbook()
+    play = playbook.play(facts.pipeline, facts.stage)
+    pack = ReviewPack(
+        deal_id=deal_id,
+        company_name=company.name if company is not None else deal.name,
+        checks=checks,
+    )
+    if company is not None:
+        for name in (company.name, store_clean_name(company.name), company.domain):
+            if name and len(name) >= 3:
+                pack.names.append((name, COMPANY_MARK))
+    labels = {**playbook.fields}
+    for ours in load_field_map().deal_custom:
+        labels.setdefault(ours, ours.replace("_", " "))
+
+    # The deal itself.
+    stage = f"The deal '{deal.name}' is in the pipeline '{deal.pipeline or 'unknown'}'"
+    stage += (
+        f", at the stage '{deal.stage}'" if deal.stage else ", at a stage our copy doesn't know"
+    )
+    if facts.stage_entered is not None:
+        stage += f", since {day(facts.stage_entered)} ({span((today - facts.stage_entered).days)})"
+    pack.add("deal", stage + ".", "HubSpot: deal")
+    pack.add(
+        "deal",
+        f"Amount: {money(deal.amount_aud)}." if deal.amount_aud is not None else "No amount yet.",
+        "HubSpot: deal",
+    )
+    pack.add(
+        "deal",
+        f"Close date: {day(deal.close_date)}." if deal.close_date else "No close date yet.",
+        "HubSpot: deal",
+    )
+    if deal.owner:
+        pack.add("deal", f"Its owner at Contour is {deal.owner}.", "HubSpot: owner")
+    pack.add(
+        "deal",
+        f"The last contact on record was on {day(facts.last_contact)}."
+        if facts.last_contact
+        else "No contact on record.",
+        "HubSpot: last contact",
+        when=facts.last_contact,
+    )
+    step = (deal.next_step or "").strip()
+    pack.add(
+        "deal",
+        f"Next step in HubSpot: {_cut(step, TEXT_CHARS)}" if step else "No next step in HubSpot.",
+        "HubSpot: next step",
+    )
+    pack.add(
+        "deal",
+        f"Next activity date: {day(facts.next_activity)}."
+        if facts.next_activity
+        else "No next activity date.",
+        "HubSpot: next activity",
+    )
+    if deal.contacts_count is not None:
+        count = deal.contacts_count
+        people = "1 contact" if count == 1 else f"{count} contacts"
+        pack.add("deal", f"HubSpot counts {people} on the deal.", "HubSpot")
+    for ours, value in facts.custom.items():
+        if value.strip():
+            pack.add(
+                "deal", f"{labels.get(ours, ours)}: {_cut(value, TEXT_CHARS)}", "HubSpot: field"
+            )
+    if contacts is None:
+        pack.add(
+            "deal",
+            "Contacts aren't copied from HubSpot yet, so who is on the deal isn't known.",
+            "HubSpot: contacts",
+        )
+    for contact in contacts or []:
+        who = pack.person(contact.name) or "Someone"
+        seen = _melbourne_day(contact.last_activity)
+        pack.add(
+            "deal",
+            f"On the deal: {who}, {contact.job_title or 'title unknown'}, "
+            + (f"last contact {day(seen)}." if seen else "no contact on record."),
+            "HubSpot: contact",
+            when=seen,
+        )
+
+    # The free checks and the stage's playbook.
+    flags = [result for result in checks.results if result.state == "flag"]
+    pack.add(
+        "deal",
+        f"The free checks rate the deal {checks.rating}, with {checks.flags} flags.",
+        "Deal checks",
+    )
+    for result in flags:
+        pack.add("deal", f"Check: {result.words}.", "Deal checks")
+    missing = playbook.missing(facts, play)
+    if missing:
+        words = ", ".join(item.label for item in missing)
+        pack.add("deal", f"Missing for this stage: {words}.", "Deal playbook")
+    for good in play.next_steps:
+        pack.add("deal", f"A good next step at this stage: {good}", "Deal playbook")
+    for name in (*FILLABLE_COLUMNS, *load_field_map().deal_custom):
+        if not _filled(deal, name):
+            pack.fillable[name] = labels.get(name, name.replace("_", " "))
+
+    # The calls with the company, newest first.
+    calls = await _calls(session, deal.hubspot_company_id)
+    names = await _names_of(session, {c.hubspot_contact_id for c in calls if c.hubspot_contact_id})
+    for call in calls:
+        person = pack.person(names.get(call.hubspot_contact_id or ""))
+        when = _melbourne_day(call.called_at)
+        text = f"Call on {day(when)}" + (f" by {call.owner}" if call.owner else "")
+        text += f" with {person}" if person else ""
+        text += f" ({call.outcome})" if call.outcome else ""
+        text += "." + (f" Note: {_cut(call.note, NOTE_CHARS)}" if call.note else "")
+        pack.add(
+            "call",
+            text,
+            f"HubSpot call, {day(when)}",
+            when=when,
+            url=call.hubspot_url,
+            call_id=call.hubspot_id,
+        )
+
+    # Our research on the company, when fresh and the person may see it.
+    if reports and company is not None:
+        row = await _fresh_report(session, company, now)
+        if row is not None and row.report is not None:
+            _report_facts(pack, CompanyReport.model_validate(row.report), row)
+    return pack
+
+
+def _filled(deal: HubSpotDeal, name: str) -> bool:
+    columns = {
+        "amount": deal.amount_aud is not None,
+        "close_date": deal.close_date is not None,
+        "next_step": bool((deal.next_step or "").strip()),
+    }
+    if name in columns:
+        return columns[name]
+    return bool((deal.custom_fields or {}).get(name, "").strip())
+
+
+def _report_facts(pack: ReviewPack, report: CompanyReport, row: ResearchReport) -> None:
+    when = _melbourne_day(row.finished_at)
+    label = f"Research report, {day(when)}"
+    pack.add(
+        "report",
+        f"Our research of {day(when)} rated it {report.result_label}"
+        + (f", tier {report.tier}" if report.tier else "")
+        + f": {_cut(report.summary, TEXT_CHARS)}",
+        label,
+        when=when,
+    )
+    for sign in report.signs[:MAX_SIGNS]:
+        pack.add(
+            "report",
+            f"Sign: {sign.label}. {_cut(sign.what_happened, TEXT_CHARS)}"
+            + (f" ({sign.date})" if sign.date else ""),
+            label,
+            when=when,
+            url=sign.source_url,
+        )
+    if report.why_now is not None:
+        pack.add("report", f"Why now: {_cut(report.why_now.reason, TEXT_CHARS)}", label, when=when)
+    pack.report_used = True
+
+
+def for_claude(text: str, pack: ReviewPack, *, names_ok: bool) -> str:
+    """`text` as it may go to Claude: no email, no phone number, and no names unless allowed."""
+    text = scrub(text)
+    return text if names_ok else hide(text, pack.names)
+
+
+def review_prompt(pack: ReviewPack, *, names_ok: bool, today: date) -> str:
+    """The request: today, the facts, and the empty fields a call may fill."""
+    hidden = (
+        ""
+        if names_ok
+        else " Names are hidden: the company is {company}, and each person {person1}, {person2} "
+        "and so on."
+    )
+    facts = "\n".join(
+        f"{fact.id} ({for_claude(fact.label, pack, names_ok=names_ok)}): "
+        f"{for_claude(fact.text, pack, names_ok=names_ok)}"
+        for fact in pack.facts
+    )
+    fillable = (
+        "\n".join(f"- {name}: {words}" for name, words in pack.fillable.items())
+        if pack.fillable
+        else "None: every field we track is filled."
+    )
+    return (
+        f"Review this deal for the salesperson. Today is {day(today)}.{hidden}\n\n"
+        f"Facts:\n{facts}\n\n"
+        f"Empty fields a call note may fill (name: what it is):\n{fillable}"
+    )
+
+
+# --- Checking the answer -----------------------------------------------------------------------
+
+
+@dataclass
+class Checked:
+    body: ReviewBody
+    sources: list[ReviewSource]
+
+
+def _clean(text: str, pack: ReviewPack, *, limit: int = LINE_CHARS) -> str:
+    """A line as a person reads it: no em dashes, tidy spaces, cut to `limit`, names written
+    back where Claude saw marks."""
+    text = " ".join(text.replace(EM_DASH, ", ").replace(EN_DASH, "-").split())
+    if len(text) > limit:
+        text = f"{text[: limit - 3].rstrip()}..."
+    text = text.replace(COMPANY_MARK, pack.company_name)
+    for mark, name in pack.people.items():
+        text = text.replace(mark, name)
+    return text
+
+
+def check_answer(answer: DealReviewAnswer, pack: ReviewPack) -> Checked:
+    """The review with every line that cites no fact we have dropped (see the module text), and
+    the facts its lines cite."""
+    facts = pack.by_id()
+    used: list[str] = []
+    dropped = 0
+
+    def ids(sources: Sequence[str]) -> list[str]:
+        found = [source.strip().upper() for source in sources]
+        return list(dict.fromkeys(source for source in found if source in facts))
+
+    def line(item: AnswerLine) -> ReviewLine | None:
+        nonlocal dropped
+        text = _clean(item.text, pack)
+        keep = ids(item.sources)
+        if not text:
+            return None
+        if not keep:
+            dropped += 1
+            return None
+        used.extend(source for source in keep if source not in used)
+        return ReviewLine(text=text, sources=keep)
+
+    def lines(items: Sequence[AnswerLine], most: int) -> list[ReviewLine]:
+        """The first `most` lines that keep a source. The rest aren't read."""
+        kept: list[ReviewLine] = []
+        for item in items:
+            if len(kept) >= most:
+                break
+            if (checked := line(item)) is not None:
+                kept.append(checked)
+        return kept
+
+    this_week = line(answer.this_week)
+    next_steps = lines(answer.next_steps, MAX_NEXT_STEPS)
+    missing = lines(answer.missing, MAX_MISSING)
+
+    fills: list[ReviewFill] = []
+    for fill in answer.fills:
+        name = fill.field.strip()
+        source = fill.source.strip().upper()
+        value = _clean(fill.value, pack, limit=FILL_CHARS)
+        call = facts.get(source)
+        safe = (
+            bool(value)
+            and scrub(value) == value
+            and not any(gone in value for gone in (EMAIL_GONE, PHONE_GONE))
+        )
+        if (
+            name not in pack.fillable
+            or any(kept.field == name for kept in fills)
+            or call is None
+            or call.kind != "call"
+            or not safe
+        ):
+            dropped += 1
+            continue
+        if source not in used:
+            used.append(source)
+        fills.append(
+            ReviewFill(
+                field=name,
+                label=pack.fillable[name],
+                value=value,
+                source=source,
+                call_id=call.call_id,
+                call_url=call.url,
+                called_on=call.when,
+            )
+        )
+
+    email: ReviewEmail | None = None
+    before = list(used)
+    subject = line(answer.email.subject)
+    body = lines(answer.email.lines, EMAIL_LINES[1])
+    if subject is not None and len(body) >= EMAIL_LINES[0]:
+        email = ReviewEmail(subject=subject.text, subject_sources=subject.sources, lines=body)
+    elif subject is not None or body:
+        dropped += 1  # an email too short to send is left out whole, with its sources
+        used[:] = before
+
+    review = ReviewBody(
+        this_week=this_week,
+        next_steps=next_steps,
+        missing=missing,
+        fills=fills,
+        email=email,
+        dropped=dropped,
+    )
+    sources = [
+        ReviewSource(
+            id=source,
+            kind=facts[source].kind,
+            label=_clean(facts[source].label, pack),
+            date=facts[source].when,
+            url=facts[source].url,
+        )
+        for source in used
+    ]
+    return Checked(body=review, sources=sources)
+
+
+# --- Starting one --------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ReviewContext:
+    """The settings and access one review runs with."""
+
+    names_ok: bool  # hubspot_names_to_claude_ok (L6)
+    day_cap_usd: Decimal  # deal_review_cap_usd
+    model: str  # model_prep, else claude_model (choice 33)
+    quiet_days: int  # today_quiet_days, for the checks
+    reports: bool  # the person may see research reports (the Research tick)
+
+    @classmethod
+    def of(cls, settings: Settings, *, reports: bool) -> "ReviewContext":
+        return cls(
+            names_ok=settings.hubspot_names_to_claude_ok,
+            day_cap_usd=settings.deal_review_cap_usd,
+            model=settings.model_prep or settings.claude_model,
+            quiet_days=settings.today_quiet_days,
+            reports=reports,
+        )
+
+
+@dataclass(frozen=True)
+class ReviewStart:
+    review: DealReview
+    reused: bool = False  # a ready review, shown again for free
+    joined: bool = False  # one already running for the deal
+    new: bool = False  # a new one: the caller runs it (`ReviewRunner.start`)
+
+
+def melbourne_midnight(now: datetime) -> datetime:
+    local = now.astimezone(MELBOURNE)
+    return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
+
+
+async def spent_today(session: AsyncSession, now: datetime) -> Decimal:
+    """What deal reviews have spent since midnight in Melbourne, from the search log."""
+    total = await session.scalar(
+        select(func.coalesce(func.sum(SearchLog.cost_usd), 0)).where(
+            SearchLog.app == APP,
+            SearchLog.step == STEP,
+            SearchLog.created_at >= melbourne_midnight(now),
+        )
+    )
+    return Decimal(total or 0)
+
+
+def _stuck(row: DealReview, running: Callable[[uuid.UUID], bool], now: datetime) -> bool:
+    return (
+        row.status == "reviewing"
+        and not running(row.id)
+        and row.created_at < now - timedelta(minutes=STUCK_MINUTES)
+    )
+
+
+async def _reviewing(
+    session: AsyncSession, deal_id: str, running: Callable[[uuid.UUID], bool], now: datetime
+) -> DealReview | None:
+    """The review running for the deal, if any (the unique index allows one). One a restart left
+    running is failed first, so a new one can start."""
+    row = await session.scalar(
+        select(DealReview).where(
+            DealReview.hubspot_deal_id == deal_id, DealReview.status == "reviewing"
+        )
+    )
+    if row is not None and _stuck(row, running, now):
+        row.status, row.error, row.finished_at = "failed", STUCK, now
+        await session.commit()
+        return None
+    return row
+
+
+async def start_review(
+    session: AsyncSession,
+    deal_id: str,
+    *,
+    settings: Settings,
+    reports: bool,
+    made_by: uuid.UUID | None,
+    again: bool = False,
+    running: Callable[[uuid.UUID], bool] = lambda _: False,
+    now: datetime | None = None,
+) -> ReviewStart:
+    """A review of the deal: a ready one from the last `deal_review_reuse_days` (free, unless
+    `again`), else the one running for it, else a new one, saved as `reviewing` for the caller to
+    run. Raises `ReviewRefused` for a deal our copy doesn't have, while deal reviews are off, and
+    once today's reviews have reached the day cap. Asks Claude nothing."""
+    now = now or datetime.now(UTC)
+    if await session.get(HubSpotDeal, deal_id) is None:
+        raise ReviewRefused("deal_not_found", DEAL_GONE_TITLE, DEAL_GONE)
+    if not again:
+        ready = select(DealReview).where(
+            DealReview.hubspot_deal_id == deal_id,
+            DealReview.status == "ready",
+            DealReview.created_at >= now - timedelta(days=settings.deal_review_reuse_days),
+        )
+        if not reports:  # without the Research tick, only reviews made without a report
+            ready = ready.where(DealReview.report_used.is_(False))
+        found = await session.scalar(ready.order_by(DealReview.created_at.desc()).limit(1))
+        if found is not None:
+            return ReviewStart(found, reused=True)
+    going = await _reviewing(session, deal_id, running, now)
+    if going is not None:
+        return ReviewStart(going, joined=True)
+    if not settings.deal_review_enabled:
+        raise ReviewRefused("deal_review_off", OFF_TITLE, OFF_DETAIL)
+    if await spent_today(session, now) >= settings.deal_review_cap_usd:
+        raise ReviewRefused(
+            "deal_review_day_cap", DAY_CAP_TITLE, day_cap_words(settings.deal_review_cap_usd)
+        )
+    row = DealReview(hubspot_deal_id=deal_id, status="reviewing", made_by=made_by)
+    session.add(row)
+    try:
+        await session.commit()
+    except IntegrityError:
+        # Another start for the same deal won the race: the unique index allows one running.
+        await session.rollback()
+        going = await _reviewing(session, deal_id, running, now)
+        if going is None:
+            raise
+        return ReviewStart(going, joined=True)
+    return ReviewStart(row, new=True)
+
+
+# --- Running one ---------------------------------------------------------------------------------
+
+
+type ClaudeSource = Callable[[], Claude]
+
+
+class _Plain(Exception):
+    """A review that can't go on, with the reason in plain words."""
+
+    def __init__(self, detail: str, *, code: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
+        self.code = code
+
+
+class ReviewRunner:
+    """Runs reviews in the background, one task each, and knows which are running."""
+
+    def __init__(self, *, sessions: async_sessionmaker[AsyncSession], claude: ClaudeSource) -> None:
+        self.sessions = sessions
+        self._claude = claude
+        self._tasks: dict[uuid.UUID, asyncio.Task[None]] = {}
+        self._busy: set[uuid.UUID] = set()
+
+    def running(self, review_id: uuid.UUID) -> bool:
+        task = self._tasks.get(review_id)
+        return (task is not None and not task.done()) or review_id in self._busy
+
+    def start(self, review_id: uuid.UUID, context: ReviewContext) -> None:
+        task = asyncio.create_task(self.run(review_id, context), name=f"deal-review-{review_id}")
+        self._tasks[review_id] = task
+        task.add_done_callback(lambda _: self._tasks.pop(review_id, None))
+
+    async def wait(self) -> None:
+        """Waits for every review that is running (tests, and a clean shutdown)."""
+        while self._tasks:
+            await asyncio.gather(*list(self._tasks.values()), return_exceptions=True)
+
+    async def stop(self, *, wait_seconds: float = 5.0) -> list[uuid.UUID]:
+        """Stops every review this runner started, each failed in plain words."""
+        running = list(self._tasks.items())
+        for _, task in running:
+            task.cancel()
+        if running:
+            await asyncio.wait([task for _, task in running], timeout=wait_seconds)
+        return [review_id for review_id, _ in running]
+
+    async def run(self, review_id: uuid.UUID, context: ReviewContext) -> None:
+        """Runs one review to the end. It never raises: a problem fails it in plain words."""
+        self._busy.add(review_id)
+        try:
+            await self._run(review_id, context)
+        except asyncio.CancelledError:
+            with contextlib.suppress(Exception):
+                await asyncio.shield(self._fail(review_id, STOPPED, code="stopped"))
+            raise
+        except _Plain as error:
+            await self._fail(review_id, error.detail, code=error.code)
+        except BudgetSpent as error:
+            if isinstance(error, ClaudeError):  # the daily limit for all Claude spending
+                log.info("deal_review_failed", extra={"review_id": str(review_id), "why": "daily"})
+                await self._fail(review_id, DAILY_LIMIT, code="daily_limit")
+            else:
+                await self._fail(review_id, day_cap_words(context.day_cap_usd), code="day_cap")
+        except ClaudeError as error:
+            # The technical words go to the log; the page gets plain ones.
+            log.warning(
+                "deal_review_failed", extra={"review_id": str(review_id), "why": str(error)}
+            )
+            code, _ = claude_words(error)
+            await self._fail(review_id, CLAUDE_WORDS[code], code=code)
+        except Exception:
+            log.exception("deal_review_failed", extra={"review_id": str(review_id)})
+            await self._fail(review_id, SERVER_FAULT, code="server")
+        finally:
+            self._busy.discard(review_id)
+
+    async def _fail(self, review_id: uuid.UUID, why: str, *, code: str) -> None:
+        async with self.sessions() as session:
+            row = await session.get(DealReview, review_id)
+            if row is not None and row.status == "reviewing":
+                row.facts = {**(row.facts or {}), "error_code": code}
+                row.status, row.error, row.finished_at = "failed", why, datetime.now(UTC)
+                await session.commit()
+
+    async def _ask(
+        self,
+        session: AsyncSession,
+        row: DealReview,
+        budget: Budget,
+        *,
+        text: str,
+        context: ReviewContext,
+        subject: str | None,
+    ) -> Reply[DealReviewAnswer]:
+        budget.check()
+        claude = self._claude()
+        instructions = prompt()
+        with work.waiting_as(wait_key(row.id)):
+            reply = await claude.ask(
+                system=instructions.text,
+                prompt=text,
+                form=DealReviewAnswer,
+                model=context.model,
+                max_continues=1,
+            )
+        budget.record(reply)
+        log_reply(
+            session,
+            reply,
+            app=APP,
+            step=STEP,
+            job_id=row.id,
+            subject=subject,
+            prompt_version=instructions.version,
+        )
+        row.cost_usd = budget.spent_usd
+        await session.commit()
+        return reply
+
+    async def _run(self, review_id: uuid.UUID, context: ReviewContext) -> None:
+        async with self.sessions() as session:
+            row = await session.get(DealReview, review_id)
+            if row is None or row.status != "reviewing":
+                return
+            now = datetime.now(UTC)
+            pack = await build_pack(
+                session,
+                row.hubspot_deal_id,
+                now=now,
+                quiet_days=context.quiet_days,
+                reports=context.reports,
+            )
+            if pack is None:
+                raise _Plain(DEAL_GONE, code="deal_gone")
+            left = context.day_cap_usd - await spent_today(session, now)
+            if left <= 0:
+                raise _Plain(day_cap_words(context.day_cap_usd), code="day_cap")
+            kinds = [fact.kind for fact in pack.facts]
+            row.report_used = pack.report_used
+            row.facts = {
+                "deal": kinds.count("deal"),
+                "calls": kinds.count("call"),
+                "report": kinds.count("report"),
+                "names_ok": context.names_ok,
+                "rating": pack.checks.rating,
+                "flags": pack.checks.flags,
+                "prompt_version": prompt().version,
+            }
+            await session.commit()  # nothing is held while Claude answers
+
+            budget = Budget(cap_usd=left, max_searches=0)
+            subject = pack.company_name if context.names_ok else None
+            text = review_prompt(
+                pack, names_ok=context.names_ok, today=now.astimezone(MELBOURNE).date()
+            )
+            reply = await self._ask(
+                session, row, budget, text=text, context=context, subject=subject
+            )
+            if reply.parsed is None:
+                reply = await self._ask(
+                    session,
+                    row,
+                    budget,
+                    text=text + "\n\nYour last answer didn't fit the form. Answer in the form.",
+                    context=context,
+                    subject=subject,
+                )
+            if reply.parsed is None:
+                raise _Plain(INCOMPLETE, code="incomplete")
+            checked = check_answer(reply.parsed, pack)
+            row.review = checked.body.model_dump(mode="json")
+            row.sources = [source.model_dump(mode="json") for source in checked.sources]
+            row.facts = {**(row.facts or {}), "dropped": checked.body.dropped}
+            row.status, row.finished_at = "ready", datetime.now(UTC)
+            await session.commit()

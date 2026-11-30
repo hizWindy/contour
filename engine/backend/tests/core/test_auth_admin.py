@@ -307,7 +307,7 @@ def conninfo(database_url: str) -> Iterator[str]:
             "core.hubspot_owner_teams, core.hubspot_deal_stages, core.hubspot_deal_contacts, "
             "companies.call_notes, "
             "companies.meeting_forms, companies.learned_names, companies.voice_sessions, "
-            "companies.research_reports, "
+            "companies.research_reports, companies.deal_reviews, "
             # The tables that point at a person (PLAN-V26), and the ones that point at those.
             "core.admin_edits, core.searches, lead_finder.rivals, lead_finder.leads, "
             "core.run_events, core.runs, "

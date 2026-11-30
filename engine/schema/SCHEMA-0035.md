@@ -2,13 +2,14 @@
 
 Migration `0035_v29_deals`, the newest one applied to the database `leadfinder_v29c`.
 
-- **Tables:** 43 in 4 schemas (`core`, `lead_finder`, `langgraph`, `companies`).
-- **Links:** 29 foreign keys and 10 soft links.
+- **Tables:** 44 in 4 schemas (`core`, `lead_finder`, `langgraph`, `companies`).
+- **Links:** 30 foreign keys and 11 soft links.
 - **Extensions:** `vector`.
 - **Made by** `engine/backend/scripts/schema_map.py` from the live database. Don't edit it by hand. Run the script after every migration. `--check` says whether this file is out of date.
 
 ## Changes since 0033
 
+- New table `companies.deal_reviews` (12 columns).
 - New table `core.hubspot_deal_contacts` (3 columns).
 - New table `core.hubspot_deal_stages` (7 columns).
 - `core.hubspot_deals.stage_id`: key changed from '' to 'soft -> core.hubspot_deal_stages.stage_id'.
@@ -54,6 +55,7 @@ erDiagram
     core_runs |o--o{ companies_research_reports : "run_id"
     core_users |o--o{ companies_research_reports : "made_by"
     core_hubspot_deals ||--o{ core_hubspot_deal_contacts : "hubspot_deal_id"
+    core_users |o--o{ companies_deal_reviews : "made_by"
     core_hubspot_companies |o..o{ lead_finder_leads : "hubspot_id (soft)"
     core_runs |o..o{ core_searches : "run_id (soft)"
     core_hubspot_owners |o..o{ core_hubspot_companies : "owner_id (soft)"
@@ -62,6 +64,7 @@ erDiagram
     core_hubspot_owners |o..o{ core_hubspot_owner_teams : "owner_id (soft)"
     core_hubspot_deal_stages |o..o{ core_hubspot_deals : "stage_id (soft)"
     core_hubspot_contacts |o..o{ core_hubspot_deal_contacts : "hubspot_contact_id (soft)"
+    core_hubspot_deals |o..o{ companies_deal_reviews : "hubspot_deal_id (soft)"
     lead_finder_leads |o..o{ companies_research_reports : "lead_id (soft)"
     core_hubspot_companies |o..o{ companies_research_reports : "hubspot_id (soft)"
     core_admin_edits {
@@ -549,6 +552,20 @@ erDiagram
         timestamptz finished_at
         varchar meeting_id
         varchar company_heard
+    }
+    companies_deal_reviews {
+        uuid id PK
+        varchar hubspot_deal_id "soft link"
+        varchar status
+        jsonb facts
+        jsonb review
+        jsonb sources
+        boolean report_used
+        numeric cost_usd
+        text error
+        uuid made_by FK
+        timestamptz created_at
+        timestamptz finished_at
     }
     companies_learned_names {
         uuid id PK
@@ -1663,6 +1680,39 @@ A saved point in a run's graph, so a stopped run can continue.
 - `ck_call_notes_sorted_by`: (((sorted_by) = ANY ((ARRAY['ai', 'person']))))
 - `ck_call_notes_source`: (((source) = ANY ((ARRAY['mic', 'typed', 'transcript']))))
 - `ck_call_notes_status`: (((status) = ANY ((ARRAY['needs_company', 'sorting', 'to_confirm', 'sending', 'logged', 'partial', 'failed', 'uncertain']))))
+
+### companies.deal_reviews
+
+One row for each review of a deal (PLAN-V29): reviewing, then ready with the checked review and the facts it cites, or failed with why in plain words. Its cost, whether it used the company's research report, who started it and when. One runs for a deal at a time. No email address or phone number.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `id` | uuid | no | PK |  |
+| `hubspot_deal_id` | varchar(32) | no | soft -> core.hubspot_deals.hubspot_deal_id | a deal HubSpot removes leaves our copy, and its old reviews simply aren't shown |
+| `status` | varchar(16) | no |  |  |
+| `facts` | jsonb | no |  |  |
+| `review` | jsonb | yes |  |  |
+| `sources` | jsonb | no |  |  |
+| `report_used` | boolean | no |  |  |
+| `cost_usd` | numeric(12,6) | no |  |  |
+| `error` | text | yes |  |  |
+| `made_by` | uuid | yes | FK -> core.users.id (set null) |  |
+| `created_at` | timestamptz | no |  |  |
+| `finished_at` | timestamptz | yes |  |  |
+
+**Indexes**
+
+- `ix_deal_reviews_deal`: btree (hubspot_deal_id, created_at DESC)
+- `ux_deal_reviews_reviewing`: unique btree (hubspot_deal_id) WHERE ((status)::text = 'reviewing'::text)
+
+**Checks**
+
+- `ck_deal_reviews_cost`: ((cost_usd >= (0)))
+- `ck_deal_reviews_deal`: ((btrim((hubspot_deal_id)) <> ''))
+- `ck_deal_reviews_error`: ((((status) = 'failed') = (error IS NOT NULL)))
+- `ck_deal_reviews_finished_at`: ((((status) = 'reviewing') = (finished_at IS NULL)))
+- `ck_deal_reviews_review`: ((((status) = 'ready') = (review IS NOT NULL)))
+- `ck_deal_reviews_status`: (((status) = ANY ((ARRAY['reviewing', 'ready', 'failed']))))
 
 ### companies.learned_names
 

@@ -416,10 +416,17 @@ def store_clean_name(name: str) -> str:
     return " ".join(SUFFIXES.sub(" ", name).split())
 
 
-def hide_names(text: str, pack: FactsPack) -> str:
-    for name, mark in _names(pack):
+def hide(text: str, pairs: Sequence[tuple[str, str]]) -> str:
+    """`text` with each name of `pairs` (name, mark) written as its mark: whole words, any case,
+    the longest name first, so "ABC Logistics Pty Ltd" goes before "ABC". The deal review uses it
+    too (PLAN-V29 T5-3), with a mark for each person."""
+    for name, mark in sorted(set(pairs), key=lambda pair: -len(pair[0])):
         text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", mark, text, flags=re.IGNORECASE)
     return text
+
+
+def hide_names(text: str, pack: FactsPack) -> str:
+    return hide(text, _names(pack))
 
 
 def claude_text(text: str, pack: FactsPack, *, names_ok: bool) -> str:

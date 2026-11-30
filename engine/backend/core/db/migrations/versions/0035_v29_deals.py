@@ -1,4 +1,4 @@
-"""PLAN-V29 T5-1: more deal data from HubSpot, for the Deals tab.
+"""PLAN-V29 T5-1 and T5-3: more deal data from HubSpot, and the deal reviews, for the Deals tab.
 
 - `core.hubspot_deals` gains what the Deals tab's checks read: the pipeline's id (with the
   stage's id it finds the stage's closed flag), when the deal entered its stage (its time in
@@ -11,13 +11,19 @@
 - `core.hubspot_deal_contacts`: which contacts are on each deal, two ids and nothing else, saved
   once the HubSpot key may read contacts. A link goes with its deal. The contact is a soft link:
   our copy of contacts is replaced at each sync.
+- `companies.deal_reviews` (T5-3): one row for each review of a deal, made `reviewing` when it
+  starts and `ready` (with the checked review and the facts it cites) or `failed` (with why in
+  plain words) when its one Claude request ends. What it cost (an exact decimal, to a millionth),
+  whether it used the company's research report, who started it and when. One review runs for a
+  deal at a time (a partial unique index). The deal is a soft link.
 
 Ids, dates, counts and HubSpot's field values only: no email address and no phone number (a
-text field has them left out before it is saved). The columns are new and empty (the JSON one
-has a fixed default, so Postgres adds it without rewriting the table), and the tables are new.
-The deals table holds about 9,000 rows, so the index is made in one step. The next full sync
-fills the columns for every deal; a changes sync fills only the deals it reads. Going down drops
-the tables and the columns, with what they held: the deals stay as they were before.
+text field has them left out before it is saved, and a review is written from scrubbed facts).
+The columns are new and empty (the JSON one has a fixed default, so Postgres adds it without
+rewriting the table), and the tables are new. The deals table holds about 9,000 rows, so the
+index is made in one step. The next full sync fills the columns for every deal; a changes sync
+fills only the deals it reads. Going down drops the tables and the columns, with what they held:
+the deals stay as they were before.
 
 Revision ID: 0035_v29_deals
 Revises: 0033_v29_research
@@ -37,9 +43,16 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 CORE = "core"
+COMPANIES = "companies"
 DEALS = "hubspot_deals"
 STAGES = "hubspot_deal_stages"
 CONTACTS = "hubspot_deal_contacts"
+REVIEWS = "deal_reviews"
+REVIEW_STATUSES = ("reviewing", "ready", "failed")
+
+
+def _in_list(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN ({', '.join(repr(value) for value in values)})"
 
 
 def upgrade() -> None:
@@ -92,9 +105,91 @@ def upgrade() -> None:
         schema=CORE,
     )
     op.create_index(op.f("ix_hubspot_deals_owner_id"), DEALS, ["owner_id"], schema=CORE)
+    _create_reviews()
+
+
+def _create_reviews() -> None:
+    """The deal reviews (T5-3)."""
+    op.create_table(
+        REVIEWS,
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("hubspot_deal_id", sa.String(32), nullable=False),
+        sa.Column("status", sa.String(16), server_default="reviewing", nullable=False),
+        sa.Column(
+            "facts",
+            postgresql.JSONB(astext_type=sa.Text()),
+            server_default=sa.text("'{}'::jsonb"),
+            nullable=False,
+        ),
+        sa.Column("review", postgresql.JSONB(astext_type=sa.Text()), nullable=True),
+        sa.Column(
+            "sources",
+            postgresql.JSONB(astext_type=sa.Text()),
+            server_default=sa.text("'[]'::jsonb"),
+            nullable=False,
+        ),
+        sa.Column("report_used", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+        sa.Column(
+            "cost_usd",
+            sa.Numeric(precision=12, scale=6),
+            server_default=sa.text("0"),
+            nullable=False,
+        ),
+        sa.Column("error", sa.Text(), nullable=True),
+        sa.Column("made_by", sa.Uuid(), nullable=True),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
+        sa.CheckConstraint(
+            _in_list("status", REVIEW_STATUSES), name=op.f("ck_deal_reviews_status")
+        ),
+        sa.CheckConstraint(
+            "(status = 'ready') = (review IS NOT NULL)", name=op.f("ck_deal_reviews_review")
+        ),
+        sa.CheckConstraint(
+            "(status = 'failed') = (error IS NOT NULL)", name=op.f("ck_deal_reviews_error")
+        ),
+        sa.CheckConstraint(
+            "(status = 'reviewing') = (finished_at IS NULL)",
+            name=op.f("ck_deal_reviews_finished_at"),
+        ),
+        sa.CheckConstraint("cost_usd >= 0", name=op.f("ck_deal_reviews_cost")),
+        sa.CheckConstraint("btrim(hubspot_deal_id) <> ''", name=op.f("ck_deal_reviews_deal")),
+        sa.ForeignKeyConstraint(
+            ["made_by"],
+            [f"{CORE}.users.id"],
+            name=op.f("fk_deal_reviews_made_by_users"),
+            ondelete="SET NULL",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_deal_reviews")),
+        schema=COMPANIES,
+    )
+    # A deal's reviews, newest first: the reuse check and the deal page.
+    op.create_index(
+        "ix_deal_reviews_deal",
+        REVIEWS,
+        ["hubspot_deal_id", sa.text("created_at DESC")],
+        schema=COMPANIES,
+    )
+    # One review running for each deal, so two clicks never pay twice.
+    op.create_index(
+        "ux_deal_reviews_reviewing",
+        REVIEWS,
+        ["hubspot_deal_id"],
+        unique=True,
+        schema=COMPANIES,
+        postgresql_where=sa.text("status = 'reviewing'"),
+    )
 
 
 def downgrade() -> None:
+    op.drop_index("ux_deal_reviews_reviewing", table_name=REVIEWS, schema=COMPANIES)
+    op.drop_index("ix_deal_reviews_deal", table_name=REVIEWS, schema=COMPANIES)
+    op.drop_table(REVIEWS, schema=COMPANIES)
     op.drop_index(op.f("ix_hubspot_deals_owner_id"), table_name=DEALS, schema=CORE)
     for column in (
         "custom_fields",

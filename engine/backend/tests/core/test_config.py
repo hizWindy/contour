@@ -84,6 +84,7 @@ BOOL_KEYS = {  # a switch has no min or max
     "meeting_forms_enabled",
     "notify_owner_calls",  # PLAN-V23 T2-2
     "tool_feeds_find_companies",  # PLAN-V27 choice 8
+    "deal_review_enabled",  # PLAN-V29 T5-3
 }
 NOT_NUMBERS = CHOICE_KEYS | BOOL_KEYS
 

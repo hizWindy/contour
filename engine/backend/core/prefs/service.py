@@ -285,6 +285,23 @@ TEXT: dict[str, tuple[str, str]] = {
         "The most the morning search ahead may spend in one day. It also counts in the cap "
         "for one day.",
     ),
+    # PLAN-V29 T5-3: the deal review on the Deals tab.
+    "deal_review_enabled": (
+        "Deal reviews are on",
+        "Lets the Deals tab ask Claude for a deal's next steps, what's missing and a suggested "
+        "email when someone opens it. About US$0.02 a review (TBC). Off: the deal's checks and "
+        "rating still show, free.",
+    ),
+    "deal_review_cap_usd": (
+        "Cap for deal reviews, per day (US$)",
+        "The most all deal reviews together may spend in one day, from midnight in Melbourne. "
+        "It also counts in the cap for one day. US$5 to start, TBC.",
+    ),
+    "deal_review_reuse_days": (
+        "Days a deal review is reused",
+        "A ready review of the same deal is shown again for free this long. Review again makes "
+        "a new one.",
+    ),
     "call_notes_enabled": (
         "Call notes are on",
         "Shows Log call in call prep and the Call logs page, so a rep can log a call by talking "

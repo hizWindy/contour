@@ -15,6 +15,7 @@ Sample Logistics Pty Ltd, Jo Sample).
 import asyncio
 import os
 import sys
+import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -464,7 +465,8 @@ def what_is_there(conninfo: str) -> dict[str, Any]:
     with psycopg.connect(conninfo, autocommit=True, row_factory=dict_row) as connection:
         tables = connection.execute(
             "SELECT to_regclass('core.hubspot_deal_stages') AS stages, "
-            "to_regclass('core.hubspot_deal_contacts') AS contacts"
+            "to_regclass('core.hubspot_deal_contacts') AS contacts, "
+            "to_regclass('companies.deal_reviews') AS reviews"
         ).fetchone()
         columns = connection.execute(
             "SELECT column_name FROM information_schema.columns "
@@ -477,6 +479,7 @@ def what_is_there(conninfo: str) -> dict[str, Any]:
     return {
         "stages": tables["stages"] is not None,
         "contacts": tables["contacts"] is not None,
+        "reviews": tables["reviews"] is not None,  # PLAN-V29 T5-3
         "owner_index": index["owner_index"] is not None,
         "new_columns": sorted({row["column_name"] for row in columns} & set(NEW_COLUMNS)),
     }
@@ -488,7 +491,13 @@ def test_0035_adds_the_deal_data_and_runs_down(scratch: tuple[str, str]) -> None
     before = ScriptDirectory.from_config(config).get_revision(DEALS_REVISION).down_revision
     assert isinstance(before, str)
     command.upgrade(config, before)
-    nothing = {"stages": False, "contacts": False, "owner_index": False, "new_columns": []}
+    nothing = {
+        "stages": False,
+        "contacts": False,
+        "reviews": False,
+        "owner_index": False,
+        "new_columns": [],
+    }
     assert what_is_there(conninfo) == nothing
     with psycopg.connect(conninfo, autocommit=True) as connection:
         connection.execute(
@@ -504,6 +513,7 @@ def test_0035_adds_the_deal_data_and_runs_down(scratch: tuple[str, str]) -> None
     assert what_is_there(conninfo) == {
         "stages": True,
         "contacts": True,
+        "reviews": True,
         "owner_index": True,
         "new_columns": sorted(NEW_COLUMNS),
     }
@@ -530,9 +540,29 @@ def test_0035_adds_the_deal_data_and_runs_down(scratch: tuple[str, str]) -> None
                 "INSERT INTO core.hubspot_deal_stages (pipeline_id, stage_id, pipeline, label) "
                 "VALUES ('default', 'closedwon', 'Sales Pipeline', 'Ordered - Contract Signed')"
             )
+        # A review (T5-3): one running for a deal at a time, and a ready one has its body.
+        connection.execute(
+            "INSERT INTO companies.deal_reviews (id, hubspot_deal_id) VALUES (%s, '501')",
+            (uuid.uuid4(),),
+        )
+        with pytest.raises(psycopg.errors.UniqueViolation):
+            connection.execute(
+                "INSERT INTO companies.deal_reviews (id, hubspot_deal_id) VALUES (%s, '501')",
+                (uuid.uuid4(),),
+            )
+        with pytest.raises(psycopg.errors.CheckViolation):
+            connection.execute(
+                "INSERT INTO companies.deal_reviews (id, hubspot_deal_id, status, finished_at) "
+                "VALUES (%s, '502', 'ready', now())",
+                (uuid.uuid4(),),
+            )
         connection.execute("DELETE FROM core.hubspot_deals")
         left = connection.execute("SELECT count(*) AS n FROM core.hubspot_deal_contacts").fetchone()
         assert left == {"n": 0}  # a link goes with its deal
+        kept_review = connection.execute(
+            "SELECT count(*) AS n FROM companies.deal_reviews"
+        ).fetchone()
+        assert kept_review == {"n": 1}  # a review is a soft link: the deal going leaves it
         connection.execute(
             "INSERT INTO core.hubspot_deals (hubspot_deal_id, hubspot_company_id, name) "
             "VALUES ('502', '101', 'Northwind - Move')"

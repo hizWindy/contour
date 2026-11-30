@@ -9,7 +9,9 @@ three kinds of request the Lead Finder makes:
 - the answer form of one company, in two requests (PLAN-V20): `CompanyCoreForm` (step `extract`)
   and `CompanyExtrasForm` (step `extract:extras`), each answered from the same `CompanyFacts`;
 - discovery of one slice (form `Candidates`): the companies of a `(trigger_id, city)` scenario;
-- the Why now of one lead (form `WhyNowAnswer`, PLAN-V12): `why_answer`, or a sample.
+- the Why now of one lead (form `WhyNowAnswer`, PLAN-V12): `why_answer`, or a sample;
+- a deal review (form `DealReviewAnswer`, PLAN-V29 T5-3, the Companies project's): `review_answer`,
+  or `sample_review()`.
 
 The company a request is about is read from the line `Company ...: <value>` of its prompt. The
 value is plain text (`Company: Acme Software`) or a JSON string
@@ -23,6 +25,7 @@ What each request costs (fixed, so a test can add the numbers up):
     extract        US$0.04, and US$0.01 more for the second form (`extract:extras`)
     discover       US$0.08 + US$0.01 for each web search it makes (3 searches, so US$0.11)
     why            US$0.03, no web search
+    deal_review    US$0.02, no web search (`review_cost`)
 
 A request makes `min(2, web.max_searches)` searches for an angle and `min(3, web.max_searches)` for
 discovery, like the API that enforces `max_uses`. The three base costs are fields, so a test can
@@ -40,6 +43,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from apps.companies.deals.review import AnswerEmail, AnswerFill, DealReviewAnswer
+from apps.companies.deals.review import AnswerLine as ReviewLine
 from apps.lead_finder.deep import DeepAnswer
 from apps.lead_finder.fields import (
     AngleNotes,
@@ -81,6 +86,7 @@ EXTRAS_COST = Decimal("0.01")  # the second answer form (PLAN-V20): five facts, 
 DISCOVER_COST = Decimal("0.08")  # a discovery request, before its web searches
 WEB_SEARCH_COST = Decimal("0.01")  # each web search
 WHY_COST = Decimal("0.03")  # a Why now (PLAN-V12): no web search
+REVIEW_COST = Decimal("0.02")  # a deal review (PLAN-V29 T5-3): no web search
 
 
 def sample_why(company: str | None) -> WhyNowAnswer:
@@ -91,6 +97,32 @@ def sample_why(company: str | None) -> WhyNowAnswer:
         likely_next="It may ask fitout firms for ideas before it signs a new lease.",
         ask=["Who is leading the search for the next office?"],
         links=[NEWS],
+    )
+
+
+def sample_review() -> DealReviewAnswer:
+    """A deal review as Claude would write it from a review's facts: each line cites the deal
+    (F1, F2) or the newest call (C1), and the call gives the second contact talked to."""
+
+    def line(text: str, *sources: str) -> ReviewLine:
+        return ReviewLine(text=text, sources=list(sources))
+
+    return DealReviewAnswer(
+        this_week=line("Call the decision maker to agree the next step.", "F1", "C1"),
+        next_steps=[
+            line("Book a site visit for the second floor.", "C1"),
+            line("Confirm the budget before the proposal.", "F2"),
+        ],
+        missing=[line("Who signs the contract.", "F1")],
+        fills=[AnswerFill(field="second_contact_talked_to", value="Yes", source="C1")],
+        email=AnswerEmail(
+            subject=line("Next steps on your fitout", "F1"),
+            lines=[
+                line("Hi, thanks for your time on our last call.", "C1"),
+                line("You mentioned the second floor fills up by March.", "C1"),
+                line("Could we visit the site next week to look at options?", "F1"),
+            ],
+        ),
     )
 
 
@@ -408,6 +440,8 @@ class FakeClaude:
       request raises `SimulatedCrash`;
     - Why now (PLAN-V12): `why_answer` is the answer (else `sample_why`), `why_off_form` makes
       that many Why now answers miss the form first, and `why_error` makes the Why now raise.
+    - A deal review (PLAN-V29 T5-3): `review_answer` is the answer (else `sample_review`);
+      `off_form` and `error` work as for every request.
 
     The record: `calls` (`"search:property"`, `"extract"`, `"discover"`, `"why"`, the old list of
     text) and `requests` (a `Call` for each request, with the company, model, effort and prompt).
@@ -438,6 +472,8 @@ class FakeClaude:
     why_off_form: int = 0  # this many Why now answers miss the form before one fits
     why_error: ClaudeError | None = None  # only the Why now raises this
     why_cost: Decimal = WHY_COST
+    review_answer: DealReviewAnswer | None = None  # PLAN-V29 T5-3: else `sample_review()`
+    review_cost: Decimal = REVIEW_COST
     calls: list[str] = field(default_factory=list)
     requests: list[Call] = field(default_factory=list)
     _holds: dict[str, asyncio.Event] = field(default_factory=dict, init=False, repr=False)
@@ -528,6 +564,10 @@ class FakeClaude:
             usage, cost = Usage(input_tokens=3_000, output_tokens=400), self.why_cost
             self._whys += 1
             missed = self._whys <= self.why_off_form
+        elif form is DealReviewAnswer:
+            parsed = self.review_answer or sample_review()
+            sources, queries = (), ()
+            usage, cost = Usage(input_tokens=4_000, output_tokens=600), self.review_cost
         else:
             parsed, sources, queries, usage, cost = self._extract(company, form)
             if form is CompanyExtrasForm or form is CompanyFacts:
@@ -561,6 +601,8 @@ class FakeClaude:
             return "search:deep"
         if form is WhyNowAnswer:
             return "why"
+        if form is DealReviewAnswer:
+            return "deal_review"
         if form is CompanyExtrasForm:
             return "extract:extras"
         return "extract"

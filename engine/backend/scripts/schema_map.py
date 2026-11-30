@@ -145,6 +145,12 @@ PURPOSE = {
         "report (facts with sources, signs, tier and score, Why now, findings) or why it failed. "
         "No email address or phone number."
     ),
+    "companies.deal_reviews": (
+        "One row for each review of a deal (PLAN-V29): reviewing, then ready with the checked "
+        "review and the facts it cites, or failed with why in plain words. Its cost, whether it "
+        "used the company's research report, who started it and when. One runs for a deal at a "
+        "time. No email address or phone number."
+    ),
     "langgraph.checkpoints": "A saved point in a run's graph, so a stopped run can continue.",
     "langgraph.checkpoint_blobs": "Large values that belong to a checkpoint.",
     "langgraph.checkpoint_writes": "The pending writes of a checkpoint step.",
@@ -216,6 +222,11 @@ SOFT_LINKS = (
         "core.hubspot_deal_contacts.hubspot_contact_id",
         "core.hubspot_contacts.hubspot_id",
         "our copy of contacts is replaced at each sync, and needs the contacts scope",
+    ),
+    (
+        "companies.deal_reviews.hubspot_deal_id",
+        "core.hubspot_deals.hubspot_deal_id",
+        "a deal HubSpot removes leaves our copy, and its old reviews simply aren't shown",
     ),
     (
         "companies.research_reports.lead_id",
