@@ -116,7 +116,7 @@ async def test_the_default_choices_start_a_run_that_says_a_schedule_started_it(
     assert run.schedule_id == schedule.id
     assert (run.app, run.mode) == ("lead_finder", "discovery")
     assert run.params["cities"] == ["Melbourne"]
-    assert run.params["since_days"] == 30  # the longest a run may look back (PLAN-V20)
+    assert run.params["since_days"] == 180  # Melbourne's first look (PLAN-V29 T2-1)
     assert run.params["triggers"] == default_triggers()
     assert run.params["area"] == {}
     await asyncio.wait_for(gate.entered.wait(), 10)
@@ -217,13 +217,17 @@ async def test_the_saved_choices_are_what_the_run_gets(
     result = await start_discovery(context_for(manager, schedule))
 
     run = await manager.get_run(uuid.UUID(result.ref))
-    assert run.params == DiscoveryParams.model_validate(choices).model_dump(mode="json")
+    # All but the look-back: an automatic run's is decided when it starts (PLAN-V29 T2-1), here a
+    # first look at both places
+    first_look = {**choices, "since_days": 180}
+    assert run.params == DiscoveryParams.model_validate(first_look).model_dump(mode="json")
     assert run.params["cities"] == ["Perth", "Adelaide"] and run.params["area"] == {"Perth": "cbd"}
 
 
-async def test_the_default_schedule_saves_the_cities_the_signs_and_the_look_back(
+async def test_the_default_schedule_saves_the_cities_and_the_signs(
     session_factory: Factory,
 ) -> None:
+    """And no look-back: a run decides it when it starts (PLAN-V29 T2-1)."""
     schedule = await the_schedule(session_factory)
     assert schedule.settings == DEFAULT_SETTINGS
     assert (schedule.enabled, schedule.next_run_at) == (False, None)
@@ -234,10 +238,6 @@ async def test_the_default_schedule_saves_the_cities_the_signs_and_the_look_back
     [
         ({"cities": ["Atlantis"]}, "cities: Unknown city Atlantis."),
         ({"cities": ["Perth"], "cites": ["Perth"]}, "cites: Extra inputs are not permitted"),
-        (
-            {"cities": ["Perth"], "since_days": 10},
-            "since_days: Input should be 7, 14, 30, 90 or 180",
-        ),
         (
             {"cities": ["Perth"], "triggers": ["moon_landing"]},
             "triggers: Unknown trigger moon_landing.",

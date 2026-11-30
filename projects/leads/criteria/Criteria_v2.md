@@ -1,6 +1,6 @@
 # Company criteria, version 2
 
-**Draft.** Levi to confirm. Last updated 2026-11-29 (past the lead stage, competitors and growth first, [PLAN-V29](../../../plan/PLAN-V29.md) T1-1 to T1-3; before that Levi's 9 Nov changes, [PLAN-V11](../../../plan/PLAN-V11.md), and the lead card's Why now, [PLAN-V12](../../../plan/PLAN-V12.md)). The engine now follows this version. It was built following [PLAN-V2.md](../../../plan/PLAN-V2.md), and [version 1](Criteria_v1.md) is the old one. Every number here is still **TBC** until Levi confirms it, and the engine reads them from `criteria.yaml`, so a change from Levi is an edit to that file.
+**Draft.** Levi to confirm. Last updated 2026-11-30 (how far back an automatic run looks, [PLAN-V29](../../../plan/PLAN-V29.md) T2-1; past the lead stage, competitors and growth first, T1-1 to T1-3; before that Levi's 9 Nov changes, [PLAN-V11](../../../plan/PLAN-V11.md), and the lead card's Why now, [PLAN-V12](../../../plan/PLAN-V12.md)). The engine now follows this version. It was built following [PLAN-V2.md](../../../plan/PLAN-V2.md), and [version 1](Criteria_v1.md) is the old one. Every number here is still **TBC** until Levi confirms it, and the engine reads them from `criteria.yaml`, so a change from Levi is an edit to that file.
 
 These rules decide which companies the research agent looks for, **before anyone calls them**. Everything new in this version is **TBC** (to be confirmed) until Levi checks it.
 
@@ -56,6 +56,14 @@ Levi said on 23 Nov that many leads came too late. One was about to move into it
 | 5 | Competitors | A design or architecture firm could earn the professional services points | Fitout, interior design, workplace design and architecture firms, and commercial builders, are left out as competitors: a **Drop** that says "A competitor: interior design". See [version 3](Criteria_v3.md), section 3 (PLAN-V29 T1-2) |
 | 6 | Growth first | Any sign could make a lead Tier A or B | A lead needs a growth sign to be Tier A or B. With only office signs or other news, it is Tier C at most, a **Watch**, and the card says why. The office's limits (9 points) count only beside a growth sign (section 4, PLAN-V29 T1-3) |
 | 7 | Sign strengths | Lease ending (or a relocation) very high, 25 points. Merger and fast growth high, 18. Booming industry medium, 10 | Lease ending in 1 to 3 years, no new office chosen: medium, 10. Merger and fast growth very high, 25. Booming industry high, 18 (PLAN-V29 T1-3) |
+
+### What changed on 30 Nov
+
+Built on 30 Nov ([PLAN-V29](../../../plan/PLAN-V29.md) T2-1), so a city's first round finds more. **TBC.**
+
+| # | Rule | Before 30 Nov | Since 30 Nov |
+|---|---|---|---|
+| 1 | How far back an automatic run looks | 30 days, always (PLAN-V20) | 180 days on a city's first run in 60 days, then 30 days, Levi's "four weeks". The 60 days are our guess. A run a person starts keeps its own choice: 7, 30, 90 or 180 days, 90 at first. The caps don't change. See [version 3](Criteria_v3.md), section 8 |
 
 ## 2. Does it fit?
 

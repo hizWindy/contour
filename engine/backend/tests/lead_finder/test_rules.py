@@ -3,16 +3,18 @@
 import re
 import shutil
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from pydantic import ValidationError
 
-from apps.lead_finder.params import default_triggers, known_trigger_ids
+from apps.lead_finder.params import SinceDays, default_triggers, known_trigger_ids
 from apps.lead_finder.prompts import extract_prompt
 from apps.lead_finder.rules import (
     MAX_DAMPENER_SEARCHES,
     RULE_FILES,
     RULES_DIR,
+    LookBackDays,
     load_rules,
     read_rules,
     rules_version,
@@ -1094,5 +1096,37 @@ GROWTH_BLOCK = (
 def test_wrong_growth_signs_stop_start_up(tmp_path: Path, growth: str, words: str) -> None:
     rules_dir = copy_rules(tmp_path)
     edit(rules_dir / "criteria.yaml", GROWTH_BLOCK, growth)
+    with pytest.raises(ValidationError, match=re.escape(words)):
+        read_rules(rules_dir)
+
+
+# --- How far back an automatic run looks (PLAN-V29 T2-1, TBC) ------------------------------------
+
+
+def test_an_automatic_run_looks_back_6_months_first_then_levis_four_weeks() -> None:
+    criteria = load_rules().criteria
+    look_back = criteria.automatic_look_back
+    assert (look_back.first_days, look_back.then_days, look_back.new_after_days) == (180, 30, 60)
+    assert "automatic_look_back" in {note.key for note in criteria.tbc}
+    # The rules' look-backs are the ones a run may use (`params.SinceDays`)
+    assert get_args(LookBackDays) == get_args(SinceDays)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "words"),
+    [
+        ("  first_days: 180", "  first_days: 120", "first_days"),  # not a look-back a run may use
+        ("  then_days: 30", "  then_days: 21", "then_days"),
+        ("  first_days: 180", "  first_days: 14", "first_days can't be shorter than then_days"),
+        ("  new_after_days: 60", "  new_after_days: 0", "new_after_days"),
+        ("automatic_look_back:\n", "automatic_look_back_off:\n", "automatic_look_back"),
+    ],
+    ids=["first not a choice", "then not a choice", "first shorter", "no days", "left out"],
+)
+def test_a_wrong_automatic_look_back_stops_start_up(
+    tmp_path: Path, old: str, new: str, words: str
+) -> None:
+    rules_dir = copy_rules(tmp_path)
+    edit(rules_dir / "criteria.yaml", old, new)
     with pytest.raises(ValidationError, match=re.escape(words)):
         read_rules(rules_dir)

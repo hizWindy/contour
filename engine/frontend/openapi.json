@@ -1942,6 +1942,47 @@
         "title": "AssistantTaskIn",
         "type": "object"
       },
+      "AutomaticLookBack": {
+        "additionalProperties": false,
+        "description": "How far back an automatic run looks for news (PLAN-V29 T2-1, choice 11, TBC). An automatic\nrun is one a schedule starts, \"Run now\" included. The code is `jobs.look_back_days`.\n\n- `first_days`: a place's first look, when it has had no finished automatic run in the last\n  `new_after_days`. 180 days, so a city's first round finds more.\n- `then_days`: every look after that. 30 days, Levi's \"four weeks\".\n- `new_after_days`: how long without a finished automatic run makes the next one a first look\n  again, like a city switched back on. 60 is TBC.\n\nA run a person starts keeps the look-back they chose on the Start page.",
+        "properties": {
+          "first_days": {
+            "enum": [
+              7,
+              14,
+              30,
+              90,
+              180
+            ],
+            "title": "First Days",
+            "type": "integer"
+          },
+          "new_after_days": {
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "New After Days",
+            "type": "integer"
+          },
+          "then_days": {
+            "enum": [
+              7,
+              14,
+              30,
+              90,
+              180
+            ],
+            "title": "Then Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first_days",
+          "then_days",
+          "new_after_days"
+        ],
+        "title": "AutomaticLookBack",
+        "type": "object"
+      },
       "BatchPreview": {
         "properties": {
           "can_write": {
@@ -5429,6 +5470,9 @@
       "Criteria": {
         "additionalProperties": false,
         "properties": {
+          "automatic_look_back": {
+            "$ref": "#/components/schemas/AutomaticLookBack"
+          },
           "boosters": {
             "items": {
               "$ref": "#/components/schemas/Item"
@@ -5556,6 +5600,7 @@
           "move_stage",
           "triggers",
           "rivals",
+          "automatic_look_back",
           "boosters",
           "never_suggest",
           "sources_rank",
@@ -10233,7 +10278,7 @@
           },
           "since_days": {
             "default": 90,
-            "description": "Used by mode discovery only. Only events from the last 7, 14, 30, 90 or 180 days. The Start page offers 7, 30, 90 and 180 (6 months), with 90 first; 14 is for a schedule that runs every 2 weeks. Automatic runs look back 30.",
+            "description": "Used by mode discovery only. Only events from the last 7, 14, 30, 90 or 180 days. The Start page offers 7, 30, 90 and 180 (6 months), with 90 first. An automatic run decides its own when it starts, whatever its schedule saved: 180 days on a place's first run in 60 days, then 30 (the rules' `automatic_look_back`, PLAN-V29 T2-1).",
             "enum": [
               7,
               14,

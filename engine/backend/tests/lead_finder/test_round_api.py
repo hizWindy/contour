@@ -109,7 +109,7 @@ async def test_picking_two_cities_turns_the_other_two_off(
     )
     assert rows[job_key("Melbourne")].next_run_at is None
     assert all(
-        row.settings["since_days"] == 30  # the longest a run may look back (PLAN-V20)
+        "since_days" not in row.settings  # a run decides it when it starts (PLAN-V29 T2-1)
         for row in rows.values()
         if row.job != "lead_finder.discovery"
     )
@@ -141,7 +141,7 @@ async def test_every_n_days_puts_the_cities_one_day_apart(
     firsts = [rows[job_key(city)].next_run_at for city in CITIES]
     assert firsts == [melbourne(date(2026, 11, 21 + index)) for index in range(4)]
     assert all(rows[job_key(city)].weekday is None for city in CITIES)
-    assert all(rows[job_key(city)].settings["since_days"] == 30 for city in CITIES)
+    assert all("since_days" not in rows[job_key(city)].settings for city in CITIES)
 
 
 async def test_a_plan_that_cant_be_kept_changes_nothing(

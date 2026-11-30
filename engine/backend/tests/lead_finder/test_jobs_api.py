@@ -110,7 +110,10 @@ async def test_the_page_reads_the_default_schedule_with_its_estimate(
     assert item["name"] == "Find new leads: Melbourne"
     assert item["when"] == "Every 2 weeks on Monday at 7:00 am"
     assert item["enabled"] is False and item["next_run_at"] is None
-    assert item["summary"] == ("Searches Melbourne for the 8 main signs, looking back 30 days.")
+    assert item["summary"] == (
+        "Searches Melbourne for the 8 main signs, looking back 180 days on its first run in 60 "
+        "days, then 30 days."
+    )
     assert item["estimate"] == {
         "valid": True,
         "problem": None,
@@ -164,8 +167,10 @@ async def test_adding_three_cities_is_saved_and_fits_an_automatic_run(
 
     assert answer.status_code == 200, answer.text
     item = answer.json()
+    # The saved 14 days no longer count: an automatic run decides its look-back (PLAN-V29 T2-1)
     assert item["summary"] == (
-        "Searches Melbourne, Adelaide, Perth and Sydney for the 8 main signs, looking back 14 days."
+        "Searches Melbourne, Adelaide, Perth and Sydney for the 8 main signs, looking back 180 "
+        "days on its first run in 60 days, then 30 days."
     )
     # 32 searches x US$0.60 = US$19.20 fits discovery's share of US$150 (US$60). A run a person
     # starts with the same choices would be too large (13 searches at most).
@@ -176,8 +181,11 @@ async def test_adding_three_cities_is_saved_and_fits_an_automatic_run(
 async def test_choices_are_checked_and_saved_cleaned(client: httpx.AsyncClient) -> None:
     saved = await change(client, {"settings": {"cities": ["perth"], "since_days": 7}})
     assert saved.status_code == 200, saved.text
-    assert saved.json()["settings"] == {"cities": ["Perth"], "since_days": 7}
-    assert saved.json()["summary"] == ("Searches Perth for the 8 main signs, looking back 7 days.")
+    assert saved.json()["settings"] == {"cities": ["Perth"], "since_days": 7}  # still accepted
+    assert saved.json()["summary"] == (
+        "Searches Perth for the 8 main signs, looking back 180 days on its first run in 60 days, "
+        "then 30 days."
+    )
 
 
 @pytest.mark.parametrize(

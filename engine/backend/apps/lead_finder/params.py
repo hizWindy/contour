@@ -34,8 +34,10 @@ from core.hubspot.matching import clean_name
 AreaId = Literal["cbd", "inner", "all"]  # the part of a city to look in; "all" is the whole city
 # How far back a discovery run looks. The Start page offers 7, 30, 90 and 180 days, with 90 first
 # (`options.py`, PLAN-V21 T1-2, TBC with Levi: his notes count a sign for 18 months, and the score
-# gives older news fewer points). 14 is for a schedule that runs every 2 weeks (PLAN-V6 D2). The
-# automatic runs look back 30 days (`jobs.LOOK_BACK_DAYS`).
+# gives older news fewer points). 14 is for a schedule that runs every 2 weeks (PLAN-V6 D2). An
+# automatic run decides its own when it starts (PLAN-V29 T2-1, `jobs.look_back_days`): the rules'
+# `automatic_look_back`, 180 days on a place's first run in 60 days, then 30. The same days as
+# `rules.LookBackDays` (a test keeps them the same).
 SinceDays = Literal[7, 14, 30, 90, 180]
 SINCE_DAYS_DEFAULT: SinceDays = 90  # a run a person starts (PLAN-V21 choice 5)
 SINCE_DAYS_CHOICES = (7, 30, 90, 180)  # what Start offers
@@ -320,8 +322,9 @@ class _Discovery(Strict):
         SINCE_DAYS_DEFAULT,
         description=(
             "Used by mode discovery only. Only events from the last 7, 14, 30, 90 or 180 days. "
-            "The Start page offers 7, 30, 90 and 180 (6 months), with 90 first; 14 is for a "
-            "schedule that runs every 2 weeks. Automatic runs look back 30."
+            "The Start page offers 7, 30, 90 and 180 (6 months), with 90 first. An automatic run "
+            "decides its own when it starts, whatever its schedule saved: 180 days on a place's "
+            "first run in 60 days, then 30 (the rules' `automatic_look_back`, PLAN-V29 T2-1)."
         ),
     )
     sources: list[RunSource] | None = Field(

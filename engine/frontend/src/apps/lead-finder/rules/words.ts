@@ -98,6 +98,7 @@ export const KEY_WORDS: Record<string, string> = {
   'move_stage.past_stage': 'Past the lead stage: a Drop or a Watch',
   'move_stage.in_market_sign': 'In the market for space: a supporting sign',
   'score.growth_signs': 'Growth first: the growth signs',
+  automatic_look_back: 'How far back an automatic run looks',
 }
 
 export function keyWords(key: string): string {

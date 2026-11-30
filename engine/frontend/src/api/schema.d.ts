@@ -3641,6 +3641,33 @@ export interface components {
              */
             subject: string;
         };
+        /**
+         * AutomaticLookBack
+         * @description How far back an automatic run looks for news (PLAN-V29 T2-1, choice 11, TBC). An automatic
+         *     run is one a schedule starts, "Run now" included. The code is `jobs.look_back_days`.
+         *
+         *     - `first_days`: a place's first look, when it has had no finished automatic run in the last
+         *       `new_after_days`. 180 days, so a city's first round finds more.
+         *     - `then_days`: every look after that. 30 days, Levi's "four weeks".
+         *     - `new_after_days`: how long without a finished automatic run makes the next one a first look
+         *       again, like a city switched back on. 60 is TBC.
+         *
+         *     A run a person starts keeps the look-back they chose on the Start page.
+         */
+        AutomaticLookBack: {
+            /**
+             * First Days
+             * @enum {integer}
+             */
+            first_days: 7 | 14 | 30 | 90 | 180;
+            /** New After Days */
+            new_after_days: number;
+            /**
+             * Then Days
+             * @enum {integer}
+             */
+            then_days: 7 | 14 | 30 | 90 | 180;
+        };
         /** BatchPreview */
         BatchPreview: {
             /**
@@ -5088,6 +5115,7 @@ export interface components {
         };
         /** Criteria */
         Criteria: {
+            automatic_look_back: components["schemas"]["AutomaticLookBack"];
             /** Boosters */
             boosters: components["schemas"]["Item"][];
             cities: components["schemas"]["Cities"];
@@ -7082,7 +7110,7 @@ export interface components {
             recheck: boolean;
             /**
              * Since Days
-             * @description Used by mode discovery only. Only events from the last 7, 14, 30, 90 or 180 days. The Start page offers 7, 30, 90 and 180 (6 months), with 90 first; 14 is for a schedule that runs every 2 weeks. Automatic runs look back 30.
+             * @description Used by mode discovery only. Only events from the last 7, 14, 30, 90 or 180 days. The Start page offers 7, 30, 90 and 180 (6 months), with 90 first. An automatic run decides its own when it starts, whatever its schedule saved: 180 days on a place's first run in 60 days, then 30 (the rules' `automatic_look_back`, PLAN-V29 T2-1).
              * @default 90
              * @enum {integer}
              */

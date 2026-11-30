@@ -16,11 +16,11 @@ Thursday. The first round is the next first day still to come.
   time of day), so the first time of each city is set here: the first day, then one day later for
   each city after it. `calc.next_after` keeps them one day apart from then on.
 - **A round must end before the next starts:** 4 cities take 4 days, so every 4 days or more.
-- **The look-back** (`since_days`) is always 30 days (PLAN-V20; it followed how often a round came
-  before: 14 days for every 2 weeks). A run a person starts may look back 90 days or 6 months
-  (PLAN-V21 T1-2), but the automatic runs keep 30. A company researched in
-  the last 30 days is skipped anyway, so news two rounds both see costs nothing, and a company a
-  shorter window missed is found.
+- **The look-back** is decided when each run starts, never saved with the plan (PLAN-V29 T2-1,
+  `jobs.look_back_days`, from the rules' `automatic_look_back`): 180 days on a city's first run in
+  60 days, then 30 days, whatever the time between rounds. Saving a plan takes away a look-back
+  that a city's schedule saved before. A company researched in the last 30 days is skipped
+  anyway, so news two rounds both see costs nothing.
 
 **When the plan is kept.** A save that changes only the budget, or saves the same plan again, keeps
 each schedule's next time. Any other change (cities, how often, the day or the time, or switching
@@ -73,9 +73,6 @@ CITIES = SCHEDULED_CITIES  # the fixed order
 # off until picked.
 DEFAULT_CITIES = CITIES[:4]
 ZONE = ZoneInfo(DEFAULT_ZONE)
-# How far back an automatic run looks: 30 days (PLAN-V20). A run a person starts may look back 90
-# days or 6 months (PLAN-V21 T1-2); the automatic runs keep 30 unless Al-khair says so after M2.
-AUTOMATIC_LOOK_BACK = 30
 DEFAULT_WEEKDAY = 0  # Monday, as the four default schedules
 
 # PLAN-V16 T1-11: Brisbane and Australia ("Rest of Australia", the national search) joined
@@ -211,12 +208,6 @@ class CityTime:
 
 def in_order(cities: Sequence[str]) -> tuple[str, ...]:
     return tuple(city for city in CITIES if city in cities)
-
-
-def look_back() -> int:
-    """How far back an automatic run looks: 30 days, whatever the time between rounds (PLAN-V20). A
-    run a person starts may look back further (PLAN-V21 T1-2)."""
-    return AUTOMATIC_LOOK_BACK
 
 
 def round_times(plan: Plan, now: datetime) -> dict[str, CityTime]:
@@ -471,7 +462,6 @@ def apply_plan(rows: dict[str, Schedule], old: Plan, new: Plan, now: datetime) -
     """Puts the plan on the four schedules (the caller commits). Pure apart from the rows."""
     replan = new.enabled and not (old.enabled and old.same_times(new))
     times = round_times(new, now)
-    since = look_back()
     for index, city in enumerate(CITIES):
         row = rows[job_key(city)]
         picked = city in new.cities
@@ -481,7 +471,8 @@ def apply_plan(rows: dict[str, Schedule], old: Plan, new: Plan, now: datetime) -
             row.weekday = item.weekday if item is not None else (new.weekday + index) % 7
         else:
             row.weekday = None
-        row.settings = {**row.settings, "since_days": since}
+        # The look-back is decided when a run starts (PLAN-V29 T2-1): an old one saved here goes
+        row.settings = {key: value for key, value in row.settings.items() if key != "since_days"}
         if new.enabled and picked:
             if replan or not row.enabled or row.next_run_at is None:
                 row.next_run_at = times[city].first

@@ -355,6 +355,16 @@ rivals:
   max_searches: 2 # web searches in the one request (about US$0.05 to US$0.10, TBC)
   sign: rival_growth
 
+# How far back an automatic run looks for news (PLAN-V29 T2-1, choice 11). An automatic run is one
+# a schedule starts, "Run now" included. A place's first look goes back first_days: a place with
+# no finished automatic run in the last new_after_days. After that, then_days. Each look-back is
+# one a run may use (7, 14, 30, 90 or 180 days). A run a person starts keeps the look-back they
+# chose on the Start page (7, 30, 90 or 180 days, 90 at first). The caps don't change. TBC.
+automatic_look_back:
+  first_days: 180 # 6 months, so a city's first round finds more
+  then_days: 30 # Levi's "four weeks" (23 Nov)
+  new_after_days: 60 # TBC
+
 # What Claude may report as evidence for the score. Each earns points in a score check below,
 # except can_pay: the Profile has no place for it, so it only shows on the card (and may break ties).
 boosters:
@@ -551,6 +561,8 @@ tbc:
     note: Version 2 adds three triggers (new facility, new business unit, underperforming workplace) and moves the leadership change up from weak to other, counting only when strategy changes. All from the Profile and Levi's brief, none confirmed.
   - key: triggers.main
     note: PLAN-V9 adds new_to_australia (Levi, 5 Nov) and hot_industry_growth (Levi, 2 Nov) to the main signs, so the schedules look for them. Whether they are main signs is for Levi. PLAN-V16 T1-4 adds capital_raise and tenant_advisor (Levi's section 4, both high), so a default run searches 8 signs, not 6, and each city's schedule too.
+  - key: automatic_look_back
+    note: PLAN-V29 choice 11 (Levi, 23 Nov, and Al-khair). A city's first automatic run looks back 6 months, so its first round finds more, then 30 days, Levi's "four weeks". Our readings, TBC. (1) A finished automatic run is a Find new leads run that a schedule started and that ended done, not failed, stopped or cut off. A run a person starts doesn't count. (2) The 60 days are our guess. A city with no finished automatic run in that time gets a first look again, like a city switched back on. (3) A run of several places looks back 6 months when any of them is new. (4) A look-back saved with a schedule no longer counts. Every automatic run follows this rule. (5) The caps don't change, so a 6-month run spends and researches no more than its limits allow.
   - key: rivals
     note: Our proposal (PLAN-V9 B5). Whether rivals with no news of their own are wanted is for Levi (PLAN-V9 A3). At most 5 a run, and the weak sign ranks them after real news. Levi's competitor sweep (section 4) also runs after a sector tailwind sign (also_after, PLAN-V16 T1-4), whatever the lead's sector.
   - key: cities.groups

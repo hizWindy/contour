@@ -442,6 +442,34 @@ class Rivals(Strict):
     also_after: list[str] = Field(default_factory=list)
 
 
+# How far back a discovery run may look, in days: the same as `params.SinceDays` (a test keeps them
+# the same). The Start page offers 7, 30, 90 and 180.
+LookBackDays = Literal[7, 14, 30, 90, 180]
+
+
+class AutomaticLookBack(Strict):
+    """How far back an automatic run looks for news (PLAN-V29 T2-1, choice 11, TBC). An automatic
+    run is one a schedule starts, "Run now" included. The code is `jobs.look_back_days`.
+
+    - `first_days`: a place's first look, when it has had no finished automatic run in the last
+      `new_after_days`. 180 days, so a city's first round finds more.
+    - `then_days`: every look after that. 30 days, Levi's "four weeks".
+    - `new_after_days`: how long without a finished automatic run makes the next one a first look
+      again, like a city switched back on. 60 is TBC.
+
+    A run a person starts keeps the look-back they chose on the Start page."""
+
+    first_days: LookBackDays
+    then_days: LookBackDays
+    new_after_days: int = Field(ge=1, le=365)
+
+    @model_validator(mode="after")
+    def check_the_first_look_is_the_longest(self) -> Self:
+        if self.first_days < self.then_days:
+            raise ValueError("automatic_look_back.first_days can't be shorter than then_days")
+        return self
+
+
 class NeverSuggest(Strict):
     already_sent: bool
     open_deal: bool
@@ -640,6 +668,7 @@ class Criteria(Strict):
     move_stage: MoveStageRules  # PLAN-V29 T1-1
     triggers: Triggers
     rivals: Rivals
+    automatic_look_back: AutomaticLookBack  # PLAN-V29 T2-1
     boosters: list[Item]
     never_suggest: NeverSuggest
     sources_rank: list[str] = Field(min_length=1)

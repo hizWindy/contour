@@ -1,6 +1,6 @@
 # Company criteria, version 3
 
-**Draft.** Levi to confirm. Last updated 2026-11-29 (competitors left out and growth first, [PLAN-V29](../../../plan/PLAN-V29.md) T1-2 and T1-3; before that [PLAN-V16](../../../plan/PLAN-V16.md), Track 1). This is Levi's refinement notes of 15 Nov 2026 (`documents/lead-finder-docs/LEVI_LEAD_FINDER_REFINEMENT.MD`, kept off GitHub), in plain words and with his section numbers. [Version 2](Criteria_v2.md) stays as the old version. The engine follows version 3 only after PLAN-V16 is merged. It reads every number from `criteria.yaml`, so a change from Levi is an edit to that file.
+**Draft.** Levi to confirm. Last updated 2026-11-30 (competitors left out, growth first and how far back automatic runs look, [PLAN-V29](../../../plan/PLAN-V29.md) T1-2, T1-3 and T2-1; before that [PLAN-V16](../../../plan/PLAN-V16.md), Track 1). This is Levi's refinement notes of 15 Nov 2026 (`documents/lead-finder-docs/LEVI_LEAD_FINDER_REFINEMENT.MD`, kept off GitHub), in plain words and with his section numbers. [Version 2](Criteria_v2.md) stays as the old version. The engine follows version 3 only after PLAN-V16 is merged. It reads every number from `criteria.yaml`, so a change from Levi is an edit to that file.
 
 **TBC** means to be confirmed. It marks what Levi's notes don't say, where we had to choose. The questions for Levi are at the end.
 
@@ -279,6 +279,13 @@ Run four passes. Say plainly what couldn't be checked. Accuracy matters more tha
 - **An automatic run keeps Levi's goal as a number to report against.** Its share of the round's 100 good leads shows on its run page, and it never stops a run: it goes on until no company is left, or its money is spent.
 - **Every company a run researched is listed** on its run page, including those that scored under 40. Before PLAN-V20 they were only counted.
 
+**How far back a run looks (PLAN-V29 T2-1, 30 Nov, TBC).**
+- **A run a person starts** looks back what they pick on the Start page: 7, 30, 90 or 180 days, with 90 first.
+- **An automatic run** looks back 6 months (180 days) on a city's first run, so its first round finds more. After that it looks back 30 days, Levi's "four weeks".
+- **A first run** is one in a city with no finished automatic run in the last 60 days. So a city switched back on after 2 months gets 6 months again. The 60 days are our guess.
+- **Finished** means a run that a schedule started and that ended done. A run a person starts doesn't count, and nor does one that failed or was stopped. A run of several places looks back 6 months while any of them is new.
+- **The caps don't change.** A 6-month run spends and researches no more than its limits allow. The numbers are in `criteria.yaml` (`automatic_look_back`).
+
 ## 9. Output
 
 Each run returns a ranked table of leads, then a one-page profile for every Tier A lead, then the excluded list and the watch list. Each lead shows:
@@ -301,7 +308,7 @@ Each run returns a ranked table of leads, then a one-page profile for every Tier
 
 **How we apply this (PLAN-V16 T1-10 and T1-11, 15 Nov). Our reading, TBC.**
 - **The card** has every field above. The office's address comes from a property tool, because the web research keeps no address. Headcount and space are marked confirmed or estimated. A LinkedIn count is doubled, so it is an estimate.
-- **What changed** compares the lead with the last research of the same company: "Up from B to A: a new sign, lease ending in 1 to 3 years, or a relocation."
+- **What changed** compares the lead with the last research of the same company: "Up from B to A: a new sign, lease ending in 1 to 3 years, no new office chosen."
 - **A repeat never duplicates.** A company researched in the last 30 days is researched again only when a run finds a sign it doesn't have, dated after that research. The same news found twice never costs twice.
 - **The list** filters by tier, confidence, city group, "has a property record" and "excluded", and sorts by tier then score. The CSV has the new columns at its end.
 - **The one-page profile** is for Tier A leads.
@@ -322,3 +329,4 @@ These are marked **TBC** above. Each is our proposal until he confirms it.
 9. Property Daily's 20 years of history, and which Arealytics cities our licence covers.
 10. Which firms count as competitors (L2, PLAN-V29): fitout, interior design, workplace design and architecture firms, and commercial builders? Is a commercial builder of base buildings one, or only one that builds or fits out offices?
 11. Growth first (L3, PLAN-V29): may a lead with only lease or office news never be Tier A or B? On 15 Nov, long tenure alone was a lead (section 4). Which signs count as growth, and is a tenant advisor one?
+12. How far back automatic runs look (PLAN-V29 choice 11): 6 months on a city's first run, then 30 days. Are 60 days without a finished run the right time for a first look again?
