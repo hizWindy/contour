@@ -7,7 +7,7 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 - **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Being built since 30 Nov 2026 (`implement v29`), on `plan-v29`. Not on GitHub yet: the push is refused (S0).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 30 Nov 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 9 of 27 (T1-2, T1-3, T1-6, T2-1, T3-1, T3-2, T5-1, T5-2 and T5-3). Built and waiting: T1-1 (A6), T1-4 and T3-3 (a look). M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 10 of 27 (T1-2, T1-3, T1-6, T2-1, T3-1, T3-2, T3-4, T5-1, T5-2 and T5-3). Built and waiting: T1-1 (A6), T1-4 and T3-3 (a look). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -417,12 +417,13 @@ At claude.ai/code, in the environment's settings:
 - [ ] **T3-3. The tab.** (F `apps/research/`, `modules.ts` with Research out of `PLANNED`, the Home card, the menu order, the `router.tsx` fix, made-up reports in the e2e fake backend.) Choice 18.
   - **Done when:** website tests pass at 1440 and 390 px: the search box, what we know, the cost question, findings as they arrive, the report page, Reports with its filters, the menu order (Decided in chat, 5), the prefetch test and the design checks. Then Al-khair has looked.
   - **Built on 30 Nov 2026** (`8507bb9`, on `plan-v29-b`), **waiting for a look.**
-- [ ] **T3-4. The links:** the company page, call prep's facts (`facts.py`, `prep.py`, `api_preps.py`), the Assistant's `open_report`, and the lead card's "Findings" tab. Choice 20.
+- [x] **T3-4. The links:** the company page, call prep's facts (`facts.py`, `prep.py`, `api_preps.py`), the Assistant's `open_report`, and the lead card's "Findings" tab. Choice 20.
   - **Done when:** tests pass:
     - a fresh report shows on the company page and in call prep;
     - a prep made with it is hidden from someone without the Research tick;
     - "Research Northwind" opens a fresh report, and puts a new one in the tab;
     - the lead card links to its report.
+  - **Done on 30 Nov 2026** (backend `c62b619`, website `6751589`, on `plan-v29-b`).
 - [ ] **T3-5. Part 3 check.** As T1-6, plus the `flow-trace` skill on "Research a company", from the box to the report, and the `security-check` skill on names, scrubbing and access.
   - **Done when:** all pass, and the numbers are in the Log.
 - [ ] **T3-6. One real research** (at the laptop, about US$0.40, on Al-khair's word), on a company of his choice.
@@ -489,7 +490,7 @@ At claude.ai/code, in the environment's settings:
 In the order the build reaches them. None of them stops the build.
 1. **GitHub access (S0), first.** The cloud session's push is refused (403), so the work is only on the cloud computer until it is pushed. Reconnect GitHub at claude.ai (Settings, Connectors), or install the Claude GitHub App on `hizWindy/contour`. The session tries the push again after each step.
 2. **Answers:** A6 (REL's column, T1-1).
-3. **Screens to look at:** T1-4, T3-3, T4-2 and T5-5, and the People tab's Research and Deals ticks (T3-1).
+3. **Screens to look at:** T1-4, T3-3, T4-2 and T5-5, the People tab's Research and Deals ticks (T3-1), and the research links on the company page, call prep, the Assistant and the lead card (T3-4).
 4. **Free checks:** T1-5 (rejudge), T4-3 (the free pass) and T5-7 (`hubspot-check` and `deal_check.py`).
 5. **Paid checks, on your word:** T1-5 (the test set and one run, about US$24), T3-6 (one research, about US$0.40) and T4-3 (20 news checks, about US$1).
 6. **Then** `merge v29` (M1) and `deploy v29` (M2). M1 also looks at T3-1's core change (`AppSpec.run_finished`, see the Log).
@@ -748,3 +749,12 @@ In the order the build reaches them. None of them stops the build.
     - The Lead Finder's docs (LEVI.md, Criteria_v2.md and Criteria_v3.md) say 29 Nov, the cloud computer's UTC date. The plan says 30 Nov, Melbourne's. They get fixed with the next rules step.
     - Two toast timers fire after their tests end under load (`assistant/card/quick.test.tsx`, `src/test/ui-parts.test.tsx`). Both are older than this plan. A part check fixes them.
   - **Not checked here:** a real browser, the real memory model, the build and page weight, the e2e tests, PostgreSQL 18 and the paid checks (T1-5).
+- 30 Nov 2026, T3-4's website (`6751589`, on `plan-v29-b`), built by the frontend-agent.
+  - The company page and call prep show "Research: 3 days ago · Open" while a company's report is fresh, else "Research this company", which opens the box filled in. Only people with the Research tick see it, and for anyone else nothing is asked.
+  - Call prep's R facts show as chips, and a script line whose first source is an R fact gets the Research tab's icon. A prep made before the report says "Written before the research report. Research again to use it." It never makes the prep again by itself (A7).
+  - The Assistant's `open_report` opens the report. A research it starts offers "Open the report" at its end, as a quiet button, and refreshes the Research lists. Its progress stays on the run's own feed, because starting a research there still needs the Lead Finder tick (A7).
+  - The lead card's "Research" tab is now "Findings", with a link to its report. The Research box lists what we know, with links.
+  - **Checks:** 31 new website tests at 1440 and 390 px; the full suite 236 files and 3,685 tests, exit 0; lint, types and prettier clean; `test_serve.py` 11 passed.
+  - **For the look (TBC):** where the links sit, and the new words.
+  - **Not done:** while a research is running and no report is fresh, the company page and call prep still say "Research this company". The box shows that it is running.
+- **Next:** T2-2 here, T4-1 on `plan-v29-b` with the Part 3 check (T3-5) in `.worktrees/review-b`, and T5-4 on `plan-v29-c`.
