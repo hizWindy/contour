@@ -7,7 +7,7 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 - **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Being built since 30 Nov 2026 (`implement v29`), on `plan-v29`. Not on GitHub yet: the push is refused (S0).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 30 Nov 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 14 of 27 (T1-2, T1-3, T1-6, T2-1, T2-2, T3-1, T3-2, T3-4, T3-5, T4-1, T5-1 to T5-4). Built and waiting: T1-1 (A6), and T1-4, T3-3, T4-2 and T5-5 (a look). M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 15 of 27 (T1-2, T1-3, T1-6, T2-1, T2-2, T3-1, T3-2, T3-4, T3-5, T4-1, T5-1 to T5-4, T5-6). Built and waiting: T1-1 (A6), and T1-4, T3-3, T4-2 and T5-5 (a look). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -471,8 +471,9 @@ At claude.ai/code, in the environment's settings:
 - [ ] **T5-5. The tab.** (F `apps/deals/`, `modules.ts` with Deal review out of `PLANNED`, made-up deals in the e2e fake backend.) Choice 36.
   - **Done when:** website tests pass at 1440 and 390 px: the owner picker, the list and its order, the deal page, the review's states, the fill preview with the hold and Undo, Next deal with J and K, the prefetch test and the design checks. Then Al-khair has looked.
   - **Built on 30 Nov 2026** (backend `b7b7d7c`, website `898cb93`, on `plan-v29-c`), **waiting for a look.**
-- [ ] **T5-6. Today and voice.** (`today.py`, `store.py`, F `apps/assistant/today/`, the command step.) Choices 37 and 38.
+- [x] **T5-6. Today and voice.** (`today.py`, `store.py`, F `apps/assistant/today/`, the command step.) Choices 37 and 38.
   - **Done when:** tests pass: Today's Deals part keeps its nudges and adds the top check and one action; "Not now" hides it for 7 days; and "What's next on the Northwind deal?" opens the deal, typed or said.
+  - **Done on 30 Nov 2026** (backend `ebff683`, website `464329d`, on `plan-v29-c`). Its screens wait for a look with T5-5.
 - [ ] **T5-7. Part 5 check.** As T1-6, plus the `flow-trace` skill on opening a deal, filling a field and making a task. At the laptop (free): `uv run engine hubspot-check` (does the key have the contacts read and deals write scopes?), and `deal_check.py` on the laptop's copy.
   - **Done when:** all pass, and the numbers are in the Log.
 
@@ -894,4 +895,12 @@ In the order the build reaches them. None of them stops the build.
     - The words promise "first Monday of next month" even when the daily limit cut a scan short; it carries on next Monday then.
     - News reaches the picks only when the whole news pass ends, so on a first Monday the list may show only leases and reports for hours. A lowered cap applies from the next start.
   - **Security:** HubSpot names go to Claude only in the news pass, and only while `HUBSPOT_NAMES_TO_CLAUDE_OK` is on. A web page can sway an item's words, day and "strong" flag, which changes only the order and the badge, never a write, a run or a spend. Each person sees only their own owner's picks, and only the Platform admin can start a scan.
-- **Next:** T4-4's fixes on `plan-v29-b`; T5-6's website on `plan-v29-c`.
+- 30 Nov 2026, T5-6's website (`464329d`, on `plan-v29-c`), built by the frontend-agent.
+  - **Today's Deals part** shows the lines before the nudges: the action in bold, then company, deal and stage, then the rating with the check's words. Its buttons are Make it a task, Open deal (the main one, on Enter) and Not now. A deal with a line isn't nudged as well (TBC).
+  - **Not now** takes the line off at once, with Undo. A refusal brings it back with the server's words.
+  - **Voice and typing:** "What's next on the Northwind deal?", typed or said, opens the deal when the answer is sure. Otherwise a card asks which deal: up to 5, red first, with arrow keys and Enter.
+  - **A fix to T5-5:** after "Make it a task", Today is now read again. It refreshed call prep's cache instead.
+  - **Checks:** the full website suite 238 files and 3,694 tests; lint, types and prettier clean. The first visit is about the same (253.9 to 254.3 kB gzip).
+  - **For the look (TBC):** the Deals part's layout and buttons at both widths, the "which deal?" card, the words, and the task's body (the check's words).
+  - **Ideas, not built:** "Open in HubSpot" on a line, an N key for Not now, and the deal page telling the voice bar its company.
+- **Next:** the Part 5 check (T5-7) in `.worktrees/review-b`; T4-4's fixes on `plan-v29-b`.
