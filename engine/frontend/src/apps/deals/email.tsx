@@ -4,11 +4,14 @@
  *
  * "Make it a task" adds it as one HubSpot email task, due today, on the deal's company and linked
  * to the deal (`task-dialog.tsx`: its preview, the 5-second hold with Undo, then the send, under
- * one Idempotency-Key). A Viewer sees the email, and no button.
+ * one Idempotency-Key). A Viewer sees the email, and no button. Someone with no HubSpot user can't
+ * have a task of their own in HubSpot (the server refuses it, PLAN-V23 T3-2), and this page can't
+ * give it to a teammate: they get Copy only, and the line says why.
  */
 import { ListTodo } from 'lucide-react'
 import { useState } from 'react'
 import type { AssistantTaskIn, DealRow, ReviewEmail } from '@/api/types'
+import { useNoHubSpotUser } from '@/auth/hubspot-user'
 import { Button } from '@/components/ui/button'
 import { HOLD_MS } from '@/lib/hold'
 import { CopyButton } from './copy-button'
@@ -16,6 +19,10 @@ import { emailText, taskBodyOf, type SourceMap } from './review-data'
 import { Sourced } from './sources'
 import TaskDialog from './task-dialog'
 import { MAKE_TASK } from './words'
+
+/** Why there is only Copy, for someone with no HubSpot user (the server's own first sentence). */
+const NO_USER_LINE =
+  "Contour sends no email itself. You don't have a HubSpot user, so this can't go to HubSpot as a task. Copy it instead."
 
 export function EmailPart({
   deal,
@@ -34,6 +41,7 @@ export function EmailPart({
   const [open, setOpen] = useState(false)
   const [run, setRun] = useState(0)
   const [body, setBody] = useState<AssistantTaskIn | null>(null)
+  const noUser = useNoHubSpotUser()
   return (
     <section aria-labelledby="deal-email" className="flex flex-col gap-2">
       <h3 id="deal-email" className="text-ui font-semibold">
@@ -51,11 +59,13 @@ export function EmailPart({
         ))}
       </div>
       <p className="text-caption text-muted-foreground">
-        Contour sends no email itself. Copy it, or make it a task in HubSpot.
+        {noUser
+          ? NO_USER_LINE
+          : 'Contour sends no email itself. Copy it, or make it a task in HubSpot.'}
       </p>
       <div className="flex flex-wrap gap-2">
         <CopyButton text={emailText(email)} label="Copy the email" />
-        {canTask ? (
+        {canTask && !noUser ? (
           <Button
             type="button"
             variant="outline"

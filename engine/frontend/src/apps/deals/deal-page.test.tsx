@@ -15,10 +15,13 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { todayKey } from '@/api/hooks/assistant'
+import { queryKeys } from '@/api/query'
 import { renderWithProviders, startManualClock } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import DealPage from './deal-page'
 import {
+  BUSY,
   DAY_CAP,
   DEALS_PATH,
   dealServer,
@@ -27,7 +30,16 @@ import {
   TASKS_PATH,
   WORDS,
 } from './fake-server'
-import { AMBER_ID, fillsOut, GREEN_ID, readyReview, RED_ID, REVIEW_ID, WRITE_ID } from './fixtures'
+import {
+  AMBER_ID,
+  dealPage,
+  fillsOut,
+  GREEN_ID,
+  readyReview,
+  RED_ID,
+  REVIEW_ID,
+  WRITE_ID,
+} from './fixtures'
 
 /** 12:00 pm on Monday 30 Nov 2026 in Melbourne (+11:00). */
 const NOW = new Date('2026-11-30T01:00:00Z')
@@ -377,6 +389,8 @@ describe.each([
     expect(within(part).getByText("Deal reviews have reached today's limit.")).toBeInTheDocument()
     expect(within(part).queryByText('Reviewing this deal.')).toBeNull()
     expect(within(part).queryByRole('button', { name: 'Review again' })).toBeNull()
+    // A 409 is a firm no for today: asking again wouldn't change it.
+    expect(within(part).queryByRole('button', { name: 'Try again' })).toBeNull()
     expect(within(about()).getByRole('list', { name: 'What the checks found' })).toBeVisible()
     // Asked once: the page doesn't keep trying.
     await wait(5000)
@@ -645,5 +659,111 @@ describe.each([
     expect(screen.getByText("This deal isn't active")).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'The review' })).toBeNull()
+  })
+
+  it('a start that fails for a reason that passes offers Try again, and Try again starts it', async () => {
+    size()
+    exactClock()
+    const server = dealServer({ refuseOnce: BUSY, reads: 0 })
+    const { user } = renderDeal()
+    await opened()
+    await wait(2100)
+    const part = reviewPart()
+    expect(await within(part).findByText('Try again in a few seconds.')).toBeInTheDocument()
+    expect(within(part).getByText('Contour is busy.')).toBeInTheDocument()
+    // Nothing more is asked by itself: the person tries again.
+    await wait(5000)
+    expect(sentTo(server, 'POST', START)).toHaveLength(1)
+
+    await user.click(within(part).getByRole('button', { name: 'Try again' }))
+    await waitFor(() => {
+      expect(sentTo(server, 'POST', START)).toHaveLength(2)
+    })
+    // The same start: one ready meanwhile would come back, free.
+    expect(sentTo(server, 'POST', START)[1]?.body).toEqual({ again: false })
+    expect(await within(part).findByText('Reviewing this deal.')).toBeInTheDocument()
+    expect(within(part).queryByText('Contour is busy.')).toBeNull()
+    await wait(2100)
+    expect(
+      await within(part).findByText('Call the CFO before the board meets on Friday.'),
+    ).toBeInTheDocument()
+  })
+
+  it('an account with no HubSpot user sees no HubSpot link, and only Copy for the email', async () => {
+    size()
+    exactClock()
+    const server = dealServer({ signIn: 'no_hubspot_user', reviews: { [RED_ID]: readyReview() } })
+    renderDeal()
+    await opened()
+    await waitFor(() => {
+      expect(sentTo(server, 'GET', '/api/v1/auth/me')).toHaveLength(1)
+    })
+    const part = reviewPart()
+    // The email: Copy, and why there is no task, in plain words.
+    const email = await within(part).findByText(
+      "Contour sends no email itself. You don't have a HubSpot user, so this can't go to HubSpot as a task. Copy it instead.",
+    )
+    expect(email).toBeInTheDocument()
+    expect(within(part).getByRole('button', { name: 'Copy the email' })).toBeInTheDocument()
+    expect(within(part).queryByRole('button', { name: 'Make it a task' })).toBeNull()
+    // No link into HubSpot: not the deal's, not a call's, not a call's chip.
+    expect(within(about()).queryByRole('link', { name: /Open in HubSpot/ })).toBeNull()
+    const fills = within(part).getByRole('region', { name: 'Fields the calls can fill' })
+    expect(within(fills).getByText('the call on 12 Nov 2026')).toBeInTheDocument()
+    expect(within(fills).queryByRole('link')).toBeNull()
+    const line = within(part).getByText(
+      'Call the CFO before the board meets on Friday.',
+    ).parentElement
+    if (!line) throw new Error('The line has no parent')
+    expect(within(line).getByText('C1')).toBeInTheDocument()
+    expect(within(line).queryByRole('link')).toBeNull()
+    // Updating the deal's fields still works for them.
+    expect(within(part).getByRole('button', { name: 'Update HubSpot' })).toBeInTheDocument()
+  })
+
+  it("after Update HubSpot, the deal's link stays hidden for an account with no HubSpot user", async () => {
+    size()
+    easyClock()
+    const server = dealServer({ signIn: 'no_hubspot_user', reviews: { [RED_ID]: readyReview() } })
+    const { user } = renderDeal()
+    await opened()
+    await waitFor(() => {
+      expect(sentTo(server, 'GET', '/api/v1/auth/me')).toHaveLength(1)
+    })
+    await user.click(await within(reviewPart()).findByRole('button', { name: 'Update HubSpot' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Update HubSpot?' })
+    await within(dialog).findByRole('list', { name: 'The fields' })
+    expect(within(dialog).queryByRole('link')).toBeNull()
+    await user.click(within(dialog).getByRole('button', { name: 'Update HubSpot' }))
+    await wait(5000)
+    expect(
+      await within(dialog).findByRole('heading', { name: 'HubSpot is updated' }),
+    ).toBeInTheDocument()
+    expect(within(dialog).queryByRole('link', { name: /The deal in HubSpot/ })).toBeNull()
+  })
+
+  it('after Update HubSpot, the lists and Today are read again, for the new rating', async () => {
+    size()
+    easyClock()
+    const server = dealServer({ reviews: { [RED_ID]: readyReview() } })
+    const { user, queryClient } = renderDeal()
+    // What other pages hold: the list a rating shows on, and Today's lines.
+    const list = queryKeys.deals.list({ owner: 'me', limit: 50, offset: 0 })
+    queryClient.setQueryData(list, dealPage())
+    queryClient.setQueryData(todayKey(), { parts: ['deals'], deal_steps: [] })
+    await opened()
+    await user.click(await within(reviewPart()).findByRole('button', { name: 'Update HubSpot' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Update HubSpot?' })
+    await within(dialog).findByRole('list', { name: 'The fields' })
+    expect(queryClient.getQueryState(list)?.isInvalidated).toBe(false)
+    await user.click(within(dialog).getByRole('button', { name: 'Update HubSpot' }))
+    await wait(5000)
+    await waitFor(() => {
+      expect(sentTo(server, 'POST', FILLS)).toHaveLength(1)
+    })
+    await waitFor(() => {
+      expect(queryClient.getQueryState(list)?.isInvalidated).toBe(true)
+    })
+    expect(queryClient.getQueryState(todayKey())?.isInvalidated).toBe(true)
   })
 })

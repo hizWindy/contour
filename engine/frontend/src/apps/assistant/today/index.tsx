@@ -57,6 +57,7 @@ import { CHECK_AND_SEND } from '@/apps/companies/meetings/words'
 import { LOG_A_CALL } from '@/apps/companies/words'
 import { useCan, useCanWrite, useIsViewer } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
+import { useNoHubSpotUser } from '@/auth/hubspot-user'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { ListExit, ListExitItem } from '@/components/motion'
@@ -276,6 +277,9 @@ function TodayParts({
   const canLogCalls = useCanWrite('companies.call_logs')
   // A deal's line: Make it a task and Not now change things, so not for a Viewer.
   const canDeals = useCanWrite('companies.deals')
+  // No HubSpot user: a task of their own is always refused. The server leaves the Deals part out
+  // for them anyway (PLAN-V23 choice 16): this is only a guard.
+  const noHubSpotUser = useNoHubSpotUser()
   const notNow = useNotNow()
   const callsOn = useCallNoteOptions(canLogCalls).data?.enabled === true
   const logOn = canLogCalls && callsOn
@@ -612,7 +616,7 @@ function TodayParts({
                       {...base(row)}
                       step={step}
                       onTask={
-                        canDeals
+                        canDeals && !noHubSpotUser
                           ? () => {
                               makeTask(step)
                             }

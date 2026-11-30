@@ -56,6 +56,14 @@ export interface Refusal {
   detail: string
 }
 
+/** Every database connection busy for a moment (`core/api/errors.py`): a reason that passes. */
+export const BUSY: Refusal = {
+  status: 503,
+  code: 'busy',
+  title: 'Contour is busy',
+  detail: 'Try again in a few seconds.',
+}
+
 export const DAY_CAP: Refusal = {
   status: 409,
   code: 'deal_review_day_cap',
@@ -65,8 +73,11 @@ export const DAY_CAP: Refusal = {
 
 export interface DealServer {
   sent: Sent[]
-  /** Sign-in off (everything open), or a Viewer with the Deals tick. */
-  signIn: 'off' | 'viewer'
+  /**
+   * Sign-in off (everything open), a Viewer with the Deals tick, or a staff member with the Deals
+   * tick whose account is marked "No HubSpot user" (PLAN-V23 T3-1).
+   */
+  signIn: 'off' | 'viewer' | 'no_hubspot_user'
   owners: DealOwners | 'fail'
   /** Every active deal, in the server's order: red, then amber, then green. */
   deals: DealRow[]
@@ -80,6 +91,8 @@ export interface DealServer {
   reviews: Record<string, DealReviewOut>
   /** A start the server refuses. */
   refuse: Refusal | null
+  /** A start that fails once, then goes, like the database busy for a moment. */
+  refuseOnce: Refusal | null
   /** How many reads a new review stays `reviewing`. */
   reads: number
   /** How many requests are ahead of a new review at Claude. */
@@ -103,14 +116,14 @@ function problem({ status, code, title, detail }: Refusal): Response {
   return Response.json({ title, status, detail, code }, { status })
 }
 
-function viewer(): Response {
+function signedIn(change: { role: 'viewer' | 'staff'; hubspot?: 'none' }): Response {
   return Response.json({
     auth_required: true,
     user: {
       ...SAMPLE_USER,
-      role: 'viewer',
       apps: ['companies'],
       features: ['companies.deals'],
+      ...change,
     },
     session: null,
   })
@@ -232,6 +245,11 @@ function startReview(server: DealServer, dealId: string, again: boolean): Respon
     })
   }
   if (server.refuse) return problem(server.refuse)
+  if (server.refuseOnce) {
+    const once = server.refuseOnce
+    server.refuseOnce = null
+    return problem(once)
+  }
   const held = server.reviews[dealId]
   if (held?.status === 'reviewing') return Response.json(held, { status: 202 })
   if (held?.status === 'ready' && !again) {
@@ -314,9 +332,9 @@ async function respond(server: DealServer, request: Request): Promise<Response> 
   server.sent.push({ method, path, search: url.searchParams, body, headers: request.headers })
 
   if (path === '/api/v1/auth/me') {
-    return server.signIn === 'viewer'
-      ? viewer()
-      : Response.json({ auth_required: false, user: null, session: null })
+    if (server.signIn === 'viewer') return signedIn({ role: 'viewer' })
+    if (server.signIn === 'no_hubspot_user') return signedIn({ role: 'staff', hubspot: 'none' })
+    return Response.json({ auth_required: false, user: null, session: null })
   }
   if (path === `${DEALS_PATH}/owners`) {
     if (server.holdOwners) {
@@ -402,6 +420,7 @@ export function dealServer(changes: Partial<DealServer> = {}): DealServer {
     closed: [],
     reviews: {},
     refuse: null,
+    refuseOnce: null,
     reads: 1,
     ahead: 2,
     ends: 'ready',

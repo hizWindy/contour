@@ -141,7 +141,11 @@ export function usePreviewDealFills(dealId: string) {
   })
 }
 
-/** After the hold: the preview goes to HubSpot, empty fields only, once. */
+/**
+ * After the hold: the preview goes to HubSpot, empty fields only, once. The fields can change the
+ * deal's checks, so its rating: its page, the lists and Today are read again (`query.ts`: a change
+ * clears what it affects).
+ */
 export function useSendDealFills(dealId: string) {
   const client = useQueryClient()
   return useMutation<DealFillOut, ApiProblem, { writeId: string }>({
@@ -154,6 +158,8 @@ export function useSendDealFills(dealId: string) {
       ),
     onSuccess: () => {
       refreshDeal(client, dealId)
+      void client.invalidateQueries({ queryKey: queryKeys.deals.lists() })
+      void client.invalidateQueries({ queryKey: todayKey() })
     },
   })
 }

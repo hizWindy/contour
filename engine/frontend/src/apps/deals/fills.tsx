@@ -20,6 +20,7 @@ import {
 import { useEffect, useState } from 'react'
 import { usePreviewDealFills, useSendDealFills } from '@/api/hooks/deals'
 import type { DealFillLine, DealFillOut, DealReviewOut, ReviewFill } from '@/api/types'
+import { useOpensHubSpot } from '@/auth/hubspot-user'
 import { ErrorState } from '@/components/error-state'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { SourceLink } from '@/components/source-link'
@@ -67,12 +68,21 @@ function FillMark({ line }: { line: DealFillLine }) {
   )
 }
 
-/** Where a value comes from: "From the call on 12 Nov 2026", with the call's link. */
+/**
+ * Where a value comes from: "From the call on 12 Nov 2026", with the call's link in HubSpot. No
+ * link for someone with no HubSpot user, who has no HubSpot login (PLAN-V23 T3-4).
+ */
 function FromCall({ fill }: { fill: Pick<ReviewFill, 'called_on' | 'call_url' | 'source'> }) {
+  const opens = useOpensHubSpot()
   const call = fill.called_on ? `the call on ${formatDate(fill.called_on)}` : 'a call'
   return (
     <span className="flex flex-wrap items-center gap-x-1 text-caption text-muted-foreground">
-      From {fill.call_url ? <SourceLink href={fill.call_url} label={call} /> : <span>{call}</span>}
+      From{' '}
+      {fill.call_url && opens ? (
+        <SourceLink href={fill.call_url} label={call} />
+      ) : (
+        <span>{call}</span>
+      )}
     </span>
   )
 }
@@ -98,6 +108,7 @@ function FillsDialog({
   const preview = usePreviewDealFills(dealId)
   const send = useSendDealFills(dealId)
   const hold = useDialogHold(holdMs)
+  const opens = useOpensHubSpot()
   const { mutate: askPreview } = preview
   // The preview, each time the dialog opens (it is drawn again for each open).
   useEffect(() => {
@@ -203,7 +214,7 @@ function FillsDialog({
           retryLabel="Check again"
         />
       ) : null}
-      {send.data?.hubspot_url ? (
+      {send.data?.hubspot_url && opens ? (
         <p>
           <SourceLink href={send.data.hubspot_url} label="The deal in HubSpot" />
         </p>

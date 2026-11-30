@@ -8,7 +8,8 @@
  *   the review it has, or why not (`review_note`).
  * - A review that is `reviewing` is read again every 2 seconds until it is `ready` or `failed`,
  *   and then the deal's page reads again (free).
- * - "Review again" starts a new one even when one is ready.
+ * - "Review again" starts a new one even when one is ready. A start that didn't go for a reason
+ *   that passes (the server busy, the connection) offers Try again; a 403 or a 409 doesn't.
  *
  * The part that uses it is drawn again for each deal, so nothing carries over from the last one.
  */
@@ -30,9 +31,19 @@ export interface ReviewFlow {
   starting: boolean
   /** The server refused the start (reviews off, the day cap, another review running). */
   problem: ApiProblem | null
+  /**
+   * The start didn't go for a reason that passes (the server busy, the connection), not a no
+   * (403, or 409: reviews off, the day cap, another review running): it may be tried again.
+   */
+  passing: boolean
+  /** Try again: the same start, which also gives back a review ready meanwhile. */
+  retry: () => void
   /** Review again: a new review, even when one is ready. */
   again: () => void
 }
+
+/** A start's answer that won't change by asking again: not allowed, or refused for now. */
+const FIRM: ReadonlySet<number> = new Set([403, 409])
 
 export function useReviewFlow(deal: DealOut, delayMs: number = REVIEW_DELAY_MS): ReviewFlow {
   const client = useQueryClient()
@@ -65,11 +76,17 @@ export function useReviewFlow(deal: DealOut, delayMs: number = REVIEW_DELAY_MS):
     if (status !== was && (status === 'ready' || status === 'failed')) refreshDeal(client, dealId)
   }, [status, client, dealId])
 
+  const problem = start.error
   return {
     review: read.data,
     waiting,
     starting: start.isPending,
-    problem: start.error,
+    problem,
+    passing: problem !== null && !FIRM.has(problem.status),
+    retry: () => {
+      setAsked(true)
+      mutate({ again: false })
+    },
     again: () => {
       setAsked(true)
       mutate({ again: true })

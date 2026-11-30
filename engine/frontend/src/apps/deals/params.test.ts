@@ -28,7 +28,8 @@ describe('the list in the address', () => {
     expect(readDeals(new URLSearchParams('owner=bad%20owner!&rating=purple&page=-1&q='))).toEqual(
       NO_STATE,
     )
-    expect(readDeals(new URLSearchParams(`q=${'n'.repeat(300)}`)).q).toHaveLength(200)
+    // The route takes 100 characters of words.
+    expect(readDeals(new URLSearchParams(`q=${'n'.repeat(300)}`)).q).toHaveLength(100)
   })
 
   it('writes only what differs from the defaults, the page from 1', () => {

@@ -29,6 +29,7 @@ import { dealQueryOptions, useDeal, type DealPageQuery } from '@/api/hooks/deals
 import type { DealCheck, DealLink, DealOut } from '@/api/types'
 import { useCanWrite } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
+import { useOpensHubSpot } from '@/auth/hubspot-user'
 import { BackButton } from '@/components/back-button'
 import { ErrorState } from '@/components/error-state'
 import { Money } from '@/components/money'
@@ -70,7 +71,9 @@ const notSet = <span className="text-muted-foreground">Not set</span>
 
 function WhatHubSpotHas({ deal }: { deal: DealOut }) {
   const row = deal.deal
-  const href = safeHref(row.hubspot_url)
+  // No HubSpot user, no HubSpot login: the link is hidden for them, as everywhere (PLAN-V23 T3-4).
+  const opens = useOpensHubSpot()
+  const href = opens ? safeHref(row.hubspot_url) : null
   const lines = [
     { label: 'Stage', value: row.stage ?? 'Not known' },
     {

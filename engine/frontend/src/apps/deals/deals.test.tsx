@@ -262,6 +262,8 @@ describe.each([
     const { user, router } = renderDeals('/deals?owner=everyone')
     await dealsTable()
     const search = screen.getByRole('searchbox', { name: 'Search deals by deal or company name' })
+    // As many characters as the route takes.
+    expect(search).toHaveAttribute('maxlength', '100')
 
     await user.type(search, 'logistics')
     await waitFor(() => {

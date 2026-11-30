@@ -43,20 +43,19 @@ function options(): CallNoteOptions {
   }
 }
 
-/** A Viewer with the Deals tick: the server sends them no lines, but none of theirs may change. */
-const VIEWER: SignIn = {
-  state: 'signed_in',
-  user: {
-    id: '11111111-2222-3333-4444-555555555555',
-    email: 'jo@example.test',
-    username: 'jo',
-    name: 'Jo Sample',
-    position: null,
-    role: 'viewer',
-    apps: ['companies'],
-    features: ['companies.call_logs', 'companies.meetings', 'companies.deals'],
-  },
+/** Jo Sample, with the Assistant's ticks and the Deals tick. */
+const JO = {
+  id: '11111111-2222-3333-4444-555555555555',
+  email: 'jo@example.test',
+  username: 'jo',
+  name: 'Jo Sample',
+  position: null,
+  apps: ['companies'],
+  features: ['companies.call_logs', 'companies.meetings', 'companies.deals'],
 }
+
+/** A Viewer with the Deals tick: the server sends them no lines, but none of theirs may change. */
+const VIEWER: SignIn = { state: 'signed_in', user: { ...JO, role: 'viewer' } }
 
 function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>
@@ -445,6 +444,19 @@ describe.each([
       'Call the CFO: not contacted for 3 months\n\nNot contacted for 3 months: the CFO',
     )
     expect(sent('POST', TASKS)).toHaveLength(0)
+  })
+
+  it('an account with no HubSpot user is never offered a task, which HubSpot would refuse', async () => {
+    size()
+    vi.useFakeTimers({ toFake: ['Date'], now: TEST_NOW })
+    // The server leaves the Deals part out for them (PLAN-V23 choice 16): this is the guard.
+    const noUser: SignIn = { state: 'signed_in', user: { ...JO, role: 'staff', hubspot: 'none' } }
+    openToday({ signIn: noUser, answer: today({ deal_steps: [step()] }) })
+    await dealsPart()
+    const red = article(RED_LINE)
+    expect(within(red).queryByRole('button', { name: /^Make it a task/ })).toBeNull()
+    expect(within(red).getByRole('link', { name: /^Open deal/ })).toBeInTheDocument()
+    expect(within(red).getByRole('button', { name: /^Not now/ })).toBeInTheDocument()
   })
 
   it('a Viewer sees the lines, and Open deal, but no Make it a task or Not now', async () => {

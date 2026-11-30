@@ -12,7 +12,7 @@
  *
  * The flow (when to start one, and reading it again) is `use-review.ts`.
  */
-import { RefreshCw } from 'lucide-react'
+import { RefreshCw, RotateCcw } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { DealOut, DealReviewOut } from '@/api/types'
 import { SkeletonLines } from '@/components/skeletons'
@@ -26,6 +26,8 @@ import { sourceMapOf, type SourceMap } from './review-data'
 import { Sourced } from './sources'
 import { useReviewFlow } from './use-review'
 import { REVIEW_AGAIN, THIS_WEEK } from './words'
+
+const TRY_AGAIN = 'Try again'
 
 function Lines({
   id,
@@ -151,12 +153,30 @@ export function ReviewSection({
   )
 
   // A start the server said no to (reviews off, the day cap, another review running), in its
-  // words. A review already on screen stays under it.
+  // words. A review already on screen stays under it. A reason that passes (the server busy, the
+  // connection) offers Try again, unless a review is on screen with its own Review again.
+  const retry =
+    flow.passing && canStart && review?.status !== 'ready' && review?.status !== 'failed'
   const refused = flow.problem ? (
-    <p role="status" className="text-ui">
-      <span className="font-semibold">{flow.problem.title}.</span>{' '}
-      {flow.problem.detail ?? 'Try again later.'}
-    </p>
+    <div className="flex flex-col items-start gap-2">
+      <p role="status" className="text-ui">
+        <span className="font-semibold">{flow.problem.title}.</span>{' '}
+        {flow.problem.detail ?? 'Try again later.'}
+      </p>
+      {retry ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="touch:h-11"
+          disabled={flow.starting}
+          onClick={flow.retry}
+        >
+          <RotateCcw aria-hidden="true" />
+          {TRY_AGAIN}
+        </Button>
+      ) : null}
+    </div>
   ) : null
 
   let content: ReactNode
@@ -175,7 +195,7 @@ export function ReviewSection({
     content = <Coming words="Reviewing this deal." ahead={review?.waiting_ahead} />
   } else if (flow.waiting) {
     content = <Coming words="Reviewing this deal in a moment." />
-  } else if (refused) {
+  } else if (flow.problem) {
     content = null
   } else {
     content = (

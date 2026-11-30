@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react'
 import { newIdempotencyKey } from '@/api/client'
 import { useAddDealTask, usePreviewDealTask } from '@/api/hooks/deals'
 import type { AssistantTaskIn } from '@/api/types'
+import { useOpensHubSpot } from '@/auth/hubspot-user'
 import { ErrorState } from '@/components/error-state'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { SourceLink } from '@/components/source-link'
@@ -47,6 +48,7 @@ export default function TaskDialog({
   const preview = usePreviewDealTask()
   const add = useAddDealTask()
   const hold = useDialogHold(holdMs)
+  const opens = useOpensHubSpot()
   const { mutate: askPreview } = preview
   useEffect(() => {
     if (open) askPreview({ body, key })
@@ -150,7 +152,7 @@ export default function TaskDialog({
           retryLabel="Check again"
         />
       ) : null}
-      {add.data?.hubspot_url ? (
+      {add.data?.hubspot_url && opens ? (
         <p>
           <SourceLink href={add.data.hubspot_url} label="The task in HubSpot" />
         </p>

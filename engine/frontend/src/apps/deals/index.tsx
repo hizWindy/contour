@@ -33,6 +33,7 @@ import { OwnerPicker } from './owner-picker'
 import {
   dealHref,
   listQuery,
+  MAX_TEXT,
   NO_STATE,
   ownerOf,
   PAGE_SIZE,
@@ -72,7 +73,7 @@ function SearchBox({ value, onSettle }: { value: string; onSettle: (value: strin
         // 16px text on a touch screen, so an iPhone doesn't zoom in on focus.
         className="h-8 pl-8 touch:h-11 touch:pl-9 touch:text-body max-sm:text-body"
         value={text}
-        maxLength={200}
+        maxLength={MAX_TEXT}
         onChange={(event) => {
           setText(event.target.value)
         }}

@@ -16,8 +16,8 @@ export const PAGE_SIZE = 50
 
 export const RATINGS: readonly DealRating[] = ['red', 'amber', 'green']
 
-/** Matches the backend's limit on the words searched. */
-const MAX_TEXT = 200
+/** Matches the backend's limit on the words searched (`q`, 100 characters). */
+export const MAX_TEXT = 100
 
 /** An owner id from HubSpot: digits, or `me`, or `everyone`. */
 const OWNER = /^(me|everyone|[0-9A-Za-z_-]{1,40})$/
