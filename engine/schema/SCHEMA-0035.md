@@ -1,14 +1,15 @@
 # Database schema 0035
 
-Migration `0035_v29_deals`, the newest one applied to the database `leadfinder_v29c`.
+Migration `0035_v29_deals`, the newest one applied to the database `leadfinder_v29d`.
 
-- **Tables:** 44 in 4 schemas (`core`, `lead_finder`, `langgraph`, `companies`).
-- **Links:** 30 foreign keys and 11 soft links.
+- **Tables:** 45 in 4 schemas (`core`, `lead_finder`, `langgraph`, `companies`).
+- **Links:** 31 foreign keys and 12 soft links.
 - **Extensions:** `vector`.
 - **Made by** `engine/backend/scripts/schema_map.py` from the live database. Don't edit it by hand. Run the script after every migration. `--check` says whether this file is out of date.
 
 ## Changes since 0033
 
+- New table `companies.deal_not_now` (5 columns).
 - New table `companies.deal_reviews` (12 columns).
 - New table `core.hubspot_deal_contacts` (3 columns).
 - New table `core.hubspot_deal_stages` (7 columns).
@@ -56,6 +57,7 @@ erDiagram
     core_users |o--o{ companies_research_reports : "made_by"
     core_hubspot_deals ||--o{ core_hubspot_deal_contacts : "hubspot_deal_id"
     core_users |o--o{ companies_deal_reviews : "made_by"
+    core_users |o--o{ companies_deal_not_now : "user_id"
     core_hubspot_companies |o..o{ lead_finder_leads : "hubspot_id (soft)"
     core_runs |o..o{ core_searches : "run_id (soft)"
     core_hubspot_owners |o..o{ core_hubspot_companies : "owner_id (soft)"
@@ -65,6 +67,7 @@ erDiagram
     core_hubspot_deal_stages |o..o{ core_hubspot_deals : "stage_id (soft)"
     core_hubspot_contacts |o..o{ core_hubspot_deal_contacts : "hubspot_contact_id (soft)"
     core_hubspot_deals |o..o{ companies_deal_reviews : "hubspot_deal_id (soft)"
+    core_hubspot_deals |o..o{ companies_deal_not_now : "hubspot_deal_id (soft)"
     lead_finder_leads |o..o{ companies_research_reports : "lead_id (soft)"
     core_hubspot_companies |o..o{ companies_research_reports : "hubspot_id (soft)"
     core_admin_edits {
@@ -552,6 +555,13 @@ erDiagram
         timestamptz finished_at
         varchar meeting_id
         varchar company_heard
+    }
+    companies_deal_not_now {
+        uuid id PK
+        uuid user_id FK
+        varchar hubspot_deal_id "soft link"
+        timestamptz hidden_until
+        timestamptz created_at
     }
     companies_deal_reviews {
         uuid id PK
@@ -1680,6 +1690,26 @@ A saved point in a run's graph, so a stopped run can continue.
 - `ck_call_notes_sorted_by`: (((sorted_by) = ANY ((ARRAY['ai', 'person']))))
 - `ck_call_notes_source`: (((source) = ANY ((ARRAY['mic', 'typed', 'transcript']))))
 - `ck_call_notes_status`: (((status) = ANY ((ARRAY['needs_company', 'sorting', 'to_confirm', 'sending', 'logged', 'partial', 'failed', 'uncertain']))))
+
+### companies.deal_not_now
+
+One person's Not now on a deal's line in Today (PLAN-V29): the deal and when its line shows again (7 days on). One a person and deal; with sign-in off, nobody signed in has one of their own.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `id` | uuid | no | PK |  |
+| `user_id` | uuid | yes | FK -> core.users.id (cascade) |  |
+| `hubspot_deal_id` | varchar(32) | no | soft -> core.hubspot_deals.hubspot_deal_id | a deal HubSpot removes leaves our copy, and its Not now is simply never read |
+| `hidden_until` | timestamptz | no |  |  |
+| `created_at` | timestamptz | no |  |  |
+
+**Indexes**
+
+- `ux_deal_not_now`: unique btree (user_id, hubspot_deal_id) NULLS NOT DISTINCT
+
+**Checks**
+
+- `ck_deal_not_now_deal`: ((btrim((hubspot_deal_id)) <> ''))
 
 ### companies.deal_reviews
 

@@ -16,6 +16,9 @@
   plain words) when its one Claude request ends. What it cost (an exact decimal, to a millionth),
   whether it used the company's research report, who started it and when. One review runs for a
   deal at a time (a partial unique index). The deal is a soft link.
+- `companies.deal_not_now` (T5-6): one person's "Not now" on a deal's line in Today, with the time
+  it shows again (7 days on). One a person and deal (a unique index where nobody signed in counts
+  as one person: NULLS NOT DISTINCT). It goes with its person; the deal is a soft link.
 
 Ids, dates, counts and HubSpot's field values only: no email address and no phone number (a
 text field has them left out before it is saved, and a review is written from scrubbed facts).
@@ -48,6 +51,7 @@ DEALS = "hubspot_deals"
 STAGES = "hubspot_deal_stages"
 CONTACTS = "hubspot_deal_contacts"
 REVIEWS = "deal_reviews"
+NOT_NOW = "deal_not_now"
 REVIEW_STATUSES = ("reviewing", "ready", "failed")
 
 
@@ -106,6 +110,7 @@ def upgrade() -> None:
     )
     op.create_index(op.f("ix_hubspot_deals_owner_id"), DEALS, ["owner_id"], schema=CORE)
     _create_reviews()
+    _create_not_now()
 
 
 def _create_reviews() -> None:
@@ -186,7 +191,44 @@ def _create_reviews() -> None:
     )
 
 
+def _create_not_now() -> None:
+    """Each person's "Not now" on a deal's line in Today (T5-6)."""
+    op.create_table(
+        NOT_NOW,
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("user_id", sa.Uuid(), nullable=True),
+        sa.Column("hubspot_deal_id", sa.String(32), nullable=False),
+        sa.Column("hidden_until", sa.DateTime(timezone=True), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.CheckConstraint("btrim(hubspot_deal_id) <> ''", name=op.f("ck_deal_not_now_deal")),
+        sa.ForeignKeyConstraint(
+            ["user_id"],
+            [f"{CORE}.users.id"],
+            name=op.f("fk_deal_not_now_user_id_users"),
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_deal_not_now")),
+        schema=COMPANIES,
+    )
+    # One a person and deal; nobody signed in (sign-in off) counts as one person.
+    op.create_index(
+        "ux_deal_not_now",
+        NOT_NOW,
+        ["user_id", "hubspot_deal_id"],
+        unique=True,
+        schema=COMPANIES,
+        postgresql_nulls_not_distinct=True,
+    )
+
+
 def downgrade() -> None:
+    op.drop_index("ux_deal_not_now", table_name=NOT_NOW, schema=COMPANIES)
+    op.drop_table(NOT_NOW, schema=COMPANIES)
     op.drop_index("ux_deal_reviews_reviewing", table_name=REVIEWS, schema=COMPANIES)
     op.drop_index("ix_deal_reviews_deal", table_name=REVIEWS, schema=COMPANIES)
     op.drop_table(REVIEWS, schema=COMPANIES)

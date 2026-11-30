@@ -10,11 +10,12 @@ it, as the checks read them (`checks.deal_facts`). It reads our copy only, never
   with their companies, the contacts on them, and nothing per deal.
 """
 
+import re
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, Select, func, select
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.deals.checks import DealFacts, deal_facts
@@ -106,10 +107,21 @@ def _active(owner_id: str | None) -> Select[str]:
     return found.where(HubSpotDeal.owner_id == owner_id) if owner_id is not None else found
 
 
-async def active_records(session: AsyncSession, *, owner_id: str | None) -> list[DealRecord]:
+async def active_records(
+    session: AsyncSession,
+    *,
+    owner_id: str | None,
+    where: ColumnElement[bool] | None = None,
+    limit: int | None = None,
+) -> list[DealRecord]:
     """Every active deal of one owner (or everyone's, with `owner_id` None), with its company
-    and the contacts on it, in no order: the caller sorts by the checks."""
+    and the contacts on it, in no order: the caller sorts by the checks. `where` keeps only the
+    deals it picks, at most `limit`."""
     ids = _active(owner_id)
+    if where is not None:
+        ids = ids.where(where)
+    if limit is not None:
+        ids = ids.order_by(HubSpotDeal.hubspot_deal_id).limit(limit)
     rows = await session.execute(
         select(HubSpotDeal, HubSpotCompany)
         .join(HubSpotCompany, HubSpotCompany.hubspot_id == HubSpotDeal.hubspot_company_id)
@@ -131,6 +143,35 @@ async def active_records(session: AsyncSession, *, owner_id: str | None) -> list
         )
         for deal, company in pairs
     ]
+
+
+MATCH_MAX = 50  # the most deals a command's words may pick
+WORD = re.compile(r"[^\W_]+")  # a word: letters and digits
+
+
+def _like(words: str) -> str:
+    """`words` as an ILIKE pattern that finds them anywhere, with % and _ taken literally."""
+    escaped = words.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+async def active_matching(
+    session: AsyncSession, *, company_keys: Sequence[str], words: str
+) -> list[DealRecord]:
+    """The active deals of these companies, and those whose own name holds every word of 2 letters
+    or more (the Assistant's `open_deal`, PLAN-V29 T5-6), at most `MATCH_MAX`, with their
+    companies and the contacts on them, in no order."""
+    wanted: list[ColumnElement[bool]] = []
+    if company_keys:
+        wanted.append(HubSpotDeal.hubspot_company_id.in_(sorted(set(company_keys))))
+    tokens = [token for token in WORD.findall(words.casefold()) if len(token) >= 2]
+    if tokens:  # every word in the deal's name: "Northwind fit-out" finds "Northwind - Fitout"
+        wanted.append(
+            and_(*(HubSpotDeal.name.ilike(_like(token), escape="\\") for token in tokens))
+        )
+    if not wanted:
+        return []
+    return await active_records(session, owner_id=None, where=or_(*wanted), limit=MATCH_MAX)
 
 
 async def active_counts(session: AsyncSession) -> dict[str | None, int]:

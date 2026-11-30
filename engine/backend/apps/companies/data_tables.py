@@ -175,4 +175,18 @@ DATA_TABLES: Final = (
         search=("hubspot_deal_id", "status"),
         newest="created_at",
     ),
+    # PLAN-V29 T5-6: each person's "Not now" on a deal's line in Today.
+    DataTable(
+        "companies.deal_not_now",
+        "Deals: Not now on Today",
+        GROUP,
+        (
+            C("created_at", "Hidden"),
+            C("hubspot_deal_id", "Deal id"),
+            C("user_id", "Person id"),
+            C("hidden_until", "Shows again"),
+        ),
+        search=("hubspot_deal_id",),
+        newest="created_at",
+    ),
 )

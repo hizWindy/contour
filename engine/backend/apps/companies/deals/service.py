@@ -183,6 +183,14 @@ def _order(rated: Sequence[Rated]) -> list[Rated]:
     return sorted(rated, key=key)
 
 
+async def in_order(
+    records: Sequence[DealRecord], *, settings: Settings, now: datetime
+) -> list[Rated]:
+    """These deals, rated and in the list's order (the Assistant's `open_deal`, PLAN-V29 T5-6)."""
+    today = now.astimezone(MELBOURNE).date()
+    return _order(await _rate(records, today, settings.today_quiet_days))
+
+
 def _matches(row: DealRow, rating: str | None, q: str | None) -> bool:
     if rating is not None and row.rating != rating:
         return False

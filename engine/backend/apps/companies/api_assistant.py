@@ -51,6 +51,8 @@ from apps.companies.assistant_schemas import (
     TeamEmail,
     Today,
 )
+from apps.companies.deals import not_now
+from apps.companies.deals.not_now import DealNotNowOut
 from apps.companies.deps import LeadsDep
 from apps.companies.notes import MELBOURNE
 from apps.companies.team_email import TeamEmailBook
@@ -248,7 +250,10 @@ async def read_assistant_command(
         "those who may see the lead). `calls`: my "
         "notes to confirm and those that need a look. `deals`: my open deals whose close date "
         "has passed or whose company nobody has talked to for `quiet_days` days, at most 50 "
-        "(`deals_more`). `checked_at`: when the tasks were read. No Claude request: it is free. "
+        "(`deals_more`). `deal_steps` (PLAN-V29 T5-6): with the Deals tick (never a Viewer), my "
+        "active deals with a check to act on, red first, at most 10, each with its top check and "
+        "one action, without those I said Not now to. `checked_at`: when the tasks were read. "
+        "No Claude request: it is free. "
         "Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may "
         "read it."
     ),
@@ -278,6 +283,48 @@ async def read_today(
         fresh=fresh,
         leads=leads,
     )
+
+
+# --- Not now on a deal's line in Today (PLAN-V29 T5-6, choice 37) --------------------------------
+
+DEAL_CHANGES = need("companies.deals", write=True)
+DealId = Annotated[
+    str, Path(min_length=1, max_length=32, pattern=r"^[0-9]+$", description="HubSpot's deal id")
+]
+
+
+@router.post(
+    "/today/deals/{deal_id}/not-now",
+    response_model=DealNotNowOut,
+    dependencies=[Depends(DEAL_CHANGES)],
+    summary="Not now: hide a deal's line in Today",
+    description=(
+        "Hides one deal's line in Today's `deal_steps` for 7 days (TBC), for me only. Pressed "
+        "again, the 7 days start again. Free: nothing goes to HubSpot. 404 `deal_not_found` "
+        "for a deal our copy hasn't. Needs the Deals tick; a Viewer gets 403 "
+        "`viewer_read_only`."
+    ),
+)
+async def deal_not_now(
+    deal_id: DealId, session: SessionDep, auth: SignedInDep, now: NowDep
+) -> DealNotNowOut:
+    return await not_now.hide(session, auth, deal_id, now)
+
+
+@router.delete(
+    "/today/deals/{deal_id}/not-now",
+    status_code=204,
+    dependencies=[Depends(DEAL_CHANGES)],
+    summary="Show a deal's line in Today again",
+    description=(
+        "Takes my Not now away (the toast's Undo): the deal's line shows in Today again at once. "
+        "Nothing to take away is fine (204). 404 `deal_not_found` for a deal our copy hasn't. "
+        "Needs the Deals tick; a Viewer gets 403 `viewer_read_only`."
+    ),
+)
+async def deal_show_again(deal_id: DealId, session: SessionDep, auth: SignedInDep) -> Response:
+    await not_now.show_again(session, auth, deal_id)
+    return Response(status_code=204)
 
 
 # --- The mic's hint list (PLAN-V23 T1-1) ---------------------------------------------------------

@@ -107,6 +107,9 @@ The actions:
 - open: open a page.
 - research: find out about one client company, or research it with the Lead Finder, like \
 "Research Northwind" or "what do we know about North Wind". Put its name in company.
+- open_deal: open one deal on the Deals tab, or ask what is next on it, like "What's next on the \
+Northwind deal?" or "open the Sample Logistics fit-out deal". Put the company's or the deal's \
+name in company.
 - change, send, cancel: only while a review card is open (the prompt says so). change sets one \
 of its boxes, send sends it, cancel closes it.
 - unknown: words that make sense but ask for something else, or when you can't tell which of \
@@ -116,7 +119,7 @@ Thursday". Fill in nothing else.
 
 The form:
 - company: the client company's name as heard, like "North Wind". Empty if none. For \
-research, only the name: leave out words like "the company".
+research and open_deal, only the name: leave out words like "the company" or "the deal".
 - person: the client person's name as heard, like "James". Never a teammate. Empty if none.
 - meeting: the words that name a meeting, like "Thursday's meeting" or "my next meeting".
 - when: the day for a task, a call's follow-up, a meeting or a changed date, in one of these \
@@ -267,6 +270,50 @@ def research_shortcut(text: str, card: AssistantCardIn | None) -> CommandAnswer 
     ):
         return None
     return blank_answer("research").model_copy(update={"company": name})
+
+
+# "What's next on the Northwind deal?" (PLAN-V29 T5-6, choice 38): plainly a deal to open, so no
+# request is needed. A few plain ways to start (TBC), then a name, then "deal" at the very end.
+# Anything else, like "open the Northwind deal and email Lee", goes to Claude.
+DEAL_START: Final = re.compile(
+    rf"^(?:(?:please|so|ok|okay)\s+)?"
+    rf"(?:what(?:'s|{CURLY}s|s|\s+is)\s+(?:next|happening|going\s+on)|next\s+steps?|"
+    rf"open(?:\s+up)?|show(?:\s+me)?|pull\s+up|bring\s+up|go\s+to|"
+    rf"how(?:'s|{CURLY}s|s|\s+is))"
+    rf"(?:\s+(?:on|for|with|at|in))?\s+",
+    re.IGNORECASE,
+)
+DEAL_END: Final = re.compile(r"\bdeal(?:\s+going)?(?:,?\s+please)?$", re.IGNORECASE)
+DEAL_ARTICLES: Final = ("the ", "my ", "our ", "this ", "that ")
+
+
+def deal_shortcut(text: str, card: AssistantCardIn | None) -> CommandAnswer | None:
+    """Open a deal, when the words are plainly that: "What's next on the Northwind deal?", "open
+    the Northwind deal", "how's the Northwind deal going". "What's next on the deal?" names none:
+    the card uses the company on screen. Free: no request. Never on an open card."""
+    if card is not None:
+        return None
+    words = " ".join(text.split()).strip(END_MARKS)
+    start = DEAL_START.match(words)
+    if start is None:
+        return None
+    rest = words[start.end() :]
+    end = DEAL_END.search(rest)
+    if end is None:
+        return None
+    name = rest[: end.start()].strip(" ,:;-")
+    for article in DEAL_ARTICLES:
+        if name.casefold().startswith(article) or name.casefold() == article.strip():
+            name = name[len(article) :].strip(" ,:;-")
+            break
+    said = name.casefold().split()
+    if (
+        len(said) > RESEARCH_NAME_WORDS
+        or not RESEARCH_NAME.fullmatch(name)
+        or any(word.strip(",.") in NOT_A_NAME for word in said)
+    ):
+        return None
+    return blank_answer("open_deal").model_copy(update={"company": name})
 
 
 def card_shortcut(text: str, card: AssistantCardIn | None) -> CommandAnswer | None:

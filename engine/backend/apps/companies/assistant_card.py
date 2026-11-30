@@ -18,6 +18,7 @@ from typing import Any, Final, get_args
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.companies.assistant_deals import open_deal_command
 from apps.companies.assistant_find import (
     SAME_PERSON,
     Context,
@@ -71,6 +72,7 @@ EMAIL_SUBJECT_CHARS: Final = 120  # an email's (the contract's part 4)
 BODY_CHARS: Final = 4_000
 VALUE_CHARS: Final = 2_000
 SAID_CHARS: Final = 120
+DEALS: Final = "companies.deals"  # open_deal needs the Deals tick (PLAN-V29 T5-6)
 
 # --- The words -----------------------------------------------------------------------------------
 
@@ -166,7 +168,9 @@ def can_do(ctx: Context) -> str:
     """What the Assistant can do for this person, as choice 14 says it."""
     things = ["make a pre-read"] if may_pre_read(ctx) else []
     things += ["log a call"] if may_log_call(ctx) else []
-    things += ["add a task", "email teammates", "research a company", "open a page"]
+    things += ["add a task", "email teammates", "research a company"]
+    things += ["open a deal"] if can_feature(ctx.auth, DEALS) else []  # PLAN-V29 T5-6
+    things += ["open a page"]
     return f"The Assistant can {join_words(things, 'or')}. Try saying it as one of those."
 
 
@@ -180,6 +184,9 @@ async def not_open(session: AsyncSession, action: AssistantAction, ctx: Context)
     if action == "log_call" and not may_log_call(ctx):
         asker = await users.platform_admin_name(session)
         return feature_not_allowed("companies.call_logs", asker).detail
+    if action == "open_deal" and not can_feature(ctx.auth, DEALS):
+        asker = await users.platform_admin_name(session)
+        return feature_not_allowed(DEALS, asker).detail
     return None
 
 
@@ -210,6 +217,8 @@ async def settle(session: AsyncSession, answer: CommandAnswer, ctx: Context) -> 
         return await write_email(session, answer, ctx, claude)
     if action == "research":  # PLAN-V27 T4-1: free, from what we know
         return await research_command(session, answer, ctx)
+    if action == "open_deal":  # PLAN-V29 T5-6: free, from our copy
+        return await open_deal_command(session, answer, ctx)
     return await open_page(session, answer, ctx, claude)
 
 

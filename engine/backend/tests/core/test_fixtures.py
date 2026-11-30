@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sse_starlette.sse import AppStatus, EventSourceResponse
 
-from apps.companies.deals.models import DealReview
+from apps.companies.deals.models import DealNotNow, DealReview
 from apps.companies.live_voice.models import VoiceSession
 from apps.companies.research.models import ResearchReport
 from apps.companies.tables import (
@@ -213,6 +213,11 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
                 ),
                 HubSpotDeal(hubspot_deal_id="9", hubspot_company_id="1", name="Acme fit-out"),
                 DealReview(hubspot_deal_id="9", made_by=person.id),
+                DealNotNow(
+                    user_id=person.id,
+                    hubspot_deal_id="9",
+                    hidden_until=datetime(2026, 11, 11, tzinfo=UTC),
+                ),
                 RunEvent(run_id=run.id, seq=1, type="run_started", data={}),
                 AdminEdit(table_name="lead_finder.leads", row_id="1", action="change"),
                 Lead(

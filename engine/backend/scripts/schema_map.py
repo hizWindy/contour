@@ -151,6 +151,11 @@ PURPOSE = {
         "used the company's research report, who started it and when. One runs for a deal at a "
         "time. No email address or phone number."
     ),
+    "companies.deal_not_now": (
+        "One person's Not now on a deal's line in Today (PLAN-V29): the deal and when its line "
+        "shows again (7 days on). One a person and deal; with sign-in off, nobody signed in has "
+        "one of their own."
+    ),
     "langgraph.checkpoints": "A saved point in a run's graph, so a stopped run can continue.",
     "langgraph.checkpoint_blobs": "Large values that belong to a checkpoint.",
     "langgraph.checkpoint_writes": "The pending writes of a checkpoint step.",
@@ -227,6 +232,11 @@ SOFT_LINKS = (
         "companies.deal_reviews.hubspot_deal_id",
         "core.hubspot_deals.hubspot_deal_id",
         "a deal HubSpot removes leaves our copy, and its old reviews simply aren't shown",
+    ),
+    (
+        "companies.deal_not_now.hubspot_deal_id",
+        "core.hubspot_deals.hubspot_deal_id",
+        "a deal HubSpot removes leaves our copy, and its Not now is simply never read",
     ),
     (
         "companies.research_reports.lead_id",

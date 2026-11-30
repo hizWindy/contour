@@ -14,6 +14,11 @@ A row is made when a review starts, as `reviewing`. When its one Claude request 
 - **Money** is an exact decimal, to a millionth of a dollar. Times are UTC.
 - **No email address and no phone number:** the review is written from scrubbed facts, and a fill
   that holds one is dropped.
+
+`companies.deal_not_now` (T5-6, choice 37) is one person's "Not now" on a deal's line in Today:
+the line is hidden until `hidden_until` (7 days on, TBC). One row a person and deal, so a second
+"Not now" moves the day on. With sign-in off, nobody signed in has one of their own (`user_id`
+None). The deal is a soft link; the row goes with its person.
 """
 
 import uuid
@@ -98,3 +103,30 @@ class DealReview(Base):
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DealNotNow(Base):
+    """One person's "Not now" on one deal's line in Today (see the module text)."""
+
+    __tablename__ = "deal_not_now"
+    __table_args__ = (
+        CheckConstraint("btrim(hubspot_deal_id) <> ''", name="deal"),
+        # One a person and deal, and nobody signed in counts as one person: NULLS NOT DISTINCT.
+        Index(
+            "ux_deal_not_now",
+            "user_id",
+            "hubspot_deal_id",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
+        ),
+        {"schema": SCHEMA},
+    )
+    __mapper_args__ = {"eager_defaults": True}  # noqa: RUF012  (SQLAlchemy reads it)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(  # None: nobody signed in (sign-in off)
+        Uuid, ForeignKey(f"{CORE_SCHEMA}.users.id", ondelete="CASCADE")
+    )
+    hubspot_deal_id: Mapped[str] = mapped_column(String(32))  # soft link: core.hubspot_deals
+    hidden_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_now())

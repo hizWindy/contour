@@ -309,6 +309,7 @@
               "email",
               "open",
               "research",
+              "open_deal",
               "change",
               "send",
               "cancel",
@@ -355,6 +356,17 @@
               }
             ],
             "description": "For a pre-read, a call, a task, a company page, or an email that names one"
+          },
+          "deal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssistantDeal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For open_deal (PLAN-V29 T5-6): the deal to open, or the choices. None for other actions"
           },
           "email": {
             "anyOf": [
@@ -822,6 +834,127 @@
           "sentence"
         ],
         "title": "AssistantCompanyPreview",
+        "type": "object"
+      },
+      "AssistantDeal": {
+        "description": "The deal a command means (PLAN-V29 T5-6, `open_deal`): an active deal (HubSpot doesn't mark\nits stage closed), found by its company or its own name.",
+        "properties": {
+          "choices": {
+            "description": "Two or more that match, as the Deals tab orders them (red first), at most 5",
+            "items": {
+              "$ref": "#/components/schemas/AssistantDealHit"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "found": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssistantDealHit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deal to open: the one that matches. None when several do, or none"
+          },
+          "heard": {
+            "description": "The company's or the deal's name as heard. Empty when the command named none: the company on screen",
+            "title": "Heard",
+            "type": "string"
+          },
+          "level": {
+            "description": "sure: open it at once. likely: suggest it (the company was a likely match). unsure: pick one of the choices, or none matched",
+            "enum": [
+              "sure",
+              "likely",
+              "unsure"
+            ],
+            "title": "Level",
+            "type": "string"
+          }
+        },
+        "required": [
+          "heard",
+          "found",
+          "choices",
+          "level"
+        ],
+        "title": "AssistantDeal",
+        "type": "object"
+      },
+      "AssistantDealHit": {
+        "description": "One active deal a command may mean (PLAN-V29 T5-6), as the Deals tab rates it.",
+        "properties": {
+          "company": {
+            "$ref": "#/components/schemas/TodayCompany"
+          },
+          "id": {
+            "description": "HubSpot's deal id: its page on the Deals tab",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its owner's name, from our copy of HubSpot",
+            "title": "Owner"
+          },
+          "rating": {
+            "description": "red, amber or green, as on the Deals tab",
+            "enum": [
+              "green",
+              "amber",
+              "red"
+            ],
+            "title": "Rating",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HubSpot's stage, like Qualified Deal",
+            "title": "Stage"
+          },
+          "top_flag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its top check in words, if any",
+            "title": "Top Flag"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "company",
+          "stage",
+          "rating",
+          "top_flag",
+          "owner"
+        ],
+        "title": "AssistantDealHit",
         "type": "object"
       },
       "AssistantEmail": {
@@ -6683,6 +6816,28 @@
           "deal_names"
         ],
         "title": "DealLookalike",
+        "type": "object"
+      },
+      "DealNotNowOut": {
+        "description": "A deal's line, hidden in Today for me until `hidden_until`.",
+        "properties": {
+          "deal_id": {
+            "description": "HubSpot's deal id",
+            "title": "Deal Id",
+            "type": "string"
+          },
+          "hidden_until": {
+            "description": "When the line shows in Today again (7 days on)",
+            "format": "date-time",
+            "title": "Hidden Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "deal_id",
+          "hidden_until"
+        ],
+        "title": "DealNotNowOut",
         "type": "object"
       },
       "DealOut": {
@@ -22700,6 +22855,14 @@
             "title": "Checked At",
             "type": "string"
           },
+          "deal_steps": {
+            "description": "PLAN-V29 T5-6: my active deals (HubSpot doesn't mark the stage closed) with a check to act on, each with its top check and one suggested action: red first, as the Deals tab orders them, at most 10, without the ones I said Not now to in the last 7 days. Only with the Deals tick, never for a Viewer",
+            "items": {
+              "$ref": "#/components/schemas/TodayDealStep"
+            },
+            "title": "Deal Steps",
+            "type": "array"
+          },
           "deals": {
             "description": "My open deals that need a nudge: close date passed first, then the longest without contact",
             "items": {
@@ -22937,6 +23100,110 @@
           "hubspot_url"
         ],
         "title": "TodayDeal",
+        "type": "object"
+      },
+      "TodayDealStep": {
+        "description": "One of my active deals with its top check and one suggested action (PLAN-V29 T5-6,\nchoice 37), for \"Make it a task\", \"Open deal\" and \"Not now\".",
+        "properties": {
+          "action": {
+            "description": "The one suggested action, like 'Call the CFO: not contacted for 3 months'. Make it a task uses it as the task's subject",
+            "title": "Action",
+            "type": "string"
+          },
+          "check": {
+            "description": "Its top check: the Deals tab's top flag",
+            "enum": [
+              "close_date_passed",
+              "no_next_step",
+              "no_contact",
+              "stuck_in_stage",
+              "senior_not_contacted",
+              "no_decision_maker",
+              "incumbent_or_competitor",
+              "few_contacts"
+            ],
+            "title": "Check",
+            "type": "string"
+          },
+          "company": {
+            "$ref": "#/components/schemas/TodayCompany"
+          },
+          "flags": {
+            "description": "How many of the deal's checks flag it",
+            "title": "Flags",
+            "type": "integer"
+          },
+          "hubspot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hubspot Url"
+          },
+          "id": {
+            "description": "HubSpot's deal id: its page on the Deals tab, the task's `deal_id`, and Not now's",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rating": {
+            "description": "red from 2 flags, amber from 1 (TBC)",
+            "enum": [
+              "red",
+              "amber"
+            ],
+            "title": "Rating",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HubSpot's stage, like Qualified Deal",
+            "title": "Stage"
+          },
+          "task_kind": {
+            "description": "The task's kind for Make it a task: call when the action is a call to make, else todo",
+            "enum": [
+              "call",
+              "email",
+              "todo"
+            ],
+            "title": "Task Kind",
+            "type": "string"
+          },
+          "words": {
+            "description": "The check in words, like 'Not contacted for 3 months: the CFO'",
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "company",
+          "stage",
+          "rating",
+          "flags",
+          "check",
+          "words",
+          "action",
+          "task_kind",
+          "hubspot_url"
+        ],
+        "title": "TodayDealStep",
         "type": "object"
       },
       "TodayMeeting": {
@@ -29258,7 +29525,7 @@
     },
     "/companies/assistant/today": {
       "get": {
-        "description": "The Assistant's first page, the most urgent first (`parts` says which this person sees). `tasks`: my open HubSpot tasks, overdue first, then today's, then the next 7 days' (Melbourne days), at most 100, latest due kept (`tasks_more` counts older overdue ones). They are read from HubSpot (two free requests: the tasks, then their companies) and kept for 5 minutes a person; `fresh=true` (Sync) reads them again, but HubSpot is asked at most once a minute a person. `tasks_state`: `ok`, `no_owner` (no HubSpot link: the rest still shows), `no_access` (HubSpot won't let the key read tasks), `off` (HubSpot isn't connected), `failed` (HubSpot didn't answer and no earlier read is kept) or `none` (PLAN-V23 T3-3: my account has no HubSpot user, so HubSpot isn't asked and `parts` is only `pre_reads` and `calls`), with `tasks_sentence` in plain words (none for `none`); a read that fails after a good one keeps the good one, and the sentence says from when. `meetings`: mine today and tomorrow, not cancelled, each with its pre-read (`form`), and my typed-in pre-reads. `pre_reads` (PLAN-V23 T2-3): the pre-reads sent to me, by my HubSpot user or my own address, for meetings from today on, soonest first, at most 20, each with the meeting's title and time, its company, who sent it and `form_id` (one on a Lead Finder lead only for those who may see the lead). `calls`: my notes to confirm and those that need a look. `deals`: my open deals whose close date has passed or whose company nobody has talked to for `quiet_days` days, at most 50 (`deals_more`). `checked_at`: when the tasks were read. No Claude request: it is free. Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may read it.",
+        "description": "The Assistant's first page, the most urgent first (`parts` says which this person sees). `tasks`: my open HubSpot tasks, overdue first, then today's, then the next 7 days' (Melbourne days), at most 100, latest due kept (`tasks_more` counts older overdue ones). They are read from HubSpot (two free requests: the tasks, then their companies) and kept for 5 minutes a person; `fresh=true` (Sync) reads them again, but HubSpot is asked at most once a minute a person. `tasks_state`: `ok`, `no_owner` (no HubSpot link: the rest still shows), `no_access` (HubSpot won't let the key read tasks), `off` (HubSpot isn't connected), `failed` (HubSpot didn't answer and no earlier read is kept) or `none` (PLAN-V23 T3-3: my account has no HubSpot user, so HubSpot isn't asked and `parts` is only `pre_reads` and `calls`), with `tasks_sentence` in plain words (none for `none`); a read that fails after a good one keeps the good one, and the sentence says from when. `meetings`: mine today and tomorrow, not cancelled, each with its pre-read (`form`), and my typed-in pre-reads. `pre_reads` (PLAN-V23 T2-3): the pre-reads sent to me, by my HubSpot user or my own address, for meetings from today on, soonest first, at most 20, each with the meeting's title and time, its company, who sent it and `form_id` (one on a Lead Finder lead only for those who may see the lead). `calls`: my notes to confirm and those that need a look. `deals`: my open deals whose close date has passed or whose company nobody has talked to for `quiet_days` days, at most 50 (`deals_more`). `deal_steps` (PLAN-V29 T5-6): with the Deals tick (never a Viewer), my active deals with a check to act on, red first, at most 10, each with its top check and one action, without those I said Not now to. `checked_at`: when the tasks were read. No Claude request: it is free. Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may read it.",
         "operationId": "read_today",
         "parameters": [
           {
@@ -29402,6 +29669,303 @@
           }
         ],
         "summary": "Today",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/assistant/today/deals/{deal_id}/not-now": {
+      "delete": {
+        "description": "Takes my Not now away (the toast's Undo): the deal's line shows in Today again at once. Nothing to take away is fine (204). 404 `deal_not_found` for a deal our copy hasn't. Needs the Deals tick; a Viewer gets 403 `viewer_read_only`.",
+        "operationId": "deal_show_again",
+        "parameters": [
+          {
+            "description": "HubSpot's deal id",
+            "in": "path",
+            "name": "deal_id",
+            "required": true,
+            "schema": {
+              "description": "HubSpot's deal id",
+              "maxLength": 32,
+              "minLength": 1,
+              "pattern": "^[0-9]+$",
+              "title": "Deal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Show a deal's line in Today again",
+        "tags": [
+          "Companies"
+        ]
+      },
+      "post": {
+        "description": "Hides one deal's line in Today's `deal_steps` for 7 days (TBC), for me only. Pressed again, the 7 days start again. Free: nothing goes to HubSpot. 404 `deal_not_found` for a deal our copy hasn't. Needs the Deals tick; a Viewer gets 403 `viewer_read_only`.",
+        "operationId": "deal_not_now",
+        "parameters": [
+          {
+            "description": "HubSpot's deal id",
+            "in": "path",
+            "name": "deal_id",
+            "required": true,
+            "schema": {
+              "description": "HubSpot's deal id",
+              "maxLength": 32,
+              "minLength": 1,
+              "pattern": "^[0-9]+$",
+              "title": "Deal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealNotNowOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Not now: hide a deal's line in Today",
         "tags": [
           "Companies"
         ]

@@ -20,6 +20,13 @@ urgent first. It makes no Claude request, so it is free. The route is in api_ass
 - **Calls:** my notes to confirm and those that need a look, as `GET /call-notes/summary` counts.
 - **Deals:** my open deals (`stage_kind`) whose close date has passed, or whose company nobody has
   talked to for `today_quiet_days` days (14, TBC with Levi), at most 50 (`store.deals_to_nudge`).
+  These nudges keep the Companies page's rule for an open stage (PLAN-V29 choice 30, L7).
+- **Deal steps** (PLAN-V29 T5-6, choice 37): my active deals with a check to act on, from the
+  Deals tab's own list (`deals.service.ordered`): HubSpot's closed flag decides active, and the
+  order is the tab's, red first. Each has its top check and one suggested action, like "Call the
+  CFO: not contacted for 3 months", for Make it a task (the task route, with the deal), Open deal
+  and Not now (`deals/not_now.py`: hidden for 7 days, for me). At most 10. Only with the Deals
+  tick, never for a Viewer (TBC with Levi, L7: which rule the nudges should use).
 - **Pre-reads sent to me** (PLAN-V23 T2-3, choice 9): sent pre-reads for meetings from today on
   (Melbourne), soonest first, at most 20, each with the meeting, its company and who sent it.
   Found in each pre-read's list of who got it (`sent_to`): by my HubSpot user, and by my own
@@ -51,11 +58,15 @@ from apps.companies.assistant_schemas import (
     TodayCalls,
     TodayCompany,
     TodayDeal,
+    TodayDealStep,
     TodayMeeting,
     TodayPart,
     TodayPreRead,
     TodayTask,
 )
+from apps.companies.deals import not_now
+from apps.companies.deals import service as deals_service
+from apps.companies.deals.visibility import DealAccess
 from apps.companies.meeting_store import (
     MeetingSource,
     cancelled,
@@ -71,6 +82,7 @@ from apps.companies.schemas import MeetingFormState
 from apps.companies.tables import MeetingForm
 from core.api.access import can_feature
 from core.auth import users
+from core.auth.features import is_viewer
 from core.auth.models import User
 from core.auth.sessions import AuthContext
 from core.company_leads import CompanyLeads
@@ -89,6 +101,10 @@ CHANGES_HOLD: Final = timedelta(minutes=2)  # a change made here is laid over re
 READ_SECONDS: Final = 10.0  # the longest wait for HubSpot's tasks (TBC)
 SOON_DAYS: Final = 7  # tasks due in the next 7 days show, folded (choice 6)
 DEALS_CAP: Final = 50
+DEAL_STEPS_CAP: Final = 10  # my deals with a check to act on, red first (choice 37)
+DEALS_FEATURE: Final = "companies.deals"
+# The checks whose one action is a call to make: Make it a task makes a call task for them.
+CALL_CHECKS: Final = frozenset({"no_contact", "senior_not_contacted"})
 PRE_READS_CAP: Final = 20  # the most pre-reads sent to me that Today lists
 MEETING_DAYS_READ: Final = 3  # read ahead, then only today and tomorrow (Melbourne) are kept
 BEFORE_CAP: Final = 200  # the most tasks a person's copy remembers as they were before
@@ -497,6 +513,48 @@ async def my_deals(
     return deals, max(0, total - len(rows))
 
 
+def may_see_deal_steps(auth: AuthContext | None) -> bool:
+    """The Deals tick, never a Viewer (PLAN-V29 choice 37). With sign-in off, anyone."""
+    return can_feature(auth, DEALS_FEATURE) and not (auth is not None and is_viewer(auth.user.role))
+
+
+async def my_deal_steps(
+    session: AsyncSession, auth: AuthContext | None, *, settings: Settings, now: datetime
+) -> list[TodayDealStep]:
+    """My active deals with a check to act on, each with its top check and one suggested action:
+    the Deals tab's own list (its rule for active, choice 30, and its order, red first), without
+    the ones I said Not now to, at most 10. None without the Deals tick, or for a Viewer."""
+    if not may_see_deal_steps(auth):
+        return []
+    listed = await deals_service.ordered(
+        session, DealAccess.of(auth), owner="me", rating=None, q=None, settings=settings, now=now
+    )
+    hidden = await not_now.hidden_now(session, auth, now)
+    steps: list[TodayDealStep] = []
+    for item in listed.rows:
+        row, top = item.row, item.row.top_flag
+        if top is None or row.rating == "green" or row.deal_id in hidden:
+            continue
+        steps.append(
+            TodayDealStep(
+                id=row.deal_id,
+                name=row.name,
+                company=TodayCompany(key=row.company_key, name=row.company_name),
+                stage=row.stage,
+                rating=row.rating,
+                flags=row.flags,
+                check=top.id,
+                words=top.words,
+                action=top.action or top.words,
+                task_kind="call" if top.id in CALL_CHECKS else "todo",
+                hubspot_url=row.hubspot_url,
+            )
+        )
+        if len(steps) == DEAL_STEPS_CAP:
+            break
+    return steps
+
+
 async def tasks_sentence(
     session: AsyncSession, kept: KeptTasks, auth: AuthContext | None, now: datetime
 ) -> str | None:
@@ -551,6 +609,11 @@ async def build_today(
     deals, deals_more = (
         ([], 0) if none else await my_deals(session, auth, me=me, settings=settings, now=now)
     )
+    deal_steps = (
+        []
+        if none or "deals" not in parts
+        else await my_deal_steps(session, auth, settings=settings, now=now)
+    )
     if session.in_transaction():
         await session.rollback()  # it only read: no connection waits on HubSpot
     kept = (
@@ -572,6 +635,7 @@ async def build_today(
             "meetings": len(meetings),
             "pre_reads": len(pre_reads),
             "deals": len(deals),
+            "deal_steps": len(deal_steps),
         },
     )
     return Today(
@@ -585,6 +649,7 @@ async def build_today(
         calls=calls,
         deals=deals,
         deals_more=deals_more,
+        deal_steps=deal_steps,
         quiet_days=settings.today_quiet_days,
         checked_at=kept.read_at or now,
     )
