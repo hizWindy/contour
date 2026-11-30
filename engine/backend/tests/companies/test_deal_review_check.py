@@ -5,7 +5,9 @@
 - what goes to Claude has every email and phone number blanked, and names hidden while names
   are off, then written back for the reader;
 - a line that cites no fact id the facts have is dropped; a fill needs an empty field, a call and
-  no email or phone; a short email goes whole.
+  no email or phone; a short email goes whole;
+- an email address or a phone number Claude writes itself is blanked in every line kept, before
+  any cut (PLAN-V29 T5-7).
 
 Made-up names only (Northwind, Jo Sample).
 """
@@ -15,6 +17,7 @@ from datetime import date
 
 from apps.companies.deals.checks import DealChecks
 from apps.companies.deals.review import (
+    LINE_CHARS,
     PROMPT_FILE,
     AnswerEmail,
     AnswerFill,
@@ -197,3 +200,55 @@ def test_nothing_sourced_leaves_an_empty_review_and_counts_every_line() -> None:
     assert checked.body.this_week is None and checked.body.next_steps == []
     assert checked.body.email is None and checked.sources == []
     assert checked.body.dropped == 3
+
+
+def test_an_email_or_a_phone_number_claude_writes_is_blanked_in_every_line() -> None:
+    """The facts went out blanked, but Claude can write one itself, like a guess from a name and
+    the company's website. Nothing it writes is kept, shown or copied with one."""
+    answer = an_answer(
+        this_week=line("Email jo@northwind.example or call 0412 345 678 today.", "C1"),
+        next_steps=[
+            line("Ring 0412 345 678 to book a site visit.", "C1"),
+            line("Send the plans to jo@northwind.example.", "F1"),
+        ],
+        missing=[line("A second number, not 0412 345 678.", "F1")],
+        email=AnswerEmail(
+            subject=line("Plans for jo@northwind.example", "F1"),
+            lines=[
+                line("Hi {person1}, thanks for the call.", "C1"),
+                line("Reply to jo@northwind.example with the plans.", "C1"),
+                line("Or call me on 0412 345 678.", "F1"),
+            ],
+        ),
+    )
+    body = check_answer(answer, a_pack()).body
+
+    kept = body.model_dump_json()
+    assert EMAIL.search(kept) is None and "0412 345 678" not in kept
+    assert body.this_week is not None
+    assert body.this_week.text == "Email [email left out] or call [number left out] today."
+    assert [step.text for step in body.next_steps] == [
+        "Ring [number left out] to book a site visit.",
+        "Send the plans to [email left out].",
+    ]
+    assert [item.text for item in body.missing] == ["A second number, not [number left out]."]
+    assert body.email is not None
+    assert body.email.subject == "Plans for [email left out]"
+    assert [item.text for item in body.email.lines] == [
+        "Hi Jo Sample, thanks for the call.",  # names still come back
+        "Reply to [email left out] with the plans.",
+        "Or call me on [number left out].",
+    ]
+    # The fill "Ask jo@northwind.example" is still left out whole, not kept blanked
+    assert [fill.value for fill in body.fills] == ["Yes"]
+    assert body.dropped == 4  # four fills: no step or email line is lost to the blanking
+
+
+def test_a_long_line_is_blanked_before_it_is_cut() -> None:
+    """Cut first, "jo@northwind.example" would end as "jo@nort...", which no scrub finds."""
+    long = "Plan the visit " + "and the floors " * 18 + "with jo@northwind.example soon."
+    assert len(long) > LINE_CHARS > long.index("@")
+    answer = an_answer(this_week=line(long, "C1"))
+    this_week = check_answer(answer, a_pack()).body.this_week
+    assert this_week is not None and len(this_week.text) <= LINE_CHARS
+    assert "@" not in this_week.text and "northw" not in this_week.text  # no half address

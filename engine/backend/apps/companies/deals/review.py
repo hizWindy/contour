@@ -14,8 +14,10 @@ note can fill, and one suggested email. Paid and small: about US$0.02 a deal (TB
   search.
 - **No made-up facts** (`check_answer`): a line that cites no fact id the facts have is dropped;
   a fill must name an empty field on the fill list (`fills.yaml`, T5-4), cite a call, and hold no
-  email or phone number; the email keeps its subject and 3 to 5 lines, or goes. Hidden names are
-  written back for the person reading it. "Update HubSpot" writes a fill (`update.py`, T5-4).
+  email or phone number; the email keeps its subject and 3 to 5 lines, or goes. Every line Claude
+  writes has its email addresses and phone numbers blanked before it is kept or shown (`_clean`,
+  T5-7). Hidden names are written back for the person reading it. "Update HubSpot" writes a fill
+  (`update.py`, T5-4).
 - **Brakes:** `deal_review_enabled` (off by default), the day cap for all deal reviews together
   (`deal_review_cap_usd`, US$5 TBC, counted from the search log since midnight in Melbourne), the
   daily limit for all Claude spending and the lanes (the shared client). A ready review is reused
@@ -635,9 +637,12 @@ class Checked:
 
 
 def _clean(text: str, pack: ReviewPack, *, limit: int = LINE_CHARS) -> str:
-    """A line as a person reads it: no em dashes, tidy spaces, cut to `limit`, names written
-    back where Claude saw marks."""
-    text = " ".join(text.replace(EM_DASH, ", ").replace(EN_DASH, "-").split())
+    """A line as a person reads it: every email address and phone number blanked (`facts.scrub`,
+    as the pre-read and call notes do, PLAN-V29 T5-7), no em dashes, tidy spaces, cut to `limit`,
+    names written back where Claude saw marks. Claude can write one the facts never showed it,
+    like a guess at "jo.sample@..." from a name and the company's website. The scrub comes before
+    the cut, so a cut never leaves half an address it would miss."""
+    text = " ".join(scrub(text).replace(EM_DASH, ", ").replace(EN_DASH, "-").split())
     if len(text) > limit:
         text = f"{text[: limit - 3].rstrip()}..."
     text = text.replace(COMPANY_MARK, pack.company_name)

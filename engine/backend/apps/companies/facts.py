@@ -78,20 +78,22 @@ DATE_SHAPED = re.compile(
     rf"{_DAY}(?P<a>[-./]){_MONTH}(?P=a){_YEAR}|{_YEAR}(?P<b>[-./]){_MONTH}(?P=b){_DAY}"
 )
 # An email said out loud, or typed half way: "jo at sample dot com dot au", "jo at
-# sample.com.au", "jo dot sample (at) sample dot com", "jo @ sample.com". It needs "at" (or @),
-# then a domain with at least one " dot ", or dots and a last part of letters only. So "meeting
-# at 10.30" and "at level 3" stay. A typed "at St.Kilda" is blanked too: too much is the safe
-# side. Known limits: spelled-out letters, "underscore" and "dash" aren't caught.
+# sample.com.au", "jo dot sample (at) sample dot com", "jo [at] sample [dot] com", "jo @
+# sample.com". It needs "at" (or @, [at] or (at)), then a domain with at least one " dot " (or
+# [dot] or (dot), PLAN-V29 T5-7), or dots and a last part of letters only. So "meeting at
+# 10.30" and "at level 3" stay. A typed "at St.Kilda" is blanked too: too much is the safe side.
+# Known limits: spelled-out letters, "underscore" and "dash" aren't caught.
 _NAME_PART = r"[\w+'-]{1,64}"
 _DOMAIN_PART = r"[\w-]{1,63}"
-_SAID_DOT = r"(?:\s{1,5}dot\s{1,5}|\.)"
+_SAID_DOT = r"(?:\s{1,5}dot\s{1,5}|\s{0,5}[\[(]dot[\])]\s{0,5}|\.)"
 _SAID_AT = r"(?:\s{0,5}@\s{0,5}|\s{1,5}at\s{1,5}|\s{0,5}[\[(]at[\])]\s{0,5})"
 SAID_EMAIL = re.compile(
     rf"{_NAME_PART}(?:{_SAID_DOT}{_NAME_PART}){{0,10}}{_SAID_AT}"
     rf"(?P<domain>{_DOMAIN_PART}(?:{_SAID_DOT}{_DOMAIN_PART}){{1,10}})",
     re.IGNORECASE,
 )
-SPOKEN_DOT = re.compile(r"\s+dot\s+", re.IGNORECASE)
+# A dot said or written out: " dot ", "[dot]" or "(dot)". Never a typed "." alone.
+SPOKEN_DOT = re.compile(r"\s+dot\s+|[\[(]dot[\])]", re.IGNORECASE)
 EMAIL_GONE = "[email left out]"
 PHONE_GONE = "[number left out]"
 

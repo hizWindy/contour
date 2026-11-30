@@ -316,6 +316,10 @@ async def task_request(
     elif auth is not None and hubspot_user(auth.user) == "none":
         raise no_hubspot_user()  # for myself, with no HubSpot user: nobody would see it
     if deal_id is not None:
+        # Not asked here: `deals.visibility.may_see_deal` for this deal's owner. It is true for
+        # every deal today, so nothing is missed yet. When Levi answers L10 (may every rep see
+        # every owner's deals?), this needs that check too, or a task could name a deal its
+        # maker may not see (PLAN-V29 T5-7).
         on_company = await session.scalar(
             select(HubSpotDeal.hubspot_deal_id).where(
                 HubSpotDeal.hubspot_deal_id == deal_id,
