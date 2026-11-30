@@ -447,6 +447,7 @@ At claude.ai/code, in the environment's settings:
   - **Done when:** the Log has the counts, the cost per company and the time.
 - [ ] **T4-4. Part 4 check.** As T1-6, plus the `flow-trace` skill on a scan.
   - **Done when:** all pass, and the numbers are in the Log.
+  - **Checked on 30 Nov 2026, fixes to come:** it passes with four should-fix items (see the Log).
 
 ## Part 5: Deals
 
@@ -880,4 +881,17 @@ In the order the build reaches them. None of them stops the build.
   - **Voice and typing:** "What's next on the Northwind deal?" opens the deal through a new command action, `open_deal`, with no Claude request for plain words. Several deals ask which, red first. It needs the Deals tick. It never asks HubSpot's own search, so a company only HubSpot has has no deals in our copy yet. The command's prompt is `assistant-5`.
   - **Checks:** fast tests passed (the hook); Companies' integration 577 passed, and the 1 failure is the speed test on a new database; core fails only the baseline's 20; the gates 3 passed.
   - **TBC:** 7 days, 10 lines and 5 choices; which phrasings skip Claude; the call-or-to-do rule for tasks; and the words.
-- **Next:** the Part 4 check (T4-4) in `.worktrees/review`; T5-6's website on `plan-v29-c`.
+- 30 Nov 2026, T4-4, the Part 4 check, by a review-agent on `65db8e0`, in a clean worktree. **Verdict: ready with notes. Nothing must be fixed first,** but S1 and S2 before the scan is switched on or T4-3 runs.
+  - **Checks:** ruff, the format check (592 files) and mypy (550 files) clean; fast tests 4,093 passed, 45 skipped. Companies' integration: 580 passed, 0 failed. Core, the 17 files Part 4 touched: 487 passed; 1 memory-model failure, and 1 order effect (`test_guards.py` fails only when fast and integration tests share a process). The gates 3 passed. The contract matches fresh runs byte for byte, there is one head (0034), and the schema map matches. Website: 242 files and 3,800 tests passed; `vite build` passes.
+  - **Schema map:** a newly migrated database lacks the 4 `langgraph.*` tables that the run engine makes at start-up. Make them the way the backend does before drawing a map.
+  - **Should-fix:**
+    - **S1:** two starts at once can run two scans and pay twice, because the start checks "running" and then waits on the database before making its task. Case: Run now in two tabs, or at 7:00 as the schedule fires. Fix: a lock around the check and the start.
+    - **S2:** with sign-in off, Run now counts as a start on time (every request has no user), so at the laptop it is skipped once a month is done. Fix: a `by_hand` field on the core `JobContext`, a one-field core change with a default, for Al-khair's look.
+    - **S3:** a report sign's words reach the picks without the email and phone scrub. Fix: scrub them, as the news path does.
+    - **S4:** an answer that doesn't fit its form is saved as "nothing found", and the paid company isn't asked again that month. Fix: retry once, then mark it unknown, as engine/AGENTS.md's "Working with Claude" says.
+  - **Notes:**
+    - Two Contour accounts linked to one HubSpot owner share its picks. If either has the Lead Finder tick, a lease end shapes the list for both, though the other never sees that reason. `all(...)` instead of `any(...)` would be stricter (for Al-khair).
+    - The words promise "first Monday of next month" even when the daily limit cut a scan short; it carries on next Monday then.
+    - News reaches the picks only when the whole news pass ends, so on a first Monday the list may show only leases and reports for hours. A lowered cap applies from the next start.
+  - **Security:** HubSpot names go to Claude only in the news pass, and only while `HUBSPOT_NAMES_TO_CLAUDE_OK` is on. A web page can sway an item's words, day and "strong" flag, which changes only the order and the badge, never a write, a run or a spend. Each person sees only their own owner's picks, and only the Platform admin can start a scan.
+- **Next:** T4-4's fixes on `plan-v29-b`; T5-6's website on `plan-v29-c`.
