@@ -7,7 +7,7 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 - **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Being built since 30 Nov 2026 (`implement v29`), on `plan-v29`. Not on GitHub yet: the push is refused (S0).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 30 Nov 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 11 of 27 (T1-2, T1-3, T1-6, T2-1, T3-1, T3-2, T3-4, T5-1 to T5-4). Built and waiting: T1-1 (A6), T1-4 and T3-3 (a look). M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 12 of 27 (T1-2, T1-3, T1-6, T2-1, T2-2, T3-1, T3-2, T3-4, T5-1 to T5-4). Built and waiting: T1-1 (A6), T1-4 and T3-3 (a look). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -389,8 +389,9 @@ At claude.ai/code, in the environment's settings:
 - [x] **T2-1. 6 months first, then 30 days.** (`jobs.py`, `round.py`.) Choice 11.
   - **Done when:** tests pass: a city's first automatic run looks back 180 days and the next one 30; a city with a finished automatic run in the last 60 days gets 30; and a run a person starts keeps the choice they made.
   - **Done on 30 Nov 2026** (`874cd03`).
-- [ ] **T2-2. Industry searches and open roles.** (`queries.yaml`, the placeholders in `rules.py`, `params.py`, `steps/plan.py`, the Start page, the growth questions.) Choices 12 and 13.
+- [x] **T2-2. Industry searches and open roles.** (`queries.yaml`, the placeholders in `rules.py`, `params.py`, `steps/plan.py`, the Start page, the growth questions.) Choices 12 and 13.
   - **Done when:** tests pass: each industry makes its searches with its roles; the Start page's choice reaches the run; automatic runs use all 5; the search cap holds; and open roles come back with a link and a date.
+  - **Done on 30 Nov 2026** (backend `24e65b5`, website `85b43d8`, the left-out line's words `54bf4ba`). The Start page's Industries box waits for a look.
 - [ ] **T2-3. Core Signal, built but off.** (New `core/coresignal/`, `apps/lead_finder/coresignal_company.py`, `0032_v29_coresignal`, the settings, the source lists, a fake in `tests/`.) Choice 14.
   - **Done when:** tests with saved sample answers pass:
     - no key means no call and no error;
@@ -492,7 +493,7 @@ At claude.ai/code, in the environment's settings:
 In the order the build reaches them. None of them stops the build.
 1. **GitHub access (S0), first.** The cloud session's push is refused (403), so the work is only on the cloud computer until it is pushed. Reconnect GitHub at claude.ai (Settings, Connectors), or install the Claude GitHub App on `hizWindy/contour`. The session tries the push again after each step.
 2. **Answers:** A6 (REL's column, T1-1).
-3. **Screens to look at:** T1-4, T3-3, T4-2 and T5-5, the People tab's Research and Deals ticks (T3-1), and the research links on the company page, call prep, the Assistant and the lead card (T3-4).
+3. **Screens to look at:** T1-4, T2-2 (the Start page's Industries box, and Open roles on the card), T3-3, T4-2 and T5-5, the People tab's Research and Deals ticks (T3-1), and the research links on the company page, call prep, the Assistant and the lead card (T3-4).
 4. **Free checks:** T1-5 (rejudge), T4-3 (the free pass) and T5-7 (`hubspot-check` and `deal_check.py`).
 5. **Paid checks, on your word:** T1-5 (the test set and one run, about US$24), T3-6 (one research, about US$0.40) and T4-3 (20 news checks, about US$1).
 6. **Then** `merge v29` (M1) and `deploy v29` (M2). M1 also looks at T3-1's core change (`AppSpec.run_finished`, see the Log).
@@ -792,7 +793,6 @@ In the order the build reaches them. None of them stops the build.
   - **Checks:** fast tests 4,011 passed, 45 skipped; `lead-finder forms` ok; the gates 3 passed; website types clean. The Lead Finder's integration tests, schedules, the contract routes and the e2e server: 493 passed with a stand-in memory model, and the 1 failure is the older `top_up` test.
   - **An older flaky test:** `test_sweeps.py::test_a_resume_in_the_middle_of_sweep_3_starts_at_sweep_3` fails about 1 run in 3 when its whole file runs, before this change too. It always passes alone.
   - **For Al-khair:** the industry searches' cost, in A2.
-- **Next:** T2-2's website (in `.worktrees/review`) and T1-6's two rules fixes (here); T4-1, then T3-5's fixes, on `plan-v29-b`; T5-5's backend on `plan-v29-c`.
 - 30 Nov 2026, T1-6's two rules fixes (`fac6840`), by the rules-agent.
   - **The move stage is the lead's city's.** The prompts ask about "its next office in that city", and say a lease signed in Sydney says nothing about its Melbourne office. A code check in `sources.py` also marks the stage unknown when its evidence names only other places from the rules, like the Property Daily path's city check. When unsure, it keeps the lead. A note that names no city still counts (TBC with Levi, L1).
   - The move's evidence goes through `without_contact_details`: an email becomes "[email left out]", a phone "[number left out]".
@@ -800,3 +800,25 @@ In the order the build reaches them. None of them stops the build.
   - This plan's entries in LEVI.md and the criteria docs are dated 30 Nov 2026 now.
   - **Versions:** rules 744a82796727, research 7afc736dd0b7, extract 9ea5a6bdc82a. discover and why are unchanged.
   - **Checks:** fast tests 4,019 passed, 45 skipped; `lead-finder forms` ok (the second form 6,188 characters); the gates 3 passed. The Lead Finder's integration tests: 458 passed with a stand-in memory model, and the 1 failure is the older `top_up` test.
+- 30 Nov 2026, T2-2's website (`85b43d8`), built by the frontend-agent, and the left-out line's words (`54bf4ba`).
+  - The Start page has an optional "Industries" box under the signs: one tick box per industry, the roles it hires as a hint, and none ticked at first. The picks go to the run in the rules' order, and a 422 on them shows under the list.
+  - The estimate's "Left out …" line shows in the cost box before a start. Its names are now parted by semicolons, since a label can hold "and".
+  - The run page lists the run's industries under "What it looked for". The card's Facts tab has an "Open roles" row with its link and date, "None advertised" for zero, and no row on an older card.
+  - **Checks:** the full website suite 231 files and 3,618 tests; lint, types and prettier clean.
+  - **For the look (TBC):** the box's words and place; tick boxes rather than chips. On a phone, the cost box with the left-out line sits below the form, so a person can start from the bottom bar without seeing it, as with every estimate note today.
+- 30 Nov 2026, **Part 3 joined `plan-v29`** (`24cb148`), from `plan-v29-b` (T3-1 to T3-4).
+  - The merge had no conflicts. Migration 0033 now follows 0031 (it followed 0030 on its lane), so there is one head. It moves after 0032 when T2-3 lands. SCHEMA-0033.md is drawn again, with its changes since 0031.
+  - **Checks on the joined code:** the website's lint, types and 3,720 tests; the gates; and 140 integration tests where the lanes meet (research, lead marks, past the lead stage, competitors, the run watchers, the route guards and ticks).
+  - `plan-v29-b` goes on with Part 4, and joins again after it. T3-5's fixes are built on `plan-v29` itself.
+- 30 Nov 2026, T5-5's backend (`b7b7d7c`, on `plan-v29-c`), built by the backend-agent.
+  - Five routes behind the Deals tick (a Viewer reads): the owner picker, the list of active deals, one deal, and the review's start and read.
+    - The owner picker is a small route of its own (`GET /companies/deals/owners`, Me first), which is safer than opening `GET /companies/team`: that one lists every active owner with their account status, and has its own Viewer rule.
+    - The list is red, then amber, then green. Within a colour, more flags come first, then the more important top flag, then the sooner close date, then the name (TBC).
+    - One deal has its facts, the 8 checks, the playbook's missing fields and next steps, its review and fills, and the previous and next deal for J and K.
+  - **Reading a deal never starts a paid review,** because the website fetches pages ahead when a pointer rests on a link. The page starts it with a POST once it is open, and reads it every 2 seconds until it is ready.
+  - Whose deals a person may see is one check, `may_see_deal`: everyone's for now (L10).
+  - The e2e fake backend has three made-up deals, red, amber and green, and two made-up owners.
+  - **Checks:** fast tests 3,973 passed; Companies and e2e integration 569 passed, 1 failed (the memory model); the gates passed.
+  - **TBC:** the order within a colour; the speed on the real copy (the list is worked out whole on each request), to measure at the laptop in T5-7; and a review on each J or K step costs US$0.02, so the page waits about 2 seconds before it starts one.
+  - **For T5-6:** Today's nudges use the Companies page's stage rule, not HubSpot's closed flag, so T5-6 must pick one. "Not now" needs a new table. Voice's `open_deal` has only the list's word search so far.
+- **Next:** T3-5's fixes here (the backend-agent from `plan-v29-c`); T4-1 on `plan-v29-b`; T5-5's website on `plan-v29-c`. T2-3 waits for Core Signal's docs.
