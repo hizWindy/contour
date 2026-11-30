@@ -7,7 +7,7 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 - **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Being built since 30 Nov 2026 (`implement v29`), on `plan-v29`. Not on GitHub yet: the push is refused (S0).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 30 Nov 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 12 of 27 (T1-2, T1-3, T1-6, T2-1, T2-2, T3-1, T3-2, T3-4, T5-1 to T5-4). Built and waiting: T1-1 (A6), T1-4 and T3-3 (a look). M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 13 of 27 (T1-2, T1-3, T1-6, T2-1, T2-2, T3-1, T3-2, T3-4, T4-1, T5-1 to T5-4). Built and waiting: T1-1 (A6), T1-4 and T3-3 (a look). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -433,12 +433,13 @@ At claude.ai/code, in the environment's settings:
 
 ## Part 4: My accounts
 
-- [ ] **T4-1. The scan.** (`apps/companies/accounts/`, `0034_v29_account_picks`, the job, the settings.) Choices 23 to 26 and 28.
+- [x] **T4-1. The scan.** (`apps/companies/accounts/`, `0034_v29_account_picks`, the job, the settings.) Choices 23 to 26 and 28.
   - **Done when:** tests pass:
     - the job is off by default, and the free pass ranks with no Claude request;
     - the news pass runs only with the names switch on, stops at the month cap, and saves each reason with its link;
     - the top 50 are saved per owner and month, and "Jump on this now" follows its rule;
     - a person without a HubSpot user gets nothing.
+  - **Done on 30 Nov 2026** (`5e5f042`, on `plan-v29-b`).
 - [ ] **T4-2. Where it shows:** the "Worth a call" filter on Companies, My accounts in Research, and "Worth a call this month" on Today (a new Today part). Choice 27.
   - **Done when:** website tests pass at 1440 and 390 px, and Al-khair has looked.
 - [ ] **T4-3. The real check** (at the laptop). Free: the free pass on the laptop's copy, for one owner (counts only). Paid, on Al-khair's word and after L6: the news pass on 20 companies (about US$1).
@@ -821,4 +822,23 @@ In the order the build reaches them. None of them stops the build.
   - **Checks:** fast tests 3,973 passed; Companies and e2e integration 569 passed, 1 failed (the memory model); the gates passed.
   - **TBC:** the order within a colour; the speed on the real copy (the list is worked out whole on each request), to measure at the laptop in T5-7; and a review on each J or K step costs US$0.02, so the page waits about 2 seconds before it starts one.
   - **For T5-6:** Today's nudges use the Companies page's stage rule, not HubSpot's closed flag, so T5-6 must pick one. "Not now" needs a new table. Voice's `open_deal` has only the list's word search so far.
-- **Next:** T3-5's fixes here (the backend-agent from `plan-v29-c`); T4-1 on `plan-v29-b`; T5-5's website on `plan-v29-c`. T2-3 waits for Core Signal's docs.
+- 30 Nov 2026, T4-1 (`5e5f042`, on `plan-v29-b`), built by the backend-agent.
+  - **Who is covered:** each owner with a HubSpot user and the Research tick, so the scan doesn't pay for lists nobody can open (an addition to choice 23, recommended).
+  - **The free pass** ranks with no Claude request, from our copy: a lease ending in 1 to 3 years (for owners with a Lead Finder tick, as on the Assistant's card), a fresh report's signs, and the company's own changes. Headcount growth isn't used yet: Signal Hire keeps one count with no history, and Core Signal is T2-3.
+  - **The news pass** asks one short question per company, with at most 2 web searches and no page reads, only while `HUBSPOT_NAMES_TO_CLAUDE_OK` is on. It keeps a news item only when its link is a page the search returned, from the last 30 days, with no email or phone. It stops at the month's cap or the daily limit, and checks a company once a month.
+  - **"Jump on this now"** is a new top leader, or a strong growth sign or merger, from the last 14 days. A pick needs at least one change. The picks are saved per owner and month.
+  - **The job** `companies.account_scan` runs every Monday at 7:00, off by default, and skips a finished month, so it acts as "the first Monday". A scan cut short by the daily limit carries on the next Monday.
+  - **Tables:** migration `0034_v29_account_picks` adds `companies.account_scans`, `account_news` and `account_picks`. Admin's Data tab lists them.
+  - **Settings** (Platform admin only): `account_scan_cap_usd` US$40 (0 to 200), `account_picks_per_owner` 50 and `account_news_per_owner` 150.
+  - **Routes:** `GET /companies/accounts/picks` (the Research tick; a Viewer may read), and a `worth_a_call` filter on the Companies list. No route starts a scan: the Platform admin's "Run now" on Schedules does.
+  - **Checks:** fast tests 3,899 passed; Companies' integration 572 passed; core fails only the baseline's 20; the gates 3 passed; website 236 files and 3,685 tests.
+  - **TBC:** every number (the points, 14 days, 30 days, 1 to 3 years, 150, 50, US$40, about US$0.05 a check, and US$0.20 kept free under the cap). One check runs at a time, which may take hours for several people; T4-3 measures it.
+  - **For T4-4's security check:** a news page can sway the "strong" flag. That can only change the order, never take an action.
+  - **Recommended:** Today's "Worth a call this month" reads `GET /companies/accounts/picks?limit=5`, not a new part of the Today answer.
+- 30 Nov 2026, `plan-v29` merged into `plan-v29-b` (`eecaa9e`), so Part 4's screens are built on the latest code. No conflicts. The chain there is 0030, 0031, 0033, 0034, with one head, and SCHEMA-0034.md is drawn again with 0031's column.
+- **Next:**
+  - T3-5's fixes, here;
+  - T4-2's screens, on `plan-v29-b`;
+  - T5-5's website, on `plan-v29-c`;
+  - T5-6's backend, in `.worktrees/review-b`, from `plan-v29-c`;
+  - T2-3 waits for Core Signal's docs.
