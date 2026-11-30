@@ -476,7 +476,7 @@ At claude.ai/code, in the environment's settings:
   - **Done on 30 Nov 2026** (backend `ebff683`, website `464329d`, on `plan-v29-c`). Its screens wait for a look with T5-5.
 - [ ] **T5-7. Part 5 check.** As T1-6, plus the `flow-trace` skill on opening a deal, filling a field and making a task. At the laptop (free): `uv run engine hubspot-check` (does the key have the contacts read and deals write scopes?), and `deal_check.py` on the laptop's copy.
   - **Done when:** all pass, and the numbers are in the Log.
-  - **Checked on 30 Nov 2026, fixes to come:** it passes with four should-fix items (see the Log). The free checks at the laptop wait for Al-khair.
+  - **Checked and fixed on 30 Nov 2026** (checked on `464329d`; fixes in `10a2778` and `ce21ba7`). **Waiting for the laptop:** the two free checks, `engine hubspot-check` and `deal_check.py` on the real copy.
 
 ## Merge, checks and going live
 
@@ -500,7 +500,7 @@ In the order the build reaches them. None of them stops the build.
 1. **GitHub access (S0), first.** The cloud session's push is refused (403), so the work is only on the cloud computer until it is pushed. Reconnect GitHub at claude.ai (Settings, Connectors), or install the Claude GitHub App on `hizWindy/contour`. The session tries the push again after each step.
 2. **Answers:** A6 (REL's column, T1-1).
 3. **Screens to look at:** T1-4, T2-2 (the Start page's Industries box, and Open roles on the card), T3-3, T4-2 and T5-5, the People tab's Research and Deals ticks (T3-1), and the research links on the company page, call prep, the Assistant and the lead card (T3-4).
-4. **Free checks:** T1-5 (rejudge), T4-3 (the free pass) and T5-7 (`hubspot-check` and `deal_check.py`).
+4. **Free checks:** T1-5 (rejudge), T4-3 (the free pass; read its counts from the Data tab while sign-in is off) and T5-7 (`hubspot-check` and `deal_check.py`).
 5. **Paid checks, on your word:** T1-5 (the test set and one run, about US$24), T3-6 (one research, about US$0.40) and T4-3 (20 news checks, about US$1).
 6. **Then** `merge v29` (M1) and `deploy v29` (M2). M1 also looks at the two core changes: T3-1's `AppSpec.run_finished`, and T4-4's `JobContext.by_hand` (see the Log).
 
@@ -929,4 +929,22 @@ In the order the build reaches them. None of them stops the build.
     - An older test fixture name, "Vitera Pty Ltd", isn't a "Sample …" name, and it isn't confirmed whether it is a real company. Rename it at a tidy-up.
     - **For the look:** the rating uses the result colours, and the deal page has no Navy button (DESIGN.md's checklist, item 9).
   - **Not confirmed in real HubSpot:** whether reading deal-to-contact links needs the contacts scope, and whether linking a new task to a deal needs a deals scope.
-- **Next:** T5-7's fixes (S1 in `.worktrees/review-b`, the website items on `plan-v29-c`), then Part 5's join. T2-3 waits for Core Signal's docs.
+- 30 Nov 2026, T5-7's fixes: `10a2778` (website) and `ce21ba7` (backend), by the frontend-agent and the backend-agent.
+  - **S1:** the deal review's answer is scrubbed before it is cut, saved or shown, in "This week", the next steps, what's missing and the email.
+  - **The input scrub,** shared by call prep, call notes, the pre-read and the review, now also blanks an email written with "[dot]" or "(dot)", like "jo [at] northwind [dot] com". Ordinary brackets and the word "dot" stay. "Meet at 10 (dot) 30" is blanked, the safe side the code chooses.
+  - **S2:** an account with no HubSpot user sees no HubSpot link on a deal (the deal, its calls, the review's call chips, the task), and no "Make it a task". It gets Copy the email, with a line saying why. The server already leaves Today's Deals part out for such accounts.
+  - **S3:** after "Update HubSpot", the Deals list and Today are read again.
+  - **S4:** a review start that fails for a passing reason offers Try again; a 403 or 409 doesn't, and a 404 does (TBC).
+  - **N1:** the search box takes 100 characters, as the route does.
+  - **N7:** no Navy button on the deal page, since no action is clearly its main one. If Al-khair sees the page as a queue, "Next deal" in Navy would fit DESIGN.md's "the next step" (TBC).
+  - **Not changed:** the Data tab's own masking rule (`core/data/masking.py`) takes neither "[at]" nor "[dot]".
+  - **Checks:** all of `tests/companies` 1,084 passed; fast tests 4,012 passed; website 238 files and 3,704 tests.
+- 30 Nov 2026, **Part 5 joined `plan-v29`** (`669c9ed`), from `plan-v29-c` (T5-1 to T5-6 and the fixes). **All five parts are on `plan-v29` now.**
+  - 23 files conflicted, and every one keeps both sides' features. Most were lists both lanes added to: the table lists, the Data tab, the Companies project's checks and stops, the spend labels, the e2e fake backend, and engine/AGENTS.md.
+  - **The chain:** 0030, 0031, 0033, 0034, 0035, with one head. SCHEMA-0035.md is drawn again from a database migrated afresh, and checks.
+  - **The menu** is Companies, Research, Deals, Assistant, Lead Finder (TBC with Levi, L11).
+  - **Today** shows the deal lines, then the nudges (without the deals that have a line), then "Worth a call this month".
+  - **Settings** has a Research group (reuse days, research style, the picks and news per owner), a Deals group (the review's three), and the scan's cap under Money.
+  - **The route guard test** keeps the stricter walk: every route served, never fewer than 152.
+  - **Checks on the joined code:** ruff, format (624 files) and mypy (579 files) clean; fast tests 4,261 passed, 45 skipped; the gates 3 passed; Companies' integration 1,196 passed, 0 failed; core's touched files pass but for the memory model; the website's lint, types and 3,945 tests (one known toast-timer flake under load, which passes alone).
+- **Next:** T2-3 (Core Signal). It waits for its docs: the session asks, on an approval card, for a personal environment that allows `docs.coresignal.com` and `coresignal.com`. Then T2-4, the Part 2 check, run on the whole branch as the last check.
