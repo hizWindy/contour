@@ -873,4 +873,11 @@ In the order the build reaches them. None of them stops the build.
   - **Size:** the first visit grew by 3.8 kB gzip (244.2 to 248.0 kB), mostly the bundler moving shared parts into files of their own. Opening the list adds 35 kB, and a deal page 18 kB. For a speed check (TBC).
   - **For the look (TBC):** the 2-second wait and the review's states, the rating colours (Terracotta, Ochre and Olive, while DESIGN.md keeps colour for results), the words, and the owner column only for Everyone.
   - **Not done:** the old `/deal-review` address now shows Not found (a redirect would be one route), and the e2e tests in a real browser.
-- **Next:** the Part 4 check (T4-4) in `.worktrees/review`; T5-6's backend in `.worktrees/review-b`.
+- 30 Nov 2026, T5-6's backend (`ebff683`, on `plan-v29-c`), built by the backend-agent in a spare worktree and carried over.
+  - **Today** keeps "Deals that need a nudge" and adds `deal_steps`: my active deals with a check to act on, each with its top check and one action, like "Call the CFO: not contacted for 3 months", red first, at most 10. Only with the Deals tick, never for a Viewer.
+  - **The rules:** the new lines follow the Deals tab's rule (HubSpot's closed flag, choice 30), and the nudges keep the Companies page's (TBC, L7). A deal whose close date passed can show as both a nudge and a red line; the website hides the nudge then (TBC).
+  - **"Not now"** hides a line, not the nudge, for 7 days, for that person, with Undo. Its table, `companies.deal_not_now`, is in `0035_v29_deals`. With sign-in off, "Not now" is shared.
+  - **Voice and typing:** "What's next on the Northwind deal?" opens the deal through a new command action, `open_deal`, with no Claude request for plain words. Several deals ask which, red first. It needs the Deals tick. It never asks HubSpot's own search, so a company only HubSpot has has no deals in our copy yet. The command's prompt is `assistant-5`.
+  - **Checks:** fast tests passed (the hook); Companies' integration 577 passed, and the 1 failure is the speed test on a new database; core fails only the baseline's 20; the gates 3 passed.
+  - **TBC:** 7 days, 10 lines and 5 choices; which phrasings skip Claude; the call-or-to-do rule for tasks; and the words.
+- **Next:** the Part 4 check (T4-4) in `.worktrees/review`; T5-6's website on `plan-v29-c`.
