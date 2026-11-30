@@ -62,8 +62,8 @@ PLATFORM_ADMIN_ONLY = {("GET", f"{API}/assistant/voice/month")}
 # everyone to start.
 OWN_SWITCH = {("POST", f"{API}/assistant/voice/session")}
 # Behind a tick of their own that no role starts with (PLAN-V29 choice 2): the Research tab's
-# routes need Research, which an Admin has.
-OWN_TICK = f"{API}/research/"
+# routes, and My accounts' (T4-1), need Research, which an Admin has.
+OWN_TICK = (f"{API}/research/", f"{API}/accounts/")
 
 
 def open_to(answer: httpx.Response, method: str, path: str, *, admin: bool) -> bool:

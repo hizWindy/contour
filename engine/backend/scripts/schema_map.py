@@ -132,6 +132,20 @@ PURPOSE = {
         "report (facts with sources, signs, tier and score, Why now, findings) or why it failed. "
         "No email address or phone number."
     ),
+    "companies.account_scans": (
+        "My accounts' monthly scan (PLAN-V29), one row a month: running, done, stopped or "
+        "failed, how far its news pass got, how many people, companies and picks, and what the "
+        "month's news checks cost under which cap."
+    ),
+    "companies.account_news": (
+        "What the monthly scan's news check found for one HubSpot company in one month (PLAN-V29): "
+        "each item's kind, words, day, link and strength, and what the check cost. A company is "
+        "checked once a month. No email address or phone number."
+    ),
+    "companies.account_picks": (
+        "Each HubSpot owner's companies most worth a call in a month (PLAN-V29), ranked from 1, "
+        "with the score, Jump on this now, and the reasons with their sources and links."
+    ),
     "langgraph.checkpoints": "A saved point in a run's graph, so a stopped run can continue.",
     "langgraph.checkpoint_blobs": "Large values that belong to a checkpoint.",
     "langgraph.checkpoint_writes": "The pending writes of a checkpoint step.",
@@ -199,6 +213,9 @@ SOFT_LINKS = (
         "core.hubspot_companies.hubspot_id",
         "a HubSpot record can be merged or deleted in HubSpot",
     ),
+    ("companies.account_news.hubspot_id", "core.hubspot_companies.hubspot_id", "the same reason"),
+    ("companies.account_picks.hubspot_id", "core.hubspot_companies.hubspot_id", "the same reason"),
+    ("companies.account_picks.owner_id", "core.hubspot_owners.owner_id", "the same reason"),
 )
 
 INTERNAL = "('pg_catalog', 'information_schema', 'pg_toast', 'public')"

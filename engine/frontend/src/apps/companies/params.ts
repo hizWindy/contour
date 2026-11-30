@@ -7,6 +7,10 @@
  * HubSpot's "Last activity date" and "Last contacted". Companies with neither go last, A to Z (the
  * server's order). A link with `sort=name` (A to Z, the old default) still works, and now keeps it
  * in its address.
+ *
+ * "Worth a call" (`?worth_a_call=1`, PLAN-V29 T4-2, choice 27) keeps only my HubSpot companies the
+ * monthly scan picked, in the sort chosen. It needs the Research tick: for anyone else it is left
+ * out of the request (`withAccess`), so an old link never asks for what would answer 403.
  */
 import type { DealState, QueryOf } from '@/api/types'
 
@@ -46,6 +50,8 @@ export interface CompanyFilters {
   deal: DealState | null
   /** Only for people with the Lead Finder tick: HubSpot's companies, or its leads. */
   source: Source | null
+  /** Only for people with the Research tick: my companies worth a call this month (T4-2). */
+  worthACall: boolean
 }
 
 export interface CompaniesState {
@@ -64,6 +70,7 @@ export const NO_FILTERS: CompanyFilters = {
   owner: null,
   deal: null,
   source: null,
+  worthACall: false,
 }
 
 const MAX_TEXT = 200
@@ -88,6 +95,7 @@ export function readCompanies(params: URLSearchParams): CompaniesState {
       owner: text(params.get('owner')),
       deal: pick(params.get('deal'), DEALS),
       source: pick(params.get('source'), SOURCES),
+      worthACall: params.get('worth_a_call') === '1',
     },
     sort,
     order,
@@ -105,6 +113,7 @@ export function writeCompanies(state: CompaniesState): URLSearchParams {
   if (filters.owner) params.set('owner', filters.owner)
   if (filters.deal) params.set('deal', filters.deal)
   if (filters.source) params.set('source', filters.source)
+  if (filters.worthACall) params.set('worth_a_call', '1')
   if (state.sort !== DEFAULT_SORT) params.set('sort', state.sort)
   if (state.order !== FIRST_ORDER[state.sort]) params.set('order', state.order)
   if (state.page > 0) params.set('page', String(state.page + 1))
@@ -130,7 +139,18 @@ export function listQuery(state: CompaniesState): CompanyQuery {
   if (filters.owner) query.owner = filters.owner
   if (filters.deal) query.deal = filters.deal
   if (filters.source) query.source = filters.source
+  if (filters.worthACall) query.worth_a_call = true
   return query
+}
+
+/**
+ * The state as this person may ask for it: "Worth a call" only with the Research tick. The page
+ * and its prefetch both use it, so they ask the same.
+ */
+export function withAccess(state: CompaniesState, research: boolean): CompaniesState {
+  return research || !state.filters.worthACall
+    ? state
+    : { ...state, filters: { ...state.filters, worthACall: false } }
 }
 
 export function activeFilterCount(filters: CompanyFilters): number {
@@ -140,5 +160,6 @@ export function activeFilterCount(filters: CompanyFilters): number {
     filters.owner !== null,
     filters.deal !== null,
     filters.source !== null,
+    filters.worthACall,
   ].filter(Boolean).length
 }

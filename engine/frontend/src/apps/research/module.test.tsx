@@ -259,4 +259,10 @@ describe('Settings', () => {
       'Call notes',
     ])
   })
+
+  it('puts the monthly scan’s limit under Money, and how many it keeps and checks under Research', () => {
+    expect(groupOf('account_scan_cap_usd')).toBe('money')
+    expect(groupOf('account_picks_per_owner')).toBe('research')
+    expect(groupOf('account_news_per_owner')).toBe('research')
+  })
 })

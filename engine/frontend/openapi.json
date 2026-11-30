@@ -1,6 +1,345 @@
 {
   "components": {
     "schemas": {
+      "AccountPickOut": {
+        "description": "One company worth a call this month.",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "company": {
+            "description": "Its name in our HubSpot copy now, or as it was at the scan if it has left",
+            "title": "Company",
+            "type": "string"
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Domain"
+          },
+          "hubspot_id": {
+            "description": "The HubSpot company: its key on the Companies page",
+            "title": "Hubspot Id",
+            "type": "string"
+          },
+          "jump": {
+            "description": "Jump on this now: a new top leader, or a strong growth sign or merger, from the last 14 days. These come first",
+            "title": "Jump",
+            "type": "boolean"
+          },
+          "last_activity": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest of HubSpot's last activity and last contacted, Melbourne time",
+            "title": "Last Activity"
+          },
+          "rank": {
+            "description": "1 is the most worth a call",
+            "examples": [
+              1
+            ],
+            "title": "Rank",
+            "type": "integer"
+          },
+          "reasons": {
+            "description": "Why it is worth a call: Jump first, then the strongest",
+            "items": {
+              "$ref": "#/components/schemas/AccountReason"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "score": {
+            "description": "Its score: the best reason's points, and a little more",
+            "title": "Score",
+            "type": "integer"
+          },
+          "staff": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HubSpot's number of employees",
+            "title": "Staff"
+          }
+        },
+        "required": [
+          "rank",
+          "hubspot_id",
+          "company",
+          "city",
+          "domain",
+          "staff",
+          "last_activity",
+          "score",
+          "jump",
+          "reasons"
+        ],
+        "title": "AccountPickOut",
+        "type": "object"
+      },
+      "AccountPicksPage": {
+        "description": "My companies most worth a call this month, best first.",
+        "properties": {
+          "empty_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why there are none, in plain words: no sign-in, no HubSpot user, the scan is off or hasn't run yet, it is running, or no company showed a change",
+            "title": "Empty Reason"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AccountPickOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "month": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The month the list is for. None: no list yet",
+            "title": "Month"
+          },
+          "next_scan_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the next scan runs, Melbourne time. None while the scan is off",
+            "title": "Next Scan On"
+          },
+          "scan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountScanOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That month's scan"
+          },
+          "scan_on": {
+            "description": "The monthly scan is switched on",
+            "title": "Scan On",
+            "type": "boolean"
+          },
+          "total": {
+            "description": "How many picks the month has",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "scan",
+          "scan_on",
+          "next_scan_on",
+          "total",
+          "items",
+          "empty_reason"
+        ],
+        "title": "AccountPicksPage",
+        "type": "object"
+      },
+      "AccountReason": {
+        "description": "One reason a company is worth a call.",
+        "properties": {
+          "day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it happened, or when the record says so. None: no day",
+            "title": "Day"
+          },
+          "jump": {
+            "description": "This reason makes the company Jump on this now",
+            "title": "Jump",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "lease_end: the property tools' lease end, 1 to 3 years away. report_sign: a sign in the company's fresh research report. growth, leader, merger, office: the news check's growth sign, new top leader, merger or office news, from the last 30 days",
+            "enum": [
+              "lease_end",
+              "report_sign",
+              "growth",
+              "leader",
+              "merger",
+              "office"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where it is from: Property Daily, Arealytics, Research, or the news page's site",
+            "examples": [
+              "news.example.com"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "text": {
+            "description": "The reason in plain words",
+            "examples": [
+              "Property Daily: the lease ends March 2028."
+            ],
+            "title": "Text",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its page: the news page, the tool's record, the sign's page, or /research/<id> for a report's sign without a page of its own",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "kind",
+          "text",
+          "day",
+          "source",
+          "url",
+          "jump"
+        ],
+        "title": "AccountReason",
+        "type": "object"
+      },
+      "AccountScanOut": {
+        "description": "The month's scan, as the list says it.",
+        "properties": {
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it ended. None while it runs",
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "month": {
+            "description": "The month's first day",
+            "format": "date",
+            "title": "Month",
+            "type": "string"
+          },
+          "news": {
+            "anyOf": [
+              {
+                "enum": [
+                  "checked",
+                  "names_off",
+                  "cap",
+                  "daily_limit",
+                  "claude_off"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How far its news checks got: checked (it went through every company it meant to; one Claude couldn't answer waits for the next start), names_off (none: HubSpot names may not go to Claude), cap (stopped at the month's limit), daily_limit, or claude_off. None while it runs",
+            "title": "News"
+          },
+          "status": {
+            "description": "running, done, stopped (the backend stopped; its next start carries on) or failed",
+            "enum": [
+              "running",
+              "done",
+              "stopped",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "words": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the list should say about it, in plain words, when anything: why the news was not checked, why the scan stopped, or that some companies' news couldn't be read (their answer didn't fit, twice), so the next start asks again",
+            "title": "Words"
+          }
+        },
+        "required": [
+          "id",
+          "month",
+          "status",
+          "news",
+          "words",
+          "finished_at"
+        ],
+        "title": "AccountScanOut",
+        "type": "object"
+      },
       "ActivityItem": {
         "properties": {
           "at": {
@@ -26772,7 +27111,7 @@
     },
     "/companies": {
       "get": {
-        "description": "One page of companies from the HubSpot copy. `sort`: `last_activity` (the default: the newest of HubSpot's Last activity date and Last contacted, newest first), `name`, `staff`, `lease` or `last_talk`; `order` turns it round. An empty value goes last, then ties go A to Z. With the Lead Finder tick, its good leads that aren't in HubSpot yet are added (`source` lead, with no last activity, so they come last), and each row has the Lead Finder's newest result. `q` looks in the name, website and industry. `city` matches the company's city or any of its offices.",
+        "description": "One page of companies from the HubSpot copy. `sort`: `last_activity` (the default: the newest of HubSpot's Last activity date and Last contacted, newest first), `name`, `staff`, `lease` or `last_talk`; `order` turns it round. An empty value goes last, then ties go A to Z. With the Lead Finder tick, its good leads that aren't in HubSpot yet are added (`source` lead, with no last activity, so they come last), and each row has the Lead Finder's newest result. `q` looks in the name, website and industry. `city` matches the company's city or any of its offices. `worth_a_call` keeps only my HubSpot companies most worth a call this month (My accounts, PLAN-V29): it needs the Research tick (403 `feature_not_allowed` without), and with no HubSpot user it finds none.",
         "operationId": "list_companies",
         "parameters": [
           {
@@ -26930,6 +27269,18 @@
               "title": "Offset",
               "type": "integer"
             }
+          },
+          {
+            "description": "Only my companies worth a call this month (My accounts)",
+            "in": "query",
+            "name": "worth_a_call",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Only my companies worth a call this month (My accounts)",
+              "title": "Worth A Call",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -27060,6 +27411,192 @@
           }
         ],
         "summary": "List companies",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/accounts/picks": {
+      "get": {
+        "description": "Free: our database only (PLAN-V29 choices 26 and 27). The signed-in person's HubSpot companies most worth a call, from the newest monthly scan that covers them (or `month`, like 2026-12), best first: Jump on this now first, then the score. Each has its reasons, each with its source, day and link. The property tools' lease ends show only with a Lead Finder tick. `scan` says how the month's scan went, and `scan_on` and `next_scan_on` when the next one runs. With no list, `empty_reason` says why: nobody signed in, no HubSpot user or not linked yet, the scan is off or hasn't run, it is running, or no company showed a change. Today's part asks with `limit=5`. Needs the Research tick.",
+        "operationId": "my_picks",
+        "parameters": [
+          {
+            "description": "Companies on a page",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "description": "Companies on a page",
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Companies to skip",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Companies to skip",
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Another month's list, like 2026-11",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^20[0-9]{2}-(0[1-9]|1[0-2])$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Another month's list, like 2026-11",
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountPicksPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "My accounts worth a call this month",
         "tags": [
           "Companies"
         ]

@@ -3,7 +3,7 @@
 import os
 import uuid
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime, time
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, TypedDict
 
@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sse_starlette.sse import AppStatus, EventSourceResponse
 
+from apps.companies.accounts.models import AccountNews, AccountPick, AccountScan
 from apps.companies.live_voice.models import VoiceSession
 from apps.companies.research.models import ResearchReport
 from apps.companies.tables import (
@@ -200,6 +201,16 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
                     style="standard",
                     run_id=run.id,
                     made_by=person.id,
+                ),
+                AccountScan(month=date(2026, 11, 1), cap_usd=Decimal("40")),
+                AccountNews(month=date(2026, 11, 1), hubspot_id="1"),
+                AccountPick(
+                    month=date(2026, 11, 1),
+                    owner_id="o1",
+                    hubspot_id="1",
+                    company_name="Acme",
+                    rank=1,
+                    score=30,
                 ),
                 HubSpotDeal(hubspot_deal_id="9", hubspot_company_id="1", name="Acme fit-out"),
                 RunEvent(run_id=run.id, seq=1, type="run_started", data={}),

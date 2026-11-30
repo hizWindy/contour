@@ -277,6 +277,14 @@ export type ReportWhyNow = Schemas['ReportWhyNow']
 export type ReportFinding = Schemas['ReportFinding']
 export type ReportSource = ReportFact['source']
 
+// PLAN-V29 T4-2: My accounts, the monthly scan's picks (choices 26 and 27). A page of picks, one
+// pick with its reasons, a reason (each with its source, day and link), and the month's scan.
+export type AccountPicksPage = Schemas['AccountPicksPage']
+export type AccountPick = Schemas['AccountPickOut']
+export type AccountReason = Schemas['AccountReason']
+export type AccountReasonKind = AccountReason['kind']
+export type AccountScan = Schemas['AccountScanOut']
+
 // The Assistant's names (PLAN-V23 Part 1): the hint list, learned names and adding a company
 export type AssistantName = Schemas['AssistantName']
 export type AssistantNames = Schemas['AssistantNames']

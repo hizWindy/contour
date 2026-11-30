@@ -4,13 +4,18 @@
  * Lead Finder tick, where the company came from. The search settles 300 ms after the last key, so
  * one request goes out per pause.
  *
+ * For people with the Research tick, one more chip: "Worth a call" (PLAN-V29 T4-2, choice 27), my
+ * HubSpot companies the monthly scan picked, as My accounts lists them. A chip, as Results' "In
+ * HubSpot": it is on or off, and a picked chip shows its tick.
+ *
  * On a phone (PLAN-V10 G1), as on Results: the search and one "Filters" button, which says how
  * many filters are in use and opens the rest in a sheet that rises from the bottom.
  */
 import { Search, SlidersHorizontal, X } from 'lucide-react'
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import type { CompanyFacets, DealState } from '@/api/types'
-import { Segmented } from '@/components/motion'
+import { MY_ACCOUNTS, WORTH_A_CALL, WORTH_HINT } from '@/apps/research/account-words'
+import { ChipGroup, Segmented } from '@/components/motion'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -86,6 +91,32 @@ function SearchBox({ value, onSettle }: { value: string; onSettle: (value: strin
   )
 }
 
+const WORTH = 'worth'
+
+/** "Worth a call": on or off. On a laptop the hint is read with it; a phone's sheet shows it. */
+function WorthChip({
+  on,
+  onChange,
+  hinted,
+}: {
+  on: boolean
+  onChange: (on: boolean) => void
+  hinted?: boolean
+}) {
+  return (
+    <ChipGroup
+      aria-label={MY_ACCOUNTS}
+      options={[
+        { value: WORTH, label: WORTH_A_CALL, description: hinted ? WORTH_HINT : undefined },
+      ]}
+      value={on ? [WORTH] : []}
+      onChange={(value) => {
+        onChange(value.includes(WORTH))
+      }}
+    />
+  )
+}
+
 function Choice({
   label,
   anyLabel,
@@ -140,6 +171,8 @@ export interface FilterBarProps {
   facets: CompanyFacets | undefined
   /** True when this person sees the Lead Finder's rows (its tick). */
   leadsShown: boolean
+  /** True with the Research tick: the "Worth a call" chip (PLAN-V29 T4-2). */
+  worthShown: boolean
   onChange: (change: Partial<CompanyFilters>) => void
   onClear: () => void
   total: number | undefined
@@ -150,6 +183,7 @@ export function FilterBar({
   filters,
   facets,
   leadsShown,
+  worthShown,
   onChange,
   onClear,
   total,
@@ -195,6 +229,7 @@ export function FilterBar({
             cities={cities}
             owners={owners}
             leadsShown={leadsShown}
+            worthShown={worthShown}
             onChange={onChange}
             onClear={onClear}
             total={total}
@@ -260,6 +295,15 @@ export function FilterBar({
             }}
           />
         ) : null}
+        {worthShown ? (
+          <WorthChip
+            on={filters.worthACall}
+            hinted
+            onChange={(worthACall) => {
+              onChange({ worthACall })
+            }}
+          />
+        ) : null}
         {active > 0 ? (
           <Button type="button" variant="ghost" size="sm" onClick={onClear}>
             <X aria-hidden="true" />
@@ -295,6 +339,7 @@ function PhoneFilters({
   cities,
   owners,
   leadsShown,
+  worthShown,
   onChange,
   onClear,
   total,
@@ -303,14 +348,15 @@ function PhoneFilters({
   cities: Option[]
   owners: Option[]
   leadsShown: boolean
+  worthShown: boolean
   onChange: (change: Partial<CompanyFilters>) => void
   onClear: () => void
   total: number | undefined
 }) {
   const [open, setOpen] = useState(false)
-  const inSheet = [filters.city, filters.owner, filters.deal, filters.source].filter(
-    (value) => value !== null,
-  ).length
+  const inSheet =
+    [filters.city, filters.owner, filters.deal, filters.source].filter((value) => value !== null)
+      .length + (filters.worthACall ? 1 : 0)
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
@@ -378,6 +424,17 @@ function PhoneFilters({
                 onChange({ source: source as Source | null })
               }}
             />
+          ) : null}
+          {worthShown ? (
+            <div className="flex flex-col items-start gap-1.5">
+              <WorthChip
+                on={filters.worthACall}
+                onChange={(worthACall) => {
+                  onChange({ worthACall })
+                }}
+              />
+              <p className="text-caption text-muted-foreground">{WORTH_HINT}</p>
+            </div>
           ) : null}
         </div>
         <SheetFooter className="sticky bottom-0 mt-auto flex-row justify-between border-t bg-popover pb-[max(1rem,env(safe-area-inset-bottom))]">

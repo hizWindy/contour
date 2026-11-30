@@ -26,6 +26,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from apps.companies.accounts.job import JOB as ACCOUNT_SCAN_JOB
 from apps.companies.calls_nudge import JOB as CALLS_NUDGE_JOB
 from apps.companies.deals import CLOSED_STAGES
 from apps.companies.meeting_job import DEFAULT as MEETING_FORMS_DEFAULT
@@ -362,4 +363,6 @@ JOBS = (
     ),
     # The afternoon reminder about calls not sent yet (PLAN-V23 T2-3): calls_nudge.py.
     CALLS_NUDGE_JOB,
+    # My accounts' monthly scan (PLAN-V29 T4-1): accounts/job.py. Off until switched on.
+    ACCOUNT_SCAN_JOB,
 )

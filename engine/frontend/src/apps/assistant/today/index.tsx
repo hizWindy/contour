@@ -27,21 +27,31 @@
  *   anything, so they work while the AI is off or busy; Ctrl+K has them too.
  * - **After L** (or a row's "Log a call"), as the Log call panel closes, the focus goes back to the
  *   row it came from (PLAN-V23 T4-3), so J and K carry on from there by keyboard.
+ * - **Worth a call this month** (PLAN-V29 T4-2, choice 27): for people with the Research tick, my
+ *   top 5 from My accounts, last, with "Jump on this now" first and each company's strongest
+ *   reason. It is the website's own part, read apart from Today's answer (`GET
+ *   /companies/accounts/picks?limit=5`), so it shows once its answer is in, at the end, where its
+ *   coming moves nothing, and it shows nothing while that list is empty. Its rows are rows like
+ *   the others: J and K reach them, Enter opens the company and L logs a call with it. "See all"
+ *   opens My accounts in Research.
  */
 import { ChevronRight, ListPlus, ListTodo, Mail, RotateCcw } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { useAccountPicks } from '@/api/hooks/accounts'
 import { todayKey, useToday } from '@/api/hooks/assistant'
 import { useCallNoteOptions } from '@/api/hooks/call-note-counts'
 import { useStartMeetingForm } from '@/api/hooks/meetings'
-import type { Today, TodayCompany, TodayMeeting, TodayTask } from '@/api/types'
+import type { AccountPick, Today, TodayCompany, TodayMeeting, TodayTask } from '@/api/types'
 import type { LogTarget } from '@/apps/companies/call-logs/log-call'
 import { callLogsHref } from '@/apps/companies/call-logs/params'
 import { preReadHref } from '@/apps/companies/meetings/params'
 import { SyncButton, SyncLine } from '@/apps/companies/meetings/sync'
 import { CHECK_AND_SEND } from '@/apps/companies/meetings/words'
 import { LOG_A_CALL } from '@/apps/companies/words'
+import { seeAllWords, WORTH_A_CALL_THIS_MONTH } from '@/apps/research/account-words'
+import { ACCOUNTS_HREF, TODAY_PICKS } from '@/apps/research/params'
 import { useCan, useCanWrite, useIsViewer } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
 import { EmptyState } from '@/components/empty-state'
@@ -68,6 +78,7 @@ import {
   nextRowId,
   nothingToday,
   onPageOfRow,
+  pickRowId,
   preReadsOf,
   rowsOf,
   sees,
@@ -76,7 +87,15 @@ import {
   type TodayRow,
 } from './rows'
 import { PreReadRows } from './pre-reads'
-import { CallsRow, DealRow, MeetingRow, TaskRow, type RowAct, type RowBase } from './rows-view'
+import {
+  CallsRow,
+  DealRow,
+  MeetingRow,
+  PickRow,
+  TaskRow,
+  type RowAct,
+  type RowBase,
+} from './rows-view'
 import { SpeakBar } from './speak-bar'
 import { useTaskDone } from './use-done'
 import { useTodaySync } from './use-sync'
@@ -226,6 +245,10 @@ function TodayParts({
   const viewer = useIsViewer()
   const vOn = useVKeyOn()
   const canCompanies = useCan('companies.companies')
+  // My top 5 worth a call this month (PLAN-V29 T4-2): only with the Research tick.
+  const canResearch = useCan('companies.research')
+  const picked = useAccountPicks(TODAY_PICKS, { enabled: canResearch })
+  const picks: readonly AccountPick[] = canResearch ? (picked.data?.items ?? []) : []
   const canDraft = useCanWrite('companies.meetings')
   const canLogCalls = useCanWrite('companies.call_logs')
   const callsOn = useCallNoteOptions(canLogCalls).data?.enabled === true
@@ -241,7 +264,7 @@ function TodayParts({
   // The row Log call was opened from: the focus goes back to it as the panel closes.
   const logRow = useRef<string | null>(null)
 
-  const rows = rowsOf(today, { soonOpen })
+  const rows = rowsOf(today, { soonOpen, picks })
   const ids = rows.map((row) => row.id)
   const active = rows.find((row) => row.id === activeId)
 
@@ -355,6 +378,8 @@ function TodayParts({
         if (canCompanies) return { label: OPEN, to: companyHref(deal.company.key) }
         return deal.hubspot_url ? { label: OPEN_IN_HUBSPOT, href: deal.hubspot_url } : null
       }
+      case 'pick':
+        return canCompanies ? { label: OPEN, to: companyHref(row.pick.hubspot_id) } : null
     }
   }
 
@@ -477,6 +502,33 @@ function TodayParts({
     </Part>
   ) : null
 
+  const pickedTotal = picked.data?.total ?? 0
+  const picksPart =
+    picks.length > 0 ? (
+      <Part title={WORTH_A_CALL_THIS_MONTH}>
+        <ul className="divide-y border-t">
+          {picks.map((pick) => {
+            const row: TodayRow = { kind: 'pick', id: pickRowId(pick), pick }
+            return (
+              <li key={row.id}>
+                <PickRow {...base(row)} pick={pick} />
+              </li>
+            )
+          })}
+        </ul>
+        {pickedTotal > picks.length ? (
+          <PartLine>
+            <Link
+              to={ACCOUNTS_HREF}
+              className="rounded-sm text-link underline-offset-4 hover:underline"
+            >
+              {seeAllWords(pickedTotal)}
+            </Link>
+          </PartLine>
+        ) : null}
+      </Part>
+    ) : null
+
   const otherParts = (
     <>
       {sees(today, 'meetings') ? (
@@ -548,6 +600,7 @@ function TodayParts({
           {today.deals_more > 0 ? <PartLine>{dealsMoreWords(today.deals_more)}</PartLine> : null}
         </Part>
       ) : null}
+      {picksPart}
     </>
   )
 
@@ -559,20 +612,24 @@ function TodayParts({
   return (
     <>
       {nothingToday(today) ? (
-        <EmptyState
-          title={NOTHING_DUE}
-          description={
-            viewer ? undefined : vOn ? (
-              <>
-                <span className="touch:hidden">{next}</span>
-                <span className="hidden touch:inline">{nextTouch}</span>
-              </>
-            ) : (
-              // "Use V to speak" off (PLAN-V23 T4-1): the words name the Speak button instead.
-              nextTouch
-            )
-          }
-        />
+        <>
+          <EmptyState
+            title={NOTHING_DUE}
+            description={
+              viewer ? undefined : vOn ? (
+                <>
+                  <span className="touch:hidden">{next}</span>
+                  <span className="hidden touch:inline">{nextTouch}</span>
+                </>
+              ) : (
+                // "Use V to speak" off (PLAN-V23 T4-1): the words name the Speak button instead.
+                nextTouch
+              )
+            }
+          />
+          {/* Nothing due, but companies worth a call: the next step (PLAN-V29 T4-2). */}
+          {picksPart ? <div className="flex max-w-3xl flex-col gap-6">{picksPart}</div> : null}
+        </>
       ) : tasksPart ? (
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           {tasksPart}

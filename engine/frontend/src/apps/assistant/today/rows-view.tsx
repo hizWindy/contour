@@ -1,7 +1,8 @@
 /**
- * Today's rows (PLAN-V22 T2-2): a task, a meeting, a kind of call waiting, and a deal that needs a
- * nudge. Each row is the same shell: its words on the left, its buttons on the right (under the
- * words on a phone), and one main button: Log a call, Draft the pre-read, or Open.
+ * Today's rows (PLAN-V22 T2-2): a task, a meeting, a kind of call waiting, a deal that needs a
+ * nudge, and a company worth a call this month (PLAN-V29 T4-2). Each row is the same shell: its
+ * words on the left, its buttons on the right (under the words on a phone), and one main button:
+ * Log a call, Draft the pre-read, or Open.
  *
  * - **The active row** (J and K, a click, or the focus) has the selected tint and the Navy edge,
  *   as Call logs' cards do. Enter on it does its main button. The rows are plain rows, never a list
@@ -21,10 +22,11 @@ import {
 } from 'lucide-react'
 import { useId, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import type { TodayDeal, TodayMeeting, TodayTask } from '@/api/types'
+import type { AccountPick, TodayDeal, TodayMeeting, TodayTask } from '@/api/types'
 import { StatusLine } from '@/apps/companies/meetings/row-parts'
 import { dayText } from '@/apps/companies/meetings/words'
 import { needsLookTail, toConfirmTail } from '@/apps/companies/words'
+import { JumpBadge, ReasonLine } from '@/apps/research/reason'
 import { useOpensHubSpot } from '@/auth/hubspot-user'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
@@ -341,6 +343,33 @@ export function DealRow({ deal, ...base }: RowBase & { deal: TodayDeal }) {
           )}
         </>
       }
+    />
+  )
+}
+
+/**
+ * A company worth a call this month (PLAN-V29 T4-2): its name, "Jump on this now" when it is one,
+ * and its strongest reason, with where it came from. The rest of its reasons are in My accounts.
+ */
+export function PickRow({ pick, ...base }: RowBase & { pick: AccountPick }) {
+  const labelId = useId()
+  const top = pick.reasons[0]
+  return (
+    <RowShell
+      {...base}
+      labelledBy={labelId}
+      words={
+        <div className="flex min-w-0 flex-col gap-1">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span id={labelId} className="font-semibold break-words text-foreground">
+              {pick.company}
+            </span>
+            {pick.jump ? <JumpBadge /> : null}
+          </p>
+          {top ? <ReasonLine reason={top} /> : null}
+        </div>
+      }
+      buttons={base.main ? <ActButton act={base.main} context={`: ${pick.company}`} /> : null}
     />
   )
 }

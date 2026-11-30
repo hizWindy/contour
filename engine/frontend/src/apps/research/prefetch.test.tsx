@@ -2,7 +2,8 @@
  * Research's pages use what is started for them while their code downloads (PLAN-V7 C1, PLAN-V29
  * T3-3), as the Lead Finder's do (`apps/lead-finder/prefetch.test.tsx`, which covers Home and so
  * Research's Home card too): each early request is made once, and the page uses every one of them.
- * Then: nothing is started for someone without the Research tick.
+ * My accounts (T4-2) asks its own list, and only it: the Reports tab isn't open. Then: nothing is
+ * started for someone without the Research tick.
  */
 import { waitFor } from '@testing-library/react'
 import type { ComponentType } from 'react'
@@ -57,6 +58,20 @@ const PAGES: PageCase[] = [
     page: () => import('./index'),
   },
   {
+    name: 'My accounts',
+    address: '/research?view=accounts',
+    pattern: '/research',
+    page: () => import('./index'),
+    me: STAFF,
+  },
+  {
+    name: 'My accounts for another month, on its second page',
+    address: '/research?view=accounts&month=2026-10&page=2',
+    pattern: '/research',
+    page: () => import('./index'),
+    me: STAFF,
+  },
+  {
     name: 'A report',
     address: `/research/${REPORT_ID}`,
     pattern: '/research/:reportId',
@@ -104,11 +119,20 @@ describe('a Research page uses what is started for it while its code downloads',
     ])
   })
 
+  it('asks My accounts’ list, not the reports, when the address opens My accounts', () => {
+    const calls = stalledBackend()
+    const client = createTestQueryClient()
+    client.setQueryData(queryKeys.auth.me(), STAFF)
+    prefetchPage(routes, { pathname: '/research', search: '?view=accounts&month=2026-10' }, client)
+    expect([...calls.keys()]).toEqual(['/companies/accounts/picks?limit=50&offset=0&month=2026-10'])
+  })
+
   it('starts nothing for someone without the Research tick', () => {
     const calls = stalledBackend()
     const client = createTestQueryClient()
     client.setQueryData(queryKeys.auth.me(), signedInAs('staff', ['companies.companies']))
     prefetchPage(routes, { pathname: '/research', search: '' }, client)
+    prefetchPage(routes, { pathname: '/research', search: '?view=accounts' }, client)
     prefetchPage(routes, { pathname: `/research/${REPORT_ID}`, search: '' }, client)
     expect([...calls.keys()]).toEqual([])
   })

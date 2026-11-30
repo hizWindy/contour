@@ -11,9 +11,13 @@
  * - **Reports:** whose (`?who=mine` or `?who=team`; All, the default, has none), the search
  *   (`?q=northwind`) and the page (`?page=2`). A change of whose or of the search goes back to
  *   page 1.
+ * - **The view** (T4-2, choice 18): Reports, the default, or My accounts (`?view=accounts`), with
+ *   its own page and, from a link, another month (`?month=2026-11`). A change of view goes back to
+ *   page 1.
  *
  * The page and its prefetch build the list's request the same way, from here.
  */
+import type { AccountPicksQuery } from '@/api/hooks/accounts'
 import type { CurrentAsk, ReportsQuery } from '@/api/hooks/research'
 import type { ReportRow, ReportWho, ResearchStartIn } from '@/api/types'
 
@@ -229,3 +233,71 @@ export function reportsQuery(view: ReportsView): ReportsQuery {
  * Home finds its list there.
  */
 export const HOME_REPORTS: ReportsQuery = reportsQuery(FIRST_REPORTS)
+
+// --- The two views (choice 18) ---------------------------------------------------------------
+
+export type ResearchView = 'reports' | 'accounts'
+
+export function readView(search: URLSearchParams): ResearchView {
+  return search.get('view') === 'accounts' ? 'accounts' : 'reports'
+}
+
+/** The address with another view: its page and month start again. */
+export function writeView(search: URLSearchParams, view: ResearchView): URLSearchParams {
+  const params = new URLSearchParams(search)
+  for (const key of ['view', 'page', 'month']) params.delete(key)
+  if (view === 'accounts') params.set('view', 'accounts')
+  return params
+}
+
+/** My accounts in Research: Today's "See all" and Companies' empty "Worth a call" link here. */
+export const ACCOUNTS_HREF = `${RESEARCH_PATH}?view=accounts`
+
+// --- My accounts (T4-2, choices 26 and 27) ---------------------------------------------------
+
+export const PICKS_PAGE_SIZE = 50
+/** Today's part: the top 5. */
+export const TODAY_PICKS: AccountPicksQuery = { limit: 5 }
+const MONTH = /^[0-9]{4}-(0[1-9]|1[0-2])$/
+
+export interface AccountsView {
+  /** Another month's list, like 2026-11. Null: the newest one that covered me. */
+  month: string | null
+  /** The page, from 0. The address shows it from 1. */
+  page: number
+}
+
+export function readAccounts(search: URLSearchParams): AccountsView {
+  const month = search.get('month')
+  const page = Number.parseInt(search.get('page') ?? '1', 10)
+  return {
+    month: month !== null && MONTH.test(month) ? month : null,
+    page: Number.isFinite(page) && page > 1 ? page - 1 : 0,
+  }
+}
+
+export function writeAccounts(
+  search: URLSearchParams,
+  changes: Partial<AccountsView>,
+): URLSearchParams {
+  const next: AccountsView = { ...readAccounts(search), ...changes }
+  const params = new URLSearchParams(search)
+  for (const key of ['month', 'page']) params.delete(key)
+  if (next.month !== null && MONTH.test(next.month)) params.set('month', next.month)
+  if (next.page > 0) params.set('page', String(next.page + 1))
+  return params
+}
+
+/** What the list asks the server for, the same from the page and from its prefetch. */
+export function picksQuery(view: AccountsView): AccountPicksQuery {
+  return {
+    limit: PICKS_PAGE_SIZE,
+    offset: view.page * PICKS_PAGE_SIZE,
+    ...(view.month ? { month: view.month } : {}),
+  }
+}
+
+/** A pick's company page, by its HubSpot id. */
+export function companyPath(hubspotId: string): string {
+  return `/companies/${encodeURIComponent(hubspotId)}`
+}
