@@ -11,6 +11,7 @@ import pytest
 from fastapi import FastAPI
 
 from core.api.routes import api_routes
+from core.auth.features import OPT_IN_FEATURES
 from core.hubspot.models import (
     HubSpotCall,
     HubSpotContact,
@@ -28,6 +29,7 @@ from tests.companies.helpers import (
     soon,
 )
 from tests.core.auth_world import World, make_account, sign_in
+from tests.core.test_v19_access_passwords import api_route_guards
 from tests.lead_finder.factories import make_lead
 
 pytestmark = pytest.mark.integration
@@ -63,16 +65,37 @@ PLATFORM_ADMIN_ONLY = {("GET", f"{API}/assistant/voice/month")}
 OWN_SWITCH = {("POST", f"{API}/assistant/voice/session")}
 
 
-def open_to(answer: httpx.Response, method: str, path: str, *, admin: bool) -> bool:
+def opt_in_routes(app: FastAPI) -> set[tuple[str, str]]:
+    """The routes behind the Research or Deals tick only (PLAN-V29): an old `apps` list never
+    brings those ticks, so a person with the Companies project but neither tick gets 403."""
+    found: set[tuple[str, str]] = set()
+    for path, methods, guards in api_route_guards(app):
+        features = [mark[1] for mark in guards if mark[0] == "feature"]
+        if features and all(set(listed) <= set(OPT_IN_FEATURES) for listed in features):
+            found |= {(method, path) for method in methods}
+    return found
+
+
+def open_to(
+    answer: httpx.Response,
+    method: str,
+    path: str,
+    *,
+    admin: bool,
+    opt_in: set[tuple[str, str]] | None = None,
+) -> bool:
     """The route let this person through: anything but a 403, or the 403 of a route with a rule
-    of its own: Admin only (for someone who isn't an Admin), the Platform admin only, or each
-    person's own live voice switch."""
+    of its own: Admin only (for someone who isn't an Admin), the Platform admin only, each
+    person's own live voice switch, or a Research or Deals tick (`opt_in`, for someone who isn't
+    an Admin: an Admin has both)."""
     if answer.status_code != 403:
         return True
     code = answer.json()["code"]
     if (method, path) in ADMIN_ONLY and not admin and code == "admin_only":
         return True
     if (method, path) in PLATFORM_ADMIN_ONLY and code == "platform_admin_only":
+        return True
+    if (method, path) in (opt_in or set()) and not admin and code == "feature_not_allowed":
         return True
     return (method, path) in OWN_SWITCH and code == "live_voice_not_allowed"
 
@@ -102,12 +125,13 @@ async def test_every_companies_route_walked_as_four_accounts(
     """E2: no tick, Companies only, Companies and the Lead Finder, and an Admin."""
     await a_small_copy(world)
     await person(world, login, apps=apps, role=role)
+    opt_in = opt_in_routes(world.app)
     async with world.browser() as client:
         assert (await sign_in(client, login=login)).status_code == 200
         for method, path in companies_routes(world.app):
             answer = await client.request(method, filled(path) + "?q=ab", json={})
             if open_:
-                assert open_to(answer, method, path, admin=role == "admin"), (
+                assert open_to(answer, method, path, admin=role == "admin", opt_in=opt_in), (
                     login,
                     method,
                     path,
@@ -120,10 +144,17 @@ async def test_every_companies_route_walked_as_four_accounts(
 
 async def test_with_the_tick_every_companies_route_is_open(world: World) -> None:
     await a_small_copy(world)
+    opt_in = opt_in_routes(world.app)
+    assert ("POST", f"{API}/deals/{{deal_id}}/fills") in opt_in  # PLAN-V29 T5-4
+    assert ("POST", f"{API}/assistant/tasks") not in opt_in  # the Deals tick may add one too
     async with signed_in_as(world, "mia", ["companies"]) as client:
         for method, path in companies_routes(world.app):
             answer = await client.request(method, filled(path) + "?q=ab", json={})
-            assert open_to(answer, method, path, admin=False), (method, path, answer.text)
+            assert open_to(answer, method, path, admin=False, opt_in=opt_in), (
+                method,
+                path,
+                answer.text,
+            )
 
 
 # --- B2: the list ------------------------------------------------------------------------------

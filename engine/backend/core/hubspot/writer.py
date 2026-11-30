@@ -18,12 +18,12 @@ list. The core then:
    note that may have landed is not sent again (the log says to check HubSpot).
 4. Our copy of the company is updated at once after it is written, so pages show it.
 5. **Shared with the activity writer** (PLAN-V17 T1-5, `activities.py`: a call, field changes,
-   tasks and a note) and a task's status (PLAN-V22 T1-4, `tasks.py`: Done and reopen): the one
-   open write per subject (`latest_write`, `save_preview`), the claim (`claim_write`,
-   `take_over_write`, `Claim`), the step log (`steps_of`, `steps_json`, `save_steps`,
-   `failed_step`, `status_of`, `error_of`), `note_html`, `choice_code`, `refresh_copy` and the
-   `core.hubspot_writes` table. One log for all three. A plan's `kind` says which writer made a
-   row, and each writer refuses the others' rows.
+   tasks and a note), a task's status (PLAN-V22 T1-4, `tasks.py`: Done and reopen) and a deal's
+   empty fields (PLAN-V29 T5-4, `fills.py`): the one open write per subject (`latest_write`,
+   `save_preview`), the claim (`claim_write`, `take_over_write`, `Claim`), the step log
+   (`steps_of`, `steps_json`, `save_steps`, `failed_step`, `status_of`, `error_of`), `note_html`,
+   `choice_code`, `refresh_copy` and the `core.hubspot_writes` table. One log for all four. A
+   plan's `kind` says which writer made a row, and each writer refuses the others' rows.
 
 It is off unless `HUBSPOT_WRITE_ENABLED=true` (`HubSpotWritesOff`, "Waiting for write access").
 """
@@ -69,7 +69,7 @@ StepName = Literal["company", "note", "list"]  # the Lead Finder's steps
 STEP_NAME = r"^(?:company|note|list|call|fields|task:[1-9][0-9]*|meeting|fyi|status)$"
 StepStatus = Literal["done", "failed", "uncertain", "skipped"]
 WriteStatus = Literal["previewed", "writing", "done", "partial", "failed", "uncertain"]
-PlanKind = Literal["company", "activity", "task"]
+PlanKind = Literal["company", "activity", "task", "deal"]
 OPEN = ("previewed", "failed")  # a new preview may plan these again
 CONTINUE = ("partial", "uncertain")  # applying again finishes these
 NOTE_MAX_CHARS = 60_000  # HubSpot's note body limit is 65,536
@@ -161,11 +161,14 @@ class WritePlan(BaseModel):
         description=(
             "company: the Lead Finder's send (a company, a note, a list). activity: a call, "
             "field changes, follow-up tasks and a note on one company (PLAN-V17). task: one "
-            "task ticked done or opened again (PLAN-V22)"
+            "task ticked done or opened again (PLAN-V22). deal: a deal's empty fields filled "
+            "(PLAN-V29)"
         ),
     )
     contact_id: str | None = Field(None, description="An activity's person in HubSpot")
-    deal_id: str | None = Field(None, description="An activity's deal in HubSpot")
+    deal_id: str | None = Field(
+        None, description="An activity's deal in HubSpot, or the deal whose fields are filled"
+    )
     owner_id: str | None = Field(
         None, description="The rep's HubSpot owner id. null: HubSpot shows it as unassigned"
     )
@@ -192,7 +195,8 @@ class StepResult(BaseModel):
         description=(
             "company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, "
             "meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once "
-            "the call is in HubSpot); status (a task ticked done or opened again)"
+            "the call is in HubSpot); status (a task ticked done or opened again); fields (a "
+            "deal's empty fields filled, PLAN-V29)"
         ),
         examples=["task:1"],
     )

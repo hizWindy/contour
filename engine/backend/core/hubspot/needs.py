@@ -3,6 +3,11 @@
 A project lists the scopes it reads and writes with in its `AppSpec` (`hubspot_needs`). The core
 joins those with the connection check, so the Admin page can say, for example: "Lead Finder:
 reading ready. Sending waits for crm.objects.companies.write."
+
+A write that one part of a project needs on its own is a `WritePart` (PLAN-V29 T5-4): while its
+scope is missing, only that part waits, and the summary says so ("Filling deal fields waits for
+crm.objects.deals.write."). The project's sending doesn't wait for it: the Companies page's call
+notes go on while the key can't write deals.
 """
 
 from collections.abc import Sequence
@@ -18,12 +23,23 @@ WriteState = Literal["ready", "waiting", "off", "unknown", "not_needed"]
 
 
 @dataclass(frozen=True)
+class WritePart:
+    """A write one part of a project needs on its own: its scope, and what it lets the project
+    do, in plain words for the Admin page, like "Filling deal fields"."""
+
+    scope: str
+    what: str
+
+
+@dataclass(frozen=True)
 class HubSpotNeeds:
-    """The scopes a project needs. `uses` says why, in plain words, for the Admin page."""
+    """The scopes a project needs. `uses` says why, in plain words, for the Admin page. `parts`:
+    the writes one part needs on its own, which never hold up the project's other sending."""
 
     read: tuple[str, ...] = ()
     write: tuple[str, ...] = ()
     uses: str = ""
+    parts: tuple[WritePart, ...] = ()
 
 
 class ProjectReadiness(BaseModel):
@@ -32,7 +48,9 @@ class ProjectReadiness(BaseModel):
     uses: str = Field(description="What the project uses HubSpot for")
     reading: ReadState
     sending: WriteState
-    waiting_for: list[str] = Field(description="The scopes still missing, reads first")
+    waiting_for: list[str] = Field(
+        description="The scopes still missing: reads first, then writes, then a part's own"
+    )
     summary: str = Field(description="One line for a person, like 'reading ready'")
 
 
@@ -48,6 +66,7 @@ def readiness(
     unknown_reads = [s for s in needs.read if check.state_of(s) == "unknown"]
     missing_writes = [s for s in needs.write if check.state_of(s) == "no"]
     unknown_writes = [s for s in needs.write if check.state_of(s) == "unknown"]
+    missing_parts = [part for part in needs.parts if check.state_of(part.scope) == "no"]
 
     reading: ReadState = (
         "waiting" if missing_reads else "unknown" if unknown_reads or not check.key_set else "ready"
@@ -64,18 +83,19 @@ def readiness(
     else:
         sending = "ready"
 
-    parts = [_reading_words(reading, missing_reads, check)]
+    sentences = [_reading_words(reading, missing_reads, check)]
     if sending != "not_needed":
         words = _sending_words(sending, missing_writes)
-        parts.append(words[:1].upper() + words[1:])  # a new sentence
+        sentences.append(words[:1].upper() + words[1:])  # a new sentence
+    sentences += [f"{part.what} waits for {part.scope}" for part in missing_parts]
     return ProjectReadiness(
         app=app,
         title=title,
         uses=needs.uses,
         reading=reading,
         sending=sending,
-        waiting_for=[*missing_reads, *missing_writes],
-        summary=f"{title}: {'. '.join(parts)}.",
+        waiting_for=[*missing_reads, *missing_writes, *(part.scope for part in missing_parts)],
+        summary=f"{title}: {'. '.join(sentences)}.",
     )
 
 

@@ -117,6 +117,10 @@ ROUTES = [
     ("POST", f"{API}/companies/assistant/research"),  # PLAN-V27 T4-2
     ("POST", f"{API}/companies/assistant/voice/session"),  # PLAN-V28 T1-2
     ("GET", f"{API}/companies/assistant/voice/month"),  # PLAN-V28 T1-5
+    # Deals (PLAN-V29 T5-4): Update HubSpot with a deal review's fills.
+    ("GET", f"{API}/companies/deals/{{deal_id}}/fills"),
+    ("POST", f"{API}/companies/deals/{{deal_id}}/fills/preview"),
+    ("POST", f"{API}/companies/deals/{{deal_id}}/fills"),
     ("POST", f"{API}/auth/login"),
     ("POST", f"{API}/auth/logout"),
     ("POST", f"{API}/auth/logout-everywhere"),

@@ -7,6 +7,7 @@ import uuid
 from typing import Any, cast
 
 import pytest
+from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from sqlalchemy import select, text
 
@@ -70,17 +71,41 @@ def _route_guards(route: APIRoute) -> list[tuple[Any, ...]]:
     return found
 
 
+def api_route_guards(app: FastAPI) -> list[tuple[str, frozenset[str], list[tuple[Any, ...]]]]:
+    """Every API route's full path, its methods and its guards. Newer FastAPI keeps an included
+    router as one lazy entry in `app.routes`, so a plain loop over it sees no route at all
+    (`core/api/routes.py`): this asks FastAPI for the real ones, as `api_routes` does."""
+    try:
+        from fastapi.routing import iter_route_contexts
+    except ImportError:  # an older FastAPI copies included routes into app.routes
+        return [
+            (route.path, frozenset(route.methods or ()), _route_guards(route))
+            for route in app.routes
+            if isinstance(route, APIRoute)
+        ]
+    return [
+        (
+            context.path or "",
+            frozenset(context.methods or ()),
+            _route_guards(context.original_route),
+        )
+        for context in iter_route_contexts(app.routes)
+        if isinstance(context.original_route, APIRoute)
+    ]
+
+
 def test_every_api_route_has_an_explicit_access_guard() -> None:
     """Every route on create_app() must declare its tick/role/app guard or be an explicit
     public, self-auth, or shared-read route (PLAN-V19 T1-4)."""
     app = create_app()
     unguarded: list[tuple[str, str]] = []
-    for route in app.routes:
-        if not isinstance(route, APIRoute) or not route.path.startswith("/api/"):
+    checked = 0
+    for path, methods, guards in api_route_guards(app):
+        if not path.startswith("/api/"):
             continue
-        guards = _route_guards(route)
-        for method in sorted(route.methods or ()):
-            key = (method, route.path)
+        checked += 1
+        for method in sorted(methods):
+            key = (method, path)
             if key in PUBLIC_ROUTES or key in SELF_AUTH_ROUTES or key in SHARED_SIGNED_IN_READS:
                 continue
             if not guards:
@@ -91,7 +116,8 @@ def test_every_api_route_has_an_explicit_access_guard() -> None:
                 for g in guards
             )
             if method in {"POST", "PUT", "PATCH", "DELETE"} and not has_write_guard:
-                unguarded.append((method, f"{route.path} (missing write guard: {guards})"))
+                unguarded.append((method, f"{path} (missing write guard: {guards})"))
+    assert checked > 100  # the walk really reads the routes
     assert unguarded == []
 
 

@@ -8,6 +8,7 @@ import pytest
 
 from core.hubspot.check import (
     ACTIVITY_WRITE_SCOPE,
+    DEALS_WRITE_SCOPE,
     KNOWN_SCOPES,
     MISSING_DETAIL,
     PROBES,
@@ -53,6 +54,7 @@ async def test_a_read_key_reads_yes_and_writes_no_and_nothing_is_written() -> No
         **dict.fromkeys(READ_SCOPES, "yes"),
         **dict.fromkeys(WRITE_SCOPES, "no"),
         PEOPLE_SCOPE: "no",  # contacts wait for the HubSpot admin (PLAN-V10 C1)
+        DEALS_WRITE_SCOPE: "no",  # so do deal fields (PLAN-V29 A4)
     }
     assert not any(call.startswith(("create", "update", "add_to")) for call in fake.calls)
 
@@ -79,7 +81,7 @@ async def test_calls_notes_tasks_and_meetings_are_each_read_on_their_own() -> No
 
 async def test_a_key_with_write_scopes_reads_yes_everywhere() -> None:
     fake = FakeHubSpot()
-    fake.scopes |= set(WRITE_SCOPES)
+    fake.scopes |= {*WRITE_SCOPES, DEALS_WRITE_SCOPE}
     fake.grant_people()
     assert set(states(await check_connection(fake)).values()) == {"yes"}
 

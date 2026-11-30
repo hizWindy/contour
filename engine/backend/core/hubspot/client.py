@@ -70,8 +70,9 @@ MAX_DETAIL_CHARS = 300
 # calls, tasks, notes and meetings: written and read for call notes and the pre-meeting form
 # (PLAN-V17).
 ObjectType = Literal["companies", "deals", "notes", "contacts", "calls", "tasks", "meetings"]
-# What `probe_write_scope` can try: a record kind (a change to record 0), or a list.
-WriteScopeProbe = Literal["companies", "lists", "calls", "notes", "tasks", "meetings"]
+# What `probe_write_scope` can try: a record kind (a change to record 0), or a list. deals: filling
+# a deal's empty fields (PLAN-V29 T5-4).
+WriteScopeProbe = Literal["companies", "deals", "lists", "calls", "notes", "tasks", "meetings"]
 # The kinds of record a new record can be linked to when it is made.
 LinkKind = Literal["companies", "contacts", "deals"]
 # Searches that are reads: HubSpot uses POST for them, so the method alone can't say.

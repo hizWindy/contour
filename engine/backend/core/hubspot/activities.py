@@ -466,7 +466,7 @@ async def preview_activity(
             change = _field_change(item, info, found)
         changes.append(change)
         if info is not None:
-            kinds[item.property] = _kind(info)
+            kinds[item.property] = field_kind(info)
 
     unassigned = request.owner_id is None and (request.call is not None or bool(request.tasks))
     on_meeting = MEETING in planned_steps(
@@ -543,7 +543,7 @@ def _field_change(item: FieldSet, info: PropertyInfo | None, found: HubSpotObjec
             reason=NO_FIELD_DETAIL,
             seen=seen,
         )
-    kind = _kind(info)
+    kind = field_kind(info)
     current = found.text(item.property)
     problem: str | None = None
     if kind == "choice":
@@ -555,8 +555,8 @@ def _field_change(item: FieldSet, info: PropertyInfo | None, found: HubSpotObjec
         if seen is not None:
             seen = choice_code(info, seen) or seen  # what the rep saw, as HubSpot's code
     else:
-        problem = _value_problem(kind, value)
-    if problem is None and _same(kind, value, current):
+        problem = value_problem(kind, value)
+    if problem is None and same_value(kind, value, current):
         problem = ALREADY_DETAIL
     return FieldChange(
         property=item.property,
@@ -566,11 +566,15 @@ def _field_change(item: FieldSet, info: PropertyInfo | None, found: HubSpotObjec
         write=problem is None,
         reason=problem,
         seen=seen,
-        changed_since=not _same(kind, seen, current),
+        changed_since=not same_value(kind, seen, current),
     )
 
 
-def _kind(info: PropertyInfo) -> FieldKind:
+# --- A field's kind and values: shared with the deal fill (PLAN-V29 T5-4, `fills.py`) ----------
+
+
+def field_kind(info: PropertyInfo) -> FieldKind:
+    """How a field's values are read and compared: a pick list, a date, a number or text."""
     if info.choices:
         return "choice"
     if info.type == "date":
@@ -580,7 +584,7 @@ def _kind(info: PropertyInfo) -> FieldKind:
     return "text"
 
 
-def _value_problem(kind: FieldKind, value: str) -> str | None:
+def value_problem(kind: FieldKind, value: str) -> str | None:
     """Why HubSpot can't take this value, checked by code (never guessed), or None."""
     if not value:
         return EMPTY_DETAIL
@@ -591,7 +595,7 @@ def _value_problem(kind: FieldKind, value: str) -> str | None:
     return None
 
 
-def _same(kind: str, first: str | None, second: str | None) -> bool:
+def same_value(kind: str, first: str | None, second: str | None) -> bool:
     """Whether two of a field's values are the same: as days, numbers or HubSpot's codes. An
     empty value is only the same as another empty one."""
     a, b = (first or "").strip(), (second or "").strip()
@@ -1187,9 +1191,9 @@ async def _fields_step(session: AsyncSession, hubspot: HubSpot, run: _Run) -> St
             continue
         kind = str(kinds.get(change.property, "text"))
         now = found.text(change.property)
-        if _same(kind, now, change.value):
+        if same_value(kind, now, change.value):
             there.append(change.property)  # HubSpot has it already: an earlier try landed
-        elif _same(kind, now, change.current) and _same(kind, now, change.seen):
+        elif same_value(kind, now, change.current) and same_value(kind, now, change.seen):
             send[change.property] = change.value
         else:
             held.append(change)
@@ -1253,7 +1257,8 @@ async def _patched(
     if found is None:
         return False
     return all(
-        _same(str(kinds.get(name, "text")), found.text(name), value) for name, value in sent.items()
+        same_value(str(kinds.get(name, "text")), found.text(name), value)
+        for name, value in sent.items()
     )
 
 

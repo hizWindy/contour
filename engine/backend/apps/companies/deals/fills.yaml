@@ -1,0 +1,58 @@
+# The deal fields a deal review may fill in HubSpot (PLAN-V29 T5-4, choice 34). TBC with Levi:
+# which fields.
+#
+# Each is a field a call note can say. The review offers Claude only the listed fields that are
+# empty, and a fill names its source call. Only an empty field is written, once, after a preview,
+# the website's 5-second hold with Undo and a person's OK. Changing a filled field, or a stage,
+# isn't in PLAN-V29.
+#
+# - id: our name for the field: one of our deal columns (amount, close_date, next_step), or one of
+#   Contour's own deal fields in core/hubspot/fields.yaml (deal_custom). HubSpot's field name comes
+#   from there, so no HubSpot field name is typed twice.
+# - label: the words on screen.
+# - kind: the value it takes: text, a date (YYYY-MM-DD), a number (digits only), or a choice (one
+#   of HubSpot's choices, by its label). Code checks the value against HubSpot's own field before
+#   anything is written, never the AI alone. Our columns' kinds are fixed: amount is a number,
+#   close_date a date, next_step text. Contour's own fields' kinds in HubSpot are TBC until the
+#   key reads them at the laptop.
+# - hint: how Claude is told to write the value, in plain words. No digits a check could take for a
+#   phone number: "YYYY-MM-DD", not a real date.
+#
+# Left out on purpose: decision_maker_tagged and two_contacts_added. They say whether something
+# was done in HubSpot itself, which no call note can tell.
+#
+# The backend checks this list when it starts, and won't start if a field isn't in that map.
+
+fields:
+  - id: next_step
+    label: Next step
+    kind: text
+    hint: one short sentence
+  - id: close_date
+    label: Close date
+    kind: date
+    hint: a date, as YYYY-MM-DD
+  - id: amount
+    label: Amount
+    kind: number
+    hint: Australian dollars, digits only, like 450000
+  - id: strong_incumbent
+    label: Strong incumbent
+    kind: choice
+    hint: Yes, No or Not sure
+  - id: second_contact_talked_to
+    label: Second contact talked to
+    kind: choice
+    hint: Yes or No
+  - id: last_connected_call
+    label: Last connected call
+    kind: date
+    hint: the call's date, as YYYY-MM-DD
+  - id: deal_overview
+    label: Deal overview
+    kind: text
+    hint: one or two short sentences
+  - id: risks_and_challenges
+    label: Risks and challenges
+    kind: text
+    hint: one or two short sentences

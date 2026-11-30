@@ -22,8 +22,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config import Settings, get_settings
-from core.hubspot.check import ConnectionCheck, check_connection
-from core.hubspot.client import HubSpot, get_hubspot
+from core.hubspot.check import ConnectionCheck, ScopeState, check_connection
+from core.hubspot.client import HubSpot, WriteScopeProbe, get_hubspot
 from core.hubspot.meetings import MeetingsRefresher, SyncAnswer
 from core.hubspot.needs import ProjectReadiness, readiness
 from core.hubspot.service import HubSpotSummary, summary
@@ -160,6 +160,50 @@ async def connection_check(app: FastAPI, *, refresh: bool) -> ConnectionCheck:
     async with open_hubspot(app) as client:
         found = await check_connection(client)
     app.state.hubspot_check = (found, time.monotonic())
+    return found
+
+
+def known_write_scope(app: FastAPI, scope: str) -> ScopeState | None:
+    """What this backend knows now about a write scope, without asking HubSpot: the newest answer
+    that is still fresh (`CHECK_FRESH_SECONDS`), from the connection check (yes or no) or one
+    this backend learned (a probe, or a write HubSpot refused). None when it knows nothing."""
+    now = time.monotonic()
+    answers: list[tuple[float, ScopeState]] = []
+    checked: tuple[ConnectionCheck, float] | None = getattr(app.state, "hubspot_check", None)
+    if checked is not None and now - checked[1] < CHECK_FRESH_SECONDS:
+        state = checked[0].state_of(scope)
+        if state != "unknown":
+            answers.append((checked[1], state))
+    learned = _learned(app).get(scope)
+    if learned is not None and now - learned[1] < CHECK_FRESH_SECONDS:
+        answers.append((learned[1], learned[0]))
+    return max(answers, key=lambda answer: answer[0])[1] if answers else None
+
+
+async def write_scope_state(
+    app: FastAPI, hubspot: HubSpot, scope: str, probe: WriteScopeProbe
+) -> ScopeState:
+    """Whether the key may write with one scope (PLAN-V29 T5-4: the deals scope, before a deal's
+    fields are filled): what this backend knows (`known_write_scope`), else one probe now, which
+    is free (it aims at record 0, so it writes nothing) and kept as long as a check is.
+    "unknown" when HubSpot's answer says neither: the write itself then finds out."""
+    known = known_write_scope(app, scope)
+    if known is not None:
+        return known
+    answer = await hubspot.probe_write_scope(probe)
+    found: ScopeState = "yes" if answer is True else "no" if answer is False else "unknown"
+    learn_write_scope(app, scope, found)
+    return found
+
+
+def learn_write_scope(app: FastAPI, scope: str, state: ScopeState) -> None:
+    """Keeps what this backend learned about a write scope, like a write HubSpot refused for a
+    missing permission, so `write_scope_state` says so without asking HubSpot again."""
+    app.state.hubspot_write_scopes = {**_learned(app), scope: (state, time.monotonic())}
+
+
+def _learned(app: FastAPI) -> dict[str, tuple[ScopeState, float]]:
+    found: dict[str, tuple[ScopeState, float]] = getattr(app.state, "hubspot_write_scopes", {})
     return found
 
 

@@ -13,8 +13,9 @@ note can fill, and one suggested email. Paid and small: about US$0.02 a deal (TB
   company is written {company} and each person {person1}, {person2} ... (`facts.hide`). No web
   search.
 - **No made-up facts** (`check_answer`): a line that cites no fact id the facts have is dropped;
-  a fill must name an empty field, cite a call, and hold no email or phone number; the email keeps
-  its subject and 3 to 5 lines, or goes. Hidden names are written back for the person reading it.
+  a fill must name an empty field on the fill list (`fills.yaml`, T5-4), cite a call, and hold no
+  email or phone number; the email keeps its subject and 3 to 5 lines, or goes. Hidden names are
+  written back for the person reading it. "Update HubSpot" writes a fill (`update.py`, T5-4).
 - **Brakes:** `deal_review_enabled` (off by default), the day cap for all deal reviews together
   (`deal_review_cap_usd`, US$5 TBC, counted from the search log since midnight in Melbourne), the
   daily limit for all Claude spending and the lanes (the shared client). A ready review is reused
@@ -24,7 +25,8 @@ note can fill, and one suggested email. Paid and small: about US$0.02 a deal (TB
 
 The prompt is `review.md`, with a version from its fingerprint. The routes come with the Deals tab
 (T5-5): they check the Deals tick, and keep a review made with a research report from anyone
-without the Research tick (`may_see`).
+without the Research tick (`may_see`). The runner lives in `app.state.deal_review_runner`, and the
+backend stops it when it stops (`stop_deal_reviews` in app.py).
 """
 
 import asyncio
@@ -46,6 +48,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.companies.deals.checks import MELBOURNE, DealChecks, check_deal, deal_facts, span
+from apps.companies.deals.fills import fill_fields
 from apps.companies.deals.models import DealReview
 from apps.companies.deals.playbook import load_playbook
 from apps.companies.facts import (
@@ -94,9 +97,6 @@ MAX_MISSING: Final = 4
 MAX_SIGNS: Final = 3
 EMAIL_LINES: Final = (3, 5)
 STUCK_MINUTES: Final = 5  # a review still running after this, with no task behind it, has failed
-# Our own deal columns a call note may fill. Contour's own deal fields may be filled too. Which
-# ones T5-4 really writes is its list (TBC).
-FILLABLE_COLUMNS: Final = ("amount", "close_date", "next_step")
 EM_DASH: Final = chr(0x2014)  # the website shows no em dashes (DESIGN.md)
 EN_DASH: Final = chr(0x2013)
 
@@ -325,6 +325,7 @@ class ReviewPack:
     names: list[tuple[str, str]] = field(default_factory=list)  # (name, mark) to hide
     people: dict[str, str] = field(default_factory=dict)  # a person's mark -> their name
     fillable: dict[str, str] = field(default_factory=dict)  # empty fields: our name -> words
+    hints: dict[str, str] = field(default_factory=dict)  # how each one's value is written
     report_used: bool = False
 
     def add(
@@ -538,9 +539,10 @@ async def build_pack(
         pack.add("deal", f"Missing for this stage: {words}.", "Deal playbook")
     for good in play.next_steps:
         pack.add("deal", f"A good next step at this stage: {good}", "Deal playbook")
-    for name in (*FILLABLE_COLUMNS, *load_field_map().deal_custom):
-        if not _filled(deal, name):
-            pack.fillable[name] = labels.get(name, name.replace("_", " "))
+    for item in fill_fields():  # the fields "Update HubSpot" may write (T5-4)
+        if not _filled(deal, item.id):
+            pack.fillable[item.id] = item.label
+            pack.hints[item.id] = item.hint
 
     # The calls with the company, newest first.
     calls = await _calls(session, deal.hubspot_company_id)
@@ -625,14 +627,18 @@ def review_prompt(pack: ReviewPack, *, names_ok: bool, today: date) -> str:
         for fact in pack.facts
     )
     fillable = (
-        "\n".join(f"- {name}: {words}" for name, words in pack.fillable.items())
+        "\n".join(
+            f"- {name}: {words}" + (f" ({pack.hints[name]})" if pack.hints.get(name) else "")
+            for name, words in pack.fillable.items()
+        )
         if pack.fillable
         else "None: every field we track is filled."
     )
     return (
         f"Review this deal for the salesperson. Today is {day(today)}.{hidden}\n\n"
         f"Facts:\n{facts}\n\n"
-        f"Empty fields a call note may fill (name: what it is):\n{fillable}"
+        f"Empty fields a call note may fill (name: what it is, and how to write its value):\n"
+        f"{fillable}"
     )
 
 
@@ -924,13 +930,26 @@ class ReviewRunner:
             await asyncio.gather(*list(self._tasks.values()), return_exceptions=True)
 
     async def stop(self, *, wait_seconds: float = 5.0) -> list[uuid.UUID]:
-        """Stops every review this runner started, each failed in plain words."""
+        """Stops every review this runner started, for a clean shutdown, as call prep's runner
+        does (PLAN-V15 T3-7): each is failed in plain words (`STOPPED`), and what it had spent is
+        logged, so a deploy never hides the reviews' spending. A Claude request cut off mid-way
+        may still be billed (TBC): only what was recorded is logged."""
         running = list(self._tasks.items())
         for _, task in running:
             task.cancel()
         if running:
             await asyncio.wait([task for _, task in running], timeout=wait_seconds)
-        return [review_id for review_id, _ in running]
+        stopped = [review_id for review_id, _ in running]
+        if stopped:
+            async with self.sessions() as session:
+                for review_id in stopped:
+                    row = await session.get(DealReview, review_id)
+                    spent = row.cost_usd if row is not None else None
+                    log.info(
+                        "deal_review_stopped",
+                        extra={"review_id": str(review_id), "spent_usd": str(spent or 0)},
+                    )
+        return stopped
 
     async def run(self, review_id: uuid.UUID, context: ReviewContext) -> None:
         """Runs one review to the end. It never raises: a problem fails it in plain words."""

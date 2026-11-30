@@ -750,6 +750,18 @@ class AssistantTaskIn(BaseModel):
         pattern=r"^[A-Za-z0-9_-]+$",
         description="A teammate's HubSpot owner id, from GET /team. None: me",
     )
+    deal_id: str | None = Field(
+        None,
+        max_length=32,
+        pattern=r"^[0-9]+$",
+        description=(
+            "The deal the task is about (PLAN-V29 T5-4: the Deals tab's 'Make it a task'): the "
+            "task is linked to the deal too. One of the company's deals in our HubSpot copy "
+            "(422 `deal_not_on_company` otherwise). None: the company only, which needs the Call "
+            "logs or the Meetings tick: with the Deals tick only, 403 `feature_not_allowed`"
+        ),
+        examples=["501"],
+    )
 
 
 # --- The team email (T1-5, the contract's part 4) -------------------------------------------------

@@ -32,6 +32,8 @@ touches no real data. It follows the `HubSpot` protocol (core/hubspot/client.py)
   `linked("deals", "contacts")` answers. Like every link, the fake reads them with the first
   kind's scope. HubSpot is expected to refuse them without the contacts scope (TBC): a test that
   wants that refusal queues it in `fail["linked_deals_contacts"]`.
+- A deal's fields are written with the deals write scope (PLAN-V29 T5-4, `DEALS_WRITE_SCOPE`).
+  The fake key starts without it, as Contour's did on 15 Nov 2026 (A4): `grant_deal_writes`.
 """
 
 import fnmatch
@@ -41,7 +43,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import count
 
-from core.hubspot.check import ACTIVITY_WRITE_SCOPE
+from core.hubspot.check import ACTIVITY_WRITE_SCOPE, DEALS_WRITE_SCOPE
 from core.hubspot.client import (
     LINK_TYPES,
     PAGE_SIZE,
@@ -181,6 +183,8 @@ def deal_definitions(leave_out: Sequence[str] = ()) -> list[PropertyInfo]:
 
 
 def _write_scope(object_type: str) -> str:
+    if object_type == "deals":
+        return DEALS_WRITE_SCOPE
     return ACTIVITY_WRITE_SCOPE if object_type in ACTIVITY_WRITES else "crm.objects.companies.write"
 
 
@@ -347,6 +351,11 @@ class FakeHubSpot:
     def grant_writes(self) -> None:
         self.scopes |= set(WRITE_SCOPES)
         self.writes_allowed = True
+
+    def grant_deal_writes(self) -> None:
+        """The deals write scope too (PLAN-V29 T5-4, A4), and writing on."""
+        self.grant_writes()
+        self.scopes.add(DEALS_WRITE_SCOPE)
 
     def _call(self, name: str, scope: str | None = None) -> None:
         self.calls.append(name)

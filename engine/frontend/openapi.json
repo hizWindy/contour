@@ -1892,6 +1892,23 @@
             "title": "Company Key",
             "type": "string"
           },
+          "deal_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "pattern": "^[0-9]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deal the task is about (PLAN-V29 T5-4: the Deals tab's 'Make it a task'): the task is linked to the deal too. One of the company's deals in our HubSpot copy (422 `deal_not_on_company` otherwise). None: the company only, which needs the Call logs or the Meetings tick: with the Deals tick only, 403 `feature_not_allowed`",
+            "examples": [
+              "501"
+            ],
+            "title": "Deal Id"
+          },
           "due": {
             "description": "The day it is due: today or later, Melbourne time",
             "format": "date",
@@ -6182,6 +6199,272 @@
           "max"
         ],
         "title": "DateRange",
+        "type": "object"
+      },
+      "DealFillIn": {
+        "additionalProperties": false,
+        "description": "Which review's fills to preview.",
+        "properties": {
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^[a-z][a-z0-9_]{0,63}$",
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Our names of the fills to write, like close_date. Null: every fill",
+            "examples": [
+              [
+                "second_contact_talked_to"
+              ]
+            ],
+            "title": "Fields"
+          },
+          "review_id": {
+            "description": "The deal's review, from its review route",
+            "format": "uuid",
+            "title": "Review Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "review_id"
+        ],
+        "title": "DealFillIn",
+        "type": "object"
+      },
+      "DealFillLine": {
+        "description": "One fill: the field, the new value and its source call, and what happens to it.",
+        "properties": {
+          "call_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HubSpot's id of that call",
+            "title": "Call Id"
+          },
+          "call_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That call in HubSpot",
+            "title": "Call Url"
+          },
+          "called_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The call's day, Melbourne time",
+            "title": "Called On"
+          },
+          "field": {
+            "description": "Our name for the field, like close_date",
+            "title": "Field",
+            "type": "string"
+          },
+          "label": {
+            "description": "The field in words, like 'Close date'",
+            "title": "Label",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it isn't, or wasn't, written, in plain words",
+            "title": "Reason"
+          },
+          "source": {
+            "description": "The call it comes from, among the review's facts: C1, C2 ...",
+            "title": "Source",
+            "type": "string"
+          },
+          "state": {
+            "description": "new: HubSpot has it empty, so it will be written. kept: HubSpot has a value, which stays (Contour doesn't change a filled field). refused: it can't be written (see `reason`). written: it is in HubSpot now. held: someone filled it in HubSpot since the preview, so it wasn't written. failed: HubSpot didn't take the change (see `reason`). unchecked: HubSpot wasn't asked, because updating deals isn't on yet",
+            "enum": [
+              "new",
+              "kept",
+              "refused",
+              "written",
+              "held",
+              "failed",
+              "unchecked"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "value": {
+            "description": "The new value, as the review gives it, like 'Yes'",
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "label",
+          "value",
+          "source",
+          "call_id",
+          "call_url",
+          "called_on",
+          "state",
+          "reason"
+        ],
+        "title": "DealFillLine",
+        "type": "object"
+      },
+      "DealFillOut": {
+        "description": "A review's fills and their write to HubSpot (PLAN-V29 T5-4). Every field is always sent.",
+        "properties": {
+          "can_write": {
+            "description": "The fills can be sent now: show Update HubSpot",
+            "title": "Can Write",
+            "type": "boolean"
+          },
+          "deal_id": {
+            "title": "Deal Id",
+            "type": "string"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the send did, in plain words, once sent",
+            "title": "Detail"
+          },
+          "fills": {
+            "items": {
+              "$ref": "#/components/schemas/DealFillLine"
+            },
+            "title": "Fills",
+            "type": "array"
+          },
+          "hubspot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deal in HubSpot",
+            "title": "Hubspot Url"
+          },
+          "review_id": {
+            "format": "uuid",
+            "title": "Review Id",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "previewed",
+                  "writing",
+                  "done",
+                  "partial",
+                  "failed",
+                  "uncertain"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "previewed: nothing is written yet. done: the send is finished (each fill's `state` says what was written). failed: HubSpot didn't take it, and sending again is safe. writing: it is being sent now. null: HubSpot wasn't asked",
+            "title": "Status"
+          },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why they can't be sent, in the card's words: 'Updating deals isn't on yet. Ask your Platform admin.' The card then offers Copy",
+            "title": "Waiting For"
+          },
+          "write_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The preview to send after the hold. null: HubSpot wasn't asked",
+            "title": "Write Id"
+          }
+        },
+        "required": [
+          "deal_id",
+          "review_id",
+          "write_id",
+          "status",
+          "can_write",
+          "waiting_for",
+          "fills",
+          "detail",
+          "hubspot_url"
+        ],
+        "title": "DealFillOut",
+        "type": "object"
+      },
+      "DealFillSend": {
+        "additionalProperties": false,
+        "description": "The preview to write, after the hold.",
+        "properties": {
+          "write_id": {
+            "description": "The preview's `write_id`",
+            "format": "uuid",
+            "title": "Write Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "write_id"
+        ],
+        "title": "DealFillSend",
         "type": "object"
       },
       "DealLookalike": {
@@ -14766,7 +15049,7 @@
             "type": "string"
           },
           "waiting_for": {
-            "description": "The scopes still missing, reads first",
+            "description": "The scopes still missing: reads first, then writes, then a part's own",
             "items": {
               "type": "string"
             },
@@ -20029,7 +20312,7 @@
             "type": "string"
           },
           "step": {
-            "description": "company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again)",
+            "description": "company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again); fields (a deal's empty fields filled, PLAN-V29)",
             "examples": [
               "task:1"
             ],
@@ -23864,7 +24147,7 @@
                 "type": "null"
               }
             ],
-            "description": "An activity's deal in HubSpot",
+            "description": "An activity's deal in HubSpot, or the deal whose fields are filled",
             "title": "Deal Id"
           },
           "domain": {
@@ -23887,11 +24170,12 @@
           },
           "kind": {
             "default": "company",
-            "description": "company: the Lead Finder's send (a company, a note, a list). activity: a call, field changes, follow-up tasks and a note on one company (PLAN-V17). task: one task ticked done or opened again (PLAN-V22)",
+            "description": "company: the Lead Finder's send (a company, a note, a list). activity: a call, field changes, follow-up tasks and a note on one company (PLAN-V17). task: one task ticked done or opened again (PLAN-V22). deal: a deal's empty fields filled (PLAN-V29)",
             "enum": [
               "company",
               "activity",
-              "task"
+              "task",
+              "deal"
             ],
             "title": "Kind",
             "type": "string"
@@ -27194,7 +27478,7 @@
     },
     "/companies/assistant/tasks": {
       "post": {
-        "description": "Adds one HubSpot task on the company, for me or a teammate, through the same writer as a call note's follow-ups, and answers with the write: `status` (`done` when it is in HubSpot, `failed` or `uncertain` otherwise) and its step `task:1` in words, with HubSpot's id once made. HubSpot's search may take a few seconds to show it; Today shows it at once. Send an `Idempotency-Key`: the same key from the same person gives back the first write (200), so HubSpot gets one task, even for a double press. A send that timed out is never sent again blind: HubSpot is searched for it first. 409 `hubspot_writing_off` while HubSpot can't be written (nothing is sent), `task_sending` while the same task is being sent. 429 `too_many_tasks` over 20 new tasks in a minute for one person (TBC), with `Retry-After`; a repeated key isn't counted. 404 `company_not_found`. 422 `not_in_hubspot`, `task_empty`, `task_in_past`, `day_out_of_range`, `owner_not_found`. 503 `hubspot_unavailable`. A Viewer gets 403 `viewer_read_only`.",
+        "description": "Adds one HubSpot task on the company, for me or a teammate, through the same writer as a call note's follow-ups. The Deals tab's 'Make it a task' (PLAN-V29 choice 35) sends a deal review's suggested email here as one task (`kind` `email`, its subject and lines, `deal_id`), linked to the deal too: Contour sends no email itself. It answers with the write: `status` (`done` when it is in HubSpot, `failed` or `uncertain` otherwise) and its step `task:1` in words, with HubSpot's id once made. HubSpot's search may take a few seconds to show it; Today shows it at once. Send an `Idempotency-Key`: the same key from the same person gives back the first write (200), so HubSpot gets one task, even for a double press. A send that timed out is never sent again blind: HubSpot is searched for it first. 409 `hubspot_writing_off` while HubSpot can't be written (nothing is sent), `task_sending` while the same task is being sent. 429 `too_many_tasks` over 20 new tasks in a minute for one person (TBC), with `Retry-After`; a repeated key isn't counted. 404 `company_not_found`. 422 `not_in_hubspot`, `task_empty`, `task_in_past`, `day_out_of_range`, `owner_not_found`, `deal_not_on_company`. 503 `hubspot_unavailable`. Behind the Call logs, the Meetings or the Deals tick; with the Deals tick only, a task needs `deal_id` (403 `feature_not_allowed` without it, and nothing is sent). A Viewer gets 403 `viewer_read_only`.",
         "operationId": "add_assistant_task",
         "parameters": [
           {
@@ -27367,7 +27651,7 @@
     },
     "/companies/assistant/tasks/preview": {
       "post": {
-        "description": "What adding this task would do: the company as HubSpot has it now (one free read), the task in words (`plan.tasks`: what, its kind, when it is due and for whom), any warning (like no HubSpot owner linked to my account, so HubSpot shows it unassigned), and whether HubSpot can be written now (`can_write`, `waiting_for`). Nothing is sent; it works while writing is off. `owner_id`: me by default, or a teammate from GET /team. The task is due at 9:00 am on its day, Melbourne time. Send the card's `Idempotency-Key`: the send with the same key adds this task once. 404 `company_not_found`. 422 `not_in_hubspot` (a Lead Finder company), `task_empty`, `task_in_past`, `day_out_of_range`, `owner_not_found`. 503 `hubspot_not_connected` or `hubspot_unavailable` (HubSpot didn't answer). A Viewer gets 403 `viewer_read_only`.",
+        "description": "What adding this task would do: the company as HubSpot has it now (one free read), the task in words (`plan.tasks`: what, its kind, when it is due and for whom), any warning (like no HubSpot owner linked to my account, so HubSpot shows it unassigned), and whether HubSpot can be written now (`can_write`, `waiting_for`). Nothing is sent; it works while writing is off. `owner_id`: me by default, or a teammate from GET /team. The task is due at 9:00 am on its day, Melbourne time. Send the card's `Idempotency-Key`: the send with the same key adds this task once. With `deal_id` (the Deals tab's 'Make it a task', PLAN-V29), the task is linked to the deal too. 404 `company_not_found`. 422 `not_in_hubspot` (a Lead Finder company), `task_empty`, `task_in_past`, `day_out_of_range`, `owner_not_found`, `deal_not_on_company`. 503 `hubspot_not_connected` or `hubspot_unavailable` (HubSpot didn't answer). Behind the Call logs, the Meetings or the Deals tick; with the Deals tick only, a task needs `deal_id` (403 `feature_not_allowed` without it, before anything is checked). A Viewer gets 403 `viewer_read_only`.",
         "operationId": "preview_assistant_task",
         "parameters": [
           {
@@ -30062,6 +30346,503 @@
           }
         ],
         "summary": "Send a note again",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/deals/{deal_id}/fills": {
+      "get": {
+        "description": "The review's write as our log has it: previewed, sent, part sent or failed, with each fill's `state`. Null when its fills were never previewed. It reads our log only, never HubSpot, so it is free, and a Viewer may read it. `can_write` says whether Update HubSpot can be pressed now, as far as the backend knows; `waiting_for` has the card's words when updating deals isn't on yet. 404 `deal_not_found` (not in our HubSpot copy) or `review_not_found` (not this deal's, or made with a research report and this person has no Research tick). Behind the Deals tick (403 `feature_not_allowed`).",
+        "operationId": "read_deal_fills",
+        "parameters": [
+          {
+            "description": "HubSpot's deal id",
+            "in": "path",
+            "name": "deal_id",
+            "required": true,
+            "schema": {
+              "description": "HubSpot's deal id",
+              "maxLength": 32,
+              "minLength": 1,
+              "pattern": "^[0-9]+$",
+              "title": "Deal Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The deal's review",
+            "in": "query",
+            "name": "review_id",
+            "required": true,
+            "schema": {
+              "description": "The deal's review",
+              "format": "uuid",
+              "title": "Review Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/DealFillOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Read Deal Fills"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "A deal review's update to HubSpot, if there is one",
+        "tags": [
+          "Companies"
+        ]
+      },
+      "post": {
+        "description": "Writes the preview with this `write_id`, after the website's 5-second hold: empty fields only, in one change, each write logged. HubSpot is read again first: a field someone filled since the preview is `held`, not written, and `detail` says so. Each fill's `state` says what happened (`written`, `held`, `kept`, `refused` or `failed`). Once only: a preview that was sent gives its write back, and nothing is sent again; a failed one may be sent again (HubSpot is read first, so nothing is written twice). 409 `deal_updates_off` while updating deals isn't on yet ('Updating deals isn't on yet. Ask your Platform admin.'): nothing is sent. If HubSpot refuses for a missing permission, nothing is written, `status` is `failed`, and `waiting_for` has the same words. 409 `fill_sending` while it is being sent. 404 `fill_preview_not_found` (not this deal's preview), `deal_not_found` or `review_not_found`. 503 `hubspot_unavailable`, with `Retry-After`. Behind the Deals tick; a Viewer gets 403 `viewer_read_only`.",
+        "operationId": "send_deal_fills",
+        "parameters": [
+          {
+            "description": "HubSpot's deal id",
+            "in": "path",
+            "name": "deal_id",
+            "required": true,
+            "schema": {
+              "description": "HubSpot's deal id",
+              "maxLength": 32,
+              "minLength": 1,
+              "pattern": "^[0-9]+$",
+              "title": "Deal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DealFillSend"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealFillOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Update HubSpot with a deal review's fields",
+        "tags": [
+          "Companies"
+        ]
+      }
+    },
+    "/companies/deals/{deal_id}/fills/preview": {
+      "post": {
+        "description": "Update HubSpot's first step (PLAN-V29 choice 34): the review's fills (every one, or `fields`), each with the field, the new value and its source call, as HubSpot has the deal now (two free reads): `state` `new` (empty in HubSpot, so it will be written), `kept` (HubSpot has a value, which stays: Contour never changes a filled field) or `refused` (HubSpot can't take the value, with `reason`). Saved as a preview (`write_id`, `status` `previewed`); nothing is written. Then the website holds for 5 seconds with Undo, then sends it (POST /deals/{deal_id}/fills). A review whose fills were sent gives that write back, and HubSpot isn't asked: a review's fills are written once. Updating deals needs the key's deals write scope and HubSpot writing on; until then `can_write` is false, `waiting_for` is 'Updating deals isn't on yet. Ask your Platform admin.', each fill is `unchecked`, `write_id` is null and nothing is sent (the scope is known from the connection check, else one free probe that writes nothing): the card offers Copy. 404 `deal_not_found`, `review_not_found` or `deal_not_in_hubspot`. 409 `review_not_ready`. 422 `nothing_to_fill`, `fill_not_in_review`. 503 `hubspot_unavailable`, with `Retry-After`. Behind the Deals tick; a Viewer gets 403 `viewer_read_only`.",
+        "operationId": "preview_deal_fills",
+        "parameters": [
+          {
+            "description": "HubSpot's deal id",
+            "in": "path",
+            "name": "deal_id",
+            "required": true,
+            "schema": {
+              "description": "HubSpot's deal id",
+              "maxLength": 32,
+              "minLength": 1,
+              "pattern": "^[0-9]+$",
+              "title": "Deal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DealFillIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealFillOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Check a deal review's fields before updating HubSpot",
         "tags": [
           "Companies"
         ]

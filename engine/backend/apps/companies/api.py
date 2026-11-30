@@ -6,7 +6,8 @@ those out for anyone else: hiding them in the browser would not be enough (PLAN-
 
 This file has the reads. The call prep routes are in api_preps.py, the script edits and style
 notes (PLAN-V14) in api_script.py, the call notes (PLAN-V17) in api_notes.py, Meetings
-(PLAN-V17) in api_meetings.py, and the Assistant (PLAN-V22) in api_assistant.py.
+(PLAN-V17) in api_meetings.py, the Assistant (PLAN-V22) in api_assistant.py, and Deals (PLAN-V29)
+in api_deals.py.
 """
 
 from typing import Annotated
@@ -15,6 +16,7 @@ from fastapi import APIRouter, Depends, Path, Query
 
 from apps.companies import (
     api_assistant,
+    api_deals,
     api_meetings,
     api_notes,
     api_preps,
@@ -151,6 +153,7 @@ router.include_router(api_script.router)
 router.include_router(api_notes.router)
 router.include_router(api_meetings.router)
 router.include_router(api_assistant.router)
+router.include_router(api_deals.router)  # PLAN-V29: Deals
 router.include_router(live_voice_api.router)  # PLAN-V28: live voice
 
 

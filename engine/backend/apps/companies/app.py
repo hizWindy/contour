@@ -7,7 +7,9 @@ from apps.companies.activity import ACTIVITY, SPEND_KINDS
 from apps.companies.api import router
 from apps.companies.data_tables import DATA_TABLES
 from apps.companies.deals.checks import load_rules as load_deal_rules
+from apps.companies.deals.fills import check_fills
 from apps.companies.deals.playbook import load_playbook
+from apps.companies.deals.review import ReviewRunner
 from apps.companies.editables import EDITABLES
 from apps.companies.jobs import JOBS
 from apps.companies.live_voice.messages import CONTRACT as LIVE_VOICE_MESSAGES
@@ -19,14 +21,15 @@ from apps.companies.notes import NoteSorter
 from apps.companies.prep import PrepRunner
 from apps.companies.research.service import run_finished as fill_research_reports
 from core.apps import AppSpec
-from core.hubspot.check import ACTIVITY_WRITE_SCOPE
-from core.hubspot.needs import HubSpotNeeds
+from core.hubspot.check import ACTIVITY_WRITE_SCOPE, DEALS_WRITE_SCOPE
+from core.hubspot.needs import HubSpotNeeds, WritePart
 
 # What the Companies page uses HubSpot for. People need the contacts scope. HubSpot reads logged
 # calls without it (PLAN-V17 T1-2, 15 Nov). Call notes and the pre-read's copy write a call, its
 # tasks and a note with ACTIVITY_WRITE_SCOPE (core's: the scope that lets the key write calls,
 # notes and tasks, its name TBC), and a call's field changes with the companies scope
-# (PLAN-V17).
+# (PLAN-V17). The Deals tab fills a deal's empty fields with the deals write scope (PLAN-V29
+# T5-4, A4): a part of its own, so call notes never wait for it.
 HUBSPOT_NEEDS = HubSpotNeeds(
     read=(
         "crm.objects.companies.read",
@@ -41,8 +44,9 @@ HUBSPOT_NEEDS = HubSpotNeeds(
         "people and their logged calls for the People list, Call history and call prep, and a "
         "rep's open tasks for Today. Writes "
         "the calls, tasks and field changes a rep confirms from call notes, and a pre-read's "
-        "copy as a note."
+        "copy as a note, and fills a deal's empty fields from its review once a rep confirms."
     ),
+    parts=(WritePart(DEALS_WRITE_SCOPE, "Filling deal fields"),),
 )
 
 
@@ -79,32 +83,47 @@ async def stop_meeting_forms(app: FastAPI) -> None:
         await runner.stop()
 
 
+async def stop_deal_reviews(app: FastAPI) -> None:
+    """Stops the deal reviews this backend is writing (PLAN-V29 T5-3), as the preps stop: each
+    fails in plain words ("Contour stopped while this review was running. Review it again."),
+    and what it had spent is logged."""
+    runner: ReviewRunner | None = getattr(app.state, "deal_review_runner", None)
+    if runner is not None:
+        await runner.stop()
+
+
 async def stop_background(app: FastAPI) -> None:
-    """What runs in the background stops when the backend does: the preps, the sorts, the
-    sending, the pre-reads, then live voice's talks (kept as dropped, so the browser can carry on
-    with the next backend, PLAN-V28 T1-4). One that fails never keeps the others running."""
+    """What runs in the background stops when the backend does: the preps, the deal reviews, the
+    sorts, the sending, the pre-reads, then live voice's talks (kept as dropped, so the browser
+    can carry on with the next backend, PLAN-V28 T1-4). One that fails never keeps the others
+    running."""
     try:
         await stop_preps(app)
     finally:
         try:
-            await stop_note_sorts(app)
+            await stop_deal_reviews(app)
         finally:
             try:
-                await stop_note_sending(app)
+                await stop_note_sorts(app)
             finally:
                 try:
-                    await stop_meeting_forms(app)
+                    await stop_note_sending(app)
                 finally:
-                    await stop_live_voice(app)
+                    try:
+                        await stop_meeting_forms(app)
+                    finally:
+                        await stop_live_voice(app)
 
 
 def check_rules() -> None:
-    """The Companies page's rules files: what a call may change (PLAN-V17 T2-3), and the deal
-    checks and the playbook (PLAN-V29 T5-2). The backend won't start if one is wrong, or names a
-    field the HubSpot field map doesn't have. The prep settings are checked with the others."""
+    """The Companies page's rules files: what a call may change (PLAN-V17 T2-3), the deal checks
+    and the playbook (PLAN-V29 T5-2), and the deal fields a review may fill (T5-4). The backend
+    won't start if one is wrong, or names a field the HubSpot field map doesn't have. The prep
+    settings are checked with the others."""
     check_note_fields()
     load_deal_rules()
     load_playbook()
+    check_fills()
 
 
 APP = AppSpec(
@@ -121,7 +140,7 @@ APP = AppSpec(
     editables=EDITABLES,  # calls not yet sent (PLAN-V26 T4-3)
     data_tables=DATA_TABLES,  # Admin's Data tab (PLAN-V26 Part 4)
     jobs=JOBS,  # the morning search ahead (PLAN-V10 D5)
-    on_shutdown=stop_background,  # running preps and sorts stop and log their spend
+    on_shutdown=stop_background,  # running preps, reviews and sorts stop and log their spend
     schemas=LIVE_VOICE_MESSAGES,  # live voice's socket messages, for the website (PLAN-V28)
     # A research's report is filled when its run ends, with nobody watching (PLAN-V29 T3-1)
     run_finished=fill_research_reports,

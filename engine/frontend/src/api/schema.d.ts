@@ -396,7 +396,7 @@ export interface paths {
         put?: never;
         /**
          * Add a task
-         * @description Adds one HubSpot task on the company, for me or a teammate, through the same writer as a call note's follow-ups, and answers with the write: `status` (`done` when it is in HubSpot, `failed` or `uncertain` otherwise) and its step `task:1` in words, with HubSpot's id once made. HubSpot's search may take a few seconds to show it; Today shows it at once. Send an `Idempotency-Key`: the same key from the same person gives back the first write (200), so HubSpot gets one task, even for a double press. A send that timed out is never sent again blind: HubSpot is searched for it first. 409 `hubspot_writing_off` while HubSpot can't be written (nothing is sent), `task_sending` while the same task is being sent. 429 `too_many_tasks` over 20 new tasks in a minute for one person (TBC), with `Retry-After`; a repeated key isn't counted. 404 `company_not_found`. 422 `not_in_hubspot`, `task_empty`, `task_in_past`, `day_out_of_range`, `owner_not_found`. 503 `hubspot_unavailable`. A Viewer gets 403 `viewer_read_only`.
+         * @description Adds one HubSpot task on the company, for me or a teammate, through the same writer as a call note's follow-ups. The Deals tab's 'Make it a task' (PLAN-V29 choice 35) sends a deal review's suggested email here as one task (`kind` `email`, its subject and lines, `deal_id`), linked to the deal too: Contour sends no email itself. It answers with the write: `status` (`done` when it is in HubSpot, `failed` or `uncertain` otherwise) and its step `task:1` in words, with HubSpot's id once made. HubSpot's search may take a few seconds to show it; Today shows it at once. Send an `Idempotency-Key`: the same key from the same person gives back the first write (200), so HubSpot gets one task, even for a double press. A send that timed out is never sent again blind: HubSpot is searched for it first. 409 `hubspot_writing_off` while HubSpot can't be written (nothing is sent), `task_sending` while the same task is being sent. 429 `too_many_tasks` over 20 new tasks in a minute for one person (TBC), with `Retry-After`; a repeated key isn't counted. 404 `company_not_found`. 422 `not_in_hubspot`, `task_empty`, `task_in_past`, `day_out_of_range`, `owner_not_found`, `deal_not_on_company`. 503 `hubspot_unavailable`. Behind the Call logs, the Meetings or the Deals tick; with the Deals tick only, a task needs `deal_id` (403 `feature_not_allowed` without it, and nothing is sent). A Viewer gets 403 `viewer_read_only`.
          */
         post: operations["add_assistant_task"];
         delete?: never;
@@ -416,7 +416,7 @@ export interface paths {
         put?: never;
         /**
          * Check a task before adding it
-         * @description What adding this task would do: the company as HubSpot has it now (one free read), the task in words (`plan.tasks`: what, its kind, when it is due and for whom), any warning (like no HubSpot owner linked to my account, so HubSpot shows it unassigned), and whether HubSpot can be written now (`can_write`, `waiting_for`). Nothing is sent; it works while writing is off. `owner_id`: me by default, or a teammate from GET /team. The task is due at 9:00 am on its day, Melbourne time. Send the card's `Idempotency-Key`: the send with the same key adds this task once. 404 `company_not_found`. 422 `not_in_hubspot` (a Lead Finder company), `task_empty`, `task_in_past`, `day_out_of_range`, `owner_not_found`. 503 `hubspot_not_connected` or `hubspot_unavailable` (HubSpot didn't answer). A Viewer gets 403 `viewer_read_only`.
+         * @description What adding this task would do: the company as HubSpot has it now (one free read), the task in words (`plan.tasks`: what, its kind, when it is due and for whom), any warning (like no HubSpot owner linked to my account, so HubSpot shows it unassigned), and whether HubSpot can be written now (`can_write`, `waiting_for`). Nothing is sent; it works while writing is off. `owner_id`: me by default, or a teammate from GET /team. The task is due at 9:00 am on its day, Melbourne time. Send the card's `Idempotency-Key`: the send with the same key adds this task once. With `deal_id` (the Deals tab's 'Make it a task', PLAN-V29), the task is linked to the deal too. 404 `company_not_found`. 422 `not_in_hubspot` (a Lead Finder company), `task_empty`, `task_in_past`, `day_out_of_range`, `owner_not_found`, `deal_not_on_company`. 503 `hubspot_not_connected` or `hubspot_unavailable` (HubSpot didn't answer). Behind the Call logs, the Meetings or the Deals tick; with the Deals tick only, a task needs `deal_id` (403 `feature_not_allowed` without it, before anything is checked). A Viewer gets 403 `viewer_read_only`.
          */
         post: operations["preview_assistant_task"];
         delete?: never;
@@ -691,6 +691,50 @@ export interface paths {
          * @description Sends what didn't land, for my note that failed or was partly saved: a field held because HubSpot's value changed goes with the value now shown. It answers at once with the note being sent. 409 `note_uncertain` until I say whether HubSpot has an unsure step, `nothing_to_retry` for a note that didn't fail, `already_sending` while a batch is being sent, and `hubspot_writes_off` while sending waits for HubSpot write access. 409 `no_hubspot_user` for a follow-up with nobody in its For box, from someone with no HubSpot user (PLAN-V23 T3-2). 422 `change_off_the_list` for a change that isn't one a call may change. 403 `not_your_note`, 404 `note_not_found`, 409 `call_notes_off`.
          */
         post: operations["retry_call_note"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/deals/{deal_id}/fills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A deal review's update to HubSpot, if there is one
+         * @description The review's write as our log has it: previewed, sent, part sent or failed, with each fill's `state`. Null when its fills were never previewed. It reads our log only, never HubSpot, so it is free, and a Viewer may read it. `can_write` says whether Update HubSpot can be pressed now, as far as the backend knows; `waiting_for` has the card's words when updating deals isn't on yet. 404 `deal_not_found` (not in our HubSpot copy) or `review_not_found` (not this deal's, or made with a research report and this person has no Research tick). Behind the Deals tick (403 `feature_not_allowed`).
+         */
+        get: operations["read_deal_fills"];
+        put?: never;
+        /**
+         * Update HubSpot with a deal review's fields
+         * @description Writes the preview with this `write_id`, after the website's 5-second hold: empty fields only, in one change, each write logged. HubSpot is read again first: a field someone filled since the preview is `held`, not written, and `detail` says so. Each fill's `state` says what happened (`written`, `held`, `kept`, `refused` or `failed`). Once only: a preview that was sent gives its write back, and nothing is sent again; a failed one may be sent again (HubSpot is read first, so nothing is written twice). 409 `deal_updates_off` while updating deals isn't on yet ('Updating deals isn't on yet. Ask your Platform admin.'): nothing is sent. If HubSpot refuses for a missing permission, nothing is written, `status` is `failed`, and `waiting_for` has the same words. 409 `fill_sending` while it is being sent. 404 `fill_preview_not_found` (not this deal's preview), `deal_not_found` or `review_not_found`. 503 `hubspot_unavailable`, with `Retry-After`. Behind the Deals tick; a Viewer gets 403 `viewer_read_only`.
+         */
+        post: operations["send_deal_fills"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/deals/{deal_id}/fills/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a deal review's fields before updating HubSpot
+         * @description Update HubSpot's first step (PLAN-V29 choice 34): the review's fills (every one, or `fields`), each with the field, the new value and its source call, as HubSpot has the deal now (two free reads): `state` `new` (empty in HubSpot, so it will be written), `kept` (HubSpot has a value, which stays: Contour never changes a filled field) or `refused` (HubSpot can't take the value, with `reason`). Saved as a preview (`write_id`, `status` `previewed`); nothing is written. Then the website holds for 5 seconds with Undo, then sends it (POST /deals/{deal_id}/fills). A review whose fills were sent gives that write back, and HubSpot isn't asked: a review's fills are written once. Updating deals needs the key's deals write scope and HubSpot writing on; until then `can_write` is false, `waiting_for` is 'Updating deals isn't on yet. Ask your Platform admin.', each fill is `unchecked`, `write_id` is null and nothing is sent (the scope is known from the connection check, else one free probe that writes nothing): the card offers Copy. 404 `deal_not_found`, `review_not_found` or `deal_not_in_hubspot`. 409 `review_not_ready`. 422 `nothing_to_fill`, `fill_not_in_review`. 503 `hubspot_unavailable`, with `Retry-After`. Behind the Deals tick; a Viewer gets 403 `viewer_read_only`.
+         */
+        post: operations["preview_deal_fills"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3597,6 +3641,12 @@ export interface components {
              */
             company_key: string;
             /**
+             * Deal Id
+             * @description The deal the task is about (PLAN-V29 T5-4: the Deals tab's 'Make it a task'): the task is linked to the deal too. One of the company's deals in our HubSpot copy (422 `deal_not_on_company` otherwise). None: the company only, which needs the Call logs or the Meetings tick: with the Deals tick only, 403 `feature_not_allowed`
+             * @example 501
+             */
+            deal_id?: string | null;
+            /**
              * Due
              * Format: date
              * @description The day it is due: today or later, Melbourne time
@@ -5348,6 +5398,135 @@ export interface components {
             max: string | null;
             /** Min */
             min: string | null;
+        };
+        /**
+         * DealFillIn
+         * @description Which review's fills to preview.
+         */
+        DealFillIn: {
+            /**
+             * Fields
+             * @description Our names of the fills to write, like close_date. Null: every fill
+             * @example [
+             *       "second_contact_talked_to"
+             *     ]
+             */
+            fields?: string[] | null;
+            /**
+             * Review Id
+             * Format: uuid
+             * @description The deal's review, from its review route
+             */
+            review_id: string;
+        };
+        /**
+         * DealFillLine
+         * @description One fill: the field, the new value and its source call, and what happens to it.
+         */
+        DealFillLine: {
+            /**
+             * Call Id
+             * @description HubSpot's id of that call
+             */
+            call_id: string | null;
+            /**
+             * Call Url
+             * @description That call in HubSpot
+             */
+            call_url: string | null;
+            /**
+             * Called On
+             * @description The call's day, Melbourne time
+             */
+            called_on: string | null;
+            /**
+             * Field
+             * @description Our name for the field, like close_date
+             */
+            field: string;
+            /**
+             * Label
+             * @description The field in words, like 'Close date'
+             */
+            label: string;
+            /**
+             * Reason
+             * @description Why it isn't, or wasn't, written, in plain words
+             */
+            reason: string | null;
+            /**
+             * Source
+             * @description The call it comes from, among the review's facts: C1, C2 ...
+             */
+            source: string;
+            /**
+             * State
+             * @description new: HubSpot has it empty, so it will be written. kept: HubSpot has a value, which stays (Contour doesn't change a filled field). refused: it can't be written (see `reason`). written: it is in HubSpot now. held: someone filled it in HubSpot since the preview, so it wasn't written. failed: HubSpot didn't take the change (see `reason`). unchecked: HubSpot wasn't asked, because updating deals isn't on yet
+             * @enum {string}
+             */
+            state: "new" | "kept" | "refused" | "written" | "held" | "failed" | "unchecked";
+            /**
+             * Value
+             * @description The new value, as the review gives it, like 'Yes'
+             */
+            value: string;
+        };
+        /**
+         * DealFillOut
+         * @description A review's fills and their write to HubSpot (PLAN-V29 T5-4). Every field is always sent.
+         */
+        DealFillOut: {
+            /**
+             * Can Write
+             * @description The fills can be sent now: show Update HubSpot
+             */
+            can_write: boolean;
+            /** Deal Id */
+            deal_id: string;
+            /**
+             * Detail
+             * @description What the send did, in plain words, once sent
+             */
+            detail: string | null;
+            /** Fills */
+            fills: components["schemas"]["DealFillLine"][];
+            /**
+             * Hubspot Url
+             * @description The deal in HubSpot
+             */
+            hubspot_url: string | null;
+            /**
+             * Review Id
+             * Format: uuid
+             */
+            review_id: string;
+            /**
+             * Status
+             * @description previewed: nothing is written yet. done: the send is finished (each fill's `state` says what was written). failed: HubSpot didn't take it, and sending again is safe. writing: it is being sent now. null: HubSpot wasn't asked
+             */
+            status: ("previewed" | "writing" | "done" | "partial" | "failed" | "uncertain") | null;
+            /**
+             * Waiting For
+             * @description Why they can't be sent, in the card's words: 'Updating deals isn't on yet. Ask your Platform admin.' The card then offers Copy
+             */
+            waiting_for: string | null;
+            /**
+             * Write Id
+             * @description The preview to send after the hold. null: HubSpot wasn't asked
+             */
+            write_id: string | null;
+        };
+        /**
+         * DealFillSend
+         * @description The preview to write, after the hold.
+         */
+        DealFillSend: {
+            /**
+             * Write Id
+             * Format: uuid
+             * @description The preview's `write_id`
+             */
+            write_id: string;
         };
         /**
          * DealLookalike
@@ -8936,7 +9115,7 @@ export interface components {
             uses: string;
             /**
              * Waiting For
-             * @description The scopes still missing, reads first
+             * @description The scopes still missing: reads first, then writes, then a part's own
              */
             waiting_for: string[];
         };
@@ -11328,7 +11507,7 @@ export interface components {
             status: "done" | "failed" | "uncertain" | "skipped";
             /**
              * Step
-             * @description company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again)
+             * @description company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again); fields (a deal's empty fields filled, PLAN-V29)
              * @example task:1
              */
             step: string;
@@ -13239,7 +13418,7 @@ export interface components {
             contact_id?: string | null;
             /**
              * Deal Id
-             * @description An activity's deal in HubSpot
+             * @description An activity's deal in HubSpot, or the deal whose fields are filled
              */
             deal_id?: string | null;
             /** Domain */
@@ -13248,11 +13427,11 @@ export interface components {
             fields: components["schemas"]["FieldChange"][];
             /**
              * Kind
-             * @description company: the Lead Finder's send (a company, a note, a list). activity: a call, field changes, follow-up tasks and a note on one company (PLAN-V17). task: one task ticked done or opened again (PLAN-V22)
+             * @description company: the Lead Finder's send (a company, a note, a list). activity: a call, field changes, follow-up tasks and a note on one company (PLAN-V17). task: one task ticked done or opened again (PLAN-V22). deal: a deal's empty fields filled (PLAN-V29)
              * @default company
              * @enum {string}
              */
-            kind: "company" | "activity" | "task";
+            kind: "company" | "activity" | "task" | "deal";
             /** List Id */
             list_id: string | null;
             /** List Name */
@@ -17889,6 +18068,383 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CallNoteOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_deal_fills: {
+        parameters: {
+            query: {
+                /** @description The deal's review */
+                review_id: string;
+            };
+            header?: never;
+            path: {
+                /** @description HubSpot's deal id */
+                deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DealFillOut"] | null;
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    send_deal_fills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description HubSpot's deal id */
+                deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DealFillSend"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DealFillOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    preview_deal_fills: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description HubSpot's deal id */
+                deal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DealFillIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DealFillOut"];
                 };
             };
             /** @description The request can't be understood */
