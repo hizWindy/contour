@@ -1010,7 +1010,7 @@ export interface paths {
         };
         /**
          * What we already have on a company
-         * @description Free, at once, with no Claude request (PLAN-V29 choices 18 and 19). The company is a HubSpot company picked from our copy (`hubspot_id`), or a name with its city and website if known. `report` is its current report: the newest finished one, `fresh` while it is younger than `reuse_days` (it then opens at once, with Research again). `running` is a research of it going now: starting another gives this one back. `question` is the one question a new research asks, because it spends money, with `cost_usd` from past research or the plan's US$0.40. 404 `company_not_found` for a HubSpot id our copy doesn't have; 422 `research_name` with neither a name nor a HubSpot id. Needs the Research tick.
+         * @description Free, at once, with no Claude request (PLAN-V29 choices 18 and 19). The company is a HubSpot company picked from our copy (`hubspot_id`), or a name with its city and website if known. `known` is what we already know, as the Assistant's research card says it: HubSpot's view from our copy, then (only with a Lead Finder tick) its lead card from the last 30 days and Property Daily's lease end and size. The company page and call prep use it with `hubspot_id` for "Research: 3 days ago" or "Research this company". `report` is its current report: the newest finished one, `fresh` while it is younger than `reuse_days` (it then opens at once, with Research again). `running` is a research of it going now: starting another gives this one back. `question` is the one question a new research asks, because it spends money, with `cost_usd` from past research or the plan's US$0.40. 404 `company_not_found` for a HubSpot id our copy doesn't have; 422 `research_name` with neither a name nor a HubSpot id. Needs the Research tick.
          */
         get: operations["read_current"];
         put?: never;
@@ -1030,7 +1030,7 @@ export interface paths {
         };
         /**
          * Research reports
-         * @description Every report, newest first, a page at a time (PLAN-V29 choice 18). `who`: `all` (the default), `mine` (the ones I started) or `team` (started by the people in my HubSpot teams, as Meetings' My team reads them). `q` finds a company by its name or domain. Mine and My team need sign-in and a HubSpot link: when they can't pick anything out, `empty_reason` says why. A report still running whose run is over is filled first. Needs the Research tick.
+         * @description Every report, newest first, a page at a time (PLAN-V29 choice 18). `who`: `all` (the default), `mine` (the ones I started) or `team` (started by the people in my HubSpot teams, as Meetings' My team reads them). `q` finds a company by its name or domain. `lead_id` gives the report made from that lead card, for the card's Findings tab. Mine and My team need sign-in and a HubSpot link: when they can't pick anything out, `empty_reason` says why. A report still running whose run is over is filled first. Needs the Research tick.
          */
         get: operations["list_reports"];
         put?: never;
@@ -1342,7 +1342,7 @@ export interface paths {
         };
         /**
          * What we know, before any Claude request
-         * @description The facts pack for a company and, with `contact_id`, a person at it: each fact with its source. Free and quick, so the modal shows it at once. No Claude request is made. `my_last_note` is my newest call note on the company that isn't in HubSpot yet (only my own; with sign-in off, the notes nobody signed in made), for Last talk. A call logged in HubSpot is in the facts at once, as the newest talk.
+         * @description The facts pack for a company and, with `contact_id`, a person at it: each fact with its source. Free and quick, so the modal shows it at once. No Claude request is made. `my_last_note` is my newest call note on the company that isn't in HubSpot yet (only my own; with sign-in off, the notes nobody signed in made), for Last talk. A call logged in HubSpot is in the facts at once, as the newest talk. With the Research tick, the company's fresh research report comes too, as R1, R2 ... just before the stage facts, and `report_id` says which (PLAN-V29).
          */
         get: operations["get_facts"];
         put?: never;
@@ -3538,7 +3538,7 @@ export interface components {
             hubspot: ("new" | "in_hubspot" | "open_deal" | "dissolved_deal" | "quiet" | "possible_match") | null;
             /**
              * Known
-             * @description What we know, as the card's lines, in order: HubSpot, the lead card, the lease end, the size
+             * @description What we know, as the card's lines, in order: HubSpot, the research report, the lead card, the lease end, the size
              */
             known: components["schemas"]["ResearchFact"][];
             /**
@@ -3557,12 +3557,14 @@ export interface components {
              * Next
              * @enum {string}
              */
-            next: "open_lead" | "open_prep" | "ask" | "choose" | "needs_name";
+            next: "open_report" | "open_lead" | "open_prep" | "ask" | "choose" | "needs_name";
             /**
              * Question
              * @description For ask, when it can start: 'Research Northwind? About US$0.40.' None otherwise
              */
             question: string | null;
+            /** @description Its fresh research report (younger than the reuse days), which `open_report` opens. Only for people with the Research tick (PLAN-V29) */
+            report?: components["schemas"]["ResearchReportLink"] | null;
         };
         /**
          * AssistantResearchIn
@@ -3604,6 +3606,11 @@ export interface components {
              * @description The name being researched
              */
             company: string;
+            /**
+             * Report Id
+             * @description Its report in the Research tab (PLAN-V29), filled when the run ends: /research/<id>, and its findings through GET /companies/research/reports/{id}/findings
+             */
+            report_id?: string | null;
             /**
              * Run Id
              * Format: uuid
@@ -5264,8 +5271,8 @@ export interface components {
         };
         /**
          * CurrentReport
-         * @description What we already have on one company, free: its current report, a research going now, and
-         *     what a new one costs.
+         * @description What we already have on one company, free: what we know of it, its current report, a
+         *     research going now, and what a new one costs.
          */
         CurrentReport: {
             /**
@@ -5278,6 +5285,11 @@ export interface components {
              * @description The current report is younger than `reuse_days`
              */
             fresh: boolean;
+            /**
+             * Known
+             * @description What we already know, free, as the Assistant's research card says it, in order: HubSpot's view from our copy (new, in HubSpot, an open deal, a dissolved deal, quiet or a maybe, with the day it was last worked), then, only for people with a Lead Finder tick, its lead card from the last 30 days and Property Daily's (or Arealytics') lease end and size from our copy, each with its day and source
+             */
+            known?: components["schemas"]["ResearchFact"][];
             /**
              * Question
              * @description The one question before a research, because it spends money
@@ -8824,6 +8836,11 @@ export interface components {
              * @description False: call scripts are switched off (Settings)
              */
             prep_enabled: boolean;
+            /**
+             * Report Id
+             * @description The company's fresh research report whose facts are in the pack, R1, R2 ... (PLAN-V29): open it at /research/<id>. None: no fresh report, or no Research tick
+             */
+            report_id?: string | null;
             /** Staff */
             staff: number | null;
         };
@@ -8861,6 +8878,11 @@ export interface components {
              */
             made_by: string | null;
             person: components["schemas"]["PrepPerson"] | null;
+            /**
+             * Report Used
+             * @description It was written with the company's research report (R1, R2 ...). Shown only to people with the Research tick (PLAN-V29). False for a prep before 30 Nov
+             */
+            report_used?: boolean;
             /**
              * Reused
              * @description True when a ready prep from the last days came back
@@ -8955,14 +8977,15 @@ export interface components {
             date: string | null;
             /**
              * Id
-             * @description F1, F2 ... for a fact from the pack, W1, W2 ... for a web page
+             * @description F1, F2 ... for a fact from the pack, R1, R2 ... for one from the company's research report (PLAN-V29), W1, W2 ... for a web page
              */
             id: string;
             /**
              * Kind
+             * @description `report`: from the company's research report
              * @enum {string}
              */
-            kind: "hubspot" | "call" | "memory" | "lead" | "web";
+            kind: "hubspot" | "call" | "memory" | "lead" | "report" | "web";
             /**
              * Label
              * @description Where it came from, like 'HubSpot: Perth office'
@@ -9730,10 +9753,10 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "hubspot" | "lead" | "lease_end" | "size";
+            kind: "hubspot" | "report" | "lead" | "lease_end" | "size";
             /**
              * Source
-             * @description Where it is from: HubSpot, Lead Finder, Property Daily or Arealytics
+             * @description Where it is from: HubSpot, Research, Lead Finder, Property Daily or Arealytics
              */
             source: string;
             /**
@@ -9746,6 +9769,38 @@ export interface components {
              * @description The page it came from, for a property tool's fact
              */
             url: string | null;
+        };
+        /**
+         * ResearchReportLink
+         * @description The company's fresh research report (PLAN-V29 choice 20), which the card opens.
+         */
+        ResearchReportLink: {
+            /**
+             * Finished On
+             * Format: date
+             * @description The day it was finished, Melbourne time
+             */
+            finished_on: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Link
+             * @description Its page, like /research/<id>
+             */
+            link: string;
+            /**
+             * Result
+             * @description Like pass, director_review, watch or drop
+             */
+            result: string | null;
+            /**
+             * Tier
+             * @description Levi's tier: A, B, C or discard. None: no tier
+             */
+            tier: string | null;
         };
         /**
          * ResearchRequest
@@ -20730,6 +20785,8 @@ export interface operations {
                 limit?: number;
                 /** @description Reports to skip */
                 offset?: number;
+                /** @description Only the report made from this lead card: the card's Findings link */
+                lead_id?: string | null;
             };
             header?: never;
             path?: never;

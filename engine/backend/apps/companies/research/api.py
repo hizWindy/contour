@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.api_assistant import run_estimate
 from apps.companies.assistant_schemas import RESEARCH_CITY_MAX_CHARS, RESEARCH_NAME_MAX_CHARS
+from apps.companies.deps import LeadsDep
 from apps.companies.research import reports
 from apps.companies.research.models import HUBSPOT_ID_CHARS
 from apps.companies.research.schemas import (
@@ -127,7 +128,11 @@ class FindingsStream(WatchedStream):
     description=(
         "Free, at once, with no Claude request (PLAN-V29 choices 18 and 19). The company is a "
         "HubSpot company picked from our copy (`hubspot_id`), or a name with its city and website "
-        "if known. `report` is its current report: the newest finished one, `fresh` while it is "
+        "if known. `known` is what we already know, as the Assistant's research card says it: "
+        "HubSpot's view from our copy, then (only with a Lead Finder tick) its lead card from the "
+        "last 30 days and Property Daily's lease end and size. The company page and call prep use "
+        'it with `hubspot_id` for "Research: 3 days ago" or "Research this company". `report` is '
+        "its current report: the newest finished one, `fresh` while it is "
         "younger than `reuse_days` (it then opens at once, with Research again). `running` is a "
         "research of it going now: starting another gives this one back. `question` is the one "
         "question a new research asks, because it spends money, with `cost_usd` from past "
@@ -140,6 +145,7 @@ async def read_current(
     session: SessionDep,
     settings: SettingsDep,
     auth: SignedInDep,
+    leads: LeadsDep,
     now: NowDep,
     name: Name = "",
     city: City = None,
@@ -154,6 +160,7 @@ async def read_current(
         company,
         engine=engine_of(request),
         auth=auth,
+        leads=leads,
         settings=settings,
         now=now,
         estimate=run_estimate(request),
@@ -169,6 +176,7 @@ async def read_current(
         "Every report, newest first, a page at a time (PLAN-V29 choice 18). `who`: `all` (the "
         "default), `mine` (the ones I started) or `team` (started by the people in my HubSpot "
         "teams, as Meetings' My team reads them). `q` finds a company by its name or domain. "
+        "`lead_id` gives the report made from that lead card, for the card's Findings tab. "
         "Mine and My team need sign-in and a HubSpot link: when they can't pick anything out, "
         "`empty_reason` says why. A report still running whose run is over is filled first. "
         "Needs the Research tick."
@@ -186,6 +194,10 @@ async def list_reports(
     ] = "",
     limit: Annotated[int, Query(ge=1, le=100, description="Reports on a page")] = 25,
     offset: Annotated[int, Query(ge=0, le=OFFSET_MAX, description="Reports to skip")] = 0,
+    lead_id: Annotated[
+        uuid.UUID | None,
+        Query(description="Only the report made from this lead card: the card's Findings link"),
+    ] = None,
 ) -> ReportPage:
     return await reports.report_page(
         session,
@@ -197,6 +209,7 @@ async def list_reports(
         q=q,
         limit=limit,
         offset=offset,
+        lead_id=lead_id,
     )
 
 

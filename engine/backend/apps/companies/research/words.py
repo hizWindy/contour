@@ -17,7 +17,9 @@ FAILED_PROBLEM: Final = (
     "The research stopped because of a problem on our side. Try again in a few minutes."
 )
 FAILED_NOTHING: Final = "The research ended without a report. Try again in a few minutes."
-FAILED_BECAUSE: Final = "The research didn't finish: {reason}. Try again later."
+# The run's own reason is a sentence of its own, so its words keep their capitals: "Claude's daily
+# limit is reached" stays as it is, and only a first word in lower case gets a capital.
+FAILED_BECAUSE: Final = "The research didn't finish. {reason}. Try again later."
 FAILED_RESTARTED: Final = (
     "The research stopped when the backend restarted. Start it again to get a report."
 )
@@ -34,9 +36,10 @@ NO_ACCOUNT: Final = (
 
 
 def failed_because(reason: str) -> str:
-    """The run's own reason, like "Claude's daily limit is reached", in the sentence."""
+    """The run's own reason, like "Claude's daily limit is reached", as a sentence of its own.
+    Proper names keep their capitals; only a first letter in lower case is made a capital."""
     line = " ".join(reason.split())[:REASON_CHARS].rstrip(" .")
-    return FAILED_BECAUSE.format(reason=line[:1].lower() + line[1:]) if line else FAILED_NOTHING
+    return FAILED_BECAUSE.format(reason=line[:1].upper() + line[1:]) if line else FAILED_NOTHING
 
 
 def research_unavailable() -> Problem:

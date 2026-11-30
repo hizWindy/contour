@@ -1596,7 +1596,7 @@
             "title": "Hubspot"
           },
           "known": {
-            "description": "What we know, as the card's lines, in order: HubSpot, the lead card, the lease end, the size",
+            "description": "What we know, as the card's lines, in order: HubSpot, the research report, the lead card, the lease end, the size",
             "items": {
               "$ref": "#/components/schemas/ResearchFact"
             },
@@ -1642,6 +1642,7 @@
           },
           "next": {
             "enum": [
+              "open_report",
               "open_lead",
               "open_prep",
               "ask",
@@ -1662,6 +1663,17 @@
             ],
             "description": "For ask, when it can start: 'Research Northwind? About US$0.40.' None otherwise",
             "title": "Question"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchReportLink"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its fresh research report (younger than the reuse days), which `open_report` opens. Only for people with the Research tick (PLAN-V29)"
           }
         },
         "required": [
@@ -1763,6 +1775,19 @@
             "description": "The name being researched",
             "title": "Company",
             "type": "string"
+          },
+          "report_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its report in the Research tab (PLAN-V29), filled when the run ends: /research/<id>, and its findings through GET /companies/research/reports/{id}/findings",
+            "title": "Report Id"
           },
           "run_id": {
             "description": "The run: follow it with GET /runs/{run_id}/events (finding, company_done with the tier, then run_finished)",
@@ -5734,7 +5759,7 @@
         "type": "object"
       },
       "CurrentReport": {
-        "description": "What we already have on one company, free: its current report, a research going now, and\nwhat a new one costs.",
+        "description": "What we already have on one company, free: what we know of it, its current report, a\nresearch going now, and what a new one costs.",
         "properties": {
           "cost_usd": {
             "description": "About what a new research costs: past research, else the plan's US$0.40",
@@ -5745,6 +5770,14 @@
             "description": "The current report is younger than `reuse_days`",
             "title": "Fresh",
             "type": "boolean"
+          },
+          "known": {
+            "description": "What we already know, free, as the Assistant's research card says it, in order: HubSpot's view from our copy (new, in HubSpot, an open deal, a dissolved deal, quiet or a maybe, with the day it was last worked), then, only for people with a Lead Finder tick, its lead card from the last 30 days and Property Daily's (or Arealytics') lease end and size from our copy, each with its day and source",
+            "items": {
+              "$ref": "#/components/schemas/ResearchFact"
+            },
+            "title": "Known",
+            "type": "array"
           },
           "question": {
             "description": "The one question before a research, because it spends money",
@@ -14268,6 +14301,19 @@
             "title": "Prep Enabled",
             "type": "boolean"
           },
+          "report_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The company's fresh research report whose facts are in the pack, R1, R2 ... (PLAN-V29): open it at /research/<id>. None: no fresh report, or no Research tick",
+            "title": "Report Id"
+          },
           "staff": {
             "anyOf": [
               {
@@ -14377,6 +14423,11 @@
                 "type": "null"
               }
             ]
+          },
+          "report_used": {
+            "description": "It was written with the company's research report (R1, R2 ...). Shown only to people with the Research tick (PLAN-V29). False for a prep before 30 Nov",
+            "title": "Report Used",
+            "type": "boolean"
           },
           "reused": {
             "description": "True when a ready prep from the last days came back",
@@ -14648,16 +14699,18 @@
             "title": "Date"
           },
           "id": {
-            "description": "F1, F2 ... for a fact from the pack, W1, W2 ... for a web page",
+            "description": "F1, F2 ... for a fact from the pack, R1, R2 ... for one from the company's research report (PLAN-V29), W1, W2 ... for a web page",
             "title": "Id",
             "type": "string"
           },
           "kind": {
+            "description": "`report`: from the company's research report",
             "enum": [
               "hubspot",
               "call",
               "memory",
               "lead",
+              "report",
               "web"
             ],
             "title": "Kind",
@@ -16304,6 +16357,7 @@
           "kind": {
             "enum": [
               "hubspot",
+              "report",
               "lead",
               "lease_end",
               "size"
@@ -16312,7 +16366,7 @@
             "type": "string"
           },
           "source": {
-            "description": "Where it is from: HubSpot, Lead Finder, Property Daily or Arealytics",
+            "description": "Where it is from: HubSpot, Research, Lead Finder, Property Daily or Arealytics",
             "title": "Source",
             "type": "string"
           },
@@ -16342,6 +16396,60 @@
           "url"
         ],
         "title": "ResearchFact",
+        "type": "object"
+      },
+      "ResearchReportLink": {
+        "description": "The company's fresh research report (PLAN-V29 choice 20), which the card opens.",
+        "properties": {
+          "finished_on": {
+            "description": "The day it was finished, Melbourne time",
+            "format": "date",
+            "title": "Finished On",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "link": {
+            "description": "Its page, like /research/<id>",
+            "title": "Link",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Like pass, director_review, watch or drop",
+            "title": "Result"
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Levi's tier: A, B, C or discard. None: no tier",
+            "title": "Tier"
+          }
+        },
+        "required": [
+          "id",
+          "finished_on",
+          "result",
+          "tier",
+          "link"
+        ],
+        "title": "ResearchReportLink",
         "type": "object"
       },
       "ResearchRequest": {
@@ -33697,7 +33805,7 @@
     },
     "/companies/research/current": {
       "get": {
-        "description": "Free, at once, with no Claude request (PLAN-V29 choices 18 and 19). The company is a HubSpot company picked from our copy (`hubspot_id`), or a name with its city and website if known. `report` is its current report: the newest finished one, `fresh` while it is younger than `reuse_days` (it then opens at once, with Research again). `running` is a research of it going now: starting another gives this one back. `question` is the one question a new research asks, because it spends money, with `cost_usd` from past research or the plan's US$0.40. 404 `company_not_found` for a HubSpot id our copy doesn't have; 422 `research_name` with neither a name nor a HubSpot id. Needs the Research tick.",
+        "description": "Free, at once, with no Claude request (PLAN-V29 choices 18 and 19). The company is a HubSpot company picked from our copy (`hubspot_id`), or a name with its city and website if known. `known` is what we already know, as the Assistant's research card says it: HubSpot's view from our copy, then (only with a Lead Finder tick) its lead card from the last 30 days and Property Daily's lease end and size. The company page and call prep use it with `hubspot_id` for \"Research: 3 days ago\" or \"Research this company\". `report` is its current report: the newest finished one, `fresh` while it is younger than `reuse_days` (it then opens at once, with Research again). `running` is a research of it going now: starting another gives this one back. `question` is the one question a new research asks, because it spends money, with `cost_usd` from past research or the plan's US$0.40. 404 `company_not_found` for a HubSpot id our copy doesn't have; 422 `research_name` with neither a name nor a HubSpot id. Needs the Research tick.",
         "operationId": "read_current",
         "parameters": [
           {
@@ -33912,7 +34020,7 @@
     },
     "/companies/research/reports": {
       "get": {
-        "description": "Every report, newest first, a page at a time (PLAN-V29 choice 18). `who`: `all` (the default), `mine` (the ones I started) or `team` (started by the people in my HubSpot teams, as Meetings' My team reads them). `q` finds a company by its name or domain. Mine and My team need sign-in and a HubSpot link: when they can't pick anything out, `empty_reason` says why. A report still running whose run is over is filled first. Needs the Research tick.",
+        "description": "Every report, newest first, a page at a time (PLAN-V29 choice 18). `who`: `all` (the default), `mine` (the ones I started) or `team` (started by the people in my HubSpot teams, as Meetings' My team reads them). `q` finds a company by its name or domain. `lead_id` gives the report made from that lead card, for the card's Findings tab. Mine and My team need sign-in and a HubSpot link: when they can't pick anything out, `empty_reason` says why. A report still running whose run is over is filled first. Needs the Research tick.",
         "operationId": "list_reports",
         "parameters": [
           {
@@ -33972,6 +34080,25 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Only the report made from this lead card: the card's Findings link",
+            "in": "query",
+            "name": "lead_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the report made from this lead card: the card's Findings link",
+              "title": "Lead Id"
             }
           }
         ],
@@ -36724,7 +36851,7 @@
     },
     "/companies/{key}/facts": {
       "get": {
-        "description": "The facts pack for a company and, with `contact_id`, a person at it: each fact with its source. Free and quick, so the modal shows it at once. No Claude request is made. `my_last_note` is my newest call note on the company that isn't in HubSpot yet (only my own; with sign-in off, the notes nobody signed in made), for Last talk. A call logged in HubSpot is in the facts at once, as the newest talk.",
+        "description": "The facts pack for a company and, with `contact_id`, a person at it: each fact with its source. Free and quick, so the modal shows it at once. No Claude request is made. `my_last_note` is my newest call note on the company that isn't in HubSpot yet (only my own; with sign-in off, the notes nobody signed in made), for Last talk. A call logged in HubSpot is in the facts at once, as the newest talk. With the Research tick, the company's fresh research report comes too, as R1, R2 ... just before the stage facts, and `report_id` says which (PLAN-V29).",
         "operationId": "get_facts",
         "parameters": [
           {

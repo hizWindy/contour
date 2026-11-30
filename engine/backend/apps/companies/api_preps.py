@@ -7,7 +7,9 @@
 - `GET /preps/{id}`: one prep, to see it finish.
 - `GET /preps/today`: my preps from today, for the chips under the prep box.
 
-A prep made with the Lead Finder's facts is never shown to someone without its tick.
+A prep made with the Lead Finder's facts is never shown to someone without its tick. One made with
+the company's research report (R1, R2 ..., PLAN-V29 choice 20) is never shown to someone without
+the Research tick, and only people with that tick get a report in their facts.
 """
 
 import uuid
@@ -21,7 +23,7 @@ from sqlalchemy.exc import IntegrityError
 
 from apps.companies import note_store, store
 from apps.companies.deps import LeadsDep
-from apps.companies.facts import build_facts, copy_finished_at, facts_out
+from apps.companies.facts import build_facts, copy_finished_at, facts_out, report_rules
 from apps.companies.prep import (
     PrepContext,
     PrepRunner,
@@ -31,10 +33,11 @@ from apps.companies.prep import (
 )
 from apps.companies.schemas import PrepAsk, PrepChip, PrepFacts, PrepOut
 from apps.companies.tables import Prep
-from core.api.access import SignedInDep, need
+from core.api.access import SignedInDep, can_feature, need
 from core.api.deps import SessionDep, SettingsDep
 from core.api.errors import Problem
 from core.auth.models import User
+from core.auth.sessions import AuthContext
 from core.claude.client import get_claude
 from core.company_leads import CompanyLeads
 from core.config import Settings
@@ -98,9 +101,18 @@ def prep_running() -> Problem:
     )
 
 
-def may_see(prep: Prep, leads: list[CompanyLeads]) -> bool:
-    """A lead-only company, or a prep made with the Lead Finder's facts, needs its tick."""
-    used_leads = bool((prep.facts or {}).get("leads_used"))
+def may_research(auth: AuthContext | None) -> bool:
+    """The Research tick (an Admin has every tick; with sign-in off, anyone has it)."""
+    return can_feature(auth, "companies.research")
+
+
+def may_see(prep: Prep, leads: list[CompanyLeads], research: bool) -> bool:
+    """A lead-only company, or a prep made with the Lead Finder's facts, needs its tick; one made
+    with a research report needs the Research tick."""
+    facts = prep.facts or {}
+    if facts.get("report_used") and not research:
+        return False
+    used_leads = bool(facts.get("leads_used"))
     return bool(leads) or not (used_leads or prep.company_key.startswith("lead:"))
 
 
@@ -111,7 +123,7 @@ async def _out(session: SessionDep, prep: Prep, *, reused: bool = False) -> Prep
     return prep_out(prep, made_by=name, reused=reused)
 
 
-def context_for(settings: Settings, leads: list[CompanyLeads]) -> PrepContext:
+def context_for(settings: Settings, leads: list[CompanyLeads], research: bool) -> PrepContext:
     return PrepContext(
         hooks=leads,
         names_ok=settings.hubspot_names_to_claude_ok,
@@ -119,6 +131,7 @@ def context_for(settings: Settings, leads: list[CompanyLeads]) -> PrepContext:
         max_searches=settings.prep_max_searches,
         reuse_days=settings.prep_reuse_days,
         model=settings.model_prep or settings.claude_model,
+        report=report_rules(settings) if research else None,
     )
 
 
@@ -139,7 +152,7 @@ async def my_preps_today(session: SessionDep, auth: SignedInDep, leads: LeadsDep
     seen: set[tuple[str, str | None]] = set()
     for prep in rows:
         target = (prep.company_key, prep.contact_id)
-        if target in seen or not may_see(prep, leads):
+        if target in seen or not may_see(prep, leads, may_research(auth)):
             continue
         seen.add(target)
         chips.append(
@@ -167,10 +180,14 @@ async def my_preps_today(session: SessionDep, auth: SignedInDep, leads: LeadsDep
     ),
 )
 async def get_prep(
-    prep_id: uuid.UUID, session: SessionDep, leads: LeadsDep, runner: RunnerDep
+    prep_id: uuid.UUID,
+    session: SessionDep,
+    leads: LeadsDep,
+    auth: SignedInDep,
+    runner: RunnerDep,
 ) -> PrepOut:
     prep = await session.get(Prep, prep_id)
-    if prep is None or not may_see(prep, leads):
+    if prep is None or not may_see(prep, leads, may_research(auth)):
         raise prep_not_found()
     if is_stuck(prep, runner, datetime.now(UTC)):
         fail_stuck(prep, datetime.now(UTC))
@@ -193,10 +210,13 @@ async def _searching(
     return prep
 
 
-async def _join(session: SessionDep, prep: Prep, leads: list[CompanyLeads]) -> PrepOut:
+async def _join(
+    session: SessionDep, prep: Prep, leads: list[CompanyLeads], research: bool
+) -> PrepOut:
     """The prep already searching for this call. One made with the Lead Finder's facts stays with
-    its tick: anyone else is asked to try again."""
-    if not may_see(prep, leads):
+    its tick, and one made with a research report with the Research tick: anyone else is asked to
+    try again."""
+    if not may_see(prep, leads, research):
         raise prep_running()
     return await _out(session, prep)
 
@@ -233,11 +253,19 @@ async def start_prep(
         Prep.contact_id == contact_id if contact_id else Prep.contact_id.is_(None),
     )
     same = call
+    research = may_research(auth)
     if not leads:  # without the Lead Finder tick, only preps made without its facts
         same = same.where(
             or_(
                 Prep.facts["leads_used"].astext.is_(None),
                 Prep.facts["leads_used"].astext == "false",
+            )
+        )
+    if not research:  # without the Research tick, only preps made without a report
+        same = same.where(
+            or_(
+                Prep.facts["report_used"].astext.is_(None),
+                Prep.facts["report_used"].astext == "false",
             )
         )
     if not body.refresh:
@@ -255,10 +283,11 @@ async def start_prep(
     # One already running for this call comes back, even from another backend during a deploy.
     running = await _searching(session, call, runner, now)
     if running is not None:
-        return await _join(session, running, leads)
+        return await _join(session, running, leads, research)
     if not settings.prep_enabled:
         raise prep_off()
-    pack = await build_facts(session, body.company_key, contact_id, leads, now)
+    rules = report_rules(settings) if research else None
+    pack = await build_facts(session, body.company_key, contact_id, leads, now, report=rules)
     if pack is None:
         raise company_not_found()
     person = pack.person
@@ -280,7 +309,7 @@ async def start_prep(
         trigger="person",
         status="searching",
         stage=0,
-        facts={"leads_used": pack.leads_used},
+        facts={"leads_used": pack.leads_used, "report_used": pack.report_used},
         made_by=auth.user.id if auth is not None else None,
     )
     session.add(prep)
@@ -292,8 +321,8 @@ async def start_prep(
         running = await _searching(session, call, runner, now)
         if running is None:
             raise prep_running() from None
-        return await _join(session, running, leads)
-    runner.start(prep.id, context_for(settings, leads))
+        return await _join(session, running, leads, research)
+    runner.start(prep.id, context_for(settings, leads, research))
     return await _out(session, prep)
 
 
@@ -307,7 +336,9 @@ async def start_prep(
         "source. Free and quick, so the modal shows it at once. No Claude request is made. "
         "`my_last_note` is my newest call note on the company that isn't in HubSpot yet (only "
         "my own; with sign-in off, the notes nobody signed in made), for Last talk. A call "
-        "logged in HubSpot is in the facts at once, as the newest talk."
+        "logged in HubSpot is in the facts at once, as the newest talk. With the Research tick, "
+        "the company's fresh research report comes too, as R1, R2 ... just before the stage "
+        "facts, and `report_id` says which (PLAN-V29)."
     ),
 )
 async def get_facts(
@@ -320,7 +351,8 @@ async def get_facts(
 ) -> PrepFacts:
     if not store.valid_key(key):
         raise company_not_found()
-    pack = await build_facts(session, key, contact_id, leads)
+    rules = report_rules(settings) if may_research(auth) else None
+    pack = await build_facts(session, key, contact_id, leads, report=rules)
     if pack is None:
         raise company_not_found()
     return facts_out(

@@ -11,10 +11,14 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from apps.companies.assistant_schemas import RESEARCH_CITY_MAX_CHARS, RESEARCH_NAME_MAX_CHARS
+from apps.companies.assistant_schemas import (
+    RESEARCH_CITY_MAX_CHARS,
+    RESEARCH_NAME_MAX_CHARS,
+    ResearchFact,
+)
 from apps.companies.research.models import HUBSPOT_ID_CHARS
 from apps.companies.schemas import Out
-from core.api.models import SafeText
+from core.api.models import SafeText, no_default_in_types, optional_in_types
 from core.company_leads import CompanyReport
 
 ReportStatus = Literal["running", "done", "failed"]
@@ -111,9 +115,24 @@ class ReportPage(Out):
 
 
 class CurrentReport(Out):
-    """What we already have on one company, free: its current report, a research going now, and
-    what a new one costs."""
+    """What we already have on one company, free: what we know of it, its current report, a
+    research going now, and what a new one costs."""
 
+    # `known` came in PLAN-V29 T3-4: the API always sends it; the website's types leave it optional.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("known"),
+    )
+
+    known: list[ResearchFact] = Field(
+        default_factory=list,
+        description="What we already know, free, as the Assistant's research card says it, in "
+        "order: HubSpot's view from our copy (new, in HubSpot, an open deal, a dissolved deal, "
+        "quiet or a maybe, with the day it was last worked), then, only for people with a Lead "
+        "Finder tick, its lead card from the last 30 days and Property Daily's (or Arealytics') "
+        "lease end and size from our copy, each with its day and source",
+        json_schema_extra=no_default_in_types,
+    )
     report: ReportRow | None = Field(
         description="Its current report: the newest finished one. Empty: none yet"
     )

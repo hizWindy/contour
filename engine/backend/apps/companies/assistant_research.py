@@ -10,15 +10,19 @@ copies only:
   lead card from the last 30 days, and Property Daily's (or Arealytics') lease end and size from
   our copy (`core/sources/store.records_for`), each with its day and source.
 
-**What happens next** (choice 18): a lead card from the last 30 days opens (`open_lead`, no cost);
-a HubSpot company that isn't quiet opens its call prep (`open_prep`); a new or quiet one asks first
-(`ask`: "Research Northwind? About US$0.40."); more than one company that may be meant asks which
-(`choose`, best guess first); no name asks for one (`needs_name`).
+**What happens next** (choice 18): for people with the Research tick, the company's fresh research
+report opens first (`open_report`, PLAN-V29 choice 20: younger than `research_reuse_days`, no
+cost); then a lead card from the last 30 days (`open_lead`, no cost); a HubSpot company that isn't
+quiet opens its call prep (`open_prep`); a new or quiet one asks first (`ask`: "Research
+Northwind? About US$0.40."); more than one company that may be meant asks which (`choose`, best
+guess first); no name asks for one (`needs_name`).
 
 **Starting it** (choices 19 and 20, `start_research`): a run of one company through the run
 manager, so the company cap, the run cap, the run limit and the daily limit apply as to any run.
 The run is marked `from_assistant`, so it asks Claude in the People lane behind people's own
-requests, with at most 2 places. Only with the Lead Finder's Start a run tick, never a Viewer.
+requests, with at most 2 places. Only with the Lead Finder's Start a run tick, never a Viewer. Its
+report row is saved at once, so it lands in the Research tab and is filled when the run ends
+(PLAN-V29 choice 20, `research.service.record`).
 
 The Companies project never imports the Lead Finder: the hook gives the run's mode and params, and
 the lead card. A name the rep asks to research is treated like a name typed on the Lead Finder's
@@ -59,8 +63,12 @@ from apps.companies.assistant_schemas import (
     ResearchFact,
     ResearchHubSpot,
     ResearchNext,
+    ResearchReportLink,
 )
 from apps.companies.notes import MELBOURNE
+from apps.companies.research import service as research_service
+from apps.companies.research import store as research_store
+from apps.companies.research.keys import Company
 from apps.companies.schemas import CompanyHit
 from apps.companies.store import valid_key
 from core.api.access import can_feature
@@ -82,6 +90,7 @@ COST_USD: Final = Decimal("0.40")  # the plan's figure, when past research gives
 ESTIMATE_SECONDS: Final = 1.0  # the most the cost may add to the answer (choice 17: under 1 s)
 CENT: Final = Decimal("0.01")
 START_FEATURE: Final = "lead_finder.start_run"
+REPORTS_FEATURE: Final = "companies.research"  # who reads research reports (PLAN-V29)
 # Words that mean the company on screen, once tidied and lower case: "research it".
 THIS_ONE: Final = frozenset({"it", "this", "this one", "this company", "that one"})
 TIER_WORDS: Final = {"A": "an A lead", "B": "a B lead", "C": "a C lead", "discard": "discarded"}
@@ -261,9 +270,57 @@ async def cost_of_one(
     return estimate.cost_usd_low.quantize(CENT, ROUND_UP)
 
 
-def next_step(status: ResearchHubSpot, card: RecentCard | None) -> ResearchNext:
-    """A lead card from the last 30 days first, then call prep for a HubSpot company that isn't
-    quiet, else ask (choice 18)."""
+# --- The research report (PLAN-V29 choice 20) ------------------------------------------------
+
+
+async def company_of(
+    session: AsyncSession, hit: CompanyHit | None, name: str, city: str | None = None
+) -> Company:
+    """Who a report is about, from what the card settled: a HubSpot company in our copy (its id,
+    city and domain), a lead, or a new name."""
+    if hit is not None and hit.source == "hubspot":
+        row = await research_store.hubspot_company(session, hit.key)
+        if row is not None:
+            return Company.of(
+                row.name, city=row.city, website=row.domain, hubspot_id=row.hubspot_id
+            )
+    if hit is not None:
+        return Company.of(hit.name, city=hit.city or city)
+    return Company.of(name, city=city)
+
+
+async def fresh_report(
+    session: AsyncSession, company: Company, ctx: Context
+) -> ResearchReportLink | None:
+    """The company's current report while it is younger than `research_reuse_days`."""
+    found = await research_store.current(session, company)
+    if found is None or found.finished_at is None:
+        return None
+    if found.finished_at < ctx.now - timedelta(days=ctx.settings.research_reuse_days):
+        return None
+    return ResearchReportLink(
+        id=found.id,
+        finished_on=found.finished_at.astimezone(MELBOURNE).date(),
+        result=found.result,
+        tier=found.tier,
+        link=f"/research/{found.id}",
+    )
+
+
+def report_line(report: ResearchReportLink, today: date) -> str:
+    """'Research, 27 Nov: a B lead.'"""
+    when = day_words(report.finished_on, today)
+    what = TIER_WORDS.get(report.tier or "") or RESULT_WORDS.get(report.result or "", "done")
+    return f"Research, {when}: {what}."
+
+
+def next_step(
+    status: ResearchHubSpot, card: RecentCard | None, report: ResearchReportLink | None = None
+) -> ResearchNext:
+    """A fresh research report first (PLAN-V29), then a lead card from the last 30 days, then
+    call prep for a HubSpot company that isn't quiet, else ask (choice 18)."""
+    if report is not None:
+        return "open_report"
     if card is not None:
         return "open_lead"
     if status in ("in_hubspot", "open_deal", "dissolved_deal"):
@@ -294,6 +351,19 @@ async def settled(
             url=None,
         )
     ]
+    report: ResearchReportLink | None = None
+    if can_feature(ctx.auth, REPORTS_FEATURE):  # the fresh report: only with the Research tick
+        report = await fresh_report(session, await company_of(session, hit, name), ctx)
+        if report is not None:
+            known.append(
+                ResearchFact(
+                    kind="report",
+                    text=report_line(report, ctx.today),
+                    day=report.finished_on,
+                    source="Research",
+                    url=None,
+                )
+            )
     card: RecentCard | None = None
     lease_end: date | None = None
     area: int | None = None
@@ -317,7 +387,7 @@ async def settled(
             session, names, hit.city if hit is not None else None, ctx.today
         )
         known += facts
-    step = next_step(status, card)
+    step = next_step(status, card, report)
     sent = run_name(hit, name if words is None else words, ctx.settings)
     blocked: str | None = None if can else NEEDS_LEAD_FINDER
     if not sent:  # "research" on a HubSpot company's page: its name can't go to Claude
@@ -339,6 +409,7 @@ async def settled(
         lease_end=lease_end,
         area_m2=area,
         known=known,
+        report=report,
         next=step,
         question=question,
         cost_usd=cost,
@@ -407,6 +478,9 @@ def research_card(
 
 def read_back(research: AssistantResearch, name: str, ctx: Context) -> tuple[str, str | None]:
     """The card's first line, and its unsure line."""
+    if research.next == "open_report" and research.report is not None:
+        when = day_words(research.report.finished_on, ctx.today)
+        return f"{name} has a research report from {when}. Opening it.", None
     if research.next == "open_lead" and research.lead is not None:
         when = day_words(research.lead.found_on, ctx.today)
         return f"{name} has a lead card from {when}. Opening it.", None
@@ -557,12 +631,11 @@ async def start_research(
         raise bad_name()
     project, research = hook
     name = " ".join(body.company.split())
-    if body.company_key:  # the server, not the card, says which name goes to Claude
-        hit = await company_hit(session, body.company_key, leads)
-        if hit is not None and hit.source == "hubspot":
-            name = " ".join(run_name(hit, heard(body.said or ""), settings).split())
-            if not name:
-                raise say_the_name()
+    hit = await company_hit(session, body.company_key, leads) if body.company_key else None
+    if hit is not None and hit.source == "hubspot":  # the server says which name goes to Claude
+        name = " ".join(run_name(hit, heard(body.said or ""), settings).split())
+        if not name:
+            raise say_the_name()
     city = " ".join(body.city.split()) if body.city else None
     if session.in_transaction():
         await session.rollback()  # no connection waits on the run's start
@@ -573,4 +646,15 @@ async def start_research(
             raise bad_name() from None
         raise
     log.info("assistant_research_started", extra={"run_id": str(run.id)})
-    return AssistantResearchStarted(run_id=run.id, company=name, status=run.status)
+    # Its report row, so the research lands in the Research tab (PLAN-V29 choice 20)
+    report = await research_service.record(
+        session,
+        await company_of(session, hit, name, city),
+        run,
+        hook=research,
+        style=settings.assistant_research_style,
+        made_by=auth.user.id if auth is not None else None,
+    )
+    return AssistantResearchStarted(
+        run_id=run.id, company=name, status=run.status, report_id=report.id
+    )

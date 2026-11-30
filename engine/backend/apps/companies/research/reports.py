@@ -10,25 +10,43 @@ one report. Free: our copy only, and the run estimate's cost for the one questio
   Searchable by company or domain.
 - **Each read fills what a run's end missed** first (`service.settle_ended`), so a report left
   running because the backend stopped at the wrong moment is never shown as going for ever.
+- **What we know** (`known`, T3-4) is what the Assistant's research card says, built the same way
+  with the same access rule: HubSpot's view from our copy, with the quiet rule, for everyone with
+  the Research tick; the lead card from the last 30 days and Property Daily's lease end and size
+  only for people with a Lead Finder tick (`deps.visible_leads`). A typed name is matched against
+  our copy, so a company already in HubSpot says so (or "may be in HubSpot").
+- **The lead card's link** (T3-4): the list takes `lead_id`, for the report made from a card.
 
 The rows say who started each report, by name. Everyone with the Research tick reads every
 report (choice 18); Viewers too.
 """
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.assistant_find import EstimateFn
-from apps.companies.assistant_research import COST_USD, cost_of_one, dollars
+from apps.companies.assistant_research import (
+    COST_USD,
+    RECENT_DAYS,
+    card_line,
+    cost_of_one,
+    dollars,
+    hubspot_line,
+    property_facts,
+    research_hook,
+)
+from apps.companies.assistant_schemas import ResearchFact
 from apps.companies.meeting_store import (
     NO_TEAM,
     NO_TEAMS_IN_HUBSPOT,
     NOT_LINKED_TEAM,
     team_state_of,
 )
+from apps.companies.notes import MELBOURNE
 from apps.companies.research import service, store
 from apps.companies.research.keys import Company
 from apps.companies.research.models import ResearchReport
@@ -44,9 +62,11 @@ from apps.companies.research.schemas import (
 from apps.companies.research.service import Engine, RunStarter, settle_ended
 from apps.companies.research.words import NO_ACCOUNT, report_not_found
 from core.auth.sessions import AuthContext
-from core.company_leads import CompanyReport, CompanyResearch
+from core.company_leads import CompanyLeads, CompanyReport, CompanyResearch
 from core.config import Settings
+from core.hubspot.matching import match_company
 from core.hubspot.owners import teams_of
+from core.hubspot.quiet import quiet_status
 
 
 def is_fresh(row: ResearchReport, now: datetime, reuse_days: int) -> bool:
@@ -96,21 +116,79 @@ def hook_of(engine: Engine | None) -> CompanyResearch | None:
     return engine[1] if engine is not None else None
 
 
+async def what_we_know(
+    session: AsyncSession,
+    company: Company,
+    *,
+    leads: Sequence[CompanyLeads],
+    settings: Settings,
+    now: datetime,
+) -> tuple[list[ResearchFact], str | None]:
+    """What we already know of the company, free (see the module text), and the HubSpot company
+    it surely is, when our copy says so (a typed name or website can match one)."""
+    today = now.astimezone(MELBOURNE).date()
+    match = await match_company(
+        session,
+        company.name,
+        website=company.domain,
+        hubspot_id=company.hubspot_id,
+        fuzzy_min=settings.match_fuzzy_min,
+    )
+    checked = await quiet_status(session, match, settings.hubspot_quiet_months, today)
+    shown = match.name if match.hubspot_id is not None and match.name else company.name
+    known = [
+        ResearchFact(
+            kind="hubspot",
+            text=hubspot_line(shown, checked.status, checked.last_activity, today),
+            day=checked.last_activity,
+            source="HubSpot",
+            url=None,
+        )
+    ]
+    # The Lead Finder's own facts: only for people with one of its ticks
+    hook = research_hook(leads)
+    if hook is None:
+        return known, match.hubspot_id
+    since = now - timedelta(days=RECENT_DAYS)
+    card = await hook[1].recent(session, match.hubspot_id, company.name, None, since)
+    if card is not None:
+        known.append(
+            ResearchFact(
+                kind="lead",
+                text=card_line(card, today),
+                day=card.found_at.astimezone(MELBOURNE).date(),
+                source="Lead Finder",
+                url=None,
+            )
+        )
+    names = [company.name] + ([match.name] if match.name else [])
+    known += (await property_facts(session, names, company.city, today))[2]
+    return known, match.hubspot_id
+
+
 async def current(
     session: AsyncSession,
     company: Company,
     *,
     engine: Engine | None,
     auth: AuthContext | None,
+    leads: Sequence[CompanyLeads],
     settings: Settings,
     now: datetime,
     estimate: EstimateFn | None,
 ) -> CurrentReport:
-    """What we already have on the company, and the one question a new research asks."""
-    await settle_ended(session, hook_of(engine), company=company)
+    """What we already have on the company, and the one question a new research asks. A typed
+    name our copy surely matches is looked up by its HubSpot id too, so its reports are found."""
+    known, matched = await what_we_know(session, company, leads=leads, settings=settings, now=now)
+    lookup = company
+    if company.hubspot_id is None and matched is not None:
+        lookup = Company(
+            name=company.name, city=company.city, domain=company.domain, hubspot_id=matched
+        )
+    await settle_ended(session, hook_of(engine), company=lookup)
     days = settings.research_reuse_days
-    done = await store.current_named(session, company)
-    going = await store.running_for(session, company)
+    done = await store.current_named(session, lookup)
+    going = await store.running_for(session, lookup)
     shown_done = row_out(done, auth=auth, now=now, days=days) if done is not None else None
     shown_going = row_out(going, auth=auth, now=now, days=days) if going is not None else None
     if session.in_transaction():
@@ -119,6 +197,7 @@ async def current(
     if engine is not None:
         cost = await cost_of_one(estimate, engine[0], engine[1], company.name)
     return CurrentReport(
+        known=known,
         report=shown_done,
         fresh=shown_done is not None and shown_done.fresh,
         running=shown_going,
@@ -139,6 +218,7 @@ async def report_page(
     q: str,
     limit: int,
     offset: int,
+    lead_id: uuid.UUID | None = None,
 ) -> ReportPage:
     """Every report, mine or my team's, newest first (see the module text)."""
     await settle_ended(session, hook_of(engine))
@@ -148,7 +228,9 @@ async def report_page(
         makers, reason = await who_started(session, auth, who)
     if makers == []:
         return ReportPage(total=0, items=[], who=who, empty_reason=reason)
-    total, rows = await store.page(session, makers=makers, q=q, limit=limit, offset=offset)
+    total, rows = await store.page(
+        session, makers=makers, q=q, limit=limit, offset=offset, lead_id=lead_id
+    )
     days = settings.research_reuse_days
     items = [row_out(found, auth=auth, now=now, days=days) for found in rows]
     return ReportPage(total=total, items=items, who=who, empty_reason=reason)
@@ -187,9 +269,10 @@ async def one(
     found = await store.named(session, report_id)
     if found is None:
         raise report_not_found()
-    # A running report whose run ended unseen is filled now.
-    running = found[0].status == "running"
-    if running and await settle_ended(session, hook_of(engine), report_id=report_id):
+    # A running report whose run ended unseen is filled now. It is read again either way: the
+    # settle ends its transaction, which leaves the row read above out of date.
+    if found[0].status == "running":
+        await settle_ended(session, hook_of(engine), report_id=report_id)
         found = await store.named(session, report_id)
         if found is None:
             raise report_not_found()

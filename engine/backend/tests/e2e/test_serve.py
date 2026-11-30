@@ -172,7 +172,7 @@ def test_one_sample_report_is_older_than_a_report_stays_fresh() -> None:
     assert all(fact.source_url for fact in body.facts)
     assert any(not sign.checked for sign in body.signs)  # the "not checked" mark shows
     assert failed.error == (
-        "The research didn't finish: claude's daily limit is reached. Try again later."
+        "The research didn't finish. Claude's daily limit is reached. Try again later."
     )
 
 

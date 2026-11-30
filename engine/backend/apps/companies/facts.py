@@ -11,9 +11,18 @@ What goes to Claude is made from the pack by `claude_text`, never from raw rows:
 
 The pack ends with HubSpot's lifecycle stage and the relationship stage (PLAN-V15 T3-3), so the
 script opens from where we stand. They come last, so the other facts keep their numbers.
+
+**A research report** (PLAN-V29 choice 20): for a person with the Research tick, the company's
+fresh report (younger than `research_reuse_days`) comes just before the stage facts, as R1, R2 ...:
+its summary, its best signs, its facts and its Why now, each with its link. They keep their own
+numbers, so the F facts are the same with a report or without. The same rules hold: no email or
+phone number reaches Claude, names are hidden while names may not go (the report's own spelling
+too), and nothing from a property tool Claude may not read. A pack with one is `report_used`, and a
+prep made from it is shown only to people with the Research tick.
 """
 
 import re
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -24,6 +33,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies import store
+from apps.companies.research import store as research_store
+from apps.companies.research.keys import Company, domain_of
 from apps.companies.schemas import (
     CompanyCall,
     CompanyDetail,
@@ -33,10 +44,12 @@ from apps.companies.schemas import (
     PrepPerson,
     PrepSource,
 )
-from core.company_leads import CompanyLeads
+from core.company_leads import CompanyLeads, CompanyReport
+from core.config import Settings
 from core.hubspot.models import HubSpotCompany, HubSpotContact, HubSpotSync
+from core.sources.types import SOURCE_IDS
 
-SourceKind = Literal["hubspot", "call", "memory", "lead", "web"]
+SourceKind = Literal["hubspot", "call", "memory", "lead", "report", "web"]
 
 CALL_YEARS = 2  # calls older than this are left out (TBC)
 MAX_CALLS = 5  # the newest calls in the pack
@@ -44,6 +57,10 @@ MAX_NOTES = 8  # saved notes in the pack
 MAX_DEALS = 5
 NOTE_CHARS = 600  # a call note is cut to this many characters
 TEXT_CHARS = 400  # a description or a summary is cut to this many
+MAX_REPORT_SIGNS = 3  # a research report's best signs in the pack
+MAX_REPORT_FACTS = 8  # and its facts (the website is left out: HubSpot has it)
+REPORT_LABEL = "Research report"
+TIER_WORDS: Final = {"A": "an A lead", "B": "a B lead", "C": "a C lead", "discard": "discarded"}
 
 # The relationship stage in a few words, for the facts pack.
 STAGE_WORDS: Final = {
@@ -161,6 +178,14 @@ class FactsPack:
     leads_used: bool  # True when the Lead Finder's lead is in it (only for its tick)
     facts: list[Fact] = field(default_factory=list)
     stage_fact: str | None = None  # the id of the relationship stage's fact, like F14
+    report_used: bool = False  # a research report's facts are in it (only for the Research tick)
+    report_id: uuid.UUID | None = None  # that report
+    report_names: tuple[str, ...] = ()  # the company's name and domain as the report has them
+    _numbered: dict[str, int] = field(default_factory=dict, repr=False)
+
+    def _next_id(self, prefix: str) -> str:
+        self._numbered[prefix] = self._numbered.get(prefix, 0) + 1
+        return f"{prefix}{self._numbered[prefix]}"
 
     def add(
         self,
@@ -171,7 +196,13 @@ class FactsPack:
         url: str | None = None,
         when: date | None = None,
     ) -> None:
-        self.facts.append(Fact(f"F{len(self.facts) + 1}", text, kind, label, url, when))
+        self.facts.append(Fact(self._next_id("F"), text, kind, label, url, when))
+
+    def add_report(
+        self, text: str, label: str, *, url: str | None = None, when: date | None = None
+    ) -> None:
+        """A research report's fact, numbered R1, R2 ... apart from the F facts."""
+        self.facts.append(Fact(self._next_id("R"), text, "report", label, url, when))
 
     @property
     def ids(self) -> set[str]:
@@ -187,15 +218,32 @@ def _person(contact: HubSpotContact | None) -> PrepPerson | None:
     return PrepPerson(id=contact.hubspot_id, name=contact.name, title=contact.job_title)
 
 
+@dataclass(frozen=True)
+class ReportRules:
+    """What a pack takes from the company's research report (see the module text): only one
+    younger than `reuse_days`, and nothing whose source is in `hidden` (a property tool whose
+    "to Claude" switch is off). A caller gives these only for a person with the Research tick."""
+
+    reuse_days: int
+    hidden: frozenset[str] = frozenset()
+
+
+def report_rules(settings: Settings) -> ReportRules:
+    hidden = frozenset(tool for tool in SOURCE_IDS if not getattr(settings, f"{tool}_to_claude_ok"))
+    return ReportRules(reuse_days=settings.research_reuse_days, hidden=hidden)
+
+
 async def build_facts(
     session: AsyncSession,
     key: str,
     contact_id: str | None,
     hooks: Sequence[CompanyLeads],
     now: datetime | None = None,
+    report: ReportRules | None = None,
 ) -> FactsPack | None:
     """The pack for a company (and a person at it), or None when there is no such company or the
-    person may not see it. A contact from another company is ignored."""
+    person may not see it. A contact from another company is ignored. With `report`, the
+    company's fresh research report comes too (R1, R2 ...)."""
     now = now or datetime.now(UTC)
     company = await store.company_detail(session, key, hooks, now)
     if company is None:
@@ -267,8 +315,83 @@ async def build_facts(
                 "Lead Finder: best sign",
                 when=lead.sign_date,
             )
+    if report is not None:
+        await _report_facts(session, pack, report, now)
     _stage_facts(pack, company)
     return pack
+
+
+def _date_words(text: str | None) -> tuple[str | None, date | None]:
+    """A report's date in words, like '9 Nov 2026' or 'Mar 2028', and the day it means (the
+    first of a month). The text as it was when it is neither."""
+    if not text:
+        return None, None
+    try:
+        if len(text) == 10:
+            found = date.fromisoformat(text)
+            return day(found), found
+        if len(text) == 7:
+            found = date.fromisoformat(f"{text}-01")
+            return found.strftime("%b %Y"), found
+    except ValueError:
+        pass
+    return _cut(text, 40), None
+
+
+async def _report_facts(
+    session: AsyncSession, pack: FactsPack, rules: ReportRules, now: datetime
+) -> None:
+    """The company's fresh research report as R1, R2 ... (see the module text)."""
+    company = pack.company
+    found = await research_store.current(
+        session,
+        Company(
+            name=company.name,
+            city=company.city,
+            domain=domain_of(company.domain),
+            hubspot_id=company.key if company.source == "hubspot" else None,
+        ),
+    )
+    if found is None or found.report is None or found.finished_at is None:
+        return
+    if found.finished_at < now - timedelta(days=rules.reuse_days):
+        return  # not fresh: it stays in the company's history
+    report = CompanyReport.model_validate(found.report)
+    tier = f", {TIER_WORDS[report.tier]}" if report.tier in TIER_WORDS else ""
+    pack.add_report(
+        f"Our research of {day(found.finished_at)} rated it {report.result_label}{tier}. "
+        f"{_cut(report.summary, TEXT_CHARS)}",
+        REPORT_LABEL,
+        when=found.finished_at.date(),
+    )
+    signs = [sign for sign in report.signs if sign.source not in rules.hidden]
+    for sign in signs[:MAX_REPORT_SIGNS]:
+        words, when = _date_words(sign.date)
+        happened = _cut(sign.what_happened, TEXT_CHARS).rstrip(" .")
+        pack.add_report(
+            f"A sign of an office change: {happened}" + (f" ({words})." if words else "."),
+            f"{REPORT_LABEL}: sign",
+            url=sign.source_url,
+            when=when,
+        )
+    facts = [
+        fact for fact in report.facts if fact.source not in rules.hidden and fact.key != "website"
+    ]
+    for fact in facts[:MAX_REPORT_FACTS]:
+        pack.add_report(
+            f"{fact.label}: {_cut(fact.value, TEXT_CHARS).rstrip(' .')}.",
+            f"{REPORT_LABEL}: {fact.label}",
+            url=fact.source_url,
+            when=_date_words(fact.source_date)[1],
+        )
+    if report.why_now is not None and report.why_now.reason:
+        pack.add_report(
+            f"Why call now: {_cut(report.why_now.reason, TEXT_CHARS)}",
+            f"{REPORT_LABEL}: why now",
+        )
+    pack.report_used = True
+    pack.report_id = found.id
+    pack.report_names = tuple(name for name in (report.company, report.domain) if name)
 
 
 def _stage_facts(pack: FactsPack, company: CompanyDetail) -> None:
@@ -386,6 +509,7 @@ def facts_out(
         prep_cap_usd=prep_cap_usd,
         copy_at=copy_at,
         my_last_note=my_last_note,
+        report_id=pack.report_id,
     )
 
 
@@ -396,7 +520,8 @@ def _names(pack: FactsPack) -> list[tuple[str, str]]:
     """(name, mark) pairs to hide, longest first, so "ABC Logistics Pty Ltd" goes before "ABC"."""
     pairs: list[tuple[str, str]] = []
     company = pack.company
-    for name in (company.name, store_clean_name(company.name), company.domain):
+    names = (company.name, store_clean_name(company.name), company.domain, *pack.report_names)
+    for name in (*names, *(store_clean_name(name) for name in pack.report_names)):
         if name and len(name) >= 3:
             pairs.append((name, COMPANY_MARK))
     if pack.person is not None:

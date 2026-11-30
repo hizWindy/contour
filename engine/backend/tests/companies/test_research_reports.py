@@ -295,7 +295,7 @@ async def settled(world: World, run: RunOut) -> ResearchReport | None:
                     {"name": "Northwind", "reason": "Claude's daily limit is reached"},
                 )
             ],
-            "The research didn't finish: claude's daily limit is reached. Try again later.",
+            "The research didn't finish. Claude's daily limit is reached. Try again later.",
         ),
         ("cancelled", [], FAILED_STOPPED),
         (

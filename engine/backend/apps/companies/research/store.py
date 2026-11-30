@@ -224,12 +224,16 @@ async def page(
     q: str,
     limit: int,
     offset: int,
+    lead_id: uuid.UUID | None = None,
 ) -> tuple[int, list[Named]]:
     """A page of reports, newest first: everyone's (`makers` None) or those these accounts
-    started; with `q`, those whose company or domain holds it."""
+    started; with `q`, those whose company or domain holds it; with `lead_id`, the one made from
+    that lead card."""
     where: list[ColumnElement[bool]] = []
     if makers is not None:
         where.append(ResearchReport.made_by.in_(list(makers)))
+    if lead_id is not None:
+        where.append(ResearchReport.lead_id == lead_id)
     if q.strip():
         pattern = _like(q)
         where.append(

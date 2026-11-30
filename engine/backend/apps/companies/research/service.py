@@ -139,13 +139,28 @@ async def start_report(
         if problem.status == 422 and "errors" in problem.extra:  # the run's own field check
             raise bad_name() from None
         raise
-    row = await store.add_running(
+    return await record(
         session,
         company,
+        run,
+        hook=hook,
         style=settings.assistant_research_style,
-        run_id=run.id,
         made_by=auth.user.id if auth is not None else None,
     )
+
+
+async def record(
+    session: AsyncSession,
+    company: Company,
+    run: RunOut,
+    *,
+    hook: CompanyResearch,
+    style: str,
+    made_by: uuid.UUID | None,
+) -> ResearchReport:
+    """Saves the report of a research whose run has just started, as running, so it is in the
+    Research tab: a start from this tab, or from the Assistant (PLAN-V29 choice 20). Commits."""
+    row = await store.add_running(session, company, style=style, run_id=run.id, made_by=made_by)
     await session.commit()
     ids = {"report_id": str(row.id), "run_id": str(run.id)}  # read now: a rollback expires `row`
     log.info("research_started", extra=ids)

@@ -388,6 +388,24 @@ async def test_one_report_comes_with_its_body(world: World, people: dict[str, Au
         assert (missing.status_code, missing.json()["code"]) == (404, "report_not_found")
 
 
+async def test_a_report_whose_run_is_going_reads_as_running(
+    world: World, people: dict[str, AuthContext]
+) -> None:
+    """The report page reads it again and again while the research runs (T3-3): each read is
+    the row as it is now, never an error."""
+    run = Run(app="lead_finder", mode="company", status="running")
+    await add(world, run)
+    going = a_report(Company.of("Northwind"), status="running", finished=None, run_id=run.id)
+    await add(world, going)
+    async with signed_in(world, "josample") as jo:
+        first = await jo.get(f"{REPORTS}/{going.id}")
+        again = await jo.get(f"{REPORTS}/{going.id}")
+    assert first.status_code == 200, first.text
+    read = first.json()
+    assert (read["status"], read["report"], read["run_id"]) == ("running", None, str(run.id))
+    assert again.json() == read
+
+
 async def test_a_read_fills_a_report_its_runs_end_missed(
     world: World, people: dict[str, AuthContext]
 ) -> None:
