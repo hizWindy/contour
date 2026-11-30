@@ -5,7 +5,8 @@
   and score, Why now and the findings, as JSON), or `failed` with why in plain words. It keeps the
   company as asked for (name, city, domain and HubSpot id when known), its key (the HubSpot id,
   else the domain, else the name and city), the style (standard or deep), what the run cost (an
-  exact decimal, to a millionth), who started it and when. No email address and no phone number.
+  exact decimal, to a millionth), who started it and when. No email address and no phone number:
+  the report's texts have them blanked (PLAN-V29 T3-5). A text may name a person, as a page did.
 - One row for each run (a partial unique index), so a repeated start finds the same report.
 - `lead_id` is the Lead Finder's card, with no foreign key: Companies never depends on another
   project's tables. `run_id` and `made_by` are set to empty if the run or the person goes.

@@ -1,5 +1,6 @@
 """Research in the Assistant (PLAN-V27 T4-1), the parts that need no database: the free shortcut,
-the card's words, what happens next, and the run's params.
+the card's words, what happens next, and the run's params. The Research tab sends Claude the same
+name the Assistant does, and a HubSpot company a person picked is marked so (PLAN-V29 T3-5).
 
 Made-up names only (Northwind, Sample Logistics).
 """
@@ -20,11 +21,15 @@ from apps.companies.assistant_research import (
     hubspot_line,
     may_start,
     next_step,
+    run_name,
 )
 from apps.companies.assistant_schemas import AssistantCardIn, ResearchHubSpot
+from apps.companies.research.service import name_for_claude
+from apps.companies.schemas import CompanyHit
 from apps.lead_finder.company_leads import COMPANY_LEADS, RESEARCH, research_params
 from apps.lead_finder.params import CompanyParams, LeadFinderRunParams
 from core.company_leads import RecentCard
+from core.config import Settings
 from core.runs.schemas import RunCreate, RunEstimate
 
 TODAY = date(2026, 11, 24)
@@ -183,3 +188,35 @@ def test_the_assistants_run_is_one_company_marked_from_the_assistant() -> None:
             }
         )
     assert LeadFinderRunParams().from_assistant is False
+
+
+def test_a_hubspot_company_a_person_picked_is_marked_from_hubspot() -> None:
+    picked = research_params("north wind", "Perth", from_hubspot=True)
+    assert picked == {
+        "companies": [{"name": "north wind", "city": "Perth"}],
+        "from_assistant": True,
+        "from_hubspot": True,
+    }
+    assert CompanyParams.model_validate(picked).from_hubspot is True
+    assert "from_hubspot" not in research_params("Northwind", None)
+    with pytest.raises(ValidationError, match="one at a time"):
+        CompanyParams.model_validate(
+            {
+                "companies": [{"name": "Northwind"}, {"name": "Sample Logistics"}],
+                "from_hubspot": True,
+            }
+        )
+
+
+@pytest.mark.parametrize("names_ok", [False, True])
+def test_the_research_tab_sends_claude_the_name_the_assistant_would(names_ok: bool) -> None:
+    """With HubSpot names off, the words in the box or said; HubSpot's spelling only with them on.
+    A typed company is the words either way."""
+    settings = Settings(_env_file=None, hubspot_names_to_claude_ok=names_ok)
+    hit = CompanyHit(
+        key="301", name="Northwind Pty Ltd", city="Perth", industry=None, source="hubspot"
+    )
+    expected = "Northwind Pty Ltd" if names_ok else "north wind"
+    assert run_name(hit, "north wind", settings) == expected
+    assert name_for_claude("  north   wind ", "Northwind Pty Ltd", settings) == expected
+    assert name_for_claude("Sample Logistics", None, settings) == "Sample Logistics"

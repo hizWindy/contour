@@ -134,11 +134,13 @@ def fail(row: ResearchReport, words: str, *, cost: Decimal, finished_at: datetim
 
 def same_company(company: Company) -> ColumnElement[bool]:
     """Reports of the same company, by the strongest part both know (`keys.py`): the HubSpot id
-    when both have one, else the domain when both have one, else the name and city."""
+    when both have one, else the domain when both have one, else the name and city, or the name
+    alone for a name asked with no city (PLAN-V29 T3-5). A HubSpot company keeps the city in our
+    copy, so another company of the same name elsewhere never reaches its call prep."""
     report = ResearchReport
-    by_name = and_(
-        report.name_key == name_key(company.name), report.city_key == city_key(company.city)
-    )
+    by_name: ColumnElement[bool] = report.name_key == name_key(company.name)
+    if company.city is not None or company.hubspot_id is not None:
+        by_name = and_(by_name, report.city_key == city_key(company.city))
     below_hubspot: ColumnElement[bool] = by_name
     if company.domain is not None:
         below_hubspot = or_(report.domain == company.domain, and_(report.domain.is_(None), by_name))
@@ -148,6 +150,14 @@ def same_company(company: Company) -> ColumnElement[bool]:
         report.hubspot_id == company.hubspot_id,
         and_(report.hubspot_id.is_(None), below_hubspot),
     )
+
+
+async def domain_names(session: AsyncSession, domain: str) -> list[str]:
+    """The names of the HubSpot companies in our copy with this website's domain."""
+    rows = await session.scalars(
+        select(HubSpotCompany.name).where(HubSpotCompany.domain == domain).limit(10)
+    )
+    return list(rows)
 
 
 async def current(session: AsyncSession, company: Company) -> ResearchReport | None:

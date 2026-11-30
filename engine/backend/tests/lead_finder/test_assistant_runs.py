@@ -5,7 +5,10 @@ real test database with a FakeClaude.
   company's `company_done` says its tier;
 - a run nobody started from the Assistant sends no findings, so other feeds stay as they are;
 - it gets a run's caps, waits for the run limit, and the daily limit stops it as it stops any
-  run.
+  run;
+- a HubSpot company a person picked (`from_hubspot`, PLAN-V29 T3-5) is researched as from
+  HubSpot: Claude is still told its name, as the person asked, but Signal Hire isn't while
+  HubSpot names may not go there.
 
 Made-up names only (Acme Software is the samples' own).
 """
@@ -17,13 +20,15 @@ from typing import Any
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from apps.lead_finder import research as research_module
 from apps.lead_finder.company_leads import research_params
 from core.api.errors import Problem
 from core.claude.daily import DailyLimitReached
 from core.runs.manager import RunManager
 from tests.core.runs_fakes import run_row, stored_json, wait_until_idle
 from tests.lead_finder.conftest import APP, MakeLeadFinderManager, lf_settings
-from tests.lead_finder.samples import FakeClaude
+from tests.lead_finder.factories import FakeEmbedder
+from tests.lead_finder.samples import ACME_INFO, ACME_SOFTWARE, FakeClaude, FakeSignalHire
 
 pytestmark = pytest.mark.integration
 NAME = "Acme Software"
@@ -130,6 +135,47 @@ async def test_a_second_company_is_refused_before_anything_starts(
         await manager.start(APP, "company", params)
     assert refused.value.status == 422
     assert manager.active_run_ids == []
+
+
+# --- A HubSpot company a person picked (PLAN-V29 T3-5) -------------------------------------------
+
+
+class Listening(FakeSignalHire):
+    """Signal Hire as a research makes it from the settings: it keeps every call, and the research
+    closes it after."""
+
+    async def aclose(self) -> None:
+        return None
+
+
+async def test_a_hubspot_company_a_person_picked_never_reaches_signal_hire_while_names_wait(
+    make_lf_manager: MakeLeadFinderManager,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    heard = Listening([ACME_SOFTWARE], info=ACME_INFO, people=105)
+    monkeypatch.setattr(research_module, "get_signalhire", lambda settings: heard)
+    names_off = lf_settings(hubspot_names_to_claude_ok=False, hubspot_names_to_signalhire_ok=False)
+    # The fake memory model: this test is about Signal Hire, so it needs no model download.
+    manager = make_lf_manager(FakeClaude(), settings=names_off, embedder=FakeEmbedder())
+
+    picked = research_params(NAME, "Melbourne", from_hubspot=True)
+    row, events = await researched(manager, session_factory, picked)
+
+    assert row.status == "done" and row.params["from_hubspot"] is True
+    assert heard.calls == []  # not one Signal Hire call, so not one credit
+    assert [event["origin"] for event in of_type(events, "company_started")] == ["hubspot"]
+    assert of_type(events, "company_skipped") == []  # Claude still researched it: they asked
+    (done,) = of_type(events, "company_done")
+    assert (done["name"], done["origin"]) == (NAME, "hubspot")
+
+    # A typed name goes to Signal Hire with the same switches, so the fake does hear a call.
+    # Another company: memory is per company.
+    typed, _ = await researched(
+        manager, session_factory, research_params("Acme Works", "Melbourne")
+    )
+    assert typed.status == "done" and not typed.params.get("from_hubspot")
+    assert heard.calls
 
 
 # --- Quick Deep Research (PLAN-V27 T5-1) ---------------------------------------------------------

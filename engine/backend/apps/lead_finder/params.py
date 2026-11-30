@@ -528,6 +528,16 @@ class CompanyParams(_Caps):
             "background, behind people's own requests, with at most 2 Claude requests at once."
         ),
     )
+    from_hubspot: bool = Field(
+        False,
+        description=(
+            "The one company is a HubSpot company a person picked by name, in the Research tab "
+            "or the Assistant (PLAN-V29 T3-5). Its research is marked as from HubSpot, so Signal "
+            "Hire is told its name only while HubSpot names may go there. The name still goes "
+            "to Claude, because the person asked for it (PLAN-V29 choice 17). It only ever "
+            "makes a run more careful."
+        ),
+    )
 
     @field_validator("companies")
     @classmethod
@@ -538,6 +548,15 @@ class CompanyParams(_Caps):
     @classmethod
     def _one_company(cls, value: bool, info: ValidationInfo) -> bool:
         return _one_from_assistant(value, info)
+
+    @field_validator("from_hubspot")
+    @classmethod
+    def _one_hubspot_company(cls, value: bool, info: ValidationInfo) -> bool:
+        if value and len(info.data.get("companies") or []) > 1:
+            raise PydanticCustomError(
+                "from_hubspot", "A HubSpot company is researched one at a time"
+            )
+        return value
 
 
 def _one_from_assistant(value: bool, info: ValidationInfo) -> bool:

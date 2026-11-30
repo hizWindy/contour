@@ -9,8 +9,11 @@
   hook's mode and params, through the run manager. So it asks Claude in the People lane behind
   people's own requests with at most 2 places, sends each finding as it arrives, and the run's
   caps, the run limit and the daily limit apply as to any run. Then its row, as running. Only
-  with the Research tick, and never a Viewer. The name given is the one sent to Claude: a route
-  that starts one from a HubSpot company chooses it (PLAN-V27's rule, choice 17).
+  with the Research tick, and never a Viewer. A route that starts one from a HubSpot company
+  chooses the name sent to Claude (`name_for_claude`, PLAN-V27's rule), and the run is marked as
+  from HubSpot (`from_hubspot`, PLAN-V29 T3-5), so Signal Hire is told the name only while
+  HubSpot names may go there. While another run fills the run limit, a start says so in the
+  Research tab's own words (`research_busy`): a Research-only person can't stop a run.
 - **Its end** (`run_finished`): the run engine calls it when ANY run ends for good
   (`AppSpec.run_finished`), in the backend that ran the run, so the report is filled with nobody
   watching. `settle` finds the run's report, reads the lead from the run's `company_done` event,
@@ -18,11 +21,16 @@
   failed report, with why in plain words. A start that finds its run already over settles it too.
 - **The style** (standard or deep) is `assistant_research_style` when it starts (choice 22).
 - **From a request** (T3-2, `company_from` and `start`): a HubSpot company picked from our copy is
-  researched under its own name, with its city and domain unless typed. That name goes to Claude
-  whatever the names switch says, because the person asked for it (choice 17); the switch still
+  researched with its city and domain unless typed, and its report is keyed and named by our
+  copy. The name sent to Claude is the one in the box, as the Assistant sends the rep's own words
+  (PLAN-V29 T3-5): HubSpot's spelling goes only while HubSpot names may go to Claude. The person
+  asked for this research, so it runs whatever that switch says (choice 17); the switch still
   governs the monthly scan and the deal reviews. A typed website goes in the key, though the run
   isn't given it. While a research of the same company is going, a start gives that one back,
   so two people never pay twice for it.
+- **The key at the end** gets stronger from a website or a HubSpot match the research found only
+  when that company's name is the one asked about (`keys.same_name`), so a wrong website never
+  moves a report to another company.
 - **A read fills what the end missed** (`settle_ended`): a report still running whose run is
   over, interrupted (nothing resumes by itself) or gone is filled or failed when it is read.
 """
@@ -37,7 +45,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.research import store
-from apps.companies.research.keys import Company, domain_of, hubspot_id_of
+from apps.companies.research.keys import Company, domain_of, hubspot_id_of, same_name
 from apps.companies.research.models import ResearchReport
 from apps.companies.research.schemas import ResearchStartIn
 from apps.companies.research.words import (
@@ -50,6 +58,7 @@ from apps.companies.research.words import (
     company_not_found,
     failed_because,
     needs_a_name,
+    research_busy,
     research_unavailable,
 )
 from core.api.access import can_feature, feature_not_allowed, viewer_read_only
@@ -58,7 +67,7 @@ from core.apps import AppSpec
 from core.auth import users
 from core.auth.features import Feature, is_viewer
 from core.auth.sessions import AuthContext
-from core.company_leads import CompanyResearch
+from core.company_leads import CompanyReport, CompanyResearch
 from core.config import Settings
 from core.runs.schemas import RunOut
 
@@ -66,6 +75,7 @@ log = logging.getLogger(__name__)
 
 RESEARCH: Final[Feature] = "companies.research"
 OVER: Final = ("done", "failed", "cancelled")  # a run that ended for good: never `interrupted`
+RUN_BUSY: Final = "run_already_active"  # the run manager's code while the run limit is full
 
 type Engine = tuple[str, CompanyResearch]  # (the project that runs it, its hook)
 
@@ -110,6 +120,15 @@ async def check_may_start(session: AsyncSession, auth: AuthContext | None) -> No
     raise feature_not_allowed(RESEARCH, name)
 
 
+def name_for_claude(typed: str, hubspot_name: str | None, settings: Settings) -> str:
+    """The name a research sends to Claude, by the Assistant's rule (`assistant_research.
+    run_name`): HubSpot's spelling of a company picked from our copy only while HubSpot names may
+    go to Claude; else the words in the box, so HubSpot's spelling never leaves (PLAN-V29 T3-5)."""
+    if hubspot_name is not None and settings.hubspot_names_to_claude_ok:
+        return hubspot_name
+    return " ".join(typed.split())
+
+
 async def start_report(
     session: AsyncSession,
     company: Company,
@@ -119,25 +138,32 @@ async def start_report(
     auth: AuthContext | None,
     settings: Settings,
     idempotency_key: str | None = None,
+    run_name: str | None = None,
 ) -> ResearchReport:
     """Starts a research of one company and saves its report as running (see the module text).
+    `run_name`: the name the run researches, when it isn't the report's (`name_for_claude`). A
+    company with a HubSpot id is marked as from HubSpot in the run's params.
 
-    The run manager's own problems pass through as they are: 409 `run_already_active` while the
-    run limit is full, 422 for a name it can't research, 409 `idempotency_key_reused`, and 503
-    while the backend stops. The same Idempotency-Key gives the same run, so the same report."""
+    The run manager's own problems pass through as they are: 422 for a name it can't research,
+    409 `idempotency_key_reused`, and 503 while the backend stops. 409 `run_already_active` while
+    the run limit is full comes in the Research tab's own words. The same Idempotency-Key gives
+    the same run, so the same report."""
     await check_may_start(session, auth)
     if engine is None:
         raise research_unavailable()
     project, hook = engine
+    params = hook.params(
+        run_name or company.name, company.city, from_hubspot=company.hubspot_id is not None
+    )
     if session.in_transaction():
         await session.rollback()  # no connection waits on the run's start
     try:
-        run = await runs.start(
-            project, hook.mode, hook.params(company.name, company.city), idempotency_key
-        )
+        run = await runs.start(project, hook.mode, params, idempotency_key)
     except Problem as problem:
         if problem.status == 422 and "errors" in problem.extra:  # the run's own field check
             raise bad_name() from None
+        if problem.code == RUN_BUSY:  # a Research-only person can't stop the other run
+            raise research_busy(problem.extra.get("run_id")) from None
         raise
     return await record(
         session,
@@ -208,12 +234,14 @@ async def settle(
         report = await hook.report(session, lead_id)
     finished_at = run.finished_at or datetime.now(UTC)
     if report is not None:
-        # A website or a sure HubSpot match the research found makes the key stronger.
+        # A website or a sure HubSpot match the research found makes the key stronger, when it
+        # is the company asked about (`found_key`).
+        domain, hubspot_id = await found_key(session, row, report)
         company = Company(
             name=row.company_name,
             city=row.city,
-            domain=row.domain or domain_of(report.domain),
-            hubspot_id=row.hubspot_id or hubspot_id_of(report.hubspot_id),
+            domain=row.domain or domain,
+            hubspot_id=row.hubspot_id or hubspot_id,
         )
         store.fill(row, report, company=company, cost=run.cost_usd, finished_at=finished_at)
     else:
@@ -225,6 +253,27 @@ async def settle(
         extra={"report_id": str(row.id), "run_id": str(run.id), "status": row.status},
     )
     return row
+
+
+async def found_key(
+    session: AsyncSession, row: ResearchReport, report: CompanyReport
+) -> tuple[str | None, str | None]:
+    """The website's domain and the HubSpot id the research found, each kept only when its
+    company is the one asked about, by name (`keys.same_name`, PLAN-V29 T3-5). A domain belongs to
+    the HubSpot companies in our copy that have it, else to the company the card names; a HubSpot
+    id to that company in our copy. So a research of Northwind that lands on Southwind's website
+    keeps Northwind's own key."""
+    domain = None if row.domain else domain_of(report.domain)
+    if domain is not None:
+        owners = await store.domain_names(session, domain) or [report.company]
+        if not any(same_name(row.company_name, owner) for owner in owners):
+            domain = None
+    hubspot_id = None if row.hubspot_id else hubspot_id_of(report.hubspot_id)
+    if hubspot_id is not None:
+        found = await store.hubspot_company(session, hubspot_id)
+        if found is None or not same_name(row.company_name, found.name):
+            hubspot_id = None
+    return domain, hubspot_id
 
 
 async def run_finished(
@@ -285,6 +334,11 @@ async def start(
         website=body.website,
         hubspot_id=body.hubspot_id,
     )
+    sent = name_for_claude(
+        body.company, company.name if company.hubspot_id is not None else None, settings
+    )
+    if not sent:
+        raise needs_a_name()
     going = await store.running_for(session, company)
     if going is not None:
         row = going[0]
@@ -302,6 +356,7 @@ async def start(
         auth=auth,
         settings=settings,
         idempotency_key=idempotency_key,
+        run_name=sent,
     )
     return row, True
 

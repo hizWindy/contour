@@ -82,6 +82,17 @@ def bad_name() -> Problem:
     )
 
 
+BUSY: Final = "Another research is running. Try again in a few minutes."
+
+
+def research_busy(run_id: object = None) -> Problem:
+    """Another run fills the run limit (409, the run manager's own code). A Research-only person
+    can't stop a run, so the words don't ask them to (PLAN-V29 T3-5)."""
+    if isinstance(run_id, str):  # the other run, as the run manager names it
+        return Problem(409, "Research is busy", BUSY, code="run_already_active", run_id=run_id)
+    return Problem(409, "Research is busy", BUSY, code="run_already_active")
+
+
 def needs_a_name() -> Problem:
     return Problem(
         422,

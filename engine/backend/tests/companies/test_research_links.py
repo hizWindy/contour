@@ -6,7 +6,9 @@ knows at once, on the test database. Claude is never called: call prep's fake an
   property tool Claude may not read; a stale report stays out.
 - **A prep made with it** says so (`report_used`) and is hidden from anyone without the Research
   tick: not shown, not reused, and its chip left out. What it sends Claude holds no email or
-  phone number, and no name while names may not go, the report's own spelling included.
+  phone number, and no name while names may not go, the report's own spelling included. A report
+  made from a card with an email address or a phone number in its texts brings neither to the
+  pack, on screen or to Claude (PLAN-V29 T3-5).
 - **The company page** finds the current report by the HubSpot id (`GET /research/current`), with
   what we already know: HubSpot's view for everyone with the Research tick, and the Lead Finder's
   lines only with a Lead Finder tick. A typed name is matched against our copy too.
@@ -15,6 +17,7 @@ knows at once, on the test database. Claude is never called: call prep's fake an
 Made-up names only (ABC Logistics is the Companies tests' own; Northwind; Jo Sample).
 """
 
+import json
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
@@ -27,6 +30,8 @@ import pytest
 from apps.companies.prep import PrepRunner
 from apps.companies.research.keys import Company
 from apps.companies.research.models import ResearchReport
+from apps.lead_finder.company_leads import card_report
+from apps.lead_finder.rules import load_rules
 from core.api.deps import settings_dependency
 from core.company_leads import (
     CompanyReport,
@@ -49,6 +54,9 @@ from tests.companies.test_prep import (
 )
 from tests.core.auth_world import GOOD, World, sign_in
 from tests.lead_finder.factories import FakeEmbedder, make_lead
+from tests.lead_finder.test_company_report import DIGITS as CARD_DIGITS
+from tests.lead_finder.test_company_report import EMAIL as CARD_EMAIL
+from tests.lead_finder.test_company_report import dirty_northwind
 
 pytestmark = pytest.mark.integration
 RESEARCH = f"{API}/research"
@@ -278,6 +286,36 @@ async def test_no_name_reaches_claude_from_the_report_while_names_are_off(
     for name in ("abc logistics", "abc-logistics.example", "abclogistics", "jason", "reeds"):
         assert name not in sent, name
     assert "{company} is hiring 40 staff in perth" in sent
+
+
+async def test_no_email_or_phone_number_from_the_card_reaches_call_prep(
+    world: World, chosen: dict[str, Any], claude: FakeClaude, runner: PrepRunner
+) -> None:
+    """The report is made from a lead card by the Lead Finder's own code, with an email address
+    or a phone number in each of its texts, and saved as ABC Logistics' report."""
+    world.clock.now = datetime.now(UTC)
+    await people_and_calls(world)
+    at = world.clock.now - timedelta(days=3)
+    lead = dirty_northwind()
+    row = a_report(ABC, finished=at, report=card_report(lead, load_rules()).model_dump(mode="json"))
+    row.lead_id = lead.id
+    await add(world, row)
+    await person(world, "josample", "staff", WITH_RESEARCH)
+
+    async with signed_in(world, "josample") as jo:
+        pack = (await jo.get(f"{API}/101/facts")).json()
+        made = await ask_and_finish(jo, runner, contact_id="c1")
+
+    reported = [fact["text"] for fact in pack["facts"] if fact["source"]["kind"] == "report"]
+    assert any("[email left out]" in text for text in reported)  # the report's own blanks
+    shown = json.dumps(pack)  # what the prep shows before any Claude request
+    assert CARD_EMAIL not in shown
+    assert CARD_DIGITS not in shown  # (the contact's own phone is shown: it is ours, in HubSpot)
+    assert made["report_used"] is True
+    sent = claude.asked[0]["system"] + claude.asked[0]["prompt"]
+    assert "R1 (Research report)" in sent
+    assert not EMAIL.search(sent) and CARD_DIGITS not in sent
+    assert "before 2028-03-31." in sent  # a date isn't a phone number: it stays
 
 
 # --- The company page, and what we know ---------------------------------------------------------

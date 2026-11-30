@@ -229,7 +229,13 @@ async def research_one(run: RunCtx, task: CompanyTask) -> dict[str, Any]:
             return outcome(task, "done", lead_id=str(existing.id), result=existing.result)
         if run.stop_reason is not None:
             return await _skip(run, task, run.stop_reason)
-        if task["origin"] == "hubspot" and not _hubspot_names_approved(run):
+        # A HubSpot name goes to Claude only with Levi's OK, unless a person asked for this
+        # company by name (PLAN-V29 choice 17). Signal Hire keeps its own switch either way.
+        if (
+            task["origin"] == "hubspot"
+            and not task.get("asked", False)
+            and not _hubspot_names_approved(run)
+        ):
             return await _skip(run, task, NOT_APPROVED)
         if not ctx.budget.start_company():
             return await _skip(run, task, OVER_LIMIT_REASON)

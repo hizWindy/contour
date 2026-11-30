@@ -639,8 +639,11 @@ async def start_research(
     city = " ".join(body.city.split()) if body.city else None
     if session.in_transaction():
         await session.rollback()  # no connection waits on the run's start
+    # A HubSpot company is marked as from HubSpot, so Signal Hire is told its name only while
+    # HubSpot names may go there (PLAN-V29 T3-5).
+    params = research.params(name, city, from_hubspot=hit is not None and hit.source == "hubspot")
     try:
-        run = await runs.start(project, research.mode, research.params(name, city), key)
+        run = await runs.start(project, research.mode, params, key)
     except Problem as problem:
         if problem.status == 422 and "errors" in problem.extra:  # the run's own field check
             raise bad_name() from None

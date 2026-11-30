@@ -15,9 +15,11 @@ A hook gives three things:
 - `detail(session, hubspot_id, lead_id)`: the project's section on one company's panel, or None.
 - `research` (optional, PLAN-V27 Part 4): how the Assistant researches one company with this
   project. `recent(session, hubspot_id, name, lead_id, since)` gives its newest card of the company
-  since a time (free), and `mode` and `params(name, city)` say which run of one company to start
-  through the run manager, so the run's caps, the run cap and the daily limit apply as to any run.
-  `report(session, lead_id)` (PLAN-V29 choice 17) turns the card a research made into a
+  since a time (free), and `mode` and `params(name, city, from_hubspot=...)` say which run of one
+  company to start through the run manager, so the run's caps, the run cap and the daily limit
+  apply as to any run. `from_hubspot` (PLAN-V29 T3-5): the company is one a person picked from our
+  HubSpot copy, so the project treats it as from HubSpot (Signal Hire only with its own names
+  switch). `report(session, lead_id)` (PLAN-V29 choice 17) turns the card a research made into a
   `CompanyReport`, the shape below, so the Research tab keeps it without knowing the project.
 
 The SELECTs are SQLAlchemy Core statements, so the Companies page can join, filter, sort and page
@@ -27,14 +29,15 @@ them in the database. Nothing is read twice.
 keeps it: the facts with their sources, the signs, the result, tier and score, Why now and the
 findings. Each fact, sign and finding says where it came from (`ReportSource`), so call prep can
 leave out a source Claude may not read when it uses the report (T3-4). It holds no email address
-and no phone number: the card it comes from has none.
+and no phone number: the project blanks them in every text it copies from its card (PLAN-V29
+T3-5). It may name a person, as the card can: a leader a public page named.
 """
 
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Select
@@ -197,15 +200,23 @@ class CompanyReport(_Shape):
     researched_at: datetime = Field(description="When the card was saved")
 
 
+class ResearchParams(Protocol):
+    """The run's params for one company the Assistant or the Research tab researches: (name,
+    city) to a JSON object, which the run manager checks as it checks any run's. `from_hubspot`:
+    a company a person picked from our HubSpot copy (PLAN-V29 T3-5)."""
+
+    def __call__(
+        self, name: str, city: str | None, *, from_hubspot: bool = False
+    ) -> dict[str, Any]: ...
+
+
 @dataclass(frozen=True)
 class CompanyResearch:
     """How the Assistant and the Research tab research one company with a project (see the
     module text)."""
 
     mode: str  # the run kind, like "company"
-    # The run's params for one company the Assistant researches: (name, city) to a JSON object.
-    # The run manager checks them as it checks any run's.
-    params: Callable[[str, str | None], dict[str, Any]]
+    params: ResearchParams
     # (session, HubSpot id, name, lead id, since): the newest card of the company since then.
     recent: Callable[
         [AsyncSession, str | None, str, uuid.UUID | None, datetime],

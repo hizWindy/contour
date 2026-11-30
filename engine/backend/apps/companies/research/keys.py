@@ -11,8 +11,14 @@ A company's key is its HubSpot id when known, else its website's domain, else it
 
 Two reports are about the same company by the strongest part both know (`store.same_company`):
 both have a HubSpot id, and it is the same; else both have a domain, and it is the same; else the
-name and city are the same. So Northwind with HubSpot id 301 is never another company's report,
-even with the same name.
+name and city are the same (or the name alone, for a name asked with no city and no HubSpot id:
+the Assistant's "Research Northwind" finds Northwind's report from Melbourne, PLAN-V29 T3-5). So
+Northwind with HubSpot id 301 is never another company's report, even with the same name.
+
+A website or a HubSpot match the research found makes a report's key stronger only when it is the
+company asked about, by its name as HubSpot matching cleans it (`same_name`, PLAN-V29 T3-5): a
+research of Northwind that lands on another company's website keeps Northwind's key, so that
+company's call prep never gets Northwind's research.
 """
 
 from dataclasses import dataclass
@@ -28,7 +34,7 @@ from apps.companies.research.models import (
     NAME_KEY_CHARS,
 )
 from core.hubspot.importer import normalize_domain
-from core.hubspot.matching import clean_name
+from core.hubspot.matching import clean_name, core_tokens
 
 NAMELESS: Final = "unnamed"  # a name with no letters or digits at all, so a key is never empty
 
@@ -46,6 +52,19 @@ def name_key(name: str) -> str:
     in lower case, and an empty one is 'unnamed'."""
     cleaned = clean_name(name) or " ".join(name.casefold().split())
     return cleaned[:NAME_KEY_CHARS].strip() or NAMELESS
+
+
+def _name_forms(name: str) -> set[str]:
+    """A name as HubSpot matching compares it, its spaces left out: cleaned ("Northwind Pty Ltd"
+    is "northwind"), and its core words only ("Northwind Group" is "northwind")."""
+    forms = (clean_name(name), " ".join(core_tokens(name)))
+    return {form.replace(" ", "") for form in forms if form}
+
+
+def same_name(asked: str, found: str | None) -> bool:
+    """Whether a company the research found is the one asked about, by name: "North Wind" and
+    "Northwind Pty Ltd" are; "Southwind Logistics" isn't."""
+    return bool(found) and bool(_name_forms(asked) & _name_forms(found or ""))
 
 
 def city_key(city: str | None) -> str:

@@ -26,7 +26,7 @@ from apps.lead_finder.params import (
     known_trigger_ids,
 )
 from apps.lead_finder.rules import load_rules
-from apps.lead_finder.runs import RUN_KINDS, run_versions
+from apps.lead_finder.runs import RUN_KINDS, company_tasks, run_versions
 from core.runs.types import CapsOverride
 
 
@@ -360,6 +360,20 @@ def test_recheck_defaults_to_false_and_is_part_of_the_company_mode() -> None:
     assert CompanyParams(companies=[CompanyIn(name="Acme")]).recheck is False
     assert CompanyParams(companies=[CompanyIn(name="Acme")], recheck=True).recheck is True
     assert first_error(DiscoveryParams, {"recheck": True})["type"] == "extra_forbidden"
+
+
+def test_a_hubspot_company_a_person_picked_is_from_hubspot_and_asked_for() -> None:
+    """PLAN-V29 T3-5: from HubSpot, so Signal Hire waits for its own names switch; asked for, so
+    its name still goes to Claude (choice 17). One company only, and the company mode only."""
+    picked = CompanyParams(companies=[CompanyIn(name="Acme", city="Perth")], from_hubspot=True)
+    (task,) = company_tasks(picked, "2026-11-30")
+    assert (task["name"], task["origin"], task.get("asked")) == ("Acme", "hubspot", True)
+    assert task["hubspot_id"] is None  # never taken from a caller
+    (typed,) = company_tasks(CompanyParams(companies=[CompanyIn(name="Acme")]), "2026-11-30")
+    assert (typed["origin"], "asked" in typed) == ("typed", False)
+    two = {"companies": [{"name": "Acme"}, {"name": "Boxhill"}], "from_hubspot": True}
+    assert first_error(CompanyParams, two)["type"] == "from_hubspot"
+    assert first_error(DiscoveryParams, {"from_hubspot": True})["type"] == "extra_forbidden"
 
 
 def test_the_params_survive_a_json_round_trip() -> None:

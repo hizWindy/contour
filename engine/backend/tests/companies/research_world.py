@@ -4,7 +4,8 @@
   the projects' own, with a fake Claude, a memory model that needs no download, and checkpoints
   kept in memory. It researches for real, for free.
 - `FakeRuns`: the run engine's start and estimate. A start is kept, and saves a queued run of its
-  own (with its Idempotency-Key, as the real one does), or gives back a run a test made.
+  own (with its Idempotency-Key, as the real one does), gives back a run a test made, or raises
+  the run engine's own refusal a test gives (`refuse`).
 - `person` (an account and its sign-in context), `a_report` (a row, not saved), `ended_run` (a run
   that is over, with its events and its lead) and `no_env` (settings with no .env file).
 
@@ -23,6 +24,7 @@ import pytest
 from apps.companies.research.keys import Company, city_key, name_key
 from apps.companies.research.models import ResearchReport
 from apps.lead_finder.params import CompanyParams
+from core.api.errors import Problem
 from core.auth import admin
 from core.auth.models import UserSession
 from core.auth.sessions import AuthContext
@@ -82,11 +84,13 @@ class FakeRuns:
         *,
         check: bool = False,
         cost: Decimal | None = None,
+        refuse: Problem | None = None,
     ) -> None:
         self.world = world
         self.run = run
         self.check = check  # check the params as the real one does (422 with the fields)
         self.cost = cost  # what one research costs, for the question; None: no estimate
+        self.refuse = refuse  # the run engine's refusal of every start, like the run limit's 409
         self.started: list[tuple[str, str, dict[str, Any], str | None]] = []
 
     async def start(
@@ -98,6 +102,8 @@ class FakeRuns:
     ) -> RunOut:
         if self.check:
             parse_params(CompanyParams, params)
+        if self.refuse is not None:
+            raise self.refuse
         self.started.append((app, mode, params, idempotency_key))
         if self.run is not None:
             return self.run
@@ -172,9 +178,11 @@ async def ended_run(
     status: str,
     events: list[tuple[str, dict[str, Any]]],
     lead_id: uuid.UUID | None = None,
+    lead: dict[str, Any] | None = None,
 ) -> RunOut:
     """A run of one company that is over (or interrupted), with its events, and the lead it made
-    when `lead_id` is given."""
+    when `lead_id` is given: Northwind on northwind.com.au, with any `lead` changes (`company`,
+    `domain`, `card` ...)."""
     run = Run(
         app="lead_finder",
         mode="company",
@@ -188,6 +196,8 @@ async def ended_run(
         for number, (kind, data) in enumerate(events, start=1)
     ]
     if lead_id is not None:
-        rows.append(make_lead("Northwind", id=lead_id, run_id=run.id, domain="northwind.com.au"))
+        values: dict[str, Any] = {"domain": "northwind.com.au", **(lead or {})}
+        name = values.pop("company", "Northwind")
+        rows.append(make_lead(name, id=lead_id, run_id=run.id, **values))
     await add(world, *rows)
     return RunOut.model_validate(await run_row(world.factory, run.id))

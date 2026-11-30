@@ -38,7 +38,8 @@ class ResearchStartIn(BaseModel):
         max_length=RESEARCH_NAME_MAX_CHARS,
         description="The company's name: 2 to 80 characters and at most 8 words, letters, digits, "
         "spaces and & ' . , - ( ) / (422 `research_name` otherwise). For a HubSpot company picked "
-        "from our copy (`hubspot_id`), the name in our copy is the one researched",
+        "from our copy (`hubspot_id`), the report has our copy's name, and this name is the one "
+        "researched while HubSpot names may not go to Claude (with them allowed, our copy's)",
         examples=["Northwind"],
     )
     city: SafeText | None = Field(

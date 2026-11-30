@@ -7,12 +7,15 @@ the run engine fills it when the run ends (`service.run_finished`).
 
 - **The company** is kept as it was asked for: the name and city, the website's domain and the
   HubSpot id when known, and the cleaned name and city the key uses (`keys.py`). A research that
-  finds the website or a sure HubSpot match adds them when it ends.
+  finds the website or a sure HubSpot match adds them when it ends, if that company's name is the
+  one asked about (`keys.same_name`, PLAN-V29 T3-5).
 - **The key** (`company_key`) is the HubSpot id when known, else the domain, else the name and
   city: `hubspot:301`, `domain:northwind.com.au` or `name:northwind|melbourne`.
 - **The current report** of a company is its newest `done` one (`store.current`).
 - **Money** is an exact decimal, to a millionth of a dollar: what the run cost. Times are UTC.
-- **No email address and no phone number:** the report comes from a lead card, which keeps none.
+- **No email address and no phone number:** the project blanks them in every text it copies from
+  its card (the Lead Finder's `card_report`, PLAN-V29 T3-5). A text may still name a person, as a
+  public page did.
 - `lead_id` is the Lead Finder's card, with no foreign key: Companies never depends on another
   project's tables.
 """

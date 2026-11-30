@@ -6,14 +6,18 @@ uses the fake Claude.
   never starts one.
 - **Start:** the Assistant's run of one company, for a person without the Lead Finder tick; a
   typed website goes in the key; the same Idempotency-Key gives the same report; while one of a
-  company is going, another start gives that one back and starts nothing; a HubSpot company is
-  researched under its own name (choice 17); a name that can't be researched is a plain 422.
+  company is going, another start gives that one back and starts nothing; a HubSpot company's
+  report is keyed and named by our copy, while the run researches the name in the box, HubSpot's
+  spelling only while HubSpot names may go to Claude, and is marked from HubSpot for Signal Hire
+  (choice 17, PLAN-V29 T3-5); a name that can't be researched is a plain 422; and while another
+  run fills the run limit, the start says so in Research's own words.
 - **The current report:** the newest finished one, fresh for `research_reuse_days`, a research
   going now, and the one question with its cost.
 - **The list:** newest first; everyone's, mine or my team's (by HubSpot teams); by company or
   domain; a page at a time; and why Mine or My team is empty.
 - **One report**, with its body; and a read fills a report its run's end missed: done from the
-  lead, or failed after a restart or with its run gone.
+  lead, or failed after a restart or with its run gone. No email address or phone number the
+  lead's card had reaches the page (PLAN-V29 T3-5).
 - **The findings relay:** a person without the Lead Finder tick follows a real research's
   findings and its end, and nothing else of the run, whose own feed stays closed to them.
 
@@ -39,6 +43,7 @@ from apps.companies.research.models import ResearchReport
 from apps.companies.research.words import FAILED_RESTARTED, FAILED_RUN_GONE, NO_ACCOUNT
 from apps.lead_finder.steps import graph
 from core.api.deps import settings_dependency
+from core.api.errors import Problem
 from core.auth.features import default_features
 from core.auth.models import User
 from core.auth.sessions import AuthContext
@@ -59,6 +64,7 @@ from tests.companies.research_world import (
 )
 from tests.core.auth_world import GOOD, World, make_platform_admin, sign_in
 from tests.core.runs_fakes import wait_until_idle
+from tests.lead_finder.test_company_report import DIGITS, EMAIL, dirty_northwind
 
 pytestmark = pytest.mark.integration
 API = "/api/v1/companies/research"
@@ -197,13 +203,21 @@ async def test_a_start_is_the_assistants_run_and_one_research_of_a_company_at_a_
     assert (row.company_key, row.made_by) == ("domain:northwind.com.au", people["jo"].user.id)
 
 
-async def test_a_hubspot_company_is_researched_under_its_own_name(
+async def test_a_hubspot_company_is_keyed_by_our_copy_and_researched_by_the_name_in_the_box(
     world: World, people: dict[str, AuthContext]
 ) -> None:
+    """With HubSpot names off, the run gets the words in the box, as the Assistant's does, and
+    HubSpot's spelling never leaves. The person asked, so it runs (choice 17), marked from
+    HubSpot so Signal Hire waits for its own names switch (PLAN-V29 T3-5)."""
     runs = fake_runs(world)
-    await add(world, company("301", "Northwind Pty Ltd", city="Perth", domain="northwind.com.au"))
+    world.app.dependency_overrides[settings_dependency] = lambda: no_env()  # both switches off
+    await add(
+        world,
+        company("301", "Northwind Pty Ltd", city="Perth", domain="northwind.com.au"),
+        company("302", "Sample Logistics Pty Ltd", city="Sydney"),
+    )
     async with signed_in(world, "josample") as jo:
-        made = await jo.post(REPORTS, json={"company": "north wind", "hubspot_id": "301"})
+        made = await jo.post(REPORTS, json={"company": " north  wind ", "hubspot_id": "301"})
         assert made.status_code == 201, made.text
         report = made.json()["report"]
         assert (report["company"], report["city"], report["hubspot_id"], report["domain"]) == (
@@ -214,11 +228,24 @@ async def test_a_hubspot_company_is_researched_under_its_own_name(
         )
         gone = await jo.post(REPORTS, json={"company": "Northwind", "hubspot_id": "999"})
         assert (gone.status_code, gone.json()["code"]) == (404, "company_not_found")
-    # HubSpot names may not go to Claude by default, but this one does: the person asked for it.
-    (start,) = runs.started
-    assert start[2]["companies"] == [{"name": "Northwind Pty Ltd", "city": "Perth"}]
-    (row,) = await saved(world)
-    assert row.company_key == "hubspot:301"
+
+        names_on = no_env(hubspot_names_to_claude_ok=True)
+        world.app.dependency_overrides[settings_dependency] = lambda: names_on
+        spelled = await jo.post(REPORTS, json={"company": "sample logistics", "hubspot_id": "302"})
+        assert spelled.status_code == 201, spelled.text
+
+    boxed, by_hubspot = (start[2] for start in runs.started)
+    assert boxed == {
+        "companies": [{"name": "north wind", "city": "Perth"}],
+        "from_assistant": True,
+        "from_hubspot": True,
+    }
+    # With HubSpot names on, HubSpot's own spelling goes, as the Assistant sends it
+    assert by_hubspot["companies"] == [{"name": "Sample Logistics Pty Ltd", "city": "Sydney"}]
+    assert by_hubspot["from_hubspot"] is True
+    first, second = await saved(world)
+    assert (first.company_key, first.company_name) == ("hubspot:301", "Northwind Pty Ltd")
+    assert (second.company_key, second.company_name) == ("hubspot:302", "Sample Logistics Pty Ltd")
 
 
 async def test_a_name_that_cant_be_researched_is_a_plain_422(
@@ -231,6 +258,34 @@ async def test_a_name_that_cant_be_researched_is_a_plain_422(
         assert bad.json()["detail"].startswith("Use the company's name")
         nameless = await jo.get(CURRENT)
         assert (nameless.status_code, nameless.json()["code"]) == (422, "research_name")
+    assert runs.started == [] and await saved(world) == []
+
+
+async def test_while_another_run_fills_the_limit_a_start_says_so_in_researchs_words(
+    world: World, people: dict[str, AuthContext]
+) -> None:
+    """Jo has Research but not the Lead Finder, so can't stop the other run: the words don't ask
+    to. The run engine's code stays, and nothing is saved."""
+    other = str(uuid.uuid4())
+    busy = Problem(
+        409,
+        "A run is already going",
+        "Wait for it to finish, or stop it, then start this one.",
+        code="run_already_active",
+        run_id=other,
+    )
+    runs = fake_runs(world, refuse=busy)
+    async with signed_in(world, "josample") as jo:
+        answer = await jo.post(REPORTS, json={"company": "Northwind"})
+    assert answer.status_code == 409, answer.text
+    assert answer.headers["content-type"].startswith("application/problem+json")
+    refused = answer.json()
+    assert (refused["code"], refused["title"], refused["detail"], refused["run_id"]) == (
+        "run_already_active",
+        "Research is busy",
+        "Another research is running. Try again in a few minutes.",
+        other,
+    )
     assert runs.started == [] and await saved(world) == []
 
 
@@ -440,6 +495,30 @@ async def test_a_read_fills_a_report_its_runs_end_missed(
         "failed",
         FAILED_RUN_GONE,
     )
+
+
+async def test_the_report_page_shows_no_email_or_phone_number_the_card_had(
+    world: World, people: dict[str, AuthContext]
+) -> None:
+    """The report is made from the lead's card when the read fills it, and its texts are blanked
+    (PLAN-V29 T3-5): the card's free text is never checked for them."""
+    lead_id = uuid.uuid4()
+    card = dirty_northwind().card
+    over = await ended_run(
+        world, status="done", events=[done_event(lead_id)], lead_id=lead_id, lead={"card": card}
+    )
+    waiting = a_report(Company.of("Northwind"), status="running", finished=None, run_id=over.id)
+    await add(world, waiting)
+    async with signed_in(world, "josample") as jo:
+        page = await jo.get(f"{REPORTS}/{waiting.id}")
+    assert page.status_code == 200, page.text
+    body = page.json()["report"]
+    assert body["summary"] == (
+        "Northwind is hiring. Ring Jo Sample on [number left out] or write to [email left out]."
+    )
+    assert EMAIL not in page.text and DIGITS not in page.text
+    (row,) = await saved(world)
+    assert row.report is not None and EMAIL not in json.dumps(row.report)  # nor what is kept
 
 
 # --- The findings relay ------------------------------------------------------------------------

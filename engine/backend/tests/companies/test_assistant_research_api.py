@@ -12,7 +12,8 @@ with a fake Claude that records every request and a fake run engine:
 - the start route hands the run engine one company marked `from_assistant`, so its caps, the run
   limit and the daily limit apply as to any run (tests/lead_finder/test_assistant_runs.py runs it);
 - with the Research tick, a fresh research report opens first (`open_report`, PLAN-V29 T3-4),
-  and a research the Assistant starts lands in the Research tab, as a report row.
+  found by name when no city is said (T3-5), and a research the Assistant starts lands in the
+  Research tab, as a report row; a HubSpot company's run is marked from HubSpot (T3-5).
 
 Made-up names only (Northwind, Sample Logistics, Jo Sample).
 """
@@ -646,6 +647,26 @@ async def test_research_northwind_opens_a_fresh_report_with_the_research_tick(
     assert runs.started == []
 
 
+async def test_research_northwind_opens_its_report_made_with_a_city(
+    world: World,
+    settings: dict[str, Any],
+    claude: CommandClaude,
+    meetings: FakeMeetings,
+    runs: FakeRuns,
+) -> None:
+    """ "Research Northwind" names no city, so the name finds the report made with one, and the
+    card never offers to pay for it again (PLAN-V29 T3-5)."""
+    await a_copy(world)
+    row = a_report(Company.of("Northwind", city="Melbourne"), finished=START - timedelta(days=3))
+    await add(world, row)
+    assert row.company_key == "name:northwind|melbourne"
+    async with rep(world, features=WITH_RESEARCH) as client:
+        found = await ask(client, "Research Northwind")
+    research = found["research"]
+    assert (research["next"], research["report"]["id"]) == ("open_report", str(row.id))
+    assert runs.started == []
+
+
 async def test_a_stale_report_leaves_the_card_to_ask_again(
     world: World,
     settings: dict[str, Any],
@@ -687,8 +708,11 @@ async def test_a_research_the_assistant_starts_lands_in_the_research_tab(
         RUN_ID,
     )
     assert row["mine"] is True and row["started_by"] == "Mia Sample"
-    # A HubSpot company's report is under the HubSpot company, whatever words went to Claude
+    # A HubSpot company's report is under the HubSpot company, whatever words went to Claude,
+    # and its run is marked from HubSpot, so Signal Hire waits for its names switch (T3-5)
     assert runs.started[1][2]["companies"][0]["name"] == "Sample Logistics"
+    assert runs.started[1][2]["from_hubspot"] is True
+    assert "from_hubspot" not in runs.started[0][2]  # Northwind isn't in our HubSpot copy
     assert (hubspot["company"], hubspot["city"], hubspot["hubspot_id"]) == (
         "Sample Logistics Pty Ltd",
         "Perth",

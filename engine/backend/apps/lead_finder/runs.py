@@ -22,7 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder import prompts
-from apps.lead_finder.context import Focus
+from apps.lead_finder.context import Focus, Origin
 from apps.lead_finder.params import (
     CompanyParams,
     DiscoveryParams,
@@ -162,6 +162,7 @@ def _task(
     is_test: bool = False,
     recheck: bool = False,
     focus: Focus = "growth",
+    asked: bool = False,
 ) -> CompanyTask:
     task = CompanyTask(
         name=name,
@@ -176,6 +177,8 @@ def _task(
     )
     if focus != "growth":
         task["focus"] = focus
+    if asked:
+        task["asked"] = True
     return task
 
 
@@ -228,8 +231,20 @@ async def watchlist_tasks(ctx: RunContext[WatchlistParams], today: str) -> list[
 
 
 def company_tasks(params: CompanyParams, today: str) -> list[CompanyTask]:
+    """The companies a person named. One picked from our HubSpot copy (`from_hubspot`, PLAN-V29
+    T3-5) is from HubSpot, so Signal Hire is told its name only with its own names switch, and
+    asked for, so its name still goes to Claude (choice 17)."""
+    origin: Origin = "hubspot" if params.from_hubspot else "typed"
     return [
-        _task(company.name, company.city, company.website, today, recheck=params.recheck)
+        _task(
+            company.name,
+            company.city,
+            company.website,
+            today,
+            origin=origin,
+            recheck=params.recheck,
+            asked=params.from_hubspot,
+        )
         for company in params.companies
     ]
 

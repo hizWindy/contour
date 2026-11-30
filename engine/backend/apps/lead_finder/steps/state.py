@@ -42,6 +42,10 @@ class CompanyTask(TypedDict):
     today: str  # the run's day, YYYY-MM-DD
     # What the research asks first (PLAN-V11 C2). Missing: growth, today's research.
     focus: NotRequired[Focus]
+    # A person asked for this HubSpot company by name (PLAN-V29 T3-5): its name goes to Claude
+    # though HubSpot names may not, as they asked (choice 17). Signal Hire still waits for its own
+    # switch, by the origin. Missing: nobody asked (a watchlist company).
+    asked: NotRequired[bool]
 
 
 class SliceTask(TypedDict):

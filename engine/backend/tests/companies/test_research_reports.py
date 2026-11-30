@@ -9,9 +9,12 @@
 - **Who may start:** never a Viewer, and nobody without the Research tick. Nothing starts and
   nothing is saved; the refusal names the tick.
 - **The current report** is the newest finished one, and the three kinds of company key work,
-  each by the strongest part both sides know.
+  each by the strongest part both sides know. With no city asked, the name finds it (PLAN-V29
+  T3-5).
 - **The end of a run with no report** leaves a failed report with why; a start whose run is
   already over is filled at once; the same start twice is one report.
+- **The key at the end** gets stronger only from the company asked about: a research of Northwind
+  that lands on another company's website or HubSpot match keeps Northwind's key (PLAN-V29 T3-5).
 - **The ticks:** a new Staff member starts without Research, and a Platform admin ticks it.
 
 Made-up names only (Northwind, Sample Logistics Pty Ltd, Jo Sample Trading, Jo Sample).
@@ -45,7 +48,7 @@ from core.auth.features import default_features
 from core.auth.models import User
 from core.auth.sessions import AuthContext
 from core.company_leads import CompanyReport
-from core.hubspot.models import HubSpotOwner
+from core.hubspot.models import HubSpotCompany, HubSpotOwner
 from core.runs.manager import RunManager
 from core.runs.schemas import RunOut
 from tests.companies.helpers import add
@@ -269,6 +272,18 @@ async def test_the_three_kinds_of_company_key_work(world: World) -> None:
     assert await current_score(world, Company.of("Jo Sample Trading", city="Sydney")) is None
 
 
+async def test_with_no_city_asked_the_name_finds_a_report_made_with_one(world: World) -> None:
+    """The Assistant's "Research Northwind" names no city, and finds Northwind's report from
+    Melbourne. A city that is asked still has to be the same, and a HubSpot company keeps the city
+    in our copy (none here), so a same-named company's report elsewhere never reaches it."""
+    await add(world, a_report(Company.of("Northwind", city="Melbourne"), score=64))
+    assert await current_score(world, Company.of("northwind")) == 64
+    assert await current_score(world, Company.of("Northwind", city="melbourne ")) == 64
+    assert await current_score(world, Company.of("Northwind", city="Perth")) is None
+    assert await current_score(world, Company.of("Southwind")) is None
+    assert await current_score(world, Company.of("Northwind", hubspot_id="301")) is None
+
+
 # --- A run's end -------------------------------------------------------------------------------
 
 
@@ -351,6 +366,65 @@ async def test_a_start_whose_run_is_already_over_is_filled_at_once_and_twice_is_
     assert [start[3] for start in runs.started] == ["northwind-1", "northwind-1"]
     async with world.factory() as db:
         assert await db.scalar(select(func.count()).select_from(ResearchReport)) == 1
+
+
+async def ended_with(world: World, **lead: Any) -> RunOut:
+    """A run of Northwind that is over, whose lead (its card) has these changes."""
+    lead_id = uuid.uuid4()
+    done = {"name": "Northwind", "lead_id": str(lead_id), "result": "pass", "score": 70}
+    done |= {"cost_usd": "0.41", "hubspot_status": "new"}
+    return await ended_run(
+        world, status="done", events=[("company_done", done)], lead_id=lead_id, lead=lead
+    )
+
+
+@pytest.mark.parametrize(
+    ("lead", "key"),
+    [
+        # Our copy says southwind.com.au is Southwind's, whatever the card calls the company
+        ({"domain": "southwind.com.au"}, "name:northwind|melbourne"),
+        # A website no HubSpot company has, on a card that names another company
+        ({"company": "Southwind Logistics", "domain": "southwind.net"}, "name:northwind|melbourne"),
+        # A sure HubSpot match to another company, and no website
+        (
+            {"domain": None, "hubspot_status": "in_hubspot", "hubspot_id": "302"},
+            "name:northwind|melbourne",
+        ),
+        # The company asked about: its website, and its own HubSpot match
+        ({"domain": "northwind.com.au"}, "domain:northwind.com.au"),
+        ({"hubspot_status": "in_hubspot", "hubspot_id": "301"}, "hubspot:301"),
+    ],
+    ids=[
+        "another_companys_website",
+        "a_card_that_names_another_company",
+        "another_companys_hubspot_match",
+        "its_own_website",
+        "its_own_hubspot_match",
+    ],
+)
+async def test_the_key_gets_stronger_only_from_the_company_asked_about(
+    world: World, lead: dict[str, Any], key: str
+) -> None:
+    await add(
+        world,
+        HubSpotCompany(
+            hubspot_id="301", name="Northwind Pty Ltd", source="api", domain="northwind.com.au"
+        ),
+        HubSpotCompany(
+            hubspot_id="302", name="Southwind Logistics", source="api", domain="southwind.com.au"
+        ),
+    )
+    run = await ended_with(world, **lead)
+    await running_for(world, run, Company.of("Northwind", city="Melbourne"))
+
+    filled = await settled(world, run)
+    assert filled is not None and filled.status == "done"
+    assert filled.company_key == key
+    async with world.factory() as db:
+        # So the other company's call prep and Research box never get Northwind's report
+        southwind = Company.of("Southwind Logistics", website="southwind.com.au", hubspot_id="302")
+        assert await store.current(db, southwind) is None
+        assert await store.current(db, Company.of("Northwind", city="Melbourne")) is not None
 
 
 async def test_a_start_whose_fill_fails_still_starts_and_keeps_its_report_running(

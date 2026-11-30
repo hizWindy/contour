@@ -7,7 +7,9 @@ card as saved JSON, with no database and no Claude.
   is on a property tool's site says that tool, so call prep can leave it out later;
 - every note is a finding, Why now keeps its lines, and an exclusion says why it was left out;
 - a HubSpot id goes in only for a sure match;
-- an old card with parts missing still makes a report.
+- an old card with parts missing still makes a report;
+- no email address or phone number from the card's free text reaches the report, and its links,
+  dates and sizes stay as they are (PLAN-V29 T3-5).
 
 Made-up names only (Northwind; the samples' own Acme links).
 """
@@ -175,6 +177,81 @@ def test_an_old_card_with_parts_missing_still_makes_a_report() -> None:
     )
     assert report.why_now is None and report.tier is None
     assert CompanyReport.model_validate(report.model_dump(mode="json")) == report  # as saved
+
+
+EMAIL = "jo.sample@northwind.example"
+PHONE = "+61 3 9555 0142"
+DIGITS = "9555 0142"  # in each phone number the card has
+
+
+def dirty_northwind() -> Any:
+    """Northwind's card with an email address or a phone number in each text it has."""
+    lead = northwind(result="drop")
+    card = lead.card
+    sign = card["triggers"][0]
+    facts = card["facts"]
+    lead.card = {
+        **card,
+        "summary": f"Northwind is hiring. Ring Jo Sample on {PHONE} or write to {EMAIL}.",
+        "facts": {**facts, "owner": {**facts["owner"], "value": f"Private. Ask {EMAIL}"}},
+        "triggers": [
+            {
+                **sign,
+                "trigger": {**sign["trigger"], "what_happened": f"Its lease ends, said {EMAIL}."},
+            }
+        ],
+        "notes": [{"claim": "Reception is on (03) 9555 0142.", "url": NEWS, "angle": "people"}],
+        "why_now": {
+            "reason": f"Call {PHONE} before 2028-03-31.",
+            "likely_next": f"It writes from {EMAIL}.",
+            "ask": [f"Is {PHONE} the Melbourne office?"],
+            "links": [NEWS],
+            "when": {"text": f"Ask on {PHONE}."},
+            "size": {"text": "About 1,200 m²."},
+            "confidence": "low",
+            "missing": [f"An answer from {EMAIL}"],
+        },
+        "excluded": {"reason_id": "law_firm", "label": "Law firm", "evidence": f"See {EMAIL}."},
+        "office": {"lease_end": "2028-03", "lease_end_basis": "confirmed", "source": "web"},
+    }
+    return lead
+
+
+def test_no_email_address_or_phone_number_reaches_the_report() -> None:
+    """The card's free text is never checked for them, so the report blanks them in every text it
+    copies. A person's name a page gave can stay (Jo Sample), and so do links, dates and sizes."""
+    report = card_report(dirty_northwind(), load_rules())
+
+    saved = report.model_dump_json()
+    assert "@" not in saved and DIGITS not in saved
+    assert report.summary == (
+        "Northwind is hiring. Ring Jo Sample on [number left out] or write to [email left out]."
+    )
+    facts = facts_by_key(report)
+    assert facts["owner"].value == "Private. Ask [email left out]"
+    assert (facts["lease_end"].value, facts["owner"].source_url) == ("2028-03", ASX)
+    (sign,) = report.signs
+    assert (sign.what_happened, sign.date, sign.source_url) == (
+        "Its lease ends, said [email left out].",
+        "2028-03",
+        NEWS,
+    )
+    (finding,) = report.findings
+    assert (finding.text, finding.url) == ("Reception is on [number left out].", NEWS)
+    why = report.why_now
+    assert why is not None
+    assert (why.reason, why.likely_next) == (
+        "Call [number left out] before 2028-03-31.",
+        "It writes from [email left out].",
+    )
+    assert (why.ask, why.when, why.size, why.missing, why.links) == (
+        ["Is [number left out] the Melbourne office?"],
+        "Ask on [number left out].",
+        "About 1,200 m².",
+        ["An answer from [email left out]"],
+        [NEWS],
+    )
+    assert report.left_out == "Law firm. See [email left out]."
 
 
 def test_the_hook_gives_the_report() -> None:
