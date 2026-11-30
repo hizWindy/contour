@@ -18,6 +18,11 @@ It is for clicking through the website (and for browser checks) without the real
 - One lead, "Sample Headcount", is added at start. A fake Signal Hire gives it company details,
   senior people and a staff number that is far from the research's own (a conflict), so the lead
   card's Signal Hire parts, its source labels and its flag can be seen without a key.
+- Three research reports are added at start for the Research tab (PLAN-V29 T3-3): Sample
+  Headcount's own, fresh (from its lead, through the Lead Finder's report hook), one older than
+  the days a report stays fresh ("Sample Logistics Pty Ltd", 45 days), and one that didn't finish
+  ("Sample Health Partners"). A research started in the tab runs with the FakeClaude, so its
+  findings arrive as a real one's do.
 - Sign-in is OFF, whatever engine/.env says, so the website works as it always has. `--auth` turns
   it on (`AUTH_REQUIRED=true`) and makes a demo Admin, `demo@example.test` (or `demo`), with a new
   random password printed once when it starts. The sign-in tables are wiped on every start, so the
@@ -31,7 +36,9 @@ import argparse
 import asyncio
 import os
 import sys
-from datetime import date, timedelta
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -59,6 +66,7 @@ WIPED_TABLES = (
     "core.settings",
     "core.hubspot_writes",
     "core.hubspot_syncs",
+    "companies.research_reports",
 )
 
 
@@ -424,6 +432,203 @@ async def seed_signalhire_sample(today: date) -> str:
     return f"Added {card.company}: Signal Hire details, people and a staff conflict (all fake)."
 
 
+# --- Research reports (PLAN-V29 T3-3) ----------------------------------------------------------
+
+OLDER_REPORT = "Sample Logistics Pty Ltd"
+FAILED_REPORT = "Sample Health Partners"
+REPORT_AGE_DAYS = 45  # older than research_reuse_days (30): the tab says how old it is
+
+
+def sample_reports(now: datetime) -> list[Any]:
+    """Two made-up reports for the Research tab, not saved: one older than the days a report stays
+    fresh, with its facts, signs, Why now and findings, and one that didn't finish, with why. Each
+    has every field the table's checks need (`ResearchReport`'s constraints). Nobody started them:
+    sign-in is off in the fake backend."""
+    from apps.companies.research.keys import Company, city_key, name_key
+    from apps.companies.research.models import ResearchReport
+    from apps.companies.research.words import failed_because
+    from core.company_leads import CompanyReport
+
+    finished = now - timedelta(days=REPORT_AGE_DAYS)
+    # A reserved domain (example.com), so no link can lead to a real company's site.
+    older = Company.of(OLDER_REPORT, city="Melbourne", website="samplelogistics.example.com")
+    site = "https://samplelogistics.example.com"
+    body = CompanyReport.model_validate(
+        {
+            "lead_id": uuid.uuid5(uuid.NAMESPACE_URL, f"{site}/sample-report"),
+            "company": OLDER_REPORT,
+            "domain": older.domain,
+            "city": "Melbourne",
+            "industry": "Transport and logistics",
+            "result": "pass",
+            "result_label": "Pass",
+            "tier": "B",
+            "score": 64,
+            "summary": f"{OLDER_REPORT} is a sample company: it is hiring drivers and planners, "
+            "and its Melbourne lease ends in 2027.",
+            "facts": [
+                {
+                    "key": "staff_in_city",
+                    "label": "Staff in the city",
+                    "value": "180",
+                    "source": "web",
+                    "source_url": f"{site}/about",
+                    "certainty": "confirmed",
+                },
+                {
+                    "key": "office_m2",
+                    "label": "Office size",
+                    "value": "About 1,800 m²",
+                    "source": "web",
+                    "source_url": f"{site}/about",
+                    "certainty": "estimated",
+                },
+            ],
+            "signs": [
+                {
+                    "kind": "fast_growth",
+                    "label": "Fast growth",
+                    "what_happened": f"{OLDER_REPORT} is hiring 30 staff in Melbourne.",
+                    "date": (finished - timedelta(days=20)).date().isoformat(),
+                    "strength": "high",
+                    "points": 18,
+                    "source": "web",
+                    "source_url": f"{site}/careers",
+                    "checked": True,
+                },
+                {
+                    "kind": "lease_ending",
+                    "label": "Lease ending",
+                    "what_happened": "Its Melbourne lease ends in 2027.",
+                    "date": "2027-03",
+                    "strength": "medium",
+                    "points": 8,
+                    "source": "web",
+                    "source_url": f"{site}/news",
+                    "checked": False,
+                },
+            ],
+            "why_now": {
+                "reason": "It is growing, and its lease ends within two years.",
+                "likely_next": "It looks at bigger offices next year.",
+                "ask": ["Where will the new team sit?"],
+                "when": "Lease ends March 2027.",
+                "size": "About 1,800 m², estimated.",
+                "confidence": "medium",
+                "missing": ["Who runs the move"],
+                "links": [f"{site}/careers"],
+            },
+            "findings": [
+                {
+                    "text": f"{OLDER_REPORT} opened a second depot in 2025.",
+                    "url": f"{site}/news",
+                    "published": (finished - timedelta(days=60)).date().isoformat(),
+                    "angle": "property",
+                    "from_memory": False,
+                }
+            ],
+            "researched_at": finished,
+        }
+    )
+    failed = Company.of(FAILED_REPORT, city="Adelaide")
+
+    def row(company: Any, **values: Any) -> Any:
+        return ResearchReport(
+            company_key=company.key,
+            company_name=company.name,
+            city=company.city,
+            domain=company.domain,
+            hubspot_id=company.hubspot_id,
+            name_key=name_key(company.name),
+            city_key=city_key(company.city),
+            style="standard",
+            **values,
+        )
+
+    return [
+        row(
+            older,
+            status="done",
+            report=body.model_dump(mode="json"),
+            lead_id=body.lead_id,
+            result=body.result,
+            tier=body.tier,
+            score=body.score,
+            cost_usd=Decimal("0.391200"),
+            created_at=finished - timedelta(minutes=4),
+            finished_at=finished,
+        ),
+        row(
+            failed,
+            status="failed",
+            error=failed_because("Claude's daily limit is reached"),
+            cost_usd=Decimal("0.020000"),
+            created_at=now - timedelta(days=1, minutes=2),
+            finished_at=now - timedelta(days=1),
+        ),
+    ]
+
+
+async def fresh_report(session: Any, now: datetime) -> Any | None:
+    """Sample Headcount's own report, made from its lead by the Lead Finder's report hook, as a
+    research's end makes one: fresh, finished three days ago. None without its lead."""
+    from sqlalchemy import select
+
+    from apps.companies.research.keys import Company, city_key, name_key
+    from apps.companies.research.models import ResearchReport
+    from apps.lead_finder.company_leads import lead_report
+    from apps.lead_finder.tables import Lead
+
+    lead_id = await session.scalar(
+        select(Lead.id)
+        .where(Lead.company == SIGNALHIRE_SAMPLE)
+        .order_by(Lead.created_at.desc())
+        .limit(1)
+    )
+    report = await lead_report(session, lead_id) if lead_id is not None else None
+    if report is None:
+        return None
+    company = Company.of(SIGNALHIRE_SAMPLE, city="Melbourne", website=report.domain)
+    finished = now - timedelta(days=3)
+    return ResearchReport(
+        company_key=company.key,
+        company_name=company.name,
+        city=company.city,
+        domain=company.domain,
+        hubspot_id=None,
+        name_key=name_key(company.name),
+        city_key=city_key(company.city),
+        status="done",
+        style="standard",
+        report=report.model_dump(mode="json"),
+        lead_id=report.lead_id,
+        result=report.result,
+        tier=report.tier,
+        score=report.score,
+        cost_usd=Decimal("0.412000"),
+        created_at=finished - timedelta(minutes=5),
+        finished_at=finished,
+    )
+
+
+async def seed_research_reports(now: datetime) -> str:
+    """Adds the sample reports to the e2e database (after the Signal Hire sample, whose lead one
+    of them is made from)."""
+    from core.db.engine import get_engine, get_sessionmaker
+
+    try:
+        async with get_sessionmaker()() as session:
+            rows = sample_reports(now)
+            fresh = await fresh_report(session, now)
+            if fresh is not None:
+                rows.insert(0, fresh)
+            session.add_all(rows)
+            await session.commit()
+    finally:
+        await get_engine().dispose()
+    return f"Added {len(rows)} research reports for the Research tab (all fake)."
+
+
 async def serve(app: "FastAPI") -> None:
     import uvicorn
 
@@ -489,6 +694,8 @@ def main(argv: list[str] | None = None) -> int:
     print(asyncio.run(load_hubspot(), loop_factory=loop_factory()), file=sys.stderr)
     seeded = asyncio.run(seed_signalhire_sample(date.today()), loop_factory=loop_factory())
     print(seeded, file=sys.stderr)
+    reports = asyncio.run(seed_research_reports(datetime.now(UTC)), loop_factory=loop_factory())
+    print(reports, file=sys.stderr)
     if args.auth:
         password = demo_password()
         print(asyncio.run(make_demo_admin(password), loop_factory=loop_factory()), file=sys.stderr)

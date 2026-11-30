@@ -11,7 +11,7 @@ import { createBrowserRouter, Navigate, Outlet, type RouteObject } from 'react-r
 import { runSummaryQueryOptions } from '@/api/hooks'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
-import { canSeeModule, isPlatformAdmin } from '@/auth/can'
+import { isPlatformAdmin } from '@/auth/can'
 import { MODULES, PLANNED } from '@/modules'
 import { AppFrame } from '@/shell/app-frame'
 import type { RouteHandle } from '@/shell/crumbs'
@@ -21,6 +21,7 @@ import { page, type PageModule } from '@/shell/page-route'
 import { RequireSignIn } from '@/shell/require-sign-in'
 import { NotFound, RouteError } from '@/shell/route-error'
 import { ShellSkeleton } from '@/shell/shell-skeleton'
+import { visibleModules } from '@/shell/visible-modules'
 
 function adminTab(segment: string, load: () => Promise<PageModule>): RouteObject {
   const handle: RouteHandle = { crumb: adminTabLabel(segment) ?? segment }
@@ -73,10 +74,14 @@ export const routes: RouteObject[] = [
         handle: {
           crumb: 'Home',
           // The cards on Home ask for their own data: each project's, then the shared Runs and cost.
+          // The projects are the ones Home shows (`visibleModules`). It asked by the module's id,
+          // where the backend's project is meant (`lead-finder`, not `lead_finder`), so a
+          // signed-in person's Home started nothing ahead for the Lead Finder; Companies worked
+          // only because its id and project are the same word (fixed in PLAN-V29 T3-3).
           prefetch: ({ client }) => {
             const me = client.getQueryData<SignIn>(queryKeys.auth.me())
-            for (const app of MODULES) {
-              if (canSeeModule(me, app.id)) app.prefetchSummary?.(client)
+            for (const app of visibleModules(me)) {
+              app.prefetchSummary?.(client)
             }
             if (isPlatformAdmin(me)) {
               void client.prefetchQuery(runSummaryQueryOptions(costSince()))

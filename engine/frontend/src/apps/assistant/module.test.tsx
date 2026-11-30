@@ -439,8 +439,14 @@ describe('Home (T2-3 gives the Assistant its own card)', () => {
 })
 
 describe('the rest of the app', () => {
-  it('lists the projects as the menu reads: Companies, the Assistant, then the Lead Finder', () => {
-    expect(MODULES.map((module) => module.name)).toEqual(['Companies', 'Assistant', 'Lead Finder'])
+  it('lists the projects as the menu reads: Companies, Research, the Assistant, then the Lead Finder', () => {
+    // PLAN-V29 T3-3 put Research right after Companies ("Decided in chat", 5).
+    expect(MODULES.map((module) => module.name)).toEqual([
+      'Companies',
+      'Research',
+      'Assistant',
+      'Lead Finder',
+    ])
     expect(ASSISTANT.app).toBe('companies')
   })
 

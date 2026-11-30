@@ -1,4 +1,5 @@
-"""The fake backend's parts: the sample world, the Claude it uses, and the Signal Hire sample.
+"""The fake backend's parts: the sample world, the Claude it uses, the Signal Hire sample and the
+Research tab's sample reports (PLAN-V29 T3-3).
 
 The whole fake backend (a run through the sample world over HTTP) is in
 tests/lead_finder/test_flow.py.
@@ -6,12 +7,15 @@ tests/lead_finder/test_flow.py.
 
 import os
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.companies.research import reports as research_reports
+from apps.companies.research import store as research_store
 from core.api.deps import claude_dependency
+from core.company_leads import CompanyReport
 from core.config import get_settings
 from core.memory.embedder import get_embedder
 from core.signalhire.client import get_signalhire
@@ -20,17 +24,24 @@ from tests.e2e.serve import (
     DEMO_USERNAME,
     DEMO_WORDS,
     E2E_ENV_NAMES,
+    FAILED_REPORT,
+    OLDER_REPORT,
+    REPORT_AGE_DAYS,
     SIGNALHIRE_SAMPLE,
     WIPED_TABLES,
     build_app,
     demo_password,
     fake_claude,
+    fresh_report,
     research_signalhire_sample,
+    sample_reports,
     sample_world,
     use_e2e_database,
 )
+from tests.lead_finder.factories import FakeEmbedder
 
 TODAY = date(2026, 10, 26)
+NOW = datetime(2026, 11, 30, 1, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -125,3 +136,67 @@ def test_the_demo_password_is_new_each_time_and_passes_the_rules() -> None:
     for password in passwords:
         assert check_rules(password, email=DEMO_EMAIL, username=DEMO_USERNAME) == [], password
         assert all(word in DEMO_WORDS for word in password.split("-"))
+
+
+# --- The Research tab's sample reports (PLAN-V29 T3-3) ----------------------------------------
+
+
+def test_the_sample_reports_are_made_up_and_wiped_on_every_start() -> None:
+    rows = sample_reports(NOW)
+
+    assert [row.company_name for row in rows] == [OLDER_REPORT, FAILED_REPORT]
+    assert all(row.company_name.startswith("Sample ") for row in rows)
+    assert "companies.research_reports" in WIPED_TABLES
+    assert all(row.made_by is None and row.run_id is None for row in rows)  # sign-in is off
+
+
+def test_the_sample_reports_hold_the_table_s_checks() -> None:
+    """What `ResearchReport`'s constraints ask, in Python: a finished report has its body, a
+    failed one its words, both an end, a cost and a key."""
+    for row in sample_reports(NOW):
+        assert (row.status == "done") == (row.report is not None), row.company_name
+        assert (row.status == "failed") == (row.error is not None), row.company_name
+        assert row.finished_at is not None and row.created_at < row.finished_at
+        assert row.cost_usd >= 0 and row.company_key.strip() and row.name_key
+
+
+def test_one_sample_report_is_older_than_a_report_stays_fresh() -> None:
+    older, failed = sample_reports(NOW)
+    reuse_days = 30  # research_reuse_days' default (TBC)
+
+    assert older.finished_at is not None
+    assert NOW - older.finished_at == timedelta(days=REPORT_AGE_DAYS) > timedelta(days=reuse_days)
+    body = CompanyReport.model_validate(older.report)
+    assert (body.result, body.tier, body.score) == (older.result, older.tier, older.score)
+    assert body.facts and body.signs and body.why_now and body.findings
+    assert all(fact.source_url for fact in body.facts)
+    assert any(not sign.checked for sign in body.signs)  # the "not checked" mark shows
+    assert failed.error == (
+        "The research didn't finish: claude's daily limit is reached. Try again later."
+    )
+
+
+@pytest.mark.integration
+async def test_the_sample_reports_save_and_read_as_the_tab_reads_them(
+    session: AsyncSession,
+) -> None:
+    """The three reports save under the table's real checks, and the list reads them newest
+    first: the failed one (a day ago), Sample Headcount's own (fresh, from its lead, three days
+    ago), then the older one (45 days ago)."""
+    await research_signalhire_sample(session, FakeEmbedder(), TODAY)  # no model download
+    fresh = await fresh_report(session, NOW)
+    assert fresh is not None
+    session.add_all([fresh, *sample_reports(NOW)])
+    await session.commit()
+
+    total, rows = await research_store.page(session, makers=None, q="", limit=25, offset=0)
+    assert total == 3
+    assert [row.company_name for row, _ in rows] == [
+        FAILED_REPORT,
+        SIGNALHIRE_SAMPLE,
+        OLDER_REPORT,
+    ]
+    shown = [research_reports.is_fresh(row, NOW, 30) for row, _ in rows]
+    assert shown == [False, True, False]
+    body = CompanyReport.model_validate(rows[1][0].report)
+    assert body.company == SIGNALHIRE_SAMPLE and body.facts

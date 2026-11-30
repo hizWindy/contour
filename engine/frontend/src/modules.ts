@@ -3,17 +3,20 @@
  * src/apps/. The router, the sidebar, the command menu and Home all read this list, so adding a
  * project is its folder plus one line here.
  *
- * The menu reads Home, Companies, the Assistant (Today, Meetings, Call logs), then the Lead Finder
- * (PLAN-V22 choice 1): Companies has one page, so it is a plain link right under Home. Ctrl+K lists
- * them in the same order. Home places its wide card first, whatever this order (`home.tsx`).
+ * The menu reads Home, Companies, Research, the Assistant (Today, Meetings, Call logs), then the
+ * Lead Finder (PLAN-V22 choice 1, and PLAN-V29's "Decided in chat", 5: Home, Companies, Research,
+ * Deals, Assistant, Lead Finder, TBC with Levi; Deals joins after Research in T5-5). Companies and
+ * Research have one page each, so each is a plain link right under Home. Ctrl+K lists them in the
+ * same order. Home places its wide card first, whatever this order (`home.tsx`).
  */
-import { Briefcase, CalendarDays, LayoutDashboard, Megaphone, Telescope } from 'lucide-react'
+import { Briefcase, CalendarDays, LayoutDashboard, Megaphone } from 'lucide-react'
 import { ASSISTANT } from '@/apps/assistant/module'
 import { COMPANIES } from '@/apps/companies/module'
 import { LEAD_FINDER } from '@/apps/lead-finder/module'
+import { RESEARCH } from '@/apps/research/module'
 import type { AppModule, PlannedModule } from '@/shell/nav'
 
-export const MODULES: readonly AppModule[] = [COMPANIES, ASSISTANT, LEAD_FINDER]
+export const MODULES: readonly AppModule[] = [COMPANIES, RESEARCH, ASSISTANT, LEAD_FINDER]
 
 /**
  * The projects still to be developed, in Levi's order: the 30 Oct meeting put calendar scheduling
@@ -23,7 +26,8 @@ export const MODULES: readonly AppModule[] = [COMPANIES, ASSISTANT, LEAD_FINDER]
  * rest share one "Later" card. Meeting prep left the list on 9 Nov: the Companies page
  * and its call prep replace it (PLAN-V10 B1). Call notes left it on 15 Nov: Log call and the
  * Activity page, under Companies, replace it (PLAN-V17 T3-7). Deal review's daily task list went
- * on 19 Nov: the Assistant's Today lists the deals that need a nudge (PLAN-V22 T2-1).
+ * on 19 Nov: the Assistant's Today lists the deals that need a nudge (PLAN-V22 T2-1). Research left
+ * it on 30 Nov: it is built (PLAN-V29 T3-3), at the address it had here, `/research`.
  */
 export const PLANNED: readonly PlannedModule[] = [
   {
@@ -49,15 +53,6 @@ export const PLANNED: readonly PlannedModule[] = [
     when: 'Third',
     short: 'Rates every open deal green, amber or red, with the main flags and a next step.',
     needs: 'Needs good HubSpot data first',
-  },
-  {
-    id: 'research',
-    name: 'Research',
-    icon: Telescope,
-    to: '/research',
-    description:
-      'Customer connections, prospect ranking and market research, on the same research engine as the Lead Finder.',
-    status: 'Later. Not described in detail yet (TBC).',
   },
   {
     id: 'company-hub',
