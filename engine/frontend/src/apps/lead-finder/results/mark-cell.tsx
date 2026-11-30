@@ -94,7 +94,8 @@ function MarkMenu({ lead, beside }: { lead: MarkedLead; beside: boolean }) {
               size="xs"
               // The company's name tells the rows' buttons apart; the words are the mark now.
               aria-label={`${lead.company}: ${words}`}
-              className={cn('-mx-2', current.useful === null && 'text-muted-foreground')}
+              // 44 px on a touch screen (DESIGN.md), as call notes' small buttons do
+              className={cn('-mx-2 touch:h-11', current.useful === null && 'text-muted-foreground')}
             >
               <MarkIcon useful={current.useful} />
               {words}

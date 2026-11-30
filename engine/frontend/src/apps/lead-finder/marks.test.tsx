@@ -434,6 +434,22 @@ describe.each(WIDTHS)('the lead card marks a lead, at %s px (PLAN-V29 T1-4)', (_
     })
   })
 
+  it('a double-click on Would call marks it once, and does not clear it again', async () => {
+    screenSize()
+    const backend = mockApi()
+    const { user } = renderCard(NORTHWIND)
+    const group = await screen.findByRole('group', { name: 'Would you call this lead?' })
+    const would = within(group).getByRole('button', { name: 'Would call' })
+
+    await user.dblClick(would)
+    await waitFor(() => {
+      expect(would).toHaveAttribute('aria-pressed', 'true')
+    })
+    expect(backend.patches).toEqual([
+      { id: NORTHWIND, body: { useful: true, useful_reason: null } },
+    ])
+  })
+
   it("Wouldn't call asks why not, and the reason picked is the mark", async () => {
     screenSize()
     const backend = mockApi()

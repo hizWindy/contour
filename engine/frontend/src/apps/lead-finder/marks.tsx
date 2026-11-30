@@ -93,7 +93,10 @@ export function MarkButtons({ lead }: { lead: MarkedLead }) {
         size="sm"
         variant={would ? 'secondary' : 'ghost'}
         aria-pressed={would}
-        onClick={() => {
+        onClick={(event) => {
+          // A double-click is one mark: its second click would clear it again (T1-6). A key
+          // press has no click count (0), so it still marks.
+          if (event.detail > 1) return
           mark(lead, would ? NO_MARK : WOULD)
         }}
       >
