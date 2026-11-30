@@ -4689,7 +4689,7 @@ export interface components {
              * @description Up to 3 people a note names as the company's current leaders, best first: the head of property, facilities or workplace, then the COO, the CFO, the CEO. Name and job title only, never an email or phone number. Can be empty.
              */
             decision_makers: components["schemas"]["DecisionMaker"][];
-            /** @description How far the company has got with its next office, and when the change happens */
+            /** @description How far the company has got with its next office in that city, and when the change happens */
             expected_move: components["schemas"]["ExpectedMove"];
             /**
              * Fitout Contractors
@@ -5753,7 +5753,7 @@ export interface components {
             source_url: string | null;
             /**
              * Stage
-             * @description How far it has got with its next office: one of the stages in the instructions. unknown when no note says.
+             * @description How far it has got with its next office in that city: one of the stages in the instructions. unknown when no note says.
              * @enum {string}
              */
             stage: "none" | "thinking" | "in_market" | "committed" | "under_way" | "moved" | "unknown";

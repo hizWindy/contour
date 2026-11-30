@@ -17,6 +17,7 @@ from datetime import UTC, date, datetime
 from typing import Any, cast
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder.context import Signal
 from apps.lead_finder.fields import (
@@ -28,7 +29,7 @@ from apps.lead_finder.fields import (
 )
 from apps.lead_finder.prompts import discover_prompt, extract_prompt, research_prompt
 from apps.lead_finder.property import record_signs
-from apps.lead_finder.research import add_search_signs
+from apps.lead_finder.research import ResearchRequest, add_search_signs, research_company
 from apps.lead_finder.rules import PAST_STAGE_ID, LeadFinderRules, load_rules
 from apps.lead_finder.scoring import (
     PAST_STAGE_CHECK,
@@ -45,12 +46,13 @@ from apps.lead_finder.steps.merge import Merged, merge
 from apps.lead_finder.steps.plan import Slice
 from apps.lead_finder.tables import company_key
 from apps.lead_finder.why import claude_view, when
-from core.config import Settings
+from core.config import Settings, get_settings
 from core.hubspot.matching import HubSpotMatch
+from core.memory.embedder import get_embedder
 from core.runs.schemas import RunProblemData
 from core.runs.types import RunTotals
 from core.sources.types import CompanyProperty, PropertyRecord, SourceChecks
-from tests.lead_finder.samples import ASX, NEWS, SITE, candidate, fact, make_facts, move
+from tests.lead_finder.samples import ASX, NEWS, SITE, FakeClaude, candidate, fact, make_facts, move
 
 RULES = load_rules()
 TODAY = date(2026, 10, 26)
@@ -599,3 +601,85 @@ def test_the_prompts_explain_each_stage_with_made_up_examples() -> None:
     assert "never a trigger" in text
     assert "office_news_only" in discover_prompt().text
     assert "a lease signed or a space committed" in research_prompt().text
+
+
+# --- Only the lead's city (the Part 1 check, TBC with Levi, L1) ----------------------------------
+
+READ = [NEWS, ASX, SITE]
+
+
+def checked_and_judged(evidence: str, stage: Any = "committed", city: str = "Melbourne") -> Any:
+    """The source check, then the rules, on the sample lead whose move is `evidence`."""
+    facts = make_facts(city=fact(city), expected_move=move(stage, "2027", evidence=evidence))
+    checked = check_sources(facts, READ, RULES.criteria)
+    return checked, judged(checked.facts)
+
+
+def test_a_lease_signed_in_another_city_doesnt_make_the_lead_past_the_lead_stage() -> None:
+    """Northwind is a Melbourne lead, and a note says it signed a lease in Sydney."""
+    checked, verdict = checked_and_judged("signed a lease at 1 Sample Street, Sydney")
+    assert checked.facts.expected_move == ExpectedMove.unknown()
+    assert checked.dropped == ["expected_move: about its office in Sydney. Marked unknown."]
+    assert (verdict.result, verdict.excluded) == ("pass", None)
+    assert not is_past_stage(verdict.checks, verdict.excluded)
+    _, north = checked_and_judged("committed to new floors in North Sydney and on the Gold Coast")
+    assert north.result == "pass"
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        "signed a lease at 1 Sample Street, Melbourne",  # its own city
+        "signed a lease at 1 Sample Street",  # no city: the prompt asked about that city
+        "moving its Melbourne team into a new Sydney office",  # names its city too
+    ],
+)
+def test_a_move_that_may_be_in_the_leads_city_still_counts(evidence: str) -> None:
+    checked, verdict = checked_and_judged(evidence)
+    assert checked.facts.expected_move.stage == "committed" and checked.dropped == []
+    assert verdict.result == "drop" and verdict.excluded is not None
+
+
+def test_looking_for_space_in_another_city_gives_no_sign() -> None:
+    checked, verdict = checked_and_judged(
+        "appointed an agent to find 3,000 m² in Perth", "in_market"
+    )
+    assert checked.facts.expected_move.stage == "unknown"
+    assert "in_market" not in [score.trigger.id for score in verdict.triggers]
+
+
+def test_a_lead_whose_city_isnt_one_of_ours_keeps_its_move() -> None:
+    """Nothing to compare: a stage stands, like a Property Daily record with no city."""
+    checked, _ = checked_and_judged("signed a lease at 1 Sample Street, Sydney", city="Albury")
+    assert checked.facts.expected_move.stage == "committed"
+    unknown_city = make_facts(
+        city=fact(None), expected_move=move("committed", evidence="signed a lease in Sydney")
+    )
+    assert check_sources(unknown_city, READ, RULES.criteria).facts.expected_move.stage == (
+        "committed"
+    )
+
+
+def test_both_prompts_ask_about_the_next_office_in_the_leads_city() -> None:
+    extract = extract_prompt(RULES).text
+    assert "how far the company has got with its next office in that city" in extract
+    assert "a lease signed in Sydney says nothing about its Melbourne office" in extract
+    research = research_prompt().text
+    assert "its next office in the request's city" in research
+    assert "When a note is about its office in another city, name that city." in research
+
+
+@pytest.mark.integration
+async def test_a_research_whose_answer_puts_the_lease_in_another_city_keeps_the_lead(
+    session: AsyncSession,
+) -> None:
+    """The fake Claude's saved answer says committed, about Sydney, for a Melbourne lead."""
+    sydney = move("committed", "2027", evidence="signed a lease at 1 Sample Street, Sydney")
+    claude = FakeClaude(facts=make_facts(expected_move=sydney))
+    request = ResearchRequest(company="Acme Software", city="Melbourne")
+    card = await research_company(
+        session, get_embedder(), claude, RULES, get_settings(), request, TODAY
+    )
+    assert (card.result, card.excluded) == ("pass", None)
+    assert card.facts.expected_move == ExpectedMove.unknown()
+    assert "expected_move: about its office in Sydney. Marked unknown." in card.dropped

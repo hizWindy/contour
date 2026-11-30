@@ -4,7 +4,7 @@ On 23 Oct 2026, Levi asked for the questions and information needed to build the
 
 Written up for Levi on 24 Oct 2026: [SUMMARY.pdf](../../../documents/SUMMARY.pdf) to read, and [QUESTIONS.docx](../../../documents/QUESTIONS.docx) to fill in. SUMMARY.docx is the editable copy of the PDF. This file is the source for the questions. Keep its numbering the same as QUESTIONS.docx.
 
-Last updated 2026-11-29 (the Lead Finder questions from PLAN-V29 at the end of "The questions").
+Last updated 2026-11-30 (the Lead Finder questions from PLAN-V29 at the end of "The questions").
 
 ## Summary of our discussion
 
@@ -78,12 +78,13 @@ Section 1 of QUESTIONS.docx.
 
 ### Lead Finder, from the 23 Nov meeting (PLAN-V29)
 
-Added 29 Nov 2026. These use the plan's numbers (L1 to L11 in [PLAN-V29](../../../plan/PLAN-V29.md)), not QUESTIONS.docx's. Each is **TBC** until Levi answers.
+Added 30 Nov 2026. These use the plan's numbers (L1 to L11 in [PLAN-V29](../../../plan/PLAN-V29.md)), not QUESTIONS.docx's. Each is **TBC** until Levi answers.
 
-- **L1. Past the lead stage.** A company that has picked its next office (a lease signed, a space committed, a new office announced, a design or fitout started): leave it out (Drop, as now), or keep it as a Watch? It is one setting, `move_stage.past_stage`. Three of our readings go with it:
+- **L1. Past the lead stage.** A company that has picked its next office (a lease signed, a space committed, a new office announced, a design or fitout started): leave it out (Drop, as now), or keep it as a Watch? It is one setting, `move_stage.past_stage`. Four of our readings go with it:
   - News of a signed lease older than 18 months doesn't count, unless the move is still to come. 18 months is the age limit Levi gave for a sign.
   - A fitout given to a firm in the last 18 months is "under way", so past the lead stage too.
   - A company looking for space, with nothing chosen, gets a supporting sign of medium strength, never a main one.
+  - Only its office in the lead's city counts. A lease signed in Sydney leaves a Melbourne lead as it was. Should another city's office count too?
 - **L2. Competitors.** Which firms count as competitors, and are left out? Today: fitout and refurbishment firms, interior and workplace designers, architects, and commercial builders that build or fit out offices. Not: a company that only has design in its name, like a design software maker, or a builder of roads, mines or other civil works. They never count as professional services, the priority sector. Is a commercial builder of base buildings a competitor too?
 - **L3. Growth first.** May a lead with only lease or office news never be Tier A or B? Today it is Tier C at most, a Watch, until a growth sign comes. The growth signs are hiring or headcount growth, a merger or takeover, a big new contract, new to Australia, a capital raise, and growth in a booming industry. The points moved: a lease ending 10 (was 25), a merger and fast growth 25 (were 18), a booming industry 18 (was 10). The office's limits earn their 9 only beside a growth sign. Our readings go with it:
   - A tenant advisor (an agent appointed to find space) is an office sign, not growth. It stays high (18), so beside a growth sign it still adds.

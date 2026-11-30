@@ -7,6 +7,7 @@ domain, and only if a page on that site was read. Otherwise it becomes unknown. 
 (a leader's name and job title) needs a read page too, and never one behind a login.
 """
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -135,6 +136,30 @@ def source_kind(url: str, criteria: Criteria, company_domain: str | None = None)
     return "other_news"
 
 
+def _places_named(text: str, places: Iterable[str]) -> list[str]:
+    """The places of the rules that `text` names as whole words, in any case: "Sydney" in "North
+    Sydney" or "Gold Coast". Never a guess from a suburb."""
+    lowered = text.casefold()
+    return [place for place in places if re.search(rf"\b{re.escape(place.casefold())}\b", lowered)]
+
+
+def _another_city(move: ExpectedMove, city: Fact[str], criteria: Criteria) -> str | None:
+    """The other city a move stage is about, or None when it may be the lead's own (PLAN-V29, the
+    Part 1 check). The stage is about the office in the lead's city, like Property Daily's records
+    (`property._here`): a note that names only other cities, like a lease signed in Sydney for a
+    Melbourne lead, says nothing about it. A note that names no city, or the lead's city too,
+    stands, and so does any stage while the lead's city isn't known or isn't one of the rules'
+    places. Whether another city's office counts is Levi's (L1, TBC)."""
+    if move.stage == "unknown" or not move.evidence or not city.value:
+        return None
+    places = criteria.cities.every
+    here = _places_named(city.value, places)
+    named = _places_named(move.evidence, places)
+    if not here or not named or set(named) & set(here):
+        return None
+    return " and ".join(named)
+
+
 @dataclass(frozen=True)
 class CheckedFacts:
     facts: CompanyFacts
@@ -210,6 +235,9 @@ def check_sources(
             update["expected_move"] = ExpectedMove.unknown()
     elif (issue := problem(move.source_url)) is not None:
         dropped.append(f"expected_move: {issue}. Marked unknown.")
+        update["expected_move"] = ExpectedMove.unknown()
+    elif (elsewhere := _another_city(move, update.get("city", facts.city), criteria)) is not None:
+        dropped.append(f"expected_move: about its office in {elsewhere}. Marked unknown.")
         update["expected_move"] = ExpectedMove.unknown()
 
     trigger_ids = {t.id for t in criteria.triggers.every}

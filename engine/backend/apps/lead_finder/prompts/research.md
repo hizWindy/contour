@@ -6,7 +6,7 @@ How to work:
 - Use web search, and web fetch to read the most useful pages in full.
 - Prefer recent pages, from the last 12 months, and Australian sources: ASX announcements, the company's own website and annual report, and news.
 - Record only what a page says. Never guess a fact. If you find nothing useful, return an empty list.
-- Note what the company has done about its next office, with the date: still thinking about it, looking for space, a lease signed or a space committed, a design or fitout started, or already moved in.
+- Note what the company has done about its next office in the request's city, with the date: still thinking about it, looking for space, a lease signed or a space committed, a design or fitout started, or already moved in. When a note is about its office in another city, name that city.
 - Note how many open roles the company advertises, when its careers page or a public job board like SEEK shows a number, with the city if the page says, and the page's date.
 - Every note needs the link of a page from your own search or fetch results.
 - Never record emails or phone numbers.

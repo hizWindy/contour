@@ -10,6 +10,7 @@ from apps.lead_finder.fields import (
     NEWER_LISTS,
     NEWER_TEXTS,
     CompanyFacts,
+    ExpectedMove,
 )
 from tests.lead_finder.samples import make_facts
 
@@ -87,3 +88,29 @@ def test_a_card_saved_before_decision_makers_existed_has_none() -> None:
     old: dict[str, Any] = make_facts().model_dump(mode="json")
     del old["decision_makers"]
     assert CompanyFacts.model_validate(old).decision_makers == []
+
+
+def test_the_moves_evidence_never_keeps_an_email_or_a_phone_number() -> None:
+    """The project's own blanking (`without_contact_details`), as for the Assistant's findings.
+    Dates, street numbers and floors stay (the Part 1 check)."""
+    told = (
+        "signed a lease at Level 12, 120 Sample Street from 2026-10-14, "
+        "call jo@northwind.example or 03 9123 4567"
+    )
+    move = ExpectedMove(
+        value="2027",
+        source_url="https://news.example.com/northwind",
+        source_date=None,
+        label="confirmed",
+        stage="committed",
+        evidence=told,
+    )
+    assert move.evidence == (
+        "signed a lease at Level 12, 120 Sample Street from 2026-10-14, "
+        "call [email left out] or [number left out]"
+    )
+    saved = make_facts(expected_move=move).model_dump(mode="json")
+    saved["expected_move"]["evidence"] = "moving soon: +61 412 345 678"
+    assert CompanyFacts.model_validate(saved).expected_move.evidence == (
+        "moving soon: [number left out]"
+    )

@@ -111,7 +111,7 @@ A sign is evidence that a property decision is coming. One strong sign earns a l
 - it is stable or growing (no layoffs, losses or contraction);
 - it has no known fitout at that address in the last 5 years.
 
-Tenure is a very high sign on its own. Any growth sign on top makes it a strong lead. Since 29 Nov (growth first, below), tenure alone is Tier C at most, a Watch, until a growth sign comes (**TBC**, L3). An exact move-in date isn't needed. Evidence that the company has been at the address for at least 8 years is enough. Write it as "at this address since at least 2017".
+Tenure is a very high sign on its own. Any growth sign on top makes it a strong lead. Since 30 Nov (growth first, below), tenure alone is Tier C at most, a Watch, until a growth sign comes (**TBC**, L3). An exact move-in date isn't needed. Evidence that the company has been at the address for at least 8 years is enough. Write it as "at this address since at least 2017".
 
 **How we apply this (TBC):**
 - **Search signs.** A run searches the main signs by default. They are now 8: lease ending, merger or acquisition, big contract, fast growth, new market entry, sector tailwind, capital raise and tenant advisor. Long tenure has no search: the code adds it from the office dates. Version 2 searched 6, so each city's run does 2 more searches.
@@ -203,7 +203,7 @@ The Director rules that stay: an office over 6,000 m² or over 600 staff (a poss
 - **Priority sectors** are 7 of Claude's industry groups: energy and infrastructure, defence, engineering, insurance and mid-tier finance, technology, other professional services, and mining and resources. Life sciences and medtech was a tier 2 industry. His list doesn't name it, so it earns no sector points now.
 - **Office relevance** is the research's answer to "does the office matter to how it works" (true earns 5).
 - **Favourable procurement** is the evidence that it buys directly and talks about culture, hybrid work or green ratings. A red flag from the dampener check cancels it.
-- **Constrained or ending** is 8+ years at the address, or a lease that ends within 3 years. Overflow space and split sites can't be judged yet. Since 29 Nov it counts only beside a growth sign (growth first, **TBC**).
+- **Constrained or ending** is 8+ years at the address, or a lease that ends within 3 years. Overflow space and split sites can't be judged yet. Since 30 Nov it counts only beside a growth sign (growth first, **TBC**).
 - **A warm path in** can't be judged yet (it needs HubSpot contacts and board lists), so it earns half its 4 points, like any check not known yet (PLAN-V21 T2-2). The best score is 98.
 - **Other independent signs** are signs other than the strongest, each of a different kind, dated in the last 12 months or still to come, or with no date. Two count at most.
 - **No outsourcing deal or lock-in** earns its 10 only when both checks ran and found nothing. A lead researched before the dampener check hasn't been checked, so it earns 0 there until it is researched again.

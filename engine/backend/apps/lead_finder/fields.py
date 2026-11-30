@@ -21,6 +21,7 @@ from pydantic import (
 )
 
 from core.api.models import optional_in_types
+from core.hubspot.meetings import without_contact_details
 
 Label = Literal["confirmed", "estimated", "guessed"]
 Angle = Literal["property", "people", "money", "tenure", "dampeners", "gaps"]
@@ -209,8 +210,8 @@ class ExpectedMove(Fact[str]):
         "or the end of the refit. null when it isn't known"
     )
     stage: MoveStage = Field(
-        description="How far it has got with its next office: one of the stages in the "
-        "instructions. unknown when no note says."
+        description="How far it has got with its next office in that city: one of the stages in "
+        "the instructions. unknown when no note says."
     )
     evidence: MaybeText = Field(
         description="What the note says, as a short phrase like 'signed a lease at a new "
@@ -233,10 +234,11 @@ class ExpectedMove(Fact[str]):
     @field_validator("evidence", mode="after")
     @classmethod
     def _one_sentence(cls, value: str | None) -> str | None:
-        """One line, cut after parsing: a long answer must not throw away a paid reply."""
+        """One line with no email or phone number (blanked, as everywhere else), cut after
+        parsing: a long answer must not throw away a paid reply."""
         if not value:
             return None
-        return _one_line(value, MAX_EVIDENCE_CHARS) or None
+        return _one_line(without_contact_details(value), MAX_EVIDENCE_CHARS) or None
 
     @classmethod
     def unknown(cls) -> "ExpectedMove":
@@ -302,7 +304,8 @@ class CompanyFacts(BaseModel):
     triggers: list[TriggerFound] = Field(description="Signs of an office change. Can be empty.")
     boosters: list[BoosterFound] = Field(description="Can be empty")
     expected_move: ExpectedMove = Field(
-        description="How far the company has got with its next office, and when the change happens"
+        description="How far the company has got with its next office in that city, and when the "
+        "change happens"
     )
     growth_plan: Fact[bool] = Field(
         description="true if the company has raised big money or made a big announcement AND "

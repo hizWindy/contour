@@ -4378,7 +4378,7 @@
           },
           "expected_move": {
             "$ref": "#/components/schemas/ExpectedMove",
-            "description": "How far the company has got with its next office, and when the change happens"
+            "description": "How far the company has got with its next office in that city, and when the change happens"
           },
           "fitout_contractors": {
             "description": "Names of design or fitout firms that did this company's office, only if a note names them. Firm names only. Can be empty.",
@@ -7022,7 +7022,7 @@
             "title": "Source Url"
           },
           "stage": {
-            "description": "How far it has got with its next office: one of the stages in the instructions. unknown when no note says.",
+            "description": "How far it has got with its next office in that city: one of the stages in the instructions. unknown when no note says.",
             "enum": [
               "none",
               "thinking",
