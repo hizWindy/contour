@@ -7,7 +7,7 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 - **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Being built since 30 Nov 2026 (`implement v29`), on `plan-v29`. Not on GitHub yet: the push is refused (S0).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 30 Nov 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 13 of 27 (T1-2, T1-3, T1-6, T2-1, T2-2, T3-1, T3-2, T3-4, T4-1, T5-1 to T5-4). Built and waiting: T1-1 (A6), T1-4 and T3-3 (a look). M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 13 of 27 (T1-2, T1-3, T1-6, T2-1, T2-2, T3-1, T3-2, T3-4, T4-1, T5-1 to T5-4). Built and waiting: T1-1 (A6), and T1-4, T3-3 and T4-2 (a look). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -442,6 +442,7 @@ At claude.ai/code, in the environment's settings:
   - **Done on 30 Nov 2026** (`5e5f042`, on `plan-v29-b`).
 - [ ] **T4-2. Where it shows:** the "Worth a call" filter on Companies, My accounts in Research, and "Worth a call this month" on Today (a new Today part). Choice 27.
   - **Done when:** website tests pass at 1440 and 390 px, and Al-khair has looked.
+  - **Built on 30 Nov 2026** (`65db8e0`, on `plan-v29-b`), **waiting for a look.**
 - [ ] **T4-3. The real check** (at the laptop). Free: the free pass on the laptop's copy, for one owner (counts only). Paid, on Al-khair's word and after L6: the news pass on 20 companies (about US$1).
   - **Done when:** the Log has the counts, the cost per company and the time.
 - [ ] **T4-4. Part 4 check.** As T1-6, plus the `flow-trace` skill on a scan.
@@ -842,3 +843,12 @@ In the order the build reaches them. None of them stops the build.
   - T5-5's website, on `plan-v29-c`;
   - T5-6's backend, in `.worktrees/review-b`, from `plan-v29-c`;
   - T2-3 waits for Core Signal's docs.
+- 30 Nov 2026, T4-2 (`65db8e0`, on `plan-v29-b`), built by the frontend-agent. It waits for Al-khair's look.
+  - **Companies:** a "Worth a call" chip, for people with the Research tick: only my picked HubSpot companies. An old link without the tick asks for the plain list. When it is the only filter and nothing is picked, the list links to My accounts.
+  - **Research:** Reports and My accounts are tabs. My accounts opens with the answer ("3 companies worth a call in November 2026. 1 to jump on now."), then the scan's own words and the next scan's day. Each row has its rank, the Jump badge, the city, staff and last activity, and every reason with its source, day and link. Company names link only with the Companies tick.
+  - **Today:** "Worth a call this month", my top 5, comes last, with J, K, L and V working on its rows. It hides when the list is empty or can't load.
+  - **Settings:** the scan's cap goes under Money, and its two numbers under Research.
+  - **Checks:** the full website suite 242 files and 3,800 tests; lint, types and prettier clean; `vite build` passes, and the new words sit in a 1.2 kB chunk that the first visit doesn't load.
+  - **For the look (TBC):** My accounts at 390 px, the badge and the reason icons, the two tabs, Today's part placed last, the filter as a chip, and every new word.
+  - **Not done:** there is no month picker (another month only through the address), and the e2e fake backend has no sample picks.
+- **Next:** the Part 4 check (T4-4) in `.worktrees/review`; T3-5's fixes here; T5-5's website on `plan-v29-c`; T5-6's backend in `.worktrees/review-b`.
