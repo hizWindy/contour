@@ -3,10 +3,11 @@
  * the API's sort key, so the table's sort state and the address use the same word.
  *
  * The table shows what tells leads apart at a glance (PLAN-V6, E1): the company and where it came
- * from, the tier (PLAN-V16 T3-5), the result, the score, the best sign and its date, the city, the
- * HubSpot label with its owner, and when it was researched. Everything else is one click away, on
- * the lead card. On a phone the rows show the company and the tier, or the result for a lead with
- * no tier yet (PLAN-V21 T3-5).
+ * from, the tier (PLAN-V16 T3-5), the result, the score, the mark (Would call or Wouldn't call,
+ * PLAN-V29 T1-4), the best sign and its date, the city, the HubSpot label with its owner, and when
+ * it was researched. Everything else is one click away, on the lead card. On a phone the rows show
+ * the company and the tier, or the result for a lead with no tier yet (PLAN-V21 T3-5), and the
+ * mark sits under the company's name (`row-marks.ts`).
  *
  * The company name is a button: a click or Enter opens the lead card, through the row's own click.
  *
@@ -24,6 +25,7 @@ import { TierMark } from '@/components/tier-mark'
 import { formatDate, formatScore, UNKNOWN } from '@/lib/format'
 import { isTier } from '@/lib/labels'
 import { CompanyName, HeaderTick, RowTick, type Tick } from './company-cell'
+import { MarkCell } from './mark-cell'
 
 export type { Tick }
 
@@ -57,7 +59,11 @@ function companyColumn(mode: TickMode) {
       return (
         <span className="flex min-w-0 items-start gap-3">
           {mode === 'none' ? null : <RowTick id={id} name={name} sent={status === 'sent'} />}
-          <CompanyName name={name} points={points} city={city} isTest={isTest} origin={origin} />
+          <span className="flex min-w-0 flex-col gap-1">
+            <CompanyName name={name} points={points} city={city} isTest={isTest} origin={origin} />
+            {/* On a phone the Mark column is hidden, so the mark sits here. */}
+            <MarkCell lead={info.row.original} place="name" />
+          </span>
         </span>
       )
     },
@@ -103,6 +109,19 @@ const score = help.accessor('score', {
   header: 'Score',
   meta: { align: 'right', className: 'tabular-nums whitespace-nowrap', hideBelow: 'sm' },
   cell: (info) => formatScore(info.getValue(), info.row.original.score_checked),
+})
+
+/**
+ * The mark: Would call, Wouldn't call (with why not) or Not marked, and for a person who may mark,
+ * the menu that changes it (PLAN-V29 T1-4). It comes after the score, so it stays in view at
+ * 1280px, and it is hidden on a phone, where it moves under the company's name.
+ */
+const mark = help.accessor('useful', {
+  id: 'mark',
+  header: 'Mark',
+  enableSorting: false,
+  meta: { hideBelow: 'sm' },
+  cell: (info) => <MarkCell lead={info.row.original} place="column" />,
 })
 
 const sign = help.accessor('trigger_date', {
@@ -161,18 +180,18 @@ const researched = help.accessor('created_at', {
 })
 
 /** The full table. */
-export const TABLE_COLUMNS = [company, tier, result, score, sign, city, hubspot, researched]
+export const TABLE_COLUMNS = [company, tier, result, score, mark, sign, city, hubspot, researched]
 
-/** The list beside the map: enough to tell the leads apart. */
-export const LIST_COLUMNS = [company, tier, result, score, city]
+/** The list beside the map: enough to tell the leads apart, and the mark. */
+export const LIST_COLUMNS = [company, tier, result, score, mark, city]
 
 const TICKED_TABLE = {
-  review: [reviewCompany, tier, result, score, sign, city, hubspot, researched],
-  send: [sendCompany, tier, result, score, sign, city, hubspot, researched],
+  review: [reviewCompany, tier, result, score, mark, sign, city, hubspot, researched],
+  send: [sendCompany, tier, result, score, mark, sign, city, hubspot, researched],
 }
 const TICKED_LIST = {
-  review: [reviewCompany, tier, result, score, city],
-  send: [sendCompany, tier, result, score, city],
+  review: [reviewCompany, tier, result, score, mark, city],
+  send: [sendCompany, tier, result, score, mark, city],
 }
 
 /** The full table, with tick boxes on the review page or for the bulk add. */

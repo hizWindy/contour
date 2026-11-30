@@ -9,7 +9,8 @@
  *   T3-3): the ranked leads (Tier A and B, best first), then the excluded ones with each reason,
  *   then the watch list (Tier C), and then the ones that scored under 40. Each opens its lead
  *   card. None is hidden: before PLAN-V20 the last group was only counted, so a run of weak
- *   companies looked empty.
+ *   companies looked empty. Under its title, how those leads are marked: Would call, Wouldn't
+ *   call with why not, and not marked (PLAN-V29 T1-4).
  * - `FunnelLine`: sweeps, searches, finds, companies after merging, chosen, and how many the HubSpot
  *   top up added, in one line. In a discovery run, a company the top up added says "From HubSpot"
  *   under its name in the tables (PLAN-V21 T3-4).
@@ -26,6 +27,7 @@ import { SourceMark } from '@/components/source-mark'
 import { TierMark } from '@/components/tier-mark'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { formatNumber, pluralise } from '@/lib/format'
+import { MarkCounts } from '../mark-counts'
 import { costSplit, logIsPartial, setupLines, timingLines, type DetailLine } from './details-data'
 import { groupRunLeads } from './goal-data'
 
@@ -269,6 +271,8 @@ export function RunLeads({
     <Card className={className}>
       <CardHeader>
         <CardTitle className="text-section font-semibold">Companies from this run</CardTitle>
+        {/* The same leads as the groups below: the run's own, every tier. */}
+        <MarkCounts query={{ run_id: runId, tier: [...EVERY_TIER] }} />
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         {items.length === 0 ? (

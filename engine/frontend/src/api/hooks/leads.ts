@@ -59,13 +59,34 @@ export function useLeadMap(query: QueryOf<'lead_map'> = {}, options: { enabled?:
 }
 
 /**
- * A lead changed, or a run found more: the lists, the filter counts and the map read again the
- * next time they are shown (or now, if they are on screen).
+ * Would call, Wouldn't call (with each reason) and not marked (PLAN-V29 T1-4). Pass the filters
+ * the page lists its leads with: Results' own, or a run's id and the run page's tiers. A Viewer
+ * may read them.
+ */
+export function leadMarksQueryOptions(query: QueryOf<'lead_marks'> = {}) {
+  return queryOptions({
+    queryKey: queryKeys.leads.marks(query),
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/lead-finder/leads/marks', { params: { query }, signal })),
+    ...CACHE_TIMES.counts,
+  })
+}
+
+/** The counts stay on screen while the next ones load (a filter changed), so nothing jumps. */
+export function useLeadMarks(query: QueryOf<'lead_marks'> = {}) {
+  return useQuery({ ...leadMarksQueryOptions(query), placeholderData: keepPreviousData })
+}
+
+/**
+ * A lead changed, or a run found more: the lists, the filter counts, the map and the marks read
+ * again the next time they are shown (or now, if they are on screen). The marks count the leads
+ * a list's filters match, so a new status or a new lead changes them too.
  */
 export function refreshLeads(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: queryKeys.leads.lists() })
   void queryClient.invalidateQueries({ queryKey: queryKeys.leads.allFacets() })
   void queryClient.invalidateQueries({ queryKey: queryKeys.leads.allMaps() })
+  void queryClient.invalidateQueries({ queryKey: queryKeys.leads.allMarks() })
 }
 
 export interface LeadsCsv {
