@@ -1,0 +1,78 @@
+/**
+ * A deal's review on its page (PLAN-V29 choice 33). It is paid (about US$0.02, TBC), so:
+ *
+ * - **Only an open page starts one,** never a fetch ahead (the deal's page itself is free). The
+ *   page waits until it has been open 2 seconds (TBC), so J and K through many deals pay for none.
+ * - It starts one only when the deal has no review yet and the server says one may start
+ *   (`review_can_start`: not a Viewer, reviews on, under the day cap). Otherwise the page shows
+ *   the review it has, or why not (`review_note`).
+ * - A review that is `reviewing` is read again every 2 seconds until it is `ready` or `failed`,
+ *   and then the deal's page reads again (free).
+ * - "Review again" starts a new one even when one is ready.
+ *
+ * The part that uses it is drawn again for each deal, so nothing carries over from the last one.
+ */
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import type { ApiProblem } from '@/api/client'
+import { refreshDeal, useDealReview, useStartDealReview } from '@/api/hooks/deals'
+import type { DealOut, DealReviewOut } from '@/api/types'
+
+/** How long a deal's page is open before its review starts (TBC). */
+export const REVIEW_DELAY_MS = 2000
+
+export interface ReviewFlow {
+  /** The deal's review as it is now: running, ready or failed. */
+  review: DealReviewOut | undefined
+  /** The page waits its moment before it starts one. */
+  waiting: boolean
+  /** The start is on its way to the server. */
+  starting: boolean
+  /** The server refused the start (reviews off, the day cap, another review running). */
+  problem: ApiProblem | null
+  /** Review again: a new review, even when one is ready. */
+  again: () => void
+}
+
+export function useReviewFlow(deal: DealOut, delayMs: number = REVIEW_DELAY_MS): ReviewFlow {
+  const client = useQueryClient()
+  const dealId = deal.deal.deal_id
+  const start = useStartDealReview(dealId)
+  const [asked, setAsked] = useState(false)
+  const reviewId = start.data?.id ?? deal.review?.id ?? null
+  const read = useDealReview(dealId, reviewId, deal.review ?? undefined)
+  const waiting = deal.review === null && deal.review_can_start && !asked
+  const { mutate } = start
+
+  useEffect(() => {
+    if (!waiting) return undefined
+    const timer = window.setTimeout(() => {
+      setAsked(true)
+      mutate({ again: false })
+    }, delayMs)
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [waiting, mutate, delayMs])
+
+  // Over while the page is open: the deal's page reads again, for its review and whether another
+  // may start. A review the page opened with is already in it.
+  const status = read.data?.status
+  const before = useRef(status)
+  useEffect(() => {
+    const was = before.current
+    before.current = status
+    if (status !== was && (status === 'ready' || status === 'failed')) refreshDeal(client, dealId)
+  }, [status, client, dealId])
+
+  return {
+    review: read.data,
+    waiting,
+    starting: start.isPending,
+    problem: start.error,
+    again: () => {
+      setAsked(true)
+      mutate({ again: true })
+    },
+  }
+}

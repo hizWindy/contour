@@ -63,6 +63,10 @@ describe('the router', () => {
     ['/assistant/meetings', 'Client meetings', ['Assistant', 'Meetings']],
     // Companies is one page again (PLAN-V22), so its trail is one word.
     ['/companies', 'Companies', ['Companies']],
+    // Deals (PLAN-V29 T5-5): its list, and a deal's own page under it. Every call answers 404
+    // here, so the deal's page keeps its plain title.
+    ['/deals', 'Deals', ['Deals']],
+    ['/deals/501', 'Deal', ['Deals', 'Deal']],
     // A pre-read's own page sits under Meetings (T3-10). Every call answers 404 here, so it
     // says, under its own title, that it can't find the pre-read.
     [
@@ -209,8 +213,9 @@ describe('the router', () => {
         expect(group.getByRole('link', { name: item.label })).toHaveAttribute('href', item.to)
       }
     }
-    // PLAN-V22 choice 1: Home, Companies (one page, so a plain link), the Assistant's group
-    // (Today, Meetings, Call logs), then the Lead Finder's. "Relationships" is gone.
+    // PLAN-V22 choice 1 and PLAN-V29: Home, Companies and Deals (one page each, so plain links),
+    // the Assistant's group (Today, Meetings, Call logs), then the Lead Finder's. "Relationships"
+    // is gone.
     expect(COMPANIES.pages).toHaveLength(1)
     expect(menu.queryByRole('group', { name: 'Relationships' })).toBeNull()
     const assistant = within(menu.getByRole('group', { name: ASSISTANT.name }))
@@ -220,7 +225,7 @@ describe('the router', () => {
       '/assistant/call-logs',
     ])
     const links = menu.getAllByRole('link').map((link) => link.getAttribute('href'))
-    expect(links.slice(0, 3)).toEqual(['/', '/companies', '/assistant'])
+    expect(links.slice(0, 4)).toEqual(['/', '/companies', '/deals', '/assistant'])
     expect(links.indexOf('/assistant/call-logs')).toBeLessThan(links.indexOf('/start'))
     expect(menu.getByRole('link', { name: ADMIN.label })).toHaveAttribute('href', '/admin')
     // Rules and the Test set are the Lead Finder's own, not shared Admin tabs.

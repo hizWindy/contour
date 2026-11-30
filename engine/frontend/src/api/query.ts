@@ -227,4 +227,16 @@ export const queryKeys = {
     /** Everyone with an account (the People tab). */
     all: ['people'] as const,
   },
+  /** The Deals tab (PLAN-V29 T5-5): every query about it starts with `deals`. */
+  deals: {
+    all: ['deals'] as const,
+    owners: () => ['deals', 'owners'] as const,
+    lists: () => ['deals', 'list'] as const,
+    list: (query: QueryOf<'list_deals'>) => ['deals', 'list', query ?? {}] as const,
+    /** One deal's page, with the list it was opened from (for its place, J and K). */
+    deal: (dealId: string, query: QueryOf<'read_deal'>) =>
+      ['deals', 'deal', dealId, query ?? {}] as const,
+    allOfDeal: (dealId: string) => ['deals', 'deal', dealId] as const,
+    review: (dealId: string, reviewId: string) => ['deals', 'review', dealId, reviewId] as const,
+  },
 }

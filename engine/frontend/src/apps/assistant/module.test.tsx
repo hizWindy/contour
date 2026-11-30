@@ -439,8 +439,14 @@ describe('Home (T2-3 gives the Assistant its own card)', () => {
 })
 
 describe('the rest of the app', () => {
-  it('lists the projects as the menu reads: Companies, the Assistant, then the Lead Finder', () => {
-    expect(MODULES.map((module) => module.name)).toEqual(['Companies', 'Assistant', 'Lead Finder'])
+  it('lists the projects as the menu reads: Companies, Deals, the Assistant, then the Lead Finder', () => {
+    // PLAN-V29 puts Research between Companies and Deals once its tab joins.
+    expect(MODULES.map((module) => module.name)).toEqual([
+      'Companies',
+      'Deals',
+      'Assistant',
+      'Lead Finder',
+    ])
     expect(ASSISTANT.app).toBe('companies')
   })
 
@@ -464,8 +470,11 @@ describe('the rest of the app', () => {
     }
   })
 
-  it('leaves the daily task list out of Deal review: Today does it now', () => {
-    const dealReview = PLANNED.find((project) => project.id === 'deal-review')
-    expect(dealReview?.description).not.toMatch(/task list/)
+  it('Deal review is built as the Deals tab, and its daily task list stays with Today', () => {
+    // PLAN-V29 T5-5: it left the projects still to come.
+    expect(PLANNED.find((project) => project.id === 'deal-review')).toBeUndefined()
+    const deals = MODULES.find((module) => module.id === 'deals')
+    expect(deals?.pages.map((page) => page.to)).toEqual(['/deals'])
+    expect(deals?.description).not.toMatch(/task list/)
   })
 })

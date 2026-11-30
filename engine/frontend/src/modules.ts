@@ -3,17 +3,20 @@
  * src/apps/. The router, the sidebar, the command menu and Home all read this list, so adding a
  * project is its folder plus one line here.
  *
- * The menu reads Home, Companies, the Assistant (Today, Meetings, Call logs), then the Lead Finder
- * (PLAN-V22 choice 1): Companies has one page, so it is a plain link right under Home. Ctrl+K lists
+ * The menu reads Home, Companies, Deals, the Assistant (Today, Meetings, Call logs), then the Lead
+ * Finder (PLAN-V22 choice 1, PLAN-V29 "Decided in chat" 5, TBC with Levi): Companies and Deals
+ * each have one page, so each is a plain link. PLAN-V29's menu has Research between Companies and
+ * Deals; this branch has no Research tab yet, and the join slots it in before Deals. Ctrl+K lists
  * them in the same order. Home places its wide card first, whatever this order (`home.tsx`).
  */
-import { Briefcase, CalendarDays, LayoutDashboard, Megaphone, Telescope } from 'lucide-react'
+import { CalendarDays, LayoutDashboard, Megaphone, Telescope } from 'lucide-react'
 import { ASSISTANT } from '@/apps/assistant/module'
 import { COMPANIES } from '@/apps/companies/module'
+import { DEALS_MODULE } from '@/apps/deals/module'
 import { LEAD_FINDER } from '@/apps/lead-finder/module'
 import type { AppModule, PlannedModule } from '@/shell/nav'
 
-export const MODULES: readonly AppModule[] = [COMPANIES, ASSISTANT, LEAD_FINDER]
+export const MODULES: readonly AppModule[] = [COMPANIES, DEALS_MODULE, ASSISTANT, LEAD_FINDER]
 
 /**
  * The projects still to be developed, in Levi's order: the 30 Oct meeting put calendar scheduling
@@ -23,7 +26,8 @@ export const MODULES: readonly AppModule[] = [COMPANIES, ASSISTANT, LEAD_FINDER]
  * rest share one "Later" card. Meeting prep left the list on 9 Nov: the Companies page
  * and its call prep replace it (PLAN-V10 B1). Call notes left it on 15 Nov: Log call and the
  * Activity page, under Companies, replace it (PLAN-V17 T3-7). Deal review's daily task list went
- * on 19 Nov: the Assistant's Today lists the deals that need a nudge (PLAN-V22 T2-1).
+ * on 19 Nov: the Assistant's Today lists the deals that need a nudge (PLAN-V22 T2-1). Deal review
+ * left the list on 30 Nov: the Deals tab is built (PLAN-V29 T5-5).
  */
 export const PLANNED: readonly PlannedModule[] = [
   {
@@ -37,18 +41,6 @@ export const PLANNED: readonly PlannedModule[] = [
     when: 'Next',
     short: 'Set up meetings and invites in Outlook, like "a meeting with James on Tuesday at 10".',
     needs: 'Needs Outlook admin access (TBC)',
-  },
-  {
-    id: 'deal-review',
-    name: 'Deal review',
-    icon: Briefcase,
-    to: '/deal-review',
-    description:
-      'Reads every open deal in HubSpot and rates it green, amber or red, with the main flags and a next step.',
-    status: "Third in Levi's list. Needs good HubSpot data first.",
-    when: 'Third',
-    short: 'Rates every open deal green, amber or red, with the main flags and a next step.',
-    needs: 'Needs good HubSpot data first',
   },
   {
     id: 'research',

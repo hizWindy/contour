@@ -15,8 +15,8 @@ const names = (search: string, signIn: SignIn = OFF): string[] =>
 
 describe("Ctrl+K's projects, while something is typed", () => {
   it('keep the menu order while nothing is typed', () => {
-    expect(names('')).toEqual(['Companies', 'Assistant', 'Lead Finder'])
-    expect(names('   ')).toEqual(['Companies', 'Assistant', 'Lead Finder'])
+    expect(names('')).toEqual(['Companies', 'Deals', 'Assistant', 'Lead Finder'])
+    expect(names('   ')).toEqual(['Companies', 'Deals', 'Assistant', 'Lead Finder'])
   })
 
   it('put the project with the best page first', () => {
@@ -25,11 +25,12 @@ describe("Ctrl+K's projects, while something is typed", () => {
     expect(names('call logs')[0]).toBe('Assistant')
     expect(names('activity')[0]).toBe('Assistant')
     expect(names('prep')[0]).toBe('Companies')
+    expect(names('pipeline')[0]).toBe('Deals')
   })
 
   it('keep the menu order for a tie', () => {
     // Nothing matches anywhere: every project scores 0.
-    expect(names('zzzz')).toEqual(['Companies', 'Assistant', 'Lead Finder'])
+    expect(names('zzzz')).toEqual(['Companies', 'Deals', 'Assistant', 'Lead Finder'])
   })
 
   it('count only the pages this person may see', () => {
@@ -48,6 +49,11 @@ describe("Ctrl+K's projects, while something is typed", () => {
     }
     // "activity" is Call logs' word, and Call logs isn't theirs: Meetings scores nothing for it.
     const order = byBestMatch(MODULES, meetingsOnly, 'activity')
-    expect(order.map((module) => module.name)).toEqual(['Companies', 'Assistant', 'Lead Finder'])
+    expect(order.map((module) => module.name)).toEqual([
+      'Companies',
+      'Deals',
+      'Assistant',
+      'Lead Finder',
+    ])
   })
 })
