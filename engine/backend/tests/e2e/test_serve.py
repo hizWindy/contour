@@ -19,11 +19,13 @@ from apps.companies.deals.models import DealReview
 from apps.companies.deals.visibility import DealAccess
 from apps.companies.research import reports as research_reports
 from apps.companies.research import store as research_store
+from apps.companies.research.keys import Company
 from core.api.deps import claude_dependency
 from core.company_leads import CompanyReport
 from core.config import Settings, get_settings
 from core.coresignal.client import get_coresignal
 from core.hubspot.check import DEALS_WRITE_SCOPE
+from core.hubspot.matching import forget_loaded_copy
 from core.memory.embedder import get_embedder
 from core.signalhire.client import get_signalhire
 from tests.e2e.serve import (
@@ -248,3 +250,30 @@ async def test_the_sample_reports_save_and_read_as_the_tab_reads_them(
     assert shown == [False, True, False]
     body = CompanyReport.model_validate(rows[1][0].report)
     assert body.company == SIGNALHIRE_SAMPLE and body.facts
+
+
+@pytest.mark.integration
+async def test_the_box_opens_the_older_report_by_its_name_alone(session: AsyncSession) -> None:
+    """The real-browser case PLAN-V29 M1 found: "Sample Logistics Pty Ltd" typed with no city is
+    the made-up HubSpot company (Melbourne in our copy, with an open deal), and its report was
+    saved in Melbourne with no HubSpot id. The box opens that report, not the paid question."""
+    forget_loaded_copy()  # the matcher reads this test's copy
+    await add_sample_deals(session, TODAY)
+    session.add_all(sample_reports(NOW))
+    await session.commit()
+    try:
+        answer = await research_reports.current(
+            session,
+            Company.of(OLDER_REPORT),
+            engine=None,
+            auth=None,
+            leads=[],
+            settings=Settings(_env_file=None),
+            now=NOW,
+            estimate=None,
+        )
+    finally:
+        forget_loaded_copy()
+    assert answer.known[0].text == f"{OLDER_REPORT} is in HubSpot, with an open deal."
+    assert answer.report is not None
+    assert (answer.report.company, answer.report.city) == (OLDER_REPORT, "Melbourne")

@@ -14,7 +14,8 @@ one report. Free: our copy only, and the run estimate's cost for the one questio
   with the same access rule: HubSpot's view from our copy, with the quiet rule, for everyone with
   the Research tick; the lead card from the last 30 days and Property Daily's lease end and size
   only for people with a Lead Finder tick (`deps.visible_leads`). A typed name is matched against
-  our copy, so a company already in HubSpot says so (or "may be in HubSpot").
+  our copy, so a company already in HubSpot says so (or "may be in HubSpot"). A sure match's
+  current report is looked up as that HubSpot company, its city in our copy included (M1).
 - **The lead card's link** (T3-4): the list takes `lead_id`, for the report made from a card.
 
 The rows say who started each report, by name. Everyone with the Research tick reads every
@@ -178,13 +179,11 @@ async def current(
     estimate: EstimateFn | None,
 ) -> CurrentReport:
     """What we already have on the company, and the one question a new research asks. A typed
-    name our copy surely matches is looked up by its HubSpot id too, so its reports are found."""
+    name our copy surely matches is looked up as that HubSpot company (`service.lookup_of`): by
+    its id, and by the name, city and website in our copy unless a city or website was typed, so
+    a report saved in its city before it had a HubSpot id is found too (PLAN-V29 M1)."""
     known, matched = await what_we_know(session, company, leads=leads, settings=settings, now=now)
-    lookup = company
-    if company.hubspot_id is None and matched is not None:
-        lookup = Company(
-            name=company.name, city=company.city, domain=company.domain, hubspot_id=matched
-        )
+    lookup = await service.lookup_of(session, company, matched=matched)
     await settle_ended(session, hook_of(engine), company=lookup)
     days = settings.research_reuse_days
     done = await store.current_named(session, lookup)

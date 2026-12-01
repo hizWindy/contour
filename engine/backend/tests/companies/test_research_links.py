@@ -11,7 +11,8 @@ knows at once, on the test database. Claude is never called: call prep's fake an
   pack, on screen or to Claude (PLAN-V29 T3-5).
 - **The company page** finds the current report by the HubSpot id (`GET /research/current`), with
   what we already know: HubSpot's view for everyone with the Research tick, and the Lead Finder's
-  lines only with a Lead Finder tick. A typed name is matched against our copy too.
+  lines only with a Lead Finder tick. A typed name is matched against our copy too, and a sure
+  match is looked up as that HubSpot company, with the city in our copy (PLAN-V29 M1).
 - **The lead card** finds the report made from it (`GET /research/reports?lead_id=`).
 
 Made-up names only (ABC Logistics is the Companies tests' own; Northwind; Jo Sample).
@@ -41,7 +42,7 @@ from core.company_leads import (
 )
 from core.hubspot.matching import forget_loaded_copy
 from core.sources.models import PropertyRecordRow
-from tests.companies.helpers import API, a_small_copy, add
+from tests.companies.helpers import API, a_small_copy, add, company
 from tests.companies.research_world import a_report, person
 from tests.companies.test_prep import (
     EMAIL,
@@ -384,6 +385,45 @@ async def test_the_company_page_finds_its_current_report_by_its_hubspot_id(
     assert kinds == ["hubspot", "lead"]
     assert with_leads["known"][1]["source"] == "Lead Finder"
     assert with_leads["known"][1]["text"].endswith(": a B lead.")
+
+
+async def test_a_typed_name_with_no_city_finds_its_hubspot_companys_report_in_its_city(
+    world: World, chosen: dict[str, Any]
+) -> None:
+    """The Research box with a name and no city (PLAN-V29 M1): a name our copy surely matches is
+    looked up as that HubSpot company, with the city and website in our copy. So a report saved
+    with its city and no HubSpot id (researched before it was in HubSpot) opens, while a report
+    from another city never reaches a HubSpot company elsewhere."""
+    await add(
+        world,
+        company(
+            "901", "Sample Logistics Pty Ltd", city="Melbourne", domain="samplelogistics.example"
+        ),
+        company("902", "Pat Sample Freight Pty Ltd", city="Perth", domain="patfreight.example"),
+    )
+    at = world.clock.now - timedelta(days=17)
+    in_melbourne = a_report(
+        Company.of("Sample Logistics Pty Ltd", city="Melbourne"), finished=at, score=64
+    )
+    other_city = a_report(
+        Company.of("Pat Sample Freight Pty Ltd", city="Melbourne"), finished=at, score=58
+    )
+    await add(world, in_melbourne, other_city)
+    await person(world, "josample", "staff", WITH_RESEARCH)
+
+    async with signed_in(world, "josample") as jo:
+        typed = await jo.get(f"{RESEARCH}/current", params={"name": "Sample Logistics Pty Ltd"})
+        elsewhere = await jo.get(f"{RESEARCH}/current", params={"name": "Pat Sample Freight"})
+
+    assert typed.status_code == 200, typed.text
+    found = typed.json()
+    assert "is in HubSpot" in found["known"][0]["text"]  # a sure match, not "may be"
+    assert found["report"]["id"] == str(in_melbourne.id)
+    assert found["report"]["hubspot_id"] is None  # saved before it had a HubSpot id
+    assert elsewhere.status_code == 200, elsewhere.text
+    other = elsewhere.json()
+    assert "is in HubSpot" in other["known"][0]["text"]
+    assert other["report"] is None  # its HubSpot company is in Perth: Melbourne's isn't its report
 
 
 # --- The lead card ------------------------------------------------------------------------------

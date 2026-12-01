@@ -38,6 +38,7 @@
 import logging
 import uuid
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, Final, Protocol
 
@@ -69,6 +70,7 @@ from core.auth.features import Feature, is_viewer
 from core.auth.sessions import AuthContext
 from core.company_leads import CompanyReport, CompanyResearch
 from core.config import Settings
+from core.hubspot.models import HubSpotCompany
 from core.runs.schemas import RunOut
 
 log = logging.getLogger(__name__)
@@ -288,6 +290,17 @@ async def run_finished(
 # --- From a request (T3-2) ---------------------------------------------------------------------
 
 
+def in_our_copy(
+    found: HubSpotCompany, name: str, *, city: str | None = None, website: str | None = None
+) -> Company:
+    """A HubSpot company in our copy as a research knows it: its id, and the city and website in
+    our copy unless others were typed. A HubSpot company keeps its own city, so another city's
+    report never reaches it (PLAN-V29 T3-5)."""
+    return Company.of(
+        name, city=city or found.city, website=website or found.domain, hubspot_id=found.hubspot_id
+    )
+
+
 async def company_from(
     session: AsyncSession,
     *,
@@ -302,15 +315,24 @@ async def company_from(
         found = await store.hubspot_company(session, hubspot_id)
         if found is None:
             raise company_not_found()
-        return Company.of(
-            found.name,
-            city=city or found.city,
-            website=website or found.domain,
-            hubspot_id=found.hubspot_id,
-        )
+        return in_our_copy(found, found.name, city=city, website=website)
     if not " ".join(name.split()):
         raise needs_a_name()
     return Company.of(name, city=city, website=website)
+
+
+async def lookup_of(session: AsyncSession, company: Company, *, matched: str | None) -> Company:
+    """The company a read looks for: as asked, or, for a typed name our copy surely matches
+    (`matched`, its HubSpot id), that HubSpot company as its own page looks it up (`in_our_copy`,
+    PLAN-V29 M1): our copy's name, city and website, unless a city or website was typed. So a name
+    with no city opens the report saved in its city before it had a HubSpot id, and never another
+    city's. Only reads our copy, and the name it uses goes nowhere else."""
+    if company.hubspot_id is not None or matched is None:
+        return company
+    found = await store.hubspot_company(session, matched)
+    if found is None:  # gone from our copy since the match: its id is all we know of it
+        return replace(company, hubspot_id=matched)
+    return in_our_copy(found, found.name, city=company.city, website=company.domain)
 
 
 async def start(
