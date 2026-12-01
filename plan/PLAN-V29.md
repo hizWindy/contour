@@ -4,10 +4,10 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 
 **TBC** means to be confirmed.
 
-- **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Built in the cloud on 30 Nov and 1 Dec 2026 (`implement v29`), on `plan-v29`: every step that doesn't need Al-khair is done. Not on GitHub yet: the push is refused (S0).
+- **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Built in the cloud on 30 Nov and 1 Dec 2026 (`implement v29`), on `plan-v29`: every step that doesn't need Al-khair is done. On GitHub since 1 Dec 2026, as `plan-v29`.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 1 Dec 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 18 of 27 (T1-2, T1-3, T1-6, T2-1 to T2-4, T3-1, T3-2, T3-4, T3-5, T4-1, T4-4, T5-1 to T5-4, T5-6). Built and waiting (9): T1-1 (A6); T1-4, T3-3, T4-2 and T5-5 (a look); T1-5, T3-6, T4-3 and T5-7 (the laptop's free or paid checks). M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 1 of 1. Parts 1 to 5: 18 of 27 (T1-2, T1-3, T1-6, T2-1 to T2-4, T3-1, T3-2, T3-4, T3-5, T4-1, T4-4, T5-1 to T5-4, T5-6). Built and waiting (9): T1-1 (A6); T1-4, T3-3, T4-2 and T5-5 (a look); T1-5, T3-6, T4-3 and T5-7 (the laptop's free or paid checks). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -349,12 +349,12 @@ At claude.ai/code, in the environment's settings:
 
 ## Before the build starts
 
-- [ ] **S0. The branch and the computer.**
+- [x] **S0. The branch and the computer.**
   - Make `plan-v29` (see "The branch"), set up the computer, and push the branch.
   - Run the baseline: ruff, mypy and the fast backend tests; the website's lint, types and tests; and the integration tests if the database came up. Write the counts in the Log.
   - Check that the newest migration is still `0030_v28_live_voice`. If not, shift this plan's numbers.
   - **Done when:** `plan-v29` is on GitHub, the fast backend tests and the website tests pass, and the Log has the baseline and which database worked.
-  - **Built on 30 Nov 2026** (`481a2f0`), **waiting for GitHub access** (At the laptop, 1). The baseline is in the Log.
+  - **Done on 1 Dec 2026** (built in `481a2f0` on 30 Nov; pushed on 1 Dec, once Al-khair reconnected GitHub). The baseline is in the Log.
 
 ## Part 1: better leads (quality)
 
@@ -498,7 +498,7 @@ At claude.ai/code, in the environment's settings:
 ## At the laptop (for Al-khair)
 
 In the order the build reaches them. None of them stops the build.
-1. **GitHub access (S0), first.** The cloud session's push is refused (403), so the work is only on the cloud computer until it is pushed. Reconnect GitHub at claude.ai (Settings, Connectors), or install the Claude GitHub App on `hizWindy/contour`. The session tries the push again after each step.
+1. **GitHub access (S0).** Done on 1 Dec 2026: Al-khair reconnected GitHub, and `plan-v29` is on GitHub.
 2. **Answers:** A6 (REL's column, T1-1) and A7 (T3-4's two choices). A2's limits come before M2.
 3. **Screens to look at:** T1-4, T2-2 (the Start page's Industries box, Open roles on the card, and T2-4's note 4), T3-3, T4-2, T5-5 and T5-6 (Today's Deals part), the People tab's Research and Deals ticks (T3-1), and the research links on the company page, call prep, the Assistant and the lead card (T3-4).
 4. **Free checks:** T1-5 (rejudge), T4-3 (the free pass; read its counts from the Data tab while sign-in is off) and T5-7 (`hubspot-check` and `deal_check.py`).
@@ -1000,4 +1000,5 @@ In the order the build reaches them. None of them stops the build.
 - 1 Dec 2026, **where the cloud build stopped.** Every step that doesn't need Al-khair is built, checked and ticked: 18 of the 27 steps in Parts 1 to 5. The other 9 are built and wait for him (see the Progress line). The code's newest commit is `a18ccd3`, on `plan-v29`, on this cloud computer only: the push still gets 403 (S0).
   - **Still open from the checks:** the two older toast-timer flakes (T1-6's note) weren't fixed. They passed in the last two full runs.
   - **The cloud's own tokens** (GitHub, Google Cloud, AWS) were never used or printed. No Contour key showed up.
-- **Next:** nothing more to build in the cloud. What's left waits for Al-khair, in the order of "At the laptop", starting with GitHub access. Then `merge v29` (M1) at the laptop.
+- 1 Dec 2026, **S0 done.** Al-khair reconnected GitHub, and the push worked: `plan-v29` is on GitHub at `64cfe1f`, with all 60 commits. Nothing else changed.
+- **Next:** nothing more to build in the cloud. What's left waits for Al-khair, in the order of "At the laptop", starting with the answers (A6, A7 and A2). Then `merge v29` (M1) at the laptop.
