@@ -4,10 +4,10 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 
 **TBC** means to be confirmed.
 
-- **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Being built since 30 Nov 2026 (`implement v29`), on `plan-v29`. Not on GitHub yet: the push is refused (S0).
+- **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Built in the cloud on 30 Nov and 1 Dec 2026 (`implement v29`), on `plan-v29`: every step that doesn't need Al-khair is done. Not on GitHub yet: the push is refused (S0).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
-- **Last updated:** 30 Nov 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 17 of 27 (T1-2, T1-3, T1-6, T2-1 to T2-3, T3-1, T3-2, T3-4, T3-5, T4-1, T4-4, T5-1 to T5-4, T5-6). Built and waiting: T1-1 (A6), and T1-4, T3-3, T4-2 and T5-5 (a look). M1 to M4: 0 of 4.
+- **Last updated:** 1 Dec 2026.
+- **Progress:** started 30 Nov 2026. Before the build: 0 of 1 (S0 built, waiting for GitHub access). Parts 1 to 5: 18 of 27 (T1-2, T1-3, T1-6, T2-1 to T2-4, T3-1, T3-2, T3-4, T3-5, T4-1, T4-4, T5-1 to T5-4, T5-6). Built and waiting (9): T1-1 (A6); T1-4, T3-3, T4-2 and T5-5 (a look); T1-5, T3-6, T4-3 and T5-7 (the laptop's free or paid checks). M1 to M4: 0 of 4.
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -382,7 +382,7 @@ At claude.ai/code, in the environment's settings:
   - **Done when:** the Log has the numbers, and the new-lead count is the same as, or higher than, the last comparable run.
 - [x] **T1-6. Part 1 check.** Ruff, mypy, the fast tests, and the Lead Finder's integration tests (if the database is up). The website's lint, types, tests and build. The contract and types. The `security-check` skill, and the `flow-trace` skill on marking a lead.
   - **Done when:** all pass, and the numbers are in the Log.
-  - **Done on 30 Nov 2026** (a review-agent checked `7986fb9`; two fixes in `3f0d18f`, two more to come, see the Log).
+  - **Done on 30 Nov 2026** (a review-agent checked `7986fb9`; fixes in `3f0d18f` and `fac6840`, see the Log).
 
 ## Part 2: more leads (volume)
 
@@ -400,8 +400,9 @@ At claude.ai/code, in the environment's settings:
     - the growth facts reach the card with their source, and `fast_growth` follows the numbers.
     - The Log has Core Signal's endpoints, fields and credits, from its public docs.
   - **Done on 30 Nov 2026** (`76ded5f`). It stays off: there is no key, and `size.growth_sources` is empty. It was built last, once a new environment let the session read Core Signal's docs (see the Log).
-- [ ] **T2-4. Part 2 check.** As T1-6, plus PLAN-V27's replay test.
+- [x] **T2-4. Part 2 check.** As T1-6, plus PLAN-V27's replay test.
   - **Done when:** all pass, and the numbers are in the Log.
+  - **Done on 1 Dec 2026** (a review-agent checked the whole branch at `2186654`; two fixes in `a18ccd3`, see the Log).
 
 ## Part 3: Research
 
@@ -498,10 +499,10 @@ At claude.ai/code, in the environment's settings:
 
 In the order the build reaches them. None of them stops the build.
 1. **GitHub access (S0), first.** The cloud session's push is refused (403), so the work is only on the cloud computer until it is pushed. Reconnect GitHub at claude.ai (Settings, Connectors), or install the Claude GitHub App on `hizWindy/contour`. The session tries the push again after each step.
-2. **Answers:** A6 (REL's column, T1-1).
-3. **Screens to look at:** T1-4, T2-2 (the Start page's Industries box, and Open roles on the card), T3-3, T4-2 and T5-5, the People tab's Research and Deals ticks (T3-1), and the research links on the company page, call prep, the Assistant and the lead card (T3-4).
+2. **Answers:** A6 (REL's column, T1-1) and A7 (T3-4's two choices). A2's limits come before M2.
+3. **Screens to look at:** T1-4, T2-2 (the Start page's Industries box, Open roles on the card, and T2-4's note 4), T3-3, T4-2, T5-5 and T5-6 (Today's Deals part), the People tab's Research and Deals ticks (T3-1), and the research links on the company page, call prep, the Assistant and the lead card (T3-4).
 4. **Free checks:** T1-5 (rejudge), T4-3 (the free pass; read its counts from the Data tab while sign-in is off) and T5-7 (`hubspot-check` and `deal_check.py`).
-5. **Paid checks, on your word:** T1-5 (the test set and one run, about US$24), T3-6 (one research, about US$0.40) and T4-3 (20 news checks, about US$1).
+5. **Paid checks, on your word:** T1-5 (the test set and one run, about US$24; look at the leads that only an industry search found, T2-4's note 1), T3-6 (one research, about US$0.40) and T4-3 (20 news checks, about US$1).
 6. **Then** `merge v29` (M1) and `deploy v29` (M2). M1 also looks at the two core changes: T3-1's `AppSpec.run_finished`, and T4-4's `JobContext.by_hand` (see the Log).
 
 ## Waiting on
@@ -516,6 +517,8 @@ In the order the build reaches them. None of them stops the build.
   - `automatic_look_back.new_after_days`: 60 (T2-1). An automatic run looks back 180 days in a place with no finished automatic run in this many days.
   - The industry searches' cost (T2-2): each automatic run makes 5 more discovery requests per city. At past prices, a city's typical run goes from about US$25.20 to US$31.95, or US$54.79 to US$69.47 a month. Worth a look before the round is switched on.
   - `CORESIGNAL_MAX_CREDITS_PER_RUN`: 280 credits (T2-3). The plan said "20"; one company costs 14 credits, so 280 is 20 companies. It matters only once Core Signal is on (L5).
+  - The look-back's gap (T2-1, T2-4's note 2): a place whose last finished automatic run was 31 to 60 days ago gets 30 days, so the days between are never searched. Recommended: look back 90 days when the last one was 31 to 90 days ago.
+  - A 6-month first run's limits (T2-1): choice 11's "US$20 and 20 companies" were read as a person's run, so an automatic run keeps its own US$150 and 100 companies, within the round's US$150. Worth a yes.
 - **A3.** The paid checks: about US$26 in all.
 - **A4.** HubSpot scopes, in the HubSpot app the key belongs to: `crm.objects.contacts.read` (for the contact checks) and `crm.objects.deals.write` (for filling deal fields).
 - **A5.** The cloud set-up (optional). Done in part on 30 Nov 2026: on an approval card, the session made a personal environment named "contour", with the setup script from "Cloud set-up" and Core Signal's two hosts allowed. Its script is unproven until a new session starts on it. Still optional: `huggingface.co` for the memory model, and the longer timeouts.
@@ -528,7 +531,7 @@ In the order the build reaches them. None of them stops the build.
 - **L1.** Past the lead stage: leave it out (Drop), or keep it as Watch?
 - **L2.** Which firms count as competitors?
 - **L3.** Growth first: may a lead with only lease news never be A or B?
-- **L4.** The top 5 industries, and the roles each hires when it grows.
+- **L4.** The top 5 industries, and the roles each hires when it grows. Also (T2-4's note 1): a company an industry search finds starts with the fast growth sign, a very high sign worth 25 points, even when one job ad found it. Recommended: check it in T1-5's run. `hiring_push` instead would keep such a lead at C until the research finds real growth (TBC).
 - **L5.** Core Signal (T2-3, built but off).
   - May we pay, and which plan? Plans start at US$49 a month for 2,500 credits, about 178 companies. Its docs put the 12-month change and 3 years of monthly counts on every plan. Only the separate Historical Headcount API says "Contact sales", and T2-3 doesn't use it.
   - Is fast growth right at 20% more headcount in 12 months, or 10 or more job ads?
@@ -974,4 +977,27 @@ In the order the build reaches them. None of them stops the build.
     - The chain is 0030, 0031, 0032, 0033, 0034, 0035, with one head. SCHEMA-0032.md is new, and 0033 to 0035 are drawn again with the new table.
   - **Checks:** ruff, format and mypy clean; fast tests 4,323 passed, 45 skipped; the 82 Core Signal tests (20 with the database) pass; the gates 3 passed, twice. The integration folders fail only as before: the memory model, `COMPANIES.xlsx`, the older `top_up` test and the speed test on a new database. The contract matches a fresh run, and the website passes its types and its 3,945 tests in 251 files.
   - **Not done (TBC, for a later plan):** the website doesn't show `growth` yet; My accounts' free pass doesn't read the saved numbers; there's no Health row and no sample in the e2e fake backend; and `rejudge` keeps a saved sign when the numbers change later.
-- **Next:** T2-4, the Part 2 check, run on the whole branch as the last check.
+- 1 Dec 2026, T2-4, the Part 2 check, by a review-agent on `2186654`, the whole branch (58 commits after `master`'s `9e66833`), in a clean worktree. **Verdict: ready with notes. Nothing must be fixed.** Its should-fix and one note are fixed in `a18ccd3`.
+  - **Backend:** ruff, the format check (632 files) and mypy (586 files) clean; fast tests 4,323 passed, 45 skipped.
+  - **Integration, one folder at a time:**
+    - Lead Finder: 355 passed, 115 failed, 12 skipped. With a stand-in memory model (a scratch plugin, no change to the repo), 114 of the 115 pass; the last is the older `top_up` test. The 12 skips need `COMPANIES.xlsx` or the HubSpot export.
+    - core: 728 passed, 20 failed (10 the memory model, 10 `COMPANIES.xlsx`). Companies: 643 passed, 1 failed (the speed test on a new database, 502 ms against 300). e2e: 2 passed, 1 failed (the memory model). The gates 3 passed.
+  - **PLAN-V27's replay test** (`test_quiet.py`): 21 passed, with all 5 limits. `lead-finder forms` ok.
+  - **Website:** lint, `tsc -b`, 3,945 tests in 251 files and `vite build` pass. The first visit is 251 kB of JavaScript and 25 kB of CSS, gzipped.
+  - **The contract** matches fresh runs byte for byte. One migration head (0035), with the chain 0030 to 0035. The schema map matches a database migrated afresh.
+  - **Each "Done when" of T2-1 to T2-3 has a passing test,** named in the review. T2-3's Log bullet was checked by eye.
+  - **Flow trace:** no gap from the Start page's industries to the searches and the feed, in the automatic look-back, or from Core Signal's fake to the card.
+  - **Security:** no key in git or in the logs. Core Signal gets only a bare domain, never for a HubSpot company, and no retry after a timeout. The industry searches take their words from the rules only. A web page can only leave a company out, or add an open-roles number with the page it read. No new package.
+  - **Fixed (`a18ccd3`):** engine/AGENTS.md said a schedule's saved look-back counts, and didn't say automatic runs search all 5 industries. A new test shows no database connection is held while Core Signal answers; it fails without the code's rollback.
+  - **Notes, none blocking:**
+    1. **The industry searches tag each company they find with `fast_growth`** (`queries.yaml`), a very high sign worth 25 points since T1-3. A company one job ad found starts with it (L4, T1-5).
+    2. **The look-back's gap (T2-1):** a place last searched 31 to 60 days ago gets 30 days, so the days between are missed (A2).
+    3. **Core Signal, before it is on (L5):** it retries a 502 or 504, as Signal Hire does. If such an answer were charged, one company could cost 42 credits while the meter counts 14. The `fields` list and reading `change_yearly` as a head count aren't checked against a real answer yet: check the first real answers by hand.
+    4. **For T2-2's look:** the run page lists every industry asked for, even ones the search cap left out (only the feed says which). A Start page left open across a rules change can show raw ids in an error ("Choose from: energy_transition, …").
+    5. **The replay test covers PLAN-V27's rule only,** not this plan's leave-outs (past the lead stage, competitors). "New leads never go down" stays with T1-5.
+  - **Names:** no real person or client. Unsure, all older than this plan: SEEK, a real job board named as a source (the industry searches use it too), "Vitera Pty Ltd" (T5-7's note) and "ABC Logistics". Test websites are made-up names on `.com.au`, and no test calls them.
+  - **Not checked here:** a real browser, the real memory model, PostgreSQL 18, Core Signal for real and the paid checks. M1 runs the first three at the laptop.
+- 1 Dec 2026, **where the cloud build stopped.** Every step that doesn't need Al-khair is built, checked and ticked: 18 of the 27 steps in Parts 1 to 5. The other 9 are built and wait for him (see the Progress line). The code's newest commit is `a18ccd3`, on `plan-v29`, on this cloud computer only: the push still gets 403 (S0).
+  - **Still open from the checks:** the two older toast-timer flakes (T1-6's note) weren't fixed. They passed in the last two full runs.
+  - **The cloud's own tokens** (GitHub, Google Cloud, AWS) were never used or printed. No Contour key showed up.
+- **Next:** nothing more to build in the cloud. What's left waits for Al-khair, in the order of "At the laptop", starting with GitHub access. Then `merge v29` (M1) at the laptop.
