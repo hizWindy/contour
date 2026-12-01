@@ -4,10 +4,10 @@ This plan builds four things from Levi's 23 Nov meeting. The Lead Finder finds m
 
 **TBC** means to be confirmed.
 
-- **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Built in the cloud on 30 Nov and 1 Dec 2026 (`implement v29`), on `plan-v29`: every step that doesn't need Al-khair is done. On GitHub since 1 Dec 2026, as `plan-v29`.
+- **Status:** drafted on 30 Nov 2026 from Al-khair's chat (26 to 30 Nov) and Levi's 23 Nov meeting, and checked against the code on `master` (`eded4f04`) the same day. Pushed to GitHub on Al-khair's word, so a cloud session can start it. Built in the cloud on 30 Nov and 1 Dec 2026 (`implement v29`), on `plan-v29`: every step that doesn't need Al-khair is done. On GitHub since 1 Dec 2026, as `plan-v29`. Joined into `master` on 1 Dec 2026, in the cloud on Al-khair's word, and not deployed.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 1 Dec 2026.
-- **Progress:** started 30 Nov 2026. Before the build: 1 of 1. Parts 1 to 5: 18 of 27 (T1-2, T1-3, T1-6, T2-1 to T2-4, T3-1, T3-2, T3-4, T3-5, T4-1, T4-4, T5-1 to T5-4, T5-6). Built and waiting (9): T1-1 (A6); T1-4, T3-3, T4-2 and T5-5 (a look); T1-5, T3-6, T4-3 and T5-7 (the laptop's free or paid checks). M1 to M4: 0 of 4.
+- **Progress:** started 30 Nov 2026. Before the build: 1 of 1. Parts 1 to 5: 18 of 27 (T1-2, T1-3, T1-6, T2-1 to T2-4, T3-1, T3-2, T3-4, T3-5, T4-1, T4-4, T5-1 to T5-4, T5-6). Built and waiting (9): T1-1 (A6); T1-4, T3-3, T4-2 and T5-5 (a look); T1-5, T3-6, T4-3 and T5-7 (the laptop's free or paid checks). M1 to M4: 1 of 4 (M1, in the cloud; its three laptop checks wait until before M2).
 - **Sources:**
   - Levi's weekly meeting with Al-khair on 23 Nov 2026, and the 18 Nov meeting (Gemini's notes and transcripts, kept off GitHub in `minutes of meeting/`);
   - Al-khair's chat of 26 to 30 Nov (see "Decided in chat");
@@ -481,10 +481,11 @@ At claude.ai/code, in the environment's settings:
 
 ## Merge, checks and going live
 
-- [ ] **M1. Merge** (`merge v29`, at the laptop, on Al-khair's word).
+- [x] **M1. Merge** (`merge v29`, at the laptop, on Al-khair's word).
   - In `../contour-v29` on `plan-v29`, run the checks the cloud couldn't: the integration tests on PostgreSQL 18, the memory model's tests, the e2e tests, and the website's full build and page weight.
   - Then the `merge-check` skill, a fresh `review-agent`, and the `simulator-agent` as a rep, as a Staff member without the Lead Finder, and as a Viewer.
   - Then `git merge --ff-only plan-v29` in the main folder.
+  - **Done on 1 Dec 2026, in the cloud** (`master` moved from `9e66833` to the head of `plan-v29` by a fast-forward, pushed, not deployed). Al-khair asked for the merge from the cloud session and chose to run the checks the cloud can run first. The merge check, a design and docs review, and a real-browser pass as three users ran; their fixes are in. **Waiting until before M2:** the three checks the cloud can't run (the memory model's tests, PostgreSQL 18, and the full build with its voice files). See the Log.
 - [ ] **M2. Deploy** (`deploy v29`), after A2.
   - Push `master`, then deploy. This ships PLAN-V28's code too. Live voice stays off while `LIVE_VOICE_OK` is unset (TBC: check before the deploy).
   - On live, set the two ticks for the right people, and `deal_review_enabled` and the account scan as A2 says. Core Signal stays off without a key.
@@ -503,7 +504,7 @@ In the order the build reaches them. None of them stops the build.
 3. **Screens to look at:** T1-4, T2-2 (the Start page's Industries box, Open roles on the card, and T2-4's note 4), T3-3, T4-2, T5-5 and T5-6 (Today's Deals part), the People tab's Research and Deals ticks (T3-1), and the research links on the company page, call prep, the Assistant and the lead card (T3-4).
 4. **Free checks:** T1-5 (rejudge), T4-3 (the free pass; read its counts from the Data tab while sign-in is off) and T5-7 (`hubspot-check` and `deal_check.py`).
 5. **Paid checks, on your word:** T1-5 (the test set and one run, about US$24; look at the leads that only an industry search found, T2-4's note 1), T3-6 (one research, about US$0.40) and T4-3 (20 news checks, about US$1).
-6. **Then** `merge v29` (M1) and `deploy v29` (M2). M1 also looks at the two core changes: T3-1's `AppSpec.run_finished`, and T4-4's `JobContext.by_hand` (see the Log).
+6. **M1 was done in the cloud on 1 Dec,** on Al-khair's word. Before `deploy v29` (M2), run its three laptop checks: the memory model's tests, the integration tests on PostgreSQL 18, and `npm run build` with its voice files. Also look at the two core changes: T3-1's `AppSpec.run_finished`, and T4-4's `JobContext.by_hand` (see the Log). Then `deploy v29`.
 
 ## Waiting on
 
@@ -1001,4 +1002,18 @@ In the order the build reaches them. None of them stops the build.
   - **Still open from the checks:** the two older toast-timer flakes (T1-6's note) weren't fixed. They passed in the last two full runs.
   - **The cloud's own tokens** (GitHub, Google Cloud, AWS) were never used or printed. No Contour key showed up.
 - 1 Dec 2026, **S0 done.** Al-khair reconnected GitHub, and the push worked: `plan-v29` is on GitHub at `64cfe1f`, with all 60 commits. Nothing else changed.
-- **Next:** nothing more to build in the cloud. What's left waits for Al-khair, in the order of "At the laptop", starting with the answers (A6, A7 and A2). Then `merge v29` (M1) at the laptop.
+- 1 Dec 2026, **M1, the merge, in the cloud.** Al-khair asked for the merge from the cloud session, and chose to run the checks the cloud can run first.
+  - **The merge check:** both side branches are fully in `plan-v29`; every worktree is clean; no package changed; no secret, `COMPANIES.xlsx`, `plan/shots/` or `plan/PLAN-V1.md` in any commit; every commit names PLAN-V29. One migration head (0035), the contract and the schema map match (T2-4). The first visit is 251 kB of JavaScript gzip in 55 files and 25 kB of CSS, from 244 kB in 41 files on `master` (`bundle-report.js` on both). Every step is ticked or built and waiting: a look (T1-4, T3-3, T4-2, T5-5), an answer (T1-1, A6), or the laptop's real-data and paid checks (T1-5, T3-6, T4-3, T5-7). Like PLAN-V22, they stay open after the merge.
+  - **A design and docs review (review-agent): ready with notes.** Fixed in `7b4cafc`: call prep told Claude each research sign was "a sign of an office change", though most are growth now; the Deals tab's lower-case field names, its 40 px buttons on a touch screen, and "Open in HubSpot" as a small text link; the deal review's US$ cap outside Money. The docs: engine/AGENTS.md, DESIGN.md (the 5-second hold, the menu, the first visit's size), PREP.md (research in call prep) and the plan list in AGENTS.md.
+  - **A real-browser pass as a rep, a Staff member without the Lead Finder, and a Viewer (simulator-agent),** at 1440 and 390 px, Today from 1024 to 1920 px, dark mode and keyboard only. Every role limit held, in the browser and on the server. Two blockers, both fixed:
+    - Today's deal lines were squeezed into a column too narrow to read at laptop widths (`d96bea3`).
+    - The Research box said "No research yet" for a HubSpot company that had a report, when no city was typed (`07b07d3`). For Al-khair: a report saved by name only, with no city, HubSpot id or website, no longer shows in the box, as on the company page and in call prep.
+  - **Also fixed (`d96bea3`):** focus goes back to the button when a deal dialog closes; long sign names wrap on a phone; and "Not now" on Today now says "Step hidden for 7 days", since the deal can still show as a nudge.
+  - **Not fixed: a HubSpot client's report says "Drop · Discard · 0" with no reason,** because the report has no field for it. The fix: `CompanyReport.reason`, filled by `card_report` as Results' reason (`reason_of`), then shown beside the verdict (TBC, a later plan). Reports already saved would have none until researched again.
+  - **Checks after the fixes:** fast tests 4,323 passed; the research tests pass; the gates 3 passed; the website's lint, types and 3,955 tests in 252 files.
+  - **For the look (TBC):** Today's rows now put their buttons beside the words only when their own card is wide enough (20rem for one button, 36rem for two or three), a new pattern that could become a DESIGN.md rule; two "Research again" buttons do different paid things (call prep's script, and the Research tab's new research); the deal page's sources show as bare codes ("F9", "C1"); "Contacts: 3 contacts" beside "HubSpot's contacts aren't in our copy yet"; "Update HubSpot" stays after the field is written; Home's Deals card has no numbers; on a phone the Deals list shows only Deal and Rating; report dates read "2026-09-20"; on a phone the toast after a mark covers the mark buttons; after a 503 the box and the list wait about 10 seconds, then say "Try again in a minute" twice.
+  - **Speed (TBC):** the Results row's mark menu opened in 64 to 104 ms on the dev server (the Tier menu 32 to 48 ms). Measure on a production build.
+  - **Older, not from this plan:** a Staff member's first run on a new database hangs, because `app_access` (`core/api/access.py`, since PLAN-V26) leaves a transaction open while the run engine sets up its tables; have the Admin start the first run at the laptop. Also a Viewer's 403 on `script-style` on the Companies page, a refusal that names "Start a run" instead of "See results", and a hidden heading read first on every page.
+  - **Not covered in the cloud:** the typed Assistant commands end to end (no Claude key), My accounts with picks, open roles with a link, the mic, map tiles, a production build's speed, Safari, a real phone and a screen reader.
+  - **The merge:** `master` moved from `9e66833` to the head of `plan-v29` by a fast-forward, and is pushed. Deploys are by hand only (`deploy_on_push` is false), so nothing went live.
+- **Next:** before `deploy v29` (M2), at the laptop: M1's three checks (the memory model, PostgreSQL 18, the full build), then the answers (A2, A6, A7), the looks, and the free and paid checks, in the order of "At the laptop".
