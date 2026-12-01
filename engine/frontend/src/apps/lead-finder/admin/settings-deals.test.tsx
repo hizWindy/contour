@@ -1,7 +1,8 @@
 /**
  * Settings' Deals group (PLAN-V29 T5-3, T5-5), against a fake server, at a laptop's width
- * (1440 px) and a phone's (390 px): the deal review's three settings sit together under "Deals",
- * the last group, in the backend's own words. Reviews are off until an admin turns them on.
+ * (1440 px) and a phone's (390 px): the deal review's switch and reuse days sit under "Deals", the
+ * last group, and its day cap under "Money", in the backend's own words. Reviews are off until an
+ * admin turns them on.
  */
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
@@ -68,7 +69,7 @@ describe.each([
   ['1440 px (a laptop)', asLaptop],
   ['390 px (a phone)', asPhone],
 ])('at %s', (_, width) => {
-  it("puts the deal review's three settings together under Deals, the last group", async () => {
+  it("puts the deal review's switch and reuse days under Deals, the last group, and its cap under Money", async () => {
     width()
     const calls = mockApi({
       '/api/v1/settings': (call: Call) =>
@@ -88,17 +89,21 @@ describe.each([
     await user.click(within(groups).getByRole('radio', { name: 'Deals' }))
     const deals = await screen.findByRole('list', { name: 'Deals' })
     expect(within(deals).getByRole('switch', { name: 'Deal reviews are on' })).not.toBeChecked()
-    expect(within(deals).getByLabelText('Cap for deal reviews, per day (US$)')).toHaveValue('5.00')
     expect(within(deals).getByLabelText('Days a deal review is reused')).toHaveValue('7')
     expect(within(deals).queryByLabelText('Cap for one run (US$)')).toBeNull()
+    // The day cap sits under Money, with every other US$ cap (M1's review)
+    expect(within(deals).queryByLabelText('Cap for deal reviews, per day (US$)')).toBeNull()
+    await user.click(within(groups).getByRole('radio', { name: 'Money' }))
+    const money = await screen.findByRole('list', { name: 'Money' })
+    expect(within(money).getByLabelText('Cap for deal reviews, per day (US$)')).toHaveValue('5.00')
     // Only read: nothing is saved by looking.
     expect(calls.filter((call) => call.method !== 'GET')).toEqual([])
   })
 })
 
 describe('the Deals group', () => {
-  it("holds exactly the deal review's three settings", () => {
-    expect(DEAL_SETTINGS.map((field) => groupOf(field.key))).toEqual(['deals', 'deals', 'deals'])
+  it("holds the deal review's switch and reuse days, and its cap is under Money", () => {
+    expect(DEAL_SETTINGS.map((field) => groupOf(field.key))).toEqual(['deals', 'money', 'deals'])
     expect(groupOf('today_quiet_days')).toBe('notes')
   })
 })

@@ -144,6 +144,7 @@ export function ReviewSection({
       type="button"
       variant="outline"
       size="sm"
+      className="touch:h-11"
       disabled={flow.starting || review?.status === 'reviewing'}
       onClick={flow.again}
     >

@@ -25,6 +25,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
       type="button"
       variant="outline"
       size="sm"
+      className="touch:h-11"
       onClick={() => {
         void navigator.clipboard.writeText(text).then(
           () => {

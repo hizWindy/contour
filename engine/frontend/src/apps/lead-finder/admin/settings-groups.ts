@@ -96,9 +96,10 @@ const GROUP_OF: Record<string, GroupId> = {
   today_quiet_days: 'notes', // PLAN-V22 T2-2: the days without contact that make a deal quiet on Today
   name_hints_max: 'notes', // PLAN-V23 T2-4: the most names the mic listens for (T1-1)
   notify_owner_calls: 'notes', // PLAN-V23 T2-4: the owner's FYI task for someone else's call (T2-2)
-  // PLAN-V29 T5-3: the deal review on the Deals tab. Off by default, a day cap, and reuse (A2).
+  // PLAN-V29 T5-3: the deal review on the Deals tab. Off by default, and reuse (A2). Its day cap
+  // is under Money, with every other US$ cap (M1's review).
   deal_review_enabled: 'deals',
-  deal_review_cap_usd: 'deals',
+  deal_review_cap_usd: 'money',
   deal_review_reuse_days: 'deals',
 }
 

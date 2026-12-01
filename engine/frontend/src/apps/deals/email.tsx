@@ -70,6 +70,7 @@ export function EmailPart({
             type="button"
             variant="outline"
             size="sm"
+            className="touch:h-11"
             onClick={() => {
               setBody(taskBodyOf(deal, email))
               setRun((now) => now + 1)

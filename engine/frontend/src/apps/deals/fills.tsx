@@ -276,6 +276,7 @@ export function FillsPart({
             type="button"
             variant="outline"
             size="sm"
+            className="touch:h-11"
             onClick={() => {
               setRun((now) => now + 1)
               setOpen(true)

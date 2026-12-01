@@ -370,8 +370,11 @@ async def _report_facts(
     for sign in signs[:MAX_REPORT_SIGNS]:
         words, when = _date_words(sign.date)
         happened = _cut(sign.what_happened, TEXT_CHARS).rstrip(" .")
+        # The sign's own name, like "Fast growth": since PLAN-V29 T1-3 a report's best signs are
+        # usually growth, so "an office change" would point Claude at a move that isn't happening.
+        name = _cut(sign.label, 60).rstrip(" .:") or "A sign"
         pack.add_report(
-            f"A sign of an office change: {happened}" + (f" ({words})." if words else "."),
+            f"{name}: {happened}" + (f" ({words})." if words else "."),
             f"{REPORT_LABEL}: sign",
             url=sign.source_url,
             when=when,

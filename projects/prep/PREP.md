@@ -1,12 +1,14 @@
 # Call prep
 
-Last updated: 2026-11-16 (PLAN-V18: Call logs, the mic card, History, the quick look, and Meetings' filters and Sync). **TBC** means to be confirmed.
+Last updated: 2026-12-01 (PLAN-V29 T3-4: call prep shows the company's research report, and its script can use it). **TBC** means to be confirmed.
 
 **Status (11 Nov):** PLAN-V10 built call prep, and [PLAN-V14](../../plan/PLAN-V14.md) refined it: "Research again", the three answers in the card's header, news with no age limit, the call technique in both scripts, and editable scripts with Your style and a team style. Both are merged into `master`, not deployed, and call prep is not switched on yet. The new prompt hasn't been tried on real companies (PLAN-V14 T1-5, paid, on Al-khair's word). What works now, from our HubSpot copy: the Companies page, the company's record, the prep box, "Sync with HubSpot", and the prep card with a sales script and guided questions (free, written from the copy). Call prep's web check (news, "still there?") stays off until Al-khair switches it on. People and call history wait for HubSpot access to contacts. The questions for Levi are in [EMAIL.md](EMAIL.md).
 
 **12 Nov:** [PLAN-V15](../../plan/PLAN-V15.md) is merged into `master`, not deployed. The script now knows the relationship (open deal, customer, past customer, lost deal, contacted before, or cold): only a cold call introduces Contour. Each person picks a tone (Friendly by default, Direct, Consultative or Formal), and an Admin sets the team's default. Call prep's errors are in plain words, and two clicks can't start two paid preps. The opener wording for each stage and tone is **TBC** with Levi.
 
 **16 Nov:** [PLAN-V18](../../plan/PLAN-V18.md) is joined into `master`, not deployed. Prep opens straight on the quick look, with a "Calling" row instead of the "Who are you calling?" screen. "Activity" is now **Call logs**, with a History of every call you logged. A mic button opens a mic card that checks the mic in under 2 seconds. Meetings shows everyone's meetings by default, with My meetings, My team and a Sync button, and the pre-read is one centered form that says AI drafts it. The Companies list shows the newest activity first.
+
+**1 Dec:** [PLAN-V29](../../plan/PLAN-V29.md) is joined into `master`, not deployed. For people with the Research tick, the company's page and call prep show its research report, and a fresh report's facts reach the script as R1, R2 and so on. Nobody has that tick until a Platform admin gives it.
 
 Call prep tells a salesperson what they need to know before they ring someone. They type a person or a company, and get a short call script. It is the second project after the Lead Finder (Levi, 2 Nov meeting).
 
@@ -69,6 +71,7 @@ The list shows the newest activity first (PLAN-V18): the newest of HubSpot's "La
 ┌ Vitera Defence Systems ────────────────────────────── ✕ ┐
 │ Adelaide · Defense & Space · 320 staff                  │
 │ [Prep a call]  [Open in HubSpot]  [Open full page]      │
+│ Research: 3 days ago · Open (Research tick only)        │
 │ Next lease end · Last talk · Deal · Owner               │
 │ About · Offices · Deals                                 │
 │ People: Jason Reeds, Head of Property    [Prep a call]  │
@@ -86,6 +89,7 @@ The list shows the newest activity first (PLAN-V18): the newest of HubSpot's "La
 ├──────────────────────────────────────────────────┤
 │ Quick look                        [Company info] │
 │ Owner · Deal · Staff · Lease end · Next meeting  │
+│ Research: 3 days ago · Open                      │
 │ Calling: Jason Reeds v                           │
 │ Last time we talked · 12 Sep · by Tom            │
 │   "the call note"                                │
@@ -111,11 +115,12 @@ Rules for the screen:
 
 - **Little scrolling, top to bottom** (15 Nov). One column in the order of the call. The quick look comes first: the free facts from our HubSpot copy, then the Calling row (PLAN-V18 T3-7). "If they say" shows only the pushbacks, and a tap opens one answer at a time. A question shows its source only while it is being asked. The Style row sits under the script, because it is a setting, not part of the call.
 - **The answers first, in the header.** Still there?, Last talk and News sit in one row under the name, and stay put while the script scrolls. These are Levi's questions; Connections waits for his customer list. On a rushed call, that is all they read.
-- **"Research again"** (it was Refresh) sits at the top of the script, with what it costs (up to the cap, US$0.25 **TBC**). It makes a new web check and a new script. While call prep is off it is greyed out and says why.
+- **"Research again"** (it was Refresh) sits at the top of the script, with what it costs (up to the cap, US$0.25 **TBC**). It makes a new web check and a new script. While call prep is off it is greyed out and says why. With the Research tick, the new script also uses the company's fresh research report. A script written before the report says so, and is never written again by itself (**TBC**, PLAN-V29 A7).
 - **News has no age limit.** The newest item shows with its date and age ("14 June 2026, 4 months ago"), so old news never looks fresh. With no web news, the newest saved note shows instead.
 - **The call technique** (Al-khair, 11 Nov; **TBC** with Levi): the opener asks for two minutes; questions go from their situation to what fixing it is worth; pushback gets three beats (name the feeling, agree with what is fair, ask one question); a tone line; a feeling only as a question; no pushing twice.
 - **Edit the script.** A pencil on each line saves your own wording for this call, seen only by you. It survives "Research again", "Copy script" copies it, and Reset brings back the draft. **Your style** (one note) and the **team style** (up to 8 notes, approved by an Admin) go into the next scripts as wording only, never as facts. Who approves team notes besides Admins is **TBC** with Levi.
 - **Fast, then complete.** The sales script and guided questions are written at once from our HubSpot copy (`playbook.ts`): free, and there even while call prep is off. With call prep on, its web check adds news and "still there?", and its own script fades in when ready (a few seconds; at once for a company searched ahead). The free script's wording is ours, from the prototype and Levi's questions (**TBC** with Levi).
+- **The company's research** (PLAN-V29 T3-4), only for the Research tick. Under the quick look it says "Research: 3 days ago · Open" while the report is under 30 days old (**TBC**). Otherwise it says "Research this company", which opens the Research tab with the cost first. A fresh report adds R1, R2 ... just before the stage facts: its summary, up to 3 signs (each under its own name, like "Fast growth"), up to 8 facts and its Why now. They show as chips with the Research tab's icon. Call prep's rules still hold: no email or phone reaches Claude, names stay hidden while names are off, and nothing comes from a property tool that is switched off. A script made with a report is never shown to someone without the tick.
 - **Guided questions.** Each says why it is asked, and what to ask next for each likely answer ("If they say 'Move', ask: who is helping you look?"). Tick one as you ask it, and the next one opens. The ticks aren't saved.
 - **Sync with HubSpot.** A button on the Companies page copies everything from HubSpot now (about 10 minutes, free), instead of waiting for the 6:00 sync. Its bar fills as it reads, and the list refreshes when it is done.
 - **Company only:** if they type just a company, or press Prep on a row, the panel opens straight on the quick look (PLAN-V18 T3-7). Its "Calling" row picks the last person we talked to, else the first person on record, else a cold call (the switchboard), and can be changed there. The facts start loading when the pointer rests on Prep, so the panel opens full.
@@ -183,7 +188,7 @@ Before a client meeting, a pre-read is drafted from HubSpot, the rep fills two b
 
 - **HubSpot read access to contacts and call notes.** Today the key reads only companies, deals, owners, lists and company fields (`engine/backend/core/hubspot/check.py`). The exact scope names are **TBC**.
 - **Levi's customer list,** for the connections question (promised 2 Nov).
-- **Roles,** so sales sees call prep but not Lead Finder scores. The Lead Finder tick on each account (PLAN-V9 E1) already closes the Lead Finder. Call prep needs a tick of its own.
+- **Roles,** so sales sees call prep but not Lead Finder scores. The Lead Finder tick on each account (PLAN-V9 E1) already closes the Lead Finder. Call prep has a tick of its own (`companies.call_prep`).
 - **Levi's OK to look up named people** (**TBC**; the same open question as the Lead Finder's decision makers).
 - **Moving shared research code** from `engine/backend/apps/lead_finder/` into `engine/backend/core/`, so both features use it. HubSpot, Signal Hire and Claude are already in `core/`.
 
@@ -192,5 +197,6 @@ Before a client meeting, a pre-read is drafted from HubSpot, the rep fills two b
 - The names "Call prep" and "Companies".
 - The cost per prep. It should be well under a Lead Finder company (about US$0.34 to US$0.42 each).
 - How many days a saved prep is reused.
+- Whether a ready script made before a research report is still reused free for 7 days without it. PLAN-V29's A7 recommends writing it again, at one more prep request each.
 - For meetings (asked 12 Nov, built as the pre-meeting form): the template, who gets it, and how many days ahead it is drafted.
 - Whether Levi wants a full call script, and whether the team already uses an opener or script that Claude should copy the style of.

@@ -182,7 +182,8 @@ export function dealOut(row: DealRow = RED, changes: Partial<DealOut> = {}): Dea
     stage_entered: '2026-10-09',
     contacts_count: 1,
     checked_on: '2026-11-30',
-    fields: [{ id: 'deal_overview', label: 'Deal overview', value: 'Two floors in the CBD.' }],
+    // Lower case, as the backend sends Contour's own fields: the page shows it in sentence case
+    fields: [{ id: 'deal_overview', label: 'deal overview', value: 'Two floors in the CBD.' }],
     contacts: null,
     checks: [
       {

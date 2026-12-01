@@ -67,6 +67,11 @@ function Facts({ lines }: { lines: { label: string; value: ReactNode }[] }) {
   )
 }
 
+/** Sentence case for a field's label: Contour's own HubSpot fields come as "strong incumbent". */
+function firstUpper(label: string): string {
+  return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
 const notSet = <span className="text-muted-foreground">Not set</span>
 
 function WhatHubSpotHas({ deal }: { deal: DealOut }) {
@@ -97,7 +102,7 @@ function WhatHubSpotHas({ deal }: { deal: DealOut }) {
       label: 'Contacts',
       value: deal.contacts_count === null ? 'Not known' : pluralise(deal.contacts_count, 'contact'),
     },
-    ...deal.fields.map((field) => ({ label: field.label, value: field.value })),
+    ...deal.fields.map((field) => ({ label: firstUpper(field.label), value: field.value })),
   ]
   return (
     <Card>
@@ -107,16 +112,13 @@ function WhatHubSpotHas({ deal }: { deal: DealOut }) {
       <CardContent className="flex flex-col gap-4">
         <Facts lines={lines} />
         {href ? (
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer nofollow"
-            className="inline-flex w-fit items-center gap-1 rounded-sm text-ui underline underline-offset-4 hover:text-muted-foreground"
-          >
-            Open in HubSpot
-            <ExternalLink aria-hidden="true" className="size-3.5" />
-            <span className="sr-only"> (opens in a new tab)</span>
-          </a>
+          <Button asChild variant="outline" size="sm" className="w-fit touch:h-11">
+            <a href={href} target="_blank" rel="noopener noreferrer nofollow">
+              <ExternalLink aria-hidden="true" />
+              Open in HubSpot
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </Button>
         ) : null}
         <p className="text-caption text-muted-foreground">
           From our copy of HubSpot, checked on {formatDate(deal.checked_on)}.
@@ -293,6 +295,7 @@ function Step({
       type="button"
       variant={next ? 'outline' : 'ghost'}
       size="sm"
+      className="touch:h-11"
       disabled={link === null}
       title={link ? link.name : undefined}
       onClick={() => {

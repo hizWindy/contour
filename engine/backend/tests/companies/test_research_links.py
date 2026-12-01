@@ -209,8 +209,9 @@ async def test_a_fresh_report_goes_in_the_pack_as_r_facts_before_the_stage_facts
         "rated it Pass, a B lead. ABC Logistics Group is hiring 40 staff in Perth this year."
     )
     assert texts[1:] == [
-        "A sign of an office change: ABC Logistics Group is hiring 40 staff in Perth (Oct 2026).",
-        "A sign of an office change: Its Perth lease ends in March 2028 (Mar 2028).",
+        # Each sign under its own name, never all as "an office change" (M1's review)
+        "Fast growth: ABC Logistics Group is hiring 40 staff in Perth (Oct 2026).",
+        "Lease ending: Its Perth lease ends in March 2028 (Mar 2028).",
         "Staff in the city: 320.",  # not the website (HubSpot's), nor Arealytics' lease end
         "Why call now: ABC Logistics Group is growing fast and its Perth lease ends in 2028.",
     ]
@@ -254,7 +255,8 @@ async def test_a_prep_made_with_a_report_is_hidden_from_anyone_without_the_resea
     assert made["status"] == "ready" and made["report_used"] is True
     prompt = claude.asked[0]["prompt"]
     assert "R1 (Research report): Our research of" in prompt
-    assert "R2 (Research report: sign): A sign of an office change" in prompt
+    assert "R2 (Research report: sign): Fast growth: ABC Logistics Group" in prompt
+    assert "A sign of an office change" not in prompt
     assert "Lease ends: 2028-03" not in prompt  # Arealytics stays out
     sent = claude.asked[0]["system"] + prompt
     assert "R1, R2" in claude.asked[0]["system"]

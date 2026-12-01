@@ -54,7 +54,7 @@ export function OwnerPicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="sm" className="max-w-full">
+        <Button type="button" variant="outline" size="sm" className="max-w-full touch:h-11">
           <Users aria-hidden="true" />
           <span className="text-muted-foreground">{WHOSE}:</span>{' '}
           <span className="min-w-0 truncate">{ownerWords(value, owners)}</span>
