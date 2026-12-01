@@ -276,7 +276,7 @@ describe.each([
       },
       { timeout: 5000 },
     )
-    expect(await screen.findByText('Off Today for 7 days: Northwind fitout')).toBeInTheDocument()
+    expect(await screen.findByText('Step hidden for 7 days: Northwind fitout')).toBeInTheDocument()
     await waitFor(() => {
       expect(sent('POST', notNowPath('501'))).toHaveLength(1)
     })
@@ -292,7 +292,7 @@ describe.each([
     await waitFor(() => {
       expect(sent('DELETE', notNowPath('501'))).toHaveLength(1)
     })
-    expect(await screen.findByText('Back on Today: Northwind fitout')).toBeInTheDocument()
+    expect(await screen.findByText('Step back on Today: Northwind fitout')).toBeInTheDocument()
     expect(server.hidden.has('501')).toBe(false)
   })
 
@@ -313,7 +313,7 @@ describe.each([
     })
     await dealsPart()
     await user.click(within(article(RED_LINE)).getByRole('button', { name: /^Not now: Northwind/ }))
-    expect(await screen.findByText('The deal is still on Today')).toBeInTheDocument()
+    expect(await screen.findByText('The step is still on Today')).toBeInTheDocument()
     expect(
       screen.getByText(
         'View only. Viewers can look but not change things. Ask the Platform admin if you need more.',
@@ -340,7 +340,7 @@ describe.each([
     await waitFor(() => {
       expect(sent('GET', TODAY).length).toBeGreaterThan(1)
     })
-    expect(screen.queryByText('The deal is still on Today')).toBeNull()
+    expect(screen.queryByText('The step is still on Today')).toBeNull()
   })
 
   it("Make it a task: the line's action as a call task on the deal, under one key, after the hold", async () => {
@@ -418,6 +418,44 @@ describe.each([
     await waitFor(() => {
       expect(sent('GET', TODAY).length).toBeGreaterThan(reads)
     })
+  })
+
+  it("Esc or Cancel on Make it a task puts the focus back on the line's button (WCAG 2.4.3)", async () => {
+    size()
+    vi.useFakeTimers({ ...CLOCK, now: TEST_NOW })
+    const { user } = openToday({
+      answer: today({ deal_steps: [step()] }),
+      more: { [TASK_PREVIEW]: write() },
+    })
+    await dealsPart()
+    const button = within(article(RED_LINE)).getByRole('button', {
+      name: /^Make it a task: Northwind/,
+    })
+    // By keyboard, as the browser check did: the button has the focus, and Enter opens the dialog.
+    act(() => {
+      button.focus()
+    })
+    await user.keyboard('{Enter}')
+    await screen.findByRole('alertdialog', { name: 'Add this task in HubSpot?' }, { timeout: 5000 })
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+    })
+    await waitFor(() => {
+      expect(button).toHaveFocus()
+    })
+
+    await user.keyboard('{Enter}')
+    const dialog = await screen.findByRole('alertdialog', { name: 'Add this task in HubSpot?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+    })
+    await waitFor(() => {
+      expect(button).toHaveFocus()
+    })
+    // The line it came from is the active one, so J and K carry on from there.
+    expect(article(RED_LINE)).toHaveAttribute('aria-current', 'true')
   })
 
   it("while HubSpot can't be written, the task's preview says so, and offers Copy", async () => {

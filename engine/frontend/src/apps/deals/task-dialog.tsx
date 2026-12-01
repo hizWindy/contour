@@ -35,6 +35,8 @@ export interface TaskDialogProps {
   onOpenChange: (open: boolean) => void
   body: AssistantTaskIn
   holdMs?: number
+  /** As it closes: the focus back on the button that opened it (it has no trigger of its own). */
+  focusBack?: () => boolean
 }
 
 export default function TaskDialog({
@@ -42,6 +44,7 @@ export default function TaskDialog({
   onOpenChange,
   body,
   holdMs = HOLD_MS,
+  focusBack,
 }: TaskDialogProps) {
   // One key for this open's preview and send: a double press, or a retry, adds one task.
   const [key] = useState(newIdempotencyKey)
@@ -97,6 +100,7 @@ export default function TaskDialog({
         add.mutate({ body, key })
       }}
       summary={summary}
+      focusBack={focusBack}
     >
       {preview.isPending ? (
         <Pending label="Checking HubSpot.">

@@ -25,6 +25,8 @@ import {
   dueWords,
   notNowWords,
   soonWords,
+  STILL_OFF_TODAY,
+  STILL_ON_TODAY,
   tasksMoreWords,
 } from './words'
 
@@ -118,9 +120,12 @@ describe("the Deals part's lines (PLAN-V29 T5-6)", () => {
     expect(onPageOfRow(row)).toEqual({ company_key: '301' })
   })
 
-  it('say Not now and its Undo in plain words', () => {
-    expect(notNowWords('Northwind fitout')).toBe('Off Today for 7 days: Northwind fitout')
-    expect(backOnTodayWords('Northwind fitout')).toBe('Back on Today: Northwind fitout')
+  it('say Not now and its Undo in plain words: the step is hidden, not the deal', () => {
+    // The deal itself can still show as a nudge (the PLAN-V29 M1 browser check).
+    expect(notNowWords('Northwind fitout')).toBe('Step hidden for 7 days: Northwind fitout')
+    expect(backOnTodayWords('Northwind fitout')).toBe('Step back on Today: Northwind fitout')
+    expect(STILL_ON_TODAY).toBe('The step is still on Today')
+    expect(STILL_OFF_TODAY).toBe('The step is still hidden')
   })
 })
 

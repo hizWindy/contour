@@ -27,10 +27,11 @@
  *   anything, so they work while the AI is off or busy; Ctrl+K has them too.
  * - **The Deals part** (PLAN-V29 T5-6, choice 37): first my deals' next steps, red first, each
  *   with its top check and one action, like "Call the CFO: not contacted for 3 months", and Make
- *   it a task (the Deals tab's task dialog: the preview, the 5-second hold with Undo, the send),
- *   Open deal (Enter) and Not now (off Today for 7 days, at once, with Undo: `use-not-now.ts`).
- *   Then the deals that need a nudge, but those with a line of their own (TBC). J, K, Enter, L and
- *   V work on the new lines as on the others.
+ *   it a task (the Deals tab's task dialog: the preview, the 5-second hold with Undo, the send;
+ *   as it closes, the focus goes back to the line's Make it a task, WCAG 2.4.3), Open deal (Enter)
+ *   and Not now (the step hidden for 7 days, at once, with Undo: `use-not-now.ts`; the deal can
+ *   still show as a nudge). Then the deals that need a nudge, but those with a line of their own
+ *   (TBC). J, K, Enter, L and V work on the new lines as on the others.
  * - **After L** (or a row's "Log a call"), as the Log call panel closes, the focus goes back to the
  *   row it came from (PLAN-V23 T4-3), so J and K carry on from there by keyboard.
  * - **Worth a call this month** (PLAN-V29 T4-2, choice 27): for people with the Research tick, my
@@ -78,6 +79,7 @@ import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useListKeyboard } from '@/hooks/useListKeyboard'
 import { melbourneDate } from '@/lib/format'
+import { focusIfThere } from '@/lib/focus'
 import { toastProblem } from '@/lib/problems'
 import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
@@ -188,14 +190,18 @@ function focusRow(id: string): void {
   row?.scrollIntoView({ block: 'nearest' })
 }
 
-/** One part of the day: a card with its title, and its rows or its one line. */
+/**
+ * One part of the day: a card with its title, and its rows or its one line. The card is a
+ * container: a row puts its buttons beside its words only when the card is wide enough for them
+ * (`RowShell`), never by the screen's width alone.
+ */
 function Part({ title, children }: { title: string; children: ReactNode }) {
   const titleId = useId()
   return (
     <section
       aria-labelledby={titleId}
       data-slot="today-part"
-      className="flex flex-col overflow-hidden rounded-lg border bg-card"
+      className="@container flex flex-col overflow-hidden rounded-lg border bg-card"
     >
       <h2
         id={titleId}
@@ -313,6 +319,9 @@ function TodayParts({
   const [dealTaskOpen, setDealTaskOpen] = useState(false)
   // The row Log call was opened from: the focus goes back to it as the panel closes.
   const logRow = useRef<string | null>(null)
+  // The line Make it a task was opened from: the focus goes back to its button as the dialog
+  // closes (it has no trigger of its own).
+  const taskFrom = useRef<string | null>(null)
 
   const rows = rowsOf(today, { soonOpen, picks })
   const ids = rows.map((row) => row.id)
@@ -391,8 +400,23 @@ function TodayParts({
   }
 
   const makeTask = (step: TodayDealStep): void => {
+    taskFrom.current = stepRowId(step)
     setDealTask((now) => ({ body: taskOf(step, day), run: (now?.run ?? 0) + 1 }))
     setDealTaskOpen(true)
+  }
+
+  /**
+   * As the task dialog closes (WCAG 2.4.3, the PLAN-V29 M1 browser check): back to the line's
+   * Make it a task, or to the line, if it is still on Today. False: the line is gone.
+   */
+  const backToTask = (): boolean => {
+    const id = taskFrom.current
+    taskFrom.current = null
+    const row = id ? document.querySelector<HTMLElement>(rowSelector(id)) : null
+    if (!row) return false
+    return (
+      focusIfThere(row.querySelector<HTMLElement>('[data-slot="make-task"]')) || focusIfThere(row)
+    )
   }
 
   /** A row's main button. */
@@ -741,6 +765,7 @@ function TodayParts({
             open={dealTaskOpen}
             onOpenChange={setDealTaskOpen}
             body={dealTask.body}
+            focusBack={backToTask}
           />
         </Suspense>
       ) : null}

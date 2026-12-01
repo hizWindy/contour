@@ -148,21 +148,23 @@ export const NOT_YOUR_TASK = "That task isn't yours in HubSpot, so it wasn't cha
 export const TASK_GONE = "That task isn't in HubSpot any more. Today is read again."
 
 // --- Not now on a deal's line (PLAN-V29 T5-6: at once, with Undo) ----------------------------------
+// Not now hides the deal's suggested step, not the deal: the deal can still show as a nudge, so the
+// words say "step" (the PLAN-V29 M1 browser check). The wording is TBC with Al-khair.
 
-/** The toast after a Not now: the line is off Today for 7 days (TBC), for me only. */
+/** The toast after a Not now: the step is hidden from my Today for 7 days (TBC), for me only. */
 export function notNowWords(deal: string): string {
-  return `Off Today for 7 days: ${deal}`
+  return `Step hidden for 7 days: ${deal}`
 }
 
-/** After Undo: the line is on Today again. */
+/** After Undo: the step is on Today again. */
 export function backOnTodayWords(deal: string): string {
-  return `Back on Today: ${deal}`
+  return `Step back on Today: ${deal}`
 }
 
-/** A Not now that didn't go: the line is back, and says why. */
-export const STILL_ON_TODAY = 'The deal is still on Today'
+/** A Not now that didn't go: the step is back, and says why. */
+export const STILL_ON_TODAY = 'The step is still on Today'
 /** An Undo that didn't go. */
-export const STILL_OFF_TODAY = 'The deal is still off Today'
+export const STILL_OFF_TODAY = 'The step is still hidden'
 
 // --- Loading and failing ---------------------------------------------------------------------------
 

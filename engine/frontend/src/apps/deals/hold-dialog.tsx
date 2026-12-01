@@ -9,6 +9,10 @@
  * 3. **The send,** then what happened, said once in the dialog's one live region.
  *
  * While it sends, the dialog stays open: Esc does nothing until it is done.
+ *
+ * It has no trigger of its own, so as it closes the page puts the focus back on the button that
+ * opened it (`focusBack`, WCAG 2.4.3): Esc, Cancel and Close left it on the page's body (the
+ * PLAN-V29 M1 browser check).
  */
 import { Send } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
@@ -49,6 +53,11 @@ export interface HoldDialogProps {
   onSend: () => void
   /** What happened, once done: said once. */
   summary: string
+  /**
+   * As the dialog closes: puts the focus back on what opened it, and says true. Left out, or
+   * false: the dialog's own way, which, with no trigger, leaves it on the page's body.
+   */
+  focusBack?: () => boolean
   children: ReactNode
 }
 
@@ -67,6 +76,7 @@ export function HoldDialog({
   offReason,
   onSend,
   summary,
+  focusBack,
   children,
 }: HoldDialogProps) {
   const sendRef = useRef<HTMLButtonElement>(null)
@@ -104,6 +114,9 @@ export function HoldDialog({
           } else if (phase === 'sending') {
             event.preventDefault()
           }
+        }}
+        onCloseAutoFocus={(event) => {
+          if (focusBack?.()) event.preventDefault()
         }}
       >
         <AlertDialogHeader>

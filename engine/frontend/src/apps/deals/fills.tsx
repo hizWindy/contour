@@ -17,7 +17,7 @@ import {
   CircleX,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { usePreviewDealFills, useSendDealFills } from '@/api/hooks/deals'
 import type { DealFillLine, DealFillOut, DealReviewOut, ReviewFill } from '@/api/types'
 import { useOpensHubSpot } from '@/auth/hubspot-user'
@@ -25,6 +25,7 @@ import { ErrorState } from '@/components/error-state'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { SourceLink } from '@/components/source-link'
 import { Button } from '@/components/ui/button'
+import { focusIfThere } from '@/lib/focus'
 import { formatDate } from '@/lib/format'
 import { HOLD_MS } from '@/lib/hold'
 import { cn } from '@/lib/utils'
@@ -98,12 +99,15 @@ function FillsDialog({
   dealId,
   reviewId,
   holdMs,
+  focusBack,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   dealId: string
   reviewId: string
   holdMs: number
+  /** As it closes: the focus back on Update HubSpot. */
+  focusBack: () => boolean
 }) {
   const preview = usePreviewDealFills(dealId)
   const send = useSendDealFills(dealId)
@@ -162,6 +166,7 @@ function FillsDialog({
         if (writeId) send.mutate({ writeId })
       }}
       summary={summary}
+      focusBack={focusBack}
     >
       {preview.isPending ? (
         <Pending label="Reading HubSpot.">
@@ -244,6 +249,8 @@ export function FillsPart({
   const [open, setOpen] = useState(false)
   // Each open draws the dialog again, so it previews again and keeps nothing from the last one.
   const [run, setRun] = useState(0)
+  // Update HubSpot: the focus comes back to it as the dialog closes (WCAG 2.4.3).
+  const opener = useRef<HTMLButtonElement>(null)
   const fills = review.review?.fills ?? []
   const sent = new Map(
     (log && log.review_id === review.id && log.status !== 'previewed' ? log.fills : [])
@@ -273,6 +280,7 @@ export function FillsPart({
       {canUpdate ? (
         <div>
           <Button
+            ref={opener}
             type="button"
             variant="outline"
             size="sm"
@@ -293,6 +301,7 @@ export function FillsPart({
         dealId={dealId}
         reviewId={review.id}
         holdMs={holdMs}
+        focusBack={() => focusIfThere(opener.current)}
       />
     </section>
   )

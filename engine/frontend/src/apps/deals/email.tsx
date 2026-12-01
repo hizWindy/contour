@@ -9,10 +9,11 @@
  * give it to a teammate: they get Copy only, and the line says why.
  */
 import { ListTodo } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { AssistantTaskIn, DealRow, ReviewEmail } from '@/api/types'
 import { useNoHubSpotUser } from '@/auth/hubspot-user'
 import { Button } from '@/components/ui/button'
+import { focusIfThere } from '@/lib/focus'
 import { HOLD_MS } from '@/lib/hold'
 import { CopyButton } from './copy-button'
 import { emailText, taskBodyOf, type SourceMap } from './review-data'
@@ -41,6 +42,8 @@ export function EmailPart({
   const [open, setOpen] = useState(false)
   const [run, setRun] = useState(0)
   const [body, setBody] = useState<AssistantTaskIn | null>(null)
+  // Make it a task: the focus comes back to it as the dialog closes (WCAG 2.4.3).
+  const opener = useRef<HTMLButtonElement>(null)
   const noUser = useNoHubSpotUser()
   return (
     <section aria-labelledby="deal-email" className="flex flex-col gap-2">
@@ -67,6 +70,7 @@ export function EmailPart({
         <CopyButton text={emailText(email)} label="Copy the email" />
         {canTask && !noUser ? (
           <Button
+            ref={opener}
             type="button"
             variant="outline"
             size="sm"
@@ -83,7 +87,14 @@ export function EmailPart({
         ) : null}
       </div>
       {body ? (
-        <TaskDialog key={run} open={open} onOpenChange={setOpen} body={body} holdMs={holdMs} />
+        <TaskDialog
+          key={run}
+          open={open}
+          onOpenChange={setOpen}
+          body={body}
+          holdMs={holdMs}
+          focusBack={() => focusIfThere(opener.current)}
+        />
       ) : null}
     </section>
   )

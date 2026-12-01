@@ -158,7 +158,15 @@ function SignsSection({ signs }: { signs: readonly ReportSign[] }) {
               <p className="max-w-prose">{sign.what_happened}</p>
               <Meta>
                 <span>{sign.date ?? DATE_NOT_KNOWN}</span>
-                <Badge variant="outline">{sign.label}</Badge>
+                {/* A sign's name can be long ("Big new contract or project award that means a
+                    large increase in office staff"): it wraps inside the badge, which grows
+                    taller, so a phone shows all of it (the PLAN-V29 M1 browser check). */}
+                <Badge
+                  variant="outline"
+                  className="h-auto min-h-6 py-px text-left break-words whitespace-normal"
+                >
+                  {sign.label}
+                </Badge>
                 {sign.strength ? <span>{STRENGTH_WORDS[sign.strength]}</span> : null}
                 <span>{pointsWords(sign.points)}</span>
                 {sign.source !== 'web' ? <span>{SOURCE_WORDS[sign.source]}</span> : null}

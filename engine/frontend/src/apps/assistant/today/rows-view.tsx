@@ -1,9 +1,16 @@
 /**
  * Today's rows (PLAN-V22 T2-2): a task, a meeting, a kind of call waiting, a deal's next step
  * (PLAN-V29 T5-6), a deal that needs a nudge, and a company worth a call this month (PLAN-V29
- * T4-2). Each row is the same shell: its words on the left, its buttons on the right (under the
- * words on a phone), and one main button: Log a call, Draft the pre-read, Open deal, or Open.
+ * T4-2). Each row is the same shell: its words, then its buttons under them, and one main button:
+ * Log a call, Draft the pre-read, Open deal, or Open.
  *
+ * - **The buttons go beside the words** only where the row's own card leaves the words room (a
+ *   container query: each of Today's parts is a `@container`), and never on a phone. One short
+ *   button needs a card of 20rem; two or three need 36rem. Every row of a card switches at once,
+ *   so an action keeps one place down a list. Today's narrow column on a laptop is under 36rem,
+ *   so its deal lines keep their buttons under the words. When rows went side by side at the
+ *   screen's `sm` width, those words got 0px at 1024, 31px at 1280 and 95px at 1440 (the
+ *   PLAN-V29 M1 browser check).
  * - **The active row** (J and K, a click, or the focus) has the selected tint and the Navy edge,
  *   as Call logs' cards do. Enter on it does its main button. The rows are plain rows, never a list
  *   box or a menu, so V still opens the voice bar on Today.
@@ -60,7 +67,28 @@ export interface ShellProps {
   labelledBy: string
   words: ReactNode
   buttons: ReactNode
+  /**
+   * The row has one short button (Open, Draft the pre-read), so it fits beside the words in a
+   * narrower card. Left out: two or three buttons.
+   */
+  oneButton?: boolean
 }
+
+/**
+ * When the buttons sit beside the words: from a tablet up (`sm`), once the row's card (Today's
+ * part, a `@container`) is 20rem wide for one short button, or 36rem for two or three. Written out
+ * whole, so Tailwind finds each class.
+ */
+const BESIDE = {
+  one: {
+    row: 'sm:@xs:flex-row sm:@xs:items-center',
+    buttons: 'sm:@xs:shrink-0 sm:@xs:justify-end',
+  },
+  several: {
+    row: 'sm:@xl:flex-row sm:@xl:items-center',
+    buttons: 'sm:@xl:shrink-0 sm:@xl:justify-end',
+  },
+} as const
 
 /** One row: its words, its buttons, the active mark, and Enter. */
 export function RowShell({
@@ -71,7 +99,9 @@ export function RowShell({
   labelledBy,
   words,
   buttons,
+  oneButton = false,
 }: ShellProps) {
+  const beside = BESIDE[oneButton ? 'one' : 'several']
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     // Enter on the row itself, not on one of its buttons (which keep their own Enter).
     if (event.key !== 'Enter' || event.target !== event.currentTarget || !onEnter) return
@@ -92,12 +122,13 @@ export function RowShell({
       }}
       onKeyDown={onKeyDown}
       className={cn(
-        'flex flex-col gap-3 px-4 py-3 text-ui focus-visible:-outline-offset-2 sm:flex-row sm:items-center sm:px-6',
+        'flex flex-col gap-3 px-4 py-3 text-ui focus-visible:-outline-offset-2 sm:px-6',
+        beside.row,
         active && 'bg-selected shadow-[inset_3px_0_0_var(--primary)]',
       )}
     >
       <div className="min-w-0 flex-1">{words}</div>
-      <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">{buttons}</div>
+      <div className={cn('flex flex-wrap items-center gap-2', beside.buttons)}>{buttons}</div>
     </article>
   )
 }
@@ -274,6 +305,7 @@ export function MeetingRow({
   return (
     <RowShell
       {...base}
+      oneButton
       labelledBy={`${timeId} ${labelId}`}
       words={
         <div className="flex min-w-0 flex-col gap-0.5">
@@ -300,6 +332,7 @@ export function CallsRow({ tab, count, ...base }: RowBase & { tab: CallsTab; cou
   return (
     <RowShell
       {...base}
+      oneButton
       labelledBy={labelId}
       words={
         <p id={labelId} className="flex items-center gap-2 font-semibold text-foreground">
@@ -399,6 +432,8 @@ export function StepRow({
               variant="outline"
               size="sm"
               className="touch:h-11"
+              // Today puts the focus back here as the task dialog closes.
+              data-slot="make-task"
               onClick={onTask}
             >
               {MAKE_TASK}
@@ -434,6 +469,7 @@ export function PickRow({ pick, ...base }: RowBase & { pick: AccountPick }) {
   return (
     <RowShell
       {...base}
+      oneButton
       labelledBy={labelId}
       words={
         <div className="flex min-w-0 flex-col gap-1">

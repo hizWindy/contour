@@ -565,6 +565,70 @@ describe.each([
     ).not.toBe(key)
   })
 
+  it('Esc or Cancel on Update HubSpot puts the focus back on Update HubSpot (WCAG 2.4.3)', async () => {
+    size()
+    easyClock()
+    dealServer({ reviews: { [RED_ID]: readyReview() } })
+    const { user } = renderDeal()
+    await opened()
+    const button = await within(reviewPart()).findByRole('button', { name: 'Update HubSpot' })
+    // By keyboard, as the browser check did: the button has the focus, and Enter opens the dialog.
+    act(() => {
+      button.focus()
+    })
+    await user.keyboard('{Enter}')
+    await screen.findByRole('alertdialog', { name: 'Update HubSpot?' })
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+    })
+    await waitFor(() => {
+      expect(button).toHaveFocus()
+    })
+
+    await user.keyboard('{Enter}')
+    const dialog = await screen.findByRole('alertdialog', { name: 'Update HubSpot?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+    })
+    await waitFor(() => {
+      expect(button).toHaveFocus()
+    })
+  })
+
+  it('Esc or Cancel on Make it a task puts the focus back on Make it a task (WCAG 2.4.3)', async () => {
+    size()
+    easyClock()
+    dealServer({ reviews: { [RED_ID]: readyReview() } })
+    const { user } = renderDeal()
+    await opened()
+    const email = await within(reviewPart()).findByRole('region', { name: 'Suggested email' })
+    const button = await within(email).findByRole('button', { name: 'Make it a task' })
+    act(() => {
+      button.focus()
+    })
+    await user.keyboard('{Enter}')
+    await screen.findByRole('alertdialog', { name: 'Add this task in HubSpot?' })
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+    })
+    await waitFor(() => {
+      expect(button).toHaveFocus()
+    })
+
+    await user.keyboard('{Enter}')
+    const dialog = await screen.findByRole('alertdialog', { name: 'Add this task in HubSpot?' })
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+    })
+    await waitFor(() => {
+      expect(button).toHaveFocus()
+    })
+  })
+
   it("Next deal and J go to the next deal, K to the one before, in this page's place", async () => {
     size()
     exactClock()

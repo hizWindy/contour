@@ -273,6 +273,40 @@ describe.each([
       expect(navy()).toEqual([])
     })
 
+    it('lets a long sign name wrap in its badge, so a phone shows all of it (the M1 browser check)', async () => {
+      width()
+      const name = 'Big new contract or project award that means a large increase in office staff'
+      mockApi({
+        '/api/v1/auth/me': SIGN_IN_OFF,
+        [REPORT]: reportOut({
+          report: companyReport({
+            signs: [
+              {
+                kind: 'big_contract',
+                label: name,
+                what_happened: 'Northwind won a contract that needs 60 more office staff.',
+                date: '2026-11-02',
+                strength: 'high',
+                points: 20,
+                source: 'web',
+                source_url: 'https://news.example.com/northwind-contract',
+                checked: true,
+              },
+            ],
+          }),
+        }),
+      })
+      renderReport()
+      const badge = await screen.findByText(name)
+      // Still the outline badge, but its words may take more than one line: one line kept at a
+      // fixed height cut the name off at "...a large incre" at 390px.
+      expect(badge).toHaveAttribute('data-slot', 'badge')
+      expect(badge).toHaveAttribute('data-variant', 'outline')
+      expect(badge).toHaveClass('whitespace-normal', 'h-auto', 'min-h-6')
+      expect(badge).not.toHaveClass('whitespace-nowrap')
+      expect(badge).not.toHaveClass('h-6')
+    })
+
     it('says how old an older report is, and Research again is the next step', async () => {
       width()
       mockApi({

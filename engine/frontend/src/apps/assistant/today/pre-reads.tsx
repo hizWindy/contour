@@ -30,6 +30,7 @@ export function PreReadRow({
   return (
     <RowShell
       {...base}
+      oneButton
       labelledBy={`${timeId} ${labelId}`}
       words={
         <div className="flex min-w-0 flex-col gap-0.5">
