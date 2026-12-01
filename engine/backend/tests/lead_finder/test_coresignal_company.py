@@ -50,6 +50,7 @@ from core.coresignal.client import (
     CoreSignalOutOfCredits,
     CoreSignalTimeout,
     CoreSignalUnavailable,
+    GrowthRecord,
 )
 from core.coresignal.details import CoreSignalCompany
 from core.hubspot.matching import HubSpotMatch
@@ -542,6 +543,25 @@ async def test_the_growth_facts_reach_the_card_with_their_source_and_add_fast_gr
     saved = await session.scalar(select(Lead.card).where(Lead.id == card.id))
     assert saved is not None and saved["growth"]["headcount_change_12m"] == 24.0
     assert any(sign["source_url"] == SOURCE_URL for sign in saved["facts"]["triggers"])
+
+
+@db
+async def test_no_database_connection_is_held_while_core_signal_answers(
+    session: AsyncSession,
+) -> None:
+    """As for Signal Hire: the transaction ends before Core Signal is asked, so a slow answer
+    never holds a database connection (PLAN-V29 T2-4's review)."""
+    seen: list[bool] = []
+
+    class Watching(FakeCoreSignal):
+        async def company_by_website(self, website: str) -> GrowthRecord | None:
+            seen.append(session.in_transaction())
+            return await super().company_by_website(website)
+
+    card = await research_northwind(session, RULES, coresignal=Watching())
+
+    assert card.growth is not None
+    assert seen == [False]  # the transaction had ended before Core Signal was asked
 
 
 @db
