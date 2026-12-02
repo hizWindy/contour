@@ -120,11 +120,16 @@ def test_the_sign_comes_when_the_newest_numbers_meet_the_marks() -> None:
 
     assert item.regrown is not None
     assert (item.regrown.sign_was, item.regrown.sign_now) == (False, True)
-    (sign,) = ours(item.regrown.facts.triggers)
-    assert sign.id == "fast_growth" and sign.date == LATER.date().isoformat()
-    assert [
+    signs = {sign.id: sign for sign in ours(item.regrown.facts.triggers)}
+    sign = signs["fast_growth"]
+    assert sign.date == LATER.date().isoformat()
+    # PLAN-V30 T2-4: the snapshot's Series B (June) and new COO (September) come too
+    assert sorted(signs) == ["capital_raise", "fast_growth", "new_leader"]
+    assert (signs["capital_raise"].date, signs["new_leader"].date) == ("2026-06-30", "2026-09-14")
+    assert [booster.id for booster in item.regrown.facts.boosters][-1] == "can_pay"
+    assert sorted(
         score.trigger.id for score in item.now.triggers if score.trigger.source_url == SOURCE_URL
-    ] == ["fast_growth"]
+    ) == ["capital_raise", "fast_growth", "new_leader"]
     assert SIGN_CAME in item.changes
     assert item.regrown.growth is not None and item.regrown.growth.headcount_au == 280
 
@@ -166,8 +171,11 @@ def test_another_companys_snapshot_leaves_no_numbers_and_no_sign() -> None:
 # --- Saved (integration) ------------------------------------------------------------------------
 
 
-async def research_northwind(session: AsyncSession, rules: Any, **context: Any) -> Any:
-    """Northwind researched now, with a fake Core Signal: 24% and 14 job ads, so fast growth."""
+async def research_northwind(
+    session: AsyncSession, rules: Any, *, job_ads: bool = False, **context: Any
+) -> Any:
+    """Northwind researched now, with a fake Core Signal: 24% and 14 job ads, so fast growth.
+    `job_ads`: its office manager ad is found too (PLAN-V30 T2-4), else no ad."""
     from apps.lead_finder.context import ResearchContext
 
     facts = make_facts(name=COMPANY, website=fact(None))
@@ -179,7 +187,7 @@ async def research_northwind(session: AsyncSession, rules: Any, **context: Any) 
         get_settings(),
         ResearchRequest(company=COMPANY, city="Melbourne", website=NORTHWIND),
         context=ResearchContext(**context),
-        coresignal=FakeCoreSignal(),
+        coresignal=FakeCoreSignal() if job_ads else FakeCoreSignal(job_ids=[]),
     )
 
 

@@ -4,7 +4,7 @@ On 23 Oct 2026, Levi asked for the questions and information needed to build the
 
 Written up for Levi on 24 Oct 2026: [SUMMARY.pdf](../../../documents/SUMMARY.pdf) to read, and [QUESTIONS.docx](../../../documents/QUESTIONS.docx) to fill in. SUMMARY.docx is the editable copy of the PDF. This file is the source for the questions. Keep its numbering the same as QUESTIONS.docx.
 
-Last updated 2026-11-30 (the Lead Finder questions from PLAN-V29 at the end of "The questions").
+Last updated 2026-12-02 (the Lead Finder's Core Signal questions from PLAN-V30 at the end of "The questions"; before that PLAN-V29's, 30 Nov).
 
 ## Summary of our discussion
 
@@ -101,6 +101,22 @@ Added 30 Nov 2026. These use the plan's numbers (L1 to L11 in [PLAN-V29](../../.
   - May we pay for it, and which plan?
   - Fast growth: is 20% more headcount in 12 months, or 10 or more job ads, right? Your hiring surge was open roles of 25% or more of the local staff. 10 job ads is a lot for a 60-person company and little for a 2,000-person one.
   - May a company from HubSpot go to Core Signal (its website only)? Today it never does.
+
+### Lead Finder, Core Signal (PLAN-V30)
+
+Added 2 Dec 2026. These use [PLAN-V30](../../../plan/PLAN-V30.md)'s numbers (L1 and L5). All of it is built but switched off until you agree to Core Signal's plan. Each is **TBC** until Levi answers.
+
+- **L1. Core Signal as a trigger.** Each run would also ask Core Signal for growing companies in its city, and pay to read the top 10 (140 credits). Two runs a week is about 1,120 credits a month (the plan's example), nearly half the smallest plan's 2,500. Two of our readings go with it:
+  - It looks for 25 to 300 people on a professional network: your 50 to 600 staff, halved, since such a network lists about half the real staff. The count is the whole company's. So a big company with a mid-size office in your city is left out. Should it look at those too?
+  - A company read this month isn't paid for again, and one already in HubSpot or researched in the last 30 days is left out before any research.
+- **L5. Core Signal's signs and strengths.** The code would add these from Core Signal's numbers:
+  - Hiring for the office itself (job ads for a workplace, facilities or office manager, or property): high, like a tenant advisor.
+  - A new CEO or managing director, COO, CFO, or head of people, HR, property, workplace or facilities in the last 180 days: medium.
+  - A new office or city since the month before: medium.
+  - None of these three is a growth sign, so none makes a lead Tier A or B on its own. Should any be?
+  - A capital raise from Core Signal: a Series B or later, private equity, an IPO or a debt raise in the last 18 months. Your section 4 says "a major debt raise, with stated growth plans": Core Signal can't show either, so any debt raise counts. Is that right?
+  - Fast growth counts the headcount in Australia when Core Signal has it. Growth overseas doesn't need an office here.
+  - Shrinking: 10% fewer people in 12 months takes 10 points off (moderate), unless a merger or an office consolidation explains it. Financial stress from news takes 20. Is 10% the right line, and is it moderate?
 
 ## Answers
 

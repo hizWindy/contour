@@ -77,7 +77,10 @@ def fake_core_signal() -> FakeCoreSignal:
         for company_id, name, growing in order
     }
     return FakeCoreSignal(
-        answers={}, companies=companies, search_ids=[company_id for company_id, _, _ in order]
+        answers={},
+        companies=companies,
+        search_ids=[company_id for company_id, _, _ in order],
+        job_ids=[],  # no job ads: the research's office roles search finds none (T2-4)
     )
 
 

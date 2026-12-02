@@ -1,6 +1,6 @@
 # Company criteria, version 2
 
-**Draft.** Levi to confirm. Last updated 2026-12-02 (Core Signal as a trigger, built but off, [PLAN-V30](../../../plan/PLAN-V30.md) T2-2; before that Core Signal's headcount history, built but off, [PLAN-V29](../../../plan/PLAN-V29.md) T2-3; how far back an automatic run looks, Levi's top industries and open roles, T2-1 and T2-2; past the lead stage, competitors and growth first, T1-1 to T1-3; before that Levi's 9 Nov changes, [PLAN-V11](../../../plan/PLAN-V11.md), and the lead card's Why now, [PLAN-V12](../../../plan/PLAN-V12.md)). The engine now follows this version. It was built following [PLAN-V2.md](../../../plan/PLAN-V2.md), and [version 1](Criteria_v1.md) is the old one. Every number here is still **TBC** until Levi confirms it, and the engine reads them from `criteria.yaml`, so a change from Levi is an edit to that file.
+**Draft.** Levi to confirm. Last updated 2026-12-02 (Core Signal as a trigger, its new signs and the shrinking dampener, built but off, [PLAN-V30](../../../plan/PLAN-V30.md) T2-2 and T2-4; before that Core Signal's headcount history, built but off, [PLAN-V29](../../../plan/PLAN-V29.md) T2-3; how far back an automatic run looks, Levi's top industries and open roles, T2-1 and T2-2; past the lead stage, competitors and growth first, T1-1 to T1-3; before that Levi's 9 Nov changes, [PLAN-V11](../../../plan/PLAN-V11.md), and the lead card's Why now, [PLAN-V12](../../../plan/PLAN-V12.md)). The engine now follows this version. It was built following [PLAN-V2.md](../../../plan/PLAN-V2.md), and [version 1](Criteria_v1.md) is the old one. Every number here is still **TBC** until Levi confirms it, and the engine reads them from `criteria.yaml`, so a change from Levi is an edit to that file.
 
 These rules decide which companies the research agent looks for, **before anyone calls them**. Everything new in this version is **TBC** (to be confirmed) until Levi checks it.
 
@@ -63,11 +63,14 @@ Levi said on 23 Nov that many leads came too late. One was about to move into it
 
 ### What changed on 2 Dec
 
-Al-khair, 2 Dec: Core Signal "is just the trigger … and also as a supplementary to track the growth", with data that helps the team ([PLAN-V30](../../../plan/PLAN-V30.md) choices 14 and 16). Built on 2 Dec 2026, **off** until Levi agrees to Core Signal's plan (PLAN-V30 L1). All **TBC**.
+Al-khair, 2 Dec: Core Signal "is just the trigger … and also as a supplementary to track the growth", with data that helps the team ([PLAN-V30](../../../plan/PLAN-V30.md) choices 14 and 16). Built on 2 Dec 2026, **off** until Levi agrees to Core Signal's plan (PLAN-V30 L1). The strengths and numbers are ours, **TBC** with Levi (L5).
 
 | # | Rule | Before 2 Dec | Since 2 Dec |
 |---|---|---|---|
 | 1 | Core Signal as a trigger | Core Signal only read a company the research had already found | A run's free Core Signal search finds companies in its city: 25 to 300 people on a professional network (the 50 to 600 staff range, halved), in a priority sector, in no excluded industry. The run pays to read the top 10 (140 credits, Al-khair's number, A2). A read whose numbers show fast growth becomes a company found, "Found by Core Signal", with its sign confirmed. One in HubSpot, a lead from the last 30 days, or one a lead showed past the lead stage in the last 18 months is left out before research. Section 4, PLAN-V30 T2-2 |
+| 2 | Signs from Core Signal | Core Signal only gave the fast growth sign | Three new signs, added by the code from Core Signal's numbers: hiring for the office itself (job ads for a workplace, facilities or office manager, or property), **high**; a new CEO, COO, CFO, or head of people or property in the last 180 days, **medium**; a new office or city since the month before, **medium**. None is a growth sign. A Series B or later, private equity, an IPO or a debt raise in the last 18 months is the capital raise sign, and "can pay" on the card. Section 4, PLAN-V30 T2-4 |
+| 3 | Fast growth in Australia | The whole company's headcount | The headcount in Australia, when Core Signal has it now and 12 months before. Growth overseas doesn't need an office here. PLAN-V30 T2-4 |
+| 4 | Shrinking | Not checked | A new dampener: the headcount fell 10% or more in 12 months (Australia first). Moderate, so 10 points off, unless a merger or an office consolidation explains it. PLAN-V30 T2-4 |
 
 ## 2. Does it fit?
 

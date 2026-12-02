@@ -248,6 +248,13 @@ dampeners:
     label: Financial stress
     strength: strong # layoffs, profit warnings, administration or a hiring freeze
     waived_by: [office_consolidation, merger_or_takeover] # Levi: unless part of a consolidation that creates a move
+  # PLAN-V30 T2-4 (choice 16): from Core Signal's headcount, by the code, in Australia when it has
+  # the count. Not checked without Core Signal's numbers. All TBC with Levi (L5).
+  - id: shrinking
+    label: "Shrinking: headcount down 10% or more in 12 months"
+    strength: moderate # our reading: a professional network's count is weaker evidence than layoffs news
+    down_pct: 10
+    waived_by: [office_consolidation, merger_or_takeover] # as financial stress: a merger often shrinks a company and still moves it
 
 fit:
   local_team_runs_project: true
@@ -351,6 +358,18 @@ triggers:
     - id: in_market # PLAN-V29 T1-1. Added by the code from the move stage (move_stage.in_market_sign), so it has no search
       label: In the market for space, with no new office chosen yet
       strength: medium # PLAN-V29 choice 6: a supporting sign, never a main one (TBC with Levi)
+    # PLAN-V30 T2-4 (choice 16): three signs only Core Signal's numbers give (core_signal_signs
+    # below), added by the code, so they have no search and Claude never reports them. None is a
+    # growth sign. Strengths are the plan's, TBC with Levi (L5).
+    - id: office_roles_hiring
+      label: Hiring for the office itself, like a workplace, facilities or office manager, or property
+      strength: high
+    - id: new_leader
+      label: A new CEO, COO, CFO, or head of people or property
+      strength: medium
+    - id: new_location
+      label: A new office or city since Core Signal's last read
+      strength: medium
   weak:
     - id: culture_change
       label: Culture change
@@ -364,6 +383,26 @@ triggers:
     - id: growth_list # PLAN-V16 T1-4, Levi's section 4. New: AFR Fast 100, Deloitte Technology Fast 50 and the like
       label: On a growth list, like the AFR Fast 100 or the Deloitte Technology Fast 50
       strength: low # low on its own: it supports other signs
+
+# Signs from Core Signal's numbers (PLAN-V30 T2-4, choice 16), added by the code while
+# size.growth_sources lists core_signal (coresignal_signs.py). Each is confirmed, its link is Core
+# Signal's page, and it is dated when it happened. The office roles' words are core_signal's
+# office_roles in queries.yaml. A senior title and a new office are the monthly tracking's own
+# (core/coresignal/moves.py), so they mean the same everywhere. Every number is TBC with Levi (L5).
+core_signal_signs:
+  office_roles: # Core Signal's job ads for the office's own roles, in Australia
+    sign: office_roles_hiring
+    within_days: 90 # posted in the last 90 days
+    ads_read: 5 # the plan: at most 5 ads read a company, 1 credit each. 0 turns this check off
+  new_leader: # a key executive with a senior title who joined lately (only the title and day kept)
+    sign: new_leader
+    within_days: 180 # the monthly tracking's own number (core/coresignal/moves.py), so a new leader means the same everywhere
+  new_location: # a city in the newest snapshot's offices that the one before didn't have
+    sign: new_location
+  funding: # a recent funding round of these kinds is the capital raise sign, and "can pay"
+    sign: capital_raise
+    booster: can_pay
+    rounds: [series b, series c, series d, series e, series f, series g, private equity, ipo, debt]
 
 # Rivals of a booming company (PLAN-V9 B5, Levi 2 Nov). When a lead in a priority sector is a Pass
 # or a Director review, one Claude web search names up to per_lead Australian rivals with an office
@@ -545,6 +584,8 @@ tbc:
     note: PLAN-V29 choice 14. Core Signal is built but off, until Levi agrees to its cost (L5). Its public pages (30 Nov) put its company data on every plan, from US$49 a month for 2,500 credits. Reading one company costs 14 credits, so that plan covers about 178 companies a month. A run reads at most 20 new ones, and a company is paid for once a month. Only a company with a known website is asked, and never one that came from HubSpot, since no switch lets HubSpot's companies go to Core Signal yet.
   - key: size.growth_numbers
     note: PLAN-V29 choice 14, our numbers. Fast growth when the headcount grew 20% or more in 12 months, or the company advertises 10 or more open jobs. Levi's hiring surge was open roles of 25% or more of the local staff, which a flat 10 jobs doesn't follow for a big company. The headcount is the people a professional network lists at the company, not its real staff, and a small count moves a lot (8 to 10 people is 25%).
+  - key: core_signal_signs
+    note: PLAN-V30 choice 16 (Al-khair, 2 Dec, data that helps the team), our readings, TBC with Levi (L5). (1) The strengths are the plan's. Hiring for the office itself is high (18 as the strongest sign), a new leader and a new office or city are medium (10). Each earns 8 as another sign. None is a growth sign, so on its own none makes a lead Tier A or B. (2) Office roles are job ads in Australia posted in the last 90 days with a title holding workplace, facilities, office manager or property, read 5 at most (1 credit each). The code checks each title again, since a search can be loose. (3) A new leader is a CEO or managing director, COO, CFO, or a head of people, HR, property, workplace or facilities, never a deputy or an assistant, who joined in the last 180 days. The titles and the 180 days are the monthly tracking's own (core/coresignal/moves.py), so a new leader means the same everywhere. The person is never kept, only the title and the day. (4) A new office or city is one in Australia (or with no country given) that the newest snapshot has and the month before didn't, the tracking's own rule, so it needs two months of reads. An older read with no office list says nothing. (5) A capital raise from Core Signal is a Series B or later, private equity, an IPO or a debt raise, announced in the last 18 months (triggers.recent_months), as Levi's section 4 says. An amount isn't checked, and nor are growth plans. It also shows "can pay" on the card, which earns no points. (6) The fast growth sign counts the headcount in Australia (or Australia and New Zealand) when Core Signal has it now and 12 months before, else the whole company's. Growth overseas doesn't need an office here.
   - key: trigger_sources
     note: PLAN-V30 choice 14, our readings, TBC. (1) Off until Levi agrees to Core Signal's plan (L1), and it needs size.growth_sources to list core_signal too. (2) Core Signal's headcount is the people a professional network lists at the company, worldwide, about half its real staff (size.linkedin_staff_multiplier, 2). So the search looks for 25 to 300 people, the size range of 50 to 600 staff halved. A big company with a mid-size office in the city is left out, and so is a company under 25 people that is growing into the range. (3) Its industry names are Core Signal's, not Claude's groups, and every name is a guess until T1-4 runs with the trial key. (4) Whether a search can filter on growth is not known yet (core_signal.growth_filter in queries.yaml, off), so every paid read checks the growth marks itself. (5) A run reads at most 10 companies (Al-khair, A2), each 14 credits, and a company read in the last 30 days is read again from its snapshot, free. (6) A company read that is already a lead from the last 30 days, or that a lead from the last 18 months (triggers.recent_months) showed past the lead stage, is left out before research, and so is one our HubSpot copy has (by its website, as in every Find new leads run).
   - key: size.grow_into_range_months
@@ -608,7 +649,7 @@ tbc:
   - key: office_age.tenure_fitout_years
     note: Levi's section 4 (PLAN-V16 T1-4), long tenure. 8 or more years at the address, a company that is stable or growing, and no known fitout there in the last 5 years. A year is enough for the move-in ("at this address since at least 2017"). Ten or more years is the strongest, so T1-6 gives it more points in the score.
   - key: dampeners
-    note: Levi's section 5 (PLAN-V16 T1-5). The five dampeners and which are strong or moderate are his, and so is "found or not found, never none". Our reading, for Levi to confirm. (1) His "moderate to strong" procurement flags are strong for a tender portal or offshore or central global buying, and moderate for lowest-price tenders or design and build bought apart. A flag with no kind is moderate. (2) A fitout or move with no date counts as moderate. (3) His "still list the lead if hiring would outgrow the space within 24 months" means the dampener takes nothing off, when the company plans to hire a lot and says it will need more space than it has now by a date inside 24 months. (4) His "unless it is part of a consolidation that creates a move" is a merger or takeover sign, or an office consolidation sign. (5) In version 2, a company in administration or cutting staff fast was a Drop. It is a strong dampener now (T1-6), no longer a Drop. The check adds up to 3 web searches a company on top of `company_max_searches`, so a researched company may use 3 more than that setting says. The money limits are the same.
+    note: Levi's section 5 (PLAN-V16 T1-5). The five dampeners and which are strong or moderate are his, and so is "found or not found, never none". Our reading, for Levi to confirm. (1) His "moderate to strong" procurement flags are strong for a tender portal or offshore or central global buying, and moderate for lowest-price tenders or design and build bought apart. A flag with no kind is moderate. (2) A fitout or move with no date counts as moderate. (3) His "still list the lead if hiring would outgrow the space within 24 months" means the dampener takes nothing off, when the company plans to hire a lot and says it will need more space than it has now by a date inside 24 months. (4) His "unless it is part of a consolidation that creates a move" is a merger or takeover sign, or an office consolidation sign. (5) In version 2, a company in administration or cutting staff fast was a Drop. It is a strong dampener now (T1-6), no longer a Drop. The check adds up to 3 web searches a company on top of `company_max_searches`, so a researched company may use 3 more than that setting says. The money limits are the same. (6) PLAN-V30 T2-4 (choice 16) adds shrinking, our reading, TBC with Levi (L5). The headcount fell 10% or more in 12 months, by Core Signal's numbers, in Australia when it has them. It is moderate (10 off), because a professional network's count is weaker evidence than news of layoffs, and a merger or an office consolidation waives it, as for financial stress. Without Core Signal's numbers it is not checked, and that changes no confidence.
   - key: source_domains
     note: First draft. The test set will show which sites matter. Since PLAN-V16 T1-7 the two property tools have their own kind, and both sites are on the blocked list too, so Claude's web tool never reads them. Property Daily's terms need written approval before a program stores or reads it, and Arealytics's data stays out of Claude until Arealytics approves (choice 8). The kind is for facts our connector reads (T1-8). Whether Claude may read Arealytics's public pages is for Al-khair and Levi. Since T1-8, spatialgroup.com.au is on both lists too, because Property Daily's pages are on its publisher's site (T2-2). The whole site is blocked for Claude, its public news too (our choice).
   - key: sources_rank

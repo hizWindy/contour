@@ -1,6 +1,6 @@
 # Company criteria, version 3
 
-**Draft.** Levi to confirm. Last updated 2026-12-02 (Core Signal as a trigger, built but off, [PLAN-V30](../../../plan/PLAN-V30.md) T2-2; before that, 30 Nov: competitors left out, growth first and how far back automatic runs look, top industries and open roles, and Core Signal's headcount history, built but off, [PLAN-V29](../../../plan/PLAN-V29.md) T1-2, T1-3, T2-1 to T2-3; before that [PLAN-V16](../../../plan/PLAN-V16.md), Track 1). This is Levi's refinement notes of 15 Nov 2026 (`documents/lead-finder-docs/LEVI_LEAD_FINDER_REFINEMENT.MD`, kept off GitHub), in plain words and with his section numbers. [Version 2](Criteria_v2.md) stays as the old version. The engine follows version 3 only after PLAN-V16 is merged. It reads every number from `criteria.yaml`, so a change from Levi is an edit to that file.
+**Draft.** Levi to confirm. Last updated 2026-12-02 (Core Signal as a trigger, its new signs and the shrinking dampener, built but off, [PLAN-V30](../../../plan/PLAN-V30.md) T2-2 and T2-4; before that, 30 Nov: competitors left out, growth first and how far back automatic runs look, top industries and open roles, and Core Signal's headcount history, built but off, [PLAN-V29](../../../plan/PLAN-V29.md) T1-2, T1-3, T2-1 to T2-3; before that [PLAN-V16](../../../plan/PLAN-V16.md), Track 1). This is Levi's refinement notes of 15 Nov 2026 (`documents/lead-finder-docs/LEVI_LEAD_FINDER_REFINEMENT.MD`, kept off GitHub), in plain words and with his section numbers. [Version 2](Criteria_v2.md) stays as the old version. The engine follows version 3 only after PLAN-V16 is merged. It reads every number from `criteria.yaml`, so a change from Levi is an edit to that file.
 
 **TBC** means to be confirmed. It marks what Levi's notes don't say, where we had to choose. The questions for Levi are at the end.
 
@@ -125,6 +125,19 @@ Tenure is a very high sign on its own. Any growth sign on top makes it a strong 
   - Four strengths moved to match (the table above). The tenant advisor stays high, as an office sign.
   - A lease ending now means one with no new office chosen. A company that has picked one is past the lead stage.
   - Which signs count as growth is for Levi (L3). Our reading leaves out a hiring push, a growth list, a new business unit and a new facility.
+- **Signs from Core Signal (PLAN-V30 T2-4, 2 Dec, TBC with Levi, L5).** Built, but off with Core Signal. The code adds them from Core Signal's numbers, never Claude or a search. Each is confirmed, and dated when it happened.
+
+  | Sign | Strength | When | Points |
+  |---|---|---|---|
+  | Hiring for the office itself (new) | High | Job ads in Australia for a workplace, facilities or office manager, or property, posted in the last 90 days. A free search, then up to 5 ads read, 1 credit each | 18 as the strongest sign, else 8 |
+  | A new leader (new) | Medium | A CEO or managing director, COO, CFO, or a head of people, HR, property, workplace or facilities, who joined in the last 180 days. Never a deputy or an assistant | 10, else 8 |
+  | A new office or city (new) | Medium | An office in Australia the month before didn't list. It needs two months of reads | 10, else 8 |
+  | Capital raise (from Core Signal too) | High | A Series B or later, private equity, an IPO or a debt raise in the last 18 months. It also shows "can pay" on the card, which earns no points | 18, else 8 |
+  | Fast growth (counted in Australia first) | Very high | The headcount in Australia grew 20% or more in 12 months, when Core Signal has it. Else the whole company's, or 10 or more job ads | 25, else 8 |
+
+  - None of the three new ones is a growth sign, so none makes a lead Tier A or B on its own. Whether they should is for Levi.
+  - A new leader and a new office mean the same as in the monthly tracking (choice 15), so My accounts' "Jump on this now" and these signs agree.
+  - The person is never kept: only the job title and the day.
 
 ## 5. Dampeners
 
@@ -146,13 +159,14 @@ A dampener lowers a lead's score. It never removes the lead. Search for each one
 
 **How we apply this (TBC):**
 - **Five dampeners, six rows.** The two fitout rows are one dampener with two strengths: strong up to 3 years ago, moderate from 3 to 5 years. A fitout longer ago than 5 years doesn't count.
-- **Every lead lists all five.** Each is **found**, **not found** (the check ran and showed nothing) or **not checked** (nobody could check: a lead made before this rule, or a search that was skipped). A check that is not checked says nothing either way.
+- **Every lead lists all five** (six since PLAN-V30 T2-4, with shrinking, below). Each is **found**, **not found** (the check ran and showed nothing) or **not checked** (nobody could check: a lead made before this rule, or a search that was skipped). A check that is not checked says nothing either way.
 - **The search.** The research has a fourth angle, `dampeners`, with up to 3 web searches a company. They are on top of the 12 the Settings page allows, so a company may use 3 more. The money limits are the same. Claude answers each of the four checks `found` or `not_found`, and a found one needs a page we read. Without one, it goes back to "not checked".
 - **Facts we already hold count too.** The move-in date and the last fitout feed the first dampener, and a company that buys fitouts only through tender portals feeds procurement. So a card never says "not found" beside a fitout it shows elsewhere.
 - **A fitout with no date** counts as moderate, and says "date not known".
 - **Outgrow rule.** A found dampener takes nothing off when the company plans to hire a lot, says it will need more space than it has now, and needs it within 24 months. The card still shows it as found, with the reason. This is our reading of "still list the lead".
 - **Consolidation.** Financial stress takes nothing off when the company has a merger or takeover sign, or an office consolidation sign.
 - **The points.** A found dampener takes 20 off (strong) or 10 off (moderate) in the score (section 6), unless it is waived.
+- **Shrinking (PLAN-V30 T2-4, 2 Dec, TBC with Levi, L5).** A sixth dampener: the headcount fell 10% or more in 12 months, by Core Signal's numbers, in Australia when it has them. It is moderate (10 off), because a professional network's count is weaker evidence than news of layoffs (financial stress, strong). A merger or an office consolidation waives it, as for financial stress. Without Core Signal's numbers it is not checked, and that changes no confidence.
 
 ## 6. Scoring
 
@@ -349,3 +363,4 @@ These are marked **TBC** above. Each is our proposal until he confirms it.
 13. Your top 5 industries and the roles each hires when it grows (L4, PLAN-V29). We started with energy transition, defence, critical minerals, engineering and technical services, and technology and telecommunications.
 14. Core Signal (L5, PLAN-V29 T2-3): may we pay for it (from US$49 a month for 2,500 credits, about 178 companies)? Is fast growth right at 20% more headcount in 12 months, or 10 or more job ads? Your hiring surge was open roles of 25% or more of the local staff.
 15. Core Signal as a trigger (PLAN-V30 L1, T2-2): may each run find companies by their numbers, paying for 10 reads (140 credits)? It searches 25 to 300 people on a professional network, your 50 to 600 staff halved. Should it also look at bigger companies with a mid-size office in your city?
+16. Core Signal's new signs (PLAN-V30 L5, T2-4): hiring for the office itself high, a new leader and a new office medium, and none of them a growth sign? Is 180 days right for a new leader? Is shrinking (10% fewer people in 12 months) a moderate dampener, 10 points off?

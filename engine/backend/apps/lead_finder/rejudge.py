@@ -29,6 +29,7 @@ from apps.lead_finder.coresignal_company import (
     SOURCE,
     GrowthFacts,
     Regrown,
+    growth_headcount,
     regrow,
     wants_growth,
 )
@@ -102,12 +103,20 @@ def rejudge(
     the snapshot's when it is newer than the card's own read."""
     facts = CompanyFacts.model_validate(card["facts"])
     hubspot = TypeAdapter(HubSpotMatch).validate_python(card["hubspot"])
+    growth = card_growth(card)
     regrown = None
     if snapshot is not None:
-        regrown = regrow(facts, card_growth(card), snapshot, company, rules)
+        regrown = regrow(facts, growth, snapshot, company, rules, today=today)
         if regrown is not None:
-            facts = regrown.facts
-    now = judge(facts, hubspot, rules, today, overrides=overrides_of(card))
+            facts, growth = regrown.facts, regrown.growth
+    now = judge(
+        facts,
+        hubspot,
+        rules,
+        today,
+        overrides=overrides_of(card),
+        headcount=growth_headcount(growth),  # the shrinking dampener (PLAN-V30 T2-4)
+    )
     changes = _changes(card.get("checks", []), now)
     if regrown is not None and regrown.sign_was != regrown.sign_now:
         changes.append(SIGN_GONE if regrown.sign_was else SIGN_CAME)

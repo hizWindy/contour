@@ -15,6 +15,7 @@ from pydantic import TypeAdapter
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.lead_finder.coresignal_company import growth_headcount
 from apps.lead_finder.research import LeadCard, apply_verdict, verdict_columns
 from apps.lead_finder.rules import LeadFinderRules
 from apps.lead_finder.scoring import Override, judge
@@ -75,6 +76,7 @@ async def override_exclusion(
         rules,
         moment.astimezone(MELBOURNE).date(),
         overrides={excluded.reason_id: Override(by=by, at=moment)},
+        headcount=growth_headcount(card.growth),  # the shrinking dampener (PLAN-V30 T2-4)
     )
     changed = apply_verdict(card, verdict)
     await session.execute(update(Lead).where(Lead.id == lead_id).values(**verdict_columns(changed)))

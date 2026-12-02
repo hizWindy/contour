@@ -431,3 +431,7 @@ core_signal:
     - Interior Design
     - Design Services
   growth_filter: false
+  # PLAN-V30 T2-4 (choice 16): the office roles sign (core_signal_signs in criteria.yaml). A job ad
+  # title with one of these, as whole words, is a role for the office itself. The free job ad search
+  # sends them, with the company's website. Our first draft, TBC with Levi.
+  office_roles: [workplace, facilities, office manager, property]

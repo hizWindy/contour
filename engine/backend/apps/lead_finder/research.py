@@ -71,14 +71,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.lead_finder.context import CreditMeter, Origin, ResearchContext, Signal
 from apps.lead_finder.coresignal_company import (
     GrowthFacts,
+    MoreSigns,
     growth_for_card,
+    growth_headcount,
     growth_problem_of,
     is_core_signal_link,
+    kept_office_roles,
     look_up_growth,
+    more_signs,
     wants_growth,
     with_growth_sign,
+    with_signs,
     with_trigger_signs,
 )
+from apps.lead_finder.coresignal_signs import with_boosters
 from apps.lead_finder.fields import (
     AngleNotes,
     CompanyCoreForm,
@@ -797,6 +803,9 @@ async def refill_lead(
     finally:
         _log_replies(session, job)
         await session.commit()
+    # The office roles came from a paid job ad search, which a re-fill never makes: it keeps the
+    # old card's (PLAN-V30 T2-4). Core Signal's other signs come again from the saved numbers.
+    facts = with_signs(facts, kept_office_roles(old.facts, rules))
 
     card, hubspot, place, metro, profile_text = await _judge_and_card(
         session, embedder, job, facts, dropped, covered, now, None, None
@@ -1011,8 +1020,11 @@ async def _judge_and_card(
     website = facts.website.value or request.website
     # Core Signal's growth numbers (PLAN-V29 T2-3), while it is on: the card shows them, and they
     # may add the fast growth sign before the rules judge the lead
-    growth = await _growth_step(session, job, website, coresignal, now)
+    step = await _growth_step(session, job, website, coresignal, now)
+    growth = step.growth
     facts = with_growth_sign(facts, growth, rules)
+    # The other signs Core Signal's numbers show, and its "can pay" (PLAN-V30 T2-4)
+    facts = with_boosters(with_signs(facts, step.more.signs), step.more.boosters)
     staff, from_signalhire, signalhire_people = await _signalhire_step(
         session, job, facts, metro, website, signalhire
     )
@@ -1030,7 +1042,9 @@ async def _judge_and_card(
     ):
         if entry is not None:
             sources.append(entry)
-    verdict = mark_search_signs(judge(facts, hubspot, rules, job.today), from_search)
+    verdict = mark_search_signs(
+        judge(facts, hubspot, rules, job.today, headcount=growth_headcount(growth)), from_search
+    )
     headcount = headcount_of(facts, rules)
     card = LeadCard(
         id=job.id,
@@ -1433,30 +1447,42 @@ async def _signalhire_step(
     return candidate, notes, people
 
 
+@dataclass
+class GrowthStep:
+    """What Core Signal adds to a card: its growth numbers, and the other signs and boosters its
+    numbers show (PLAN-V30 T2-4)."""
+
+    growth: GrowthFacts | None = None
+    more: MoreSigns = field(default_factory=MoreSigns)
+
+
 async def _growth_step(
     session: AsyncSession,
     job: Job,
     website: str | None,
     given: CoreSignal | None,
     now: datetime,
-) -> GrowthFacts | None:
+) -> GrowthStep:
     """Core Signal's growth numbers for the card (PLAN-V29 T2-3): the headcount now and 12 months
     before, and the job ads open. Only while `core_signal` is in `size.growth_sources` and there is
     a key (or a fake): else nothing is asked and nothing is said. Nothing for a company that came
     from HubSpot, for one too small to research, or for a lead saved after an error: none of them
     is paid for. A re-fill uses the saved copy only. Whatever goes wrong is a line in the card's
-    problems: the lead is still saved and the run goes on."""
+    problems: the lead is still saved and the run goes on. With the numbers on the card, the other
+    signs they show come too (PLAN-V30 T2-4, `more_signs`): a capital raise, a new leader, a new
+    office, and the office roles from a job ad search (not on a re-fill)."""
     if job.no_signalhire or job.too_small is not None:
-        return None
+        return GrowthStep()
     if not wants_growth(job.rules, origin=job.context.origin):
-        return None
+        return GrowthStep()
     owned = None if given is not None else get_coresignal(job.settings)  # closed below
     client: CoreSignal | None = given if given is not None else owned
     if client is None:  # no key: Core Signal is off
-        return None
+        return GrowthStep()
+    paying = client if job.growth_may_pay else None
     try:
         lookup = await look_up_growth(
-            client if job.growth_may_pay else None,
+            paying,
             session,
             website=website,
             settings=job.settings,
@@ -1464,18 +1490,31 @@ async def _growth_step(
             now=now,
             run_id=job.context.run_id,
         )
+        job.problems.extend(lookup.problems)
+        if lookup.details is None:
+            return GrowthStep()
+        growth, other_company = growth_for_card(
+            lookup.details, job.company, job.rules, record=lookup.record
+        )
+        if other_company is not None:
+            job.problems.append(other_company)
+        if growth is None:
+            return GrowthStep()
+        more = await more_signs(
+            paying,
+            session,
+            website=growth.website,
+            record=lookup.record,
+            rules=job.rules,
+            credits=job.growth_credits,
+            today=job.today,
+            run_id=job.context.run_id,
+        )
+        job.problems.extend(more.problems)
+        return GrowthStep(growth, more)
     finally:
         if owned is not None:
             await owned.aclose()
-    job.problems.extend(lookup.problems)
-    if lookup.details is None:
-        return None
-    growth, other_company = growth_for_card(
-        lookup.details, job.company, job.rules, record=lookup.record
-    )
-    if other_company is not None:
-        job.problems.append(other_company)
-    return growth
 
 
 async def _too_small(session: AsyncSession, job: Job, given: SignalHire | None) -> str | None:

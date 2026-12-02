@@ -46,19 +46,46 @@ import logging
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
-from pydantic import Field, ValidationError
+from pydantic import ConfigDict, Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder.context import CreditMeter, Origin, Signal
-from apps.lead_finder.fields import CompanyFacts, TriggerFound
+from apps.lead_finder.coresignal_signs import (
+    JOBS_PROBLEM,
+    Headcounts,
+    can_pay,
+    funding_sign,
+    grows,
+    growth_sentence,
+    headcount_change,
+    headcounts,
+    leader_sign,
+    location_sign,
+    office_roles_sign,
+    record_headcounts,
+    with_boosters,
+    year_before,
+)
+from apps.lead_finder.coresignal_signs import (
+    SOURCE_NAME as SOURCE_NAME,
+)
+from apps.lead_finder.coresignal_signs import (
+    SOURCE_URL as SOURCE_URL,
+)
+from apps.lead_finder.coresignal_signs import (
+    read_day as read_day,
+)
+from apps.lead_finder.fields import BoosterFound, CompanyFacts, TriggerFound
 from apps.lead_finder.rules import LeadFinderRules, load_rules
 from apps.lead_finder.sanitize import clean_domain, one_line
+from apps.lead_finder.scoring import HeadcountChange
 from apps.lead_finder.sources import host_of, url_key
 from apps.lead_finder.tables import CoreSignalDetails
+from core.api.models import no_default_in_types, optional_in_types
 from core.config import Settings
 from core.coresignal.client import CREDITS_PER_COMPANY, CoreSignal
 from core.coresignal.details import CoreSignalCompany
@@ -69,20 +96,16 @@ from core.coresignal.growth import (
     GrowthSummary,
     change_pct,
     growth_summary,
-    meets_marks,
     newest_by_domain,
     save_snapshot,
+    snapshots_of,
 )
-from core.coresignal.growth import growth_words as sign_words
 from core.coresignal.growth import same_company as same_company
 from core.coresignal.record import GrowthRecord
 
 log = logging.getLogger(__name__)
 
 SOURCE = "core_signal"  # its id in size.growth_sources
-SOURCE_NAME = "Core Signal"
-# The link for its numbers on the card: Core Signal has no public page for each company
-SOURCE_URL = "https://coresignal.com/"
 PROBLEM = "Core Signal growth numbers"  # starts each line this step adds to the card's problems
 STEP_SECONDS = 60.0  # the whole read, so a slow Core Signal can't hold a research for long
 MAX_TEXT_CHARS = 120  # a name or a country: one line, cut after reading
@@ -95,14 +118,45 @@ class GrowthFacts(GrowthSummary):
     card made before PLAN-V30 has only the headcount now and 12 months ago, the change and the job
     ads: its other numbers are empty until `rejudge` reads the newest snapshot."""
 
+    # PLAN-V30 T2-4's field is left out of `required` in the website's types, so a screen's test
+    # data written before it still type-checks. The API always sends it.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("headcount_au_12m_ago"))
+
     url: str = Field(description="A page about the source. It has no page for each company.")
     company: str | None = Field(description="The company's name as the source has it")
     website: str = Field(description="The website the source was asked by")
     added_sign: str | None = Field(
         description="The sign these numbers added, fast_growth, when the count grew 20% or more "
-        "in 12 months or there are 10 or more job ads open (TBC with Levi). Empty when they "
-        "added none."
+        "in 12 months or there are 10 or more job ads open (TBC with Levi). The count is the "
+        "one in Australia when Core Signal has it (PLAN-V30 T2-4). Empty when they added none."
     )
+    headcount_au_12m_ago: int | None = Field(
+        None,
+        description="The headcount in Australia 12 months before, when Core Signal has it (PLAN-"
+        "V30 T2-4). With `headcount_au`, the fast growth sign and the shrinking dampener count "
+        "Australia first",
+        json_schema_extra=no_default_in_types,
+    )
+
+
+def facts_headcounts(growth: GrowthFacts) -> Headcounts:
+    """The card's headcounts for the growth rules: Australia's when both are known (PLAN-V30
+    T2-4), else the whole company's."""
+    return headcounts(
+        growth.headcount_now,
+        growth.headcount_12m_ago,
+        growth.headcount_au,
+        growth.headcount_au_12m_ago,
+        growth.au_scope,
+    )
+
+
+def growth_headcount(growth: GrowthFacts | None) -> HeadcountChange | None:
+    """What the shrinking dampener reads from a card's growth numbers (PLAN-V30 T2-4,
+    `scoring.judge`'s `headcount`), or None without them."""
+    if growth is None:
+        return None
+    return headcount_change(facts_headcounts(growth), growth.read_at)
 
 
 @dataclass
@@ -307,7 +361,8 @@ def growth_for_card(
     """The card's numbers from a saved or new copy, and a line for the problems when the copy is
     another company's: then its numbers aren't used. With the read's whole `record` (a new read
     or a snapshot), the card also gets the headcount in Australia, the monthly lines and the job
-    ads' trend (PLAN-V30 choice 10); an older saved copy gives the headcounts and job ads only."""
+    ads' trend (PLAN-V30 choice 10); an older saved copy gives the headcounts and job ads only.
+    The growth marks count the headcount in Australia first (PLAN-V30 T2-4)."""
     if not same_company(company, details.name):
         return None, (
             f"{PROBLEM}: Core Signal's record for {details.website} is {details.name}, another "
@@ -322,9 +377,7 @@ def growth_for_card(
         open_jobs=details.open_jobs,
     )
     summary = growth_summary(numbers, details.fetched_at)
-    met = meets_marks(
-        details.headcount_now, details.headcount_12m_ago, details.open_jobs, marks_of(rules)
-    )
+    met = grows(record_headcounts(numbers), details.open_jobs, marks_of(rules))
     return (
         GrowthFacts(
             **summary.model_dump(),
@@ -332,6 +385,7 @@ def growth_for_card(
             company=details.name,
             website=details.website,
             added_sign=rules.criteria.size.growth_numbers.sign if met else None,
+            headcount_au_12m_ago=year_before(numbers.headcount_au_by_month),
         ),
         None,
     )
@@ -339,34 +393,21 @@ def growth_for_card(
 
 def record_grows(record: GrowthRecord, rules: LeadFinderRules) -> bool:
     """Whether a Core Signal read meets the rules' growth marks (`size.growth_numbers`, TBC with
-    Levi): the test the card's sign and the trigger (PLAN-V30 T2-2) both use."""
-    return meets_marks(
-        record.headcount_now, record.headcount_year_ago, record.open_jobs, marks_of(rules)
-    )
+    Levi), Australia first (PLAN-V30 T2-4): the test the card's sign and the trigger (PLAN-V30
+    T2-2) both use."""
+    return grows(record_headcounts(record), record.open_jobs, marks_of(rules))
 
 
 def record_words(record: GrowthRecord, rules: LeadFinderRules) -> str:
     """The sign's sentence for a read, with only the numbers that met their mark, like "Core
-    Signal: its headcount grew 24% in 12 months (250 to 310)." """
-    said = sign_words(
-        record.headcount_now, record.headcount_year_ago, record.open_jobs, marks_of(rules)
-    )
-    return one_line(said, MAX_SIGN_CHARS)
+    Signal: its headcount in Australia grew 24% in 12 months (230 to 285)." """
+    return growth_sentence(record_headcounts(record), record.open_jobs, marks_of(rules))
 
 
 def growth_words(growth: GrowthFacts, rules: LeadFinderRules) -> str:
     """The sign's sentence, with only the numbers that met their mark, like "Core Signal: its
     headcount grew 24% in 12 months (250 to 310), and it has 14 job ads open." """
-    said = sign_words(
-        growth.headcount_now, growth.headcount_12m_ago, growth.open_jobs, marks_of(rules)
-    )
-    return one_line(said, MAX_SIGN_CHARS)
-
-
-def read_day(read_at: datetime) -> str:
-    """The day of a read, as a sign's date: its UTC day, so a sign from the same read always has
-    the same date, whichever path made it."""
-    return read_at.astimezone(UTC).date().isoformat()
+    return growth_sentence(facts_headcounts(growth), growth.open_jobs, marks_of(rules))
 
 
 def growth_sign(growth: GrowthFacts | None, rules: LeadFinderRules) -> TriggerFound | None:
@@ -437,6 +478,83 @@ def with_trigger_signs(
     return with_signs(facts, signs)
 
 
+# --- More signs from Core Signal, in the research (PLAN-V30 T2-4) --------------------------------
+
+
+@dataclass
+class MoreSigns:
+    """The signs and boosters Core Signal's numbers add to a card beyond fast growth, and the lines
+    for its problems."""
+
+    signs: list[TriggerFound] = field(default_factory=list)
+    boosters: list[BoosterFound] = field(default_factory=list)
+    problems: list[str] = field(default_factory=list)
+
+
+def kept_office_roles(facts: CompanyFacts, rules: LeadFinderRules) -> list[TriggerFound]:
+    """The office roles sign on a card's facts (PLAN-V30 T2-4): it came from a paid job ad search,
+    so a re-fill, which pays for nothing, keeps it."""
+    sign_id = rules.criteria.core_signal_signs.office_roles.sign
+    return [sign for sign in facts.triggers if is_our_sign(sign) and sign.id == sign_id]
+
+
+async def location_of(
+    session: AsyncSession, domain: str, rules: LeadFinderRules
+) -> TriggerFound | None:
+    """The new location sign from the company's two newest snapshots (`location_sign`), free. The
+    session's transaction is ended after, so no connection is held."""
+    try:
+        newest = await snapshots_of(session, domain, limit=2)
+    finally:
+        await session.rollback()
+    if len(newest) < 2:
+        return None
+    return location_sign(newest[0], newest[1], rules)
+
+
+async def more_signs(
+    client: CoreSignal | None,
+    session: AsyncSession,
+    *,
+    website: str | None,
+    record: GrowthRecord | None,
+    rules: LeadFinderRules,
+    credits: CreditMeter,
+    today: date,
+    run_id: uuid.UUID | None = None,
+) -> MoreSigns:
+    """The research's other Core Signal signs, once its growth numbers are on the card: a capital
+    raise, "can pay" and a new leader from the read's `record` (free), a new office or city from the
+    two newest snapshots (free), and the office roles from a job ad search (free, then up to 5 ads
+    at 1 credit each, from `credits`; only with a `client`, so never on a re-fill). Never raises,
+    except a cancel: a failure is a line in the problems."""
+    found = MoreSigns()
+    if record is not None:
+        found.signs += record_signs(record, rules, today)
+        found.boosters += record_boosters(record, rules, today)
+    domain = domain_of(website)
+    if domain is None:
+        return found
+    try:
+        location = await location_of(session, domain, rules)
+        if location is not None:
+            found.signs.append(location)
+        if client is not None:
+            async with asyncio.timeout(STEP_SECONDS):
+                sign, problems = await office_roles_sign(
+                    client, domain, rules, credits, today, run_id=run_id
+                )
+            found.problems += problems
+            if sign is not None:
+                found.signs.append(sign)
+    except TimeoutError:
+        found.problems.append(f"{JOBS_PROBLEM}: Core Signal took too long.")
+    except Exception as error:  # a bug here must not lose a lead the research has paid for
+        log.warning("coresignal_more_signs_failed", extra={"reason": type(error).__name__})
+        found.problems.append(f"{JOBS_PROBLEM}: they couldn't be read.")
+    return found
+
+
 # --- A read that gave no numbers (PLAN-V30 T1-1) ------------------------------------------------
 
 
@@ -475,9 +593,32 @@ class Regrown:
 
 
 def is_our_sign(sign: TriggerFound) -> bool:
-    """A sign these numbers added: its link is Core Signal's own page, which no web page Claude
-    reads has."""
-    return url_key(sign.source_url) == url_key(SOURCE_URL)
+    """A sign Core Signal's numbers added: its link is Core Signal's own page, which no web page
+    Claude reads has."""
+    return is_core_signal_link(sign.source_url)
+
+
+def record_signs(record: GrowthRecord, rules: LeadFinderRules, today: date) -> list[TriggerFound]:
+    """The signs one read shows besides fast growth (PLAN-V30 T2-4): a recent capital raise and a
+    new senior leader. Pure code, free."""
+    signs = (funding_sign(record, rules, today), leader_sign(record, rules, today))
+    return [sign for sign in signs if sign is not None]
+
+
+def record_boosters(
+    record: GrowthRecord, rules: LeadFinderRules, today: date
+) -> list[BoosterFound]:
+    """The boosters one read shows (PLAN-V30 T2-4): "can pay" after a recent capital raise."""
+    booster = can_pay(record, rules, today)
+    return [] if booster is None else [booster]
+
+
+def _from_one_read(rules: LeadFinderRules) -> set[str]:
+    """The signs one snapshot shows, so `regrow` makes them again: fast growth, a capital raise
+    and a new leader. A new office needs two snapshots and the office roles a job ad search, so
+    theirs stay as the research found them."""
+    signs = rules.criteria.core_signal_signs
+    return {rules.criteria.size.growth_numbers.sign, signs.funding.sign, signs.new_leader.sign}
 
 
 def regrow(
@@ -486,20 +627,35 @@ def regrow(
     snapshot: GrowthSnapshot,
     company: str,
     rules: LeadFinderRules,
+    *,
+    today: date,
 ) -> Regrown | None:
     """The facts and the card's growth numbers with the newest snapshot, or None when it is no
-    newer than the card's own read. Core Signal's sign from the older numbers is taken out first,
-    then the newest numbers' sign is added when they meet the marks, so a sign can go as well as
-    come. A snapshot of another company leaves the card with no numbers and no sign, as a research
-    would. Pure code: the caller reads the snapshot, for free."""
+    newer than the card's own read. Core Signal's signs from the older numbers are taken out
+    first, then the newest numbers' signs are added when they meet their rules, so a sign can go
+    as well as come: fast growth, a capital raise and a new leader (PLAN-V30 T2-4), and its "can
+    pay". A snapshot of another company leaves the card with none, as a research would. Pure code:
+    the caller reads the snapshot, for free."""
     if growth is not None and snapshot.read_at < growth.read_at:
         return None
-    sign_was = any(is_our_sign(sign) for sign in facts.triggers)
+    growth_sign_id = rules.criteria.size.growth_numbers.sign
+    remade = _from_one_read(rules)
+    sign_was = any(is_our_sign(sign) and sign.id == growth_sign_id for sign in facts.triggers)
     kept = facts.model_copy(
-        update={"triggers": [sign for sign in facts.triggers if not is_our_sign(sign)]}
+        update={
+            "triggers": [
+                sign for sign in facts.triggers if not (is_our_sign(sign) and sign.id in remade)
+            ],
+            "boosters": [
+                booster for booster in facts.boosters if not is_core_signal_link(booster.source_url)
+            ],
+        }
     )
     details = build_details(snapshot.record, snapshot.domain, snapshot.read_at)
     new_growth, _ = growth_for_card(details, company, rules, record=snapshot.record)
     new_facts = with_growth_sign(kept, new_growth, rules)
-    sign_now = any(is_our_sign(sign) for sign in new_facts.triggers)
+    if new_growth is not None:
+        new_facts = with_signs(new_facts, record_signs(snapshot.record, rules, today))
+        new_facts = with_boosters(new_facts, record_boosters(snapshot.record, rules, today))
+    sign_now = any(is_our_sign(sign) and sign.id == growth_sign_id for sign in new_facts.triggers)
     return Regrown(new_facts, new_growth, sign_was, sign_now)

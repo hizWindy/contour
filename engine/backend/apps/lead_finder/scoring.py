@@ -223,6 +223,21 @@ class Verdict(BaseModel):
 
 
 @dataclass(frozen=True)
+class HeadcountChange:
+    """A company's headcount now and 12 months before, from a growth source (PLAN-V30 T2-4: Core
+    Signal's count of the people a professional network lists), for the shrinking dampener.
+    `where` says which count it is: " in Australia", " in Australia and New Zealand", or "" for the
+    whole company's. Plain data: the caller builds it from the card's growth numbers."""
+
+    now: int
+    year_ago: int
+    where: str
+    source: str  # the source's name, for the evidence, like "Core Signal"
+    read_on: str | None  # the day it was read, YYYY-MM-DD
+    url: str | None
+
+
+@dataclass(frozen=True)
 class SizeJudgement:
     """The size rule's check, the office size it used, and what that size rests on."""
 
@@ -267,11 +282,14 @@ def judge(
     today: date,
     *,
     overrides: Mapping[str, Override] | None = None,
+    headcount: HeadcountChange | None = None,
 ) -> Verdict:
     """The result, the score and the reasons for one company, from its facts.
 
     `overrides` are the exclusions a person overrode, by exclusion id (PLAN-V16 T1-3): the lead is
     judged as if they didn't apply, and the verdict's `excluded` says who overrode.
+    `headcount` is a growth source's headcount now and 12 months before (PLAN-V30 T2-4), for the
+    shrinking dampener. Without it, that dampener is not checked.
     """
     criteria = rules.criteria
     checks: list[RuleCheck] = []
@@ -325,7 +343,7 @@ def judge(
         result = "pass"
 
     fitout = sized.m2 * criteria.fitout.rate_per_m2_aud if sized.m2 is not None else None
-    dampeners = _dampeners(facts, rules, today, sized, triggers)
+    dampeners = _dampeners(facts, rules, today, sized, triggers, headcount)
     parts: list[ScorePart] = []
     before = score = 0
     tier: Tier = "discard"
@@ -1077,14 +1095,16 @@ def _dampeners(
     today: date,
     sized: SizeJudgement,
     triggers: list[TriggerScore],
+    headcount: HeadcountChange | None = None,
 ) -> list[Dampener]:
     """Every dampener the rules list: found, not found, or not checked, in the rules' order.
 
     The four Levi has searched for come from Claude's answer (`facts.dampeners`). A fitout or a
     move, and a buyer that uses tender portals only, also show in facts the form holds already, so
     they count too, and a card never says "not found" beside a fitout it shows elsewhere. Financial
-    stress reads `healthy`. "Not checked" is a check nobody ran, like a card made before this rule
-    or a search the run skipped: it says nothing either way. Points come off in the score (T1-6).
+    stress reads `healthy`, and shrinking a growth source's headcount (PLAN-V30 T2-4). "Not
+    checked" is a check nobody ran, like a card made before this rule or a search the run skipped:
+    it says nothing either way. Points come off in the score (T1-6).
     """
     answers: dict[str, DampenerFinding] = {finding.id: finding for finding in facts.dampeners}
     signs = {score.trigger.id for score in triggers}
@@ -1097,9 +1117,58 @@ def _dampeners(
             results.append(_procurement(rule, facts, answer))
         elif rule.id == "financial_stress":
             results.append(_financial_stress(rule, facts, rules, signs))
+        elif rule.id == "shrinking":
+            results.append(_shrinking(rule, headcount, rules, signs))
         else:
             results.append(_searched(rule, answer))
     return results
+
+
+def _waiver(rule: DampenerRule, rules: LeadFinderRules, signs: set[str]) -> str | None:
+    """Why a found dampener takes nothing off: Levi's "unless it is part of a consolidation that
+    creates a move", when the lead has one of its `waived_by` signs. None when it has none."""
+    labels = {sign.id: sign.label for sign in rules.criteria.triggers.every}
+    reasons = [labels.get(sign, sign) for sign in rule.waived_by if sign in signs]
+    if not reasons:
+        return None
+    return f"Takes nothing off: it is part of a consolidation that creates a move ({reasons[0]})."
+
+
+def _per_cent(value: Decimal) -> str:
+    """12.0 gives '12', 9.6 gives '9.6'."""
+    return f"{value:.1f}".removesuffix(".0")
+
+
+def _shrinking(
+    rule: DampenerRule,
+    headcount: HeadcountChange | None,
+    rules: LeadFinderRules,
+    signs: set[str],
+) -> Dampener:
+    """The headcount fell `down_pct` per cent or more in 12 months (PLAN-V30 T2-4, TBC with Levi),
+    by a growth source's numbers, counted in whole numbers so 9.99% is never rounded up to 10%.
+    Not checked without the numbers. A merger or an office consolidation waives it, as it does
+    financial stress."""
+    assert rule.down_pct is not None
+    if headcount is None or headcount.year_ago <= 0:
+        return Dampener(id=rule.id, label=rule.label, state="not_checked")
+    fell = headcount.year_ago - headcount.now
+    if fell * 100 < rule.down_pct * headcount.year_ago:
+        return Dampener(id=rule.id, label=rule.label, state="not_found")
+    share = round(Decimal(fell) * 100 / Decimal(headcount.year_ago), 1)
+    return Dampener(
+        id=rule.id,
+        label=rule.label,
+        state="found",
+        strength=rule.strength,
+        evidence=(
+            f"{headcount.source}: its headcount{headcount.where} fell {_per_cent(share)}% in 12 "
+            f"months ({headcount.year_ago:,} to {headcount.now:,})."
+        ),
+        date=headcount.read_on,
+        url=headcount.url,
+        waived=_waiver(rule, rules, signs),
+    )
 
 
 def _found(
@@ -1165,8 +1234,6 @@ def _financial_stress(
         return Dampener(id=rule.id, label=rule.label, state="not_checked")
     if healthy.value:
         return Dampener(id=rule.id, label=rule.label, state="not_found")
-    labels = {sign.id: sign.label for sign in rules.criteria.triggers.every}
-    reasons = [labels.get(sign, sign) for sign in rule.waived_by if sign in signs]
     return Dampener(
         id=rule.id,
         label=rule.label,
@@ -1175,11 +1242,7 @@ def _financial_stress(
         evidence="A note says it is in administration, or cutting staff fast.",
         date=healthy.source_date,
         url=healthy.source_url,
-        waived=(
-            f"Takes nothing off: it is part of a consolidation that creates a move ({reasons[0]})."
-            if reasons
-            else None
-        ),
+        waived=_waiver(rule, rules, signs),
     )
 
 

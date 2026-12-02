@@ -31,7 +31,14 @@ TODAY = date(2026, 10, 26)
 RULES = load_rules()
 NEW = HubSpotMatch(status="new")
 OTHER_PAGE = "https://www.afr.com/property/another-page"
-IDS = ["recent_fitout", "outsourcing", "competitor_tie", "procurement", "financial_stress"]
+IDS = [
+    "recent_fitout",
+    "outsourcing",
+    "competitor_tie",
+    "procurement",
+    "financial_stress",
+    "shrinking",  # PLAN-V30 T2-4: from Core Signal's headcount
+]
 
 
 def verdict(**changes: Any) -> Verdict:
@@ -56,7 +63,7 @@ def sign(sign_id: str, when: str = "2026-09-01") -> TriggerFound:
 # --- The list -------------------------------------------------------------------------------
 
 
-def test_every_lead_lists_the_five_dampeners_in_the_rules_order() -> None:
+def test_every_lead_lists_the_dampeners_in_the_rules_order() -> None:
     result = verdict()
     assert [item.id for item in result.dampeners] == IDS
     assert [item.label for item in result.dampeners] == [r.label for r in RULES.criteria.dampeners]
@@ -69,10 +76,11 @@ def test_a_dropped_lead_lists_them_too() -> None:
 
 
 def test_nothing_found_is_not_found_and_never_none() -> None:
-    """All four checks were answered and show nothing, and the company is healthy."""
+    """All four checks were answered and show nothing, and the company is healthy. Shrinking
+    needs Core Signal's numbers, so without them it says nothing either way (PLAN-V30 T2-4)."""
     result = verdict()
     for item in result.dampeners:
-        assert item.state == "not_found", item.id
+        assert item.state == ("not_checked" if item.id == "shrinking" else "not_found"), item.id
         assert (item.strength, item.evidence, item.date, item.url) == (None, None, None, None)
         assert (item.can_reverse, item.waived) == (None, None)
 

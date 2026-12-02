@@ -67,6 +67,9 @@ def test_rules_match_the_criteria_documents() -> None:
         "new_facility",
         "underperforming_workplace",
         "in_market",  # PLAN-V29 T1-1: added by the code from the move stage
+        "office_roles_hiring",  # PLAN-V30 T2-4: added by the code from Core Signal's numbers
+        "new_leader",
+        "new_location",
     ]
     assert [t.id for t in criteria.triggers.weak] == [
         "culture_change",
@@ -100,6 +103,7 @@ def test_every_sign_has_the_strength_levi_gave_it() -> None:
         "hot_industry_growth",
         "capital_raise",
         "tenant_advisor",  # an office sign: it can't make Tier A or B alone (T1-3)
+        "office_roles_hiring",  # PLAN-V30 T2-4, the plan's strength (TBC with Levi, L5)
     ]
     assert by_strength["medium"] == [
         "lease_ending",
@@ -111,6 +115,8 @@ def test_every_sign_has_the_strength_levi_gave_it() -> None:
         "new_facility",
         "underperforming_workplace",
         "in_market",  # PLAN-V29 choice 6: a supporting sign
+        "new_leader",  # PLAN-V30 T2-4, the plan's strengths (TBC with Levi, L5)
+        "new_location",
     ]
     assert by_strength["low"] == ["culture_change", "hiring_push", "rival_growth", "growth_list"]
     assert triggers.strength_of("capital_raise") == "high"
@@ -472,9 +478,10 @@ def test_watchlist_searches_from_three_angles_the_tenure_questions_and_the_dampe
     ]
 
 
-def test_the_dampeners_are_levis_five_in_his_order() -> None:
+def test_the_dampeners_are_levis_five_in_his_order_then_shrinking() -> None:
     """His section 5: a fitout or move (strong in 3 years, moderate to 5), an outsourcing deal, a
-    tie to a competitor, procurement red flags and financial stress."""
+    tie to a competitor, procurement red flags and financial stress. PLAN-V30 T2-4 adds shrinking
+    (TBC with Levi, L5): headcount down 10% or more in 12 months, moderate."""
     criteria = load_rules().criteria
     assert [rule.id for rule in criteria.dampeners] == [
         "recent_fitout",
@@ -482,7 +489,10 @@ def test_the_dampeners_are_levis_five_in_his_order() -> None:
         "competitor_tie",
         "procurement",
         "financial_stress",
+        "shrinking",
     ]
+    shrinking = criteria.dampener("shrinking")
+    assert (shrinking.strength, shrinking.down_pct) == ("moderate", 10)
     fitout = criteria.dampener("recent_fitout")
     assert (fitout.strong_years, fitout.moderate_years, fitout.outgrow_months) == (3, 5, 24)
     assert criteria.dampener("outsourcing").strength == "strong"
