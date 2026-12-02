@@ -258,6 +258,7 @@ describe('Settings', () => {
       'Sources',
       'Call notes',
       'Deals', // PLAN-V29 T5-5
+      'Dashboards targets', // PLAN-V30 choice 5
     ])
   })
 

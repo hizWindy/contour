@@ -17,6 +17,12 @@
  * Live voice (PLAN-V28 T1-1, T1-5): its monthly limit sits in Money, with the other US$ limits, and
  * this month's use shows right under it, where the limit is changed: "Live voice this month: 42
  * minutes, about US$0.51 of US$4.00." It is read only where the limit is on the page.
+ *
+ * Dashboards targets (PLAN-V30 choice 5): the BD and Sales targets in a group of their own. A target
+ * may be blank (the field's `nullable`): an empty box says "No target", and saving it blank takes
+ * the target line and the status off that number. The BD team's name is the first text setting: a
+ * normal text box, kept as typed and saved on one line. A changed target shows at once on the
+ * dashboards, and the page says so for that group.
  */
 import { RotateCcw, Save } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
@@ -81,19 +87,48 @@ function LiveVoiceMonth() {
   )
 }
 
-function shown(value: SettingValue): string {
-  if (value === null) return 'The main model'
+/**
+ * What a blank value means, in words: a model left blank is the main model; a Dashboards target
+ * left blank is no target (PLAN-V30 choice 5); a blank name, like the BD team's, is not set.
+ */
+function blankWords(field: SettingField): string {
+  if (field.type === 'choice_or_null') return 'The main model'
+  if (field.type !== 'text' && groupOf(field.key) === 'dashboards') return 'No target'
+  return 'Not set'
+}
+
+function shown(field: SettingField, value: SettingValue): string {
+  if (value === null) return blankWords(field)
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
   return String(value)
 }
 
-/** A typed value as the server wants it: decimals as text, ints as numbers. */
+/**
+ * A typed value as the server wants it: decimals as text, ints as numbers. A setting that may be
+ * blank is blank (null) when nothing is typed. Text is kept as typed, so its spaces stay while it
+ * is typed: `settled` tidies it for the save.
+ */
 function parsed(field: SettingField, text: string): SettingValue {
+  if (field.type === 'text') return text
+  const trimmed = text.trim()
+  if (trimmed === '' && field.nullable) return null
   if (field.type === 'int') {
-    const trimmed = text.trim()
     return /^-?\d+$/.test(trimmed) ? Number(trimmed) : trimmed
   }
-  return text.trim()
+  return trimmed
+}
+
+/** A draft as it will be saved: text on one line with its spaces squeezed, as the server keeps it. */
+function settled(field: SettingField, value: SettingValue): SettingValue {
+  if (field.type !== 'text' || typeof value !== 'string') return value
+  const text = value.split(/\s+/).filter(Boolean).join(' ')
+  return text === '' && field.nullable ? null : text
+}
+
+/** The same value: both blank, or the same words. */
+function same(a: SettingValue, b: SettingValue): boolean {
+  if (a === null || b === null) return a === b
+  return String(a) === String(b)
 }
 
 /** The field on the right of a row. */
@@ -146,11 +181,30 @@ function Control({
       </Select>
     )
   }
+  if (field.type === 'text') {
+    // A name, like the BD team's in HubSpot: a normal text box, as long as the server keeps.
+    return (
+      <Input
+        id={id}
+        autoComplete="off"
+        maxLength={typeof field.max === 'number' ? field.max : undefined}
+        placeholder={field.nullable ? blankWords(field) : undefined}
+        value={draft === null ? '' : String(draft)}
+        onChange={(event) => {
+          onChange(parsed(field, event.target.value))
+        }}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={`${id}-line`}
+      />
+    )
+  }
   return (
     <Input
       id={id}
       inputMode={field.type === 'int' ? 'numeric' : 'decimal'}
       className="tabular-nums"
+      // A blank target says what blank means (PLAN-V30 choice 5).
+      placeholder={field.nullable ? blankWords(field) : undefined}
       value={draft === null ? '' : String(draft)}
       onChange={(event) => {
         onChange(parsed(field, event.target.value))
@@ -183,9 +237,13 @@ function SettingRow({
 }) {
   const id = `setting-${field.key}`
   const range =
-    field.min !== null && field.max !== null
-      ? ` From ${String(field.min)} to ${String(field.max)}.`
-      : ''
+    field.type === 'text'
+      ? typeof field.max === 'number'
+        ? ` Up to ${String(field.max)} characters.`
+        : ''
+      : field.min !== null && field.max !== null
+        ? ` From ${String(field.min)} to ${String(field.max)}.`
+        : ''
   return (
     <li className="grid grid-cols-1 gap-x-4 gap-y-2 border-b py-2.5 sm:grid-cols-[minmax(0,1fr)_10rem] sm:items-center">
       <div className="flex min-w-0 flex-col gap-0.5">
@@ -199,7 +257,7 @@ function SettingRow({
         {field.overridden ? (
           <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
             <Badge variant="outline">Changed</Badge>
-            <span>Default {shown(field.default)}</span>
+            <span>Default {shown(field, field.default)}</span>
             <Button type="button" variant="ghost" size="xs" disabled={resetting} onClick={onReset}>
               <RotateCcw aria-hidden="true" />
               Use the default
@@ -237,10 +295,13 @@ export default function AdminSettingsTab() {
   const fields = settings.data.fields.filter((field) => isShown(field.key))
   const editable = fields.filter((field) => field.editable)
   const fixed = fields.filter((field) => !field.editable)
+  // Each draft as it will be saved, kept only where it differs from the value in use.
   const changed = Object.fromEntries(
-    Object.entries(drafts).filter(([key, value]) => {
+    Object.entries(drafts).flatMap(([key, value]) => {
       const field = fields.find((item) => item.key === key)
-      return field !== undefined && String(field.value) !== String(value)
+      if (field === undefined) return []
+      const saved = settled(field, value)
+      return same(field.value, saved) ? [] : [[key, saved] as const]
     }),
   )
   const errors = update.error
@@ -256,10 +317,16 @@ export default function AdminSettingsTab() {
   const count = Object.keys(changed).length
 
   const save = (): void => {
+    // Targets alone show on the dashboards at once: the server counts them again with the new one.
+    const targetsOnly = Object.keys(changed).every((key) => groupOf(key) === 'dashboards')
     update.mutate(changed, {
       onSuccess: () => {
         setDrafts({})
-        toast('Settings saved. They apply from the next run.')
+        toast(
+          targetsOnly
+            ? 'Targets saved. The dashboards show them at once.'
+            : 'Settings saved. They apply from the next run.',
+        )
       },
     })
   }
@@ -270,8 +337,10 @@ export default function AdminSettingsTab() {
         <CardHeader>
           <CardTitle className="text-section font-semibold">Settings</CardTitle>
           <CardDescription>
-            Applies from the next run. Left today across every run:{' '}
-            <Money value={settings.data.daily_left_usd} />.
+            {open === 'dashboards'
+              ? 'Targets show on the dashboards at once.'
+              : 'Applies from the next run.'}{' '}
+            Left today across every run: <Money value={settings.data.daily_left_usd} />.
           </CardDescription>
           <CardAction>
             <Button
@@ -374,7 +443,7 @@ export default function AdminSettingsTab() {
               <div key={field.key} className="contents">
                 <dt className="font-semibold">{field.label}</dt>
                 <dd className="text-muted-foreground">
-                  {shown(field.value)}. {firstSentence(field.description)}
+                  {shown(field, field.value)}. {firstSentence(field.description)}
                 </dd>
               </div>
             ))}
