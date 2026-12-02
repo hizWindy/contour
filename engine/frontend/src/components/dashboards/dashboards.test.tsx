@@ -125,6 +125,38 @@ describe('QuestionCard', () => {
     )
     expect(screen.getByRole('region', { name: 'Is it on track?' })).toHaveClass('glass-dash')
   })
+
+  it('is the sentence alone when there is no verdict (no target), with no stray full stop', () => {
+    const { container } = renderWithProviders(
+      <QuestionCard
+        question="Is it on track?"
+        answer={{ verdict: null, sentence: '3 first meetings booked in the last 30 days.' }}
+      />,
+    )
+    const card = screen.getByRole('region', { name: 'Is it on track?' })
+    expect(card).toHaveTextContent(
+      'This dashboard answersIs it on track?3 first meetings booked in the last 30 days.',
+    )
+    expect(container.querySelector('.font-semibold.text-title')).toBeNull()
+  })
+
+  it('says how the numbers were counted, each note with its icon, under when', () => {
+    renderWithProviders(
+      <QuestionCard
+        question="Is it on track?"
+        answer={{ verdict: 'Mostly', sentence: 'Two of three.' }}
+        asOf="Counted at 7:02 am."
+        notes={["The BD team isn't set yet, so the whole team here is everyone.", ' ']}
+      />,
+    )
+    const notes = screen.getByRole('list')
+    expect(
+      within(notes)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(["The BD team isn't set yet, so the whole team here is everyone."])
+    expect(notes.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+  })
 })
 
 describe('KpiCard', () => {
@@ -222,6 +254,26 @@ describe('KpiCard', () => {
   it('says so when the value is not known yet', () => {
     renderWithProviders(<KpiCard kpi={{ ...FIRST_MEETINGS, value: null }} />)
     expect(screen.getByText('Not known yet')).toBeInTheDocument()
+  })
+
+  it('shows the server’s own target line as it is, when it sends one', () => {
+    renderWithProviders(
+      <KpiCard
+        kpi={{
+          ...FIRST_MEETINGS,
+          target: {
+            value: { kind: 'count', value: 16, display: '16' },
+            words: 'Target 16: 4 a rep a month, 4 reps',
+          },
+        }}
+      />,
+    )
+    const card = screen.getByRole('group', { name: 'First meetings booked' })
+    const target = card.querySelector('[data-slot=kpi-target]')
+    expect(target).toHaveTextContent('TargetTarget 16: 4 a rep a month, 4 reps')
+    // "Target" is said once on screen; the first is for a screen reader's list of terms.
+    expect(within(card).getByText('Target')).toHaveClass('sr-only')
+    expect(within(card).getByText('Behind')).toBeInTheDocument()
   })
 })
 
@@ -593,6 +645,63 @@ describe('DoNextList', () => {
   it('says so, in the serif voice, when there is nothing to do', () => {
     renderWithProviders(<DoNextList groups={[]} onAction={() => undefined} />)
     expect(screen.getByText('Nothing needs a next step right now.')).toHaveClass('font-serif')
+  })
+
+  it('makes a button that only opens a page a link, and says when it leaves Contour', async () => {
+    const onAction = vi.fn()
+    const { user } = renderWithProviders(
+      <DoNextList
+        groups={[
+          {
+            key: 'met',
+            title: 'Met, no deal yet',
+            items: [
+              {
+                key: 'harbour',
+                name: 'Harbour Sample Co',
+                why: 'Met 3 days ago.',
+                actions: [
+                  { key: 'call', label: 'Call now', kind: 'call', href: '/companies/303?prep=1' },
+                  {
+                    key: 'deal',
+                    label: 'Open a deal',
+                    kind: 'deal',
+                    href: 'https://app.hubspot.com/contacts/1/company/303',
+                    external: true,
+                  },
+                ],
+              },
+            ],
+          },
+        ]}
+        onAction={onAction}
+      />,
+    )
+    expect(screen.getByRole('link', { name: 'Call now, Harbour Sample Co' })).toHaveAttribute(
+      'href',
+      '/companies/303?prep=1',
+    )
+    const deal = screen.getByRole('link', {
+      name: 'Open a deal, Harbour Sample Co, opens in a new tab',
+    })
+    expect(deal).toHaveAttribute('target', '_blank')
+    expect(deal).toHaveAttribute('rel', 'noopener noreferrer nofollow')
+    await user.click(screen.getByRole('link', { name: 'Call now, Harbour Sample Co' }))
+    // A link goes where it points; the page has nothing to do.
+    expect(onAction).not.toHaveBeenCalled()
+  })
+
+  it('says a group’s full count when only its first rows are listed, with one line', () => {
+    renderWithProviders(
+      <DoNextList
+        groups={[{ ...(GROUPS[0]), total: 28, note: 'The 2 most urgent of 28.' }]}
+        onAction={() => undefined}
+      />,
+    )
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent(
+      'Called, no meeting yet, 28',
+    )
+    expect(screen.getByText('The 2 most urgent of 28.')).toBeInTheDocument()
   })
 })
 

@@ -65,6 +65,12 @@ export interface KpiTarget {
   value: DashValue
   /** Words after the value, if any: "this quarter", "or more", "4 a rep, this month". */
   detail?: string | null
+  /**
+   * The whole line in the server's words, shown as it is: "Target 16: 4 a rep, 4 reps", or
+   * "Target: none" for a count of problems. Left out: the card writes "Target", the value and the
+   * detail (money always goes this way, through `Money`).
+   */
+  words?: string | null
 }
 
 /** One week of a KPI's trend, oldest first. */
@@ -102,8 +108,11 @@ export interface Kpi {
 
 /** Today's answer to the dashboard's question, written by the server's code (choice 4). */
 export interface DashAnswer {
-  /** "Not yet", "Probably", "Mostly", "Yes". */
-  verdict: string
+  /**
+   * "Not yet", "Probably", "Mostly", "Yes". Null or empty when there is none: the headline number
+   * has no target, so the answer is only the sentence.
+   */
+  verdict: string | null
   /** The rest: "12 of 16 first meetings booked. Leads stall after the first call." */
   sentence: string
 }
@@ -151,6 +160,13 @@ export interface DoNextAction {
   /** Set by the page while the click is under way. */
   busy?: boolean
   disabled?: boolean
+  /**
+   * Where it goes, when it only opens a page: the button is then a link, so it opens in a new tab
+   * too ("Call now" opens call prep). A click goes there, and `onAction` isn't called.
+   */
+  href?: string | null
+  /** The link leaves Contour (HubSpot): it opens in a new tab, and says so. */
+  external?: boolean
 }
 
 /** One row of "Do next". */
@@ -175,6 +191,10 @@ export interface DoNextGroup {
   /** One button for the whole group: "Draft all 4". */
   bulk?: DoNextAction | null
   items: DoNextItem[]
+  /** How many there are in all, when only the first are shown: the count beside the title. */
+  total?: number | null
+  /** One line under the title: "The 25 most urgent of 40." */
+  note?: string | null
 }
 
 /** Whose numbers a dashboard counts (PLAN-V30 choice 23). */

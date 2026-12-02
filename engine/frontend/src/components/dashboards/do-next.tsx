@@ -6,16 +6,21 @@
  *
  * - **The caller decides what a click does.** Drafts go to the Assistant for a person to check;
  *   nothing is sent on its own, and the list says so under its title.
+ * - **A button that only opens a page is a link** (`href`): "Call now" opens call prep, and can
+ *   open in a new tab. One that leaves Contour (HubSpot) opens in a new tab, and says so.
  * - **Buttons are quiet** (outline): the screen's one Navy button is the page's to choose, and a
  *   group's button is Navy only when the page says it is the main one (`main`).
  * - **Each button's name ends with its row**, for a screen reader that hears many "Call now"s:
  *   "Call now, Northwind".
  * - **The buttons sit beside the words** where the card is 36rem wide or more, and under them
  *   on a phone, so an action keeps one place down the list.
+ * - **A group shows its full count** beside its title when only its first rows are listed
+ *   (`total`), with one line under it (`note`): "The 25 most urgent of 40."
  */
 import {
   AlarmClockPlus,
   ArrowRight,
+  ExternalLink,
   Handshake,
   PenLine,
   Phone,
@@ -55,6 +60,9 @@ export interface DoNextListProps {
   className?: string
 }
 
+/** Said after a link that opens HubSpot, for a screen reader. */
+const NEW_TAB = 'opens in a new tab'
+
 function ActionButton({
   action,
   context,
@@ -67,20 +75,49 @@ function ActionButton({
   onClick: () => void
 }) {
   const Icon = action.kind ? KIND_ICONS[action.kind] : null
+  const off = action.disabled === true || action.busy === true
+  const words = (
+    <>
+      {Icon ? <Icon aria-hidden="true" /> : null}
+      {action.label}
+      <span className="sr-only">
+        , {context}
+        {action.href && action.external ? `, ${NEW_TAB}` : null}
+      </span>
+      {action.href && action.external ? <ExternalLink aria-hidden="true" /> : null}
+    </>
+  )
+  if (action.href && !off) {
+    return (
+      <Button
+        asChild
+        variant={main ? 'default' : 'outline'}
+        size="sm"
+        className="touch:h-11"
+        data-action={action.key}
+      >
+        {action.external ? (
+          <a href={action.href} target="_blank" rel="noopener noreferrer nofollow">
+            {words}
+          </a>
+        ) : (
+          <Link to={action.href}>{words}</Link>
+        )}
+      </Button>
+    )
+  }
   return (
     <Button
       type="button"
       variant={main ? 'default' : 'outline'}
       size="sm"
       className="touch:h-11"
-      disabled={action.disabled === true || action.busy === true}
+      disabled={off}
       aria-busy={action.busy === true || undefined}
       data-action={action.key}
       onClick={onClick}
     >
-      {Icon ? <Icon aria-hidden="true" /> : null}
-      {action.label}
-      <span className="sr-only">, {context}</span>
+      {words}
     </Button>
   )
 }
@@ -166,13 +203,18 @@ export function DoNextList({
           // A plain block under its heading: the list is one landmark, not one for each group.
           <div key={group.key} data-group={group.key} className="border-t">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-muted/40 px-(--card-spacing) py-2">
-              <Sub className="text-ui font-semibold text-foreground">
-                {group.title}
-                <span className="sr-only">,</span>{' '}
-                <span className="font-normal text-muted-foreground tabular-nums">
-                  {group.items.length.toString()}
-                </span>
-              </Sub>
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <Sub className="text-ui font-semibold text-foreground">
+                  {group.title}
+                  <span className="sr-only">,</span>{' '}
+                  <span className="font-normal text-muted-foreground tabular-nums">
+                    {(group.total ?? group.items.length).toString()}
+                  </span>
+                </Sub>
+                {group.note ? (
+                  <p className="text-caption text-muted-foreground">{group.note}</p>
+                ) : null}
+              </div>
               {group.bulk && onGroupAction ? (
                 <ActionButton
                   action={group.bulk}

@@ -5,8 +5,8 @@
  * 1. **The name** and, at its right, **the status** (On track, Watch, Behind, Needs you).
  * 2. **The value**, 24px: a count, money (`Money`, `A$1.01M`), a share or a ratio.
  * 3. **The change** since the last period, with its arrow: "Up 2 on the 30 days before".
- * 4. **The target** ("Target 16 this month") and, when time matters, **the pace** ("Where we
- *    should be today: 10").
+ * 4. **The target** ("Target 16 this month", or the server's own line as it is: "Target 16: 4 a
+ *    rep, 4 reps") and, when time matters, **the pace** ("Where we should be today: 10").
  * 5. **The last 8 weeks**, as a small line.
  * 6. **The meaning**, one line ("First meetings with new leads, last 30 days"), and a note if any.
  *
@@ -89,13 +89,23 @@ export function KpiCard({ kpi, footer, headingLevel = 3, className }: KpiCardPro
       {target ? (
         <dl className="flex flex-col gap-0.5 px-(--card-spacing) text-caption">
           <div data-slot="kpi-target">
-            <dt className="inline text-muted-foreground">{TARGET}</dt>{' '}
-            <dd className="inline font-semibold text-foreground">
-              <DashNumber value={target.value} />
-              {target.detail ? (
-                <span className="font-normal text-muted-foreground"> {target.detail}</span>
-              ) : null}
-            </dd>
+            {target.words ? (
+              // The server's own line ("Target 16: 4 a rep, 4 reps"), which names the target.
+              <>
+                <dt className="sr-only">{TARGET}</dt>
+                <dd className="text-pretty text-muted-foreground">{target.words}</dd>
+              </>
+            ) : (
+              <>
+                <dt className="inline text-muted-foreground">{TARGET}</dt>{' '}
+                <dd className="inline font-semibold text-foreground">
+                  <DashNumber value={target.value} />
+                  {target.detail ? (
+                    <span className="font-normal text-muted-foreground"> {target.detail}</span>
+                  ) : null}
+                </dd>
+              </>
+            )}
           </div>
           {pace ? (
             <div data-slot="kpi-pace">
