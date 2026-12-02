@@ -1,7 +1,7 @@
 /**
  * One dashboard, laid out the same way for every module that fits it (PLAN-V30 T4-1, choices 3 to
  * 5 and 24; DESIGN.md "Dashboards"). The BD pipeline uses it; a module with charts of its own
- * (Sales' money against its pace, Overview's cards) brings its own view in `views.ts`.
+ * (Sales' money against its pace, Overview's cards) brings its own view in `views.tsx`.
  *
  * 1. **The question** and today's answer, when it was counted, and how it was counted (notices).
  * 2. **The KPI cards**, in the server's order: the headline first.

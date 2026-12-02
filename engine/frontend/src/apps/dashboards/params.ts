@@ -17,7 +17,7 @@ import type { DashboardScope } from '@/api/types'
 export const DASHBOARDS_PATH = '/dashboards'
 
 /**
- * The modules this website has built a page for (`views.ts` holds the pages). A module drops in as
+ * The modules this website has built a page for (`views.tsx` holds the pages). A module drops in as
  * one more key here and one more entry there: Sales pipeline (T4-2) and Overview (T4-3) once their
  * backend lands. Any other key shows "not built yet", and is never asked for.
  */

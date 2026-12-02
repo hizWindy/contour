@@ -4,19 +4,10 @@
  * writes every number's sentence (the answer, the change, a row's line). The wording is TBC at
  * Al-khair's look.
  *
- * This file is in the first visit (the menu reads the tab's name), so it holds words only.
+ * The page's own words, loaded with the page. The tab's name and the menu's words are in
+ * `names.ts`, which the first visit holds.
  */
 import { formatDateTime, formatTime, melbourneDate } from '@/lib/format'
-
-export const DASHBOARDS_NAME = 'Dashboards'
-export const DASHBOARDS_DESCRIPTION =
-  "Each dashboard answers one question about the team, with today's answer, the numbers behind it and who to call next."
-export const DASHBOARDS_PURPOSE = "Today's answer to each team question, and what to do next."
-/**
- * More words Ctrl+K finds the tab by. Not "pipeline" or "deals": those find the Deals tab, and Enter
- * takes the first project that matches at all (`shell/command-order.ts`).
- */
-export const DASHBOARDS_KEYWORDS = ['kpi', 'targets', 'bd', 'first meetings', 'funnel', 'numbers']
 
 /** What a screen reader hears while a dashboard is counted. */
 export const LOADING = 'Counting the dashboard.'

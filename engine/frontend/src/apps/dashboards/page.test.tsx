@@ -184,6 +184,10 @@ describe('the star', () => {
     await waitFor(() => {
       expect(star).toHaveAttribute('aria-pressed', 'false')
     })
+    // The toast leaves on a timer of sonner's own: let it finish inside the test.
+    await waitFor(() => {
+      expect(screen.queryByText('BD pipeline opens first.')).not.toBeInTheDocument()
+    })
   })
 
   it('goes back, and says why, when the server keeps no star', async () => {

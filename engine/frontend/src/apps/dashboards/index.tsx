@@ -6,11 +6,12 @@
  *   first. One means no switcher: the page opens straight on it, with its own name as the title.
  *   Two or more get the switcher (tabs, with their status), and the star at its end makes the open
  *   one open first (`PUT /dashboards/star`; hidden while nobody can be signed in).
- * - **`/dashboards`** opens my star, else the server's first, and moves on to its own address.
+ * - **`/dashboards`** opens my star, else the server's first (one this website has built), and
+ *   moves on to its own address.
  * - **Whose numbers:** "Whole team" or "Just me", for a module that offers both, kept in the
  *   address (`?scope=me`). Without a HubSpot user, "Just me" is greyed out with the server's reason.
  * - **One request for each dashboard** (`GET /dashboards/{module}`), started with the page's code
- *   (`prefetch.ts`). Each module's view is in `views.ts`: a module this website hasn't built says
+ *   (`prefetch.ts`). Each module's view is in `views.tsx`: a module this website hasn't built says
  *   so plainly, and is never asked for.
  * - **Every state:** a still skeleton while it is counted, the errors in plain words (not built,
  *   not yours, Just me refused, the rest with PLAN-V15's error box), and empty states in the serif
@@ -40,7 +41,8 @@ import { cn } from '@/lib/utils'
 import { dashboardHref, isBuilt, moduleName, openingOf, readScope, writeScope } from './params'
 import { DashboardSkeleton, ListProblem, ModuleProblem, NoneOpen, NotBuilt } from './states'
 import { viewOf } from './views'
-import { DASHBOARDS_NAME, opensFirstWords, UNDO } from './words'
+import { DASHBOARDS_NAME } from './names'
+import { opensFirstWords, UNDO } from './words'
 
 /** The page's frame: the tab's ground, its title, then what the page shows. */
 function Frame({ title, children }: { title: string; children: ReactNode }) {

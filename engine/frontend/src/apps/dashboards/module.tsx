@@ -26,7 +26,7 @@ import {
   DASHBOARDS_KEYWORDS,
   DASHBOARDS_NAME,
   DASHBOARDS_PURPOSE,
-} from './words'
+} from './names'
 
 type Prefetch = (args: PrefetchArgs) => void
 
