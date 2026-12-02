@@ -32,6 +32,7 @@ From `engine/backend/`:
 | Which permissions the HubSpot key has, and what each project can do (free, changes nothing) | `uv run engine hubspot-check` |
 | Copy HubSpot into our database now (free; `--full` reads everything and finds deleted records, about 10 minutes) | `uv run engine hubspot-sync` |
 | Count what our copy of HubSpot's deals holds, for the Deals tab (free, read only, numbers only and never a name; PLAN-V29 T5-1) | `uv run --no-sync python scripts/deal_check.py` |
+| Last week's BD and Sales numbers from our HubSpot copy, to compare with HubSpot's own reports: the week's calls, meetings, new leads and deals, the dashboards' KPIs, how each is counted, how each stage counts, and the copy's thin spots (free, read only, numbers only and never a name; `--week-of 2026-11-25` for another week; PLAN-V30 T4-4) | `uv run engine dashboards check` |
 | Research one company (costs money) | `uv run lead-finder research "Culture Amp" --city Melbourne` |
 | Run the test set of 10 companies (costs money) | `uv run lead-finder testset --yes` |
 | Read Signal Hire's headcount for one company (1 company credit, no database) | `uv run lead-finder headcount "Culture Amp" --city Melbourne --yes` |

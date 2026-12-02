@@ -14,7 +14,7 @@ Deals tab (`core.hubspot.deals`).
 import uuid
 from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Final
 
 from sqlalchemy import and_, func, or_, select
@@ -287,3 +287,124 @@ async def stages_known(session: AsyncSession) -> bool:
     """Our copy holds the pipelines' stages: a sync saved them (an export doesn't)."""
     found = await session.scalar(select(HubSpotDealStage.pipeline_id).limit(1))
     return found is not None
+
+
+# --- The laptop's check (T4-4): what our copy holds, as numbers only ----------------------------
+
+
+@dataclass(frozen=True)
+class StageCount:
+    """A stage of the Sales or Whales Pipeline, with every deal at it in our copy."""
+
+    pipeline: str
+    stage: str
+    order: int
+    closed: bool  # HubSpot's flag
+    deals: int
+
+
+@dataclass(frozen=True)
+class CopyCounts:
+    """What our copy of HubSpot holds, as numbers only, for `engine dashboards check`."""
+
+    calls: int
+    calls_recent: int  # in the 30 days to now
+    calls_owner: int
+    calls_company: int
+    newest_call: datetime | None
+    meetings: int
+    meetings_cancelled: int
+    meetings_no_company: int
+    first_meeting: datetime | None
+    last_meeting: datetime | None
+    companies: int
+    companies_owner: int
+    accounts_linked: int  # accounts linked to a HubSpot user, for Just me
+    pipelines: dict[str, int]  # each pipeline's label -> its deals in our copy ("" for none)
+    stages: list[StageCount]  # the Sales and Whales Pipelines' stages, in order
+    stage_unknown: int  # the two pipelines' deals whose stage our copy doesn't know
+
+
+async def copy_counts(session: AsyncSession, now: datetime) -> CopyCounts:
+    """Counts what our copy holds: a few queries over whole tables. No row, name or text leaves
+    the database, and nothing is written."""
+    call, meeting, company, deal = HubSpotCall, HubSpotMeeting, HubSpotCompany, HubSpotDeal
+    calls = (
+        await session.execute(
+            select(
+                func.count(),
+                func.count().filter(call.called_at > now - timedelta(days=30)),
+                func.count().filter(call.owner_id.is_not(None)),
+                func.count().filter(call.hubspot_company_id.is_not(None)),
+                func.max(call.called_at),
+            ).select_from(call)
+        )
+    ).one()
+    cancelled = func.upper(func.btrim(func.coalesce(meeting.outcome, ""))).in_(sorted(CANCELLED))
+    meetings = (
+        await session.execute(
+            select(
+                func.count(),
+                func.count().filter(cancelled),
+                func.count().filter(meeting.hubspot_company_id.is_(None)),
+                func.min(meeting.starts_at),
+                func.max(meeting.starts_at),
+            ).select_from(meeting)
+        )
+    ).one()
+    companies = (
+        await session.execute(
+            select(func.count(), func.count().filter(company.owner_id.is_not(None))).select_from(
+                company
+            )
+        )
+    ).one()
+    linked = await session.scalar(
+        select(func.count()).select_from(User).where(User.hubspot_owner_id.is_not(None))
+    )
+    pipelines = await session.execute(
+        select(func.coalesce(deal.pipeline, ""), func.count()).group_by(deal.pipeline)
+    )
+    stage = HubSpotDealStage
+    pipeline = func.lower(func.btrim(func.regexp_replace(stage.pipeline, r"\s+", " ", "g")))
+    stages = await session.execute(
+        select(
+            stage.pipeline,
+            stage.label,
+            stage.display_order,
+            stage.closed,
+            func.count(deal.hubspot_deal_id),
+        )
+        .outerjoin(deal, same_stage())
+        .where(pipeline.in_(sorted(SALES_PIPELINES)))
+        .group_by(stage.pipeline, stage.label, stage.display_order, stage.closed, stage.stage_id)
+        .order_by(stage.pipeline, stage.display_order, stage.label)
+    )
+    deal_pipeline = func.lower(func.btrim(func.regexp_replace(deal.pipeline, r"\s+", " ", "g")))
+    unknown = await session.scalar(
+        select(func.count())
+        .select_from(deal)
+        .outerjoin(stage, same_stage())
+        .where(deal_pipeline.in_(sorted(SALES_PIPELINES)), stage.stage_id.is_(None))
+    )
+    return CopyCounts(
+        calls=calls[0],
+        calls_recent=calls[1],
+        calls_owner=calls[2],
+        calls_company=calls[3],
+        newest_call=calls[4],
+        meetings=meetings[0],
+        meetings_cancelled=meetings[1],
+        meetings_no_company=meetings[2],
+        first_meeting=meetings[3],
+        last_meeting=meetings[4],
+        companies=companies[0],
+        companies_owner=companies[1],
+        accounts_linked=linked or 0,
+        pipelines={label: count for label, count in pipelines.all()},
+        stages=[
+            StageCount(pipeline=pipe, stage=label, order=order, closed=closed, deals=count)
+            for pipe, label, order, closed, count in stages.all()
+        ],
+        stage_unknown=unknown or 0,
+    )
