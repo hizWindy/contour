@@ -28,6 +28,7 @@ from core.coresignal.probe import (
     run_check,
     shape_of,
 )
+from core.logs import QUIET
 from tests.core.coresignal_fake import (
     KEY,
     NORTHWIND,
@@ -273,9 +274,9 @@ async def test_the_listener_hears_each_answer_and_never_stops_a_call() -> None:
 
 
 async def test_no_website_reaches_the_log(caplog: pytest.LogCaptureFixture) -> None:
-    """The client's own lines name the kind and the purpose, and the command quiets httpx2,
-    whose INFO lines name each address."""
-    logging.getLogger("httpx2").setLevel(logging.WARNING)  # as the command does
+    """The client's own lines name the kind and the purpose, and setup_logging quiets httpx2,
+    whose INFO lines name each address (core.logs.QUIET)."""
+    logging.getLogger("httpx2").setLevel(logging.WARNING)  # as setup_logging does
     try:
         with caplog.at_level(logging.INFO):
             await check(FakeCoreSignalServer(), pay=True)
@@ -290,9 +291,11 @@ async def test_no_website_reaches_the_log(caplog: pytest.LogCaptureFixture) -> N
 
 @pytest.fixture
 def quiet_loggers() -> Iterator[None]:
+    """The command sets up the log (core.logs.setup_logging): its quiet levels are put back."""
+    levels = {name: logging.getLogger(name).level for name in QUIET}
     yield
-    for name in ("httpx2", "httpx"):
-        logging.getLogger(name).setLevel(logging.NOTSET)
+    for name, level in levels.items():
+        logging.getLogger(name).setLevel(level)
 
 
 @pytest.mark.usefixtures("quiet_loggers")

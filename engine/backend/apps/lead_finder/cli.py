@@ -37,7 +37,6 @@ company's name, website or numbers (core/coresignal/probe.py).
 
 import argparse
 import asyncio
-import logging
 import sys
 import uuid
 from collections.abc import Sequence
@@ -576,10 +575,8 @@ def _coresignal_check_command(args: argparse.Namespace) -> int:
             f"{most_credits(len(websites))} credits, within the month's budget.",
             flush=True,
         )
-    # httpx2 logs each request's address at INFO, and a company read's address holds its website:
-    # the check never lets a website reach the log.
-    for name in ("httpx2", "httpx"):
-        logging.getLogger(name).setLevel(logging.WARNING)
+    # No website reaches the log: httpx2's request lines, which hold a read's address, are kept
+    # out by setup_logging (core.logs.QUIET), which main() calls first.
     migrate()
     return asyncio.run(_coresignal_check(websites, args.yes), loop_factory=loop_factory())
 

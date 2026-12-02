@@ -161,8 +161,12 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(entry, default=str)
 
 
-# Loggers that are too chatty at INFO.
-QUIET = ("alembic.runtime.plugins",)
+# Loggers kept to warnings and errors: too chatty at INFO, or their INFO lines hold what the log
+# must never hold. httpx2 writes each request's whole address at INFO, and a Core Signal read's
+# address holds the company's website (PLAN-V30); Claude, HubSpot, Signal Hire and email go
+# through it too. httpcore2 is its transport (its lines name the host, at DEBUG), and httpx is the
+# older copy a few libraries still use, with the same INFO line.
+QUIET = ("alembic.runtime.plugins", "httpx2", "httpcore2", "httpx")
 
 
 def setup_logging(level: int = logging.INFO) -> None:
