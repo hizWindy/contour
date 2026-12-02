@@ -33,6 +33,7 @@ from apps.lead_finder.coresignal_company import (
     change_in_12_months,
     domain_of,
     growth_for_card,
+    growth_headcount,
     growth_sign,
     look_up_growth,
     same_company,
@@ -237,6 +238,20 @@ def test_the_sign_names_core_signal_and_only_the_numbers_that_met_their_mark() -
     jobs_only, _ = growth_for_card(details(headcount_12m_ago=300), "Northwind", RULES)
     words = growth_sign(jobs_only, RULES)
     assert words is not None and words.what_happened == "Core Signal: it has 14 job ads open."
+
+
+def test_the_sign_is_dated_the_melbourne_day_the_card_shows() -> None:
+    """A read at 1:30 am on 2 Dec in Melbourne is still 1 Dec in UTC. The card says "Core Signal,
+    2 Dec", and the sign and the shrinking dampener's numbers from the same read say 2 Dec too,
+    never the UTC day (PLAN-V30's review)."""
+    late = datetime(2026, 12, 1, 14, 30, tzinfo=UTC)  # 2 Dec, 1:30 am in Melbourne
+    growth, _ = growth_for_card(details(fetched_at=late), "Northwind", RULES)
+    assert growth is not None and growth.read_on == date(2026, 12, 2)
+    assert growth.words == "310 staff, up 24% in 12 months (Core Signal, 2 Dec)"
+    sign = growth_sign(growth, RULES)
+    assert sign is not None and sign.date == "2026-12-02"
+    headcount = growth_headcount(growth)
+    assert headcount is not None and headcount.read_on == "2026-12-02"
 
 
 @pytest.mark.parametrize(

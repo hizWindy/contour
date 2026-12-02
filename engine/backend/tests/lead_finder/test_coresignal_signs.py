@@ -413,6 +413,15 @@ def test_a_new_city_since_the_last_read_is_the_new_location_sign() -> None:
     )
 
 
+def test_a_new_office_is_dated_the_melbourne_day_of_the_read_that_saw_it() -> None:
+    """20 Nov, 1 am in Melbourne is still 19 Nov in UTC: the sign says 20 Nov, the day the card
+    shows for that read (PLAN-V30's review)."""
+    late = datetime(2026, 11, 19, 14, 0, tzinfo=UTC)
+    older = snapshot_with(("Melbourne", "Sydney"), OCTOBER)
+    sign = location_sign(snapshot_with(("Melbourne", "Sydney", "Brisbane"), late), older, RULES)
+    assert sign is not None and sign.date == "2026-11-20"
+
+
 def test_two_new_cities() -> None:
     older = snapshot_with(("Melbourne",), OCTOBER)
     newer = snapshot_with(("Melbourne", "Perth", "Adelaide"), NOVEMBER)

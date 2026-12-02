@@ -31,7 +31,8 @@ For one discovery run, before its web searches (`steps/graph.plan`):
    or website is left out too: the HubSpot check needs the website.
 5. **Each one left is a company found** (`steps.discover.Found`), with its growth sign proven: its
    link is Core Signal's page (`SOURCE_URL`), its words "Found by Core Signal: ...", its date the
-   day it was read. The merge, the choice and the research treat it like any company found, and
+   Melbourne day it was read (`read_day`, the day the card shows). The merge, the choice and the
+   research treat it like any company found, and
    the research adds its sign, confirmed (`coresignal_company.with_trigger_signs`).
 
 The run's feed says "Found by Core Signal: 6", and how many were left out and why

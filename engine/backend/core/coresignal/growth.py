@@ -370,6 +370,12 @@ def jobs_trend(line: Sequence[MonthCount]) -> JobsTrend | None:
     return "up" if now > before else "down" if now < before else "flat"
 
 
+def read_on_of(read_at: datetime) -> date:
+    """The Melbourne day of a read, as its month is a Melbourne month: the day every screen shows
+    ("Core Signal, 3 Dec") and the date of each sign the Lead Finder makes from the read."""
+    return read_at.astimezone(MONTH_ZONE).date()
+
+
 def day_words(day: date) -> str:
     """ "3 Dec"."""
     return f"{day.day} {day:%b}"
@@ -397,7 +403,7 @@ def summary_words(
 
 def growth_summary(record: GrowthRecord, read_at: datetime) -> GrowthSummary:
     """What a screen shows from one read or snapshot."""
-    read_on = read_at.astimezone(MONTH_ZONE).date()
+    read_on = read_on_of(read_at)
     change = change_pct(record.headcount_now, record.headcount_year_ago)
     return GrowthSummary(
         source=SOURCE,

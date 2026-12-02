@@ -411,8 +411,9 @@ def growth_words(growth: GrowthFacts, rules: LeadFinderRules) -> str:
 
 
 def growth_sign(growth: GrowthFacts | None, rules: LeadFinderRules) -> TriggerFound | None:
-    """The sign the numbers add, or None. Dated the day Core Signal was read, so it ages like any
-    sign, and confirmed: the numbers are Core Signal's own."""
+    """The sign the numbers add, or None. Dated the Melbourne day Core Signal was read, the day
+    the card shows (`read_on`), so it ages like any sign; and confirmed: the numbers are Core
+    Signal's own."""
     if growth is None or growth.added_sign is None:
         return None
     return TriggerFound(

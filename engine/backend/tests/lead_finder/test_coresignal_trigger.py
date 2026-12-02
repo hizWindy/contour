@@ -423,13 +423,18 @@ def test_a_trigger_sign_the_rules_dont_know_is_dropped() -> None:
 
 
 def test_the_found_sign_and_the_cards_own_sign_of_one_read_have_the_same_day() -> None:
+    """Both are dated the Melbourne day of the read, the day the card shows ("Core Signal, 3
+    Dec"), never its UTC day (PLAN-V30's review)."""
     late = datetime(2026, 12, 2, 20, 0, tzinfo=UTC)  # already 3 Dec in Melbourne
     found = found_of(
         record(), "Sample Growing", "samplegrowing.com.au", late, ["Sydney"], RULES, national=False
     )
-    assert found.date == "2026-12-02"  # the read's UTC day, as the card's own sign has
+    assert found.date == found.published == "2026-12-03"
     in_melbourne = late.astimezone(ZoneInfo("Australia/Melbourne"))
     details = build_details(record(), "samplegrowing.com.au", in_melbourne)
     growth, _ = growth_for_card(details, "Sample Growing", RULES, record=record())
     sign = growth_sign(growth, RULES)
     assert sign is not None and sign.date == found.date
+    assert growth is not None and growth.read_on is not None
+    assert growth.read_on.isoformat() == sign.date
+    assert growth.words is not None and growth.words.endswith("(Core Signal, 3 Dec)")

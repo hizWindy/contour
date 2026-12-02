@@ -24,8 +24,9 @@ choice 16). Their strengths and numbers are TBC with Levi (L5). Pure code, excep
 
 Each sign's link is Core Signal's page (`SOURCE_URL`), it is confirmed (the numbers are Core
 Signal's own), and it is dated when it happened: the round's day, the leader's arrival, the newest
-ad, or the read that saw the new office. The scoring then judges it like any sign: 18 months at
-most, and points by its strength.
+ad, or the read that saw the new office. A read's day is its Melbourne day (`read_day`), the day
+the card shows. The scoring then judges it like any sign: 18 months at most, and points by its
+strength.
 
 The text in a record is Core Signal's, so a title or a city is cut to one short line, with any
 contact details taken out. Core Signal's job ad search fields are named once, below (TBC: T1-4).
@@ -35,7 +36,7 @@ import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Final
 
 from apps.lead_finder.context import CreditMeter
@@ -54,6 +55,7 @@ from core.coresignal.growth import (
     hiring,
     meets_marks,
     per_cent_words,
+    read_on_of,
 )
 from core.coresignal.moves import is_senior_title, moves_between
 from core.coresignal.record import AUSTRALIA, AustraliaScope, FundingRound, GrowthRecord, MonthCount
@@ -81,9 +83,10 @@ JOB_COMPANY_DOMAIN: Final = "company_domain"
 
 
 def read_day(read_at: datetime) -> str:
-    """The day of a read, as a sign's date: its UTC day, so a sign from the same read always has
-    the same date, whichever path made it."""
-    return read_at.astimezone(UTC).date().isoformat()
+    """The day of a read, as a sign's date: its Melbourne day, the day the card shows ("Core
+    Signal, 3 Dec", `read_on`), so the two never differ by one. A sign from the same read always
+    has the same date, whichever path made it (the trigger's, the card's, the dampener's)."""
+    return read_on_of(read_at).isoformat()
 
 
 def month_words(day: date) -> str:
@@ -314,8 +317,8 @@ def location_sign(
     moves = moves_between(
         older.record,
         newer.record,
-        older_read_on=older.read_at.date(),
-        newer_read_on=newer.read_at.date(),
+        older_read_on=read_on_of(older.read_at),  # Melbourne days, as the tracking passes them
+        newer_read_on=read_on_of(newer.read_at),
     )
     places = [
         place

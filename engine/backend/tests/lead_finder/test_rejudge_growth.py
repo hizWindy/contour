@@ -122,7 +122,8 @@ def test_the_sign_comes_when_the_newest_numbers_meet_the_marks() -> None:
     assert (item.regrown.sign_was, item.regrown.sign_now) == (False, True)
     signs = {sign.id: sign for sign in ours(item.regrown.facts.triggers)}
     sign = signs["fast_growth"]
-    assert sign.date == LATER.date().isoformat()
+    assert sign.date == "2026-12-02"  # LATER's Melbourne day, which the card shows (not 1 Dec)
+    assert item.regrown.growth is not None and item.regrown.growth.read_on == date(2026, 12, 2)
     # PLAN-V30 T2-4: the snapshot's Series B (June) and new COO (September) come too
     assert sorted(signs) == ["capital_raise", "fast_growth", "new_leader"]
     assert (signs["capital_raise"].date, signs["new_leader"].date) == ("2026-06-30", "2026-09-14")
