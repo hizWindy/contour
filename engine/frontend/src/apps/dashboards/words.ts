@@ -7,6 +7,7 @@
  * The page's own words, loaded with the page. The tab's name and the menu's words are in
  * `names.ts`, which the first visit holds.
  */
+import { JUMP_NOW } from '@/apps/research/account-words'
 import { formatDateTime, formatTime, melbourneDate } from '@/lib/format'
 
 /** What a screen reader hears while a dashboard is counted. */
@@ -85,6 +86,8 @@ const KIND_TITLES: Readonly<Record<string, string>> = {
   deal_follow_up: 'Proposals to follow up',
   won_deal: 'Won lately',
   deal: 'Open deals',
+  // The Overview's big move (choice 15), in Today's and My accounts' words.
+  big_move: JUMP_NOW,
 }
 
 export function kindTitle(kind: string): string {
@@ -205,6 +208,9 @@ export const NEEDS_YOU_TODAY = 'Needs you today'
 export const NEEDS_YOU_HINT =
   'The most urgent next step from each dashboard. Drafts go to the Assistant for you to check. Nothing is sent on its own.'
 export const NOTHING_NEEDS_YOU = 'Nothing needs you today.'
+
+/** Where a big move comes from: a source with no page for each company, so its name, no link. */
+export const CORE_SIGNAL = 'Core Signal'
 
 /** A card's link to its dashboard: "Open BD pipeline". */
 export function openModuleWords(title: string): string {

@@ -913,6 +913,7 @@ export const OVERVIEW: DashboardOut = {
   do_next: [
     { ...PRE_READ_ROW, key: `bd:${PRE_READ_ROW.key}`, module: 'bd' },
     { ...LATE_ROW, key: `sales:${LATE_ROW.key}`, module: 'sales' },
+    BIG_MOVE_ROW,
   ],
   notices: [],
   counted_at: COUNTED_AT,
