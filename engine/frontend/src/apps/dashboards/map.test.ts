@@ -42,7 +42,7 @@ describe('a number', () => {
       value: 37.5,
       display: '38%',
     })
-    expect(valueOf('aud', '1010000.00', '$1M')).toEqual({ kind: 'money', value: '1010000.00' })
+    expect(valueOf('aud', '1010000.00', 'A$1.01M')).toEqual({ kind: 'money', value: '1010000.00' })
     expect(valueOf('count', null, 'None yet')).toBeNull()
     // With no words of its own, the same rules as the server's.
     expect(valueOf('percent', '42.5')).toMatchObject({ display: '43%' })
@@ -102,11 +102,11 @@ describe('a KPI card', () => {
       ...FIRST_MEETINGS,
       unit: 'aud',
       value: '820000.00',
-      value_text: '$820k',
+      value_text: 'A$820K',
       target: '1500000.00',
-      target_line: 'Target $1.5M',
+      target_line: 'Target A$1.5M',
       pace: '1010000.00',
-      pace_line: 'Where we should be today: $1M',
+      pace_line: 'Where we should be today: A$1.01M',
       trend: [{ day: '2026-12-03', value: '820000.00' }],
     })
     expect(won.value).toEqual({ kind: 'money', value: '820000.00' })
