@@ -1590,7 +1590,7 @@ export interface paths {
         };
         /**
          * One dashboard
-         * @description The module's question, today's answer (written by code, never Claude), its KPI cards (each with its target line, change, 8-week trend and status), its charts with the lists behind them (25 rows a group at most, with the full count, so one request is enough), and Do next (8 rows at most, each with the buttons I may use: nothing is sent on its own). Free: counted from our copies, never a live HubSpot call, and kept for 5 minutes for each module, scope and person. 404 `dashboard_not_found` for a module that doesn't exist or isn't built yet. 403 `feature_not_allowed` without its tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user, and `scope_not_offered` for a scope the module doesn't have.
+         * @description The module's question, today's answer (written by code, never Claude), its KPI cards (each with its target line, change, 8-week trend and status), its charts with the lists behind them (25 rows a group at most, with the full count, so one request is enough), and Do next (8 rows at most, each with the buttons I may use: nothing is sent on its own). BD pipeline's charts are `funnel` and `bars`; Sales pipeline's are `pace` (won against the target's pace, with the forecast) and `stages` (open deals by stage). The Overview has no chart: its KPI cards are each module I may see, by its headline KPI with `module` and `why`, the one to look at first first, and its Do next is Needs you today, each module's most urgent row with `module`. Free: counted from our copies, never a live HubSpot call, and kept for 5 minutes for each module, scope and person (the Overview's for each set of modules a person may see). 404 `dashboard_not_found` for a module that doesn't exist or isn't built yet. 403 `feature_not_allowed` without its tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user, and `scope_not_offered` for a scope the module doesn't have.
          */
         get: operations["read_dashboard"];
         put?: never;
@@ -3286,16 +3286,16 @@ export interface components {
         ActionOut: {
             /**
              * Action
-             * @description draft_follow_up: an Assistant card for a follow-up. draft_pre_read: the meeting's pre-read (`meeting_id`). open_deal: the company in HubSpot, to open a deal there. call_now: call prep. set_reminder: a HubSpot task (`reminder`)
+             * @description draft_follow_up: an Assistant card for a follow-up (on a deal's row, about the deal, `deal`). draft_pre_read: the meeting's pre-read (`meeting_id`). open_deal: the company in HubSpot, to open a deal there. call_now: call prep. set_reminder: a HubSpot task (`reminder`). draft_nudge: an Assistant card for a nudge about a deal that has gone quiet or is late. send_proposal: an Assistant card to send the proposal the client asked for. move_date: the deal's page on the Deals tab, where its close date can be moved in HubSpot. hand_over: a HubSpot task to hand a won deal over to Ops (`reminder`), for the person to pick who and confirm
              * @enum {string}
              */
-            action: "draft_follow_up" | "draft_pre_read" | "open_deal" | "call_now" | "set_reminder";
+            action: "draft_follow_up" | "draft_pre_read" | "open_deal" | "call_now" | "set_reminder" | "draft_nudge" | "send_proposal" | "move_date" | "hand_over";
             /**
              * Label
              * @example Draft a follow-up
              */
             label: string;
-            /** @description Only for set_reminder */
+            /** @description Only for set_reminder and hand_over */
             reminder: components["schemas"]["ReminderOut"] | null;
         };
         /** ActivityItem */
@@ -4477,7 +4477,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "draft_follow_up" | "draft_pre_read" | "open_deal" | "call_now" | "set_reminder";
+            action: "draft_follow_up" | "draft_pre_read" | "open_deal" | "call_now" | "set_reminder" | "draft_nudge" | "send_proposal" | "move_date" | "hand_over";
             /** Count */
             count: number;
             /**
@@ -6133,9 +6133,9 @@ export interface components {
             answer: components["schemas"]["AnswerOut"];
             /**
              * Charts
-             * @description The main chart first, then the side chart
+             * @description The main chart first, then the side chart. None on the Overview
              */
-            charts: (components["schemas"]["FunnelChart"] | components["schemas"]["BarsChart"])[];
+            charts: (components["schemas"]["FunnelChart"] | components["schemas"]["BarsChart"] | components["schemas"]["PaceChart"] | components["schemas"]["StagesChart"])[];
             /**
              * Counted At
              * Format: date-time
@@ -6144,7 +6144,7 @@ export interface components {
             counted_at: string;
             /**
              * Do Next
-             * @description At most 8 rows, the most urgent first
+             * @description At most 8 rows, the most urgent first. On the Overview it is Needs you today: the most urgent row of each module, with its `module`
              */
             do_next: components["schemas"]["RowOut"][];
             /**
@@ -6152,7 +6152,10 @@ export interface components {
              * @enum {string}
              */
             key: "overview" | "bd" | "sales";
-            /** Kpis */
+            /**
+             * Kpis
+             * @description Its KPI cards, the headline first. On the Overview: each module's headline KPI, the module to look at first first, each with its `module` and `why`
+             */
             kpis: components["schemas"]["KpiOut"][];
             /**
              * Notices
@@ -6727,6 +6730,56 @@ export interface components {
             last_contact: string | null;
             /** Name */
             name: string | null;
+        };
+        /**
+         * DealRef
+         * @description A HubSpot deal, from our copy (the Sales pipeline's rows).
+         */
+        DealRef: {
+            /**
+             * Amount
+             * @description A$. Empty: HubSpot has no amount
+             */
+            amount: string | null;
+            /**
+             * Amount Text
+             * @example $450k
+             */
+            amount_text: string | null;
+            /** Close Date */
+            close_date: string | null;
+            /**
+             * Counts
+             * @description What it counts toward this quarter's forecast now: its stage's share of its amount when it is open and due to close by the quarter's end, else 0
+             */
+            counts: string;
+            /**
+             * Hubspot Deal Id
+             * @description Its page on the Deals tab, and Move the date's
+             * @example 501
+             */
+            hubspot_deal_id: string;
+            /**
+             * Hubspot Url
+             * @description Its page in HubSpot
+             */
+            hubspot_url: string | null;
+            /**
+             * Name
+             * @example Northwind - Fitout
+             */
+            name: string;
+            /**
+             * Pipeline
+             * @example Sales Pipeline
+             */
+            pipeline: string | null;
+            /**
+             * Stage
+             * @description HubSpot's stage
+             * @example Qualified Deal
+             */
+            stage: string | null;
         };
         /**
          * DealReviewIn
@@ -8282,6 +8335,11 @@ export interface components {
              */
             meaning: string;
             /**
+             * Module
+             * @description On the Overview: the module this card is the headline KPI of, to open it. Empty on the module's own page
+             */
+            module?: ("overview" | "bd" | "sales") | null;
+            /**
              * Name
              * @example First meetings booked
              */
@@ -8338,7 +8396,7 @@ export interface components {
              * @description count, percent (0 to 100) or aud (Australian dollars)
              * @enum {string}
              */
-            unit: "count" | "percent" | "aud";
+            unit: "count" | "percent" | "aud" | "ratio";
             /**
              * Value
              * @description Empty: there is nothing to count yet
@@ -8349,6 +8407,12 @@ export interface components {
              * @example 12
              */
             value_text: string;
+            /**
+             * Why
+             * @description On the Overview: the module's answer line, its one line of why. Empty on the module's own page
+             * @example Not yet. 12 of 16 first meetings booked. Leads stall after the first call.
+             */
+            why?: string | null;
         };
         /** LeadCard */
         LeadCard: {
@@ -10289,6 +10353,135 @@ export interface components {
              */
             owner_id: string;
         };
+        /**
+         * PaceChart
+         * @description The Sales pipeline's main chart (T4-2): the money won so far against the target's pace,
+         *     from the quarter's first day, with a Today line and the forecast to the quarter's end. The
+         *     pace is a straight line from 0 on `starts` to `target` on `ends`; the forecast line goes from
+         *     `won` on `today` to `forecast` on `ends`.
+         */
+        PaceChart: {
+            /**
+             * Days
+             * @description Days in the quarter
+             * @example 92
+             */
+            days: number;
+            /**
+             * Days Gone
+             * @description Whole days gone before today
+             * @example 62
+             */
+            days_gone: number;
+            /**
+             * Ends
+             * Format: date
+             * @description The quarter's last day
+             */
+            ends: string;
+            /**
+             * Forecast
+             * @description Won so far, plus the weighted open deals due to close by the quarter's end
+             */
+            forecast: string;
+            /**
+             * Forecast Line
+             * @example Forecast by 31 Dec: $1.6M, won plus the weighted open deals due by then
+             */
+            forecast_line: string;
+            /**
+             * Forecast Text
+             * @example $1.6M
+             */
+            forecast_text: string;
+            /** How To Read */
+            how_to_read: string;
+            /**
+             * Key
+             * @example won_against_pace
+             */
+            key: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "pace";
+            /**
+             * Pace
+             * @description Where we should be today. Empty with no target
+             */
+            pace: string | null;
+            /**
+             * Pace Line
+             * @example Where we should be today: $1.01M
+             */
+            pace_line: string | null;
+            /**
+             * Points
+             * @description Each day from the first to today, in order
+             */
+            points: components["schemas"]["PacePoint"][];
+            /**
+             * Rows
+             * @description The click list: the deals won this quarter, the newest first, at most 25
+             */
+            rows: components["schemas"]["RowOut"][];
+            /**
+             * Rows Total
+             * @description How many deals were won this quarter in all
+             */
+            rows_total: number;
+            /**
+             * Starts
+             * Format: date
+             * @description The quarter's first day
+             */
+            starts: string;
+            /**
+             * Target
+             * @description The quarter's target. Empty: no target line
+             */
+            target: string | null;
+            /**
+             * Target Line
+             * @example Target $1.5M by 31 Dec
+             */
+            target_line: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Today
+             * Format: date
+             * @description Where the Today line goes
+             */
+            today: string;
+            /**
+             * Won
+             * @description A$ won so far this quarter
+             */
+            won: string;
+            /**
+             * Won Text
+             * @example $900k
+             */
+            won_text: string;
+        };
+        /**
+         * PacePoint
+         * @description One day of the quarter so far.
+         */
+        PacePoint: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Won
+             * @description A$ won from the quarter's first day to this day's end
+             */
+            won: string;
+        };
         /** PartRule */
         PartRule: {
             /** Label */
@@ -12190,7 +12383,7 @@ export interface components {
         };
         /**
          * RowOut
-         * @description One company on a list (a step's click list or Do next), with its buttons.
+         * @description One company or deal on a list (a click list or Do next), with its buttons.
          */
         RowOut: {
             /**
@@ -12209,6 +12402,8 @@ export interface components {
              * @description HubSpot's contact last called, when known
              */
             contact_id: string | null;
+            /** @description The deal, on the Sales pipeline's rows. Empty on BD's */
+            deal?: components["schemas"]["DealRef"] | null;
             /**
              * Deal Id
              * @description HubSpot's deal, when the row is about one
@@ -12227,10 +12422,10 @@ export interface components {
             key: string;
             /**
              * Kind
-             * @description call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet
+             * @description call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet
              * @enum {string}
              */
-            kind: "call" | "follow_up" | "pre_read" | "meeting" | "open_deal";
+            kind: "call" | "follow_up" | "pre_read" | "meeting" | "open_deal" | "late_deal" | "quiet_deal" | "proposal" | "deal_follow_up" | "won_deal" | "deal";
             /**
              * Line
              * @example Called 9 days ago. No meeting since.
@@ -12241,6 +12436,11 @@ export interface components {
              * @description HubSpot's meeting, for a pre-read
              */
             meeting_id: string | null;
+            /**
+             * Module
+             * @description On the Overview's Needs you today: the module the row comes from, to open it. Empty on the module's own page
+             */
+            module?: ("overview" | "bd" | "sales") | null;
             /**
              * Owner
              * @description Its HubSpot owner's name
@@ -14041,6 +14241,139 @@ export interface components {
             from_staff: number;
             /** Points */
             points: number;
+        };
+        /**
+         * StageBar
+         * @description One group of stages: its open deals, in dollars, and what they count in the forecast.
+         */
+        StageBar: {
+            /**
+             * Counts
+             * @description A$ they count in this quarter's forecast: the weight of those due by its end
+             */
+            counts: string;
+            /**
+             * Counts Text
+             * @example $600k
+             */
+            counts_text: string;
+            /**
+             * Deals
+             * @description How many open deals are at these stages
+             */
+            deals: number;
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "early" | "proposal" | "negotiation" | "on_hold";
+            /**
+             * Label
+             * @example Proposal
+             */
+            label: string;
+            /**
+             * Quiet
+             * @description How many of them have gone quiet
+             */
+            quiet: number;
+            /**
+             * Rows
+             * @description The click list: its deals, the quiet ones first, then the biggest, at most 25
+             */
+            rows: components["schemas"]["RowOut"][];
+            /** Rows Total */
+            rows_total: number;
+            /**
+             * Stages
+             * @description The HubSpot stages in this group, in order
+             */
+            stages: components["schemas"]["StageSlice"][];
+            /**
+             * Value
+             * @description A$ of those deals (one with no amount adds nothing)
+             */
+            value: string;
+            /**
+             * Value Text
+             * @example $2.1M
+             */
+            value_text: string;
+            /**
+             * Weight
+             * @description The share of a deal's amount that counts, 0 to 100
+             */
+            weight: string;
+            /**
+             * Weight Line
+             * @example Counts 50% of a deal due by 31 Dec
+             */
+            weight_line: string;
+        };
+        /**
+         * StageSlice
+         * @description One HubSpot stage inside a bar.
+         */
+        StageSlice: {
+            /** Deals */
+            deals: number;
+            /**
+             * Pipeline
+             * @example Sales Pipeline
+             */
+            pipeline: string | null;
+            /**
+             * Stage
+             * @example Proposal Submitted - 50%
+             */
+            stage: string;
+            /**
+             * Value
+             * @description A$ of its open deals
+             */
+            value: string;
+            /** Value Text */
+            value_text: string;
+        };
+        /**
+         * StagesChart
+         * @description The Sales pipeline's side chart (T4-2): open deals by stage, in dollars, and how much each
+         *     counts in the forecast.
+         */
+        StagesChart: {
+            /**
+             * Bars
+             * @description Early stages, Proposal, Negotiation and On hold, always in this order
+             */
+            bars: components["schemas"]["StageBar"][];
+            /**
+             * Counts
+             * @description A$ they count in this quarter's forecast
+             */
+            counts: string;
+            /** Counts Text */
+            counts_text: string;
+            /** How To Read */
+            how_to_read: string;
+            /**
+             * Key
+             * @example open_by_stage
+             */
+            key: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "stages";
+            /** Title */
+            title: string;
+            /**
+             * Value
+             * @description A$ of every open deal
+             */
+            value: string;
+            /** Value Text */
+            value_text: string;
         };
         /**
          * StarIn
@@ -26913,7 +27246,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The module: bd now; overview and sales once they are built */
+                /** @description The module: overview, bd or sales */
                 module: string;
             };
             cookie?: never;

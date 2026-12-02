@@ -9,6 +9,8 @@
 - **One dashboard** (`read_dashboard`): 404 for a module that doesn't exist or isn't built yet,
   403 without its tick, then its answer from the 5-minute memory (`cache.py`), with only the
   buttons this person may use (`actions.for_person`).
+- **The Overview** (`counted`) gathers the other modules this person may see, each through the
+  same memory, so its own memory is kept for each set of modules, with their settings.
 - **Just me** (choice 23) is the person's own HubSpot owner (PLAN-V23's link): without one, a 409
   says why, and the whole team still works. Who may see the whole team is TBC with Levi (L3):
   until then anyone with a module's tick sees both scopes.
@@ -141,6 +143,21 @@ async def read_star(session: AsyncSession, auth: AuthContext | None) -> ModuleKe
 # --- Counting, through the 5-minute memory ---------------------------------------------------
 
 
+def gathered_by(
+    module: ModuleSpec, visible: Sequence[str], scope: Scope, modules: Sequence[ModuleSpec]
+) -> list[ModuleSpec]:
+    """The modules a gathering module (the Overview) shows: those visible to the person that
+    offer this scope, never another gathering one. None for any other module."""
+    if not module.gathers:
+        return []
+    found = [find(key, modules) for key in visible]
+    return [
+        other
+        for other in ordered([one for one in found if one is not None])
+        if not other.gathers and scope in other.scopes
+    ]
+
+
 async def counted(
     module: ModuleSpec,
     *,
@@ -151,14 +168,40 @@ async def counted(
     now: datetime,
     scope: Scope,
     owner_id: str | None,
+    visible: Sequence[str] = (),
+    modules: Sequence[ModuleSpec] = MODULES,
 ) -> DashboardOut:
-    """The module's answer for this scope, counted at most once in 5 minutes."""
+    """The module's answer for this scope, counted at most once in 5 minutes. `visible`: the
+    modules this person may see, which the Overview gathers (see the module text)."""
+    parts = gathered_by(module, visible, scope, modules)
+    used = [module.settings_used, *(part.settings_used for part in parts)]
+    names = sorted({name for names in used for name in names})
+    keys: tuple[ModuleKey, ...] = tuple(part.key for part in parts)
     key: tuple[Hashable, ...] = (
         module.key,
         scope,
         owner_id or "",
-        tuple(getattr(settings, name) for name in module.settings_used),
+        tuple(getattr(settings, name) for name in names),
+        keys,
     )
+
+    async def other(wanted: ModuleKey) -> DashboardOut:
+        """Another module's answer, through the same memory."""
+        part = next((part for part in parts if part.key == wanted), None)
+        if part is None:
+            raise ValueError(f"The {module.key} dashboard doesn't gather {wanted}")
+        return await counted(
+            part,
+            cache=cache,
+            session=session,
+            specs=specs,
+            settings=settings,
+            now=now,
+            scope=scope,
+            owner_id=owner_id,
+            modules=modules,
+        )
+
     context = BuildContext(
         session=session,
         specs=specs,
@@ -166,6 +209,8 @@ async def counted(
         now=now,
         scope=scope,
         owner_id=owner_id,
+        visible=keys,
+        dashboard=other,
     )
     return await cache.get(key, now, lambda: module.build(context))
 
@@ -187,6 +232,7 @@ async def list_dashboards(
     """The modules open to this person (see the module text)."""
     owner_id = owner_for(scope, access)
     shown = visible(access.auth, modules)
+    keys = [module.key for module in shown]
     star = await read_star(session, access.auth)
     listed: list[ModuleOut] = []
     for module in shown:
@@ -202,9 +248,11 @@ async def list_dashboards(
                     now=now,
                     scope=scope,
                     owner_id=owner_id,
+                    visible=keys,
+                    modules=modules,
                 )
             except Exception:  # one module's failure leaves the list, and the others, working
-                log.exception("dashboard_count_failed", extra={"module": module.key})
+                log.exception("dashboard_count_failed", extra={"dashboard": module.key})
                 await session.rollback()
         listed.append(
             ModuleOut(
@@ -259,6 +307,8 @@ async def read_dashboard(
         now=now,
         scope=scope,
         owner_id=owner_id,
+        visible=[shown.key for shown in visible(access.auth, modules)],
+        modules=modules,
     )
     return actions.for_person(dashboard, access.auth)
 

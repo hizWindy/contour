@@ -1,4 +1,4 @@
-"""The facts a dashboard counts from, as plain data (PLAN-V30 T3-2, T4-1). No database here.
+"""The facts a dashboard counts from, as plain data (PLAN-V30 T3-2, T4-1, T4-2). No database here.
 
 `store.py` reads them from our HubSpot copy and `gather.py` adds what other projects give through
 core's hook. Then the counting (`metrics.py`, `bd.py`) is pure code: the same facts always give
@@ -18,14 +18,35 @@ the same numbers, and the tests give fixed sample facts.
   meeting counts as booked by a day when it starts no later than `BOOKED_AHEAD` (60 days, our
   copy's own reach) after it. Today that is every meeting we have; an older week of a trend may
   count a meeting booked after it (TBC).
+
+**The Sales pipeline** (T4-2) counts the deals of the Sales and Whales Pipelines (`SalesDeal`,
+`stages.py` says how each stage counts):
+- **Its whole team** is every owner's deals: HubSpot has no Sales team set for it (TBC with Levi,
+  L3). "Just me" is the person's own deals.
+- **The day a deal was won or lost** is its close date, as HubSpot's own reports count it, else
+  the day it entered its stage (TBC, T4-4).
+- **Due this quarter**: an open deal whose close date is by the quarter's last day, a passed one
+  too. Only those count toward the quarter's forecast and its pipeline cover; one with no close
+  date doesn't (TBC with Levi, L2).
+- **Quiet**: an open deal whose company nobody has talked to for `today_quiet_days` (14) days or
+  more, or ever, counted as Today and the Deals tab count it: the newest of the deal's last
+  contacted, and its company's last contacted and last activity (`store.py`).
+- **Only today is known** for pipeline cover and quiet deals: our copy keeps a deal's stage and
+  last contact as they are now, not as they were, so their older trend points are empty.
 """
 
 import bisect
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from typing import Final, Literal
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Final, Literal, Protocol
+
+from apps.dashboards.quarters import quarter_end
+from apps.dashboards.stages import OPEN_BUCKETS, Bucket, proposal_requested, weight_of
+from apps.dashboards.words import melbourne_day
+from core.config import Settings
 
 Source = Literal["hubspot", "contour"]
 Basis = Literal["team", "everyone", "me"]
@@ -97,6 +118,16 @@ class Deal:
     opened: date | None
 
 
+class Named(Protocol):
+    """Facts that can name a row's company and owner: the BD's and the Sales'."""
+
+    @property
+    def companies(self) -> Mapping[str, Company]: ...
+
+    @property
+    def owner_names(self) -> Mapping[str, str]: ...
+
+
 @dataclass(frozen=True)
 class BdFacts:
     """Everything the BD pipeline counts from, as of `now`."""
@@ -150,6 +181,11 @@ def team_who(facts: BdFacts) -> Who:
 
 def me_who(owner_id: str) -> Who:
     return Who("me", frozenset({owner_id}), 1)
+
+
+def whole_team() -> Who:
+    """The Sales pipeline's whole team: every owner's deals (see the module text)."""
+    return Who("team", None, 0)
 
 
 class BdIndex:
@@ -279,3 +315,134 @@ class BdIndex:
             if form.sent_at is not None and moment <= form.sent_at <= self.now
         ]
         return min(sent, key=lambda form: (form.sent_at or moment, form.form_id)) if sent else None
+
+
+# --- The Sales pipeline's facts (T4-2) ---------------------------------------------------------
+
+CENT: Final = Decimal("0.01")
+
+
+@dataclass(frozen=True)
+class SalesDeal:
+    """A deal in the Sales or Whales Pipeline, from our copy."""
+
+    id: str
+    name: str
+    company_id: str
+    pipeline: str | None
+    stage: str | None
+    stage_order: int | None  # its place in its pipeline, while our copy knows the stage
+    bucket: Bucket
+    amount: Decimal | None
+    close_date: date | None
+    created: date | None
+    stage_entered: datetime | None
+    owner_id: str | None
+    last_contact: date | None  # the newest of the deal's and its company's last contact
+    hubspot_url: str | None
+
+    @property
+    def is_open(self) -> bool:
+        return self.bucket in OPEN_BUCKETS
+
+    @property
+    def closed_on(self) -> date | None:
+        """The day it was won or lost (see the module text), or None when neither is known."""
+        if self.close_date is not None:
+            return self.close_date
+        return melbourne_day(self.stage_entered) if self.stage_entered is not None else None
+
+
+@dataclass(frozen=True)
+class SalesFacts:
+    """Everything the Sales pipeline counts from, as of `now`."""
+
+    now: datetime
+    deals: tuple[SalesDeal, ...] = ()
+    companies: Mapping[str, Company] = field(default_factory=dict)
+    owner_names: Mapping[str, str] = field(default_factory=dict)
+    # Our copy knows the pipelines' stages (a sync saved them). Without them no deal is open.
+    stages_known: bool = True
+
+
+def amount_of(deals: Iterable[SalesDeal]) -> Decimal:
+    """Their amounts added up; a deal with no amount adds nothing."""
+    return sum((deal.amount for deal in deals if deal.amount is not None), Decimal(0))
+
+
+class SalesIndex:
+    """The Sales facts sorted once, with the settings they are counted by: the forecast's
+    weights, the quarter's target and the quiet days."""
+
+    def __init__(self, facts: SalesFacts, settings: Settings) -> None:
+        self.facts = facts
+        self.now = facts.now
+        self.today = melbourne_day(facts.now)
+        self.quarter_end = quarter_end(self.today)
+        self.quiet_days = settings.today_quiet_days
+        self.target = settings.sales_target_quarter_aud
+        self.weights: dict[str, Decimal] = {
+            bucket: weight_of(bucket, settings) for bucket in OPEN_BUCKETS
+        }
+        self.by_id = {deal.id: deal for deal in facts.deals}
+        self.open = [deal for deal in facts.deals if deal.is_open]
+        closed = [
+            (day, deal)
+            for deal in facts.deals
+            if deal.bucket in ("won", "lost") and (day := deal.closed_on) is not None
+        ]
+        closed.sort(key=lambda pair: (pair[0], pair[1].id))
+        self.closed = [deal for _, deal in closed]
+        self.closed_days = [day for day, _ in closed]
+
+    def closed_between(
+        self, bucket: Literal["won", "lost"], who: "Who", first: date, last: date
+    ) -> list[SalesDeal]:
+        """Its won (or lost) deals of someone counted here, from day `first` to day `last`, both
+        kept, the oldest first."""
+        start = bisect.bisect_left(self.closed_days, first)
+        end = bisect.bisect_right(self.closed_days, last)
+        return [
+            deal
+            for deal in self.closed[start:end]
+            if deal.bucket == bucket and who.has(deal.owner_id)
+        ]
+
+    def open_for(self, who: "Who") -> list[SalesDeal]:
+        return [deal for deal in self.open if who.has(deal.owner_id)]
+
+    def weight(self, deal: SalesDeal) -> Decimal:
+        """The share of its amount that counts toward the forecast, 0 to 100."""
+        return self.weights.get(deal.bucket, Decimal(0))
+
+    def due(self, deal: SalesDeal) -> bool:
+        """Open and due to close by the quarter's end, a passed close date too."""
+        return deal.is_open and deal.close_date is not None and deal.close_date <= self.quarter_end
+
+    def counts(self, deal: SalesDeal) -> Decimal:
+        """What it counts toward this quarter's forecast: its stage's share of its amount, when it
+        is due by the quarter's end. Else nothing."""
+        if not self.due(deal) or deal.amount is None:
+            return Decimal(0)
+        return (deal.amount * self.weight(deal) / 100).quantize(CENT, rounding=ROUND_HALF_UP)
+
+    def quiet_for(self, deal: SalesDeal) -> int | None:
+        """Whole days since anyone last talked to its company; None: never, on record."""
+        if deal.last_contact is None:
+            return None
+        return (self.today - deal.last_contact).days
+
+    def is_quiet(self, deal: SalesDeal) -> bool:
+        """Open, with no contact for the quiet days or more, or ever (as Today counts it)."""
+        if not deal.is_open:
+            return False
+        days = self.quiet_for(deal)
+        return days is None or days >= self.quiet_days
+
+    def is_late(self, deal: SalesDeal) -> bool:
+        """Open, and its close date has passed."""
+        return deal.is_open and deal.close_date is not None and deal.close_date < self.today
+
+    def wants_proposal(self, deal: SalesDeal) -> bool:
+        """Open, at a stage where the client asked for a proposal."""
+        return deal.is_open and proposal_requested(deal.stage)

@@ -2,8 +2,8 @@
 me, the module checks, and the 5-minute memory. Fast: no database (the routes are in
 test_api.py).
 
-Only BD pipeline is built now, so Overview and Sales are stand-ins here: `stand_in` makes a module
-the way T4-2 and T4-3 will.
+`stand_in` makes a module whose answer is fixed, so these tests count nothing; the Overview's own
+gathering is in test_overview.py.
 """
 
 import asyncio
@@ -22,6 +22,7 @@ from core.api.errors import Problem
 from core.auth.features import DASHBOARD_FEATURES, OPT_IN_FEATURES, default_features
 from core.auth.models import User, UserSession
 from core.auth.sessions import AuthContext
+from core.config import Settings
 from tests.dashboards.samples import NOW
 
 
@@ -107,10 +108,12 @@ def test_overview_comes_first_then_bd_then_sales() -> None:
     assert keys(service.visible(None, ALL_THREE)) == ["overview", "bd", "sales"]  # sign-in off
 
 
-def test_only_built_modules_show_bd_pipeline_now() -> None:
-    assert keys(list(MODULES)) == ["bd"]
-    assert keys(service.visible(person("admin", []))) == ["bd"]
-    assert service.visible(person("staff", ["dashboards.overview", "dashboards.sales"])) == []
+def test_the_built_modules_are_overview_bd_pipeline_and_sales_pipeline() -> None:
+    assert keys(ordered(MODULES)) == ["overview", "bd", "sales"]
+    assert keys(service.visible(person("admin", []))) == ["overview", "bd", "sales"]
+    seller = person("staff", ["dashboards.overview", "dashboards.sales"])
+    assert keys(service.visible(seller)) == ["overview", "sales"]
+    assert [module.gathers for module in ordered(MODULES)] == [True, False, False]
 
 
 def test_the_dashboards_ticks_are_opt_in() -> None:
@@ -252,3 +255,35 @@ async def test_a_scope_a_module_doesnt_offer_is_refused_before_anything_is_count
             modules=(team_only,),
         )
     assert (refused.value.status, refused.value.code) == (409, "scope_not_offered")
+
+
+async def test_a_module_whose_count_fails_still_shows_on_the_list_with_no_status() -> None:
+    """The failure is logged (with the module's key, never as the log's own `module` field) and
+    the read rolled back; the other modules still count."""
+
+    class Session:
+        rollbacks = 0
+
+        async def rollback(self) -> None:
+            Session.rollbacks += 1
+
+    async def fails(context: BuildContext) -> DashboardOut:
+        raise RuntimeError("a made-up failure")
+
+    broken = ModuleSpec(**{**stand_in("sales").__dict__, "build": fails})
+    found: Any = Session()
+    listed = await service.list_dashboards(
+        access=access(None),
+        session=found,
+        specs=(),
+        settings=Settings(_env_file=None),
+        now=NOW,
+        scope="team",
+        cache=DashboardCache(),
+        modules=(stand_in("bd"), broken),
+    )
+    assert [(module.key, module.status) for module in listed.modules] == [
+        ("bd", None),
+        ("sales", None),
+    ]
+    assert Session.rollbacks == 1

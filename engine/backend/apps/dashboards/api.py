@@ -40,8 +40,8 @@ ModulePath = Annotated[
         min_length=1,
         max_length=32,
         pattern=r"^[A-Za-z0-9_-]+$",
-        description="The module: bd now; overview and sales once they are built",
-        examples=["bd"],
+        description="The module: overview, bd or sales",
+        examples=["sales"],
     ),
 ]
 
@@ -113,8 +113,14 @@ async def star_dashboard(body: StarIn, session: SessionDep, access: AppAccessDep
         "(each with its target line, change, 8-week trend and status), its charts with the "
         "lists behind them (25 rows a group at most, with the full count, so one request is "
         "enough), and Do next (8 rows at most, each with the buttons I may use: nothing is sent "
-        "on its own). Free: counted from our copies, never a live HubSpot call, and kept for 5 "
-        "minutes for each module, scope and person. 404 `dashboard_not_found` for a module that "
+        "on its own). BD pipeline's charts are `funnel` and `bars`; Sales pipeline's are `pace` "
+        "(won against the target's pace, with the forecast) and `stages` (open deals by stage). "
+        "The Overview has no chart: its KPI cards are each module I may see, by its headline "
+        "KPI with `module` and `why`, the one to look at first first, and its Do next is Needs "
+        "you today, each module's most urgent row with `module`. Free: counted from our copies, "
+        "never a live HubSpot call, and kept for 5 minutes for each module, scope and person "
+        "(the Overview's for each set of modules a person may see). 404 "
+        "`dashboard_not_found` for a module that "
         "doesn't exist or isn't built yet. 403 `feature_not_allowed` without its tick. 409 "
         "`no_hubspot_link` for `scope=me` without a HubSpot user, and `scope_not_offered` for a "
         "scope the module doesn't have."

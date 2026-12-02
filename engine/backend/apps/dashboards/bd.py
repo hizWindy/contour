@@ -27,7 +27,7 @@ Pure code: it runs in a thread, from `BdFacts` (`facts.py`).
 """
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -40,6 +40,7 @@ from apps.dashboards.facts import (
     Call,
     Deal,
     Meeting,
+    Named,
     NewLead,
     PreReadFact,
     Who,
@@ -199,7 +200,7 @@ def paths_of(index: BdIndex, who: Who) -> list[LeadPath]:
 # --- Rows and their buttons ------------------------------------------------------------------
 
 
-def company_ref(facts: BdFacts, company_id: str) -> CompanyRef:
+def company_ref(facts: Named, company_id: str) -> CompanyRef:
     company = facts.companies.get(company_id)
     if company is None:
         return CompanyRef(
@@ -208,7 +209,7 @@ def company_ref(facts: BdFacts, company_id: str) -> CompanyRef:
     return CompanyRef(hubspot_id=company_id, name=company.name, hubspot_url=company.hubspot_url)
 
 
-def owner_name(facts: BdFacts, owner_id: str | None) -> str | None:
+def owner_name(facts: Named, owner_id: str | None) -> str | None:
     return shown_name(owner_id, facts.owner_names.get(owner_id)) if owner_id else None
 
 
@@ -549,11 +550,20 @@ def do_next(
         if meeting.company_id is not None and not index.deal_by(meeting.company_id, today)
     ]
     calls = _stopped_rows(index, 0, paths)
-    return _in_turn((pre_reads, follow_ups, deals, calls), DO_NEXT_MAX)
+    return in_turn((pre_reads, follow_ups, deals, calls), DO_NEXT_MAX)
 
 
-def _in_turn(lists: Sequence[Sequence[RowOut]], most: int) -> list[RowOut]:
-    """One row from each list in turn, skipping a company already taken, up to `most`."""
+def _company_of(row: RowOut) -> str:
+    return row.company.hubspot_id
+
+
+def in_turn(
+    lists: Sequence[Sequence[RowOut]],
+    most: int,
+    same: Callable[[RowOut], str] = _company_of,
+) -> list[RowOut]:
+    """One row from each list in turn, skipping one already taken (by `same`: one row per company
+    here, one per deal on the Sales pipeline), up to `most`."""
     taken: list[RowOut] = []
     seen: set[str] = set()
     places = [0] * len(lists)
@@ -562,8 +572,8 @@ def _in_turn(lists: Sequence[Sequence[RowOut]], most: int) -> list[RowOut]:
             while places[number] < len(rows):
                 row = rows[places[number]]
                 places[number] += 1
-                if row.company.hubspot_id not in seen:
-                    seen.add(row.company.hubspot_id)
+                if same(row) not in seen:
+                    seen.add(same(row))
                     taken.append(row)
                     break
             if len(taken) >= most:

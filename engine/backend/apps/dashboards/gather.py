@@ -16,6 +16,11 @@ pre-reads, and the leads the Lead Finder sent to HubSpot.
   Lead Finder sent there in the last 30 days (TBC, T4-4).
 - **The BD team:** the owners in the HubSpot team named in Admin settings (TBC), when HubSpot has
   it.
+
+The Sales pipeline's facts (T4-2, `sales_facts`) are our copy's alone: the deals of the Sales and
+Whales Pipelines (`store.sales_deals`), every open one and those won or lost in the last 200 days
+(`SALES_LOOK_BACK`: the win rate's 8-week trend, and the same point last quarter), with their
+companies and owners for the rows.
 """
 
 import uuid
@@ -26,7 +31,15 @@ from typing import Final
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.dashboards import store
-from apps.dashboards.facts import ACTIVE_DAYS, BOOKED_AHEAD, BdFacts, Call, NewLead, PreReadFact
+from apps.dashboards.facts import (
+    ACTIVE_DAYS,
+    BOOKED_AHEAD,
+    BdFacts,
+    Call,
+    NewLead,
+    PreReadFact,
+    SalesFacts,
+)
 from apps.dashboards.metrics import WINDOW_DAYS
 from apps.dashboards.words import day_start, melbourne_day
 from core.apps import AppSpec
@@ -34,6 +47,7 @@ from core.config import Settings
 from core.dashboard_facts import DashboardFacts, FactsReader, LoggedCall, PreRead, SentLead
 
 LOOK_BACK: Final = timedelta(weeks=12)
+SALES_LOOK_BACK: Final = timedelta(days=200)
 
 
 async def _read_all[T](
@@ -150,4 +164,16 @@ async def bd_facts(
         team_name=team_name,
         team_owners=team or None,
         calls_thin=thin,
+    )
+
+
+async def sales_facts(session: AsyncSession, now: datetime) -> SalesFacts:
+    """Everything the Sales pipeline counts from, as of `now` (see the module text)."""
+    deals = await store.sales_deals(session, melbourne_day(now - SALES_LOOK_BACK))
+    return SalesFacts(
+        now=now,
+        deals=tuple(deals),
+        companies=await store.companies(session, {deal.company_id for deal in deals}),
+        owner_names=await store.owner_names(session),
+        stages_known=await store.stages_known(session),
     )
