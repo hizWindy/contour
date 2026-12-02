@@ -4276,7 +4276,7 @@ export interface components {
         };
         /**
          * BarOut
-         * @description One bar.
+         * @description One bar, and the list behind it.
          */
         BarOut: {
             /**
@@ -4289,6 +4289,16 @@ export interface components {
              * @example Jo Sample
              */
             label: string;
+            /**
+             * Rows
+             * @description The click list: the first meetings this bar counts, at most 25, those with no deal yet first, the oldest first
+             */
+            rows?: components["schemas"]["RowOut"][];
+            /**
+             * Rows Total
+             * @description How many first meetings it counts in all
+             */
+            rows_total?: number;
             /** Status */
             status: ("on_track" | "watch" | "behind" | "needs_you") | null;
             /** Target */
@@ -4297,6 +4307,11 @@ export interface components {
             value: string;
             /** Value Text */
             value_text: string;
+            /**
+             * You
+             * @description This person's own bar: the rep their account is linked to in HubSpot, on the whole team's chart. False on every other bar, and while nobody is signed in
+             */
+            you?: boolean;
         };
         /**
          * BarsChart
@@ -12422,10 +12437,10 @@ export interface components {
             key: string;
             /**
              * Kind
-             * @description call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet
+             * @description call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet. met: a first meeting held, a deal opened since (a bar's click list on BD; nothing to do)
              * @enum {string}
              */
-            kind: "call" | "follow_up" | "pre_read" | "meeting" | "open_deal" | "late_deal" | "quiet_deal" | "proposal" | "deal_follow_up" | "won_deal" | "deal";
+            kind: "call" | "follow_up" | "pre_read" | "meeting" | "open_deal" | "late_deal" | "quiet_deal" | "proposal" | "deal_follow_up" | "won_deal" | "deal" | "met";
             /**
              * Line
              * @example Called 9 days ago. No meeting since.

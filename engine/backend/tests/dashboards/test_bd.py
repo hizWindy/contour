@@ -429,3 +429,65 @@ def test_an_index_finds_a_companys_last_call_and_first_meeting() -> None:
     assert [found.id for found in index.first_meetings] == ["m7", "m5", "m4", "m6"]
     assert index.is_lead("n9", date(2026, 11, 29)) is False
     assert index.deal_by("n7", date(2026, 12, 2)) is True
+
+
+# --- The side chart's click lists, and the person's own bar ------------------------------------
+
+
+def test_a_click_on_a_reps_bar_lists_its_first_meetings_those_with_no_deal_first() -> None:
+    sam, jo = side_of(team()).bars
+    assert (sam.label, sam.rows_total, keys(sam.rows)) == (
+        "Sam Sample",
+        2,
+        ["open_deal:n5", "met:n7"],  # no deal yet first
+    )
+    no_deal, met = sam.rows
+    assert (no_deal.line, [item.action for item in no_deal.actions]) == (
+        "Met 4 days ago. No deal yet.",
+        ["open_deal"],
+    )
+    assert (met.kind, met.line, met.deal_id, met.meeting_id, met.actions) == (
+        "met",
+        "Met 21 days ago. Deal opened 7 days ago.",
+        "d7",
+        "m7",
+        [],
+    )
+    assert (jo.rows, jo.rows_total) == ([], 0)
+    assert not any(bar.you for bar in side_of(team()).bars)  # marked for each person on reading
+
+
+def test_a_bars_click_list_keeps_25_rows_and_the_full_count() -> None:
+    many = facts(
+        companies={f"x{n}": company(f"x{n}", f"Sample Co {n}", JO) for n in range(30)},
+        meetings=tuple(meeting(f"mx{n}", f"x{n}", JO, -1 - n % 20) for n in range(30)),
+    )
+    jo = next(bar for bar in side_of(bd.build(many, team_who(many), "team", settings())).bars)
+    assert (jo.label, jo.value, jo.rows_total, len(jo.rows)) == ("Jo Sample", D(30), 30, 25)
+    assert jo.rows[0].at == ago(20)  # the oldest first
+
+
+def test_a_click_on_a_week_lists_that_weeks_first_meetings() -> None:
+    weeks = side_of(bd.build(PIPELINE, me_who(SAM), "me", settings())).bars
+    assert [bar.rows_total for bar in weeks] == [0, 0, 0, 0, 1, 0, 0, 1]  # m7, then m5
+    assert keys(weeks[4].rows) == ["met:n7"]
+    assert keys(weeks[7].rows) == ["open_deal:n5"]
+
+
+def test_each_person_sees_their_own_bar_marked() -> None:
+    from apps.dashboards import service
+
+    dashboard = team()
+    sams = service.marked_for(dashboard, SAM)
+    assert [(bar.label, bar.you) for bar in side_of(sams).bars] == [
+        ("Sam Sample", True),
+        ("Jo Sample", False),
+    ]
+    assert keys(side_of(sams).bars[0].rows) == ["open_deal:n5", "met:n7"]  # the list stays
+    assert side_of(dashboard).bars[0].you is False  # the memory's own copy is never marked
+    assert service.marked_for(dashboard, None) is dashboard  # nobody signed in, or not linked
+    assert service.marked_for(dashboard, KIM) is dashboard  # not a rep on this chart
+    mine = bd.build(PIPELINE, me_who(SAM), "me", settings())
+    assert service.marked_for(mine, SAM) is mine  # Just me's weeks have no rep's bar
+    viewer = actions.for_person(dashboard, person("viewer", ["dashboards.bd"]))
+    assert [item.action for item in side_of(viewer).bars[0].rows[0].actions] == ["open_deal"]

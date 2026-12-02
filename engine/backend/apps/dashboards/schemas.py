@@ -18,7 +18,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from core.api.models import OutModel, optional_in_types
+from core.api.models import OutModel, no_default_in_types, optional_in_types
 
 # The modules with a tick now (PLAN-V30 choice 2). Claims, Card coding and Ops join with Parts 5
 # and 6.
@@ -57,6 +57,7 @@ RowKind = Literal[
     "deal_follow_up",
     "won_deal",
     "deal",
+    "met",
 ]
 TaskKind = Literal["call", "email", "todo"]
 # The Sales pipeline's open deals, by how far on their stage is (T4-2, `stages.py`).
@@ -259,7 +260,8 @@ class RowOut(OutModel):
             "contact for the quiet days. proposal: the client asked for a proposal. "
             "deal_follow_up: a proposal is in, no contact for a week. won_deal: won this "
             "quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with "
-            "nothing to do yet"
+            "nothing to do yet. met: a first meeting held, a deal opened since (a bar's click "
+            "list on BD; nothing to do)"
         )
     )
     company: CompanyRef
@@ -327,7 +329,14 @@ class FunnelChart(OutModel):
 
 
 class BarOut(OutModel):
-    """One bar."""
+    """One bar, and the list behind it."""
+
+    # Added in PLAN-V30 T4-1 (asked by the website): the API always sends them, and the website's
+    # types leave them optional.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("you", "rows", "rows_total"),
+    )
 
     key: str = Field(description="A HubSpot owner's id, or a week's last day")
     label: str = Field(examples=["Jo Sample"])
@@ -335,6 +344,27 @@ class BarOut(OutModel):
     value_text: str
     target: Decimal | None
     status: Status | None
+    you: bool = Field(
+        default=False,
+        description=(
+            "This person's own bar: the rep their account is linked to in HubSpot, on the whole "
+            "team's chart. False on every other bar, and while nobody is signed in"
+        ),
+        json_schema_extra=no_default_in_types,
+    )
+    rows: list[RowOut] = Field(
+        default_factory=list,
+        description=(
+            "The click list: the first meetings this bar counts, at most 25, those with no deal "
+            "yet first, the oldest first"
+        ),
+        json_schema_extra=no_default_in_types,
+    )
+    rows_total: int = Field(
+        default=0,
+        description="How many first meetings it counts in all",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class BarsChart(OutModel):

@@ -28,6 +28,7 @@ from typing import Final
 from apps.dashboards.schemas import (
     ActionKey,
     ActionOut,
+    BarsChart,
     Chart,
     DashboardOut,
     FunnelChart,
@@ -100,6 +101,12 @@ def _chart_kept(chart: Chart, allowed: frozenset[ActionKey]) -> Chart:
         return chart.model_copy(update={"steps": steps, "draft_all": draft_all})
     if isinstance(chart, PaceChart):
         return chart.model_copy(update={"rows": [_kept(row, allowed) for row in chart.rows]})
+    if isinstance(chart, BarsChart):
+        kept_bars = [
+            bar.model_copy(update={"rows": [_kept(row, allowed) for row in bar.rows]})
+            for bar in chart.bars
+        ]
+        return chart.model_copy(update={"bars": kept_bars})
     if isinstance(chart, StagesChart):
         bars = [
             bar.model_copy(update={"rows": [_kept(row, allowed) for row in bar.rows]})
