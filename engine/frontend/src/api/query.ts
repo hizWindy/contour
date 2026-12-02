@@ -242,4 +242,15 @@ export const queryKeys = {
     allOfDeal: (dealId: string) => ['deals', 'deal', dealId] as const,
     review: (dealId: string, reviewId: string) => ['deals', 'review', dealId, reviewId] as const,
   },
+  /**
+   * The Dashboards tab (PLAN-V30 T3-1): every query about it starts with `dashboards`. The list of
+   * modules (with my star) and each module, each for a scope ("team" or "me"). A saved target
+   * clears them all, so a changed target shows at once.
+   */
+  dashboards: {
+    all: ['dashboards'] as const,
+    lists: () => ['dashboards', 'list'] as const,
+    list: (scope: string) => ['dashboards', 'list', scope] as const,
+    module: (key: string, scope: string) => ['dashboards', 'module', key, scope] as const,
+  },
 }
