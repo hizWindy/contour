@@ -24,6 +24,7 @@ from apps.companies.research.keys import Company
 from core.api.deps import claude_dependency
 from core.company_leads import CompanyReport
 from core.config import Settings, get_settings
+from core.coresignal.changes import recent_moves
 from core.coresignal.client import get_coresignal
 from core.hubspot.check import DEALS_WRITE_SCOPE
 from core.hubspot.matching import forget_loaded_copy
@@ -42,6 +43,7 @@ from tests.e2e.serve import (
     REPORT_AGE_DAYS,
     SAMPLE_COMPANIES,
     SAMPLE_DEALS,
+    SAMPLE_MOVES,
     SAMPLE_SITES,
     SIGNALHIRE_SAMPLE,
     WIPED_TABLES,
@@ -340,6 +342,12 @@ async def test_a_made_up_hubspot_company_shows_its_snapshot_on_its_page_and_in_c
     assert prep.growth == detail.growth
     hubspot = fake_hubspot()
     assert hubspot.companies[company_id].properties["domain"] == SAMPLE_SITES[company_id]
+
+    # PLAN-V30 T2-3: the tracking's big moves there, for Today's "Jump on this now" lines.
+    (found,) = await recent_moves(session, NOW - timedelta(days=31))
+    assert (found.hubspot_id, found.name) == (company_id, "Sample Freight Pty Ltd")
+    assert [(move.kind, move.words) for move in found.moves] == list(SAMPLE_MOVES)
+    assert "core.coresignal_changes" in WIPED_TABLES
 
 
 # --- The Dashboards' made-up numbers (PLAN-V30 T4-1 to T4-3) ---------------------------------

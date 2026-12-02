@@ -4,6 +4,7 @@ needs. Its rows from other projects come through their `company_leads` hook."""
 from fastapi import FastAPI
 
 from apps.companies.accounts.job import stop_account_scan
+from apps.companies.accounts.tracked import tracked_picks
 from apps.companies.activity import ACTIVITY, SPEND_KINDS
 from apps.companies.api import router
 from apps.companies.dashboard_facts import DASHBOARD_FACTS
@@ -151,4 +152,5 @@ APP = AppSpec(
     run_finished=fill_research_reports,
     # The calls logged in Contour and the pre-reads, for the Dashboards (PLAN-V30 T3-1)
     dashboard_facts=DASHBOARD_FACTS,
+    coresignal_tracked=tracked_picks,  # My accounts' picks, read again monthly (PLAN-V30 T2-3)
 )

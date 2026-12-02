@@ -95,8 +95,11 @@ PURPOSE = {
         "record. Company numbers only, never a person."
     ),
     "core.coresignal_changes": (
-        "Core Signal's change alerts for tracked companies, saved as they come (PLAN-V30 T2-5): "
-        "which fields changed, what changed, and when it was handled. Company numbers only."
+        "What changed at a company we follow (PLAN-V30 T2-3 and T2-5): Core Signal's change "
+        "alerts as they come, and the monthly tracking's big moves. The company (website, Core "
+        "Signal id, HubSpot id, or the project whose tick opens it), which fields changed, the "
+        'numbers kept, and its big moves, which make "Jump on this now". Company numbers and '
+        "job titles only, never a person."
     ),
     "core.hubspot_companies": (
         "Our copy of HubSpot's companies, from the sync (source api) or an export upload "
@@ -293,6 +296,11 @@ SOFT_LINKS = (
         "core.company_growth.hubspot_company_id",
         "core.hubspot_companies.hubspot_id",
         "a HubSpot record can be merged or deleted in HubSpot",
+    ),
+    (
+        "core.coresignal_changes.hubspot_company_id",
+        "core.hubspot_companies.hubspot_id",
+        "the same reason",
     ),
 )
 

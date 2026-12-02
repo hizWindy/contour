@@ -114,6 +114,13 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
                     read_at=datetime.now(UTC),
                 ),
                 CoreSignalChange(coresignal_id=5001234),  # PLAN-V30 T2-5
+                CoreSignalChange(  # PLAN-V30 T2-3: a big move the monthly tracking found
+                    source="tracking",
+                    domain="northwind.example",
+                    hubspot_company_id="1",
+                    name="Acme",
+                    moves=[{"kind": "new_leader", "words": "Jump on this now: a new COO"}],
+                ),
                 HubSpotCompany(hubspot_id="1", name="Acme", source="export"),
                 HubSpotOwner(owner_id="11", name="Pat Lee"),
                 HubSpotOwnerTeam(owner_id="11", team_id="214430", team_name="Sample Sales"),

@@ -945,9 +945,10 @@ def test_the_key_is_taken_out_of_every_log_line(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_the_settings_are_off_and_only_in_the_environment() -> None:
-    """No key, 280 credits a run (20 companies at 14), a month's saved copy, a 30-second wait and
-    2,000 credits a month (the trial's, TBC). None of them is on the Settings page: only the
-    server's environment changes them."""
+    """No key, 280 credits a run (20 companies at 14), a month's saved copy, a 30-second wait,
+    2,000 credits a month (the trial's, TBC) and HubSpot companies kept from Core Signal. Only
+    the server's environment changes them. The one on the Settings page is the monthly
+    tracking's share of the month (half, TBC, A2; PLAN-V30 T2-3)."""
     assert Settings.model_fields["coresignal_api_key"].default is None
     settings = Settings(_env_file=None)  # the tests' environment blanks the key
     assert get_coresignal(settings) is None
@@ -955,4 +956,8 @@ def test_the_settings_are_off_and_only_in_the_environment() -> None:
     assert settings.coresignal_details_fresh_days == 30
     assert settings.coresignal_timeout_seconds == 30
     assert settings.coresignal_monthly_credits == 2000
-    assert not {key for key in EDITABLE_KEYS if key.startswith("coresignal")}
+    assert settings.coresignal_hubspot_ok is False
+    assert settings.coresignal_tracking_share == 0.5
+    assert {key for key in EDITABLE_KEYS if key.startswith("coresignal")} == {
+        "coresignal_tracking_share"
+    }

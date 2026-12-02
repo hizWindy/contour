@@ -4,6 +4,7 @@ from apps.lead_finder.api import router
 from apps.lead_finder.api_round import router as round_router
 from apps.lead_finder.company_leads import COMPANY_LEADS
 from apps.lead_finder.coresignal_company import growth_marks, uses_core_signal
+from apps.lead_finder.coresignal_tracked import tracked_leads
 from apps.lead_finder.dashboard_facts import DASHBOARD_FACTS
 from apps.lead_finder.data_tables import DATA_TABLES
 from apps.lead_finder.editables import EDITABLES
@@ -50,4 +51,5 @@ APP = AppSpec(
     uses_coresignal=uses_core_signal,  # Admin's Health row for Core Signal (PLAN-V30 T1-2)
     growth_marks=growth_marks,  # when saved growth counts, for My accounts (PLAN-V30 T1-3)
     dashboard_facts=DASHBOARD_FACTS,  # the leads it sent to HubSpot, for the Dashboards (PLAN-V30)
+    coresignal_tracked=tracked_leads,  # its open leads, read again monthly (PLAN-V30 T2-3)
 )

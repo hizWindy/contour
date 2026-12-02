@@ -31,8 +31,9 @@ It is for clicking through the website (and for browser checks) without the real
   "Sample Scaling Pty Ltd" has full growth numbers (with its headcount in Australia and 36 months
   of headcount), "Sample Steady Pty Ltd" has none (Core Signal doesn't know it), and "Sample Unread
   Pty Ltd" has a read that failed (a timeout). The made-up HubSpot company "Sample Freight Pty
-  Ltd" has a saved snapshot, so its company page and call prep show the part. No Core Signal key
-  is used, and nothing reaches it.
+  Ltd" has a saved snapshot, so its company page and call prep show the part, and two big moves
+  the monthly tracking found (PLAN-V30 T2-3: a headcount jump and a new COO), so Today shows
+  "Jump on this now" lines. No Core Signal key is used, and nothing reaches it.
 - The Dashboards (PLAN-V30 T4-1 to T4-3) get made-up numbers at start (`add_sample_dashboards`):
   four HubSpot owners, Jo and Pat in the "Sample BD" team (set as the BD team) and Kim and Lee
   who sell; new leads, calls, first meetings (one cancelled), a pre-read sent and one drafted, a
@@ -91,6 +92,7 @@ WIPED_TABLES = (
     "companies.deal_reviews",
     "core.company_growth",  # PLAN-V30 T1-1
     "core.coresignal_calls",
+    "core.coresignal_changes",  # PLAN-V30 T2-3
 )
 
 
@@ -1009,22 +1011,59 @@ async def research_growth_samples(session: Any, embedder: Any, today: date) -> l
     return cards
 
 
+# PLAN-V30 T2-3: the big moves the monthly tracking found at Sample Freight, for Today's "Jump on
+# this now" lines and My accounts (made up).
+SAMPLE_MOVES = (
+    ("headcount_jump", "Jump on this now: staff up 18% since 2 Nov (229 to 270)"),
+    ("new_leader", "Jump on this now: a new COO"),
+)
+
+
 async def add_hubspot_growth(session: Any, now: datetime) -> str:
-    """Sample Freight's snapshot, as the monthly tracking will keep one: by its website in our
-    copy, with its HubSpot id. Its company page and call prep then show the Growth part."""
+    """Sample Freight's snapshot, as the monthly tracking keeps one: by its website in our copy,
+    with its HubSpot id. Its company page and call prep then show the Growth part. And the big
+    moves the tracking found there (PLAN-V30 T2-3): a "Jump on this now" line in Today."""
+    from core.coresignal.changes import ChangeCompany, save_change
     from core.coresignal.growth import save_snapshot
+    from core.coresignal.moves import Move
     from core.coresignal.record import read_record
 
     company_id, name = SAMPLE_COMPANIES[2]
     website = SAMPLE_SITES[company_id]
     record = read_record(growth_answer(name, website, now.date()))
+    read_at = now - timedelta(days=5)
     await save_snapshot(
         session,
         domain=website,
         record=record,
         purpose="tracking",
-        read_at=now - timedelta(days=5),
+        read_at=read_at,
         hubspot_company_id=company_id,
+    )
+    leader_day = (read_at - timedelta(days=12)).date()
+    await save_change(
+        session,
+        source="tracking",
+        at=read_at,
+        company=ChangeCompany(domain=website, hubspot_id=company_id, name=name),
+        moves=[
+            Move(
+                kind="headcount_jump",
+                words=SAMPLE_MOVES[0][1],
+                on=read_at.date(),
+                before=229,
+                after=270,
+                change_pct=17.9,
+                scope="all",
+            ),
+            Move(
+                kind="new_leader",
+                words=SAMPLE_MOVES[1][1],
+                on=leader_day,
+                role="COO",
+                title="Chief Operating Officer",
+            ),
+        ],
     )
     await session.commit()
     return company_id

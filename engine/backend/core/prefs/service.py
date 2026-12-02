@@ -66,6 +66,7 @@ SETTINGS_LOCK = 7_244_003
 # Shown as read-only rows. They change only in engine/.env, then a restart.
 ENV_ONLY_KEYS: tuple[str, ...] = (
     "hubspot_names_to_claude_ok",
+    "coresignal_hubspot_ok",  # PLAN-V30 T2-3
     "property_daily_to_claude_ok",
     "arealytics_to_claude_ok",
     "browser_speech_ok",  # PLAN-V18 M1
@@ -470,6 +471,12 @@ TEXT: dict[str, tuple[str, str]] = {
         "month, at about US$0.05 a check (TBC). A company is checked once a month. 150 to start, "
         "TBC.",
     ),
+    "coresignal_tracking_share": (
+        "Core Signal: share of the month's credits for tracking (0 to 1)",
+        "The most of the month's Core Signal credits the monthly tracking may use to read again "
+        "the companies we follow. It stops when its own reads reach this share, and the rest "
+        "stays for research. 0.5 to start, TBC. 0 reads nothing.",
+    ),
     "match_fuzzy_min": (
         "Close-name score (0 to 100)",
         "How alike two company names must be to count as a possible match in HubSpot.",
@@ -482,6 +489,12 @@ TEXT: dict[str, tuple[str, str]] = {
         "HubSpot names may go to Claude",
         "The data approval from Levi. While it is off, no HubSpot company name is sent to "
         "Claude. " + ENV_ONLY_NOTE,
+    ),
+    "coresignal_hubspot_ok": (
+        "HubSpot companies may go to Core Signal",
+        "Levi's approval, still open. While it is off, Core Signal's monthly tracking reads no "
+        "company that is in our HubSpot copy: no My accounts pick, no company with an active deal "
+        "and no lead whose website is a HubSpot company's. " + ENV_ONLY_NOTE,
     ),
     "sign_in_records_ok": (
         "Old sign-in records are deleted",
