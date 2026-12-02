@@ -251,7 +251,7 @@ dampeners:
   # PLAN-V30 T2-4 (choice 16): from Core Signal's headcount, by the code, in Australia when it has
   # the count. Not checked without Core Signal's numbers. All TBC with Levi (L5).
   - id: shrinking
-    label: "Shrinking: headcount down 10% or more in 12 months"
+    label: Headcount down 10% or more in 12 months
     strength: moderate # our reading: a professional network's count is weaker evidence than layoffs news
     down_pct: 10
     waived_by: [office_consolidation, merger_or_takeover] # as financial stress: a merger often shrinks a company and still moves it
