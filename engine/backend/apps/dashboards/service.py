@@ -8,7 +8,8 @@
   used. A module whose count fails still shows, with no status, and the failure is logged.
 - **One dashboard** (`read_dashboard`): 404 for a module that doesn't exist or isn't built yet,
   403 without its tick, then its answer from the 5-minute memory (`cache.py`), with only the
-  buttons this person may use (`actions.for_person`).
+  buttons this person may use (`actions.for_person`) and their own bar marked on the BD reps
+  chart (`marked_for`: their account's HubSpot user; no owner id is sent for it).
 - **The Overview** (`counted`) gathers the other modules this person may see, each through the
   same memory, so its own memory is kept for each set of modules, with their settings.
 - **Just me** (choice 23) is the person's own HubSpot owner (PLAN-V23's link): without one, a 409
@@ -27,6 +28,7 @@ from typing import Final, cast, get_args
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.dashboards import actions
+from apps.dashboards.bd import REPS_KEY
 from apps.dashboards.cache import DashboardCache
 from apps.dashboards.modules import (
     MODULES,
@@ -36,6 +38,8 @@ from apps.dashboards.modules import (
     ordered,
 )
 from apps.dashboards.schemas import (
+    BarsChart,
+    Chart,
     DashboardOut,
     DashboardsOut,
     ModuleKey,
@@ -122,6 +126,34 @@ def owner_for(scope: Scope, access: AppAccess) -> str | None:
     if note is not None or access.auth is None:
         raise Problem(409, JUST_ME_TITLE, note or NO_ACCOUNT_WORDS, code="no_hubspot_link")
     return access.auth.user.hubspot_owner_id
+
+
+def my_owner(access: AppAccess) -> str | None:
+    """The person's own HubSpot owner, while their account is linked to one; else None."""
+    auth = access.auth
+    if auth is None or hubspot_user(auth.user) != "linked":
+        return None
+    return auth.user.hubspot_owner_id
+
+
+def marked_for(dashboard: DashboardOut, owner_id: str | None) -> DashboardOut:
+    """The dashboard with this person's own bar marked (`you`) on the BD reps chart. The chart
+    is counted once for everyone (the 5-minute memory), so each person's mark is added here."""
+    if owner_id is None:
+        return dashboard
+    charts: list[Chart] = []
+    marked = False
+    for chart in dashboard.charts:
+        if (
+            isinstance(chart, BarsChart)
+            and chart.key == REPS_KEY
+            and any(bar.key == owner_id for bar in chart.bars)
+        ):
+            bars = [bar.model_copy(update={"you": bar.key == owner_id}) for bar in chart.bars]
+            chart = chart.model_copy(update={"bars": bars})
+            marked = True
+        charts.append(chart)
+    return dashboard.model_copy(update={"charts": charts}) if marked else dashboard
 
 
 def opens_of(shown: Sequence[ModuleSpec], star: ModuleKey | None) -> ModuleKey | None:
@@ -310,7 +342,7 @@ async def read_dashboard(
         visible=[shown.key for shown in visible(access.auth, modules)],
         modules=modules,
     )
-    return actions.for_person(dashboard, access.auth)
+    return marked_for(actions.for_person(dashboard, access.auth), my_owner(access))
 
 
 async def save_star(

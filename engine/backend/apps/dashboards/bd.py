@@ -11,7 +11,10 @@ leads stall?" For BD reps every morning, and Levi on Mondays.
   stopped there: 25 at most, the most urgent first, with the full count. "Draft all" goes with
   the biggest drop when its rows' button drafts something (a follow-up or a pre-read).
 - **The side chart**: first meetings by rep against each rep's target (whole team), or week by
-  week for 8 weeks against a week's share of the monthly target (just me).
+  week for 8 weeks against a week's share of the monthly target (just me). A click on a bar
+  lists the first meetings it counts: 25 at most, those with no deal yet first (Open a deal),
+  the oldest first, with the full count. The person's own bar is marked (`you`) as each person
+  reads it (`service.marked_for`): the chart is counted once for everyone.
 - **Do next**: at most 8 rows, one per company, taken in turn from four lists, each the most
   urgent first: first meetings in the next 7 days with no pre-read sent (Draft the pre-read),
   leads waiting for a follow-up (Draft a follow-up, Set a reminder), first meetings held with no
@@ -26,7 +29,7 @@ the whole team, by nobody yet. A company with a deal opened before is not a new 
 Pure code: it runs in a thread, from `BdFacts` (`facts.py`).
 """
 
-from collections import Counter
+from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -76,6 +79,7 @@ from apps.dashboards.schemas import (
 from apps.dashboards.words import (
     ago,
     count_text,
+    day_ago,
     day_start,
     melbourne_day,
     next_working_day,
@@ -116,14 +120,16 @@ FUNNEL_HOW: Final = (
     "Each step shows how many of the last 30 days' new leads got that far. Click a step to see "
     "who stopped there."
 )
+REPS_KEY: Final = "first_meetings_by_rep"
 REPS_TITLE: Final = "First meetings by rep, last 30 days"
 REPS_HOW: Final = (
-    "Each bar is one rep's first meetings with new leads. The line is each rep's target."
+    "Each bar is one rep's first meetings with new leads. The line is each rep's target. Click "
+    "a bar to see its meetings."
 )
 WEEKS_TITLE: Final = "My first meetings, week by week"
 WEEKS_HOW: Final = (
     "Each bar is one week's first meetings with new leads, to the day under it. The line is a "
-    "week's share of the monthly target."
+    "week's share of the monthly target. Click a bar to see its meetings."
 )
 EVERYONE_COUNTED: Final = (
     "so the whole team here is everyone who made a call or booked a meeting in the last 30 days"
@@ -341,6 +347,41 @@ def open_deal_row(
     )
 
 
+def first_meeting_row(index: BdIndex, meeting: Meeting) -> RowOut:
+    """A first meeting on a bar's click list: held with no deal yet (Open a deal), or with a
+    deal opened since (nothing to do)."""
+    facts = index.facts
+    assert meeting.company_id is not None  # only a company's meeting is a first meeting
+    deal = index.deal_since(meeting.company_id, melbourne_day(meeting.starts_at))
+    if deal is None or deal.opened is None:
+        return open_deal_row(facts, meeting.company_id, meeting)
+    return RowOut(
+        key=f"met:{meeting.company_id}",
+        kind="met",
+        company=company_ref(facts, meeting.company_id),
+        owner_id=meeting.owner_id,
+        owner=owner_name(facts, meeting.owner_id),
+        line=(
+            f"Met {ago(meeting.starts_at, facts.now)}. Deal opened "
+            f"{day_ago(deal.opened, melbourne_day(facts.now))}."
+        ),
+        at=meeting.starts_at,
+        meeting_id=meeting.id,
+        contact_id=None,
+        deal_id=deal.id,
+        form_id=None,
+        actions=[],
+    )
+
+
+def bar_rows(index: BdIndex, meetings: Sequence[Meeting]) -> tuple[list[RowOut], int]:
+    """(a bar's click list, its full count): its first meetings, those with no deal yet first,
+    the oldest first, 25 at most."""
+    rows = [first_meeting_row(index, meeting) for meeting in meetings]
+    rows.sort(key=lambda row: (row.kind != "open_deal", row.at or index.now, row.key))
+    return rows[:ROWS_MAX], len(rows)
+
+
 # --- The funnel --------------------------------------------------------------------------------
 
 
@@ -463,27 +504,29 @@ def _reps_chart(index: BdIndex, who: Who, each: int | None) -> BarsChart:
     facts = index.facts
     now = facts.now
     reps = who.owners if who.owners is not None else active_owners(facts)
-    met = Counter(
-        meeting.owner_id
-        for meeting in first_meetings_in(index, who, now - timedelta(days=WINDOW_DAYS), now)
-    )
+    met: dict[str | None, list[Meeting]] = defaultdict(list)
+    for meeting in first_meetings_in(index, who, now - timedelta(days=WINDOW_DAYS), now):
+        met[meeting.owner_id].append(meeting)
     target = Decimal(each) if each is not None else None
-    bars = sorted(
-        (
+    bars: list[BarOut] = []
+    for owner_id in reps:
+        count = len(met[owner_id])
+        rows, total = bar_rows(index, met[owner_id])
+        bars.append(
             BarOut(
                 key=owner_id,
                 label=owner_name(facts, owner_id) or owner_id,
-                value=Decimal(met[owner_id]),
-                value_text=count_text(met[owner_id]),
+                value=Decimal(count),
+                value_text=count_text(count),
                 target=target,
-                status=status_of(Decimal(met[owner_id]), target),
+                status=status_of(Decimal(count), target),
+                rows=rows,
+                rows_total=total,
             )
-            for owner_id in reps
-        ),
-        key=lambda bar: (-bar.value, bar.label.lower(), bar.key),
-    )
+        )
+    bars.sort(key=lambda bar: (-bar.value, bar.label.lower(), bar.key))
     return BarsChart(
-        key="first_meetings_by_rep",
+        key=REPS_KEY,
         title=REPS_TITLE,
         how_to_read=REPS_HOW,
         bars=bars[:ROWS_MAX],
@@ -501,16 +544,19 @@ def _weeks_chart(index: BdIndex, who: Who, each: int | None) -> BarsChart:
     )
     bars = []
     for end in week_ends(index.now):
-        found = len(first_meetings_in(index, who, end - timedelta(weeks=1), end))
+        found = first_meetings_in(index, who, end - timedelta(weeks=1), end)
+        rows, total = bar_rows(index, found)
         day = melbourne_day(end)
         bars.append(
             BarOut(
                 key=day.isoformat(),
                 label=short_day(day),
-                value=Decimal(found),
-                value_text=count_text(found),
+                value=Decimal(len(found)),
+                value_text=count_text(len(found)),
                 target=weekly,
                 status=None,
+                rows=rows,
+                rows_total=total,
             )
         )
     return BarsChart(

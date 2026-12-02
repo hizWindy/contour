@@ -440,6 +440,27 @@ async def test_just_me_counts_my_own_and_buttons_follow_my_ticks(world: World, b
     assert every == {"open_deal"}
 
 
+async def test_my_own_bar_is_marked_and_each_bar_lists_its_first_meetings(
+    world: World, boss: User
+) -> None:
+    await a_bd_week(world)
+    async with as_person(world, "josample") as browser:  # Jo's account is linked to Jo
+        mine = (await browser.get(f"{API}/bd")).json()
+    async with as_person(world, "alkhair") as browser:  # not linked: no bar is anyone's
+        theirs = (await browser.get(f"{API}/bd")).json()
+    jo, sam = mine["charts"][1]["bars"]
+    assert [(bar["label"], bar["you"]) for bar in (jo, sam)] == [
+        ("Jo Sample", True),
+        ("Sam Sample", False),
+    ]
+    assert not any(bar["you"] for bar in theirs["charts"][1]["bars"])
+    # Jo met Northwind yesterday, with no deal yet; Sam's first meeting is still to come.
+    assert (jo["rows_total"], [row["key"] for row in jo["rows"]]) == (1, ["open_deal:301"])
+    assert jo["rows"][0]["line"] == "Met yesterday. No deal yet."
+    assert (sam["rows"], sam["rows_total"]) == ([], 0)
+    assert "owner_id" not in mine["charts"][1]  # the mark is all the page gets
+
+
 async def test_a_dashboard_is_counted_once_in_5_minutes_and_a_new_target_shows_at_once(
     world: World, boss: User
 ) -> None:

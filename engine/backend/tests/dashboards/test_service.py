@@ -287,3 +287,11 @@ async def test_a_module_whose_count_fails_still_shows_on_the_list_with_no_status
         ("sales", None),
     ]
     assert Session.rollbacks == 1
+
+
+def test_my_own_hubspot_owner_is_my_accounts_link() -> None:
+    assert service.my_owner(access(person("staff", ["dashboards.bd"], hubspot_owner_id="o1"))) == (
+        "o1"
+    )
+    assert service.my_owner(access(person("staff", ["dashboards.bd"]))) is None  # not linked
+    assert service.my_owner(access(None)) is None  # sign-in off
