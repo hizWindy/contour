@@ -7,7 +7,9 @@ project added later joins with no change to them. This is the same pattern as
 `core/company_leads.py`.
 
 Three readers, each optional. Each is called with (session, since, until) and gives the records
-in that window, oldest first:
+in that window, oldest first. The window is `(since, until]`: after `since`, up to and including
+`until`, the way the Dashboards count every window (`since < at <= until`, like our HubSpot
+copy's calls), so a record on an edge falls in one window only, and a call made at `now` counts:
 
 - `calls`: the calls a rep logged in Contour (`LoggedCall`), by when the call was. Each says which
   HubSpot call it became once that step landed (`hubspot_call_id`). Contour puts a call it sends
@@ -66,7 +68,8 @@ class SentLead:
 
 
 class FactsReader[T](Protocol):
-    """(session, since, until): the records in [since, until), oldest first. It only reads."""
+    """(session, since, until): the records after `since`, up to and including `until`, oldest
+    first (`(since, until]`, see the module text). It only reads."""
 
     def __call__(
         self, session: AsyncSession, since: datetime, until: datetime, /

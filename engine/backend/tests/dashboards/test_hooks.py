@@ -179,3 +179,77 @@ async def test_the_leads_sent_to_hubspot_come_with_when_their_send_landed(
         ("303", NOW - timedelta(days=2)),
     ]
     assert found[0].id == str(sent.id)
+
+
+# --- The window's edges: after `since`, up to and including `until` -------------------------------
+
+SINCE, UNTIL = NOW - timedelta(days=30), NOW
+
+
+@pytest.mark.integration
+async def test_each_reader_keeps_a_record_at_until_and_leaves_one_at_since(
+    session: AsyncSession,
+) -> None:
+    """The hook's window is `(since, until]` (`core/dashboard_facts.py`), the way the Dashboards
+    count (`since < at <= until`, like our copy's calls): a call logged at `until` (now) counts,
+    one at `since` is in the window before. So two windows that meet never count it twice."""
+    session.add_all(
+        [
+            note(called_at=SINCE, contact_id="at-since"),
+            note(called_at=SINCE + timedelta(seconds=1), contact_id="just-after"),
+            note(called_at=UNTIL, contact_id="at-until"),
+            note(called_at=UNTIL + timedelta(seconds=1), contact_id="just-after-until"),
+        ]
+    )
+    session.add_all(
+        [
+            MeetingForm(
+                meeting_id=meeting_id,
+                company_key="302",
+                company_name="Sample Logistics Pty Ltd",
+                title="Intro",
+                starts_at=starts_at,
+                status="draft",
+            )
+            for meeting_id, starts_at in (
+                ("m-since", SINCE),
+                ("m-after", SINCE + timedelta(seconds=1)),
+                ("m-until", UNTIL),
+                ("m-later", UNTIL + timedelta(seconds=1)),
+            )
+        ]
+    )
+    leads = {
+        days: make_lead(f"Sample Edge {days}", status="sent", hubspot_id=f"40{days}")
+        for days in (0, 1, 2, 3)
+    }
+    session.add_all(leads.values())
+    await session.flush()
+    landed = (SINCE, SINCE + timedelta(seconds=1), UNTIL, UNTIL + timedelta(seconds=1))
+    session.add_all(
+        [
+            HubSpotWrite(
+                app="lead_finder",
+                subject=f"lead:{lead.id}",
+                status="done",
+                plan={},
+                result={},
+                finished_at=at,
+            )
+            for lead, at in zip(leads.values(), landed, strict=True)
+        ]
+    )
+    await session.commit()
+
+    calls = await logged_calls(session, SINCE, UNTIL)
+    assert [call.contact_id for call in calls] == ["just-after", "at-until"]
+    forms = await pre_reads(session, SINCE, UNTIL)
+    assert [form.meeting_id for form in forms] == ["m-after", "m-until"]
+    sent = await sent_leads(session, SINCE, UNTIL)
+    assert [lead.hubspot_company_id for lead in sent] == ["401", "402"]
+    # The window before ends where this one starts: the edge falls in that one, once.
+    before = await logged_calls(session, SINCE - timedelta(days=30), SINCE)
+    assert [call.contact_id for call in before] == ["at-since"]
+    assert [
+        form.meeting_id for form in await pre_reads(session, SINCE - timedelta(days=1), SINCE)
+    ] == ["m-since"]

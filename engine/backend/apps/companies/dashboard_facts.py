@@ -51,7 +51,8 @@ def call_landed(result: Mapping[str, Any] | None) -> str | None:
 async def logged_calls(
     session: AsyncSession, since: datetime, until: datetime
 ) -> Sequence[LoggedCall]:
-    """The calls logged in Contour after `since`, up to `until`, oldest first."""
+    """The calls logged in Contour after `since`, up to and including `until`, oldest first (the
+    hook's window, `core/dashboard_facts.py`)."""
     rows = await session.execute(
         select(
             CallNote.id,
@@ -84,7 +85,8 @@ async def logged_calls(
 
 
 async def pre_reads(session: AsyncSession, since: datetime, until: datetime) -> Sequence[PreRead]:
-    """The pre-reads for meetings that start at or after `since`, before `until`."""
+    """The pre-reads for meetings that start after `since`, up to and including `until`, oldest
+    first (the hook's window, `core/dashboard_facts.py`)."""
     rows = await session.execute(
         select(
             MeetingForm.id,
@@ -94,7 +96,7 @@ async def pre_reads(session: AsyncSession, since: datetime, until: datetime) -> 
             MeetingForm.status,
             MeetingForm.sent_at,
         )
-        .where(MeetingForm.starts_at >= since, MeetingForm.starts_at < until)
+        .where(MeetingForm.starts_at > since, MeetingForm.starts_at <= until)
         .order_by(MeetingForm.starts_at, MeetingForm.id)
     )
     return [

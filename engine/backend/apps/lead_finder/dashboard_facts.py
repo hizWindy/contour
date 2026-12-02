@@ -24,7 +24,8 @@ LANDED: Final = ("done", "partial")
 
 
 async def sent_leads(session: AsyncSession, since: datetime, until: datetime) -> Sequence[SentLead]:
-    """The leads whose send to HubSpot finished after `since`, up to `until`, oldest first."""
+    """The leads whose send to HubSpot finished after `since`, up to and including `until`,
+    oldest first (the hook's window, `core/dashboard_facts.py`)."""
     sent_at = func.min(func.coalesce(HubSpotWrite.finished_at, HubSpotWrite.applied_at))
     rows = await session.execute(
         select(Lead.id, Lead.hubspot_id, sent_at.label("sent_at"))

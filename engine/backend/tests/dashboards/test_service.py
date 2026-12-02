@@ -295,3 +295,29 @@ def test_my_own_hubspot_owner_is_my_accounts_link() -> None:
     )
     assert service.my_owner(access(person("staff", ["dashboards.bd"]))) is None  # not linked
     assert service.my_owner(access(None)) is None  # sign-in off
+
+
+# --- Core's lists with no project open (`AppAccess.allowed`) ----------------------------------
+
+
+def test_a_lists_refusal_never_names_a_project_with_no_list_tick() -> None:
+    """Core's runs and searches lists refuse someone with no project's list open, named by the
+    first project whose tick would open it. The Dashboards have no runs or searches, so their
+    list of such ticks is empty: were they first among the projects, that refusal once looked
+    for their first tick and broke (an IndexError, so a 500). Now it names the next project."""
+    staff = person("staff", ["dashboards.bd"])
+    for every in (("dashboards", "lead_finder", "companies"), ("lead_finder", "dashboards")):
+        found = AppAccess(auth=staff, every=every, platform_admin_name="Jo Sample")
+        with pytest.raises(Problem) as refused:
+            found.allowed()
+        assert (refused.value.status, refused.value.code) == (403, "feature_not_allowed")
+        assert refused.value.detail == (  # the Lead Finder's results tick
+            "You don't have access to See results. Ask Jo Sample to turn it on."
+        )
+    alone = AppAccess(auth=staff, every=("dashboards",), platform_admin_name="Jo Sample")
+    with pytest.raises(Problem) as refused:
+        alone.allowed()  # no project with a list at all: the project's own name
+    assert (
+        refused.value.detail == "You don't have access to Dashboards. Ask Jo Sample to turn it on."
+    )
+    assert AppAccess(auth=None, every=("dashboards", "lead_finder")).allowed() is None  # all open

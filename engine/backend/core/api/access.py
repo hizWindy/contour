@@ -240,13 +240,22 @@ class AppAccess:
             elif can_use(self.auth, app):
                 mine.append(app)
         if not mine:
-            first_app = self.every[0] if self.every else ""
-            spec = mapping.get(first_app)
-            if spec is not None:
-                first_feat = spec if isinstance(spec, str) else spec[0]
-                raise feature_not_allowed(first_feat, self.platform_admin_name)
-            raise not_allowed(first_app, self.platform_admin_name)
+            raise self._none_open(mapping)
         return mine
+
+    def _none_open(self, mapping: Mapping[str, str | Sequence[str]]) -> Problem:
+        """The refusal when no project's list is open to this caller: named by the first project
+        whose tick would open it. A project listed with no such tick (the Dashboards: no runs, no
+        searches) is skipped, wherever it is in the list; with no other project, the first is
+        refused by its own name."""
+        for app in self.every:
+            spec = mapping.get(app)
+            if spec is None:
+                return not_allowed(app, self.platform_admin_name)
+            ticks = [spec] if isinstance(spec, str) else list(spec)
+            if ticks:
+                return feature_not_allowed(ticks[0], self.platform_admin_name)
+        return not_allowed(self.every[0] if self.every else "", self.platform_admin_name)
 
 
 async def app_access(request: Request, auth: SignedInDep, db: SessionDep) -> AppAccess:
