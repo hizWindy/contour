@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react'
-import { hostOf, safeHref } from '@/lib/safe-href'
+import { hostOf, namedSource, safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 
 export interface SourceLinkProps {
@@ -14,9 +14,17 @@ export interface SourceLinkProps {
  * A link to a source, drawn the one safe way: only http and https addresses become links, it
  * opens in a new tab with `noopener noreferrer nofollow`, and it shows the host (`afr.com`) so a
  * person sees where it goes. An address that is not a plain web address is shown as text, never
- * as a link.
+ * as a link. A source with no page for each company, like Core Signal, shows as its name.
  */
 export function SourceLink({ href, label, className }: SourceLinkProps) {
+  const named = namedSource(href)
+  if (named !== null) {
+    return (
+      <span data-slot="source-link" className={cn('text-muted-foreground', className)}>
+        {named}
+      </span>
+    )
+  }
   const safe = safeHref(href)
   const host = hostOf(href)
   if (safe === null || host === null) {

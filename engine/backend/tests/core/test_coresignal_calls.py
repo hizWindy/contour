@@ -159,3 +159,34 @@ async def test_the_months_are_melbourne_months_and_errors_and_balance_are_the_ne
     assert balance == (1500, december_in_melbourne)
     assert error == ("Too many requests to Core Signal", NOW - timedelta(hours=1))
     assert old_error is None
+
+
+async def test_out_of_credits_is_a_paid_reads_402_or_a_balance_of_0_until_one_works(
+    session_factory: Factory,
+) -> None:
+    """PLAN-V30's review: Health's free check is a search, which never says the plan's credits
+    are used up. A paid read does: its 402, or its balance of 0."""
+    month = month_of(NOW)
+
+    async def out() -> bool:
+        async with session_factory() as db:
+            return await calls.out_of_credits(db, month)
+
+    assert not await out()
+    # A search's 402 and last month's paid 402 don't count.
+    await add_call(session_factory, NOW - timedelta(hours=5), "check", 0, status=402)
+    last_month = datetime(2026, 11, 2, tzinfo=UTC)
+    await add_call(session_factory, last_month, "research", 0, kind="enrich", status=402)
+    assert not await out()
+    await add_call(
+        session_factory, NOW - timedelta(hours=4), "research", 0, kind="enrich", status=402
+    )
+    assert await out()
+    # A paid read that works clears it.
+    await add_call(session_factory, NOW - timedelta(hours=3), "tracking", 14, credits_left=980)
+    assert not await out()
+    # The newest balance Core Signal gave is 0: out, whatever the status.
+    await add_call(session_factory, NOW - timedelta(hours=2), "trigger", 14, credits_left=0)
+    assert await out()
+    await add_call(session_factory, NOW - timedelta(hours=1), "research", 14, credits_left=2500)
+    assert not await out()

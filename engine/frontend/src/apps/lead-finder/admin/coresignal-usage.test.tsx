@@ -19,6 +19,8 @@ import {
   earlierWords,
   lastErrorWords,
   levelWords,
+  trackingCredits,
+  trackingWords,
 } from './coresignal-words'
 import AdminHealthTab from './health'
 
@@ -140,6 +142,29 @@ describe("Core Signal's credits, in words", () => {
   })
 })
 
+describe('the monthly tracking against its share (PLAN-V30 T2-3)', () => {
+  it('says what the tracking used of its share, or that its share is used, or 0', () => {
+    expect(trackingCredits(2000, 0.5)).toBe(1000)
+    expect(trackingCredits(2000, 0.3)).toBe(600)
+    expect(trackingCredits(2500, 0.333)).toBe(832)
+    expect(trackingWords(usage(), 0.5)).toBe(
+      'Monthly tracking has used 324 of its 1,000 credits. Its share of the month, 50%, is set on the Settings tab.',
+    )
+    const full = usage({
+      months: [month('2026-12', { tracking: [70, 994] }), ...usage().months.slice(1)],
+    })
+    expect(trackingWords(full, 0.5)).toBe(
+      'Monthly tracking has used its share: 994 of 1,000 credits. It reads again from 1 Jan.',
+    )
+    expect(trackingWords(usage(), 0)).toBe(
+      'Monthly tracking reads nothing: its share of the month is 0%, on the Settings tab.',
+    )
+    // Not known, or no budget: no line.
+    expect(trackingWords(usage(), null)).toBeNull()
+    expect(trackingWords(usage({ budget: 0 }), 0.5)).toBeNull()
+  })
+})
+
 describe("Core Signal's credits on the Health tab", () => {
   it.each([
     ['ok', OK, '660', 'ok', 33, "33% of the month's budget. It starts again on 1 Jan.", false],
@@ -206,6 +231,41 @@ describe("Core Signal's credits on the Health tab", () => {
       'Last error: Too many requests to Core Signal (2 Dec 2026, 9:10 am).',
       'Before this month: Nov 2026, 280 credits in 50 calls; Oct 2026, none.',
     ])
+  })
+
+  it("says the tracking's use against its share, read from the Settings page", async () => {
+    mockApi({
+      '/api/v1/coresignal/usage': usage(),
+      '/api/v1/settings': {
+        daily_left_usd: '48.50',
+        fields: [
+          {
+            key: 'coresignal_tracking_share',
+            label: "Core Signal: share of the month's credits for tracking (0 to 1)",
+            description: 'The most of the month.',
+            type: 'float',
+            min: 0,
+            max: 1,
+            choices: null,
+            default: 0.5,
+            value: 0.5,
+            overridden: false,
+            editable: true,
+          },
+        ],
+      },
+    })
+    renderWithProviders(<CoreSignalUsageCard off={false} />)
+    const more = within(
+      await screen.findByRole('list', { name: "More about Core Signal's credits" }),
+    )
+    expect(
+      await more.findByText(
+        'Monthly tracking has used 324 of its 1,000 credits. Its share of the month, 50%, is set on the Settings tab.',
+      ),
+    ).toBeInTheDocument()
+    // First, under the table it speaks of.
+    expect(more.getAllByRole('listitem')[0]).toHaveTextContent(/^Monthly tracking/)
   })
 
   it('says so in one line when nothing was called this month', async () => {

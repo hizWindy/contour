@@ -334,6 +334,8 @@ export type TodayDeal = Schemas['TodayDeal']
 export type TodayCompany = Schemas['TodayCompany']
 /** PLAN-V29 T5-6: a deal's top check and one action, in Today's Deals part, and its Not now. */
 export type TodayDealStep = Schemas['TodayDealStep']
+/** PLAN-V30 T2-3: a big move Core Signal saw at one of my companies: "Jump on this now". */
+export type TodayMove = Schemas['TodayMove']
 export type DealNotNowOut = Schemas['DealNotNowOut']
 
 // The Deals tab (PLAN-V29 T5-5): the owner picker, the list of active deals (red first), one

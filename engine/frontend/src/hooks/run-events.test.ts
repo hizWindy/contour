@@ -656,3 +656,36 @@ describe('a finding (PLAN-V27 T4-2)', () => {
     expect(plain.message).toBe('Found: Northwind leases 1,400 m².')
   })
 })
+
+describe("Core Signal's lines in the feed (PLAN-V30 T2-2)", () => {
+  it('says what it found, or why it found none, as the backend writes it', () => {
+    // They come as problem lines, like the "past the lead stage" count: the backend's own words.
+    expect(describeEvent(event(1, 'problem', { message: 'Found by Core Signal: 6' }))).toEqual({
+      tone: 'warning',
+      message: 'Found by Core Signal: 6',
+    })
+    const noKey = "Core Signal isn't connected yet, so it found no companies for this run."
+    expect(describeEvent(event(2, 'problem', { message: noKey })).message).toBe(noKey)
+  })
+
+  it('says how many it left out, and why, in one line each', () => {
+    expect(
+      describeEvent(
+        event(3, 'company_skipped', {
+          name: '3 companies',
+          reason: "no growth in Core Signal's numbers",
+          count: 3,
+        }),
+      ).message,
+    ).toBe("Skipped 3 companies: no growth in Core Signal's numbers")
+    expect(
+      describeEvent(
+        event(4, 'company_skipped', {
+          name: '1 company',
+          reason: 'found by Core Signal, but already in HubSpot (not read)',
+          count: 1,
+        }),
+      ).message,
+    ).toBe('Skipped 1 company: found by Core Signal, but already in HubSpot (not read)')
+  })
+})

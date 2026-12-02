@@ -53,6 +53,7 @@ from core.coresignal import client as coresignal_client
 from core.coresignal.client import CREDITS_PER_COMPANY
 from core.coresignal.details import CoreSignalCompany
 from core.coresignal.errors import (
+    CoreSignalError,
     CoreSignalMonthSpent,
     CoreSignalOutOfCredits,
     CoreSignalTimeout,
@@ -634,6 +635,30 @@ async def test_a_timeout_is_not_asked_again_and_its_credits_stay_counted(
     assert found.problems == [f"{PROBLEM}: Core Signal took too long. It didn't answer in time."]
     assert credits.used == found.credits_used == 14  # it may have been charged
     assert await saved_rows(session) == []
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        CoreSignalError("Core Signal had a problem", "Error 502.", status=502, maybe_charged=True),
+        CoreSignalError("Core Signal is busy", "Later.", status=503, maybe_charged=True),
+        CoreSignalUnavailable(
+            "Core Signal can't be reached", "The connection was lost.", maybe_charged=True
+        ),
+    ],
+)
+@db
+async def test_a_failure_that_may_have_been_charged_keeps_its_credits_in_the_runs_meter(
+    session: AsyncSession, failure: CoreSignalError
+) -> None:
+    """PLAN-V30's review: a 5xx or a connection lost after the request was sent may have been
+    charged, so the run's meter doesn't give its credits back (TBC until T1-4)."""
+    credits = CreditMeter(280)
+    fake = FakeCoreSignal(failure=failure)
+    found = await lookup(session, fake, credits=credits)
+    assert fake.calls == [NORTHWIND]  # one try only
+    assert found.problems == [f"{PROBLEM}: {failure.title}. {failure.detail}"]
+    assert credits.used == found.credits_used == 14
 
 
 @pytest.mark.parametrize(

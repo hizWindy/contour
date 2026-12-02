@@ -107,6 +107,32 @@ export function earlierWords(usage: CoreSignalUsage): string | null {
   return `Before this month: ${earlier.map(monthWords).join('; ')}.`
 }
 
+/** The month's credits for the tracking: its share of the budget, rounded down, as the backend's. */
+export function trackingCredits(budget: number, share: number): number {
+  return Math.floor(Math.round(budget * share * 1e6) / 1e6)
+}
+
+/**
+ * Monthly tracking against its share of the month (PLAN-V30 T2-3), the share from the Settings
+ * page: "Monthly tracking has used 324 of its 1,000 credits. Its share of the month, 50%, is set
+ * on the Settings tab." Null while the share isn't known.
+ */
+export function trackingWords(usage: CoreSignalUsage, share: number | null): string | null {
+  if (share === null || !Number.isFinite(share) || share < 0 || usage.budget <= 0) {
+    return null
+  }
+  const per = `${String(Math.round(share * 100))}%`
+  const credits = trackingCredits(usage.budget, share)
+  if (credits < 14) {
+    return `Monthly tracking reads nothing: its share of the month is ${per}, on the Settings tab.`
+  }
+  const used = usage.months[0]?.by_purpose.find((item) => item.purpose === 'tracking')?.credits ?? 0
+  if (used + 14 > credits) {
+    return `Monthly tracking has used its share: ${formatNumber(used)} of ${pluralise(credits, 'credit')}. It reads again from ${dayMonth(usage.starts_again)}.`
+  }
+  return `Monthly tracking has used ${formatNumber(used)} of its ${pluralise(credits, 'credit')}. Its share of the month, ${per}, is set on the Settings tab.`
+}
+
 /** Whether anything was called in any month listed. */
 export function anyUse(usage: CoreSignalUsage): boolean {
   return usage.months.some((month) => month.calls > 0)

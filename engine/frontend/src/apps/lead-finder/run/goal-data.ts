@@ -8,7 +8,12 @@
  * `good_leads` takes over once the run has ended.
  */
 import type { LeadRow, Run, RunSourceId, Tier } from '@/api/types'
-import { RUN_SOURCE_LABELS, RUN_SOURCE_ORDER } from '@/lib/labels'
+import {
+  RUN_SOURCE_LABELS,
+  RUN_SOURCE_ORDER,
+  TRIGGER_SOURCE_LABELS,
+  type TriggerSourceId,
+} from '@/lib/labels'
 
 export type GoalState = 'running' | 'met' | 'short'
 
@@ -63,18 +68,27 @@ export function goalProgress(run: Run, found: number, ended: boolean): GoalProgr
 }
 
 export interface SourceCount {
-  id: RunSourceId
+  id: RunSourceId | TriggerSourceId
   label: string
   count: number
 }
 
-/** Where the run's leads came from, in the fixed order. Empty when it has none yet. */
+/**
+ * Where the run's leads came from, in the fixed order, then Core Signal when it found any
+ * (PLAN-V30 T2-2: the backend sends its count only then). Empty when there are none yet.
+ */
 export function leadSources(run: Run): SourceCount[] {
-  const counts = RUN_SOURCE_ORDER.map((id) => ({
+  const counts: SourceCount[] = RUN_SOURCE_ORDER.map((id) => ({
     id,
     label: RUN_SOURCE_LABELS[id],
-    count: run.leads_by_source[id],
+    count: run.leads_by_source[id] ?? 0,
   }))
+  for (const [id, label] of Object.entries(TRIGGER_SOURCE_LABELS) as [TriggerSourceId, string][]) {
+    const count = run.leads_by_source[id] ?? 0
+    if (count > 0) {
+      counts.push({ id, label, count })
+    }
+  }
   return counts.some((item) => item.count > 0) ? counts : []
 }
 

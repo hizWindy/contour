@@ -23,6 +23,12 @@
  * - **The layout:** two columns on a laptop, the tasks first; one column on a phone, with "Speak"
  *   pinned at the bottom (choice 13).
  * - **Pre-reads for you** (PLAN-V23 T2-4) come right after the meetings (`pre-reads.tsx`).
+ * - **Jump on this now** (PLAN-V30 T2-3): the big moves Core Signal saw at my companies in the
+ *   last 31 days, at most 10, first after the tasks, only while there is one. Each line is the
+ *   company and the move as My accounts says it ("A new COO", Core Signal and its day), with Open
+ *   (the company, or the lead's card for a lead that isn't in HubSpot). J, K, Enter, L and V work
+ *   on them as on the other rows; L and V only for a company in HubSpot. They come with Today's
+ *   answer but aren't one of its `parts`, so the line under the title doesn't name them.
  * - **"Add task" and "Email the team"** (PLAN-V23 T4-3) open the review card empty. No AI reads
  *   anything, so they work while the AI is off or busy; Ctrl+K has them too.
  * - **The Deals part** (PLAN-V29 T5-6, choice 37): first my deals' next steps, red first, each
@@ -65,7 +71,7 @@ import { preReadHref } from '@/apps/companies/meetings/params'
 import { SyncButton, SyncLine } from '@/apps/companies/meetings/sync'
 import { CHECK_AND_SEND } from '@/apps/companies/meetings/words'
 import { LOG_A_CALL } from '@/apps/companies/words'
-import { seeAllWords, WORTH_A_CALL_THIS_MONTH } from '@/apps/research/account-words'
+import { JUMP_NOW, seeAllWords, WORTH_A_CALL_THIS_MONTH } from '@/apps/research/account-words'
 import { ACCOUNTS_HREF, TODAY_PICKS } from '@/apps/research/params'
 import { useCan, useCanWrite, useIsViewer } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
@@ -93,6 +99,9 @@ import {
   dealRowId,
   dealStepsOf,
   meetingRowId,
+  moveHref,
+  moveRowId,
+  movesOf,
   nextRowId,
   nothingToday,
   nudgesOf,
@@ -111,6 +120,7 @@ import {
   CallsRow,
   DealRow,
   MeetingRow,
+  MoveRow,
   PickRow,
   StepRow,
   TaskRow,
@@ -469,6 +479,11 @@ function TodayParts({
       }
       case 'pick':
         return canCompanies ? { label: OPEN, to: companyHref(row.pick.hubspot_id) } : null
+      case 'move': {
+        const href = moveHref(row.move)
+        if (!href || (row.move.hubspot_id && !canCompanies)) return null
+        return { label: OPEN, to: href }
+      }
     }
   }
 
@@ -593,6 +608,24 @@ function TodayParts({
     </Part>
   ) : null
 
+  // Jump on this now (PLAN-V30 T2-3): first after the tasks, only while there is one.
+  const moves = movesOf(today)
+  const movesPart =
+    moves.length > 0 ? (
+      <Part title={JUMP_NOW}>
+        <ul className="divide-y border-t">
+          {moves.map((move) => {
+            const row: TodayRow = { kind: 'move', id: moveRowId(move), move }
+            return (
+              <li key={row.id}>
+                <MoveRow {...base(row)} move={move} />
+              </li>
+            )
+          })}
+        </ul>
+      </Part>
+    ) : null
+
   const pickedTotal = picked.data?.total ?? 0
   const picksPart =
     picks.length > 0 ? (
@@ -622,6 +655,7 @@ function TodayParts({
 
   const otherParts = (
     <>
+      {movesPart}
       {sees(today, 'meetings') ? (
         <Part title={MEETINGS}>
           {today.meetings.length === 0 ? <PartLine serif>{NO_MEETINGS}</PartLine> : null}
@@ -747,8 +781,14 @@ function TodayParts({
               )
             }
           />
-          {/* Nothing due, but companies worth a call: the next step (PLAN-V29 T4-2). */}
-          {picksPart ? <div className="flex max-w-3xl flex-col gap-6">{picksPart}</div> : null}
+          {/* Nothing due, but a big move to jump on (PLAN-V30 T2-3) or companies worth a call
+              (PLAN-V29 T4-2): the next step. */}
+          {movesPart || picksPart ? (
+            <div className="flex max-w-3xl flex-col gap-6">
+              {movesPart}
+              {picksPart}
+            </div>
+          ) : null}
         </>
       ) : tasksPart ? (
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

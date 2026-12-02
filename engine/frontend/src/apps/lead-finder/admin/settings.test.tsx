@@ -474,3 +474,74 @@ describe('the names the mic learned (PLAN-V23 T1-2, T1-5)', () => {
     expect(await screen.findByText('No learned names yet.')).toHaveClass('font-serif')
   })
 })
+
+describe("Core Signal's settings (PLAN-V30 T2-3, T2-5)", () => {
+  // The backend's own words (core/prefs/service.py).
+  const share = {
+    ...SETTING,
+    key: 'coresignal_tracking_share',
+    label: "Core Signal: share of the month's credits for tracking (0 to 1)",
+    description:
+      "The most of the month's Core Signal credits the monthly tracking may use to read again the companies we follow. It stops when its own reads reach this share, and the rest stays for research. 0.5 to start, TBC. 0 reads nothing.",
+    type: 'float',
+    min: 0,
+    max: 1,
+    default: 0.5,
+    value: 0.5,
+  }
+  const serverSwitch = (key: string, label: string, description: string) => ({
+    ...SETTING,
+    key,
+    label,
+    description,
+    type: 'bool',
+    min: null,
+    max: null,
+    default: false,
+    value: false,
+    editable: false,
+  })
+  const alerts = serverSwitch(
+    'coresignal_alerts_enabled',
+    "Core Signal's change alerts",
+    "Built but off until Levi agrees and we know whether alerts cost credits. While it is off, nothing subscribes to Core Signal's daily alerts and any alert that comes is turned away. It changes only in the server's settings.",
+  )
+  const hubspot = serverSwitch(
+    'coresignal_hubspot_ok',
+    'HubSpot companies may go to Core Signal',
+    "Levi's approval, still open. While it is off, Core Signal's monthly tracking reads no company that is in our HubSpot copy.",
+  )
+
+  it("puts the tracking's share with the money settings, in its own words", async () => {
+    mockApi({ '/api/v1/settings': { daily_left_usd: '48.50', fields: [SETTING, share] } })
+    renderWithProviders(<AdminSettingsTab />)
+    const money = await screen.findByRole('list', { name: 'Money' })
+    const row = within(money).getByLabelText(share.label)
+    expect(row).toHaveValue('0.5')
+    expect(
+      within(money).getByText(
+        "The most of the month's Core Signal credits the monthly tracking may use to read again the companies we follow.",
+      ),
+    ).toBeInTheDocument()
+    // Not under Runs, where a setting nobody placed goes.
+    expect(screen.queryByRole('radio', { name: 'Runs' })).toBeNull()
+  })
+
+  it('lists the two server switches as off, and as changed only on the server', async () => {
+    mockApi({
+      '/api/v1/settings': { daily_left_usd: '48.50', fields: [SETTING, alerts, hubspot] },
+    })
+    renderWithProviders(<AdminSettingsTab />)
+    expect(await screen.findByText(/Set on the server \(2\)/)).toBeInTheDocument()
+    expect(
+      screen.getByText("These change only in the server's own settings, then a restart."),
+    ).toBeInTheDocument()
+    // A switch named as a thing reads Off; one named as a statement reads No.
+    expect(
+      screen.getByText(
+        'Off. Built but off until Levi agrees and we know whether alerts cost credits.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByText("No. Levi's approval, still open.")).toBeInTheDocument()
+  })
+})

@@ -7,18 +7,32 @@ when it answered, so Admin's Health row can say what it means (PLAN-V30 choice 1
 
 
 class CoreSignalError(Exception):
-    """Core Signal couldn't answer. `title` and `detail` are safe to show to a person."""
+    """Core Signal couldn't answer. `title` and `detail` are safe to show to a person.
 
-    def __init__(self, title: str, detail: str, *, status: int | None = None) -> None:
+    `maybe_charged` (PLAN-V30 review): the request reached Core Signal and failed in a way that
+    may still have been charged (a 5xx, a timeout, or a connection lost after it was sent). Its
+    credits stay counted, in the month's budget and in a run's meter, until T1-4 shows what Core
+    Signal really charges."""
+
+    def __init__(
+        self,
+        title: str,
+        detail: str,
+        *,
+        status: int | None = None,
+        maybe_charged: bool = False,
+    ) -> None:
         super().__init__(f"{title}: {detail}")
         self.title = title
         self.detail = detail
         self.status = status
+        self.maybe_charged = maybe_charged
 
 
 class CoreSignalUnavailable(CoreSignalError):
     """No connection, or a refused key or plan. Trying again won't help until someone fixes it.
-    Nothing was charged."""
+    Nothing was charged, unless the connection was lost after the request was sent
+    (`maybe_charged`)."""
 
 
 class CoreSignalOutOfCredits(CoreSignalError):
@@ -27,6 +41,9 @@ class CoreSignalOutOfCredits(CoreSignalError):
 
 class CoreSignalTimeout(CoreSignalError):
     """No answer in time. It may still have been charged, so it is never asked again."""
+
+    def __init__(self, title: str, detail: str, *, status: int | None = None) -> None:
+        super().__init__(title, detail, status=status, maybe_charged=True)
 
 
 class CoreSignalMonthSpent(CoreSignalError):

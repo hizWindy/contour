@@ -8,7 +8,8 @@
  * - **Its page** may be a page of this app, a report's sign with no page of its own
  *   (`/research/<id>`): it opens here. Any other link is a web page, and goes through `SourceLink`
  *   (http and https only, a new tab, its host shown). When the source is that site already, like
- *   "news.example.com", the link alone says it, so the site isn't named twice.
+ *   "news.example.com", the link alone says it, so the site isn't named twice. A source with no
+ *   page for each company, like Core Signal (PLAN-V30), links nowhere: its name says it once.
  * - **"Jump on this now"** is a plain outline badge with an icon and its words: the result colours
  *   stay with results (DESIGN.md "Results and labels"; TBC at Al-khair's look).
  */
@@ -28,7 +29,7 @@ import type { AccountReason, AccountReasonKind } from '@/api/types'
 import { SourceLink } from '@/components/source-link'
 import { Badge } from '@/components/ui/badge'
 import { formatDate } from '@/lib/format'
-import { hostOf } from '@/lib/safe-href'
+import { hostOf, namedSource } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 import { JUMP_NOW } from './account-words'
 import { OPEN_REPORT } from './link-words'
@@ -73,10 +74,14 @@ function sourceIsHost(source: string, url: string | null): boolean {
 /** One reason: its words, then where, when and its page, in quiet words under it. */
 export function ReasonLine({ reason, className }: { reason: AccountReason; className?: string }) {
   const Icon = REASON_ICONS[reason.kind]
+  // A source's home page, like Core Signal's, is no page about the company: its name, once.
+  const named = namedSource(reason.url)
+  const url = named === null ? reason.url : null
+  const source = reason.source.trim() || named || ''
   const parts: { key: string; part: ReactNode }[] = []
-  if (!sourceIsHost(reason.source, reason.url)) parts.push({ key: 'source', part: reason.source })
+  if (source && !sourceIsHost(source, url)) parts.push({ key: 'source', part: source })
   if (reason.day) parts.push({ key: 'day', part: formatDate(reason.day) })
-  if (reason.url) parts.push({ key: 'link', part: <ReasonLink url={reason.url} /> })
+  if (url) parts.push({ key: 'link', part: <ReasonLink url={url} /> })
   return (
     <div className={cn('flex min-w-0 items-start gap-2', className)}>
       <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />

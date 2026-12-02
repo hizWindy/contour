@@ -1,7 +1,7 @@
 /**
  * The run page's goal (PLAN-V16 T3-3): "12 of 20" good leads found, as the biggest number on the
- * card with a bar, and how the run ended against it; and where its leads came from (the web, and
- * the two property tools).
+ * card with a bar, and how the run ended against it; and where its leads came from (the web, the
+ * two property tools, and Core Signal when it found any).
  */
 import { CircleCheck, TriangleAlert } from 'lucide-react'
 import type { Run } from '@/api/types'
@@ -40,7 +40,10 @@ export function GoalBlock({ progress }: { progress: GoalProgress }) {
   )
 }
 
-/** "Where the leads came from: The web 9, Property Daily 2, Arealytics 1." Nothing with none. */
+/**
+ * "Where the leads came from: The web 9, Property Daily 2, Arealytics 1", and "Core Signal 3" when
+ * it found any (PLAN-V30 T2-2). Nothing with none.
+ */
 export function LeadSourcesLine({ run }: { run: Run }) {
   const sources = leadSources(run)
   if (sources.length === 0) {

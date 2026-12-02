@@ -69,7 +69,7 @@ function numbers(changes: Partial<GrowthSummary> = {}): GrowthSummary {
   }
 }
 
-const SCALING: GrowthView = { state: 'numbers', numbers: numbers(), sourceUrl: null }
+const SCALING: GrowthView = { state: 'numbers', numbers: numbers() }
 const STEADY: GrowthView = { state: 'none' }
 const UNREAD: GrowthView = {
   state: 'failed',
@@ -95,7 +95,7 @@ describe('the Growth part, in words', () => {
     expect(growthOfPart(undefined)).toBeNull()
   })
 
-  it('reads the lead card: its numbers with their page, why a read gave none, or none', () => {
+  it('reads the lead card: its numbers, why a read gave none, or none', () => {
     const card: GrowthFacts = {
       ...numbers(),
       added_sign: 'fast_growth',
@@ -106,7 +106,6 @@ describe('the Growth part, in words', () => {
     expect(growthOfLead({ growth: card, growth_problem: null })).toEqual({
       state: 'numbers',
       numbers: card,
-      sourceUrl: 'https://coresignal.com/',
     })
     expect(growthOfLead({ growth: null, growth_problem: UNREAD.problem })).toEqual(UNREAD)
     expect(growthOfLead({ growth: null, growth_problem: null })).toEqual(STEADY)
@@ -156,6 +155,21 @@ describe('the Growth part, in words', () => {
     expect(
       growthFigures(numbers({ headcount_12m_ago: null, headcount_au: null, open_jobs: null })),
     ).toEqual([])
+  })
+
+  it("puts Australia's headcount against 12 months before when the card has both (PLAN-V30 T2-4)", () => {
+    const australia = (now: number, before: number | null | undefined): string | undefined =>
+      growthFigures({ ...numbers({ headcount_au: now }), headcount_au_12m_ago: before }).find(
+        (figure) => figure.label === 'In Australia',
+      )?.value
+    expect(australia(235, 190)).toBe('235 staff, up from 190 in 12 months')
+    expect(australia(180, 205)).toBe('180 staff, down from 205 in 12 months')
+    expect(australia(190, 190)).toBe('190 staff, the same as 12 months ago')
+    expect(australia(235, null)).toBe('235 staff')
+    expect(australia(235, undefined)).toBe('235 staff')
+    expect(growthBrief({ ...numbers(), headcount_au_12m_ago: 190 })).toBe(
+      '240 staff 12 months ago · 235 staff in Australia, up from 190 in 12 months · 16 job ads open, up on 3 months ago',
+    )
   })
 
   it("says call prep's short line in one go", () => {
@@ -285,16 +299,9 @@ describe('the full Growth part (the lead card and the company page)', () => {
     expect(lit()).toBe('Nov 2026: 270 staff')
   })
 
-  it('links to the source when the lead card gives its page', () => {
-    renderWithProviders(
-      <GrowthPart
-        growth={{ state: 'numbers', numbers: numbers(), sourceUrl: 'https://coresignal.com/' }}
-      />,
-    )
-    expect(screen.getByRole('link', { name: /About Core Signal/ })).toHaveAttribute(
-      'href',
-      'https://coresignal.com/',
-    )
+  it('has no link: Core Signal has no page for each company, and the line names it', () => {
+    renderWithProviders(<GrowthPart growth={SCALING} />)
+    expect(screen.queryByRole('link')).toBeNull()
   })
 
   it('shows the numbers it has when the line is missing, like on a card made before PLAN-V30', () => {
@@ -302,7 +309,6 @@ describe('the full Growth part (the lead card and the company page)', () => {
       <GrowthPart
         growth={{
           state: 'numbers',
-          sourceUrl: null,
           numbers: numbers({ headcount_line: [], headcount_au: null, au_scope: null }),
         }}
       />,

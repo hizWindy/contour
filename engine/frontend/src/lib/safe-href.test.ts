@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hostOf, safeHref, websiteHref } from './safe-href'
+import { hostOf, namedSource, safeHref, websiteHref } from './safe-href'
 
 describe('safeHref', () => {
   it('lets a plain http or https address through', () => {
@@ -114,5 +114,22 @@ describe('websiteHref', () => {
   it('refuses a value that is not text', () => {
     expect(websiteHref(null)).toBeNull()
     expect(websiteHref(12)).toBeNull()
+  })
+})
+
+describe('namedSource (PLAN-V30 T2-4)', () => {
+  it('names Core Signal for its home page: it has no page for each company', () => {
+    expect(namedSource('https://coresignal.com/')).toBe('Core Signal')
+    expect(namedSource('https://coresignal.com')).toBe('Core Signal')
+    expect(namedSource('https://www.coresignal.com/')).toBe('Core Signal')
+  })
+
+  it('leaves every other address to be a link, or no link', () => {
+    expect(namedSource('https://coresignal.com/company/123')).toBeNull()
+    expect(namedSource('https://coresignal.com/?q=1')).toBeNull()
+    expect(namedSource('https://notcoresignal.com/')).toBeNull()
+    expect(namedSource('https://example.com/')).toBeNull()
+    expect(namedSource('javascript:alert(1)')).toBeNull()
+    expect(namedSource(null)).toBeNull()
   })
 })

@@ -71,6 +71,33 @@ describe('where the leads came from', () => {
       { id: 'arealytics', label: 'Arealytics', count: 2 },
     ])
   })
+
+  it('adds Core Signal last when it found leads, and only then (PLAN-V30 T2-2)', () => {
+    const found = { web: 4, property_daily: 0, arealytics: 0, core_signal: 3 }
+    expect(leadSources(run({ leads_by_source: found })).map((item) => item.label)).toEqual([
+      'The web',
+      'Property Daily',
+      'Arealytics',
+      'Core Signal',
+    ])
+    expect(leadSources(run({ leads_by_source: found })).at(-1)).toEqual({
+      id: 'core_signal',
+      label: 'Core Signal',
+      count: 3,
+    })
+    // Its count alone is a lead found: the line shows.
+    expect(
+      leadSources(
+        run({ leads_by_source: { web: 0, property_daily: 0, arealytics: 0, core_signal: 2 } }),
+      ),
+    ).toHaveLength(4)
+    // No Core Signal count, or 0: as before.
+    expect(
+      leadSources(
+        run({ leads_by_source: { web: 4, property_daily: 0, arealytics: 0, core_signal: 0 } }),
+      ).map((item) => item.id),
+    ).toEqual(['web', 'property_daily', 'arealytics'])
+  })
 })
 
 describe("a run's leads, as Levi lists them", () => {

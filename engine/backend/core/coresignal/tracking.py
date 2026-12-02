@@ -51,13 +51,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from core.config import Settings, get_settings
 from core.coresignal import calls
+from core.coresignal.alerts import alerts_address, subscribe_due, subscribe_tracked
 from core.coresignal.changes import ChangeCompany, save_change
 from core.coresignal.client import CREDITS_PER_COMPANY, CoreSignal, get_coresignal
 from core.coresignal.errors import (
     CoreSignalError,
     CoreSignalMonthSpent,
     CoreSignalOutOfCredits,
-    CoreSignalTimeout,
     CoreSignalUnavailable,
 )
 from core.coresignal.growth import (
@@ -93,6 +93,9 @@ DEFAULT: Final = DefaultSchedule(
     cadence=Cadence(every=1, unit="weeks", weekday=0, at=time(6, 30)), enabled=False
 )
 MOST_FAILURES: Final = 3  # failed reads in a row: Core Signal is probably down, so it stops
+# Failures that stop a start at once: the month is spent, the plan's credits are, or Core Signal
+# refuses the key or the plan, or can't be reached.
+STOPS: Final = (CoreSignalMonthSpent, CoreSignalOutOfCredits, CoreSignalUnavailable)
 
 # --- The words (PLAN-V15's words for errors: what happened, then what to do) --------------------
 
@@ -162,6 +165,7 @@ class Plan:
     """What a start reads, in order, and why the rest isn't read."""
 
     to_read: list[Planned]
+    allowed: list[str]  # every website the privacy rule lets go to Core Signal (for alerts)
     tracked: int  # companies on the lists, each website once
     no_website: int  # listed without a website we can read
     held_back: int  # in our HubSpot copy while HubSpot companies may not go to Core Signal
@@ -223,7 +227,7 @@ async def plan_reads(
     planned.sort(
         key=lambda item: (_order(item.company), item.last.read_at if item.last else oldest)
     )
-    return Plan(planned, len(by_domain), no_website, held_back, read_already)
+    return Plan(planned, list(allowed), len(by_domain), no_website, held_back, read_already)
 
 
 # --- One start ---------------------------------------------------------------------------------
@@ -247,6 +251,8 @@ class Outcome:
     moves: int = 0  # new big moves saved
     credits: int = 0  # this start's credits, by our count (a timeout counts: it may be charged)
     stopped: str | None = None  # why it stopped early, in plain words
+    subscribed: int = 0  # companies subscribed to change alerts (T2-5; off by default)
+    subscribe_problem: str | None = None
     done: list[str] = field(default_factory=list)  # the domains read (tests only; never logged)
 
     def log_fields(self) -> dict[str, Any]:
@@ -262,6 +268,7 @@ class Outcome:
             "moves": self.moves,
             "credits": self.credits,
             "stopped": self.stopped is not None,
+            "subscribed": self.subscribed,
         }
 
 
@@ -384,6 +391,7 @@ class Tracker:
         else:
             try:
                 await self._read_all(client, plan.to_read, outcome, month)
+                await self._subscribe(client, settings, plan.allowed, outcome)
             finally:
                 if owned:
                     close = getattr(client, "aclose", None)
@@ -391,6 +399,22 @@ class Tracker:
                         await close()
         log.info("coresignal_tracking_done", extra=outcome.log_fields())
         return outcome
+
+    async def _subscribe(
+        self, client: CoreSignal, settings: Settings, allowed: Sequence[str], outcome: Outcome
+    ) -> None:
+        """Change alerts (T2-5), only while they are on: the Core Signal ids of the companies
+        the privacy rule lets go, when a subscription is due. Nothing is sent otherwise."""
+        if alerts_address(settings) is None:
+            return
+        async with self.sessions() as session:
+            due = await subscribe_due(session, self.clock())
+            snapshots = await newest_by_domains(session, allowed) if due else {}
+        ids = sorted(
+            {item.coresignal_id for item in snapshots.values() if item.coresignal_id is not None}
+        )
+        done = await subscribe_tracked(client, settings, ids, due=due)
+        outcome.subscribed, outcome.subscribe_problem = done.ids, done.problem
 
     async def _read_all(
         self, client: CoreSignal, planned: Sequence[Planned], outcome: Outcome, month: Month
@@ -405,15 +429,13 @@ class Tracker:
                 return
             try:
                 record = await self._read_one(client, item)
-            except (CoreSignalMonthSpent, CoreSignalOutOfCredits, CoreSignalUnavailable) as error:
-                outcome.stopped = f"{error.title}. {error.detail}"
-                outcome.left = len(planned) - place
-                return
-            except CoreSignalTimeout:
-                outcome.credits += CREDITS_PER_COMPANY  # it may have been charged
-                outcome.failed += 1
-                failures += 1
-            except CoreSignalError:
+            except CoreSignalError as error:
+                if error.maybe_charged:  # a timeout, a 5xx, or lost after it was sent
+                    outcome.credits += CREDITS_PER_COMPANY
+                if isinstance(error, STOPS):
+                    outcome.stopped = f"{error.title}. {error.detail}"
+                    outcome.left = len(planned) - place
+                    return
                 outcome.failed += 1
                 failures += 1
             else:

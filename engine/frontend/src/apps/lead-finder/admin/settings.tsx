@@ -62,6 +62,7 @@ import {
   groupOf,
   GROUPS,
   isShown,
+  switchWords,
   type GroupId,
 } from './settings-groups'
 
@@ -99,7 +100,7 @@ function blankWords(field: SettingField): string {
 
 function shown(field: SettingField, value: SettingValue): string {
   if (value === null) return blankWords(field)
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  if (typeof value === 'boolean') return switchWords(field.key, value)
   return String(value)
 }
 

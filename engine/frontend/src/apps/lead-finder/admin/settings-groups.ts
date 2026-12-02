@@ -8,7 +8,9 @@
  * forms on (shown again with Meetings, T3-9). Research holds how long a report opens at once and the
  * research style, which the Research tab and the Assistant share (PLAN-V29 choices 17 and 19; TBC
  * at Al-khair's look), and how many companies My accounts' monthly scan keeps and checks the news
- * of for each person (T4-2). The scan's monthly limit is with the other US$ limits, in Money.
+ * of for each person (T4-2). The scan's monthly limit is with the other US$ limits, in Money, and
+ * so is Core Signal's monthly tracking's share of the month's credits (PLAN-V30 T2-3), beside the
+ * share of the run cap for discovery.
  * Deals (PLAN-V29 T5-5) holds the deal review's three: on or off, its day cap and how long a review
  * is reused. Dashboards targets (PLAN-V30 choice 5) holds the BD and Sales targets, the BD team's
  * name in HubSpot and the forecast's stage weights, each TBC with Levi (L2). A target may be blank:
@@ -50,6 +52,7 @@ const GROUP_OF: Record<string, GroupId> = {
   request_reserve_usd: 'money',
   slice_reserve_usd: 'money',
   discovery_share: 'money',
+  coresignal_tracking_share: 'money', // PLAN-V30 T2-3: the tracking's share of Core Signal's month
   claude_model: 'claude',
   model_discover: 'claude',
   model_search: 'claude',
@@ -147,6 +150,20 @@ const CHOICE_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>> =
 
 export function choiceWords(key: string, choice: string): string {
   return CHOICE_WORDS[key]?.[choice] ?? choice
+}
+
+/**
+ * A switch's words, where Yes and No would read oddly: most switches are named as a statement
+ * ("HubSpot names may go to Claude": No), but one named as a thing reads On or Off (PLAN-V30 T2-5:
+ * "Core Signal's change alerts": Off).
+ */
+const SWITCH_WORDS: Readonly<Record<string, readonly [on: string, off: string]>> = {
+  coresignal_alerts_enabled: ['On', 'Off'],
+}
+
+export function switchWords(key: string, on: boolean): string {
+  const [yes, no] = SWITCH_WORDS[key] ?? ['Yes', 'No']
+  return on ? yes : no
 }
 
 export function groupOf(key: string): GroupId {

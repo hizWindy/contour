@@ -15,7 +15,6 @@
  */
 import { CircleAlert } from 'lucide-react'
 import type { MonthCount } from '@/api/types'
-import { SourceLink } from '@/components/source-link'
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { GrowthLine, GrowthSparkline } from './growth-line'
@@ -118,7 +117,7 @@ export function GrowthPart({ growth, className }: GrowthPartProps) {
       </div>
     )
   }
-  const { numbers, sourceUrl } = growth
+  const { numbers } = growth
   const points = linePoints(numbers.headcount_line)
   const figures = growthFigures(numbers)
   return (
@@ -136,15 +135,7 @@ export function GrowthPart({ growth, className }: GrowthPartProps) {
           ))}
         </dl>
       ) : null}
-      <p className="max-w-prose text-caption text-pretty text-muted-foreground">
-        {HEADCOUNT_NOTE}
-        {sourceUrl ? (
-          <>
-            {' '}
-            <SourceLink href={sourceUrl} label="About Core Signal" />
-          </>
-        ) : null}
-      </p>
+      <p className="max-w-prose text-caption text-pretty text-muted-foreground">{HEADCOUNT_NOTE}</p>
       {points.length >= 2 ? <MonthsTable points={points} /> : null}
     </div>
   )

@@ -31,8 +31,10 @@ money (at most US$20), so it needs `--yes`, on Al-khair's word.
 keeps: no web search, about US$0.35 a lead, two requests (PLAN-V4 B5, PLAN-V20).
 `coresignal-check` (PLAN-V30 T1-4) checks Core Signal's real answers on this plan: free unless
 `--yes`, which reads up to 5 websites given (14 credits each), a made-up one for a 404 (free) and
-one job ad (1 credit), within the month's budget. It prints counts and shapes only: never a
-company's name, website or numbers (core/coresignal/probe.py).
+one job ad (1 credit): at most 71 credits, within the month's budget. The websites must not be
+HubSpot companies: one in our HubSpot copy is refused while CORESIGNAL_HUBSPOT_OK is off. It says
+Core Signal's own credits left before and after the free part, and prints counts and shapes only:
+never a company's name, website or numbers (core/coresignal/probe.py).
 """
 
 import argparse
@@ -525,10 +527,12 @@ def _why_now_command(args: argparse.Namespace) -> int:
 
 async def _coresignal_check(websites: list[str], pay: bool) -> int:
     """Core Signal's check (PLAN-V30 T1-4), with the month's use before and after. Every call is
-    in the call log with the purpose `check`, within the month's budget. With `pay`, a website
-    that is a HubSpot company's in our copy stops it first, while HubSpot companies may not go to
-    Core Signal (core/coresignal/privacy.py): nothing is sent."""
+    in the call log with the purpose `check`, within the month's budget. A website that is a
+    company in our HubSpot copy is refused first, while HubSpot companies may not go to Core
+    Signal (the one rule, core/coresignal/privacy.py)."""
+    from core.coresignal.calls import newest_balance
     from core.coresignal.client import Heard, get_coresignal
+    from core.coresignal.privacy import hubspot_domains
     from core.coresignal.probe import CheckRefused, refuse_hubspot, run_check
     from core.coresignal.usage import usage_of
     from core.db.engine import get_engine, get_sessionmaker
@@ -538,6 +542,16 @@ async def _coresignal_check(websites: list[str], pay: bool) -> int:
     client = get_coresignal(settings, listen=heard.append)
     if client is None:
         print("CORESIGNAL_API_KEY is not set in engine/.env.", file=sys.stderr)
+        return 1
+    try:
+        async with get_sessionmaker()() as session:
+            in_copy = await hubspot_domains(session, websites)
+            balance = await newest_balance(session)
+        refuse_hubspot(websites, in_copy, settings)
+    except CheckRefused as refused:
+        print(str(refused), file=sys.stderr)
+        await client.aclose()
+        await get_engine().dispose()
         return 1
 
     async def month_words() -> str:
@@ -551,17 +565,15 @@ async def _coresignal_check(websites: list[str], pay: bool) -> int:
         return f"This month's Core Signal budget: {usage.words}"
 
     try:
-        if pay and websites:
-            try:
-                async with get_sessionmaker()() as session:
-                    await refuse_hubspot(session, websites, settings)
-            except CheckRefused as refused:
-                await client.aclose()
-                print(str(refused), file=sys.stderr)
-                return 1
         print(await month_words(), flush=True)
         async with client:
-            report = await run_check(client, heard, websites, pay=pay)
+            report = await run_check(
+                client,
+                heard,
+                websites,
+                pay=pay,
+                credits_before=balance[0] if balance is not None else None,
+            )
         print(report.text(), flush=True)
         print(await month_words(), flush=True)
     finally:
@@ -571,7 +583,7 @@ async def _coresignal_check(websites: list[str], pay: bool) -> int:
 
 def _coresignal_check_command(args: argparse.Namespace) -> int:
     """Checks the websites first (never repeating one), then runs the check."""
-    from core.coresignal.probe import CheckRefused, clean_websites, most_credits
+    from core.coresignal.probe import CheckRefused, clean_websites, most_words
 
     try:
         websites = clean_websites(args.websites or [])
@@ -580,8 +592,8 @@ def _coresignal_check_command(args: argparse.Namespace) -> int:
         return 1
     if args.yes:
         print(
-            f"Reading {len(websites)} website(s), a made-up one and one job ad: at most "
-            f"{most_credits(len(websites))} credits, within the month's budget.",
+            f"Reading {len(websites)} website(s), a made-up one and one job ad: "
+            f"{most_words(len(websites))}, within the month's budget.",
             flush=True,
         )
     # No website reaches the log: httpx2's request lines, which hold a read's address, are kept
@@ -677,15 +689,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     compare_cmd.add_argument("--yes", action="store_true", help="Confirm the spend.")
     check_cmd = commands.add_parser(
         "coresignal-check",
-        help="Check Core Signal's real answers on this plan (PLAN-V30 T1-4). Free; with --yes it "
-        "also reads up to 5 websites you give (14 credits each) and one job ad (1 credit). "
-        "Counts and shapes only.",
+        help="Check Core Signal's real answers on this plan (PLAN-V30 T1-4). Free, and it says "
+        "Core Signal's credits left before and after the free part; with --yes it also reads up "
+        "to 5 websites you give (14 credits each) and one job ad (1 credit): at most 71 credits "
+        "(5 reads and one job ad). Counts and shapes only.",
     )
     check_cmd.add_argument(
         "websites",
         nargs="*",
-        help="Up to 5 Australian companies' websites, like northwind.com.au. Never printed, "
-        "logged or kept.",
+        help="Up to 5 Australian companies' websites, like northwind.com.au: not HubSpot "
+        "companies (one in our HubSpot copy is refused while CORESIGNAL_HUBSPOT_OK is off). "
+        "Never printed, logged or kept.",
     )
     check_cmd.add_argument("--yes", action="store_true", help="Confirm the credits.")
     args = parser.parse_args(argv)
