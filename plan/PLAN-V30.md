@@ -1,0 +1,436 @@
+# Dashboards and Core Signal: plan, version 30
+
+This plan builds two things. **Core Signal** goes live: first as a trigger that finds growing companies for the Lead Finder, then as a supplement that tracks the growth of companies we already follow, with a row on Admin's Health tab. **Dashboards** becomes a tab of its own, first in the menu, with six dashboards: Overview, BD pipeline, Sales pipeline, Claims, Card coding and Ops. Claims, Card coding and Ops replace three tools a manager built on Cloudflare and ChatGPT sites. One Claude Code session on the web builds it from top to bottom, on `plan-v30`, like PLAN-V29. Paid checks, real-data checks, merging and deploying wait for Al-khair at the laptop.
+
+**TBC** means to be confirmed.
+
+- **Status:** drafted on 2 Dec 2026 at the laptop, from Al-khair's chat of 2 Dec and the design canvas of the same day, and checked against the code on `master` (`ecb7675d`). Not started.
+- **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**. The manager who built the three tools confirms what is marked **TBC with her**.
+- **Last updated:** 2 Dec 2026.
+- **Progress:** not started. Before the build: 0 of 3. Parts 1 to 6: 0 of 25. M1 to M4: 0 of 4.
+- **Sources:**
+  - Al-khair's chat of 2 Dec 2026: Levi's ask for BD and Sales dashboards, the manager's message about her three tools, and every design choice (see "Decided in chat").
+  - The design canvas, page 3 ("Draft 3: each dashboard answers one question"): https://claude.ai/artifact/V9P3hGZSqe3ve4z4gLJjH9. It is private. Al-khair can open it; a cloud session can't, so this plan writes down everything the build needs from it.
+  - Core Signal's public API docs at docs.coresignal.com, 23 pages read on 2 Dec 2026 (see "Core Signal: what its docs say"), and PLAN-V29's Log of 30 Nov.
+  - The code on `master` (`ecb7675d`), read on 2 Dec (see "What exists already").
+  - DigitalOcean's deploy list for `contour-hq`, read on 2 Dec: the live app runs `ecb7675`.
+- **Comes after:** [PLAN-V29](PLAN-V29.md) (better leads, Research and Deals). It joined `master` on 1 Dec, and that push deployed it. Its own open steps stay with it (its M2 tick, the three laptop checks and M3). The command voice ("hold V, talk, let go") is not in this plan. It is next, as PLAN-V31.
+
+## What it does
+
+**Core Signal (Parts 1 and 2).** Core Signal sells company data: headcount by month, job ads, new senior people, offices and funding.
+- **A trigger.** A free search finds companies in the run's city that are growing. We pay to read only the best few. Each one enters the Lead Finder with its growth sign already proven, and the normal research adds the office and lease story. This is Levi's "trigger first, then cross referencing with lease data" (23 Nov).
+- **A supplement.** Once a month we read again the companies we follow (open leads, My accounts picks, active deals) and keep each month's numbers. A big move becomes "Jump on this now".
+- **Signs that help the team.** A new senior leader, hiring for the office itself, growth in Australia, a new office or city, a capital raise, and a shrinking company.
+- **Health.** Admin's Health tab gets a Core Signal row: key set, working, credits left, credits used this month.
+
+**Dashboards (Parts 3 to 6).** One tab, first in the menu. Each dashboard answers one question and says today's answer at the top. Each number has a target, a trend and a one-line meaning. Each chart can be clicked to see the list behind it, and each list row has a one-click next step.
+
+## Why
+
+- **Levi (through Al-khair, 2 Dec):** a dashboard for the BD team and one for the Sales team, working "with no more clicks".
+- **The manager, 2 Dec:** "See below other dashboards which I have set up that would be good to get transferred to the main Contour hub over the next couple of weeks". The three: Finance reimbursement dashboard (Cloudflare), Contour Ops Dashboard (ChatGPT sites), CC Transaction coder (Cloudflare). We have not seen them yet.
+- **Al-khair, 2 Dec, on Core Signal:** "the coresignal is just the trigger … and also as a supplementary to track the growth", with data that helps the team, inside the Lead Finder, and a health check in Admin.
+- **Al-khair, 2 Dec, on design:** the design comes first, and "the data or KPIs must make sense". So each dashboard starts from one question.
+- **From the code:** Core Signal was built in PLAN-V29 but is off, and nothing shows its numbers yet. "Dashboards" sits in the menu's "To be developed" list with "Not planned yet".
+
+## Go signals
+
+| Say | Where | What it does |
+|---|---|---|
+| `implement v30` | a cloud session | S0, then Parts 1 to 6 in order, from the first step that isn't ticked |
+| `merge v30` | the laptop | the checks the cloud can't run, the `merge-check` skill, then `master` moves to `plan-v30` |
+| `deploy v30` | the laptop | pushes `master`, which deploys (see below), then checks live (M2 and M3) |
+
+- Saying `implement v30` is Al-khair's word for S0, and for pushing `plan-v30` to GitHub after each step. Never `master`.
+- **Since 1 Dec 2026 a push to `master` deploys the live site.** DigitalOcean's deploy list shows "commit … pushed" as the cause. So `merge v30` merges and checks at the laptop but does not push. The push is `deploy v30`. (Al-khair may turn auto-deploy off in the dashboard. Then the deploy is a button again, A4.)
+- Paid steps, real-data checks and HubSpot writes wait for his own words, at the laptop.
+- Each screen waits for his look. The session marks it "built, waiting for a look" and carries on.
+
+## Decided in chat (2 Dec)
+
+1. **One Dashboards tab, first in the menu,** above Home. It holds modules: Overview, BD pipeline, Sales pipeline, Claims, Card coding and Ops.
+2. **Access ticks decide what each person sees.** One module means no switcher: the tab opens straight on it. Two or more get a switcher with Overview first. Each person stars the one that opens first. No drag-and-drop widgets.
+3. **Each dashboard answers one question,** written at the top with today's answer, like "Not yet. 12 of 16 first meetings booked."
+4. **KPI cards** carry the value, a target line (and a pace line when time matters), the change since last period, an 8-week trend and a one-line meaning. Status words: On track, Watch, Behind, Needs you. Amber only for Behind and Needs you, never colour alone.
+5. **Charts are clickable.** A step, stage, age group or job filters the list below. Each row has one-click actions. Drafts go to the Assistant. Nothing is sent on its own.
+6. **The look** is the light glass of the canvas's page 3: white frosted cards over soft colour fields and contour lines, Titillium Web, DESIGN.md's tokens. DESIGN.md's glass rule is updated to allow it on Dashboards.
+7. **The manager's three tools move in as modules:** Finance reimbursement becomes Claims, CC Transaction coder becomes Card coding, Contour Ops Dashboard becomes Ops. Each runs beside her old tool for a week. She says when the old one goes off.
+8. **New claim** stays on Home and the V command, not inside a Finance dashboard.
+9. **Core Signal is a trigger first** and a supplement second. Claude's research still decides the lead. Admin's Health tab shows Core Signal.
+10. **One plan** for the dashboards and Core Signal.
+
+## Words used here
+
+- **Module:** one dashboard inside the Dashboards tab.
+- **KPI:** a number that answers part of the dashboard's question, like "First meetings booked".
+- **Target:** where the number should be by the end of the period. **Pace:** where it should be today. Example: $1.5M target for the quarter, 62 of 92 days gone, so the pace is $1.01M.
+- **Trigger:** a fresh sign that a company may need a new office soon. Here, growth found by Core Signal.
+- **Tracked company:** one we read again each month: an open lead, a My accounts pick or a company with an active deal.
+- **Credit:** Core Signal's unit of payment. Reading one company with its growth numbers costs 14 credits.
+- **Snapshot:** one month's numbers for one company, kept so the trend builds over time.
+
+## Core Signal: what its docs say (read 2 Dec 2026)
+
+From docs.coresignal.com. "Not in the docs" means the 23 pages read don't say.
+
+- **Address and key:** `https://api.coresignal.com/cdapi/v2/...`, HTTPS only, with the key in an `apikey` header (`/api-introduction/authorization`).
+- **Find a company, free:** `POST /v2/company_multi_source/search/filter` (named filters) or `POST /v2/company_multi_source/search/es_dsl` (Elasticsearch queries). Searches cost nothing and return ids. Filters include `hq_country`, `hq_country_iso2`, `hq_state`, `hq_city`, and `last_updated_at_gte` (`/company-data/api/search-filters`).
+- **Read a company, paid:** `GET /v2/company_multi_source/enrich?website=...` by website, or `GET /v2/company_multi_source/collect/{id}` by id. `bundle=` and `fields=` choose what comes back. The core record is 10 credits, the first bundle 4 more, each extra bundle 2 more. Our read (core plus Growth Signals) is 14.
+- **Growth Signals bundle** (`bundle=growth_signals`):
+  - headcount now (`employees_count_change.current`) and its change monthly, quarterly and yearly, in number and per cent;
+  - headcount by month for 3 years (`employees_count_by_month`), and by department, seniority, region and country by month (one region is `employees_count_australia_new_zealand`);
+  - job ads open by month (`active_job_postings_count_by_month`) and their change;
+  - departures and attrition by month;
+  - new and departed senior people (`key_executive_arrivals`, `key_executive_departures`);
+  - website visits and followers by month.
+- **Other fields on the record:** HQ (`hq_city`, `hq_country`), every office (`company_locations_full`), funding (`funding_rounds`, `last_funding_round`).
+- **Jobs:** `POST /v2/job_multi_source/search/es_dsl` is free. Reading one job ad is 1 credit. Fields include `title`, `city`, `country`, `date_posted`, `department`, `seniority`, `company_domain`.
+- **Credits left:** each paid answer has an `x-credits-remaining` header. There is no balance endpoint and no health endpoint (not in the docs).
+- **Limits and errors:** 5 requests a second on the trial, Mini and Starter plans. 401 is a bad key, 402 "Insufficient credits", 403 the key can't use this, 404 not found, 422 a bad request, 429 too fast, 503 busy or a search over 10 seconds (honour `Retry-After`). Only a 200 answer is charged.
+- **Change alerts (webhooks):** daily. `POST /v2/subscriptions/company_multi_source/ids` with our address, the ids and the fields to watch. It can watch `employees_count`, `active_job_postings`, `key_executive_arrivals`, `company_locations_full`, `hq_city` and `funding_rounds`, but not the change per cent fields. A subscription lasts 91 days (from the docs' summary, TBC). Whether alerts cost credits: not in the docs. How to check an alert really came from Core Signal (a signature): not in the docs.
+- **Plans a month:** a 7-day trial with 2,000 credits; Mini US$49 (2,500 credits); Starter US$199 (12,000); Pro US$499 (35,000). Credits last 30 days.
+- **Australia:** the filters accept AU. How many Australian companies have growth data: not in the docs. T1-4 measures it.
+- **Careful:** headcount is the people a professional network lists at the company, not its payroll.
+
+## What exists already (so nothing is built twice)
+
+Read on 2 Dec 2026 on `master` (`ecb7675d`). Backend paths are from `engine/backend/`, website paths (marked F) from `engine/frontend/src/`.
+
+**Core Signal** (PLAN-V29 T2-3, built but off)
+- `core/coresignal/client.py`: `company_by_website()` calls Enrich with the Growth Signals bundle. It has typed errors (`CoreSignalOutOfCredits`, `CoreSignalTimeout`), reads `x-credits-remaining`, and `get_coresignal()` is None without a key.
+- `apps/lead_finder/coresignal_company.py` and `research.py` (`_growth_step`, about line 1414): research reads growth for a company with a known website that didn't come from HubSpot. It adds `growth` to the card and `fast_growth` at +20% in 12 months or 10 job ads (`criteria.yaml` `size.growth_numbers`).
+- Saved for a month in `lead_finder.coresignal_details` (migration `0032_v29_coresignal`). One credit meter per run: `CORESIGNAL_MAX_CREDITS_PER_RUN` = 280 (20 companies).
+- Settings in `core/config.py:429-437`: `coresignal_api_key`, `coresignal_timeout_seconds`, `coresignal_max_credits_per_run`, `coresignal_details_fresh_days` (30).
+- **Off** because `size.growth_sources: []` in `criteria.yaml:86`, and no `CORESIGNAL_API_KEY`.
+- **Not done (PLAN-V29's Log):** the website doesn't show `growth`; My accounts' free pass doesn't read the saved numbers; no Health row; no sample in the e2e fake backend; `rejudge` keeps an old sign when the numbers change.
+
+**Health** (Admin's Health tab)
+- Checks are listed in `core/health/checks.py:789-802` (`all_checks`), and named in `SystemId` in `core/api/health.py:38-49`. Signal Hire's check (`check_signalhire`, line 367) is the pattern: "off" with no key, a credits probe, and a finding in words. The page is F `apps/lead-finder/admin/health.tsx`.
+
+**Ticks, menu and settings**
+- Ticks are fixed in core: `core/auth/features.py` (ten now, with PLAN-V29's `companies.research` and `companies.deals`), mirrored in F `auth/can.ts`.
+- F `modules.ts` lists `dashboards` in `PLANNED` ("Not planned yet"). A module in `MODULES` shows in the menu in list order.
+- Only the Platform admin changes settings (`core.settings`, the Admin settings page). Per-person choices live in `core/prefs`.
+
+**Data the dashboards can count** (copies, never a live HubSpot call)
+- `core.hubspot_calls`: `called_at`, `owner_id`, `outcome`, `hubspot_company_id`. PLAN-V29 found calls and contacts may be thin (the key lacked the contacts scope on 15 Nov). T4-4 checks this on real data.
+- `core.hubspot_meetings`: `owner_id`, `starts_at`, `outcome`, `hubspot_company_id`, `attendee_owner_ids`.
+- `core.hubspot_deals`, `core.hubspot_deal_stages`, `core.hubspot_deal_contacts`: stage, pipeline, amount, close date, owner, created and last contacted dates.
+- `core.hubspot_owners` and `core.hubspot_owner_teams`: people and their HubSpot teams (Meetings' "My team" uses them).
+- Our own: `companies.call_notes` (calls logged in Contour), `companies.meeting_forms` (pre-reads), `lead_finder.leads`, `companies.account_picks`, `companies.deal_reviews`.
+- **Pipelines** (from PLAN-V29): Sales Pipeline, where "Ordered - Contract Signed" is won and "Closed lost" and "Dissolved" are lost; Whales Pipeline, where "Contract Signed - transfer to main pipeline" is won.
+
+**Nothing exists yet for** claims, receipts, card lines, account codes, jobs on site or file storage.
+
+**Tests and migrations:** as PLAN-V29 says (new tables join `TEST_TABLES`; every route needs an access guard; the e2e fake backend seeds by hand). The newest migration is `0035_v29_deals`, so the next is `0036`.
+
+## Choices made for you
+
+**Every part**
+1. **Where the code goes.**
+   - `apps/dashboards/` (backend) builds every dashboard from the copies and our tables. It reaches other projects only through hooks in core, like `core/company_leads.py`. It never imports them.
+   - `apps/finance/` holds claims and card coding, in a new `finance` schema.
+   - `apps/ops/` holds Ops, after we see hers (Part 6).
+   - Core Signal stays in `core/coresignal/`, because the Lead Finder, My accounts, Today and the dashboards all use it.
+   - The website gets F `apps/dashboards/`, one folder per module, and shared pieces in F `components/dashboards/`.
+2. **New ticks** (in `core/auth/features.py` and F `auth/can.ts`): `dashboards.overview`, `dashboards.bd`, `dashboards.sales`, `dashboards.finance` (Claims approving and Card coding) and `dashboards.ops`. Admins get them all. Staff and Viewers get none until a Platform admin ticks them (**TBC with Levi**, L3). Sending your own claim needs no tick.
+3. **One file defines every KPI:** `apps/dashboards/metrics.py`. Each KPI has its name, the meaning shown on the card, its period, its query, its target setting and its status rule. A test checks each one against fixed sample data.
+4. **The answer line is written by code, not Claude.** Example: "Not yet. 12 of 16 first meetings booked. Leads stall after the first call." It's free, fast and the same each time.
+5. **Targets are Admin settings,** with the defaults below, each **TBC with Levi** (L2). A KPI whose target is blank shows no target line and no status.
+6. **Costs.** Core Signal credits go through one monthly meter (choice 12). Claude requests go through the caps, the daily limit and the lanes. New switches are off or low by default.
+7. **Names.** Made-up names only, in code, tests, this plan and commits.
+8. **No new packages.** Charts are hand-built SVG, like the canvas. Receipt photos are kept in the database (resized, at most 1 MB each), not in a new storage service. About 200 receipts a month is about 60 MB, so the 10 GiB database has room for years. Spaces (about US$5 a month) can come later.
+
+**Part 1: Core Signal on**
+
+9. **Turn on what PLAN-V29 built,** once the key is set (S1) and Levi agrees to a plan (L1): `growth_sources: [core_signal]`.
+10. **Show growth.** The lead card, the company page and call prep get a "Growth" part:
+    - headcount now and 12 months ago, and the change in per cent;
+    - Australian headcount, when Core Signal has it;
+    - a 36-month headcount line;
+    - job ads open now, and their trend;
+    - the source and the day it was read, like "Core Signal, 3 Dec".
+11. **A Core Signal row on Health.**
+    - **Off:** no key, or `core_signal` not listed. Says which.
+    - **OK:** a free check answered. The check is a narrow free search (one city, one result), so it costs no credits.
+    - **Problem**, in words: 401 "The key is wrong", 402 "Out of credits until …", 403 "The plan can't use this", 429 "Too many requests", 503 "Core Signal is busy".
+    - It also shows credits left (from the last paid answer), credits used this month against the budget, and the last error. "Check again" works as for the other rows.
+12. **A usage meter.** Every Core Signal call is logged with its purpose (research, trigger, tracking, check), its credits and its status. Admin shows the month's totals. `CORESIGNAL_MONTHLY_CREDITS` (a setting, **TBC**, A2) stops paid calls at the limit, and Health turns amber at 80%.
+13. **Saved numbers everywhere.** My accounts' free pass reads the saved growth numbers. `rejudge` uses the newest snapshot, so a sign can go as well as come.
+
+**Part 2: Core Signal as a trigger and a tracker**
+
+14. **The trigger.** A new discovery source, `core_signal`, for runs:
+    - A free search finds companies with HQ or an office in the run's city, staff in the Lead Finder's size range, in the target industries, and not in an excluded industry.
+    - If the search can filter on growth (12-month change, job ads), it does. If not, the paid read checks it (**TBC**, T1-4 finds out with the key).
+    - The run reads only the top few (`coresignal_trigger_reads_per_run`, default 10, which is 140 credits).
+    - Companies already in HubSpot, or seen past the lead stage, are dropped by website before any Claude research.
+    - Each one left becomes a candidate with its growth sign proven, source Core Signal. Normal research adds the office and lease story and applies the exclusions (competitors, past the lead stage).
+    - The run's feed counts them: "Found by Core Signal: 6".
+15. **Tracking.** A monthly job reads again the tracked companies:
+    - open leads (A, B and Watch), each owner's My accounts picks, and companies with an active deal (**TBC with Levi**, L4);
+    - within a share of the monthly budget (`coresignal_tracking_share`, default 50%).
+    - Each read becomes a snapshot in a new `core.company_growth` table, one row per company per month, so the trend keeps building.
+    - A big move becomes "Jump on this now" in My accounts, a line in Today, and an item in the Overview's "Needs you today". Examples: headcount up 15% or more since the last snapshot, a new senior leader, a new office, or a capital raise (numbers **TBC with Levi**, L5).
+16. **New signs from Core Signal** (the data that helps the team). The `rules-agent` sets the points within the rules' own checks (`rule-change` skill). Strengths are **TBC with Levi** (L5).
+    - `new_leader`: a new CEO, COO, CFO, or head of people or property (`key_executive_arrivals`). New leaders often review the office. Medium.
+    - `office_roles_hiring`: job ads for the office itself, like workplace, facilities, office manager or property. The jobs search is free. Reading an ad is 1 credit, at most 5 a company. High.
+    - **Australian growth:** `fast_growth` counts Australian headcount when Core Signal has it. Growth overseas doesn't need a Sydney office.
+    - `new_location`: a new city or office in `company_locations_full`, seen between two snapshots. Medium.
+    - **A capital raise** (`funding_rounds`) feeds the existing capital raise sign, and shows as "can pay" on the card.
+    - **Shrinking:** headcount down 10% or more in 12 months is a new dampener (**TBC with Levi**).
+17. **Change alerts (webhooks), built but off.**
+    - Core Signal can post daily changes for tracked companies: headcount, job ads, new executives, offices and funding.
+    - We get them at `POST /api/v1/coresignal/changes/{secret}`, where the secret is a long random setting. The docs show no signature, so the secret is the check.
+    - A change saves an event and may make "Jump on this now".
+    - Off until Levi agrees and we know whether alerts cost credits (**TBC**, L1).
+
+**Part 3: the Dashboards tab**
+
+18. **The menu.** Dashboards moves from `PLANNED` to `MODULES`, first, above Home.
+19. **Two routes.**
+    - `GET /api/v1/dashboards` lists the modules a person may see, each with its status word and amber count.
+    - `GET /api/v1/dashboards/{module}?scope=team|me` returns the question, the answer, the KPIs, the charts' data and the "Do next" list.
+20. **The switcher.** One module: no switcher. Two or more: tabs with Overview first, each with a status dot. The star is saved in `core/prefs`.
+21. **Shared pieces** (F `components/dashboards/`): the question card, the KPI card, the status pill, the bar with target and pace, the 8-week trend line, the clickable chart rows, the "Do next" list and the "Whole team / Just me" switch.
+22. **Speed.** One request per dashboard, built from our copies, kept for 5 minutes. No live HubSpot call.
+23. **Whole team / Just me** (BD and Sales). "Just me" uses the person's HubSpot owner link (PLAN-V23). Who may see the whole team is **TBC with Levi** (L3). Until then: anyone with the tick sees both.
+
+**Part 4: BD, Sales and Overview**
+
+24. **BD pipeline.** The question: "Are we booking enough first meetings, and where do leads stall?" For BD reps every morning, and Levi on Mondays.
+
+    | KPI | Meaning on the card | Default target |
+    |---|---|---|
+    | First meetings booked | First meetings with new leads, last 30 days | 4 a rep a month |
+    | Calls made | Calls in HubSpot and Contour, last 7 days | 14 a rep a week |
+    | Call to meeting rate | Of the leads we called, the share that booked a meeting, last 30 days | 40% |
+    | Waiting for a follow-up | Leads called with no meeting since and no later call | none (Needs you) |
+
+    - **Main chart:** a funnel, last 30 days: New leads, Called, Meeting booked, Pre-read sent, Deal opened. Each step shows its count, the % that went on, and how many stopped there. The biggest drop is marked. A click lists the leads stopped at that step.
+    - **Side chart:** first meetings by rep against target (whole team), or week by week for 8 weeks (just me).
+    - **Do next:** "Draft a follow-up" (an Assistant card), "Draft the pre-read", "Open a deal", "Call now" (opens call prep), "Set a reminder" (a HubSpot task). "Draft all" for the biggest drop.
+    - **Counting rules:**
+      - A first meeting is a HubSpot meeting with a company that had none before.
+      - A new lead is a company that entered HubSpot as a lead, or was sent there by the Lead Finder, in the period (**TBC**, T4-4 checks this on real data).
+      - The BD reps are the owners in HubSpot's BD team (`core.hubspot_owner_teams`; the team's name is **TBC**).
+25. **Sales pipeline.** The question: "Will we hit this quarter's sales target, and which deals need a push?" For Sales reps every day, and Levi on Mondays.
+
+    | KPI | Meaning on the card | Default target |
+    |---|---|---|
+    | Won this quarter | Deals won since the quarter started, with a pace line | $1.5M a quarter for the team |
+    | Pipeline cover | Open deals weighted by stage, divided by what is left to reach the target | 1.0x or more |
+    | Win rate | Won, divided by won or lost, last 90 days | 35% |
+    | Deals gone quiet | Open deals with no contact for 14 days (`today_quiet_days`) | none (Needs you) |
+
+    - **Main chart:** money won so far against the target pace, from the quarter's first day, with a "Today" line and a forecast line. The forecast is won plus the weighted open deals.
+    - **Side chart:** open deals by stage, in dollars, with how much each counts in the forecast. A click lists that stage's deals, quiet ones first.
+    - **Do next:** "Draft a nudge", "Draft a follow-up", "Send the proposal", "Move the date" (opens the deal in Deals), "Hand over to Ops".
+    - **Counting rules:** won and lost come from the stage names above. The stage weights (default 20% early, 50% proposal, 80% negotiation) and the quarter target are **TBC with Levi** (L2).
+26. **Overview.** The question: "Is the business on track, and where should I look first?" For Levi, every morning. One card per module the person can see, with its headline KPI, status, trend and one line of why, plus "Needs you today": the most urgent item from each module.
+27. **Every chart has words.** Each one has a title, a line on how to read it, labels on the bars and a legend when it has two or more colours. Colours come from DESIGN.md and pass the dataviz validator. The Ops stage colours were checked on 2 Dec: `#7E4A86`, `#008A74`, `#2F5BD8`, `#6A8A10`, with amber kept for "at risk".
+
+**Part 5: Claims and Card coding**
+
+28. **First, see hers** (T5-0). Before any finance code, Al-khair gets her two tools' links, code and data (A3, H1 to H5). The session reads them and writes what they do into this plan, as a plan change Al-khair OKs. The choices below are the starting design and may change then.
+29. **Claims.**
+    - **Sending:** anyone can send a claim from Home, Claims, or the V command ("claim 27 dollars Uber to Meridian"). They drop or take a photo of the receipt.
+    - **Reading:** Claude reads the shop, date, total, GST and items. It guesses the category, and the job from the person's HubSpot meetings that day. Each field shows whether it was read, guessed or taken from the calendar. The person checks it and presses Send.
+    - **Approving:** approvers see two groups, "Look fine" (one key approves all) and "Need a look", with the reason. Reasons: no receipt, over the limit ($500, **TBC with her**), or the same spend on a company card.
+    - **After:** Approve, or Send back with a note. Approved claims go into the pay run (day **TBC with her**), then are marked Paid. People see their own claims move from Sent to Approved to Paid.
+30. **Card coding.**
+    - **Loading:** each month Finance loads the card statement (a CSV from the bank, format **TBC with her**).
+    - **Coding:** Claude codes each line from her chart of accounts (loaded once, **TBC with her**). It is either "sure" or asks one question, with two one-click answers.
+    - **Learning:** each answer becomes a rule (`finance.code_rules`), so next month asks fewer questions.
+    - **Matching:** receipts are matched from claims and uploads. A line that matches a claim is flagged "may be paid twice".
+    - **Export:** a CSV for Xero or MYOB (which one **TBC with her**). Nothing is sent to accounts by itself.
+31. **The two dashboards.**
+    - **Claims:** "Are staff repaid quickly, and is the spending inside policy?" KPIs: money waiting, days to repay (goal 7), paid this month, problems to check. Charts: waiting by age (0 to 2, 3 to 7, 8 days or more) and spend by kind against last month.
+    - **Card coding:** "Is the month's card statement coded and ready to close?" KPIs: lines ready to export, the export due date (goal: the 5th working day, **TBC with her**), the share Claude coded with no question (its learning trend), missing receipts. Charts: where the lines are, and Claude's learning by month.
+32. **Moving her data.** A free script at the laptop copies her old claims and rules (H5). Both tools run beside each other for a week.
+
+**Part 6: Ops**
+
+33. **First, see hers** (T6-1), like T5-0. Its data source is **TBC**: her ChatGPT site's data, a sheet, or HubSpot's won deals.
+34. **The starting design:**
+    - The question: "Are our jobs on time and on budget, and what needs us this week?"
+    - KPIs: jobs on time, jobs over budget, variations waiting for the client, handovers this month.
+    - Charts: every job on a timeline (Design and approvals, Ordering, On site, Handover), with today's line and likely slips; and budget used against work done.
+    - Do next: "Draft a client update", "Chase the client", "Book the defects walk".
+
+## Words on screen
+
+- "This dashboard answers" · "Not yet" · "Probably" · "Mostly" · "On track" · "Watch" · "Behind" · "Needs you"
+- "Up 2 on the 30 days before" · "Where we should be today" · "Click a step to see who stopped there"
+- "Draft a follow-up" · "Draft all 4" · "Approve the 5 that look fine" · "May be paid twice"
+- "Growth: 240 staff, up 22% in 12 months (Core Signal, 3 Dec)" · "Found by Core Signal: 6" · "Jump on this now: a new COO"
+- Health: "Core Signal: working. 1,840 credits left. 660 used of 2,000 this month."
+
+The final words follow `engine/DESIGN.md` and PLAN-V15's words for errors.
+
+## What it costs
+
+- **To build:** time only. Every test uses fakes.
+- **Core Signal** (a monthly plan, L1):
+  - Reading a company: 14 credits. An extra bundle: 2 more. A job ad: 1. Searches: free.
+  - An example month: the trigger reads 10 companies a run, 2 runs a week (about 80 companies, 1,120 credits); tracking 100 companies (1,400); research reads of new companies (about 50, 700). That is about 3,200 credits, so Starter (US$199, 12,000 credits).
+  - On Mini (US$49, 2,500 credits) the same split is about 178 company reads a month.
+  - **Recommendation:** run the laptop checks on the free 7-day trial (2,000 credits). Then one month of Mini, measure, then decide.
+- **Claude** (TBC until measured): reading a receipt about US$0.01; coding a card line about US$0.002; the dashboards nothing (no Claude); the trigger's research the same as any run.
+- **To check at the laptop** (paid, on Al-khair's word): about US$25 of Claude plus about 300 Core Signal credits.
+- **New packages:** none.
+
+## Who builds it
+
+Same as PLAN-V29: one cloud session builds every step in order, hands each to the right agent, and keeps the plan, ticks and commits itself.
+
+| Work | Agent | Skills |
+|---|---|---|
+| Signs, points and searches (T2-2, T2-4) | `rules-agent` | `rule-change` |
+| Backend: Core Signal, routes, tables, metrics, finance | `backend-agent` | `api-change`, `db-migration` |
+| Screens | `frontend-agent` | `ui-build`, `design-review`, `dataviz` |
+| Each part's check | `review-agent` | `flow-trace`, `security-check` |
+
+**Migrations, in order** (each takes the next free number; `master`'s newest is `0035_v29_deals`): `0036_v30_growth` (T1-2 and T2-3: `core.coresignal_calls`, `core.company_growth`, `core.coresignal_changes`), `0037_v30_finance` (T5-1) and `0038_v30_ops` (T6-2, only if Ops needs tables).
+
+## How to work this plan (in a cloud session)
+
+Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v30` for `plan-v29`. Four additions:
+- **Start on `plan-v30`, not `master`.** This plan was pushed to GitHub as the branch `plan-v30` on 2 Dec, without pushing `master` (that would deploy). So at claude.ai/code pick the branch `plan-v30`, then say `implement v30`. `master` on GitHub doesn't have this plan yet.
+- **Never push `master`.** A push to `master` deploys the live site.
+- **No Core Signal key in the cloud.** Use the fake in `tests/`. A step that needs a real answer ships a free script for the laptop.
+- **The design.** The canvas is private, so build from this plan's words. Al-khair compares each screen with page 3 when he looks.
+
+## Before the build starts
+
+- [ ] **S0. The branch and the computer.** `plan-v30` is already on GitHub with this plan: `git fetch origin`, `git switch plan-v30`, `git pull`. Set up the computer. Run the baseline and write the counts in the Log. Check that the newest migration is still `0035_v29_deals`; if not, shift this plan's numbers.
+  - **Done when:** `plan-v30` is on GitHub, the fast backend tests and the website tests pass, and the Log has the baseline.
+- [ ] **S1. The Core Signal key (Al-khair, at the laptop).** He gave it in chat on 2 Dec. It is not in this plan or any file in git.
+  - Put it in `engine/.env` as `CORESIGNAL_API_KEY`. Git ignores that file.
+  - Put it in DigitalOcean before M2. **Done on 2 Dec 2026** at Al-khair's word: an app-level setting like `SIGNALHIRE_API_KEY`, encrypted, run time only. The redeploy (same commit, `ecb7675`) went live at 07:24 UTC. Core Signal stays off until `growth_sources` lists it, so no credits are used yet.
+  - It was pasted in a chat, so make a new key in Core Signal's dashboard and use that one (recommended).
+  - **Done when:** the key is in `engine/.env`, and the old one is replaced or Al-khair says to keep it.
+- [ ] **S2. Her three tools (Al-khair).** Links, a copy of each tool's code, where its data lives, who uses it, and the answers in H1 to H5. Needed before Part 5. Parts 1 to 4 don't wait for it.
+
+## Part 1: Core Signal on
+
+- [ ] **T1-1. Growth on screen.** (F the lead card, the company page and call prep; the e2e fake backend's sample.) Choice 10.
+  - **Done when:** tests pass for a company with growth numbers, one without, and one whose read failed. The screens are built, waiting for a look.
+- [ ] **T1-2. Health row and usage meter.** (`core/health/checks.py`, `core/api/health.py` `SystemId`, `core/coresignal/client.py` with a free check and the call log, migration `0036_v30_growth`, the monthly budget setting, F the Health tab and the Admin usage view.) Choices 11 and 12.
+  - **Done when:** tests pass for off, OK and each problem (401, 402, 403, 429, 503). The free check costs no credits in the fake's count. Every paid call adds a log row. Paid calls stop at the monthly limit. Health turns amber at 80%.
+- [ ] **T1-3. Saved numbers everywhere.** (My accounts' free pass, `rejudge`.) Choice 13.
+  - **Done when:** tests pass: My accounts reads a saved snapshot without paying, and `rejudge` drops `fast_growth` when the newest snapshot no longer shows it.
+- [ ] **T1-4. First real answers (at the laptop, on the trial).** A free script, `lead-finder coresignal-check`, that:
+  - runs the free check and one free search in Sydney;
+  - reads 5 Australian companies Al-khair picks (70 credits). Their names stay out of git and the Log; the Log keeps only the counts;
+  - says whether the Growth Signals bundle answers on this plan, whether search can filter on growth, how many companies have Australian headcount, and what a 404 looks like.
+  - **Done when:** Al-khair runs it and the answers are in the Log. Choices 14 and 16 are adjusted to what it found.
+
+## Part 2: Core Signal as a trigger and a tracker
+
+- [ ] **T2-1. Search and read by id.** (`core/coresignal/client.py`: a free company search, a free jobs search, Collect by id with the Growth Signals bundle, reading 1 job ad; the fake.)
+  - **Done when:** tests pass for each call, its credits, its errors, and the 5-a-second limit (a 429 waits and tries once).
+- [ ] **T2-2. The trigger.** (A new discovery source `core_signal` in the run, `steps/choose.py`, the caps, the run's feed.) Choice 14.
+  - **Done when:** tests pass: a run in Sydney finds growing companies through the fake search, reads only the top 10, drops those already in HubSpot before research, marks each "Found by Core Signal" with its sign, and counts them in the feed. A run with the source off is unchanged.
+- [ ] **T2-3. Tracking and snapshots.** (A monthly schedule in `core/schedules`, `core.company_growth`, "Jump on this now" in My accounts, a line in Today.) Choice 15.
+  - **Done when:** tests pass: the monthly job reads only tracked companies, inside its share of the budget, saves one snapshot per company per month, and a big move makes "Jump on this now" and a Today line.
+- [ ] **T2-4. New signs.** (`criteria.yaml`, `scoring.py`, the jobs search for office roles.) Choice 16.
+  - **Done when:** tests pass for each sign and the dampener; the rules' own checks pass; the points table is in the Log, before and after.
+- [ ] **T2-5. Change alerts, built but off.** (`POST /api/v1/coresignal/changes/{secret}`, `core.coresignal_changes`, the subscribe and renew calls, off by default.) Choice 17.
+  - **Done when:** tests pass: a wrong secret gets 404 and saves nothing; a right one saves the event; a big change makes "Jump on this now"; nothing subscribes while the switch is off.
+- [ ] **T2-6. One paid run (at the laptop).** One Sydney run with the trigger on: about US$20 of Claude at most (its cap) and about 140 credits.
+  - **Done when:** the Log has how many companies Core Signal found, how many were left after HubSpot and the exclusions, and how many Levi or Al-khair marked "Would call".
+
+## Part 3: the Dashboards tab
+
+- [ ] **T3-1. Ticks, menu, routes and switcher.** (`core/auth/features.py`, F `auth/can.ts`, F `modules.ts`, `apps/dashboards/` with the two routes, the star in `core/prefs`, the contract.) Choices 2, 18 to 20.
+  - **Done when:** tests pass: each tick shows only its module; one module opens with no switcher; two or more show Overview first; the star is kept; a person with no tick sees no Dashboards item; every route has its access guard.
+- [ ] **T3-2. The metrics file and targets.** (`apps/dashboards/metrics.py`, the answer rules, the targets in Admin settings.) Choices 3 to 5.
+  - **Done when:** each KPI has a test with fixed sample data for its value, its change, its 8-week trend and its status; each answer line has a test; a blank target shows no line.
+- [ ] **T3-3. Shared pieces and the look.** (F `components/dashboards/`, DESIGN.md's glass rule and a "Dashboards" section.) Choices 6, 21, 22 and 27.
+  - **Done when:** component tests pass, the dataviz validator passes on the colours, and the pieces work in light and dark, at phone width and by keyboard alone. Built, waiting for a look.
+
+## Part 4: BD, Sales and Overview
+
+- [ ] **T4-1. BD pipeline.** Choices 23 and 24.
+  - **Done when:** tests pass for the four KPIs, the funnel and its biggest drop, the click that lists who stopped at a step, and each action. Built, waiting for a look.
+- [ ] **T4-2. Sales pipeline.** Choice 25.
+  - **Done when:** tests pass for won against pace, the forecast, pipeline cover, win rate, quiet deals and the stage list. Built, waiting for a look.
+- [ ] **T4-3. Overview.** Choice 26.
+  - **Done when:** tests pass: the Overview shows only the modules a person may see, and "Needs you today" takes the top item from each. Built, waiting for a look.
+- [ ] **T4-4. Real numbers (at the laptop, free).** A script, `engine dashboards check`, prints last week's BD and Sales numbers from the laptop's HubSpot copy.
+  - **Done when:** Al-khair compares them with HubSpot's own reports for the same week. The differences, and how a new lead is counted, are in the Log.
+
+## Part 5: Claims and Card coding
+
+- [ ] **T5-0. Read her two tools.** Needs S2. Choice 28.
+  - **Done when:** this plan has what her tools do, their data and their rules. Choices 29 to 32 are updated, and Al-khair OKs the change.
+- [ ] **T5-1. Finance tables and receipts.** (`apps/finance/`, migration `0037_v30_finance`: claims, receipts, card statements, card lines, account codes, code rules; receipts resized and kept in the database.) Choice 8.
+  - **Done when:** tests pass for each table, the size limit, and that only the owner or a `dashboards.finance` person can open a receipt.
+- [ ] **T5-2. Claims.** (Sending from Home and Claims, the V command, Claude reading the receipt, the job from the calendar, the checks, approving, sending back, paid.) Choice 29.
+  - **Done when:** tests pass with sample receipts through the fake Claude, for each check and each status. Built, waiting for a look.
+- [ ] **T5-3. Card coding.** (Loading the statement, coding, the questions, rules from answers, matching receipts, "may be paid twice", the export.) Choice 30.
+  - **Done when:** tests pass with a sample statement: sure lines, questions, a rule made from an answer and used next month, a match, a duplicate, and the export's columns. Built, waiting for a look.
+- [ ] **T5-4. The Claims and Card coding dashboards.** Choice 31.
+  - **Done when:** tests pass for their KPIs, charts and lists. Built, waiting for a look.
+- [ ] **T5-5. Her data, and a week side by side (at the laptop).** Choice 32.
+  - **Done when:** her old data is in, and she says Claims and Card coding do what her tools did.
+
+## Part 6: Ops
+
+- [ ] **T6-1. Read her Ops dashboard.** Needs S2. Choice 33.
+  - **Done when:** this plan has what it shows, where its data comes from, and the updated Ops design. Al-khair OKs the change.
+- [ ] **T6-2. Ops.** (`apps/ops/`, `0038_v30_ops` if needed.) Choice 34.
+  - **Done when:** tests pass for its KPIs, the timeline and the budget chart. Built, waiting for a look. She says it does what hers did.
+
+## Merge, checks and going live
+
+- [ ] **M1. Merge** (`merge v30`, at the laptop). The checks the cloud can't run, the `merge-check` skill, then `master` moves to `plan-v30`. **No push**: a push deploys.
+- [ ] **M2. Deploy** (`deploy v30`), after S1, A2 and L1. Put the key and the new settings in DigitalOcean, then push `master`. Check the deploy is active and the migrations ran.
+- [ ] **M3. Live check.** Health's Core Signal row is OK. One run uses the trigger. BD and Sales numbers match HubSpot for a week. She tries Claims and Card coding. Levi tries the Overview and says what's wrong.
+- [ ] **M4. The docs.** DESIGN.md (Dashboards), AGENTS.md's map, the run book's keys (`CORESIGNAL_API_KEY`, the new settings), and the `digitalocean` skill (deploy on push since 1 Dec).
+
+## Waiting on
+
+**Al-khair (A)**
+- A1. The key (S1), and a new key since this one was pasted in chat.
+- A2. The numbers: `CORESIGNAL_MONTHLY_CREDITS`, the trigger's reads per run (10), the tracking share (50%), and Claude's caps for receipts and card coding.
+- A3. Her three tools (S2).
+- A4. Is deploy on push wanted? If not, turn it off in DigitalOcean's dashboard.
+
+**Levi (L)**
+- L1. Core Signal's plan: the trial, then Mini (US$49) or Starter (US$199). Change alerts on or off. (PLAN-V29's L5.)
+- L2. Every target: 4 first meetings a rep a month, 14 calls a rep a week, 40% call to meeting, $1.5M a quarter, the stage weights (20%, 50%, 80%), 35% win rate.
+- L3. Who gets which tick, and who may see the whole team's numbers.
+- L4. Which companies are tracked each month.
+- L5. The growth numbers: +20% in 12 months, 10 job ads, a big move of +15% in a month, and the new signs' strengths.
+
+**Her (H)**
+- H1. The claim limit ($500?) and who approves.
+- H2. The pay run day, and how claims are paid.
+- H3. The card statement's format, and which bank.
+- H4. The chart of accounts, and Xero or MYOB.
+- H5. Her old data to copy, and when the old tools go off.
+
+## Risks
+
+- **Headcount isn't staff.** Core Signal counts people a professional network lists at the company. Small Australian firms may have few or none (T1-4 measures it).
+- **Credits run out mid-month.** The monthly meter stops paid calls, and Health says so. The Lead Finder carries on without growth numbers.
+- **Calls may be thin in our HubSpot copy** (PLAN-V29). BD's "Calls made" then counts Contour's call logs only, and says so on the card.
+- **Finance data is private.** Receipts show card numbers and names. Only the owner and `dashboards.finance` can open them, and every view and change goes in the audit log.
+- **We haven't seen her tools.** Parts 5 and 6 may change at T5-0 and T6-1. Her two-week wish is about 16 Dec. Parts 5 and 6 can't start before S2.
+- **A push deploys.** A push to `master` by mistake goes live.
+
+## Not in this plan
+
+- The command voice ("hold V, talk, let go"): PLAN-V31.
+- Paying staff, or a live bank feed. Claims are marked paid; the payment happens outside.
+- Writing to Xero or MYOB by their APIs. The export is a file.
+- Drag-and-drop dashboards, or dashboards a person builds.
+- Core Signal's employee data about people (names, profiles). Only company numbers are read.
+
+## Log
+
+- 2 Dec 2026, drafted at the laptop from Al-khair's chat. Core Signal's docs read the same day by a web agent (23 pages; see "Core Signal: what its docs say"). The key was given in chat; it is not in this plan or in git. `master` and the live app were both at `ecb7675` (DigitalOcean's deploy list: active since 1 Dec 09:52 UTC, caused by the push).
+- 2 Dec 2026, S1 in part: `CORESIGNAL_API_KEY` added to the live app with doctl, on Al-khair's word. The live spec was read and changed in memory and the temporary file deleted; no value was printed. It sits at app level beside the other keys (the live app keeps every key at app level, not on the backend). The redeploy is active, and `/api/v1/health` answers 200. Still to do: the key in `engine/.env`, and a new key, since this one was pasted in chat.
