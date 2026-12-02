@@ -177,28 +177,45 @@ function ScopeShape() {
   )
 }
 
+export interface DashboardSkeletonProps {
+  /** It offers Whole team and Just me: the switch's room is kept. */
+  scoped?: boolean
+  /** How many KPI cards: four on BD and Sales, one for each other dashboard on the Overview. */
+  cards?: number
+  /** Its two charts (none on the Overview). */
+  charts?: boolean
+}
+
 /**
  * A dashboard while it is counted: the shape of whose numbers (for a module that offers both), the
- * question, the four numbers, the two charts and Do next, still and grey, after 200 ms (DESIGN.md
+ * question, the numbers, the two charts and Do next, still and grey, after 200 ms (DESIGN.md
  * "Motion", "Loading"), so nothing jumps when the numbers come. A screen reader hears one line.
  */
-export function DashboardSkeleton({ scoped = true }: { scoped?: boolean }) {
+export function DashboardSkeleton({
+  scoped = true,
+  cards = 4,
+  charts = true,
+}: DashboardSkeletonProps) {
   return (
     <Pending label={LOADING} className="flex flex-col">
       <div className="flex flex-col gap-6">
         {scoped ? <ScopeShape /> : null}
         <CardShape lines={2} className="min-h-40" />
-        <KpiGrid>
-          {Array.from({ length: 4 }, (_, index) => (
-            <CardShape key={index} lines={4} className="min-h-56" />
-          ))}
-        </KpiGrid>
-        <div className="@container">
-          <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <CardShape lines={6} className="min-h-80" />
-            <CardShape lines={6} className="min-h-80" />
+        {cards > 0 ? (
+          <KpiGrid>
+            {Array.from({ length: cards }, (_, index) => (
+              <CardShape key={index} lines={4} className="min-h-56" />
+            ))}
+          </KpiGrid>
+        ) : null}
+        {charts ? (
+          <div className="@container">
+            <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <CardShape lines={6} className="min-h-80" />
+              <CardShape lines={6} className="min-h-80" />
+            </div>
           </div>
-        </div>
+        ) : null}
         <CardShape lines={5} className="min-h-72" />
       </div>
     </Pending>

@@ -70,6 +70,13 @@ const PAGES: PageCase[] = [
     asks: ['GET /dashboards?scope=team', 'GET /dashboards/sales?scope=team'],
   },
   {
+    name: 'Overview, Just me',
+    address: '/dashboards/overview?scope=me',
+    pattern: '/dashboards/:module',
+    page: () => import('./index'),
+    asks: ['GET /dashboards?scope=me', 'GET /dashboards/overview?scope=me'],
+  },
+  {
     name: 'A module not built yet: the list only',
     address: '/dashboards/claims',
     pattern: '/dashboards/:module',

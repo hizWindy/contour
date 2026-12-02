@@ -265,6 +265,12 @@ describe('KpiCard', () => {
     expect(screen.queryByText('Not known yet')).not.toBeInTheDocument()
   })
 
+  it('names the dashboard it comes from over its name, and is named by both', () => {
+    renderWithProviders(<KpiCard kpi={FIRST_MEETINGS} eyebrow="BD pipeline" />)
+    expect(screen.getByRole('group')).toHaveAccessibleName('BD pipeline, First meetings booked')
+    expect(screen.getByText('BD pipeline')).toHaveClass('text-caption')
+  })
+
   it('shows the server’s own target line as it is, when it sends one', () => {
     renderWithProviders(
       <KpiCard
@@ -765,6 +771,17 @@ describe('DoNextList', () => {
     await user.click(screen.getByRole('link', { name: 'Call now, Harbour Sample Co' }))
     // A link goes where it points; the page has nothing to do.
     expect(onAction).not.toHaveBeenCalled()
+  })
+
+  it('leaves a group’s count out when the page says it tells nothing', () => {
+    renderWithProviders(
+      <DoNextList
+        title="Needs you today"
+        groups={[{ ...GROUPS[0], title: 'BD pipeline', count: false }]}
+        onAction={() => undefined}
+      />,
+    )
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent(/^BD pipeline$/)
   })
 
   it('says a group’s full count when only its first rows are listed, with one line', () => {

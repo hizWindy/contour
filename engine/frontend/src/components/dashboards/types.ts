@@ -200,6 +200,11 @@ export interface DoNextGroup {
   total?: number | null
   /** One line under the title: "The 25 most urgent of 40." */
   note?: string | null
+  /**
+   * Shows how many beside the title (the default). Off for a group that always holds one row, like
+   * the Overview's most urgent row from each dashboard, where "1" says nothing.
+   */
+  count?: boolean
 }
 
 /** Whose numbers a dashboard counts (PLAN-V30 choice 23). */

@@ -1,8 +1,9 @@
 /**
  * Made-up dashboards for the tests, in the server's shape (`DashboardsOut`, `DashboardOut`): the BD
  * pipeline with its four KPIs, its funnel with a list for each step, its side chart and Do next;
- * and the Sales pipeline with its four KPIs, the money won against the pace, the stages and its
- * deals. Made-up names only: "Northwind", "Sample Logistics Pty Ltd", "Jo Sample".
+ * the Sales pipeline with its four KPIs, the money won against the pace, the stages and its deals;
+ * and the Overview over both. Made-up names only: "Northwind", "Sample Logistics Pty Ltd", "Jo
+ * Sample".
  */
 import type {
   DashboardAction,
@@ -829,4 +830,47 @@ export const SALES_ME: DashboardOut = {
   amber: 1,
   kpis: [WON_QUARTER_ME, PIPELINE_COVER_ME, WIN_RATE, QUIET_DEALS],
   charts: [PACE_ME, STAGES],
+}
+
+// --- The Overview ----------------------------------------------------------------------------------
+
+export const OVERVIEW: DashboardOut = {
+  key: 'overview',
+  title: 'Overview',
+  question: 'Is the business on track, and where should I look first?',
+  scope: 'team',
+  scopes: ['team', 'me'],
+  answer: {
+    verdict: 'Not yet',
+    line: 'Not yet. Look first at BD pipeline: 3 of 8 first meetings booked. Leads stall after the first call. Sales pipeline: Probably.',
+  },
+  status: 'behind',
+  status_word: 'Behind',
+  amber: 1,
+  kpis: [
+    { ...FIRST_MEETINGS, module: 'bd', why: BD.answer.line, headline: true },
+    { ...WON_QUARTER, module: 'sales', why: SALES.answer.line, headline: false },
+  ],
+  charts: [],
+  do_next: [
+    { ...PRE_READ_ROW, key: `bd:${PRE_READ_ROW.key}`, module: 'bd' },
+    { ...LATE_ROW, key: `sales:${LATE_ROW.key}`, module: 'sales' },
+  ],
+  notices: [],
+  counted_at: COUNTED_AT,
+}
+
+/** The Overview with the Overview tick alone: nothing else to gather. */
+export const OVERVIEW_NOTHING: DashboardOut = {
+  ...OVERVIEW,
+  answer: {
+    verdict: null,
+    line: 'Nothing to show yet. The Overview gathers the other dashboards you can see, and none is open to you yet.',
+  },
+  status: null,
+  status_word: null,
+  amber: 0,
+  kpis: [],
+  do_next: [],
+  notices: ['A Platform admin can tick BD pipeline or Sales pipeline for you in People.'],
 }

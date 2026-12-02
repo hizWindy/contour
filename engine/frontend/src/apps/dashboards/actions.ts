@@ -197,6 +197,32 @@ export function doNextGroups(
   return [...groups.values()]
 }
 
+/**
+ * The Overview's Needs you today: one group for each dashboard, in the server's order, titled by
+ * the dashboard. Each holds that dashboard's most urgent row, so no count shows beside it.
+ */
+export function moduleGroups(
+  rows: readonly DashboardRow[],
+  titleOf: (module: string) => string,
+  access: RowAccess,
+  scope: DashboardScope,
+  busy: string | null = null,
+): DoNextGroup[] {
+  const groups = new Map<string, DoNextGroup>()
+  for (const row of rows) {
+    const module = row.module ?? row.kind
+    const group = groups.get(module) ?? {
+      key: `module:${module}`,
+      title: row.module ? titleOf(row.module) : kindTitle(row.kind),
+      items: [],
+      count: false,
+    }
+    group.items.push(itemOf(row, access, scope, busy))
+    groups.set(module, group)
+  }
+  return [...groups.values()]
+}
+
 /** A chart's click list, as the server sends it, and the words over it. */
 export interface PickedList {
   key: string

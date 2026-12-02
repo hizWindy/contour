@@ -183,6 +183,18 @@ export function proposalTo(name: string): string {
   return `Send the proposal to ${name}`
 }
 
+// --- The Overview ----------------------------------------------------------------------------------
+
+export const NEEDS_YOU_TODAY = 'Needs you today'
+export const NEEDS_YOU_HINT =
+  'The most urgent next step from each dashboard. Drafts go to the Assistant for you to check. Nothing is sent on its own.'
+export const NOTHING_NEEDS_YOU = 'Nothing needs you today.'
+
+/** A card's link to its dashboard: "Open BD pipeline". */
+export function openModuleWords(title: string): string {
+  return `Open ${title}`
+}
+
 // --- The star --------------------------------------------------------------------------------------
 
 /** After a star: "BD pipeline opens first." */

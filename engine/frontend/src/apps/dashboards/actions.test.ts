@@ -14,6 +14,7 @@ import {
   draftRowsOf,
   itemOf,
   listGroup,
+  moduleGroups,
   stepGroup,
   type RowAccess,
 } from './actions'
@@ -24,6 +25,7 @@ import {
   FUNNEL,
   LATE_ROW,
   OPEN_DEAL_ROW,
+  OVERVIEW,
   PRE_READ_ROW,
   PROPOSAL_ROW,
   QUIET_ROW,
@@ -250,5 +252,20 @@ describe('a chart’s click list', () => {
     expect(stage.note).toBe('Counts 50%.')
     expect(stage.items[0]?.facts).toEqual(['Jo Sample'])
     expect(listGroup({ key: 'x', title: 'X', rows: [], total: 0 }, ALL, 'team').note).toBeNull()
+  })
+})
+
+describe('the Overview’s Needs you today', () => {
+  it('is one group for each dashboard, titled by it, in the server’s order, with no count', () => {
+    const titles: Record<string, string> = { bd: 'BD pipeline', sales: 'Sales pipeline' }
+    const groups = moduleGroups(OVERVIEW.do_next, (key) => titles[key] ?? key, ALL, 'team')
+    expect(groups.map((group) => [group.key, group.title, group.count])).toEqual([
+      ['module:bd', 'BD pipeline', false],
+      ['module:sales', 'Sales pipeline', false],
+    ])
+    expect(groups[1]?.items[0]).toMatchObject({
+      key: 'sales:late_deal:d-901',
+      name: 'Northwind - Fitout',
+    })
   })
 })

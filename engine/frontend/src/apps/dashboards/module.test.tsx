@@ -15,7 +15,7 @@ import { visibleModules } from '@/shell/visible-modules'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import { asked, dashboardServer, meAs } from './fake-server'
-import { BD_MODULE, listOf } from './fixtures'
+import { BD_MODULE, listOf, OVERVIEW_MODULE, SALES_MODULE } from './fixtures'
 import { DASHBOARDS } from './module'
 import { BUILT_MODULES, isBuilt, openingOf } from './params'
 import { VIEWS } from './views'
@@ -90,10 +90,14 @@ describe('Dashboards in the website', () => {
 
   it('has a page for each module it calls built, in the switcher’s order, and asks for no other', () => {
     expect(Object.keys(VIEWS)).toEqual([...BUILT_MODULES])
-    expect(BUILT_MODULES).toEqual(['bd', 'sales'])
+    expect(BUILT_MODULES).toEqual(['overview', 'bd', 'sales'])
     // Each offers Whole team and Just me, so its loading shape keeps the switch's room.
-    expect(Object.values(VIEWS).map((view) => view.scoped)).toEqual([true, true])
-    expect(isBuilt('overview')).toBe(false)
+    expect(Object.values(VIEWS).map((view) => view.scoped)).toEqual([true, true, true])
+    // While it is counted, the Overview has a card for each other dashboard listed, and no charts.
+    const list = listOf([OVERVIEW_MODULE, BD_MODULE, SALES_MODULE])
+    expect(VIEWS.overview?.cards(list)).toBe(2)
+    expect(VIEWS.overview?.charts).toBe(false)
+    expect(VIEWS.sales?.cards(list)).toBe(4)
     expect(isBuilt('claims')).toBe(false)
   })
 

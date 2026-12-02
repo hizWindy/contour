@@ -20,6 +20,7 @@ import {
   FUNNEL,
   listOf,
   NOTICE,
+  OVERVIEW,
   OVERVIEW_MODULE,
   PRE_READ_ROW,
   SALES_MODULE,
@@ -186,15 +187,14 @@ describe('the star', () => {
     expect(screen.queryByRole('button', { name: /first$/ })).toBeNull()
   })
 
-  it('opens on a dashboard this website has built when the server’s first isn’t yet', async () => {
-    // The server lists Overview first (built there before here): BD opens, not "not built yet".
+  it('opens on the Overview when the server lists it first', async () => {
     const { router } = renderAt('/dashboards', {
       list: listOf([OVERVIEW_MODULE, BD_MODULE, SALES_MODULE]),
     })
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/dashboards/bd')
+      expect(router.state.location.pathname).toBe('/dashboards/overview')
     })
-    await bdShown()
+    await shown(OVERVIEW.question)
   })
 
   it('opens on the starred dashboard from the tab’s own address', async () => {

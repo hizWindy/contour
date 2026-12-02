@@ -1,13 +1,17 @@
 /**
- * What the dashboards' views share (PLAN-V30 T4-2): what this person may open, and the part of a
- * chart that is picked (a stage, the money won) with the list under it.
+ * What the dashboards' views share (PLAN-V30 T4-1 to T4-3): what this person may open, the part of
+ * a chart that is picked (a step, a bar, a stage, the money won) with the list under it, and the
+ * dashboards' names.
  */
 import { useRef, useState, type RefObject } from 'react'
 import { useMe } from '@/api/hooks/auth'
+import { useDashboards } from '@/api/hooks/dashboards'
+import type { DashboardScope } from '@/api/types'
 import { canUse } from '@/auth/can'
 import { hubSpotUserOf } from '@/auth/hubspot-user'
 import { useStill } from '@/components/motion/use-still'
 import type { RowAccess } from './actions'
+import { moduleName } from './params'
 
 /** What this person may open, beyond the buttons the server already chose for them. */
 export function useRowAccess(): RowAccess {
@@ -45,4 +49,10 @@ export function usePick<T>(): ChartPick<T> {
     })
   }
   return { picked, pick, list }
+}
+
+/** A dashboard's name, as the server lists it ("BD pipeline"), else this website's. */
+export function useModuleTitle(scope: DashboardScope): (key: string) => string {
+  const list = useDashboards(scope).data
+  return (key) => list?.modules.find((module) => module.key === key)?.title ?? moduleName(key)
 }
