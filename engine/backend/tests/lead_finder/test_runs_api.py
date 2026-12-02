@@ -91,7 +91,8 @@ async def test_the_run_options_have_everything_the_start_page_draws(
     assert body["since_days"] == {"choices": [7, 30, 90, 180], "default": 90}
     # PLAN-V21 T1-4: how many companies. PLAN-V27 choices 1 and 5: Find new leads only, no top up
     assert body["target_companies"] == {"default": 20, "min": 5, "max": 20, "presets": [20]}
-    assert "top_up" not in body
+    # Kept only so a Start page opened before PLAN-V27 still draws (PLAN-V28), and always off
+    assert body["top_up"] == {"default": False, "allowed": False, "message": None}
     assert [mode["mode"] for mode in body["modes"]] == ["discovery"]
     assert body["watchlist_cities"] == [  # PLAN-V11 C3, and Sydney and Brisbane since PLAN-V16
         "Melbourne",
