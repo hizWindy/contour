@@ -4,10 +4,10 @@ This plan builds two things. **Core Signal** goes live: first as a trigger that 
 
 **TBC** means to be confirmed.
 
-- **Status:** drafted on 2 Dec 2026 at the laptop, from Al-khair's chat of 2 Dec and the design canvas of the same day, and checked against the code on `master` (`ecb7675d`). Being built in a cloud session since 2 Dec 2026.
+- **Status:** drafted on 2 Dec 2026 at the laptop, from Al-khair's chat of 2 Dec and the design canvas of the same day, and checked against the code on `master` (`ecb7675d`). Parts 1 to 4 built in a cloud session on 2 Dec 2026, on `plan-v30` (pushed; not joined into `master` and not deployed: a push to `master` deploys). Parts 5 and 6 wait for S2.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**. The manager who built the three tools confirms what is marked **TBC with her**.
 - **Last updated:** 2 Dec 2026.
-- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 2 of 25 (T2-1, T1-3). M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 8 of 25 done (T1-3, T2-1 to T2-5, T3-1, T3-2); 6 more built and waiting for a look (T1-1, T1-2, T3-3, T4-1 to T4-3); 3 wait for the laptop (T1-4, T2-6, T4-4); 8 wait for S2 (Parts 5 and 6). M1 to M4: 1 of 4 (M4).
 - **Sources:**
   - Al-khair's chat of 2 Dec 2026: Levi's ask for BD and Sales dashboards, the manager's message about her three tools, and every design choice (see "Decided in chat").
   - The design canvas, page 3 ("Draft 3: each dashboard answers one question"): https://claude.ai/artifact/V9P3hGZSqe3ve4z4gLJjH9. It is private. Al-khair can open it; a cloud session can't, so this plan writes down everything the build needs from it.
@@ -292,7 +292,7 @@ Same as PLAN-V29: one cloud session builds every step in order, hands each to th
 | Screens | `frontend-agent` | `ui-build`, `design-review`, `dataviz` |
 | Each part's check | `review-agent` | `flow-trace`, `security-check` |
 
-**Migrations, in order** (each takes the next free number; `master`'s newest is `0035_v29_deals`): `0036_v30_growth` (T1-2 and T2-3: `core.coresignal_calls`, `core.company_growth`, `core.coresignal_changes`), `0037_v30_finance` (T5-1) and `0038_v30_ops` (T6-2, only if Ops needs tables).
+**Migrations, in order** (each takes the next free number; `master`'s newest is `0035_v29_deals`): `0036_v30_growth` (T1-2 and T2-3: `core.coresignal_calls`, `core.company_growth`, `core.coresignal_changes`), `0037_v30_dashboards` (T3-1: `core.user_prefs`, for the star), `0038_v30_tracking` (T2-3 and T2-5: the company and its moves on `core.coresignal_changes`), then finance (T5-1) and Ops (T6-2, only if Ops needs tables) take the next free numbers, `0039` and `0040`. (Built on 2 Dec: 0037 and 0038 took the numbers this line first gave finance and Ops.)
 
 ## How to work this plan (in a cloud session)
 
@@ -318,9 +318,10 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v30` f
 
 - [ ] **T1-1. Growth on screen.** (F the lead card, the company page and call prep; the e2e fake backend's sample.) Choice 10.
   - **Done when:** tests pass for a company with growth numbers, one without, and one whose read failed. The screens are built, waiting for a look.
-  - **Backend built on 2 Dec 2026** (`0670f9b`), with the e2e fake backend's samples. The screens are being built.
+  - **Built on 2 Dec 2026** (backend `0670f9b`; website `183e8c9`, `aabe091`, and `d51699a` for Australia's headcount a year ago), **waiting for a look.** The e2e fake backend seeds a company with numbers, one without and one whose read failed. See the Log.
 - [ ] **T1-2. Health row and usage meter.** (`core/health/checks.py`, `core/api/health.py` `SystemId`, `core/coresignal/client.py` with a free check and the call log, migration `0036_v30_growth`, the monthly budget setting, F the Health tab and the Admin usage view.) Choices 11 and 12.
   - **Done when:** tests pass for off, OK and each problem (401, 402, 403, 429, 503). The free check costs no credits in the fake's count. Every paid call adds a log row. Paid calls stop at the monthly limit. Health turns amber at 80%.
+  - **Built on 2 Dec 2026** (backend `29323fa`, `a75e3df`, and `697dd2d` for a real 402; website `ffd0d15`, `99efcec`), **waiting for a look.** Health's watch state shows as "Look soon", and Core Signal's usage is a card on the Health tab. See the Log.
 - [x] **T1-3. Saved numbers everywhere.** (My accounts' free pass, `rejudge`.) Choice 13.
   - **Done when:** tests pass: My accounts reads a saved snapshot without paying, and `rejudge` drops `fast_growth` when the newest snapshot no longer shows it.
   - **Done on 2 Dec 2026** (`bde9ebb`), in the cloud. See the Log.
@@ -336,42 +337,55 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v30` f
 - [x] **T2-1. Search and read by id.** (`core/coresignal/client.py`: a free company search, a free jobs search, Collect by id with the Growth Signals bundle, reading 1 job ad; the fake.)
   - **Done when:** tests pass for each call, its credits, its errors, and the 5-a-second limit (a 429 waits and tries once).
   - **Done on 2 Dec 2026** (`ab73eeb`), in the cloud. See the Log.
-- [ ] **T2-2. The trigger.** (A new discovery source `core_signal` in the run, `steps/choose.py`, the caps, the run's feed.) Choice 14.
+- [x] **T2-2. The trigger.** (A new discovery source `core_signal` in the run, `steps/choose.py`, the caps, the run's feed.) Choice 14.
   - **Done when:** tests pass: a run in Sydney finds growing companies through the fake search, reads only the top 10, drops those already in HubSpot before research, marks each "Found by Core Signal" with its sign, and counts them in the feed. A run with the source off is unchanged.
-- [ ] **T2-3. Tracking and snapshots.** (A monthly schedule in `core/schedules`, `core.company_growth`, "Jump on this now" in My accounts, a line in Today.) Choice 15.
+  - **Done on 2 Dec 2026** (`e9adbac`, `fff06f8`; website `d51699a`), in the cloud. Built but off until the rules list Core Signal. See the Log.
+- [x] **T2-3. Tracking and snapshots.** (A monthly schedule in `core/schedules`, `core.company_growth`, "Jump on this now" in My accounts, a line in Today.) Choice 15.
   - **Done when:** tests pass: the monthly job reads only tracked companies, inside its share of the budget, saves one snapshot per company per month, and a big move makes "Jump on this now" and a Today line.
-- [ ] **T2-4. New signs.** (`criteria.yaml`, `scoring.py`, the jobs search for office roles.) Choice 16.
+  - **Done on 2 Dec 2026** (`629663c`, `2f42da2`; website `99efcec`), in the cloud. Built but off until the rules list Core Signal. See the Log.
+- [x] **T2-4. New signs.** (`criteria.yaml`, `scoring.py`, the jobs search for office roles.) Choice 16.
   - **Done when:** tests pass for each sign and the dampener; the rules' own checks pass; the points table is in the Log, before and after.
-- [ ] **T2-5. Change alerts, built but off.** (`POST /api/v1/coresignal/changes/{secret}`, `core.coresignal_changes`, the subscribe and renew calls, off by default.) Choice 17.
+  - **Done on 2 Dec 2026** (`26fb5d2`; website `d51699a`. The points table is in the Log), in the cloud. Built but off until the rules list Core Signal. See the Log.
+- [x] **T2-5. Change alerts, built but off.** (`POST /api/v1/coresignal/changes/{secret}`, `core.coresignal_changes`, the subscribe and renew calls, off by default.) Choice 17.
   - **Done when:** tests pass: a wrong secret gets 404 and saves nothing; a right one saves the event; a big change makes "Jump on this now"; nothing subscribes while the switch is off.
+  - **Done on 2 Dec 2026** (`5097810`), in the cloud. Off until `CORESIGNAL_ALERTS_ENABLED` and a secret are set, on Levi's word (L1). See the Log.
 - [ ] **T2-6. One paid run (at the laptop).** One Sydney run with the trigger on: about US$20 of Claude at most (its cap) and about 140 credits.
   - **Done when:** the Log has how many companies Core Signal found, how many were left after HubSpot and the exclusions, and how many Levi or Al-khair marked "Would call".
+  - **Waiting for the laptop**, after S1, L1 and A2: list `core_signal` in `growth_sources` and `trigger_sources`, then one Sydney run.
 
 ## Part 3: the Dashboards tab
 
-- [ ] **T3-1. Ticks, menu, routes and switcher.** (`core/auth/features.py`, F `auth/can.ts`, F `modules.ts`, `apps/dashboards/` with the two routes, the star in `core/prefs`, the contract.) Choices 2, 18 to 20.
+- [x] **T3-1. Ticks, menu, routes and switcher.** (`core/auth/features.py`, F `auth/can.ts`, F `modules.ts`, `apps/dashboards/` with the two routes, the star in `core/prefs`, the contract.) Choices 2, 18 to 20.
   - **Done when:** tests pass: each tick shows only its module; one module opens with no switcher; two or more show Overview first; the star is kept; a person with no tick sees no Dashboards item; every route has its access guard.
-- [ ] **T3-2. The metrics file and targets.** (`apps/dashboards/metrics.py`, the answer rules, the targets in Admin settings.) Choices 3 to 5.
+  - **Done on 2 Dec 2026** (backend `487d68b`, `3808422`; website `a1c25ae`, `c7031b7`, `b3171df`), in the cloud. See the Log.
+- [x] **T3-2. The metrics file and targets.** (`apps/dashboards/metrics.py`, the answer rules, the targets in Admin settings.) Choices 3 to 5.
   - **Done when:** each KPI has a test with fixed sample data for its value, its change, its 8-week trend and its status; each answer line has a test; a blank target shows no line.
+  - **Done on 2 Dec 2026** (`487d68b`, `b9aef65`), in the cloud. See the Log.
 - [ ] **T3-3. Shared pieces and the look.** (F `components/dashboards/`, DESIGN.md's glass rule and a "Dashboards" section.) Choices 6, 21, 22 and 27.
   - **Done when:** component tests pass, the dataviz validator passes on the colours, and the pieces work in light and dark, at phone width and by keyboard alone. Built, waiting for a look.
+  - **Built on 2 Dec 2026** (`bc5e481`, `b5fcae3`, `398602d`, on `plan-v30-c`), **waiting for a look.**
 
 ## Part 4: BD, Sales and Overview
 
 - [ ] **T4-1. BD pipeline.** Choices 23 and 24.
   - **Done when:** tests pass for the four KPIs, the funnel and its biggest drop, the click that lists who stopped at a step, and each action. Built, waiting for a look.
+  - **Built on 2 Dec 2026** (backend `487d68b`, `866ead3`; website `c7031b7`, `69b68aa`), **waiting for a look.**
 - [ ] **T4-2. Sales pipeline.** Choice 25.
   - **Done when:** tests pass for won against pace, the forecast, pipeline cover, win rate, quiet deals and the stage list. Built, waiting for a look.
+  - **Built on 2 Dec 2026** (backend `1fbddd7`, `b9aef65`; website `5232bb7`), **waiting for a look.**
 - [ ] **T4-3. Overview.** Choice 26.
   - **Done when:** tests pass: the Overview shows only the modules a person may see, and "Needs you today" takes the top item from each. Built, waiting for a look.
+  - **Built on 2 Dec 2026** (backend `1fbddd7`, `2fba580`; website `e8f490b`), **waiting for a look.** Its "Needs you today" also ends with Core Signal's newest big move.
 - [ ] **T4-4. Real numbers (at the laptop, free).** A script, `engine dashboards check`, prints last week's BD and Sales numbers from the laptop's HubSpot copy.
   - **Done when:** Al-khair compares them with HubSpot's own reports for the same week. The differences, and how a new lead is counted, are in the Log.
+  - **Built on 2 Dec 2026** (`c360900`), **waiting for Al-khair's run at the laptop:** `uv run engine dashboards check`. Free, numbers only.
 
 ## Part 5: Claims and Card coding
 
 - [ ] **T5-0. Read her two tools.** Needs S2. Choice 28.
+  - **Not started** (2 Dec 2026): Parts 5 and 6 wait for S2, as the plan says.
   - **Done when:** this plan has what her tools do, their data and their rules. Choices 29 to 32 are updated, and Al-khair OKs the change.
-- [ ] **T5-1. Finance tables and receipts.** (`apps/finance/`, migration `0037_v30_finance`: claims, receipts, card statements, card lines, account codes, code rules; receipts resized and kept in the database.) Choice 8.
+- [ ] **T5-1. Finance tables and receipts.** (`apps/finance/`, migration `0039_v30_finance`: claims, receipts, card statements, card lines, account codes, code rules; receipts resized and kept in the database.) Choice 8.
   - **Done when:** tests pass for each table, the size limit, and that only the owner or a `dashboards.finance` person can open a receipt.
 - [ ] **T5-2. Claims.** (Sending from Home and Claims, the V command, Claude reading the receipt, the job from the calendar, the checks, approving, sending back, paid.) Choice 29.
   - **Done when:** tests pass with sample receipts through the fake Claude, for each check and each status. Built, waiting for a look.
@@ -386,7 +400,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v30` f
 
 - [ ] **T6-1. Read her Ops dashboard.** Needs S2. Choice 33.
   - **Done when:** this plan has what it shows, where its data comes from, and the updated Ops design. Al-khair OKs the change.
-- [ ] **T6-2. Ops.** (`apps/ops/`, `0038_v30_ops` if needed.) Choice 34.
+- [ ] **T6-2. Ops.** (`apps/ops/`, `0040_v30_ops` if needed.) Choice 34.
   - **Done when:** tests pass for its KPIs, the timeline and the budget chart. Built, waiting for a look. She says it does what hers did.
 
 ## Merge, checks and going live
@@ -394,7 +408,8 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v30` f
 - [ ] **M1. Merge** (`merge v30`, at the laptop). The checks the cloud can't run, the `merge-check` skill, then `master` moves to `plan-v30`. **No push**: a push deploys.
 - [ ] **M2. Deploy** (`deploy v30`), after S1, A2 and L1. Put the key and the new settings in DigitalOcean, then push `master`. Check the deploy is active and the migrations ran.
 - [ ] **M3. Live check.** Health's Core Signal row is OK. One run uses the trigger. BD and Sales numbers match HubSpot for a week. She tries Claims and Card coding. Levi tries the Overview and says what's wrong.
-- [ ] **M4. The docs.** DESIGN.md (Dashboards), AGENTS.md's map, the run book's keys (`CORESIGNAL_API_KEY`, the new settings), and the `digitalocean` skill (deploy on push since 1 Dec).
+- [x] **M4. The docs.** DESIGN.md (Dashboards), AGENTS.md's map, the run book's keys (`CORESIGNAL_API_KEY`, the new settings), and the `digitalocean` skill (deploy on push since 1 Dec).
+  - **Done on 2 Dec 2026**, in the cloud: DESIGN.md's Dashboards section, the engine guide's map and notes, the run book's Core Signal keys and settings, `.do/app.yaml`'s key notes, and the `digitalocean`, `git-workflow` and `github` skills (a push to `master` deploys since 1 Dec). After the deploy, check the skill's "What is live" facts again.
 
 ## Waiting on
 
@@ -470,3 +485,71 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v30` f
   - **Checks:** website tests 4,016 passed in 256 files (61 new); lint and types clean; `npx vite build` passes; the first visit is unchanged (251 kB of JavaScript, gzip); the design tests pass (269).
   - **The look:** the e2e fake backend can't start here (its memory model comes from Hugging Face), so the pages were seen on the dev server with made-up answers: 1440, 1280 and 390 wide, light and dark, by keyboard. Not seen on real data, on a phone or with a screen reader.
   - **For Al-khair (TBC, in DESIGN.md's "Ideas waiting for a decision"):** "Look soon" in Ochre; the usage card on Health (or on Runs and cost); the Growth line's look; and "No numbers from Core Signal" in every call prep (or hidden when there are none).
+- 2 Dec 2026, **T2-2 and T2-4 done** (`e9adbac`, `26fb5d2`, `fff06f8`, on `plan-v30-e`), by the rules-agent. Both stay off until the rules list Core Signal: a key alone changes no run, and tests prove it.
+  - **T2-2, the trigger** (`apps/lead_finder/coresignal_trigger.py`, in the run's plan step). The switch is `trigger_sources: []` in `criteria.yaml`; the backend won't start if it lists `core_signal` while `size.growth_sources` doesn't. With no key, the feed says once "Core Signal isn't connected yet, so it found no companies for this run."
+    - The free search is built from the rules and the run's places only: HQ or an office in the city (all of Australia for the national choice), a headcount of 25 to 300 (the rules' 50 to 600 staff, halved, as a LinkedIn-style count is about half the staff), Core Signal's industry names for each priority sector, and the exclusions (`core_signal` in `queries.yaml`). All TBC until T1-4. The growth filter is off (`growth_filter: false`), so each paid read checks growth itself.
+    - It pays for at most `CORESIGNAL_TRIGGER_READS_PER_RUN` reads (10, 140 credits; TBC, A2), by Core Signal's id, within the run's meter and the month's budget. Each read is saved as a snapshot. A company read in the last 30 days is reused free. An id an older snapshot ties to HubSpot, or to a known lead, isn't read.
+    - Left out before research, each counted in the feed: no growth; no usable name or website; a lead from the last 30 days; a lead from the last 18 months that was past the lead stage; and HubSpot companies, by website (the existing rule).
+    - What's left is a company with `fast_growth` proven, "Found by Core Signal", and the feed says "Found by Core Signal: N".
+  - **T2-4, new signs** (`apps/lead_finder/coresignal_signs.py`, `core_signal_signs` in `criteria.yaml`; every number TBC with Levi, L5). Made by code only: Claude's prompts and the discovery searches are unchanged.
+    - `office_roles_hiring`: a free search for Australian job ads from the last 90 days with workplace, facilities, office manager or property in the title, then up to 5 ads read (1 credit each).
+    - Fast growth counts Australia's headcount first, when Core Signal has it now and 12 months ago.
+    - A capital raise from Core Signal's funding rounds (Series B or later, private equity, IPO or debt, in the last 18 months), with "can pay" on the card. "Major" and "with growth plans" can't be checked from Core Signal, so any debt raise counts (TBC).
+    - `new_leader` and `new_location` use `core/coresignal/moves.py`, so they mean the same as the monthly tracking's moves. A leader counts for 180 days.
+    - Shrinking, a new dampener: headcount down 10% or more in 12 months (Australia first). A merger or an office consolidation waives it.
+    - `rejudge` works out growth, the capital raise, the new leader and "can pay" again from the newest snapshot, and keeps the office roles and new location signs.
+  - **The points, before and after:**
+
+    | Sign or dampener | Before | After |
+    |---|---|---|
+    | Hiring for the office itself | none | High: 18 if strongest, else 8. Not a growth sign |
+    | A new leader | none | Medium: 10, else 8. Not a growth sign |
+    | A new office or city | none | Medium: 10, else 8. Not a growth sign |
+    | Capital raise | High 18/8, from Claude and the web | Same points; Core Signal's rounds add it too, plus "can pay" (0 points) |
+    | Fast growth | Very high 25/8, the whole company's headcount | Same points; Australia's headcount first |
+    | Shrinking (dampener) | none | Moderate: 10 off; waived by a merger or an office consolidation |
+
+    No new point values: the parts stay Fit 30, Change 50, Access 20, and the rules' own checks pass.
+  - **Checks:** fast tests 4,579 passed; contract gates 3 passed; the Lead Finder's integration folder and the Core Signal files 403 passed, 115 failed (114 need the memory model; 1 was an older test, fixed at the join, see below). `rejudge` wasn't run on data, and the test set wasn't run (no keys; it costs money).
+  - **Cost to watch (A2):** the office-role ads share the run's 280-credit meter, so one company can cost up to 19 credits: about 14 companies a run.
+- 2 Dec 2026, **T2-3 and T2-5 done** (`629663c`, `2f42da2`, `5097810`), by the backend-agent.
+  - **`core/coresignal/moves.py`:** what changed between two reads: a headcount jump (15% or more, and at least 5 people, the second the agent's own guess), a new senior leader (`leader_role`: a Managing Director counts as a CEO and a Finance Director as a CFO), a new office in Australia, and a new funding round. A leader or round older than 180 days doesn't count. A move stays "Jump on this now" for 31 days. All TBC with Levi (L5).
+  - **T2-3, the monthly tracking:** a core job, `core.coresignal_tracking`, Mondays 6:30 am, **off by default**. It reads nothing unless there is a key and a project lists Core Signal (the live app has the key since 2 Dec, so a key alone must do nothing; a test proves it). A company is read at most once a month, inside `coresignal_tracking_share` of the month's credits (0.5, on the Settings page; TBC, A2). It reads A, B and Watch leads first (a new hook, `AppSpec.coresignal_tracked`), then each owner's My accounts picks, then companies with an active deal (which ones is TBC with Levi, L4). Moves are kept in `core.coresignal_changes` (migration `0038_v30_tracking`), the one place My accounts (a 30-point "Jump on this now" reason, TBC), Today (`Today.moves`) and the Overview read.
+  - **Privacy:** one rule, `core/coresignal/privacy.py`. While `CORESIGNAL_HUBSPOT_OK` is off (the default, until Levi answers PLAN-V29's L5), no company in our HubSpot copy goes to Core Signal: no pick, no deal, no watchlist lead, and no lead whose website is a HubSpot company's.
+  - **T2-5, change alerts, built but off:** `POST /api/v1/coresignal/changes/{secret}`. While `CORESIGNAL_ALERTS_ENABLED` is off, the secret unset or wrong, every call is a 404, no body is read and nothing is saved. The secret is compared in constant time and never reaches a log. The body is capped (256 KB, 500 companies) and only company numbers are kept. Subscribing and renewing (at 84 days of 91) happen only while alerts are on. The subscribe body's keys, and whether alerts cost credits, are TBC (L1, T1-4).
+  - **Checks:** ruff, the format check and mypy clean (616 files); the fast tests passed in every commit's hook; core's integration tests 2,813 passed, 20 failed (10 need the memory model, 10 need `COMPANIES.xlsx`; the same 20 failed before); companies' 1,209 passed.
+- 2 Dec 2026, **the first review** (review-agent, on `a6d0858`: T2-1 and Part 1's backend): ready with notes. T2-1's and T1-3's "Done when" are met. Its five fixes are in `697dd2d`:
+  - **Money:** a 500, 502 or 504, or a connection lost after sending, was booked at 0 credits. Now any of them keeps its price (it may have been charged), in the month's budget, the run's meter and the tracking, until T1-4 shows what is charged.
+  - **Health:** a real 402 comes from a paid read, while the row runs only the free check, so it showed OK. Now the row says the 402's words while this month's newest paid call got one, or the last balance was 0.
+  - **The check script:** it refuses a HubSpot company's website, and prints Core Signal's own credit count before and after the free part, so T1-4 can show that searches are free. At most 71 credits.
+  - **The logs:** request addresses (with a company's website) are kept out (`76f153f`).
+- 2 Dec 2026, **the Dashboards built: T3-1 and T3-2 done; T3-3 and T4-1 to T4-3 built, waiting for a look; T4-4's script built** (backend on `plan-v30-b`: `487d68b`, `1fbddd7`, `c360900`, `eeee3be`, `866ead3`; website on `plan-v30-c`: `bc5e481`, `b5fcae3`, `398602d`, `a1c25ae`, `db28026`, `c7031b7`, `5232bb7`, `e8f490b`, `69b68aa`), by the backend-agent and the frontend-agent.
+  - **Ticks:** `dashboards.overview`, `dashboards.bd` and `dashboards.sales`, opt-in (Admins have them; Staff and Viewers when a Platform admin ticks them; TBC with Levi, L3). `dashboards.finance` and `dashboards.ops` come with Parts 5 and 6, so no tick opens nothing.
+  - **Routes:** `GET /dashboards`, `GET /dashboards/{module}?scope=team|me` and `PUT /dashboards/star`. One request a dashboard, from our copies, kept 5 minutes. No live HubSpot call and no Claude request. The star is each person's own (`core.user_prefs`, migration `0037_v30_dashboards`).
+  - **The metrics file** (`apps/dashboards/metrics.py`) defines each KPI with its period, query, target setting and status rule. Watch means less than 15% short of target. A rate needs 5 or more to get a status. The answer line is written by code. The targets are Admin settings, each TBC with Levi (L2); a blank target shows no line and no status.
+  - **The tab:** first in the menu, above Home. One request a page. Overview first in the tabs with a status dot. The shared pieces (`components/dashboards/`) and their look (frosted glass on the Dashboards tab only, the four series colours, a new "Dashboards" section in DESIGN.md).
+  - **BD pipeline:** first meetings, calls (HubSpot's and Contour's, each once), call to meeting, waiting for a follow-up; the funnel with its biggest drop and "Draft all"; first meetings by rep, with your own bar lit and each bar's meetings a click away.
+  - **Sales pipeline:** won this quarter against the pace ($1.01M of $1.5M on 2 Dec), pipeline cover, win rate, deals gone quiet; money won day by day with the forecast; open deals by stage. How a stage counts is TBC with Levi (L2): won is "contract signed" on its close date; lost is Closed lost or Dissolved; On Hold counts nothing; Design Engagement and LOI are negotiation (80%); Proposal Submitted is proposal (50%); every other stage is early (20%), Handed Over to Client Relations too (the Companies page counts that one as won, PLAN-V29's L7).
+  - **Overview:** each dashboard the person may see, by its headline KPI and answer line, the one to look at first first; Needs you today takes each one's top row.
+  - **Buttons** open flows the site has; nothing sends on its own. "Draft a follow-up" and "Draft a nudge" are Assistant task cards (the Assistant has no client email draft); "Draft the pre-read", "Call now", "Move the date" (the deal on the Deals tab), "Open a deal" (in HubSpot), "Hand over to Ops" (a HubSpot task).
+  - **T4-4's script:** `uv run engine dashboards check` prints last week's BD and Sales numbers and the copy's thin spots. Numbers only, never a name.
+  - **Checks:** the backend's dashboards tests 135; fast 4,451 passed; contract gate 3 passed. The website 4,282 tests passed in 266 files on its lane; lint, types and `npx vite build` clean; the first visit's JavaScript 252.7 kB (gzip; the Dashboards load later, 18.7 kB). The dataviz validator passes in light and dark.
+- 2 Dec 2026, **the second review** (review-agent, on `866ead3`: the Dashboards' backend): ready with notes, no blockers. Access, the cache, the counting, the hooks and the migration hold; T3-1's backend, T3-2 and T4-1 to T4-3's backends are met. Fixed after it (`plan-v30-join`): Viewers no longer get "Call now", "Open a deal" or "Move the date"; a quarter's first day gives Won no status (it read "Mostly" at $0); a won deal with no dates is counted in the notices and the check's thin spots; Just me's Sales notices count only the person's deals; the Overview shows its oldest module's time; people with no HubSpot user don't get "Open a deal" or "Set a reminder"; the server writes money as the site does ("A$900K"). And Core Signal's newest big move ends the Overview's "Needs you today", for what each person may see. Not changed (TBC): a lost deal with no close date and no stage day still isn't read, so the win rate can miss it; and "Hand over to Ops" stays for people with no HubSpot user, as its card asks them to pick a teammate.
+- 2 Dec 2026, **Part 2's screens built, waiting for a look** (`d51699a`, `99efcec`, on `plan-v30-d`), by the frontend-agent.
+  - **The run page:** "Where the leads came from" ends with "Core Signal 3" when it found any.
+  - **The lead card:** a sign, "can pay" or the shrinking dampener from Core Signal says "Core Signal" as its source, with no link (Core Signal has no page for each company). Boosters, like "can pay", are listed under "In its favour" on the Signs tab. The Growth part adds Australia's headcount a year ago.
+  - **Today:** a "Jump on this now" part, first after the tasks, only while there is a move, with the company, the move ("A new COO") and its source and day. My accounts shows moves with its existing badge.
+  - **Admin:** the tracking's share sits under Money on the Settings page, and the two server switches read as off ("HubSpot companies may go to Core Signal: No. Levi's approval, still open."). Health's usage card says how much of its share the monthly tracking has used. On Schedules, the tracking job says it spends Core Signal credits, and switching it on or running it asks first (new, TBC).
+  - **Checks:** website tests 4,046 passed in 259 files; lint, types and `npx vite build` clean; the design tests pass (269).
+  - **For Al-khair (TBC):** the rules' own words for "can pay" ("Profitable, growing or recently raised money"); the ask before the tracking job starts; the feed's "Found by Core Signal: 6" arrives as a problem line, with the amber triangle, like the older "past the lead stage" counts (a plain info line would need a new event type).
+- 2 Dec 2026, **the first review's notes on the Lead Finder, fixed** (`69528c8`, `2e0a1fe`, `81f4f0d`, `d7f9116`, `f60f7e6`, on `plan-v30-f`), by the backend-agent.
+  - **Privacy:** the research sent a company's website to Core Signal when only its origin was checked, so a typed company HubSpot already had, or an unsure match, could go. Now the research, the trigger and the check script all ask the one rule (`core/coresignal/privacy.py`): a company that came from HubSpot, has a HubSpot id, or whose website is a HubSpot company's in our copy, goes only while `CORESIGNAL_HUBSPOT_OK` is on. Its saved numbers still show. An unsure match whose website isn't in our copy still goes (TBC with Al-khair).
+  - **`rejudge`** uses only a snapshot read in the last 92 days (`REGROW_DAYS`, as My accounts; TBC with Levi, L5): an older one changes nothing. Reading a snapshot sends nothing, so it now works for a lead from HubSpot too.
+  - The "another company" line is kept, and every sign from a read is dated the Melbourne day the card shows.
+  - **Checks:** fast tests 4,727 passed; a full run 6,576 passed, 135 failed (125 need the memory model, 10 need `COMPANIES.xlsx`).
+- 2 Dec 2026, **the lanes joined** on `plan-v30-join` (made from `plan-v30` at `629663c`), in this order: the growth screens (`plan-v30-d`), the Dashboards (`plan-v30-c`, which holds `plan-v30-b`), the trigger and signs (`plan-v30-e`), `plan-v30` again for the tracking (T2-3), the fixes (`plan-v30-f`), and the screens again with `plan-v30`'s last commits.
+  - **Migrations:** one chain, 0035 → `0036_v30_growth` → `0037_v30_dashboards` → `0038_v30_tracking`. The two later ones had been written after 0036 on their own branches, so their `down_revision` moved at the join, and `SCHEMA-0037.md` and `SCHEMA-0038.md` were drawn again on the joined chain (`schema_map.py --check` passes). The migration tests now check for one head.
+  - **Twice-built:** the check script's refusal of a HubSpot company's website had been built on two branches. `plan-v30`'s version stays (it also says Core Signal's credits around the free part); the other copy went, with its test for that copy.
+  - **The contract** (`openapi.json`) and the website's types were made again after each merge, and every route and schema from each side is there: 156 addresses, 5 more than `master`'s 151 (the Dashboards' three, Core Signal's usage and its change alerts).
+  - **An older test fixed** (`73bb5ae`): `test_the_run_options_have_everything_the_start_page_draws` said the run options have no `top_up`, but PLAN-V28 kept it on purpose, always off. It failed on `master` too.
+  - **The docs** (M4): a push to `master` deploys since 1 Dec, now said in the run book, the engine guide and the `digitalocean`, `git-workflow` and `github` skills (they said it didn't). `.do/app.yaml` no longer says to leave the Core Signal key out, and the run book names `CORESIGNAL_TRIGGER_READS_PER_RUN`.
