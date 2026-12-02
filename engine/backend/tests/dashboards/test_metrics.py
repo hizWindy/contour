@@ -305,15 +305,34 @@ def test_the_answer_line_is_the_verdict_then_each_sentence() -> None:
 @pytest.mark.parametrize(
     ("value", "text"),
     [
-        (D("1500000"), "$1.5M"),
-        (D("1000000"), "$1M"),
-        (D("999600"), "$1M"),
-        (D("350400"), "$350k"),
-        (D("999"), "$999"),
-        (D("-25000"), "-$25k"),
+        # The website's own cases (`lib/money.test.ts`, compact, AUD, no cents), word for word.
+        (D("9800"), "A$9,800"),
+        (D("9999.4"), "A$9,999"),
+        (D("0"), "A$0"),
+        (D("10000"), "A$10K"),
+        (D("12345"), "A$12.3K"),
+        (D("45500"), "A$45.5K"),
+        (D("850000"), "A$850K"),
+        (D("1010000"), "A$1.01M"),
+        (D("1500000.00"), "A$1.5M"),
+        (D("12345678"), "A$12.3M"),
+        (D("150000000"), "A$150M"),
+        (D("2400000000"), "A$2.4B"),
+        (D("1005000"), "A$1.01M"),
+        (D("1004999.99"), "A$1M"),
+        (D("99950"), "A$100K"),
+        (D("999600"), "A$1M"),
+        (D("999499"), "A$999K"),
+        (D("-1500000"), "-A$1.5M"),
+        # And the edges between the two ways of writing it.
+        (D("1010869.57"), "A$1.01M"),  # the plan's pace: $1.5M, 62 of 92 days gone
+        (D("9999.5"), "A$10,000"),  # under 10,000 before rounding: in full, as the website
+        (D("-0.4"), "A$0"),  # no minus on nothing
+        (D("-25000"), "-A$25K"),
+        (D("1000000"), "A$1M"),
     ],
 )
-def test_money_reads_at_a_glance(value: D, text: str) -> None:
+def test_money_reads_as_the_website_writes_it(value: D, text: str) -> None:
     assert money_text(value) == text
 
 
@@ -329,7 +348,7 @@ def test_numbers_and_changes_read_plainly() -> None:
         change_line("percent", D("1.2"), "the 30 days before") == "Up 1 point on the 30 days before"
     )
     assert change_line("percent", D("0.3"), "the 30 days before") == "Same as the 30 days before"
-    assert change_line("aud", D("120000"), "last quarter") == "Up $120k on last quarter"
+    assert change_line("aud", D("120000"), "last quarter") == "Up A$120K on last quarter"
     assert change_line("count", None, "a week ago") is None
 
 

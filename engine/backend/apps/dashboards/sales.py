@@ -19,8 +19,8 @@ which deals need a push?" For Sales reps every day, and Levi on Mondays.
   oldest ask first), a proposal to follow up (the longest without contact first), and won lately
   (the newest first).
 - **The answer line**: the verdict from won this quarter against its pace (Probably while the
-  forecast still reaches the target), then "$0.9M won of $1.5M this quarter. Forecast $1.6M by 31
-  Dec. 3 deals have gone quiet."
+  forecast still reaches the target), then "A$900K won of A$1.5M this quarter. Forecast A$1.6M by
+  31 Dec. 3 deals have gone quiet."
 - **Just me** is the person's own deals. The quarter's target is the team's, so Just me has no
   target line, pace, cover or verdict, and the cards say so (TBC with Levi, L3).
 
@@ -163,7 +163,7 @@ def deal_ref(index: SalesIndex, deal: SalesDeal) -> DealRef:
 
 
 def _about(deal: SalesDeal) -> str:
-    """Its stage and amount, like "Qualified Deal, $450k"."""
+    """Its stage and amount, like "Qualified Deal, A$450K"."""
     stage = deal.stage or "Stage not known"
     amount = money_text(deal.amount) if deal.amount is not None else "no amount"
     return f"{stage}, {amount}"
@@ -420,8 +420,8 @@ def _deal_of(row: RowOut) -> str:
 
 
 def answer(cards: Sequence[Evaluated], pace: PaceChart) -> AnswerOut:
-    """ "Probably. $0.9M won of $1.5M this quarter. Forecast $1.6M by 31 Dec. 3 deals have gone
-    quiet." (see `metrics.py`)."""
+    """ "Probably. A$900K won of A$1.5M this quarter. Forecast A$1.6M by 31 Dec. 3 deals have
+    gone quiet." (see `metrics.py`)."""
     headline, others = cards[0], cards[1:]
     target = headline.card.target
     likely = target is not None and pace.forecast >= target

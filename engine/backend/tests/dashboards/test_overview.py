@@ -118,7 +118,7 @@ SALES_PROBABLY = answer_for(
     "watch",
     others=("on_track", "needs_you"),
     verdict="Probably",
-    line="Probably. $900k won of $1.5M this quarter. Forecast $2.29M by 31 Dec.",
+    line="Probably. A$900K won of A$1.5M this quarter. Forecast A$2.29M by 31 Dec.",
     rows=("Freight",),
 )
 
@@ -249,7 +249,7 @@ async def test_the_module_to_look_at_first_comes_first_and_the_answer_says_so() 
 
 async def test_on_track_everywhere_says_so() -> None:
     bd_ok = answer_for("bd", "on_track", verdict="On track", line="On track. 9 of 8 booked.")
-    sales_ok = answer_for("sales", "on_track", verdict="On track", line="On track. $2M won.")
+    sales_ok = answer_for("sales", "on_track", verdict="On track", line="On track. A$2M won.")
     found = await gathered(["overview", "bd", "sales"], bd_ok, sales_ok)
     assert found.answer.line == "On track. BD pipeline and Sales pipeline are on track."
     assert (found.status, found.amber, found.do_next) == ("on_track", 0, [])

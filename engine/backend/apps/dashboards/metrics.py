@@ -185,7 +185,7 @@ def pace_of(target: Decimal | None, share: Decimal) -> Decimal | None:
 
 
 def amount_text(unit: Unit, value: Decimal) -> str:
-    """A value as the card shows it: "12", "42%", "$1.5M" or "1.2x"."""
+    """A value as the card shows it: "12", "42%", "A$1.5M" or "1.2x"."""
     if unit == "percent":
         return percent_text(value)
     if unit == "aud":

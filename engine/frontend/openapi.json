@@ -8698,7 +8698,7 @@
               }
             ],
             "examples": [
-              "$450k"
+              "A$450K"
             ],
             "title": "Amount Text"
           },
@@ -17616,14 +17616,14 @@
           },
           "forecast_line": {
             "examples": [
-              "Forecast by 31 Dec: $1.6M, won plus the weighted open deals due by then"
+              "Forecast by 31 Dec: A$1.6M, won plus the weighted open deals due by then"
             ],
             "title": "Forecast Line",
             "type": "string"
           },
           "forecast_text": {
             "examples": [
-              "$1.6M"
+              "A$1.6M"
             ],
             "title": "Forecast Text",
             "type": "string"
@@ -17667,7 +17667,7 @@
               }
             ],
             "examples": [
-              "Where we should be today: $1.01M"
+              "Where we should be today: A$1.01M"
             ],
             "title": "Pace Line"
           },
@@ -17720,7 +17720,7 @@
               }
             ],
             "examples": [
-              "Target $1.5M by 31 Dec"
+              "Target A$1.5M by 31 Dec"
             ],
             "title": "Target Line"
           },
@@ -17741,7 +17741,7 @@
           },
           "won_text": {
             "examples": [
-              "$900k"
+              "A$900K"
             ],
             "title": "Won Text",
             "type": "string"
@@ -26273,7 +26273,7 @@
           },
           "counts_text": {
             "examples": [
-              "$600k"
+              "A$600K"
             ],
             "title": "Counts Text",
             "type": "string"
@@ -26332,7 +26332,7 @@
           },
           "value_text": {
             "examples": [
-              "$2.1M"
+              "A$2.1M"
             ],
             "title": "Value Text",
             "type": "string"

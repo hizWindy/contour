@@ -6901,7 +6901,7 @@ export interface components {
             amount: string | null;
             /**
              * Amount Text
-             * @example $450k
+             * @example A$450K
              */
             amount_text: string | null;
             /** Close Date */
@@ -10811,12 +10811,12 @@ export interface components {
             forecast: string;
             /**
              * Forecast Line
-             * @example Forecast by 31 Dec: $1.6M, won plus the weighted open deals due by then
+             * @example Forecast by 31 Dec: A$1.6M, won plus the weighted open deals due by then
              */
             forecast_line: string;
             /**
              * Forecast Text
-             * @example $1.6M
+             * @example A$1.6M
              */
             forecast_text: string;
             /** How To Read */
@@ -10838,7 +10838,7 @@ export interface components {
             pace: string | null;
             /**
              * Pace Line
-             * @example Where we should be today: $1.01M
+             * @example Where we should be today: A$1.01M
              */
             pace_line: string | null;
             /**
@@ -10869,7 +10869,7 @@ export interface components {
             target: string | null;
             /**
              * Target Line
-             * @example Target $1.5M by 31 Dec
+             * @example Target A$1.5M by 31 Dec
              */
             target_line: string | null;
             /** Title */
@@ -10887,7 +10887,7 @@ export interface components {
             won: string;
             /**
              * Won Text
-             * @example $900k
+             * @example A$900K
              */
             won_text: string;
         };
@@ -14700,7 +14700,7 @@ export interface components {
             counts: string;
             /**
              * Counts Text
-             * @example $600k
+             * @example A$600K
              */
             counts_text: string;
             /**
@@ -14742,7 +14742,7 @@ export interface components {
             value: string;
             /**
              * Value Text
-             * @example $2.1M
+             * @example A$2.1M
              */
             value_text: string;
             /**

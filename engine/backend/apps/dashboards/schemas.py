@@ -229,7 +229,7 @@ class DealRef(OutModel):
     pipeline: str | None = Field(examples=["Sales Pipeline"])
     stage: str | None = Field(description="HubSpot's stage", examples=["Qualified Deal"])
     amount: Decimal | None = Field(description="A$. Empty: HubSpot has no amount")
-    amount_text: str | None = Field(examples=["$450k"])
+    amount_text: str | None = Field(examples=["A$450K"])
     close_date: date | None
     counts: Decimal = Field(
         description=(
@@ -404,17 +404,17 @@ class PaceChart(OutModel):
     days: int = Field(description="Days in the quarter", examples=[92])
     points: list[PacePoint] = Field(description="Each day from the first to today, in order")
     won: Decimal = Field(description="A$ won so far this quarter")
-    won_text: str = Field(examples=["$900k"])
+    won_text: str = Field(examples=["A$900K"])
     target: Decimal | None = Field(description="The quarter's target. Empty: no target line")
-    target_line: str | None = Field(examples=["Target $1.5M by 31 Dec"])
+    target_line: str | None = Field(examples=["Target A$1.5M by 31 Dec"])
     pace: Decimal | None = Field(description="Where we should be today. Empty with no target")
-    pace_line: str | None = Field(examples=["Where we should be today: $1.01M"])
+    pace_line: str | None = Field(examples=["Where we should be today: A$1.01M"])
     forecast: Decimal = Field(
         description="Won so far, plus the weighted open deals due to close by the quarter's end"
     )
-    forecast_text: str = Field(examples=["$1.6M"])
+    forecast_text: str = Field(examples=["A$1.6M"])
     forecast_line: str = Field(
-        examples=["Forecast by 31 Dec: $1.6M, won plus the weighted open deals due by then"]
+        examples=["Forecast by 31 Dec: A$1.6M, won plus the weighted open deals due by then"]
     )
     rows: list[RowOut] = Field(
         description="The click list: the deals won this quarter, the newest first, at most 25"
@@ -441,11 +441,11 @@ class StageBar(OutModel):
     weight_line: str = Field(examples=["Counts 50% of a deal due by 31 Dec"])
     deals: int = Field(description="How many open deals are at these stages")
     value: Decimal = Field(description="A$ of those deals (one with no amount adds nothing)")
-    value_text: str = Field(examples=["$2.1M"])
+    value_text: str = Field(examples=["A$2.1M"])
     counts: Decimal = Field(
         description="A$ they count in this quarter's forecast: the weight of those due by its end"
     )
-    counts_text: str = Field(examples=["$600k"])
+    counts_text: str = Field(examples=["A$600K"])
     quiet: int = Field(description="How many of them have gone quiet")
     stages: list[StageSlice] = Field(description="The HubSpot stages in this group, in order")
     rows: list[RowOut] = Field(

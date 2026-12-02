@@ -172,12 +172,12 @@ def test_quarters_start_in_january_april_july_and_october() -> None:
 
 
 def test_the_pace_on_2_december_is_62_of_92_days() -> None:
-    """The plan's example: $1.5M target, 62 of 92 days gone, pace $1.01M."""
+    """The plan's example: A$1.5M target, 62 of 92 days gone, pace A$1.01M."""
     day = date(2026, 12, 2)
     assert (days_gone(day), quarter_days(day)) == (62, 92)
     assert share_gone(NOW) == D(62) / D(92)
     assert days_gone(date(2026, 10, 1)) == 0  # the first day: nothing is gone yet
-    assert money_text(D("1010869.57")) == "$1.01M"
+    assert money_text(D("1010869.57")) == "A$1.01M"
 
 
 def test_the_same_point_last_quarter() -> None:
@@ -282,11 +282,11 @@ def trend(found: KpiOut) -> list[D | None]:
 
 def test_won_this_quarter_counts_the_deals_won_since_1_october_against_the_pace() -> None:
     found = card(WON_QUARTER)
-    assert (found.value, found.value_text) == (D(900_000), "$900k")  # w1 + w2 + w3; w4 no amount
-    assert (found.target, found.target_line) == (D(1_500_000), "Target $1.5M")
+    assert (found.value, found.value_text) == (D(900_000), "A$900K")  # w1 + w2 + w3; w4 no amount
+    assert (found.target, found.target_line) == (D(1_500_000), "Target A$1.5M")
     assert (found.pace, found.pace_line) == (
         D("1010869.57"),
-        "Where we should be today: $1.01M",
+        "Where we should be today: A$1.01M",
     )
     # $900k is short of the pace by under 15% ($859,239.13 or more): Watch.
     assert (found.status, found.status_word, found.amber) == ("watch", "Watch", False)
@@ -295,7 +295,7 @@ def test_won_this_quarter_counts_the_deals_won_since_1_october_against_the_pace(
     # The same day last quarter is 1 Sep: w6 ($250k) was won by then, w5 (15 Sep) wasn't.
     assert (found.change, found.change_line) == (
         D(650_000),
-        "Up $650k on the same day last quarter",
+        "Up A$650K on the same day last quarter",
     )
     assert found.note == "1 won deal this quarter has no amount in HubSpot, so it adds nothing."
     assert (found.name, found.meaning, found.period, found.unit) == (
@@ -324,7 +324,7 @@ def test_pipeline_cover_is_the_weighted_deals_due_this_quarter_over_what_is_left
     assert (found.value, found.value_text, found.unit) == (D("2.32"), "2.3x", "ratio")
     assert (found.target, found.target_line, found.status) == (D("1.0"), "Target 1.0x", "on_track")
     assert found.note == (
-        "$1.39M weighted, from the open deals due by 31 Dec, against $600k left to win. 1 open "
+        "A$1.39M weighted, from the open deals due by 31 Dec, against A$600K left to win. 1 open "
         "deal has no close date, so it does not count."
     )
     assert trend(found) == [None] * 7 + [D("2.32")]  # only today's is known
@@ -344,7 +344,7 @@ def test_pipeline_cover_with_the_target_won_or_blank() -> None:
     blank = card(PIPELINE_COVER, sales_target_quarter_aud=None)
     assert (blank.value, blank.value_text, blank.status) == (None, "No target", None)
     assert blank.note is not None and blank.note.startswith(
-        "No target is set for the quarter. The open deals due by 31 Dec count $1.39M"
+        "No target is set for the quarter. The open deals due by 31 Dec count A$1.39M"
     )
     no_line = card(PIPELINE_COVER, sales_target_cover=None)
     assert (no_line.value, no_line.target_line, no_line.status) == (D("2.32"), None, None)
@@ -399,7 +399,7 @@ def test_deals_gone_quiet_are_open_deals_with_no_contact_for_14_days_the_biggest
     )
     assert (found.card.target, found.card.target_line) == (D(0), "Target: none")
     assert found.card.meaning == "Open deals with no contact for 14 days or more"
-    assert found.card.note == "Worth $3.6M in all."
+    assert found.card.note == "Worth A$3.6M in all."
     assert trend(found.card) == [None] * 7 + [D(3)]
     assert card(QUIET_DEALS, today_quiet_days=8).value == D(4)  # o3, 9 days, joins
     assert card(QUIET_DEALS, today_quiet_days=8).meaning == (
@@ -445,19 +445,19 @@ def test_the_main_chart_draws_won_against_the_pace_with_today_and_the_forecast()
     assert by_day[date(2026, 10, 20)] == D(400_000)
     assert by_day[date(2026, 11, 25)] == D(700_000)
     assert pace.points[-1].won == pace.won == D(900_000)
-    assert (pace.target, pace.target_line) == (D(1_500_000), "Target $1.5M by 31 Dec")
-    assert (pace.pace, pace.pace_line) == (D("1010869.57"), "Where we should be today: $1.01M")
+    assert (pace.target, pace.target_line) == (D(1_500_000), "Target A$1.5M by 31 Dec")
+    assert (pace.pace, pace.pace_line) == (D("1010869.57"), "Where we should be today: A$1.01M")
     # The forecast: $900k won plus $1.39M weighted.
-    assert (pace.forecast, pace.forecast_text) == (D(2_290_000), "$2.29M")
+    assert (pace.forecast, pace.forecast_text) == (D(2_290_000), "A$2.29M")
     assert pace.forecast_line == (
-        "Forecast by 31 Dec: $2.29M, won plus the weighted open deals due by then"
+        "Forecast by 31 Dec: A$2.29M, won plus the weighted open deals due by then"
     )
     # Its click list: the deals won this quarter, the newest first.
     assert keys(pace.rows) == ["won_deal:w3", "won_deal:w2", "won_deal:w4", "won_deal:w1"]
     assert pace.rows_total == 4
     newest = pace.rows[0]
     assert (newest.line, newest.company.name, newest.owner) == (
-        "Won 2 days ago. $200k.",
+        "Won 2 days ago. A$200K.",
         "Sample Company 3",
         "Kim Sample",
     )
@@ -485,15 +485,15 @@ def test_the_side_chart_shows_open_deals_by_stage_and_what_each_counts() -> None
         (2, D(970_000), D(680_000), 0),  # o5, o9 (no close date)
         (1, D(400_000), D(0), 1),  # o7
     ]
-    assert [(bar.value_text, bar.counts_text) for bar in chart.bars][1] == ("$3.7M", "$600k")
+    assert [(bar.value_text, bar.counts_text) for bar in chart.bars][1] == ("A$3.7M", "A$600K")
     assert bars["proposal"].weight == D(50)
     assert bars["proposal"].weight_line == "Counts 50% of a deal due by 31 Dec"
     assert bars["on_hold"].weight_line == "Counts nothing: a deal on hold isn't expected to close"
     assert (chart.value, chart.value_text, chart.counts, chart.counts_text) == (
         D(6_070_000),
-        "$6.07M",
+        "A$6.07M",
         D(1_390_000),
-        "$1.39M",
+        "A$1.39M",
     )
     assert [(part.pipeline, part.stage, part.deals) for part in bars["proposal"].stages] == [
         ("Sales Pipeline", "Proposal Submitted - 50%", 1),
@@ -501,8 +501,8 @@ def test_the_side_chart_shows_open_deals_by_stage_and_what_each_counts() -> None
         ("Whales Pipeline", "Proposal Submitted 50%", 1),
     ]
     assert [(part.stage, part.deals, part.value_text) for part in bars["early"].stages] == [
-        ("Qualified Deal", 2, "$550k"),
-        ("Strategy Proposal Request", 1, "$450k"),
+        ("Qualified Deal", 2, "A$550K"),
+        ("Strategy Proposal Request", 1, "A$450K"),
     ]
 
 
@@ -517,14 +517,14 @@ def test_a_click_on_a_stage_lists_its_deals_the_quiet_ones_first() -> None:
     assert bars["early"].rows_total == 3
     plain = bars["early"].rows[1]
     assert (plain.line, plain.actions, plain.deal_id) == (
-        "Qualified Deal, $300k. Last contact 3 days ago.",
+        "Qualified Deal, A$300K. Last contact 3 days ago.",
         [],
         "o1",
     )
     assert plain.deal is not None
     assert (plain.deal.hubspot_deal_id, plain.deal.amount_text, plain.deal.counts) == (
         "o1",
-        "$300k",
+        "A$300K",
         D(60_000),
     )
     assert plain.deal.close_date == date(2026, 12, 20)
@@ -538,17 +538,17 @@ def test_each_deal_row_says_what_it_needs_and_offers_its_buttons() -> None:
     late = rows["o6"]
     assert (late.kind, late.line) == (
         "late_deal",
-        "Close date passed 12 days ago. Qualified Deal, $250k.",
+        "Close date passed 12 days ago. Qualified Deal, A$250K.",
     )
     assert [item.action for item in late.actions] == ["move_date", "draft_nudge"]
     assert [item.label for item in late.actions] == ["Move the date", "Draft a nudge"]
     never = rows["o8"]
     assert (never.kind, never.line) == (
         "quiet_deal",
-        "No contact on record. Proposal Submitted 50%, $2.5M.",
+        "No contact on record. Proposal Submitted 50%, A$2.5M.",
     )
     quiet = rows["o4"]
-    assert quiet.line == "No contact for 30 days. Proposal Submitted - 70%, $700k."
+    assert quiet.line == "No contact for 30 days. Proposal Submitted - 70%, A$700K."
     assert [item.action for item in quiet.actions] == ["draft_nudge", "set_reminder"]
     reminder = quiet.actions[1].reminder
     assert reminder is not None
@@ -560,17 +560,17 @@ def test_each_deal_row_says_what_it_needs_and_offers_its_buttons() -> None:
     asked = rows["o2"]
     assert (asked.kind, asked.line) == (
         "proposal",
-        "Proposal asked for 5 days ago. Strategy Proposal Request, $450k.",
+        "Proposal asked for 5 days ago. Strategy Proposal Request, A$450K.",
     )
     assert [item.action for item in asked.actions] == ["send_proposal", "set_reminder"]
     follow = rows["o3"]
     assert (follow.kind, follow.line) == (
         "deal_follow_up",
-        "Proposal in, no contact for 9 days. Proposal Submitted - 50%, $500k.",
+        "Proposal in, no contact for 9 days. Proposal Submitted - 50%, A$500K.",
     )
     assert [item.action for item in follow.actions] == ["draft_follow_up", "set_reminder"]
     won = rows["w3"]
-    assert (won.kind, won.line) == ("won_deal", "Won 2 days ago. $200k.")
+    assert (won.kind, won.line) == ("won_deal", "Won 2 days ago. A$200K.")
     hand_over = won.actions[0]
     assert (hand_over.action, hand_over.label) == ("hand_over", "Hand over to Ops")
     assert hand_over.reminder is not None
@@ -610,8 +610,8 @@ def test_the_answer_line_and_the_headline() -> None:
     dashboard = team()
     assert dashboard.answer.verdict == "Probably"  # Watch, and the forecast reaches $1.5M
     assert dashboard.answer.line == (
-        "Probably. $900k won of $1.5M this quarter. Forecast $2.29M by 31 Dec. 3 deals have gone "
-        "quiet."
+        "Probably. A$900K won of A$1.5M this quarter. Forecast A$2.29M by 31 Dec. 3 deals have "
+        "gone quiet."
     )
     assert [card.key for card in dashboard.kpis] == [
         "won_quarter",
@@ -630,7 +630,7 @@ def test_the_answer_line_and_the_headline() -> None:
         "Will we hit this quarter's sales target, and which deals need a push?"
     )
     behind = team(sales_target_quarter_aud=D(5_000_000))
-    assert behind.answer.line.startswith("Not yet. $900k won of $5M this quarter.")
+    assert behind.answer.line.startswith("Not yet. A$900K won of A$5M this quarter.")
 
 
 def test_just_me_counts_my_own_deals_with_no_team_target() -> None:
@@ -652,12 +652,12 @@ def test_just_me_counts_my_own_deals_with_no_team_target() -> None:
     )
     assert cover.note == (
         "Cover needs a target, and the quarter's target is the team's. Your open deals due by 31 "
-        "Dec count $990k toward the forecast."
+        "Dec count A$990K toward the forecast."
     )
     assert (rate.value, quiet.value) == (D(75), D(1))  # o7 is Kim's
     assert mine.answer.verdict is None
     assert mine.answer.line == (
-        "$600k won this quarter. Forecast $1.59M by 31 Dec. 1 deal has gone quiet."
+        "A$600K won this quarter. Forecast A$1.59M by 31 Dec. 1 deal has gone quiet."
     )
     assert pace_of(mine).target_line is None
     assert keys(mine.do_next) == ["quiet_deal:o7", "deal_follow_up:o3", "won_deal:w3"]
@@ -678,7 +678,7 @@ def test_the_notices_say_what_couldnt_be_counted() -> None:
     assert no_stages == [sales.NO_STAGES]
     empty = sales.build(sales_facts(), whole_team(), "team", settings())
     assert empty.notices == [sales.NO_DEALS]
-    assert empty.answer.line == ("Not yet. $0 won of $1.5M this quarter. Forecast $0 by 31 Dec.")
+    assert empty.answer.line == ("Not yet. A$0 won of A$1.5M this quarter. Forecast A$0 by 31 Dec.")
     closed = sales_facts(deals=(sales_deal("c1", "s1", KIM, "Archived", closed=True),))
     assert sales.build(closed, whole_team(), "team", settings()).notices == [
         "1 deal is at a stage HubSpot closes that isn't won or lost, so they don't count."

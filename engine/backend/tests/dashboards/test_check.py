@@ -118,13 +118,13 @@ def test_the_weeks_numbers_are_counted_as_the_dashboards_count_them() -> None:
         "  Meetings held by the team (not cancelled): 1",
         "  First meetings with new leads: 1",
         "  New leads: 3 (companies HubSpot got with an owner: 2; sent by the Lead Finder: 1)",
-        "  Deals won: 1, $300k",
-        "  Deals lost (closed lost or dissolved): 0, $0",
+        "  Deals won: 1, A$300K",
+        "  Deals lost (closed lost or dissolved): 0, A$0",
         "    Waiting for a follow-up: 2. Target: none. Needs you.",
-        "    Pipeline cover (this quarter): 2.3x. Target 1.0x. On track. $1.39M weighted, from "
-        "the open deals due by 31 Dec, against $600k left to win. 1 open deal has no close "
+        "    Pipeline cover (this quarter): 2.3x. Target 1.0x. On track. A$1.39M weighted, from "
+        "the open deals due by 31 Dec, against A$600K left to win. 1 open deal has no close "
         "date, so it does not count.",
-        "    Proposal: 3 deals, $3.7M; counts $600k; 2 gone quiet",
+        "    Proposal: 3 deals, A$3.7M; counts A$600K; 2 gone quiet",
         "  Sales Pipeline",
         "    Qualified Deal: early (20% in the forecast). 40 deals in our copy.",
         "    Ordered - Contract Signed: won. 1,815 deals in our copy.",
@@ -208,9 +208,9 @@ async def test_the_command_prints_numbers_only_from_the_test_database(
         "  First meetings with new leads: 2",
         # The KPI at the week's end counts the same 7 days as the week's own number.
         "    Calls made (last 7 days): 1. Target 28: 14 a rep a week, 2 reps. Behind.",
-        "  Deals won: 1, $200k",
+        "  Deals won: 1, A$200K",
         # At midnight after Sun 6 Dec, 67 of the quarter's 92 days were gone: $1.09M.
-        "    Won this quarter: $600k. Target $1.5M. Where we should have been then: $1.09M. "
+        "    Won this quarter: A$600K. Target A$1.5M. Where we should have been then: A$1.09M. "
         "Behind.",
         "  Whales Pipeline",
         "    Contract Signed - transfer to main pipeline: won. 1 deal in our copy.",

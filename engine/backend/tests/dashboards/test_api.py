@@ -600,7 +600,8 @@ async def test_the_sales_pipeline_counts_from_our_deals_copy(world: World, boss:
     assert (rate["value"], rate["status"]) == ("66.7", None)  # 2 of 3: too few to judge
     assert (quiet["value"], quiet["status"]) == ("1", "needs_you")  # d6, never contacted
     assert body["answer"]["line"] == (
-        "Not yet. $600k won of $1.5M this quarter. Forecast $910k by 31 Dec. 1 deal has gone quiet."
+        "Not yet. A$600K won of A$1.5M this quarter. Forecast A$910K by 31 Dec. 1 deal has gone "
+        "quiet."
     )
     pace, stages = body["charts"]
     assert (pace["kind"], pace["forecast"], pace["days_gone"]) == ("pace", "910000.00", 62)
@@ -642,7 +643,7 @@ async def test_just_me_on_sales_counts_my_own_deals_with_no_team_target(
     assert cover["value_text"] == "No target"
     assert quiet["value"] == "0"  # d4: the company was in touch 4 days ago
     assert mine["answer"]["line"] == (
-        "$400k won this quarter. Forecast $650k by 31 Dec."  # $400k + d4's $250k
+        "A$400K won this quarter. Forecast A$650K by 31 Dec."  # $400k + d4's $250k
     )
 
 
@@ -677,7 +678,8 @@ async def test_the_overview_shows_each_module_i_may_see_and_needs_you_today(
         ("sales", "won_quarter"),
     ]
     assert body["kpis"][1]["why"] == (
-        "Not yet. $600k won of $1.5M this quarter. Forecast $910k by 31 Dec. 1 deal has gone quiet."
+        "Not yet. A$600K won of A$1.5M this quarter. Forecast A$910K by 31 Dec. 1 deal has gone "
+        "quiet."
     )
     assert body["answer"]["line"] == (
         "Not yet. Look first at BD pipeline: 1 of 8 first meetings booked. Leads stall before "

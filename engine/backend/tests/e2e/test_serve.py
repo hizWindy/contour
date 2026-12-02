@@ -416,11 +416,11 @@ async def test_the_dashboards_show_real_looking_numbers(session: AsyncSession) -
 
     sales = await read("sales")
     won, cover, rate, quiet = sales.kpis
-    assert (won.value_text, won.status) == ("$900k", "watch")
+    assert (won.value_text, won.status) == ("A$900K", "watch")
     assert (cover.value_text, rate.value_text, quiet.value_text) == ("2.6x", "67%", "4")
     assert sales.answer.line == (
-        "Probably. $900k won of $1.5M this quarter. Forecast $2.45M by 31 Dec. 4 deals have gone "
-        "quiet."
+        "Probably. A$900K won of A$1.5M this quarter. Forecast A$2.45M by 31 Dec. 4 deals have "
+        "gone quiet."
     )
     assert [row.kind for row in sales.do_next] == [
         "late_deal",
