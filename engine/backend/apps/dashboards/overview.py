@@ -72,7 +72,9 @@ def failed_notice(title: str) -> str:
 def look_first(parts: Sequence[Part]) -> list[DashboardOut]:
     """The modules counted, the one to look at first first (see the module text). `parts` come in
     the menu's order."""
-    counted = [(place, part.dashboard) for place, part in enumerate(parts) if part.dashboard]
+    counted = [
+        (place, part.dashboard) for place, part in enumerate(parts) if part.dashboard is not None
+    ]
     counted.sort(key=lambda pair: (SEVERITY[pair[1].status], -pair[1].amber, pair[0]))
     return [dashboard for _, dashboard in counted]
 

@@ -371,3 +371,22 @@ async def test_the_dashboards_show_real_looking_numbers(session: AsyncSession) -
     assert [card.module for card in overview.kpis] == ["bd", "sales"]
     assert [row.module for row in overview.do_next] == ["bd", "sales"]
     assert overview.answer.line.startswith("Not yet. Look first at BD pipeline:")
+
+
+@pytest.mark.integration
+async def test_the_demo_admin_is_pat_sample_in_hubspot_for_just_me(session: AsyncSession) -> None:
+    """With --auth, the demo Admin is linked to Pat Sample, so the Dashboards' Just me shows Pat's
+    numbers. It writes to this test database (the environment names it)."""
+    from core.auth.models import User
+    from tests.e2e.serve import DEMO_OWNER, PAT, make_demo_admin
+
+    said = await make_demo_admin(demo_password())
+    assert said == f"Made the demo Admin {DEMO_EMAIL} (or the username {DEMO_USERNAME})."
+    found = await session.scalar(select(User).where(User.email == DEMO_EMAIL))
+    assert found is not None
+    assert (found.role, found.hubspot_owner_id, found.hubspot_owner_matched_by) == (
+        "platform_admin",
+        PAT,
+        "person",
+    )
+    assert DEMO_OWNER == PAT
