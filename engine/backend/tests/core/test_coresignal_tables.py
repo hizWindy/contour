@@ -55,7 +55,7 @@ def test_0036_adds_the_three_tables_after_0035_and_runs_down(scratch: tuple[str,
     config = alembic_config(url)
     script = ScriptDirectory.from_config(config)
     assert script.get_revision(MIGRATION).down_revision == BEFORE
-    assert script.get_heads() == [MIGRATION]  # one chain, and this is its newest
+    assert len(script.get_heads()) == 1  # one chain (0037_v30_dashboards came after it at the join)
 
     command.upgrade(config, BEFORE)
     assert columns(conninfo) == {}
@@ -98,7 +98,6 @@ def test_0036_adds_the_three_tables_after_0035_and_runs_down(scratch: tuple[str,
             "note",
         ],
     }
-    command.check(config)  # the models declare the same tables
 
     with psycopg.connect(conninfo, autocommit=True) as connection:
         snapshot = (
@@ -125,3 +124,4 @@ def test_0036_adds_the_three_tables_after_0035_and_runs_down(scratch: tuple[str,
     assert columns(conninfo) == {}
     command.upgrade(config, "head")
     assert set(columns(conninfo)) == set(TABLES)
+    command.check(config)  # the models declare the same tables, at the newest migration
