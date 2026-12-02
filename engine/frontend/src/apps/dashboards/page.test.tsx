@@ -7,14 +7,12 @@
  * Nothing is sent on its own. Made-up names only.
  */
 import { act, screen, waitFor, within } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
 import { keepCardDraft } from '@/apps/assistant/card/drafts'
 import { closeCard, openedCard, type CardRequest } from '@/apps/assistant/card/store'
-import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import { stopDrafts } from './draft-queue'
-import { asked, dashboardServer, meAs, problem, WORDS, type ServerOptions } from './fake-server'
+import { asked, meAs, problem, WORDS } from './fake-server'
 import {
   BD,
   BD_MODULE,
@@ -22,41 +20,16 @@ import {
   FUNNEL,
   listOf,
   NOTICE,
+  OVERVIEW,
   OVERVIEW_MODULE,
   PRE_READ_ROW,
   SALES_MODULE,
 } from './fixtures'
-import DashboardsPage from './index'
-
-const LAZY = 5000
-const ADMIN = meAs('admin', [])
-
-function renderAt(path: string, options: ServerOptions = {}) {
-  const server = dashboardServer(options)
-  const router = createMemoryRouter(
-    [
-      { path: '/dashboards', element: <DashboardsPage /> },
-      { path: '/dashboards/:module', element: <DashboardsPage /> },
-      { path: '/assistant/meetings', element: <h1>Meetings</h1> },
-      { path: '/assistant/meetings/:formId', element: <h1>Pre-read</h1> },
-      { path: '*', element: <h1>Elsewhere</h1> },
-    ],
-    { initialEntries: [path] },
-  )
-  const result = renderWithProviders(<RouterProvider router={router} />, {
-    withRouter: false,
-    queryClient: createTestQueryClient(),
-  })
-  return { ...result, router, server }
-}
+import { ADMIN, LAZY, renderAt, shown } from './test-page'
 
 /** The BD pipeline, drawn: its question card is there. */
 async function bdShown() {
-  return screen.findByRole(
-    'region',
-    { name: 'Are we booking enough first meetings, and where do leads stall?' },
-    { timeout: LAZY },
-  )
+  return shown(BD.question)
 }
 
 function openDraft(): CardRequest | null {
@@ -113,7 +86,7 @@ describe.each([
 })
 
 describe('a module this website hasn’t built', () => {
-  it.each([['/dashboards/sales'], ['/dashboards/nothing-here']])(
+  it.each([['/dashboards/claims'], ['/dashboards/nothing-here']])(
     'says so plainly at %s, and is never asked for',
     async (path) => {
       const { server } = renderAt(path, { list: listOf([BD_MODULE, SALES_MODULE]) })
@@ -214,15 +187,14 @@ describe('the star', () => {
     expect(screen.queryByRole('button', { name: /first$/ })).toBeNull()
   })
 
-  it('opens on a dashboard this website has built when the server’s first isn’t yet', async () => {
-    // The server lists Overview first (built there before here): BD opens, not "not built yet".
+  it('opens on the Overview when the server lists it first', async () => {
     const { router } = renderAt('/dashboards', {
       list: listOf([OVERVIEW_MODULE, BD_MODULE, SALES_MODULE]),
     })
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/dashboards/bd')
+      expect(router.state.location.pathname).toBe('/dashboards/overview')
     })
-    await bdShown()
+    await shown(OVERVIEW.question)
   })
 
   it('opens on the starred dashboard from the tab’s own address', async () => {
@@ -507,6 +479,56 @@ describe('the BD pipeline', () => {
     expect(within(list).queryByRole('button', { name: /^Draft all/ })).toBeNull()
     await user.keyboard(' ')
     expect(step).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('lights your own bar, and lists a rep’s first meetings on a click, no deal yet first', async () => {
+    const { user } = renderAt('/dashboards/bd', { list: listOf([BD_MODULE]) })
+    await bdShown()
+    const reps = screen.getByRole('region', { name: 'First meetings by rep, last 30 days' })
+    expect(
+      within(within(reps).getByRole('list', { name: 'Key' }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['You', 'Everyone else', 'Target 4 a rep a month'])
+    const jo = within(reps).getByRole('button', { name: /^Jo Sample: 2\..* You\.$/ })
+    await user.click(jo)
+    expect(jo).toHaveAttribute('aria-pressed', 'true')
+    const list = screen.getByRole('region', { name: 'Do next' })
+    expect(within(list).getByRole('heading', { level: 3 })).toHaveTextContent(
+      "Jo Sample's first meetings, 2",
+    )
+    expect(
+      [...list.querySelectorAll<HTMLElement>('[data-item]')].map((item) => item.dataset.item),
+    ).toEqual(['open_deal:303', 'met:308'])
+    // A meeting with a deal opened since has nothing to do.
+    const met = list.querySelector<HTMLElement>('[data-item="met:308"]')
+    expect(met).toHaveTextContent('Met 9 days ago. Deal opened 2 days ago.')
+    // One rep's list: whose each row is goes without saying.
+    expect(met).not.toHaveTextContent('Jo Sample')
+    expect(within(met as HTMLElement).queryAllByRole('button')).toHaveLength(0)
+    expect(screen.getByText('2 first meetings for Jo Sample.')).toBeInTheDocument()
+
+    // A step picked lets the bar go: one list at a time.
+    await user.click(screen.getByRole('button', { name: /^Called: 8 leads/ }))
+    expect(jo).toHaveAttribute('aria-pressed', 'false')
+    expect(within(list).getByRole('heading', { level: 3 })).toHaveTextContent(
+      'Called, no meeting yet, 28',
+    )
+  })
+
+  it('lists a week’s first meetings on Just me, and says so when there were none', async () => {
+    const { user } = renderAt('/dashboards/bd?scope=me', { list: listOf([BD_MODULE]) })
+    await bdShown()
+    const weeks = await screen.findByRole('region', { name: 'My first meetings, week by week' })
+    await user.click(within(weeks).getByRole('button', { name: /^3 Dec: 1\./ }))
+    const list = screen.getByRole('region', { name: 'Do next' })
+    expect(within(list).getByRole('heading', { level: 3 })).toHaveTextContent(
+      'First meetings in the week to 3 Dec, 1',
+    )
+    await user.click(within(weeks).getByRole('button', { name: /^15 Oct: 0\./ }))
+    expect(within(list).getByText('No first meetings that week.')).toHaveClass('font-serif')
+    await user.click(within(weeks).getByRole('button', { name: 'Show all' }))
+    expect(within(list).getAllByRole('heading', { level: 3 })).toHaveLength(4)
   })
 
   it('says who stopped at the last step is nobody: those leads have a deal', async () => {

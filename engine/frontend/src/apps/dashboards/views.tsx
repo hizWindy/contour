@@ -1,13 +1,13 @@
 /**
- * Each built module's view, by its key (PLAN-V30 T3-1). A module drops in as one more entry here,
- * and its key in `BUILT_MODULES` (`params.ts`, read by the prefetch without this file's code):
- *
- *   sales: { draw: (props) => <SalesView {...props} />, scoped: true },       // T4-2
- *   overview: { draw: (props) => <OverviewView {...props} />, scoped: false }, // T4-3
- *
- * A key with no view here shows "This dashboard isn't built yet", and is never asked for.
+ * Each built module's view, by its key (PLAN-V30 T3-1, T4-1 to T4-3), in the switcher's order. A
+ * module drops in as one more entry here, and its key in `BUILT_MODULES` (`params.ts`, read by the
+ * prefetch without this file's code). A key with no view here shows "This dashboard isn't built
+ * yet", and is never asked for.
  */
 import type { ReactNode } from 'react'
+import type { DashboardsOut } from '@/api/types'
+import { OverviewView } from './overview-view'
+import { SalesView } from './sales-view'
 import { StandardView, type ViewProps } from './standard-view'
 
 export interface ModuleView {
@@ -18,10 +18,25 @@ export interface ModuleView {
    * counted, the page keeps the switch's room, so nothing jumps when the numbers come.
    */
   scoped: boolean
+  /** Its shape while it is counted: how many KPI cards (from the list, for the Overview), and charts. */
+  cards: (list: DashboardsOut | undefined) => number
+  charts: boolean
+}
+
+/** The Overview's cards: one for each other dashboard on the list. */
+function otherModules(list: DashboardsOut | undefined): number {
+  return list ? list.modules.filter((module) => module.key !== 'overview').length : 2
 }
 
 export const VIEWS: Readonly<Record<string, ModuleView>> = {
-  bd: { draw: (props) => <StandardView {...props} />, scoped: true },
+  overview: {
+    draw: (props) => <OverviewView {...props} />,
+    scoped: true,
+    cards: otherModules,
+    charts: false,
+  },
+  bd: { draw: (props) => <StandardView {...props} />, scoped: true, cards: () => 4, charts: true },
+  sales: { draw: (props) => <SalesView {...props} />, scoped: true, cards: () => 4, charts: true },
 }
 
 /** The module's view, or null when this website hasn't built it. */

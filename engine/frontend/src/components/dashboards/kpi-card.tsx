@@ -12,6 +12,10 @@
  *
  * A blank target shows no target line, no pace line and no status, whatever the server sends. A
  * screen reader hears the name, the value, then the status, though the status sits top right.
+ * With no number, the card says the server's words for why ("None yet", "Target reached").
+ *
+ * On the Overview, a line over the name says which dashboard the card comes from (`eyebrow`), and
+ * the card is named by both: "BD pipeline, First meetings booked".
  */
 import { ArrowDown, ArrowUp, Info, Minus, type LucideIcon } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
@@ -32,6 +36,8 @@ const CHANGE_ICONS: Readonly<Record<DashChange['direction'], LucideIcon>> = {
 
 export interface KpiCardProps {
   kpi: Kpi
+  /** A line over the name: the dashboard the card comes from, on the Overview ("BD pipeline"). */
+  eyebrow?: string | null
   /** Something under the meaning, like Overview's link to the dashboard: "Open BD pipeline". */
   footer?: ReactNode
   /** The name's heading level. Default 3: under the page's h1 and the question's h2. */
@@ -39,8 +45,9 @@ export interface KpiCardProps {
   className?: string
 }
 
-export function KpiCard({ kpi, footer, headingLevel = 3, className }: KpiCardProps) {
+export function KpiCard({ kpi, eyebrow, footer, headingLevel = 3, className }: KpiCardProps) {
   const nameId = useId()
+  const eyebrowId = useId()
   const Heading = `h${headingLevel.toString()}` as 'h2' | 'h3' | 'h4'
   const target = kpi.target
   const status = target ? kpi.status : null
@@ -52,23 +59,30 @@ export function KpiCard({ kpi, footer, headingLevel = 3, className }: KpiCardPro
     <DashCard
       size="sm"
       role="group"
-      aria-labelledby={nameId}
+      aria-labelledby={eyebrow ? `${eyebrowId} ${nameId}` : nameId}
       data-slot="kpi-card"
       data-kpi={kpi.key}
       className={cn('h-full gap-3', className)}
     >
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 px-(--card-spacing)">
-        <Heading
-          id={nameId}
-          className="col-start-1 row-start-1 text-ui font-semibold text-balance text-foreground"
-        >
-          {kpi.name}
-        </Heading>
+        <div className="col-start-1 row-start-1 flex min-w-0 flex-col gap-0.5">
+          {eyebrow ? (
+            <p id={eyebrowId} className="text-caption text-muted-foreground">
+              {eyebrow}
+              <span className="sr-only">,</span>
+            </p>
+          ) : null}
+          <Heading id={nameId} className="text-ui font-semibold text-balance text-foreground">
+            {kpi.name}
+          </Heading>
+        </div>
         <p className="col-span-2 row-start-2 text-title font-semibold text-foreground">
           {kpi.value ? (
             <DashNumber value={kpi.value} />
           ) : (
-            <span className="text-ui font-normal text-muted-foreground">{NOT_KNOWN}</span>
+            <span className="text-ui font-normal text-muted-foreground">
+              {kpi.blank?.trim() || NOT_KNOWN}
+            </span>
           )}
         </p>
         {status ? (

@@ -1,6 +1,7 @@
 /**
- * The Dashboards tab (PLAN-V30 T3-1 and T4-1; "Decided in chat" 1 to 6; choices 2 and 18 to 24).
- * Built, waiting for Al-khair's look against the design canvas's page 3 (TBC).
+ * The Dashboards tab (PLAN-V30 T3-1 and T4-1 to T4-3; "Decided in chat" 1 to 6; choices 2 and 18
+ * to 27): the Overview, the BD pipeline and the Sales pipeline. Built, waiting for Al-khair's look
+ * against the design canvas's page 3 (TBC).
  *
  * - **Which dashboards:** the ones the server lists for my ticks (`GET /dashboards`), Overview
  *   first. One means no switcher: the page opens straight on it, with its own name as the title.
@@ -183,7 +184,13 @@ function ModulePage({ moduleKey, scope }: { moduleKey: string; scope: DashboardS
       </>
     )
   } else {
-    body = <DashboardSkeleton scoped={view?.scoped} />
+    body = (
+      <DashboardSkeleton
+        scoped={view?.scoped}
+        cards={view?.cards(list.data)}
+        charts={view?.charts}
+      />
+    )
   }
 
   return (

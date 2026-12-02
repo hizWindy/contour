@@ -357,8 +357,9 @@ export type ReviewSource = Schemas['ReviewSource']
 export type DealFillOut = Schemas['DealFillOut']
 export type DealFillLine = Schemas['DealFillLine']
 
-// The Dashboards tab (PLAN-V30 T3-1, T4-1): the modules open to me with my star, one module (the
-// question, today's answer, the KPIs, the charts with their click lists, and Do next), and the star
+// The Dashboards tab (PLAN-V30 T3-1, T4-1 to T4-3): the modules open to me with my star, one module
+// (the question, today's answer, the KPIs, the charts with their click lists, and Do next), and the
+// star. BD's charts are a funnel and bars; Sales' are the pace and the stages; the Overview has none.
 export type DashboardsOut = Schemas['DashboardsOut']
 export type DashboardModule = Schemas['ModuleOut']
 export type DashboardOut = Schemas['DashboardOut']
@@ -369,6 +370,13 @@ export type DashboardChart = DashboardOut['charts'][number]
 export type DashboardFunnel = Schemas['FunnelChart']
 export type DashboardFunnelStep = Schemas['FunnelStep']
 export type DashboardBars = Schemas['BarsChart']
+export type DashboardBar = Schemas['BarOut']
+export type DashboardPace = Schemas['PaceChart']
+export type DashboardPacePoint = Schemas['PacePoint']
+export type DashboardStages = Schemas['StagesChart']
+export type DashboardStageBar = Schemas['StageBar']
+export type DashboardStageSlice = Schemas['StageSlice']
+export type DashboardDeal = Schemas['DealRef']
 export type DashboardRow = Schemas['RowOut']
 export type DashboardAction = Schemas['ActionOut']
 export type DashboardReminder = Schemas['ReminderOut']

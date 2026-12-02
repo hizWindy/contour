@@ -15,7 +15,8 @@
  * - **The buttons sit beside the words** where the card is 36rem wide or more, and under them
  *   on a phone, so an action keeps one place down the list.
  * - **A group shows its full count** beside its title when only its first rows are listed
- *   (`total`), with one line under it (`note`): "The 25 most urgent of 40."
+ *   (`total`), with one line under it (`note`): "The 25 most urgent of 40." A group that always
+ *   holds one row can leave its count out (`count: false`).
  */
 import {
   AlarmClockPlus,
@@ -206,10 +207,14 @@ export function DoNextList({
               <div className="flex min-w-0 flex-col gap-0.5">
                 <Sub className="text-ui font-semibold text-foreground">
                   {group.title}
-                  <span className="sr-only">,</span>{' '}
-                  <span className="font-normal text-muted-foreground tabular-nums">
-                    {(group.total ?? group.items.length).toString()}
-                  </span>
+                  {group.count === false ? null : (
+                    <>
+                      <span className="sr-only">,</span>{' '}
+                      <span className="font-normal text-muted-foreground tabular-nums">
+                        {(group.total ?? group.items.length).toString()}
+                      </span>
+                    </>
+                  )}
                 </Sub>
                 {group.note ? (
                   <p className="text-caption text-muted-foreground">{group.note}</p>

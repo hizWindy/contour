@@ -5,17 +5,17 @@
  *
  * 1. **The question** and today's answer, when it was counted, and how it was counted (notices).
  * 2. **The KPI cards**, in the server's order: the headline first.
- * 3. **The charts:** the main one (the funnel) and the side one, side by side where there is room.
- *    A chart kind this website doesn't know yet is left out, never a crash.
+ * 3. **The charts:** the main one (the funnel) and the side one (first meetings by rep, your own
+ *    bar lit, or my own weeks), side by side where there is room. A chart kind this website
+ *    doesn't know yet is left out, never a crash.
  * 4. **Do next**, grouped by why each row is there. A click, Enter or Space on a funnel's step lists
  *    who stopped there instead, with "Draft all" on the biggest drop (the page's one Navy button);
- *    again, or "Show all", goes back. When the list is wholly below the screen, it comes into view.
+ *    on a bar, the first meetings it counts. Again, or "Show all", goes back. When the list is
+ *    wholly below the screen, it comes into view.
  *
  * Each button goes to a flow the website already has (`actions.ts`, `use-row-actions.ts`), and
  * nothing is sent on its own.
  */
-import { useRef, useState } from 'react'
-import { useMe } from '@/api/hooks/auth'
 import type {
   DashboardBars,
   DashboardChart,
@@ -24,8 +24,6 @@ import type {
   DashboardRow,
   DashboardScope,
 } from '@/api/types'
-import { hubSpotUserOf } from '@/auth/hubspot-user'
-import { canUse } from '@/auth/can'
 import {
   BarRows,
   ChartCard,
@@ -35,17 +33,21 @@ import {
   KpiCard,
   KpiGrid,
   QuestionCard,
+  type DoNextGroup,
 } from '@/components/dashboards'
-import { useStill } from '@/components/motion/use-still'
-import { doNextGroups, DRAFT_ALL, stepGroup, type RowAccess } from './actions'
-import { answerOf, barsOf, isWeekly, kpiOf, stepsOf } from './map'
+import { doNextGroups, DRAFT_ALL, listGroup, stepGroup } from './actions'
+import { answerOf, barsOf, barsPickable, isWeekly, kpiOf, stepsOf } from './map'
 import { useRowActions } from './use-row-actions'
+import { usePick, useRowAccess } from './use-view'
 import {
+  barPickedWords,
+  barTitle,
   countedWords,
   EARLIER_WEEKS,
   LAST_STEP,
   moreBars,
   NO_NEW_LEADS,
+  noBarMeetings,
   NOBODY_STOPPED,
   pickedWords,
   THIS_WEEK,
@@ -56,14 +58,10 @@ export interface ViewProps {
   scope: DashboardScope
 }
 
-/** What this person may open, beyond the buttons the server already chose for them. */
-function useRowAccess(): RowAccess {
-  const me = useMe().data
-  return {
-    companies: canUse(me, 'companies.companies'),
-    deals: canUse(me, 'companies.deals'),
-    hubspot: hubSpotUserOf(me) !== 'none',
-  }
+/** The part of a chart that is picked: a funnel's step, or a bar of the side chart. */
+interface Picked {
+  chart: 'step' | 'bar'
+  key: string
 }
 
 function isFunnel(chart: DashboardChart): chart is DashboardFunnel {
@@ -106,8 +104,19 @@ function Funnel({
   )
 }
 
-/** Bars against a target: first meetings by rep, or my own week by week. */
-function Bars({ chart }: { chart: DashboardBars }) {
+/**
+ * Bars against a target: first meetings by rep (your own lit), or my own weeks (this week lit). A
+ * bar can be picked to list the first meetings it counts.
+ */
+function Bars({
+  chart,
+  picked,
+  onPick,
+}: {
+  chart: DashboardBars
+  picked: string | null
+  onPick: ((key: string | null) => void) | null
+}) {
   const weekly = isWeekly(chart)
   const howToRead =
     chart.more > 0 ? `${chart.how_to_read} ${moreBars(chart.more)}` : chart.how_to_read
@@ -120,37 +129,57 @@ function Bars({ chart }: { chart: DashboardBars }) {
         marker: chart.target_line ?? undefined,
         ...(weekly ? { highlight: THIS_WEEK, value: EARLIER_WEEKS } : {}),
       }}
+      selected={picked}
+      onSelect={onPick}
     />
   )
 }
 
 export function StandardView({ dashboard, scope }: ViewProps) {
   const access = useRowAccess()
-  const still = useStill()
   const funnel = dashboard.charts.find(isFunnel) ?? null
+  const bars = dashboard.charts.find(isBars) ?? null
   const actions = useRowActions(funnel)
-  const [picked, setPicked] = useState<string | null>(null)
-  const list = useRef<HTMLDivElement>(null)
-  const step = funnel && picked ? (funnel.steps.find((one) => one.key === picked) ?? null) : null
+  const { picked, pick, list } = usePick<Picked>()
+  const step =
+    funnel && picked?.chart === 'step'
+      ? (funnel.steps.find((one) => one.key === picked.key) ?? null)
+      : null
+  const bar =
+    bars && picked?.chart === 'bar'
+      ? (bars.bars.find((one) => one.key === picked.key) ?? null)
+      : null
+  const weekly = bars ? isWeekly(bars) : false
 
-  const pick = (key: string | null): void => {
-    setPicked(key)
-    if (key === null) return
-    // The list changed below: when none of it is on the screen, it comes into view (only then, so
-    // the funnel stays put while it can be seen).
-    requestAnimationFrame(() => {
-      const box = list.current
-      if (!box || box.getBoundingClientRect().top < window.innerHeight) return
-      box.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' })
-    })
+  // The list under the charts: who stopped at the picked step, the picked bar's first meetings, or
+  // Do next.
+  let rows: readonly DashboardRow[] = dashboard.do_next
+  let groups: DoNextGroup[]
+  let empty: string | undefined
+  let said = ''
+  if (funnel && step) {
+    rows = step.rows
+    groups = [stepGroup(funnel, step, access, scope, actions.busy)]
+    empty = step.key === funnel.steps.at(-1)?.key ? LAST_STEP : NOBODY_STOPPED
+    said = pickedWords(step.rows_total, step.label)
+  } else if (bar) {
+    rows = bar.rows ?? []
+    const total = bar.rows_total ?? rows.length
+    const title = barTitle(bar.label, weekly)
+    // One rep's list: whose each row is goes without saying.
+    groups = [
+      listGroup(
+        { key: `bar:${bar.key}`, title, rows, total, owners: false },
+        access,
+        scope,
+        actions.busy,
+      ),
+    ]
+    empty = noBarMeetings(weekly)
+    said = barPickedWords(total, bar.label, weekly)
+  } else {
+    groups = doNextGroups(rows, access, scope, actions.busy)
   }
-
-  const rows: readonly DashboardRow[] = step ? step.rows : dashboard.do_next
-  const groups =
-    funnel && step
-      ? [stepGroup(funnel, step, access, scope, actions.busy)]
-      : doNextGroups(dashboard.do_next, access, scope, actions.busy)
-  const lastStep = funnel?.steps.at(-1)?.key
   // "Draft all" on the biggest drop is the page's one Navy button, while its step is picked.
   const [head] = groups
   const main = step && head?.bulk ? head.key : null
@@ -173,9 +202,27 @@ export function StandardView({ dashboard, scope }: ViewProps) {
           <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             {dashboard.charts.map((chart) =>
               isFunnel(chart) ? (
-                <Funnel key={chart.key} funnel={chart} picked={picked} onPick={pick} />
+                <Funnel
+                  key={chart.key}
+                  funnel={chart}
+                  picked={picked?.chart === 'step' ? picked.key : null}
+                  onPick={(key) => {
+                    pick(key === null ? null : { chart: 'step', key })
+                  }}
+                />
               ) : isBars(chart) ? (
-                <Bars key={chart.key} chart={chart} />
+                <Bars
+                  key={chart.key}
+                  chart={chart}
+                  picked={picked?.chart === 'bar' ? picked.key : null}
+                  onPick={
+                    barsPickable(chart)
+                      ? (key) => {
+                          pick(key === null ? null : { chart: 'bar', key })
+                        }
+                      : null
+                  }
+                />
               ) : null,
             )}
           </div>
@@ -185,7 +232,7 @@ export function StandardView({ dashboard, scope }: ViewProps) {
         <DoNextList
           groups={groups}
           main={main}
-          emptyText={step ? (step.key === lastStep ? LAST_STEP : NOBODY_STOPPED) : undefined}
+          emptyText={empty}
           onAction={(item, action) => {
             const row = rows.find((one) => one.key === item.key)
             if (row) actions.onRow(row, action.key)
@@ -195,7 +242,7 @@ export function StandardView({ dashboard, scope }: ViewProps) {
           }}
         />
         <p className="sr-only" aria-live="polite" aria-atomic="true">
-          {step ? pickedWords(step.rows_total, step.label) : ''}
+          {said}
         </p>
       </div>
     </>

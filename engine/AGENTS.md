@@ -177,11 +177,13 @@ frontend/
                        accounts.tsx (My accounts, T4-2) and reason.tsx (a pick's reasons and badge)
   src/apps/deals/      the Deals tab (PLAN-V29 T5-5): index.tsx (the list), deal-page.tsx, review.tsx,
                        fills.tsx, email.tsx, task-dialog.tsx and hold-dialog.tsx (the 5-second hold)
-  src/apps/dashboards/ the Dashboards tab (PLAN-V30 T3-1, T4-1), first in the menu: index.tsx (the page),
-                       views.tsx (each built module's view), standard-view.tsx (BD pipeline), map.ts
-                       (the server's JSON for the shared pieces in src/components/dashboards/),
-                       actions.ts and use-row-actions.ts (where each row's button goes), draft-queue.ts
-                       ("Draft all" for follow-ups)
+  src/apps/dashboards/ the Dashboards tab (PLAN-V30 T3-1, T4-1 to T4-3), first in the menu: index.tsx
+                       (the page), views.tsx (each built module's view), standard-view.tsx (BD
+                       pipeline), sales-view.tsx with pace-chart.tsx and pace.ts (Sales pipeline),
+                       overview-view.tsx, use-view.ts (what the views share), map.ts (the server's JSON
+                       for the shared pieces in src/components/dashboards/), actions.ts and
+                       use-row-actions.ts (where each row's button goes), drafts.ts (the task cards),
+                       draft-queue.ts ("Draft all" for follow-ups), test-page.tsx (the page in a test)
   src/test/            test helpers, and the design and contrast checks
 ```
 

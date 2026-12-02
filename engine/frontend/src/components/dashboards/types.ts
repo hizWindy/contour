@@ -91,6 +91,11 @@ export interface Kpi {
   name: string
   /** Today's number. Null while it isn't known. */
   value: DashValue | null
+  /**
+   * What the card says where there is no number, in the server's words: "None yet", "No target",
+   * "Target reached". Left out: "Not known yet".
+   */
+  blank?: string | null
   /** Null when the target is blank: then no target line, no pace line and no status. */
   target: KpiTarget | null
   /** Where the number should be today, when time matters (a quarter's money). */
@@ -195,6 +200,11 @@ export interface DoNextGroup {
   total?: number | null
   /** One line under the title: "The 25 most urgent of 40." */
   note?: string | null
+  /**
+   * Shows how many beside the title (the default). Off for a group that always holds one row, like
+   * the Overview's most urgent row from each dashboard, where "1" says nothing.
+   */
+  count?: boolean
 }
 
 /** Whose numbers a dashboard counts (PLAN-V30 choice 23). */

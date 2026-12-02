@@ -1,9 +1,11 @@
 /**
- * What a click on a dashboard row's button does (PLAN-V30 T4-1, choice 24). Which button goes where
- * is `actions.ts`; the buttons that only open a page are links there, so they never come here.
+ * What a click on a dashboard row's button does (PLAN-V30 T4-1 to T4-3, choices 24 and 25). Which
+ * button goes where is `actions.ts`; the buttons that only open a page (Call now, Open a deal, Move
+ * the date) are links there, so they never come here.
  *
- * - **Draft a follow-up** and **Set a reminder** open the Assistant's review card with the task
- *   drafted (`drafts.ts`). The rep checks it and sends it, with its 5 second hold and Undo.
+ * - **Draft a follow-up**, **Draft a nudge**, **Send the proposal**, **Set a reminder** and **Hand
+ *   over to Ops** open the Assistant's review card with the task drafted (`drafts.ts`). The rep
+ *   checks it and sends it, with its 5 second hold and Undo.
  * - **Draft the pre-read** starts the meeting's pre-read, as Meetings' "Draft it" does, then opens
  *   its page to check and send. A meeting typed in (no HubSpot id) opens New pre-read on Meetings
  *   with the company filled in.
@@ -27,7 +29,7 @@ import { preReadHref } from '@/apps/companies/meetings/params'
 import { changeDetail, toastProblem } from '@/lib/problems'
 import { busyKey, DRAFT_ALL, draftRowsOf } from './actions'
 import { cardChanged, startDrafts, stopDrafts, useDraftsRunning } from './draft-queue'
-import { followUpDraft, reminderDraft } from './drafts'
+import { followUpDraft, nudgeDraft, proposalDraft, reminderDraft } from './drafts'
 import { followUpsStart, OPEN_MEETINGS, preReadsFailed, preReadsOnMeetings } from './words'
 
 export interface RowActions {
@@ -97,7 +99,14 @@ export function useRowActions(funnel: DashboardFunnel | null): RowActions {
       case 'draft_follow_up':
         openCard({ kind: 'draft', draft: followUpDraft(row, by()) })
         return
+      case 'draft_nudge':
+        openCard({ kind: 'draft', draft: nudgeDraft(row, by()) })
+        return
+      case 'send_proposal':
+        openCard({ kind: 'draft', draft: proposalDraft(row, by()) })
+        return
       case 'set_reminder':
+      case 'hand_over':
         if (action.reminder) {
           openCard({ kind: 'draft', draft: reminderDraft(row, action.reminder, by()) })
         }
@@ -107,6 +116,7 @@ export function useRowActions(funnel: DashboardFunnel | null): RowActions {
         return
       case 'call_now':
       case 'open_deal':
+      case 'move_date':
         // Links: the list opens them itself.
         return
     }

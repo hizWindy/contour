@@ -15,9 +15,9 @@ import { visibleModules } from '@/shell/visible-modules'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import { asked, dashboardServer, meAs } from './fake-server'
-import { BD_MODULE, listOf } from './fixtures'
+import { BD_MODULE, listOf, OVERVIEW_MODULE, SALES_MODULE } from './fixtures'
 import { DASHBOARDS } from './module'
-import { BUILT_MODULES, isBuilt } from './params'
+import { BUILT_MODULES, isBuilt, openingOf } from './params'
 import { VIEWS } from './views'
 
 const LAZY = 5000
@@ -88,13 +88,25 @@ describe('Dashboards in the website', () => {
     expect(matchRoutes(routes, '/dashboards/bd')?.at(-1)?.route.path).toBe(':module')
   })
 
-  it('has a page for each module it calls built, and asks for no other', () => {
+  it('has a page for each module it calls built, in the switcher’s order, and asks for no other', () => {
     expect(Object.keys(VIEWS)).toEqual([...BUILT_MODULES])
-    // BD offers Whole team and Just me, so its loading shape keeps the switch's room.
-    expect(VIEWS.bd?.scoped).toBe(true)
-    expect(isBuilt('bd')).toBe(true)
-    expect(isBuilt('sales')).toBe(false)
-    expect(isBuilt('overview')).toBe(false)
+    expect(BUILT_MODULES).toEqual(['overview', 'bd', 'sales'])
+    // Each offers Whole team and Just me, so its loading shape keeps the switch's room.
+    expect(Object.values(VIEWS).map((view) => view.scoped)).toEqual([true, true, true])
+    // While it is counted, the Overview has a card for each other dashboard listed, and no charts.
+    const list = listOf([OVERVIEW_MODULE, BD_MODULE, SALES_MODULE])
+    expect(VIEWS.overview?.cards(list)).toBe(2)
+    expect(VIEWS.overview?.charts).toBe(false)
+    expect(VIEWS.sales?.cards(list)).toBe(4)
+    expect(isBuilt('claims')).toBe(false)
+  })
+
+  it('opens on one it has built when the server’s first is a module it hasn’t built yet', () => {
+    expect(openingOf({ opens: 'claims', modules: [{ key: 'claims' }, { key: 'bd' }] })).toBe('bd')
+    expect(openingOf({ opens: 'sales', modules: [{ key: 'overview' }, { key: 'sales' }] })).toBe(
+      'sales',
+    )
+    expect(openingOf({ opens: null, modules: [{ key: 'claims' }] })).toBeNull()
   })
 })
 

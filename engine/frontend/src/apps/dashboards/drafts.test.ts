@@ -4,8 +4,15 @@
  * and send. No AI read anything. Made-up names only.
  */
 import { describe, expect, it } from 'vitest'
-import { followUpDraft, nextWorkingDay, reminderDraft } from './drafts'
-import { CALL_ROW, FOLLOW_UP_ROW } from './fixtures'
+import { followUpDraft, nextWorkingDay, nudgeDraft, proposalDraft, reminderDraft } from './drafts'
+import {
+  CALL_ROW,
+  DEAL_FOLLOW_UP_ROW,
+  FOLLOW_UP_ROW,
+  LATE_ROW,
+  PROPOSAL_ROW,
+  WON_ROW,
+} from './fixtures'
 
 // 3 Dec 2026 is a Thursday in Melbourne (2 Dec, 9 pm in UTC).
 const THURSDAY = new Date('2026-12-02T21:00:00Z')
@@ -67,5 +74,41 @@ describe('a reminder', () => {
       THURSDAY,
     )
     expect(draft.due).toBe('2026-12-04')
+  })
+})
+
+describe('a deal’s tasks (Sales)', () => {
+  it('Draft a nudge is a call task to nudge the company, due the next working day, naming the deal', () => {
+    expect(nudgeDraft(LATE_ROW, 'u-1', THURSDAY)).toMatchObject({
+      action: 'task',
+      subject: 'Nudge Northwind',
+      kind: 'call',
+      due: '2026-12-04',
+      body: 'Northwind - Fitout: Close date passed 5 days ago. Qualified Deal, $450k.',
+      company: { found: { key: '301', name: 'Northwind' } },
+    })
+  })
+
+  it('Send the proposal is an email task to the company that asked for it', () => {
+    expect(proposalDraft(PROPOSAL_ROW, 'u-1', THURSDAY)).toMatchObject({
+      subject: 'Send the proposal to Sample Systems',
+      kind: 'email',
+      due: '2026-12-04',
+      body: 'Level 12 refit: Proposal asked for 3 days ago. Proposal Requested, $300k.',
+    })
+  })
+
+  it('a deal’s follow-up and its hand-over to Ops name the deal in their words', () => {
+    expect(followUpDraft(DEAL_FOLLOW_UP_ROW, 'u-1', THURSDAY)).toMatchObject({
+      subject: 'Follow up with Bluegum Sample',
+      body: 'Bluegum Sample - Office: Proposal in, no contact for 9 days. Proposal Submitted, $250k.',
+    })
+    const handOver = WON_ROW.actions[0]?.reminder
+    if (!handOver) throw new Error('no hand-over')
+    expect(reminderDraft(WON_ROW, handOver, 'u-1', THURSDAY)).toMatchObject({
+      subject: 'Hand over Sample Freight - Fitout to Ops',
+      kind: 'todo',
+      body: 'Sample Freight - Fitout: Won 2 days ago. $350k.',
+    })
   })
 })

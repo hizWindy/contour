@@ -1,5 +1,5 @@
 /**
- * A fake backend for the Dashboards tests (PLAN-V30 T3-1, T4-1). It answers as the routes do
+ * A fake backend for the Dashboards tests (PLAN-V30 T3-1, T4-1 to T4-3). It answers as the routes do
  * (`apps/dashboards/api.py`, `service.py`), in their own words, keeps the star between requests,
  * and records every request, so a test can check what was asked and how often. Made-up names only
  * (`fixtures.ts`).
@@ -16,7 +16,7 @@ import type {
   MeetingFormOut,
 } from '@/api/types'
 import type { Feature } from '@/auth/can'
-import { BD, BD_ME } from './fixtures'
+import { BD, BD_ME, OVERVIEW, SALES, SALES_ME } from './fixtures'
 
 const API = '/api/v1'
 
@@ -63,7 +63,7 @@ export interface ServerOptions {
   me?: unknown
   /** The list of modules; its star is kept as the server keeps it. */
   list?: DashboardsOut | Response
-  /** Each module by its key. Left out: BD answers with its sample, for each scope. */
+  /** Each module by its key. Left out: BD, Sales and Overview answer with their samples. */
   modules?: Partial<Record<string, Answer>>
   /** `PUT /dashboards/star`'s answer instead of saving it. */
   star?: Response
@@ -137,6 +137,14 @@ export function meAs(
 
 export const SIGN_IN_OFF = { auth_required: false, user: null, session: null }
 
+/** A module's sample for a scope, as the server would count it. */
+function sample(key: string, scope: DashboardScope): DashboardOut | undefined {
+  if (key === 'bd') return scope === 'me' ? BD_ME : BD
+  if (key === 'sales') return scope === 'me' ? SALES_ME : SALES
+  if (key === 'overview') return { ...OVERVIEW, scope }
+  return undefined
+}
+
 export function dashboardServer(options: ServerOptions = {}): DashboardServer {
   const server: DashboardServer = { sent: [], star: null }
   const listOf = (scope: DashboardScope): DashboardsOut | Response => {
@@ -181,8 +189,7 @@ export function dashboardServer(options: ServerOptions = {}): DashboardServer {
         if (stalled.includes(key) || stalled.includes(`${key}:${scope}`)) {
           return new Promise<Response>(() => undefined)
         }
-        const answer =
-          options.modules?.[key] ?? (key === 'bd' ? (scope === 'me' ? BD_ME : BD) : undefined)
+        const answer = options.modules?.[key] ?? sample(key, scope)
         if (answer === undefined) {
           return problem(404, WORDS.notFound.title, WORDS.notFound.detail, 'dashboard_not_found')
         }

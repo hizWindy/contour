@@ -60,6 +60,11 @@ export function firstOf(shown: number, total: number): string {
   return `The ${shown.toString()} most urgent of ${total.toString()}.`
 }
 
+/** The same, for a list newest first, like the deals won: "The 25 newest of 40." */
+export function newestOf(shown: number, total: number): string {
+  return `The ${shown.toString()} newest of ${total.toString()}.`
+}
+
 /** What a screen reader hears as a step is picked: "24 leads stopped at Called." */
 export function pickedWords(total: number, label: string): string {
   return `${total.toString()} ${total === 1 ? 'lead' : 'leads'} stopped at ${label}.`
@@ -72,6 +77,14 @@ const KIND_TITLES: Readonly<Record<string, string>> = {
   open_deal: 'Met, no deal yet',
   call: 'Not called yet',
   meeting: 'Meetings coming',
+  met: 'Met, deal opened',
+  // The Sales pipeline's deals.
+  late_deal: 'Close date passed',
+  quiet_deal: 'Gone quiet',
+  proposal: 'Proposal asked for',
+  deal_follow_up: 'Proposals to follow up',
+  won_deal: 'Won lately',
+  deal: 'Open deals',
 }
 
 export function kindTitle(kind: string): string {
@@ -88,6 +101,114 @@ export function moreBars(more: number): string {
   return more === 1
     ? "The 1 with the fewest isn't shown."
     : `The ${more.toString()} with the fewest aren't shown.`
+}
+
+/** A bar's click list, as the list under it is titled: a rep's, or a week's (to its last day). */
+export function barTitle(label: string, weekly: boolean): string {
+  return weekly ? `First meetings in the week to ${label}` : `${label}'s first meetings`
+}
+
+export function noBarMeetings(weekly: boolean): string {
+  return weekly ? 'No first meetings that week.' : 'No first meetings in the last 30 days.'
+}
+
+/** What a screen reader hears as a bar is picked: "3 first meetings for Jo Sample." */
+export function barPickedWords(total: number, label: string, weekly: boolean): string {
+  const count = `${total.toString()} first ${total === 1 ? 'meeting' : 'meetings'}`
+  return weekly ? `${count} in the week to ${label}.` : `${count} for ${label}.`
+}
+
+// --- The Sales pipeline ----------------------------------------------------------------------------
+
+/** The pace chart: the money won so far, against the target's pace, then the forecast. */
+export const WON_SO_FAR = 'Won so far'
+export const WON = 'won'
+export const FORECAST = 'Forecast'
+export const TODAY = 'Today'
+
+/** The pace chart's words for a screen reader, with the numbers as the chart writes them. */
+export function paceWords(parts: {
+  won: string
+  today: string
+  day: number
+  days: number
+  pace: string | null
+  target: string | null
+  forecast: string
+  end: string
+}): string {
+  const said = [
+    `${parts.won} won by ${parts.today}, day ${parts.day.toString()} of ${parts.days.toString()}.`,
+  ]
+  if (parts.pace !== null) said.push(`Where we should be today: ${parts.pace}.`)
+  if (parts.target !== null) said.push(`Target ${parts.target} by ${parts.end}.`)
+  said.push(`Forecast ${parts.forecast} by ${parts.end}.`)
+  return said.join(' ')
+}
+
+/** A day the pointer is on: "12 Nov: A$450K won. Where we should be: A$700K." */
+export function paceDayWords(day: string, won: string, pace: string | null): string {
+  return pace === null ? `${day}: ${won} won.` : `${day}: ${won} won. Where we should be: ${pace}.`
+}
+
+/** The deals won, as the picked chart lists them. */
+export const WON_TITLE = 'Won this quarter'
+export const NO_WON = 'No deals won yet this quarter.'
+
+/** The pace chart, as a button that lists the deals won: "Deals won this quarter: 12." */
+export function wonDealsWords(total: number): string {
+  return `Deals won this quarter: ${total.toString()}.`
+}
+
+/** What a screen reader hears as the chart is picked: "12 deals won this quarter." */
+export function wonPickedWords(total: number): string {
+  return `${total.toString()} ${total === 1 ? 'deal' : 'deals'} won this quarter.`
+}
+
+/** The stages chart's key: the outline and its solid part. */
+export const STAGE_OPEN = 'Open deals'
+export const STAGE_COUNTS = 'Counts in the forecast'
+
+/** Under a stage's bar: "3 deals, 1 gone quiet." */
+export function stageDetail(deals: number, quiet: number): string {
+  if (deals === 0) return 'No open deals.'
+  const count = `${deals.toString()} ${deals === 1 ? 'deal' : 'deals'}`
+  return quiet > 0 ? `${count}, ${quiet.toString()} gone quiet.` : `${count}.`
+}
+
+export const NO_STAGE_DEALS = 'No open deals at these stages.'
+
+/** What a screen reader hears as a stage is picked: "3 open deals at Proposal." */
+export function stagePickedWords(total: number, label: string): string {
+  return `${total.toString()} open ${total === 1 ? 'deal' : 'deals'} at ${label}.`
+}
+
+/** The HubSpot stages in a group: "HubSpot stages: Proposal Submitted (3)." */
+export function stagesWords(stages: readonly { name: string; deals: number }[]): string | null {
+  if (stages.length === 0) return null
+  const each = stages.map((stage) => `${stage.name} (${stage.deals.toString()})`)
+  return `HubSpot ${stages.length === 1 ? 'stage' : 'stages'}: ${each.join(', ')}.`
+}
+
+/** The drafts a deal's buttons start, in the server's words for the same reminders. */
+export function nudgeWith(name: string): string {
+  return `Nudge ${name}`
+}
+
+export function proposalTo(name: string): string {
+  return `Send the proposal to ${name}`
+}
+
+// --- The Overview ----------------------------------------------------------------------------------
+
+export const NEEDS_YOU_TODAY = 'Needs you today'
+export const NEEDS_YOU_HINT =
+  'The most urgent next step from each dashboard. Drafts go to the Assistant for you to check. Nothing is sent on its own.'
+export const NOTHING_NEEDS_YOU = 'Nothing needs you today.'
+
+/** A card's link to its dashboard: "Open BD pipeline". */
+export function openModuleWords(title: string): string {
+  return `Open ${title}`
 }
 
 // --- The star --------------------------------------------------------------------------------------

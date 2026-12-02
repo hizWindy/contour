@@ -1,15 +1,19 @@
 /**
- * The server's dashboard in the shared pieces' shape (`map.ts`, PLAN-V30 T4-1): the server's words
- * for counts and shares, money for `Money`, a blank target with no line and no status, the answer
- * split from its verdict, weeks named by their first day. Made-up names only.
+ * The server's dashboard in the shared pieces' shape (`map.ts`, PLAN-V30 T4-1 and T4-2): the
+ * server's words for counts, shares and ratios, money for `Money`, a blank target with no line and
+ * no status, the answer split from its verdict, weeks named by their first day, your own bar lit,
+ * and a stage's open deals with the part that counts. Made-up names only.
  */
 import { describe, expect, it } from 'vitest'
 import {
   answerOf,
   barsOf,
+  barsPickable,
   changeOf,
+  dayLabel,
   kpiOf,
   meaningOf,
+  stageBarsOf,
   stepsOf,
   trendOf,
   valueOf,
@@ -21,8 +25,13 @@ import {
   FIRST_MEETINGS,
   FUNNEL,
   MY_WEEKS,
+  PIPELINE_COVER,
+  PIPELINE_COVER_ME,
   REPS,
+  STAGES,
   WAITING,
+  WON_QUARTER,
+  WON_QUARTER_ME,
 } from './fixtures'
 
 describe('a number', () => {
@@ -38,6 +47,16 @@ describe('a number', () => {
     // With no words of its own, the same rules as the server's.
     expect(valueOf('percent', '42.5')).toMatchObject({ display: '43%' })
     expect(valueOf('count', '0.9')).toMatchObject({ display: '0.9' })
+  })
+
+  it('keeps a ratio as one, in the server’s words or with one place and an x', () => {
+    expect(valueOf('ratio', '1.05', '1.1x')).toEqual({
+      kind: 'ratio',
+      value: 1.05,
+      display: '1.1x',
+    })
+    expect(valueOf('ratio', '1')).toEqual({ kind: 'ratio', value: 1, display: '1.0x' })
+    expect(valueOf('ratio', '0.84')).toMatchObject({ display: '0.8x' })
   })
 })
 
@@ -93,12 +112,52 @@ describe('a KPI card', () => {
     expect(won.value).toEqual({ kind: 'money', value: '820000.00' })
     expect(won.target).toEqual({ value: { kind: 'money', value: '1500000.00' }, words: null })
     expect(won.pace).toEqual({ kind: 'money', value: '1010000.00' })
-    expect(won.trend).toEqual([{ label: '27 Nov', value: '820000.00' }])
+    expect(
+      trendOf({
+        ...FIRST_MEETINGS,
+        unit: 'aud',
+        trend: [{ day: '2026-12-03', value: '820000.00' }],
+      }),
+    ).toEqual([{ label: '27 Nov', value: '820000.00' }])
+  })
+})
+
+describe('the Sales pipeline’s cards', () => {
+  it('shows won this quarter in money against its target and today’s pace', () => {
+    const won = kpiOf(WON_QUARTER)
+    expect(won.value).toEqual({ kind: 'money', value: '900000.00' })
+    expect(won.target?.value).toEqual({ kind: 'money', value: '1500000.00' })
+    expect(won.pace).toEqual({ kind: 'money', value: '1027173.91' })
+    expect(won.status).toBe('watch')
+  })
+
+  it('shows pipeline cover as a ratio, with the server’s target line, and no trend of one week', () => {
+    const cover = kpiOf(PIPELINE_COVER)
+    expect(cover.value).toEqual({ kind: 'ratio', value: 1.05, display: '1.1x' })
+    expect(cover.target?.words).toBe('Target 1.0x')
+    // Only today's is known: one week says nothing the number doesn't.
+    expect(trendOf(PIPELINE_COVER)).toEqual([{ label: '27 Nov', value: 1.05, display: '1.1x' }])
+    expect(cover.trend).toEqual([])
+  })
+
+  it('says why there is no number in the server’s words, and has no target, pace or status on Just me', () => {
+    const cover = kpiOf(PIPELINE_COVER_ME)
+    expect(cover.value).toBeNull()
+    expect(cover.blank).toBe('No target')
+    expect(cover.target).toBeNull()
+    expect(kpiOf(PIPELINE_COVER).blank).toBeNull()
+    const won = kpiOf(WON_QUARTER_ME)
+    expect(won.target).toBeNull()
+    expect(won.pace).toBeNull()
+    expect(won.status).toBeNull()
+    expect(won.note).toBe("The quarter's target is the team's, so Just me has no target line.")
   })
 })
 
 describe('the trend', () => {
   it('names each week by its first day, and leaves out a week that couldn’t be counted', () => {
+    expect(dayLabel('2026-12-03')).toBe('3 Dec')
+    expect(dayLabel('not a day')).toBe('not a day')
     expect(weekLabel('2026-12-03')).toBe('27 Nov')
     expect(weekLabel('2026-11-05')).toBe('30 Oct')
     const points = trendOf(CALL_TO_MEETING)
@@ -143,17 +202,40 @@ describe('the charts', () => {
     expect(steps.at(-1)).toMatchObject({ went_on_pct: null, stopped: null })
   })
 
-  it('draws each rep’s target as a tick, and lights this week in a chart of weeks', () => {
+  it('draws each rep’s target as a tick, lights your own bar, and this week in a chart of weeks', () => {
     const reps = barsOf(REPS)
     expect(reps[0]).toEqual({
       key: '7001',
       label: 'Jo Sample',
       value: { kind: 'count', value: 2, display: '2' },
       marker: { kind: 'count', value: 4, display: '4' },
-      highlight: false,
+      highlight: true,
     })
+    expect(reps[1]?.highlight).toBe(false)
     const weeks = barsOf(MY_WEEKS)
     expect(weeks.filter((bar) => bar.highlight).map((bar) => bar.label)).toEqual(['3 Dec'])
     expect(weeks[0]?.marker).toEqual({ kind: 'count', value: 0.9, display: '0.9' })
+  })
+
+  it('lets bars be picked only when the server sends what each counts', () => {
+    expect(barsPickable(REPS)).toBe(true)
+    const before = { ...REPS, bars: REPS.bars.map(({ rows: _rows, ...bar }) => bar) }
+    expect(barsPickable(before)).toBe(false)
+  })
+
+  it('draws each stage as its open deals, with the part that counts solid, and its deals in words', () => {
+    expect(stageBarsOf(STAGES).map((bar) => [bar.label, bar.detail])).toEqual([
+      ['Early stages', '2 deals.'],
+      ['Proposal', '3 deals, 1 gone quiet.'],
+      ['Negotiation', 'No open deals.'],
+      ['On hold', '1 deal.'],
+    ])
+    expect(stageBarsOf(STAGES)[1]).toMatchObject({
+      key: 'proposal',
+      value: { kind: 'money', value: '1150000.00' },
+      part: { kind: 'money', value: '500000.00' },
+    })
+    // A stage with no deals has nothing to count.
+    expect(stageBarsOf(STAGES)[2]?.part).toBeNull()
   })
 })

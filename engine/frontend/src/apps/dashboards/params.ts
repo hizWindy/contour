@@ -17,11 +17,12 @@ import type { DashboardScope } from '@/api/types'
 export const DASHBOARDS_PATH = '/dashboards'
 
 /**
- * The modules this website has built a page for (`views.tsx` holds the pages). A module drops in as
- * one more key here and one more entry there: Sales pipeline (T4-2) and Overview (T4-3) once their
- * backend lands. Any other key shows "not built yet", and is never asked for.
+ * The modules this website has built a page for (`views.tsx` holds the pages), in the switcher's
+ * order. A module drops in as one more key here and one more entry there (Claims, Card coding and
+ * Ops come with PLAN-V30 Parts 5 and 6). Any other key shows "not built yet", and is never asked
+ * for.
  */
-export const BUILT_MODULES: readonly string[] = ['bd']
+export const BUILT_MODULES: readonly string[] = ['overview', 'bd', 'sales']
 
 export function isBuilt(key: string): boolean {
   return BUILT_MODULES.includes(key)
@@ -30,8 +31,8 @@ export function isBuilt(key: string): boolean {
 /**
  * The module `/dashboards` opens: the server's (my star, else its first), while this website has
  * built it; else the first one listed that it has. The server may list a module before this website
- * has its page (Sales and Overview land on the backend first): then the tab never opens on "not
- * built yet" when a built one is there.
+ * has its page (the backend lands first): then the tab never opens on "not built yet" when a built
+ * one is there.
  */
 export function openingOf(list: {
   opens: string | null
