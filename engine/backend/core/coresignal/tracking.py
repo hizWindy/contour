@@ -58,7 +58,6 @@ from core.coresignal.errors import (
     CoreSignalError,
     CoreSignalMonthSpent,
     CoreSignalOutOfCredits,
-    CoreSignalTimeout,
     CoreSignalUnavailable,
 )
 from core.coresignal.growth import (
@@ -94,6 +93,9 @@ DEFAULT: Final = DefaultSchedule(
     cadence=Cadence(every=1, unit="weeks", weekday=0, at=time(6, 30)), enabled=False
 )
 MOST_FAILURES: Final = 3  # failed reads in a row: Core Signal is probably down, so it stops
+# Failures that stop a start at once: the month is spent, the plan's credits are, or Core Signal
+# refuses the key or the plan, or can't be reached.
+STOPS: Final = (CoreSignalMonthSpent, CoreSignalOutOfCredits, CoreSignalUnavailable)
 
 # --- The words (PLAN-V15's words for errors: what happened, then what to do) --------------------
 
@@ -427,15 +429,13 @@ class Tracker:
                 return
             try:
                 record = await self._read_one(client, item)
-            except (CoreSignalMonthSpent, CoreSignalOutOfCredits, CoreSignalUnavailable) as error:
-                outcome.stopped = f"{error.title}. {error.detail}"
-                outcome.left = len(planned) - place
-                return
-            except CoreSignalTimeout:
-                outcome.credits += CREDITS_PER_COMPANY  # it may have been charged
-                outcome.failed += 1
-                failures += 1
-            except CoreSignalError:
+            except CoreSignalError as error:
+                if error.maybe_charged:  # a timeout, a 5xx, or lost after it was sent
+                    outcome.credits += CREDITS_PER_COMPANY
+                if isinstance(error, STOPS):
+                    outcome.stopped = f"{error.title}. {error.detail}"
+                    outcome.left = len(planned) - place
+                    return
                 outcome.failed += 1
                 failures += 1
             else:

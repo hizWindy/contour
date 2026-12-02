@@ -16,18 +16,23 @@ import httpx2
 import pytest
 
 from apps.lead_finder import cli
+from core.config import Settings
 from core.coresignal.client import REQUESTS_PER_SECOND, Heard, HttpCoreSignal, Pace
 from core.coresignal.ledger import MemoryLedger
 from core.coresignal.probe import (
     MAX_WEBSITES,
     CheckRefused,
     CheckReport,
+    balance_words,
     clean_websites,
     keys_of,
     most_credits,
+    most_words,
+    refuse_hubspot,
     run_check,
     shape_of,
 )
+from core.hubspot.models import HubSpotCompany
 from core.logs import QUIET
 from tests.core.coresignal_fake import (
     KEY,
@@ -342,3 +347,80 @@ def test_without_a_key_the_command_says_so(capsys: pytest.CaptureFixture[str]) -
 
     assert asyncio.run(cli._coresignal_check([], False)) == 1
     assert "CORESIGNAL_API_KEY is not set" in capsys.readouterr().err
+
+
+# --- PLAN-V30's review: HubSpot companies, the balance, the most it costs ------------------------
+
+
+def test_the_most_is_71_credits_for_5_reads_and_one_job_ad() -> None:
+    assert most_words(MAX_WEBSITES) == "at most 71 credits (5 reads and one job ad)"
+    assert most_words(1) == "at most 15 credits (1 read and one job ad)"
+
+
+def test_a_hubspot_companys_website_is_refused_while_the_switch_is_off() -> None:
+    """The one rule (core/coresignal/privacy.py): nothing in our HubSpot copy goes to Core Signal
+    while CORESIGNAL_HUBSPOT_OK is off. The words never repeat the website."""
+    in_copy = {"samplefreight.com.au": "301"}
+    off = Settings(_env_file=None)
+    with pytest.raises(CheckRefused) as refused:
+        refuse_hubspot([NORTHWIND, "samplefreight.com.au"], in_copy, off)
+    said = str(refused.value)
+    assert said.startswith("Website 2 is a company in our HubSpot copy")
+    assert "samplefreight" not in said
+    refuse_hubspot([NORTHWIND], in_copy, off)  # not in HubSpot: fine
+    refuse_hubspot(
+        ["samplefreight.com.au"], in_copy, Settings(_env_file=None, coresignal_hubspot_ok=True)
+    )
+
+
+def test_the_balance_before_and_after_the_free_part_says_whether_it_was_free() -> None:
+    assert balance_words(1840, 1840) == [
+        "Core Signal's credits left before the free part: 1,840.",
+        "After the free part: 1,840, the same, so the free part was free.",
+    ]
+    assert balance_words(1840, 1826)[1] == (
+        "After the free part: 1,826, 14 fewer, so a free call may have been charged."
+    )
+    assert balance_words(None, 1840) == [
+        "Core Signal's credits left before the free part: not known yet (no answer has said).",
+        "After the free part: 1,840.",
+    ]
+    assert balance_words(1840, None)[1].startswith("After the free part: not said")
+
+
+async def test_the_report_says_the_balance_around_the_free_part() -> None:
+    """The fake's searches say no balance, as the docs suggest (TBC with T1-4)."""
+    ledger = MemoryLedger()
+    heard: list[Heard] = []
+    async with client_on(FakeCoreSignalServer(), ledger, heard) as client:
+        report = await run_check(client, heard, [], pay=False, credits_before=1840)
+    assert "Core Signal's credits left before the free part: 1,840." in report.lines
+    assert any(line.startswith("After the free part: not said") for line in report.lines)
+    assert any("at most 1 credits (0 reads and one job ad)" in line for line in report.lines)
+
+
+@pytest.mark.integration
+async def test_the_command_refuses_a_hubspot_company_before_sending_anything(
+    session_factory: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async with session_factory() as session:
+        session.add(
+            HubSpotCompany(
+                hubspot_id="301", name="Sample Freight", source="api", domain="samplefreight.com.au"
+            )
+        )
+        await session.commit()
+    server = FakeCoreSignalServer()
+
+    def made(settings: Settings, *, listen: Any = None, **_: Any) -> HttpCoreSignal:
+        return client_on(server, MemoryLedger(), [])
+
+    monkeypatch.setattr(
+        cli, "get_settings", lambda: Settings(_env_file=None, coresignal_api_key=KEY)
+    )
+    monkeypatch.setattr("core.coresignal.client.get_coresignal", made)
+    assert await cli._coresignal_check(["samplefreight.com.au"], True) == 1
+    assert server.requests == []  # refused before anything was sent
+    said = capsys.readouterr()
+    assert "Website 1 is a company in our HubSpot copy" in said.err
+    assert "samplefreight" not in said.out + said.err

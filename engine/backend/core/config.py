@@ -439,7 +439,8 @@ class Settings(BaseSettings):
     coresignal_details_fresh_days: int = Field(30, ge=1, le=365)
     # Every Core Signal call together, in a month (PLAN-V30 choice 12, Melbourne months): a paid
     # call that would take the month past this many credits isn't sent. 0 sends no paid call.
-    # Admin's Health row turns to a problem at 80%. 2,000 is the trial's credits (TBC, A2).
+    # Admin's Health row is watch (amber) from 80%, and a problem only once paid reads stop.
+    # 2,000 is the trial's credits (TBC, A2).
     coresignal_monthly_credits: int = Field(2000, ge=0, le=1_000_000)
     # May a company in our HubSpot copy go to Core Signal (PLAN-V30 T2-3; PLAN-V29's L5, still
     # open with Levi)? Off: the monthly tracking reads no My accounts pick, no company with an

@@ -505,12 +505,13 @@ async def add_call(
     credits: int,
     **more: Any,
 ) -> None:
-    """One finished call in the log, as if Core Signal had answered 200."""
+    """One finished call in the log, as if Core Signal had answered 200 (or `status`)."""
     kind = more.pop("kind", "collect" if credits else "search")
+    status = more.pop("status", 200)
     async with factory() as db:
         db.add(
             CoreSignalCall(
-                at=at, purpose=purpose, kind=kind, credits=credits, status=200, ms=900, **more
+                at=at, purpose=purpose, kind=kind, credits=credits, status=status, ms=900, **more
             )
         )
         await db.commit()

@@ -28,9 +28,14 @@ that gets a 400 or a 422 asks once more with the PLAN-V29 fields alone (a refusa
 
 **Pace.** At most 5 requests a second for this whole backend, every client together (`PACE`):
 Core Signal's limit on the trial, Mini and Starter plans. A 429 (too many requests) or a 503
-(busy) waits for the `Retry-After` Core Signal asks for (at most 10 seconds) and tries once more:
-neither was charged. Nothing else is tried again. A 500, 502 or 504 may have been done and
-charged, and a slow answer is never asked again either, because it may have been charged.
+(busy) waits for the `Retry-After` Core Signal asks for (at most 10 seconds) and tries once more.
+Nothing else is tried again. A 500, 502 or 504 may have been done and charged, and a slow answer
+is never asked again either, because it may have been charged.
+
+**What is counted** (PLAN-V30's review): the docs say only a 200 is charged, but until T1-4 shows
+it, a paid call's price stays counted for a 200, any 5xx (a 503 too), a timeout and a connection
+lost after the request was sent (`CoreSignalError.maybe_charged`). A 404, a 4xx, and a failure
+before the request left (`NEVER_SENT`: no connection, our own pool full) count nothing.
 
 **The log and the month's budget** (core/coresignal/ledger.py). Every request is written down
 with its purpose, which the caller gives. A paid one is sent only when this month's budget has
@@ -297,14 +302,29 @@ def _problem(status: int) -> CoreSignalError:
             "Core Signal is busy",
             "It couldn't answer just now. Try again in a few minutes.",
             status=status,
+            maybe_charged=True,
         )
     return CoreSignalError(
-        "Core Signal had a problem", f"It answered with error {status}.", status=status
+        "Core Signal had a problem",
+        f"It answered with error {status}.",
+        status=status,
+        maybe_charged=status >= 500,  # a 5xx may still have been charged (TBC with T1-4)
     )
 
 
 TIMEOUT_TITLE: Final = "Core Signal took too long"
 UNREACHABLE_TITLE: Final = "Core Signal can't be reached"
+# Failures before the request left this computer: no connection made, our own pool full, or a
+# request we couldn't write. Nothing was charged. Any other transport failure came after it was
+# sent, so it may have been.
+NEVER_SENT: Final = (
+    httpx2.ConnectError,
+    httpx2.ConnectTimeout,
+    httpx2.PoolTimeout,
+    httpx2.UnsupportedProtocol,
+    httpx2.LocalProtocolError,
+    httpx2.ProxyError,
+)
 NOT_SENT_TITLE: Final = "Stopped before it was sent"
 
 
@@ -331,6 +351,9 @@ class Heard:
     status: int
     content_type: str | None
     body: Any
+    # The account's credits after it (`x-credits-remaining`), when the answer says (PLAN-V30's
+    # review: the check proves the free part is free by the balance before and after).
+    credits_left: int | None = None
 
 
 type Listener = Callable[[Heard], None]
@@ -554,6 +577,12 @@ class HttpCoreSignal:
                 headers={"apikey": self._key, "accept": "application/json"},
                 timeout=httpx2.USE_CLIENT_DEFAULT if ask.timeout is None else ask.timeout,
             )
+        except NEVER_SENT as error:
+            # The request never left: nothing was charged.
+            await self._note(ask, ticket, at, started, None, 0, None, UNREACHABLE_TITLE)
+            raise CoreSignalUnavailable(
+                UNREACHABLE_TITLE, "Check the connection, then try again."
+            ) from error
         except httpx2.TimeoutException as error:
             # Not asked again: the answer may have been charged, so its credits stay counted.
             await self._note(ask, ticket, at, started, None, price, None, TIMEOUT_TITLE)
@@ -562,13 +591,19 @@ class HttpCoreSignal:
                 "It didn't answer in time, and it wasn't asked again in case it had charged.",
             ) from error
         except httpx2.HTTPError as error:
-            await self._note(ask, ticket, at, started, None, 0, None, UNREACHABLE_TITLE)
+            # Lost after it was sent (like a dropped connection): it may have been charged, so
+            # its credits stay counted until T1-4 shows what Core Signal charges.
+            await self._note(ask, ticket, at, started, None, price, None, UNREACHABLE_TITLE)
             raise CoreSignalUnavailable(
-                UNREACHABLE_TITLE, "Check the connection, then try again."
+                UNREACHABLE_TITLE,
+                "The connection was lost after the request was sent. Try again later.",
+                maybe_charged=True,
             ) from error
         status = response.status_code
         left = _credits_left(response)
-        charged = price if status == 200 else 0  # only a 200 is charged
+        # Only a 200 is charged (the docs). A 5xx may have been too: until T1-4 shows what Core
+        # Signal charges, its credits stay counted (PLAN-V30 review).
+        charged = price if status == 200 or status >= 500 else 0
         failed = None if 200 <= status < 300 or status == 404 else _problem(status).title
         await self._note(ask, ticket, at, started, status, charged, left, failed)
         log.info(
@@ -596,7 +631,15 @@ class HttpCoreSignal:
             body = None
         content_type = response.headers.get("content-type")
         try:
-            listen(Heard(kind, response.status_code, str(content_type or "") or None, body))
+            listen(
+                Heard(
+                    kind,
+                    response.status_code,
+                    str(content_type or "") or None,
+                    body,
+                    _credits_left(response),
+                )
+            )
         except Exception as error:
             log.warning("coresignal_listener_failed", extra={"reason": type(error).__name__})
 

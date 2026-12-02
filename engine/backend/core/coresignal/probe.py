@@ -3,9 +3,13 @@ coresignal-check` runs and says.
 
 **Free unless `--yes`.** Without it: the free check (one narrow search, timed), one free company
 search in Sydney, the two named filters the client guessed (headcount and industry), whether an
-Elasticsearch search can filter on growth or on job ads, and one free job ad search. With `--yes`,
-also: the websites given (at most 5, 14 credits each: 70), a made-up website, to see what a 404
-looks like (free: only an answer that finds a company is charged), and one job ad (1 credit).
+Elasticsearch search can filter on growth or on job ads, and one free job ad search. Core
+Signal's own credits left (`x-credits-remaining`) before and after the free part are said, to
+show the searches are free. With `--yes`, also: the websites given (at most 5, 14 credits each:
+70), a made-up website, to see what a 404 looks like (free: only an answer that finds a company
+is charged), and one job ad (1 credit): 71 credits at most. A website that is a company in our
+HubSpot copy is refused, while HubSpot companies may not go to Core Signal
+(core/coresignal/privacy.py, the one rule).
 Every call goes through the call log with the purpose `check`, and every paid one through the
 month's budget: a paid read that doesn't fit stops the check, and the check says so.
 
@@ -28,6 +32,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final
 
+from core.config import Settings
 from core.coresignal.client import (
     CHECK_SECONDS,
     CREDITS_PER_COMPANY,
@@ -38,6 +43,7 @@ from core.coresignal.client import (
 )
 from core.coresignal.errors import CoreSignalError, CoreSignalMonthSpent, CoreSignalTimeout
 from core.coresignal.growth import domain_key
+from core.coresignal.privacy import may_send
 from core.coresignal.record import (
     AMOUNT_KEYS,
     ANNOUNCED_KEYS,
@@ -203,8 +209,50 @@ def clean_websites(websites: Sequence[str]) -> list[str]:
 
 def most_credits(websites: int) -> int:
     """What `--yes` may cost at most: the websites and one job ad. The made-up website is free,
-    since Core Signal doesn't know it."""
+    since Core Signal doesn't know it. 71 at most: 5 reads and one job ad."""
     return websites * CREDITS_PER_COMPANY + JOB_AD_CREDITS
+
+
+def most_words(websites: int) -> str:
+    """ "at most 71 credits (5 reads and one job ad)"."""
+    reads = _plural(websites, "read")
+    return f"at most {most_credits(websites)} credits ({reads} and one job ad)"
+
+
+def refuse_hubspot(websites: Sequence[str], in_copy: Mapping[str, str], settings: Settings) -> None:
+    """Refuses a website that is a HubSpot company's in our copy, while HubSpot companies may not
+    go to Core Signal (core/coresignal/privacy.py, the one rule). The words never repeat it."""
+    for place, website in enumerate(websites, start=1):
+        if not may_send(settings, hubspot_company=website in in_copy):
+            raise CheckRefused(
+                f"Website {place} is a company in our HubSpot copy, and HubSpot companies don't "
+                "go to Core Signal until Levi says yes. Give websites of companies that aren't in "
+                "HubSpot."
+            )
+
+
+def balance_words(before: int | None, after: int | None) -> list[str]:
+    """Core Signal's own credits left before and after the free part (`x-credits-remaining`),
+    so the check shows whether the searches were free (PLAN-V30's review)."""
+    said = [
+        "Core Signal's credits left before the free part: "
+        + (f"{before:,}." if before is not None else "not known yet (no answer has said).")
+    ]
+    if after is None:
+        said.append(
+            "After the free part: not said (its free answers don't give the balance); a paid "
+            "answer will."
+        )
+    elif before is None:
+        said.append(f"After the free part: {after:,}.")
+    elif after == before:
+        said.append(f"After the free part: {after:,}, the same, so the free part was free.")
+    else:
+        said.append(
+            f"After the free part: {after:,}, {before - after:,} fewer, so a free call may have "
+            "been charged."
+        )
+    return said
 
 
 @dataclass
@@ -284,21 +332,24 @@ async def run_check(
     *,
     pay: bool,
     clock: Callable[[], float] = time.monotonic,
+    credits_before: int | None = None,
 ) -> CheckReport:
     """The whole check (see the module text). `heard` is the list the client's listener fills.
-    `websites` are plain domains (`clean_websites`). Never raises for Core Signal's own errors:
-    each is a line."""
+    `websites` are plain domains (`clean_websites`). `credits_before` is Core Signal's own
+    balance from the newest answer on record. Never raises for Core Signal's own errors: each is
+    a line."""
     report = CheckReport(lines=[HEADER])
     if not await _free_part(client, heard, report, clock):
         report.charged = _charged(heard)
         return report
     job_ids = await _job_search(client, heard, report)
+    report.lines += balance_words(credits_before, _balance(heard))
     if pay:
         await _paid_part(client, heard, websites, job_ids, report)
     else:
         report.lines.append(
             f"Not read without --yes: the {_plural(len(websites), 'website')} given, a made-up "
-            f"website (for a 404) and one job ad: at most {most_credits(len(websites))} credits."
+            f"website (for a 404) and one job ad: {most_words(len(websites))}."
         )
         for words in (
             "The Growth Signals bundle answers on this plan",
@@ -317,6 +368,12 @@ async def run_check(
 
 def _charged(heard: Sequence[Heard]) -> int:
     return sum(PRICES[answer.kind] for answer in heard if answer.status == 200)
+
+
+def _balance(heard: Sequence[Heard]) -> int | None:
+    """The newest balance an answer said, or None when none did."""
+    said = [answer.credits_left for answer in heard if answer.credits_left is not None]
+    return said[-1] if said else None
 
 
 async def _free_part(

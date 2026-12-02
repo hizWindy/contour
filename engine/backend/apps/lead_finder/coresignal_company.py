@@ -12,7 +12,8 @@ The same company is paid for once a month: the answer is saved (`CoreSignalDetai
 and used again until it is older than `coresignal_details_fresh_days`. A run spends at most
 `coresignal_max_credits_per_run` credits (`CreditMeter`), 14 a company, and every call together
 at most the month's budget (`coresignal_monthly_credits`, the client's check, PLAN-V30 T1-2). A
-slow answer is never asked again, and its credits stay counted, since it may have been charged.
+slow answer is never asked again, and its credits stay counted, since it may have been charged;
+so do a 5xx and a connection lost after the request was sent (PLAN-V30's review, TBC with T1-4).
 Any other failure wasn't charged, so its credits go back. A re-fill uses saved copies only.
 
 Each paid read also keeps the whole record as the company's growth snapshot for the month
@@ -62,7 +63,7 @@ from apps.lead_finder.tables import CoreSignalDetails
 from core.config import Settings
 from core.coresignal.client import CREDITS_PER_COMPANY, CoreSignal
 from core.coresignal.details import CoreSignalCompany
-from core.coresignal.errors import CoreSignalError, CoreSignalTimeout
+from core.coresignal.errors import CoreSignalError
 from core.coresignal.growth import (
     GrowthMarks,
     GrowthSnapshot,
@@ -256,14 +257,14 @@ async def _read(
         return GrowthLookup(problems=[f"{PROBLEM}: {spent}, so they were not read."])
     try:
         record = await client.company_by_website(domain, purpose="research", run_id=run_id)
-    except CoreSignalTimeout as error:
-        # It may have been charged: it isn't asked again, and its credits stay counted.
-        return GrowthLookup(
-            credits_used=CREDITS_PER_COMPANY, problems=[f"{PROBLEM}: {error.title}. {error.detail}"]
-        )
     except CoreSignalError as error:
-        credits.give_back(CREDITS_PER_COMPANY)  # only an answer that found the company is charged
-        return GrowthLookup(problems=[f"{PROBLEM}: {error.title}. {error.detail}"])
+        problems = [f"{PROBLEM}: {error.title}. {error.detail}"]
+        if error.maybe_charged:
+            # A timeout, a 5xx or a connection lost after it was sent may have been charged: it
+            # isn't asked again, and its credits stay counted (PLAN-V30's review, TBC with T1-4).
+            return GrowthLookup(credits_used=CREDITS_PER_COMPANY, problems=problems)
+        credits.give_back(CREDITS_PER_COMPANY)  # refused before any charge: nothing was charged
+        return GrowthLookup(problems=problems)
     if record is None:
         credits.give_back(CREDITS_PER_COMPANY)  # Core Signal doesn't know it: not charged
         return GrowthLookup()

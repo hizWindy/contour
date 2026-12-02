@@ -26,9 +26,10 @@ from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from core.config import BACKEND_DIR, Settings
-from core.coresignal.calls import DbLedger
+from core.coresignal.calls import DbLedger, out_of_credits
 from core.coresignal.client import get_coresignal
 from core.coresignal.errors import CoreSignalError, CoreSignalTimeout, CoreSignalUnavailable
+from core.coresignal.ledger import month_of
 from core.coresignal.usage import CoreSignalUsage, usage_of
 from core.health.run import Check, Finding
 from core.health.traffic import ApiTraffic, EndpointTraffic, Traffic
@@ -447,6 +448,9 @@ class CoreSignalFacts:
     listed: bool  # a project lists Core Signal as a source
     error: Exception | None  # the free check's failure
     usage: CoreSignalUsage | None  # this month, from the call log
+    # Core Signal said the plan's credits are used up: this month's newest paid call got a 402,
+    # or the newest balance was 0 (PLAN-V30's review). The free check, a search, never says so.
+    out_of_credits: bool = False
 
 
 def _coresignal_error_words(error: Exception) -> tuple[str, str]:
@@ -483,10 +487,11 @@ def _coresignal_usage_words(usage: CoreSignalUsage) -> str:
 
 
 def coresignal_finding(facts: CoreSignalFacts, now: datetime) -> Finding:
-    """Off without a key or with no project listing it; a problem for a failed free check, and
-    once paid reads stop for the month (or the budget is 0); watch, the tab's amber (PLAN-V30),
-    from 80% of the month's budget until then; else OK, with the credits left, the month's use
-    and the month's newest error."""
+    """Off without a key or with no project listing it; a problem for a failed free check, when
+    Core Signal said the plan's credits are used up (a paid read's 402, or a balance of 0, until
+    a paid read works again), and once paid reads stop for the month (or the budget is 0); watch,
+    the tab's amber (PLAN-V30), from 80% of the month's budget until then; else OK, with the
+    credits left, the month's use and the month's newest error."""
     if not facts.key_set and not facts.listed:
         return Finding(
             "off",
@@ -512,6 +517,9 @@ def coresignal_finding(facts: CoreSignalFacts, now: datetime) -> Finding:
     used = f" {_coresignal_usage_words(usage)}" if usage is not None else ""
     if facts.error is not None:
         sentence, next_step = _coresignal_error_words(facts.error)
+        return Finding("problem", sentence + used, next_step)
+    if facts.out_of_credits:  # a paid read was refused: a problem until one works again
+        sentence, next_step = CORESIGNAL_PROBLEMS[402]
         return Finding("problem", sentence + used, next_step)
     if usage is None:
         return Finding("ok", "Working.")
@@ -559,7 +567,8 @@ async def check_coresignal(ctx: Context) -> Finding:
         usage = await usage_of(
             session, budget=ctx.settings.coresignal_monthly_credits, now=ctx.now, months=1
         )
-    return coresignal_finding(CoreSignalFacts(True, True, error, usage), ctx.now)
+        out = await out_of_credits(session, month_of(ctx.now))
+    return coresignal_finding(CoreSignalFacts(True, True, error, usage, out), ctx.now)
 
 
 # --- Email ------------------------------------------------------------------------------------

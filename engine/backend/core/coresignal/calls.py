@@ -6,7 +6,7 @@ month's budget is checked and taken under a Postgres advisory lock, so two calls
 backend or from a command line, can't both take the month's last room.
 
 The queries give Admin its numbers: a month's credits, the months by purpose, the newest balance
-Core Signal gave, and the newest error.
+Core Signal gave, the newest error, and whether Core Signal says the plan's credits are used up.
 """
 
 import uuid
@@ -147,6 +147,30 @@ async def newest_balance(session: AsyncSession) -> tuple[int, datetime] | None:
     if row is None or row.credits_left is None:
         return None
     return int(row.credits_left), row.at
+
+
+PAID_KINDS: Final = ("enrich", "collect", "job_read")  # the calls that cost credits
+
+
+async def out_of_credits(session: AsyncSession, month: Month) -> bool:
+    """Whether Core Signal says the plan's credits are used up (PLAN-V30's review): this month's
+    newest paid call that has an answer got a 402, or its newest balance said 0. Health's free
+    check is a search, which never says so. A paid read that works afterwards clears it."""
+    status = await session.scalar(
+        select(CoreSignalCall.status)
+        .where(
+            CoreSignalCall.kind.in_(PAID_KINDS),
+            CoreSignalCall.status.is_not(None),
+            CoreSignalCall.at >= month.start,
+            CoreSignalCall.at < month.end,
+        )
+        .order_by(CoreSignalCall.at.desc(), CoreSignalCall.id.desc())
+        .limit(1)
+    )
+    if status == 402:
+        return True
+    balance = await newest_balance(session)
+    return balance is not None and balance[0] == 0
 
 
 async def newest_error(session: AsyncSession, since: datetime) -> tuple[str, datetime] | None:
