@@ -34,6 +34,12 @@ from apps.lead_finder.steps import graph
 from apps.lead_finder.steps.choose import IN_HUBSPOT_REASON
 from apps.lead_finder.tables import Lead
 from core.config import Settings
+from core.coresignal.errors import (
+    CoreSignalError,
+    CoreSignalOutOfCredits,
+    CoreSignalTimeout,
+    CoreSignalUnavailable,
+)
 from core.coresignal.growth import save_snapshot
 from core.coresignal.models import CompanyGrowth, CoreSignalCall
 from core.coresignal.record import read_record
@@ -81,7 +87,7 @@ def search_order() -> list[tuple[int, str, bool]]:
     return [(7001 + index, name, growing) for index, (name, growing) in enumerate(names)]
 
 
-def fake_core_signal() -> FakeCoreSignal:
+def fake_core_signal(**options: Any) -> FakeCoreSignal:
     order = search_order()
     companies = {
         company_id: company_answer(company_id, name, counts=GROWING if growing else FLAT)
@@ -92,6 +98,7 @@ def fake_core_signal() -> FakeCoreSignal:
         companies=companies,
         search_ids=[company_id for company_id, _, _ in order],
         job_ids=[],  # no job ads: the research's office roles search finds none (T2-4)
+        **options,
     )
 
 
@@ -343,6 +350,45 @@ async def test_the_runs_core_signal_credits_stop_the_reads(
         "2 companies." in problems(events)
     )
     assert "Found by Core Signal: 2" in problems(events)
+
+
+LOST = "The connection was lost after the request was sent."
+
+
+@pytest.mark.parametrize(
+    ("failure", "kept"),
+    [
+        (
+            CoreSignalError(
+                "Core Signal had a problem", "Error 502.", status=502, maybe_charged=True
+            ),
+            14,
+        ),
+        (CoreSignalError("Core Signal is busy", "Later.", status=503, maybe_charged=True), 14),
+        (CoreSignalUnavailable("Core Signal can't be reached", LOST, maybe_charged=True), 14),
+        (CoreSignalTimeout("Core Signal took too long", "It didn't answer in time."), 14),
+        (CoreSignalOutOfCredits("Core Signal has no credits left", "Used up.", status=402), 0),
+        (CoreSignalUnavailable("Core Signal can't be reached", "Never sent."), 0),
+    ],
+)
+async def test_a_failed_read_that_may_have_been_charged_keeps_its_credits_in_the_runs_meter(
+    session_factory: async_sessionmaker[AsyncSession], failure: CoreSignalError, kept: int
+) -> None:
+    """PLAN-V30's review: a 5xx, a timeout or a connection lost after the request was sent may
+    have been charged, so the trigger's read keeps its 14 credits in the run's meter, as the
+    research's read does, and one run can't go past its Core Signal credits. The reads stop
+    there. A refusal, or a request that never left, wasn't charged: its credits go back."""
+    fake = fake_core_signal(failure=failure, failing={"collect"})  # the free search answers
+    credits = CreditMeter(280)
+
+    result = await find_growing(
+        fake, session_factory, RULES, lf_settings(), ["Sydney"], credits, datetime.now(UTC)
+    )
+
+    assert fake.kinds() == ["search", "collect"]  # one try, and no other company is read
+    assert credits.used == kept
+    assert (result.read, result.found) == (0, [])
+    assert result.problem == f"{failure.title}. Core Signal stopped reading after 0 companies."
 
 
 # --- The live app has the key (PLAN-V30 S1): the rules alone switch Core Signal on ---------------

@@ -19,7 +19,7 @@ Two fakes:
 import json
 import re
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -295,7 +295,8 @@ class FakeCoreSignal:
     - `answers`: the record Core Signal would send, by website; `companies`, by Core Signal's id.
       One not listed is a company Core Signal doesn't know (a 404), which costs nothing.
     - `search_ids` and `job_ids`: what a company search and a job search answer.
-    - `failure`: an error to raise on every call, like a timeout.
+    - `failure`: an error to raise on every call, like a timeout; with `failing`, only on
+      those kinds of call, like a 502 on the paid reads while the free search answers.
     - `credits_used`: what a real account would be charged: only an answer that finds something.
     """
 
@@ -308,6 +309,7 @@ class FakeCoreSignal:
         search_ids: Sequence[int] = (NORTHWIND_ID, SAMPLE_LOGISTICS_ID),
         job_ids: Sequence[int] = (OFFICE_MANAGER_AD,),
         failure: CoreSignalError | None = None,
+        failing: Collection[CallKind] | None = None,
     ) -> None:
         self.answers = dict(ANSWERS if answers is None else answers)
         self.companies = dict(COMPANIES if companies is None else companies)
@@ -315,6 +317,7 @@ class FakeCoreSignal:
         self.search_ids = list(search_ids)
         self.job_ids = list(job_ids)
         self.failure = failure
+        self.failing = None if failing is None else frozenset(failing)
         self.calls: list[str] = []
         self.asked: list[Asked] = []
         self.credits_used = 0
@@ -331,7 +334,7 @@ class FakeCoreSignal:
 
     def _ask(self, kind: CallKind, purpose: Purpose, run_id: uuid.UUID | None, what: str) -> None:
         self.asked.append(Asked(kind, purpose, run_id, what))
-        if self.failure is not None:
+        if self.failure is not None and (self.failing is None or kind in self.failing):
             raise self.failure
 
     def _company(self, data: dict[str, Any] | None) -> GrowthRecord | None:

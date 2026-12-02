@@ -46,7 +46,7 @@ from apps.lead_finder.sanitize import one_line
 from apps.lead_finder.scoring import DAYS_PER_MONTH, HeadcountChange
 from apps.lead_finder.sources import url_key
 from core.coresignal.client import CoreSignal
-from core.coresignal.errors import CoreSignalError, CoreSignalTimeout
+from core.coresignal.errors import CoreSignalError
 from core.coresignal.growth import (
     GrowthMarks,
     GrowthSnapshot,
@@ -375,7 +375,10 @@ async def office_roles_sign(
     each ad read is 1 credit from the run's Core Signal credits, at most `office_roles.ads_read`.
     An ad counts when its title has one of the rules' words, it is in Australia, and it was posted
     in the last `within_days`. Returns the sign (or None) and the lines for the card's problems.
-    Off while `ads_read` is 0 or the rules list no words."""
+    Off while `ads_read` is 0 or the rules list no words. An ad read that failed but may have been
+    charged (`CoreSignalError.maybe_charged`: a timeout, a 5xx or a connection lost after it was
+    sent) keeps its credit counted, so the run's meter never goes past its limit (PLAN-V30's
+    review, TBC until T1-4); any other failure gives it back."""
     rule = rules.criteria.core_signal_signs.office_roles
     words = rules.queries.core_signal.office_roles
     if rule.ads_read == 0 or not words:
@@ -398,11 +401,9 @@ async def office_roles_sign(
             break
         try:
             ad = await client.job_by_id(job_id, purpose="research", run_id=run_id)
-        except CoreSignalTimeout as error:  # it may have been charged: its credit stays counted
-            problems.append(f"{JOBS_PROBLEM}: {error.title}.")
-            break
         except CoreSignalError as error:
-            credits.give_back(1)
+            if not error.maybe_charged:
+                credits.give_back(1)  # refused before any charge: nothing was charged
             problems.append(f"{JOBS_PROBLEM}: {error.title}.")
             break
         if ad is None:

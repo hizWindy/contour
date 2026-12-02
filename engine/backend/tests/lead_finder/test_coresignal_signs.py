@@ -31,7 +31,12 @@ from apps.lead_finder.fields import BoosterFound
 from apps.lead_finder.prompts import extract_prompt
 from apps.lead_finder.rules import LeadFinderRules, load_rules
 from apps.lead_finder.scoring import HeadcountChange, judge
-from core.coresignal.errors import CoreSignalError
+from core.coresignal.errors import (
+    CoreSignalError,
+    CoreSignalOutOfCredits,
+    CoreSignalTimeout,
+    CoreSignalUnavailable,
+)
 from core.coresignal.growth import GrowthMarks, GrowthSnapshot
 from core.coresignal.ledger import month_of
 from core.coresignal.moves import RECENT_DAYS, leader_role
@@ -562,6 +567,40 @@ async def test_a_failed_search_is_a_line_in_the_problems() -> None:
     fake = FakeCoreSignal(failure=CoreSignalError("Core Signal is busy", "Try again."))
     sign, problems = await office_roles_sign(fake, NORTHWIND, RULES, CreditMeter(280), TODAY)
     assert (sign, problems) == (None, ["Core Signal job ads: Core Signal is busy."])
+
+
+@pytest.mark.parametrize(
+    ("failure", "kept"),
+    [
+        (
+            CoreSignalError(
+                "Core Signal had a problem", "Error 502.", status=502, maybe_charged=True
+            ),
+            1,
+        ),
+        (
+            CoreSignalUnavailable(
+                "Core Signal can't be reached", "Lost after it was sent.", maybe_charged=True
+            ),
+            1,
+        ),
+        (CoreSignalTimeout("Core Signal took too long", "It didn't answer in time."), 1),
+        (CoreSignalError("Core Signal didn't accept the request", "Error 400.", status=400), 0),
+        (CoreSignalOutOfCredits("Core Signal has no credits left", "Used up.", status=402), 0),
+    ],
+)
+async def test_a_failed_ad_read_that_may_have_been_charged_keeps_its_credit(
+    failure: CoreSignalError, kept: int
+) -> None:
+    """PLAN-V30's review: a 5xx, a timeout or a connection lost after the request was sent may
+    have been charged, so the ad's credit stays in the run's meter, as the research's company
+    read keeps its 14. A refusal wasn't charged: its credit goes back. Either way the ads stop."""
+    fake = FakeCoreSignal(failure=failure, failing={"job_read"})  # the free search answers
+    credits = CreditMeter(280)
+    sign, problems = await office_roles_sign(fake, NORTHWIND, RULES, credits, TODAY)
+    assert (sign, problems) == (None, [f"Core Signal job ads: {failure.title}."])
+    assert fake.kinds() == ["job_search", "job_read"]  # never asked again
+    assert credits.used == kept
 
 
 async def test_office_roles_off_asks_nothing() -> None:

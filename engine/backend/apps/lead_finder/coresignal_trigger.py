@@ -22,7 +22,9 @@ For one discovery run, before its web searches (`steps/graph.plan`):
    are paid for: Collect by Core Signal's own id (14 credits), purpose `trigger`, with the run's id,
    at most `coresignal_trigger_reads_per_run` (10, TBC, A2), from the run's Core Signal credits
    (`coresignal_max_credits_per_run`) and the month's budget (the client's own check). Each paid
-   read is kept as the company's snapshot for the month (`save_snapshot`).
+   read is kept as the company's snapshot for the month (`save_snapshot`). A failed read stops
+   the reads; one that may have been charged (a timeout, a 5xx, or a connection lost after it was
+   sent) keeps its credits in the run's meter, as the research's read does (PLAN-V30's review).
 3. **Every read is checked for growth**: its numbers must meet `size.growth_numbers` (TBC with
    Levi), the card's own test (`coresignal_company.record_grows`). A read that doesn't is left
    out, and counted.
@@ -75,7 +77,7 @@ from apps.lead_finder.steps.discover import WHAT_HAPPENED_MAX, Found
 from apps.lead_finder.tables import Lead
 from core.config import Settings
 from core.coresignal.client import CREDITS_PER_COMPANY, CoreSignal
-from core.coresignal.errors import CoreSignalError, CoreSignalTimeout
+from core.coresignal.errors import CoreSignalError
 from core.coresignal.growth import GrowthSnapshot, save_snapshot
 from core.coresignal.ledger import month_of
 from core.coresignal.models import CompanyGrowth
@@ -528,7 +530,12 @@ async def _read(
     growing: list[_Growing],
 ) -> bool:
     """One paid read, kept as the month's snapshot, then checked for growth. False when the reads
-    must stop: the run's credits, the month's budget or Core Signal itself said so."""
+    must stop: the run's credits, the month's budget or Core Signal itself said so.
+
+    A failed read that may have been charged (`CoreSignalError.maybe_charged`: a timeout, a 5xx or
+    a connection lost after it was sent) keeps its credits in the run's meter, as the research's
+    read does, so a run never goes past `coresignal_max_credits_per_run` (PLAN-V30's review, TBC
+    until T1-4 shows what Core Signal charges). Any other failure wasn't charged: they go back."""
     if not credits.take(CREDITS_PER_COMPANY):
         result.problem = (
             f"This run has used its {credits.limit:,} Core Signal credits, so Core Signal "
@@ -537,12 +544,9 @@ async def _read(
         return False
     try:
         record = await client.company_by_id(company_id, purpose="trigger", run_id=run_id)
-    except CoreSignalTimeout as error:
-        # It may have been charged: it isn't asked again, and its credits stay counted.
-        result.problem = stopped_words(error.title, result.read)
-        return False
     except CoreSignalError as error:
-        credits.give_back(CREDITS_PER_COMPANY)  # only an answer that found the company is charged
+        if not error.maybe_charged:
+            credits.give_back(CREDITS_PER_COMPANY)  # refused before any charge: nothing charged
         result.problem = stopped_words(error.title, result.read)
         return False
     if record is None:
