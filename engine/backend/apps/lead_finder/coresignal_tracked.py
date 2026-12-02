@@ -7,8 +7,10 @@ tier A or B, or a Watch (the result Watch, or a lead a person put on watch). Tie
 then B, then Watch.
 
 A watchlist lead (it came from our HubSpot copy) or one matched to a HubSpot company is marked as
-a HubSpot company, so the core reads it only while HubSpot companies may go to Core Signal. Free:
-one query on the leads table.
+a HubSpot company, so the core reads it only while HubSpot companies may go to Core Signal. So is
+a lead whose match is still a maybe (`possible_match`): the privacy rule fails closed (PLAN-V30's
+review, TBC with Al-khair), until a person settles it on the lead card. Free: one query on the
+leads table.
 """
 
 from typing import Final
@@ -22,6 +24,7 @@ from core.coresignal.tracked import TrackedCompany, TrackedKind
 
 APP: Final = "lead_finder"
 OPEN: Final = ("new", "watching")
+MAYBE: Final = "possible_match"  # an unsure HubSpot match, held back like a HubSpot company
 TIERS: Final[dict[str | None, TrackedKind]] = {"A": "lead_a", "B": "lead_b"}
 
 
@@ -37,6 +40,7 @@ async def tracked_leads(session: AsyncSession) -> list[TrackedCompany]:
             Lead.status,
             Lead.origin,
             Lead.hubspot_id,
+            Lead.hubspot_status,
         )
         .where(Lead.is_test.is_(False))
         .ext(distinct_on(Lead.company_key))
@@ -62,7 +66,9 @@ async def tracked_leads(session: AsyncSession) -> list[TrackedCompany]:
             kind=TIERS.get(row.tier, "lead_watch"),
             domain=row.domain,
             hubspot_id=row.hubspot_id,
-            from_hubspot=row.origin == "hubspot" or row.hubspot_id is not None,
+            from_hubspot=row.origin == "hubspot"
+            or row.hubspot_id is not None
+            or row.hubspot_status == MAYBE,
             name=row.company,
             link=f"/leads/{row.id}",
             app=APP,

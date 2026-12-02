@@ -4,7 +4,7 @@ On 23 Oct 2026, Levi asked for the questions and information needed to build the
 
 Written up for Levi on 24 Oct 2026: [SUMMARY.pdf](../../../documents/SUMMARY.pdf) to read, and [QUESTIONS.docx](../../../documents/QUESTIONS.docx) to fill in. SUMMARY.docx is the editable copy of the PDF. This file is the source for the questions. Keep its numbering the same as QUESTIONS.docx.
 
-Last updated 2026-12-02 (the Lead Finder's Core Signal questions from PLAN-V30 at the end of "The questions"; before that PLAN-V29's, 30 Nov).
+Last updated 2026-12-02 (the Lead Finder's Core Signal questions from PLAN-V30 at the end of "The questions", and L5's HubSpot question now says an unsure match isn't sent either; before that PLAN-V29's, 30 Nov).
 
 ## Summary of our discussion
 
@@ -100,7 +100,7 @@ Added 30 Nov 2026. These use the plan's numbers (L1 to L11 in [PLAN-V29](../../.
 - **L5. Core Signal's cost.** Core Signal tells us a company's headcount 12 months ago and its job ads, which Signal Hire can't. It is built but switched off until you say yes. Its public pages (30 Nov) list plans from US$49 a month for 2,500 credits; reading one company costs 14 credits, so that plan covers about 178 companies a month. A run reads at most 20 new companies, and each is paid for once a month. Three questions go with it:
   - May we pay for it, and which plan?
   - Fast growth: is 20% more headcount in 12 months, or 10 or more job ads, right? Your hiring surge was open roles of 25% or more of the local staff. 10 job ads is a lot for a 60-person company and little for a 2,000-person one.
-  - May a company from HubSpot go to Core Signal (its website only)? Today it never does.
+  - May a company from HubSpot go to Core Signal (its website only)? Today it never does, and nor does a company that may be in HubSpot (an unsure match).
 
 ### Lead Finder, Core Signal (PLAN-V30)
 

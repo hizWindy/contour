@@ -5,17 +5,23 @@ default; PLAN-V29's L5, "May a HubSpot company's website go to Core Signal?", is
 Levi). It is a HubSpot company when:
 - it came from our copy (a watchlist lead, a My accounts pick, a company with an active deal, a
   company picked from our copy for a run), or has a HubSpot id (the research's own match gives
-  one when it is sure; a maybe names no company); or
+  one when it is sure); or
 - its website's domain is a HubSpot company's in our copy.
+
+A maybe (an unsure match, `possible_match`) names no company, so it has no HubSpot id. It is
+held back too while HubSpot companies may not go: the rule fails closed (PLAN-V30's review,
+TBC with Al-khair). A saved lead a person settles as new is no longer a maybe, so the monthly
+tracking may read it; a later research matches again.
 
 Every caller that sends a company's website, or Core Signal's own id for it, asks here first:
 - the Lead Finder's research (apps/lead_finder/coresignal_company.py, `kept_from_core_signal`):
-  after its HubSpot match, before the paid read and the job ad search. Its saved numbers are
-  still shown, free, and the card says why nothing was read;
+  after its HubSpot match, before the paid read and the job ad search, with the match's maybe.
+  Its saved numbers are still shown, free, and the card says why nothing was read;
 - the Lead Finder's trigger (apps/lead_finder/coresignal_trigger.py): a company an older
   snapshot shows is a HubSpot company is never read, whatever the switch, since the trigger looks
   for new companies. Its free search is built from the rules only;
-- the monthly tracking (core/coresignal/tracking.py), for its whole list at once;
+- the monthly tracking (core/coresignal/tracking.py), for its whole list at once (the Lead
+  Finder marks a lead whose match is still a maybe as a HubSpot company);
 - the check script (`lead-finder coresignal-check`, core/coresignal/probe.py `refuse_hubspot`):
   a website typed at the laptop that is a HubSpot company's is refused before anything is sent.
 
@@ -52,9 +58,10 @@ async def hubspot_domains(session: AsyncSession, domains: Iterable[str]) -> dict
     return found
 
 
-def is_hubspot_company(*, from_hubspot: bool, hubspot_id: str | None) -> bool:
-    """A company that came from our HubSpot copy, or is known to be in it."""
-    return from_hubspot or hubspot_id is not None
+def is_hubspot_company(*, from_hubspot: bool, hubspot_id: str | None, maybe: bool = False) -> bool:
+    """A company that came from our HubSpot copy, is known to be in it, or may be (`maybe`: an
+    unsure match, which names no company). The rule treats a maybe as one: it fails closed."""
+    return from_hubspot or hubspot_id is not None or maybe
 
 
 def may_send(settings: Settings, *, hubspot_company: bool) -> bool:
@@ -70,14 +77,18 @@ async def held_back(
     from_hubspot: bool = False,
     hubspot_id: str | None = None,
     domain: str | None = None,
+    maybe: bool = False,
 ) -> bool:
     """Whether the rule keeps one company from Core Signal: it is a HubSpot company (it came from
-    our copy, has a HubSpot id, or its bare `domain` is a HubSpot company's in our copy) while
-    HubSpot companies may not go. Free: one query, and none while every company may go."""
+    our copy, has a HubSpot id, or its bare `domain` is a HubSpot company's in our copy) or may
+    be one (`maybe`: an unsure match), while HubSpot companies may not go. Free: one query, and
+    none while every company may go."""
     if may_send(settings, hubspot_company=True):
         return False  # HubSpot companies may go too: nothing to look up
     in_copy = await hubspot_domains(session, [domain]) if domain else {}
     hubspot_company = is_hubspot_company(
-        from_hubspot=from_hubspot, hubspot_id=hubspot_id or in_copy.get(domain or "")
+        from_hubspot=from_hubspot,
+        hubspot_id=hubspot_id or in_copy.get(domain or ""),
+        maybe=maybe,
     )
     return not may_send(settings, hubspot_company=hubspot_company)

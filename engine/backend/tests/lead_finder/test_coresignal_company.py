@@ -27,7 +27,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder.context import CreditMeter, ResearchContext
 from apps.lead_finder.coresignal_company import (
+    HUBSPOT_MAYBE_WAITING,
     HUBSPOT_WAITING,
+    JOBS_HUBSPOT_MAYBE_WAITING,
     JOBS_HUBSPOT_WAITING,
     PROBLEM,
     SOURCE_URL,
@@ -36,6 +38,7 @@ from apps.lead_finder.coresignal_company import (
     domain_of,
     growth_for_card,
     growth_headcount,
+    growth_problem_of,
     growth_sign,
     growth_state_in,
     growth_state_of,
@@ -66,7 +69,7 @@ from core.coresignal.ledger import Purpose
 from core.coresignal.models import CompanyGrowth
 from core.coresignal.record import GrowthRecord, read_record
 from core.hubspot.matching import HubSpotMatch
-from core.hubspot.models import HubSpotCompany
+from core.hubspot.models import HubSpotCompany, HubSpotOffice
 from tests.conftest import alembic_config, server_conninfo
 from tests.core.coresignal_fake import (
     NORTHWIND,
@@ -487,6 +490,74 @@ async def test_a_hubspot_companys_saved_numbers_are_shown_and_nothing_is_paid(
     assert "office_roles_hiring" not in {sign.id for sign in card.facts.triggers}
 
 
+MAYBE_WORDS = (
+    "The company may be in HubSpot, so its numbers were not read. HubSpot companies go to Core "
+    "Signal only after Levi's OK."
+)
+
+
+async def a_maybe_in_our_copy(session: AsyncSession) -> None:
+    """Our HubSpot copy has a Northwind Logistics with no website and an office in Sydney only:
+    the same name in another city, so the research's match is a maybe (PLAN-V27 choice 26)."""
+    session.add(
+        HubSpotCompany(
+            hubspot_id="902", name="Northwind Logistics Pty Ltd", domain=None, source="export"
+        )
+    )
+    await session.flush()
+    session.add(HubSpotOffice(hubspot_company_id="902", label="Sydney"))
+    await session.commit()
+
+
+@db
+async def test_a_company_the_match_is_unsure_about_is_never_sent(session: AsyncSession) -> None:
+    """PLAN-V30's review: a maybe names no company, so it has no HubSpot id, but it may be one.
+    While HubSpot companies may not go, it is held back too, the rule failing closed, and the
+    card says so calmly, in the same words but \"may be\" (TBC with Al-khair)."""
+    await a_maybe_in_our_copy(session)
+    fake = FakeCoreSignal()
+    card = await research_northwind(session, RULES, coresignal=fake)
+
+    assert (card.hubspot.status, card.hubspot.hubspot_id) == ("possible_match", None)
+    assert fake.asked == [] and card.growth is None
+    assert (card.growth_state, card.growth_problem) == ("none", MAYBE_WORDS)
+    assert HUBSPOT_MAYBE_WAITING in card.problems and HUBSPOT_WAITING not in card.problems
+
+
+@db
+async def test_a_maybes_saved_numbers_are_shown_and_no_job_ad_is_searched(
+    session: AsyncSession,
+) -> None:
+    await save_snapshot(
+        session,
+        domain=NORTHWIND,
+        record=read_record(NORTHWIND_ANSWER),
+        purpose="trigger",
+        read_at=datetime.now(UTC) - timedelta(days=3),
+    )
+    await a_maybe_in_our_copy(session)
+    fake = FakeCoreSignal()
+    card = await research_northwind(session, RULES, coresignal=fake)
+
+    assert fake.asked == [] and card.growth is not None and card.growth_state == "numbers"
+    assert JOBS_HUBSPOT_MAYBE_WAITING in card.problems
+    assert JOBS_HUBSPOT_WAITING not in card.problems
+
+
+@db
+async def test_with_levis_ok_a_maybe_is_read(session: AsyncSession) -> None:
+    await a_maybe_in_our_copy(session)
+    fake = FakeCoreSignal(job_ids=[])
+    card = await research_northwind(
+        session,
+        RULES,
+        coresignal=fake,
+        settings=get_settings().model_copy(update={"coresignal_hubspot_ok": True}),
+    )
+    assert card.hubspot.status == "possible_match"
+    assert fake.calls == [NORTHWIND] and card.growth is not None
+
+
 @db
 async def test_with_levis_ok_a_hubspot_company_is_read(session: AsyncSession) -> None:
     await in_our_copy(session)
@@ -520,6 +591,7 @@ async def test_the_rule_is_the_one_rule_and_fails_closed(
         {"origin": "hubspot"},
         {"hubspot_id": "77"},
         {"website": "https://www.Northwind.com.au/about"},  # its domain is in our copy
+        {"maybe": True},  # an unsure match: it may be one (PLAN-V30's review)
     ]
     for company in hubspot_companies:
         assert await kept(**company), company
@@ -1011,6 +1083,9 @@ def test_only_a_read_that_failed_is_failed_and_a_hubspot_wait_is_calm() -> None:
     assert growth_state_of(False, [f"{PROBLEM}:  "]) == "none"  # a line that says nothing
     assert growth_state_of(True, [timeout]) == "numbers"
     assert growth_state_in({"growth": None, "problems": [HUBSPOT_WAITING]}) == "none"
+    # A maybe the privacy rule kept back waits too (PLAN-V30's review): calm, never failed
+    assert growth_state_of(False, [HUBSPOT_MAYBE_WAITING, JOBS_HUBSPOT_MAYBE_WAITING]) == "none"
+    assert growth_problem_of([HUBSPOT_MAYBE_WAITING]) == MAYBE_WORDS
     assert growth_state_in({"growth": None, "problems": [timeout]}) == "failed"
     assert growth_state_in({"growth": {"headcount_now": 10}, "problems": [timeout]}) == "numbers"
     assert growth_state_in({"problems": "not a list"}) == "none"

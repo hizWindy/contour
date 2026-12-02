@@ -1,6 +1,6 @@
 # Company criteria, version 2
 
-**Draft.** Levi to confirm. Last updated 2026-12-02 (the final review's fix: a web page can't fake a sign from Core Signal; before that Core Signal as a trigger, its new signs and the shrinking dampener, built but off, [PLAN-V30](../../../plan/PLAN-V30.md) T2-2 and T2-4; before that Core Signal's headcount history, built but off, [PLAN-V29](../../../plan/PLAN-V29.md) T2-3; how far back an automatic run looks, Levi's top industries and open roles, T2-1 and T2-2; past the lead stage, competitors and growth first, T1-1 to T1-3; before that Levi's 9 Nov changes, [PLAN-V11](../../../plan/PLAN-V11.md), and the lead card's Why now, [PLAN-V12](../../../plan/PLAN-V12.md)). The engine now follows this version. It was built following [PLAN-V2.md](../../../plan/PLAN-V2.md), and [version 1](Criteria_v1.md) is the old one. Every number here is still **TBC** until Levi confirms it, and the engine reads them from `criteria.yaml`, so a change from Levi is an edit to that file.
+**Draft.** Levi to confirm. Last updated 2026-12-02 (the final review's fixes: a web page can't fake a sign from Core Signal, and a company that may be in HubSpot isn't sent to it; before that Core Signal as a trigger, its new signs and the shrinking dampener, built but off, [PLAN-V30](../../../plan/PLAN-V30.md) T2-2 and T2-4; before that Core Signal's headcount history, built but off, [PLAN-V29](../../../plan/PLAN-V29.md) T2-3; how far back an automatic run looks, Levi's top industries and open roles, T2-1 and T2-2; past the lead stage, competitors and growth first, T1-1 to T1-3; before that Levi's 9 Nov changes, [PLAN-V11](../../../plan/PLAN-V11.md), and the lead card's Why now, [PLAN-V12](../../../plan/PLAN-V12.md)). The engine now follows this version. It was built following [PLAN-V2.md](../../../plan/PLAN-V2.md), and [version 1](Criteria_v1.md) is the old one. Every number here is still **TBC** until Levi confirms it, and the engine reads them from `criteria.yaml`, so a change from Levi is an edit to that file.
 
 These rules decide which companies the research agent looks for, **before anyone calls them**. Everything new in this version is **TBC** (to be confirmed) until Levi checks it.
 
@@ -317,7 +317,7 @@ The engine judged the 16 leads saved in the dev database again with the version 
 **Open from 30 Nov (PLAN-V29, Core Signal, L5):**
 - May we pay for Core Signal? Its smallest plan is US$49 a month for 2,500 credits, about 178 companies (14 credits each). Bigger plans cost more.
 - Is fast growth right at 20% more headcount in 12 months, or 10 or more job ads? Your hiring surge was open roles of 25% or more of the local staff, and 10 job ads is a lot for a small company but little for a big one.
-- May a company from HubSpot go to Core Signal (only its website)? Today it never does.
+- May a company from HubSpot go to Core Signal (only its website)? Today it never does, and nor does a company that may be in HubSpot (an unsure match).
 
 **Still open:**
 - Using a headcount tool for company numbers only.

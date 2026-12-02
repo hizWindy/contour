@@ -72,7 +72,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder.context import CreditMeter, Origin, ResearchContext, Signal
 from apps.lead_finder.coresignal_company import (
+    HUBSPOT_MAYBE_WAITING,
     HUBSPOT_WAITING,
+    JOBS_HUBSPOT_MAYBE_WAITING,
     JOBS_HUBSPOT_WAITING,
     GrowthFacts,
     MoreSigns,
@@ -1044,9 +1046,16 @@ async def _judge_and_card(
     website = facts.website.value or request.website
     # Core Signal's growth numbers (PLAN-V29 T2-3), while it is on: the card shows them, and they
     # may add the fast growth sign before the rules judge the lead. After the HubSpot match, so a
-    # HubSpot company's website is never sent while that waits for Levi (PLAN-V29's L5)
+    # HubSpot company's website is never sent while that waits for Levi (PLAN-V29's L5), nor a
+    # maybe's (PLAN-V30's review)
     step = await _growth_step(
-        session, job, website, coresignal, now, hubspot_id=hubspot.hubspot_id or context.hubspot_id
+        session,
+        job,
+        website,
+        coresignal,
+        now,
+        hubspot_id=hubspot.hubspot_id or context.hubspot_id,
+        maybe=hubspot.status == "possible_match",
     )
     growth = step.growth
     facts = with_growth_sign(facts, growth, rules)
@@ -1491,6 +1500,7 @@ async def _growth_step(
     now: datetime,
     *,
     hubspot_id: str | None,
+    maybe: bool = False,
 ) -> GrowthStep:
     """Core Signal's growth numbers for the card (PLAN-V29 T2-3): the headcount now and 12 months
     before, and the job ads open. Only while `core_signal` is in `size.growth_sources` and there is
@@ -1506,7 +1516,9 @@ async def _growth_step(
     (`hubspot_id`, from the HubSpot match just made: it can be sure where the run's choice saw
     only a maybe, and a quiet company a Find new leads run keeps has one), or whose website's
     domain is a HubSpot company's in our copy. Its saved numbers are still used, free, but
-    nothing is paid for and no job ad is searched, and the card says why."""
+    nothing is paid for and no job ad is searched, and the card says why. A maybe (`maybe`: the
+    match is unsure, so it names no company) is held back too, and the card says it may be in
+    HubSpot, in the same calm words (PLAN-V30's review, TBC with Al-khair)."""
     if job.no_signalhire or job.too_small is not None:
         return GrowthStep()
     if not wants_growth(job.rules):
@@ -1524,9 +1536,17 @@ async def _growth_step(
             origin=job.context.origin,
             hubspot_id=hubspot_id,
             website=website,
+            maybe=maybe,
         )
         paying = client if job.growth_may_pay and not kept_back else None
         say_why = kept_back and job.growth_may_pay and domain_of(website) is not None
+        # Only a maybe is said as one: a company surely in HubSpot gets the sure words
+        surely = job.context.origin == "hubspot" or hubspot_id is not None
+        waiting, jobs_waiting = (
+            (HUBSPOT_MAYBE_WAITING, JOBS_HUBSPOT_MAYBE_WAITING)
+            if maybe and not surely
+            else (HUBSPOT_WAITING, JOBS_HUBSPOT_WAITING)
+        )
         lookup = await look_up_growth(
             paying,
             session,
@@ -1539,7 +1559,7 @@ async def _growth_step(
         job.problems.extend(lookup.problems)
         if lookup.details is None:
             if say_why:
-                job.problems.append(HUBSPOT_WAITING)
+                job.problems.append(waiting)
             return GrowthStep()
         growth, other_company = growth_for_card(
             lookup.details, job.company, job.rules, record=lookup.record
@@ -1560,7 +1580,7 @@ async def _growth_step(
         )
         job.problems.extend(more.problems)
         if say_why:  # saved numbers on the card, but no job ad was searched
-            job.problems.append(JOBS_HUBSPOT_WAITING)
+            job.problems.append(jobs_waiting)
         return GrowthStep(growth, more)
     finally:
         if owned is not None:

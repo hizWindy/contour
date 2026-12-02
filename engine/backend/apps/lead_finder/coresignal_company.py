@@ -10,10 +10,11 @@ with no known website isn't asked. Only the website goes to Core Signal, never a
 open with Levi): the one rule every caller asks, core/coresignal/privacy.py. The research asks it
 after its HubSpot match (`kept_from_core_signal`): a company is a HubSpot company when it came
 from HubSpot, the match gave it a HubSpot id, or its website's domain is a HubSpot company's in
-our copy. A maybe (`possible_match`) names no company, so it has no HubSpot id. Then nothing is
-paid for and no job ad is searched: its saved numbers are shown, free, and with none the card
-says why (`HUBSPOT_WAITING`), calmly: its Growth part is none, not failed (`growth_state_of`),
-since nothing failed.
+our copy. A maybe (`possible_match`) names no company, so it has no HubSpot id, but it is held
+back too: the rule fails closed (PLAN-V30's review, TBC with Al-khair). Then nothing is paid
+for and no job ad is searched: its saved numbers are shown, free, and with none the card says
+why (`HUBSPOT_WAITING`, or `HUBSPOT_MAYBE_WAITING` for a maybe), calmly: its Growth part is
+none, not failed (`growth_state_of`), since nothing failed.
 
 The same company is paid for once a month: the answer is saved (`CoreSignalDetails`, by website)
 and used again until it is older than `coresignal_details_fresh_days`. A run spends at most
@@ -138,6 +139,18 @@ JOBS_HUBSPOT_WAITING: Final = (
     f"{JOBS_PROBLEM}: the company is in HubSpot, so they weren't searched. HubSpot companies go to "
     "Core Signal only after Levi's OK."
 )
+# The same calm words for a maybe (an unsure HubSpot match), which is held back too while the
+# switch is off (PLAN-V30's review, TBC with Al-khair): it may be a HubSpot company, not surely.
+HUBSPOT_MAYBE_WAITING: Final = (
+    f"{PROBLEM}: the company may be in HubSpot, so its numbers were not read. HubSpot companies "
+    "go to Core Signal only after Levi's OK."
+)
+JOBS_HUBSPOT_MAYBE_WAITING: Final = (
+    f"{JOBS_PROBLEM}: the company may be in HubSpot, so they weren't searched. HubSpot companies "
+    "go to Core Signal only after Levi's OK."
+)
+# The lines that say the privacy rule kept a read back: nothing failed, so the Growth part is calm
+WAITING_LINES: Final = frozenset({HUBSPOT_WAITING, HUBSPOT_MAYBE_WAITING})
 
 
 class GrowthFacts(GrowthSummary):
@@ -238,13 +251,14 @@ async def kept_from_core_signal(
     origin: Origin,
     hubspot_id: str | None,
     website: str | None,
+    maybe: bool = False,
 ) -> bool:
     """Whether the one rule (core/coresignal/privacy.py) keeps this company from Core Signal: it
     came from HubSpot, has a HubSpot id (`hubspot_id`: the research's own match, which can be
-    sure where the run's choice saw only a maybe), or its website's domain is a HubSpot company's
-    in our copy, while HubSpot companies may not go (PLAN-V29's L5, open with Levi). Free: one
-    query. When it can't be checked, the company is kept back: the rule fails closed, and the
-    lead is still saved."""
+    sure where the run's choice saw only a maybe), its website's domain is a HubSpot company's
+    in our copy, or the match is a maybe (`maybe`, PLAN-V30's review, TBC with Al-khair), while
+    HubSpot companies may not go (PLAN-V29's L5, open with Levi). Free: one query. When it can't
+    be checked, the company is kept back: the rule fails closed, and the lead is still saved."""
     try:
         return await held_back(
             session,
@@ -252,6 +266,7 @@ async def kept_from_core_signal(
             from_hubspot=origin == "hubspot",
             hubspot_id=hubspot_id,
             domain=domain_of(website),
+            maybe=maybe,
         )
     except Exception as error:  # never sends a HubSpot company on a bug, and never loses the lead
         log.warning("coresignal_privacy_unchecked", extra={"reason": type(error).__name__})
@@ -647,12 +662,12 @@ def growth_state_of(has_numbers: bool, problems: Sequence[str]) -> GrowthState:
     """The card's Growth part, as the company page's says it (`GrowthPart.state`): numbers, when
     the card has them; failed, when the newest try gave none and a line says why (a timeout, a
     run's credits used up, another company's record); none otherwise. A HubSpot company the
-    privacy rule kept from Core Signal is none too: it waits for Levi's OK, and nothing failed,
-    so its reason (`growth_problem_of`) is said calmly."""
+    privacy rule kept from Core Signal is none too, and so is a maybe it kept back: each waits
+    for Levi's OK, and nothing failed, so its reason (`growth_problem_of`) is said calmly."""
     if has_numbers:
         return "numbers"
     line = _growth_line(problems)
-    return "none" if line is None or line == HUBSPOT_WAITING else "failed"
+    return "none" if line is None or line in WAITING_LINES else "failed"
 
 
 def growth_problem_in(card: Mapping[str, Any]) -> str | None:

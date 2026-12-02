@@ -704,6 +704,13 @@ async def test_the_lead_finders_open_leads_are_tracked(session_factory: Factory)
             "Sample Watched Pty Ltd", domain="samplewatched.com.au", tier="C", status="watching"
         ),
         make_lead("Sample Listed Pty Ltd", domain=LISTED, tier="A", origin="hubspot"),
+        # Its HubSpot match is still a maybe: held back like a HubSpot company (PLAN-V30's review)
+        make_lead(
+            "Sample Maybe Pty Ltd",
+            domain="samplemaybe.com.au",
+            tier="B",
+            hubspot_status="possible_match",
+        ),
         make_lead("Sample Cee Pty Ltd", domain="samplecee.com.au", tier="C"),
         make_lead("Sample Drop Pty Ltd", domain="sampledrop.com.au", tier="A", result="drop"),
         make_lead(
@@ -723,6 +730,7 @@ async def test_the_lead_finders_open_leads_are_tracked(session_factory: Factory)
     assert sorted((item.name, item.kind, item.from_hubspot) for item in found) == [
         ("Sample Alpha Pty Ltd", "lead_a", False),
         ("Sample Listed Pty Ltd", "lead_a", True),
+        ("Sample Maybe Pty Ltd", "lead_b", True),
         ("Sample Watch Pty Ltd", "lead_watch", False),
         ("Sample Watched Pty Ltd", "lead_watch", False),
     ]
