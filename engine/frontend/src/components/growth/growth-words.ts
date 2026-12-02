@@ -17,13 +17,14 @@
 import type { GrowthPart, GrowthSummary, LeadDetail, MonthCount } from '@/api/types'
 import { formatNumber, formatStaff, pluralise } from '@/lib/format'
 
+/**
+ * The numbers a part shows. The lead card's (`GrowthFacts`) also have the headcount in Australia
+ * 12 months before (PLAN-V30 T2-4), when Core Signal has it.
+ */
+export type GrowthNumbers = GrowthSummary & { headcount_au_12m_ago?: number | null }
+
 export type GrowthView =
-  | {
-      state: 'numbers'
-      numbers: GrowthSummary
-      /** A page about the source (the lead card has one). Core Signal has no page per company. */
-      sourceUrl: string | null
-    }
+  | { state: 'numbers'; numbers: GrowthNumbers }
   | { state: 'none' }
   | { state: 'failed'; problem: string }
 
@@ -59,7 +60,7 @@ export function growthOfPart(part: GrowthPart | undefined): GrowthView | null {
     return null
   }
   if (part.state === 'numbers' && part.numbers) {
-    return { state: 'numbers', numbers: part.numbers, sourceUrl: null }
+    return { state: 'numbers', numbers: part.numbers }
   }
   if (part.state === 'failed') {
     return { state: 'failed', problem: part.problem?.trim() || FAILED_WHY }
@@ -78,7 +79,7 @@ export function growthOfLead(
     return null
   }
   if (lead.growth) {
-    return { state: 'numbers', numbers: lead.growth, sourceUrl: lead.growth.url || null }
+    return { state: 'numbers', numbers: lead.growth }
   }
   if (lead.growth_problem?.trim()) {
     return { state: 'failed', problem: lead.growth_problem.trim() }
@@ -191,19 +192,39 @@ export interface GrowthFigure {
 }
 
 /**
- * What the full part lists under its line: the headcount 12 months ago, in Australia, and the job
- * ads open now with their trend. The headcount now and the change are in the line already.
+ * The headcount in Australia, and against 12 months before when Core Signal has both (PLAN-V30
+ * T2-4): "235 staff, up from 190 in 12 months". `where` goes after the count, like " in
+ * Australia". Null without a count in Australia.
  */
-export function growthFigures(numbers: GrowthSummary): GrowthFigure[] {
+export function australiaWords(numbers: GrowthNumbers, where = ''): string | null {
+  const now = numbers.headcount_au
+  if (now === null) {
+    return null
+  }
+  const count = `${formatStaff(now)}${where}`
+  const before = numbers.headcount_au_12m_ago ?? null
+  if (before === null) {
+    return count
+  }
+  if (now === before) {
+    return `${count}, the same as 12 months ago`
+  }
+  return `${count}, ${now > before ? 'up' : 'down'} from ${formatNumber(before)} in 12 months`
+}
+
+/**
+ * What the full part lists under its line: the headcount 12 months ago, in Australia (against 12
+ * months before when known), and the job ads open now with their trend. The headcount now and the
+ * change are in the line already.
+ */
+export function growthFigures(numbers: GrowthNumbers): GrowthFigure[] {
   const figures: GrowthFigure[] = []
   if (numbers.headcount_12m_ago !== null) {
     figures.push({ label: '12 months ago', value: formatStaff(numbers.headcount_12m_ago) })
   }
-  if (numbers.headcount_au !== null) {
-    figures.push({
-      label: australiaLabel(numbers.au_scope),
-      value: formatStaff(numbers.headcount_au),
-    })
+  const australia = australiaWords(numbers)
+  if (australia !== null) {
+    figures.push({ label: australiaLabel(numbers.au_scope), value: australia })
   }
   if (numbers.open_jobs !== null) {
     figures.push({ label: 'Job ads open', value: jobsWords(numbers) })
@@ -212,17 +233,18 @@ export function growthFigures(numbers: GrowthSummary): GrowthFigure[] {
 }
 
 /**
- * Call prep's shorter line under the numbers: "240 staff 12 months ago · 235 staff in Australia
- * · 16 job ads open, up on 3 months ago".
+ * Call prep's shorter line under the numbers: "240 staff 12 months ago · 235 staff in Australia,
+ * up from 190 in 12 months · 16 job ads open, up on 3 months ago".
  */
-export function growthBrief(numbers: GrowthSummary): string {
+export function growthBrief(numbers: GrowthNumbers): string {
   const parts: string[] = []
   if (numbers.headcount_12m_ago !== null) {
     parts.push(`${formatStaff(numbers.headcount_12m_ago)} 12 months ago`)
   }
-  if (numbers.headcount_au !== null) {
-    const where = australiaLabel(numbers.au_scope).replace(/^In /, 'in ')
-    parts.push(`${formatStaff(numbers.headcount_au)} ${where}`)
+  const where = australiaLabel(numbers.au_scope).replace(/^In /, ' in ')
+  const australia = australiaWords(numbers, where)
+  if (australia !== null) {
+    parts.push(australia)
   }
   if (numbers.open_jobs !== null) {
     const trend = numbers.open_jobs_trend ? `, ${TREND_WORDS[numbers.open_jobs_trend]}` : ''

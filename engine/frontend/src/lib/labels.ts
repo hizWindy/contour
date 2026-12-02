@@ -74,6 +74,13 @@ export const RUN_SOURCE_LABELS: Record<RunSourceId, string> = {
   arealytics: 'Arealytics',
 }
 
+/**
+ * Sources that find companies for a run on their own, from the rules, not picked on Start: Core
+ * Signal as a trigger (PLAN-V30 T2-2). A run's counts have one only when it found a lead.
+ */
+export const TRIGGER_SOURCE_LABELS = { core_signal: 'Core Signal' } as const
+export type TriggerSourceId = keyof typeof TRIGGER_SOURCE_LABELS
+
 /** Best first. The order of a legend and of the `result` sort. */
 export const RESULT_ORDER: readonly LeadResult[] = ['pass', 'director_review', 'watch', 'drop']
 

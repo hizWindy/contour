@@ -78,3 +78,23 @@ export function websiteHref(domain: unknown): string | null {
   }
   return safeHref(`https://${domain}`)
 }
+
+/**
+ * Sources with no page for each company (PLAN-V30 T2-4): their facts point at the source's home
+ * page, like Core Signal's signs at https://coresignal.com/. A link there would look like the
+ * company's own page, so `SourceLink` says the source by its name instead, as quiet text.
+ */
+const NAMED_HOME_PAGES: Readonly<Record<string, string>> = { 'coresignal.com': 'Core Signal' }
+
+/** The source's name when `value` is the home page of one of those sources, else null. */
+export function namedSource(value: unknown): string | null {
+  const href = safeHref(value)
+  if (href === null) {
+    return null
+  }
+  const url = new URL(href)
+  if (url.pathname !== '/' || url.search !== '' || url.hash !== '') {
+    return null
+  }
+  return NAMED_HOME_PAGES[url.hostname.replace(/^www\./, '')] ?? null
+}

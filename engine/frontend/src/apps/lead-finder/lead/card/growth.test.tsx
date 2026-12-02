@@ -19,6 +19,7 @@ const GROWTH: GrowthFacts = {
   headcount_12m_ago: 240,
   headcount_change_12m: 12.5,
   headcount_au: 235,
+  headcount_au_12m_ago: 190,
   au_scope: 'australia',
   headcount_line: [
     { month: '2026-09-01', count: 262 },
@@ -43,7 +44,7 @@ function growthSection(): HTMLElement {
 }
 
 describe("the lead card's Growth part", () => {
-  it('shows the numbers, the line and the source, right after Size', () => {
+  it('shows the numbers, the line and Australia against 12 months ago, right after Size', () => {
     renderWithProviders(
       <OverviewTab lead={makeLead({ company: 'Sample Scaling Pty Ltd', growth: GROWTH })} />,
     )
@@ -59,10 +60,9 @@ describe("the lead card's Growth part", () => {
       growth.getByRole('group', { name: /^Headcount each month, Sep 2026 to Nov 2026/ }),
     ).toBeInTheDocument()
     expect(growth.getByText('16, up on 3 months ago')).toBeInTheDocument()
-    expect(growth.getByRole('link', { name: /About Core Signal/ })).toHaveAttribute(
-      'href',
-      'https://coresignal.com/',
-    )
+    expect(growth.getByText('235 staff, up from 190 in 12 months')).toBeInTheDocument()
+    // Core Signal has no page for each company: the line names it, and there is no link.
+    expect(growth.queryByRole('link')).toBeNull()
   })
 
   it('says calmly when Core Signal has no numbers for the company', () => {
