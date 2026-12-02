@@ -1436,6 +1436,7 @@ async def _growth_step(
             settings=job.settings,
             credits=job.growth_credits,
             now=now,
+            run_id=job.context.run_id,
         )
     finally:
         if owned is not None:

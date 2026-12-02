@@ -10,9 +10,12 @@ that came from HubSpot is never sent: no switch lets HubSpot's companies go to C
 
 The same company is paid for once a month: the answer is saved (`CoreSignalDetails`, by website)
 and used again until it is older than `coresignal_details_fresh_days`. A run spends at most
-`coresignal_max_credits_per_run` credits (`CreditMeter`), 14 a company. A slow answer is never asked
-again, and its credits stay counted, since it may have been charged. Any other failure wasn't
-charged, so its credits go back. A re-fill uses saved copies only.
+`coresignal_max_credits_per_run` credits (`CreditMeter`), 14 a company, and every call together
+at most the month's budget (`coresignal_monthly_credits`, the client's check, PLAN-V30 T1-2). A
+slow answer is never asked again, and its credits stay counted, since it may have been charged.
+Any other failure wasn't charged, so its credits go back. A re-fill uses saved copies only.
+
+The call is written in Core Signal's call log with the purpose `research` and the run's id.
 
 The card gets the numbers with Core Signal as their source (`GrowthFacts`), and `with_growth_sign`
 adds the `fast_growth` sign when the headcount grew 20% or more in 12 months, or the company has 10
@@ -24,6 +27,7 @@ Nothing here ever raises, except a cancel: whatever goes wrong is a line in the 
 
 import asyncio
 import logging
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -40,14 +44,10 @@ from apps.lead_finder.sanitize import clean_domain, one_line
 from apps.lead_finder.sources import host_of, url_key
 from apps.lead_finder.tables import CoreSignalDetails
 from core.config import Settings
-from core.coresignal.client import (
-    CREDITS_PER_COMPANY,
-    CoreSignal,
-    CoreSignalError,
-    CoreSignalTimeout,
-    GrowthRecord,
-)
+from core.coresignal.client import CREDITS_PER_COMPANY, CoreSignal
 from core.coresignal.details import CoreSignalCompany
+from core.coresignal.errors import CoreSignalError, CoreSignalTimeout
+from core.coresignal.record import GrowthRecord
 from core.hubspot.matching import core_tokens, names_are_close
 
 log = logging.getLogger(__name__)
@@ -164,13 +164,15 @@ async def look_up_growth(
     settings: Settings,
     credits: CreditMeter,
     now: datetime,
+    run_id: uuid.UUID | None = None,
 ) -> GrowthLookup:
     """Core Signal's numbers for the company with this website.
 
     The saved copy comes first and costs nothing. Without one, Core Signal is asked (14 credits,
     taken from `credits` first) and the answer is saved for next time. With no `client` only the
-    saved copy is used. The session's transaction is ended before Core Signal is asked, so no
-    database connection is held while it answers."""
+    saved copy is used. The session's transaction is ended
+    before Core Signal is asked, so no database connection is held while it answers. `run_id` is
+    the run that asked, for Core Signal's call log."""
     domain = domain_of(website)
     if domain is None:
         return GrowthLookup()  # nothing to ask by: Core Signal finds a company by its website
@@ -183,7 +185,7 @@ async def look_up_growth(
         if client is None:
             return GrowthLookup()
         async with asyncio.timeout(STEP_SECONDS):
-            return await _read(client, session, domain, credits, now)
+            return await _read(client, session, domain, credits, now, run_id)
     except TimeoutError:
         return GrowthLookup(problems=[f"{PROBLEM}: Core Signal took too long."])
     except Exception as error:  # a bug here must not lose a lead the research has paid for
@@ -198,6 +200,7 @@ async def _read(
     domain: str,
     credits: CreditMeter,
     now: datetime,
+    run_id: uuid.UUID | None,
 ) -> GrowthLookup:
     if not credits.take(CREDITS_PER_COMPANY):
         spent = (
@@ -207,7 +210,7 @@ async def _read(
         )
         return GrowthLookup(problems=[f"{PROBLEM}: {spent}, so they were not read."])
     try:
-        record = await client.company_by_website(domain)
+        record = await client.company_by_website(domain, purpose="research", run_id=run_id)
     except CoreSignalTimeout as error:
         # It may have been charged: it isn't asked again, and its credits stay counted.
         return GrowthLookup(

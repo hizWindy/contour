@@ -1,36 +1,66 @@
-"""A fake Core Signal, and saved answers in the shape its docs show (PLAN-V29 T2-3).
+"""A fake Core Signal, and saved answers in the shape its docs show (PLAN-V29 T2-3, PLAN-V30 T2-1).
 
-The answers are Enrich answers (`GET /cdapi/v2/company_multi_source/enrich`), shaped like the
-docs' Company Record Sample and Growth Signals bundle, read on 30 Nov 2026: the core record's
-`company_name`, `website`, `website_domain`, `hq_country` and `employees_count`, and the bundle's
-`employees_count_change`, `employees_count_by_month` and `active_job_postings_count_change`. The
-first one also holds fields the record has but `fields` never asks for (public phones and emails,
-and its people), to prove nothing reads them. Every company, number and person is made up.
+The company answers are Enrich or Collect answers (`GET /cdapi/v2/company_multi_source/enrich` or
+`.../collect/{id}`), shaped like the docs' Company Record Sample and Growth Signals bundle, read on
+30 Nov and 2 Dec 2026. Where the docs don't show a part's own keys (the counts by country, the
+executives, the offices, the funding rounds), the samples use the names the parser reads first
+(TBC: T1-4 checks the real shape). Northwind's answer also holds what `fields` never asks for
+(public phones and emails, and its people) and the names and profile links its executives come
+with, to prove none of it is kept. Every company, number and person is made up.
 
-`FakeCoreSignal` answers from these through the real parser (`read_record`), so a test sees what
-the real client would make of the same answer. It costs nothing and reaches no network.
+Two fakes:
+- `FakeCoreSignal` answers the `CoreSignal` protocol from these through the real parsers, so a
+  test sees what the real client would make of the same answer. It counts the credits a real
+  account would be charged (`credits_used`) and records every call (`asked`). No network.
+- `FakeCoreSignalServer` is Core Signal's API for the real client, through `httpx2.MockTransport`:
+  the same paths, prices and `x-credits-remaining` header, and failures on demand.
 """
 
-from collections.abc import Mapping
+import json
+import uuid
+from collections.abc import Mapping, Sequence
 from copy import deepcopy
+from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
+import httpx2
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
 from apps.lead_finder.rules import LeadFinderRules
-from core.coresignal.client import CoreSignalError, GrowthRecord, read_record
+from core.coresignal.client import (
+    BASE_URL,
+    CREDITS_PER_COMPANY,
+    REQUESTS_PER_SECOND,
+    CompanyFilters,
+    HttpCoreSignal,
+    Pace,
+)
+from core.coresignal.errors import CoreSignalError
+from core.coresignal.ledger import CallKind, Ledger, Purpose
+from core.coresignal.models import CoreSignalCall
+from core.coresignal.record import GrowthRecord, JobAd, read_job, read_record
 
 NORTHWIND = "northwind.com.au"
 SAMPLE_LOGISTICS = "samplelogistics.com.au"
 SAMPLE_HIRING = "samplehiring.com.au"
 SAMPLE_MONTHS = "samplemonths.com.au"
+NORTHWIND_ID = 5001234
+SAMPLE_LOGISTICS_ID = 5001235
+OFFICE_MANAGER_AD = 9100001
+KEY = "cs-test-key-1234567890abcdef"
+# What a person's details look like in the samples: none of it may ever be kept.
+PERSON_WORDS = ("Jo Sample", "Sam Example", "network.example", "@", "5550")
 
 
-def _months(newest: tuple[int, int], counts: list[int]) -> list[dict[str, Any]]:
+def _months(newest: tuple[int, int], counts: list[int], key: str = "employees_count") -> list[Any]:
     """The monthly counts, newest first, as the docs show them: `{employees_count, date}` with a
     `YYYY-MM-DD` date on the 1st of each month."""
     year, month = newest
     out = []
     for count in counts:
-        out.append({"employees_count": count, "date": f"{year:04d}-{month:02d}-01"})
+        out.append({key: count, "date": f"{year:04d}-{month:02d}-01"})
         year, month = (year, month - 1) if month > 1 else (year - 1, 12)
     return out
 
@@ -49,18 +79,87 @@ def _change(current: int, yearly: int, before: int) -> dict[str, Any]:
 
 
 # Northwind grew from 250 to 310 in 12 months (24%) and has 14 job ads open: fast growth, twice.
+# 280 of its people are in Australia (230 a year before). A new COO arrived in September; its
+# head of property left in August. Offices in Melbourne (the head office) and Sydney. A Series B
+# of A$12.5 million in June.
 NORTHWIND_ANSWER: dict[str, Any] = {
-    "company_id": 5001234,
+    "id": NORTHWIND_ID,
     "company_name": "Northwind Logistics Pty Ltd",
     "website": "https://www.northwind.com.au",
     "website_domain": NORTHWIND,
     "hq_country": "Australia",
+    "hq_city": "Melbourne",
     "employees_count": 310,
     "employees_count_change": _change(310, 60, 250),
     "employees_count_by_month": _months(
         (2026, 11), [310, 304, 298, 290, 284, 280, 275, 270, 266, 260, 256, 252, 250]
     ),
     "active_job_postings_count_change": _change(14, 9, 5),
+    "active_job_postings_count_by_month": _months(
+        (2026, 11), [14, 12, 10, 9, 7], key="active_job_postings_count"
+    ),
+    "employees_count_by_country": [
+        {"country": "Australia", "employee_count": 280},
+        {"country": "New Zealand", "employee_count": 30},
+    ],
+    "employees_count_by_country_by_month": [
+        {
+            "date": "2026-11-01",
+            "employees_count_by_country": [
+                {"country": "Australia", "employee_count": 280},
+                {"country": "New Zealand", "employee_count": 30},
+            ],
+        },
+        {
+            "date": "2025-11-01",
+            "employees_count_by_country": [{"country": "Australia", "employee_count": 230}],
+        },
+    ],
+    "employees_count_breakdown_by_region": {
+        "employees_count_australia_new_zealand": 310,
+        "employees_count_northern_america": 0,
+    },
+    "key_executive_arrivals": [
+        {
+            "member_id": 77,
+            "member_full_name": "Jo Sample",
+            "member_position_title": "Chief Operating Officer",
+            "member_professional_network_url": "https://network.example/in/jo-sample",
+            "arrival_date": "2026-09-14",
+        }
+    ],
+    "key_executive_departures": [
+        {
+            "member_full_name": "Sam Example",
+            "member_position_title": "Head of Property",
+            "departure_date": "2026-08-01",
+        }
+    ],
+    "company_locations_full": [
+        {
+            "location_address": "Level 4, 1 Sample St, Docklands VIC 3008, Australia",
+            "city": "Sydney",
+            "state": "New South Wales",
+            "country": "Australia",
+            "is_primary": 0,
+        },
+        {
+            "location_address": "Level 9, 2 Sample Rd, Melbourne VIC 3000, Australia",
+            "city": "Melbourne",
+            "state": "Victoria",
+            "country": "Australia",
+            "is_primary": 1,
+        },
+    ],
+    "funding_rounds": [
+        {
+            "name": "Series B",
+            "announced_date": "2026-06-30",
+            "amount_raised": 12500000,
+            "amount_raised_currency": "AUD",
+            "lead_investors": ["Sample Ventures"],
+        }
+    ],
     # In the record, never asked for, never kept
     "company_phone_numbers": ["(03) 5550 0100"],
     "company_emails": ["hello@northwind.example"],
@@ -71,6 +170,7 @@ NORTHWIND_ANSWER: dict[str, Any] = {
 
 # Sample Logistics grew 5% (200 to 210) and has 3 job ads open: no sign.
 SAMPLE_LOGISTICS_ANSWER: dict[str, Any] = {
+    "id": SAMPLE_LOGISTICS_ID,
     "company_name": "Sample Logistics Pty Ltd",
     "website_domain": SAMPLE_LOGISTICS,
     "hq_country": "Australia",
@@ -108,6 +208,25 @@ ANSWERS: dict[str, dict[str, Any]] = {
     SAMPLE_HIRING: SAMPLE_HIRING_ANSWER,
     SAMPLE_MONTHS: SAMPLE_MONTHS_ANSWER,
 }
+COMPANIES: dict[int, dict[str, Any]] = {
+    NORTHWIND_ID: NORTHWIND_ANSWER,
+    SAMPLE_LOGISTICS_ID: SAMPLE_LOGISTICS_ANSWER,
+}
+
+# One job ad: an office manager at Northwind. Its text names a recruiter and holds contact
+# details, which are never kept.
+OFFICE_MANAGER_ANSWER: dict[str, Any] = {
+    "id": OFFICE_MANAGER_AD,
+    "title": "Office Manager",
+    "city": "Melbourne",
+    "country": "Australia",
+    "date_posted": "2026-11-20",
+    "department": "Administrative",
+    "seniority": "Mid-Senior level",
+    "company_domain": NORTHWIND,
+    "description": "Call Jo Sample on (03) 5550 0101 or jo@northwind.example to apply.",
+}
+JOB_ADS: dict[int, dict[str, Any]] = {OFFICE_MANAGER_AD: OFFICE_MANAGER_ANSWER}
 
 
 def answer_for(website: str, **changes: Any) -> dict[str, Any]:
@@ -115,30 +234,231 @@ def answer_for(website: str, **changes: Any) -> dict[str, Any]:
     return {**deepcopy(ANSWERS[website]), **changes}
 
 
-class FakeCoreSignal:
-    """Answers like Core Signal's Enrich. Records every website asked in `calls`.
+@dataclass(frozen=True)
+class Asked:
+    """One call to `FakeCoreSignal`."""
 
-    - `answers`: the JSON Core Signal would send, by website. One not listed is a company Core
-      Signal doesn't know (a 404), which costs nothing.
+    kind: CallKind
+    purpose: Purpose
+    run_id: uuid.UUID | None
+    what: str  # the website, the id, or the search's body as JSON
+
+
+class FakeCoreSignal:
+    """Answers like Core Signal, through the real parsers. Records every website asked by
+    `company_by_website` in `calls`, and every call of any kind in `asked`.
+
+    - `answers`: the record Core Signal would send, by website; `companies`, by Core Signal's id.
+      One not listed is a company Core Signal doesn't know (a 404), which costs nothing.
+    - `search_ids` and `job_ids`: what a company search and a job search answer.
     - `failure`: an error to raise on every call, like a timeout.
+    - `credits_used`: what a real account would be charged: only an answer that finds something.
     """
 
     def __init__(
         self,
         answers: Mapping[str, dict[str, Any]] | None = None,
         *,
+        companies: Mapping[int, dict[str, Any]] | None = None,
+        job_ads: Mapping[int, dict[str, Any]] | None = None,
+        search_ids: Sequence[int] = (NORTHWIND_ID, SAMPLE_LOGISTICS_ID),
+        job_ids: Sequence[int] = (OFFICE_MANAGER_AD,),
         failure: CoreSignalError | None = None,
     ) -> None:
         self.answers = dict(ANSWERS if answers is None else answers)
+        self.companies = dict(COMPANIES if companies is None else companies)
+        self.job_ads = dict(JOB_ADS if job_ads is None else job_ads)
+        self.search_ids = list(search_ids)
+        self.job_ids = list(job_ids)
         self.failure = failure
         self.calls: list[str] = []
+        self.asked: list[Asked] = []
+        self.credits_used = 0
 
-    async def company_by_website(self, website: str) -> GrowthRecord | None:
-        self.calls.append(website)
+    def _ask(self, kind: CallKind, purpose: Purpose, run_id: uuid.UUID | None, what: str) -> None:
+        self.asked.append(Asked(kind, purpose, run_id, what))
         if self.failure is not None:
             raise self.failure
-        data = self.answers.get(website)
-        return None if data is None else read_record(deepcopy(data))
+
+    def _company(self, data: dict[str, Any] | None) -> GrowthRecord | None:
+        if data is None:
+            return None
+        self.credits_used += CREDITS_PER_COMPANY
+        return read_record(deepcopy(data))
+
+    async def company_by_website(
+        self, website: str, *, purpose: Purpose, run_id: uuid.UUID | None = None
+    ) -> GrowthRecord | None:
+        self.calls.append(website)
+        self._ask("enrich", purpose, run_id, website)
+        return self._company(self.answers.get(website))
+
+    async def company_by_id(
+        self, company_id: int, *, purpose: Purpose, run_id: uuid.UUID | None = None
+    ) -> GrowthRecord | None:
+        self._ask("collect", purpose, run_id, str(company_id))
+        return self._company(self.companies.get(company_id))
+
+    async def search_companies(
+        self,
+        filters: CompanyFilters,
+        *,
+        purpose: Purpose,
+        run_id: uuid.UUID | None = None,
+        limit: int = 1000,
+    ) -> list[int]:
+        self._ask("search", purpose, run_id, json.dumps(filters.body(), sort_keys=True))
+        return self.search_ids[:limit]
+
+    async def search_companies_dsl(
+        self,
+        query: Mapping[str, Any],
+        *,
+        purpose: Purpose,
+        run_id: uuid.UUID | None = None,
+        limit: int = 1000,
+    ) -> list[int]:
+        self._ask("search", purpose, run_id, json.dumps(query, sort_keys=True))
+        return self.search_ids[:limit]
+
+    async def search_jobs(
+        self,
+        query: Mapping[str, Any],
+        *,
+        purpose: Purpose,
+        run_id: uuid.UUID | None = None,
+        limit: int = 1000,
+    ) -> list[int]:
+        self._ask("job_search", purpose, run_id, json.dumps(query, sort_keys=True))
+        return self.job_ids[:limit]
+
+    async def job_by_id(
+        self, job_id: int, *, purpose: Purpose, run_id: uuid.UUID | None = None
+    ) -> JobAd | None:
+        self._ask("job_read", purpose, run_id, str(job_id))
+        data = self.job_ads.get(job_id)
+        if data is None:
+            return None
+        self.credits_used += 1
+        return read_job(deepcopy(data))
+
+    async def check(self) -> int:
+        self._ask("search", "check", None, "check")
+        return min(1, len(self.search_ids))
+
+
+@dataclass
+class FakeCoreSignalServer:
+    """Core Signal's API for the real client, through `httpx2.MockTransport(server.handler)`.
+
+    It answers the paths the client calls: a company by website or by id, the two company
+    searches, the job search, and one job ad. A 200 that finds something is charged its price
+    and says the balance left (`x-credits-remaining`); a search is free and doesn't say. `fail`
+    holds the next answers' statuses (with headers), sent first, one per request.
+    `refuse_fields` answers 400 to a read that asks for any of those fields, as Core Signal does
+    for a field outside its bundles. A wrong key is a 401. Every request is kept in `requests`."""
+
+    balance: int = 2000
+    companies_by_website: dict[str, dict[str, Any]] = field(
+        default_factory=lambda: deepcopy(ANSWERS)
+    )
+    companies_by_id: dict[int, dict[str, Any]] = field(default_factory=lambda: deepcopy(COMPANIES))
+    job_ads: dict[int, dict[str, Any]] = field(default_factory=lambda: deepcopy(JOB_ADS))
+    search_ids: list[Any] = field(default_factory=lambda: [NORTHWIND_ID, SAMPLE_LOGISTICS_ID])
+    job_ids: list[Any] = field(default_factory=lambda: [OFFICE_MANAGER_AD])
+    fail: list[tuple[int, dict[str, str]]] = field(default_factory=list)
+    refuse_fields: frozenset[str] = frozenset()
+    charged: int = 0
+    requests: list[httpx2.Request] = field(default_factory=list)
+
+    def handler(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests.append(request)
+        if request.headers.get("apikey") != KEY:
+            return httpx2.Response(401, json={"detail": "Invalid API key"})
+        if self.fail:
+            status, headers = self.fail.pop(0)
+            return httpx2.Response(status, json={"detail": f"error {status}"}, headers=headers)
+        path = str(request.url).removeprefix(BASE_URL).split("?")[0]
+        if request.method == "POST":
+            return self._search(path)
+        fields = set(request.url.params.get_list("fields"))
+        if fields & self.refuse_fields:
+            return httpx2.Response(400, json={"detail": "Unknown field"})
+        if path == "/company_multi_source/enrich":
+            found = self.companies_by_website.get(request.url.params.get("website", ""))
+            return self._paid(CREDITS_PER_COMPANY, found)
+        if path.startswith("/company_multi_source/collect/"):
+            found = self.companies_by_id.get(int(path.rsplit("/", 1)[1]))
+            return self._paid(CREDITS_PER_COMPANY, found)
+        if path.startswith("/job_multi_source/collect/"):
+            return self._paid(1, self.job_ads.get(int(path.rsplit("/", 1)[1])))
+        return httpx2.Response(404, json={"detail": "Not found"})
+
+    def _search(self, path: str) -> httpx2.Response:
+        if path in ("/company_multi_source/search/filter", "/company_multi_source/search/es_dsl"):
+            return httpx2.Response(200, json=self.search_ids)
+        if path == "/job_multi_source/search/es_dsl":
+            return httpx2.Response(200, json=self.job_ids)
+        return httpx2.Response(404, json={"detail": "Not found"})
+
+    def _paid(self, price: int, data: dict[str, Any] | None) -> httpx2.Response:
+        if data is None:
+            return httpx2.Response(404, json={"detail": "Not found"})
+        self.balance -= price
+        self.charged += price
+        return httpx2.Response(200, json=data, headers={"x-credits-remaining": str(self.balance)})
+
+    def body_of(self, index: int) -> Any:
+        """The JSON body of the request at `index`."""
+        return json.loads(self.requests[index].content)
+
+
+class Ticks:
+    """A monotonic clock that moves a second each time it is read, so the pace never waits."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        self.now += 1.0
+        return self.now
+
+
+def real_client(
+    server: FakeCoreSignalServer, ledger: Ledger, *, clock: Any = None
+) -> HttpCoreSignal:
+    """The real client on the fake server, writing its calls in `ledger`. Its pace never waits."""
+    return HttpCoreSignal(
+        KEY,
+        ledger=ledger,
+        client=httpx2.AsyncClient(transport=httpx2.MockTransport(server.handler)),
+        pace=Pace(REQUESTS_PER_SECOND, clock=Ticks()),
+        **({"clock": clock} if clock is not None else {}),
+    )
+
+
+async def all_calls(factory: async_sessionmaker[AsyncSession]) -> list[CoreSignalCall]:
+    """Every row of the call log, oldest first."""
+    async with factory() as db:
+        return list(await db.scalars(select(CoreSignalCall).order_by(CoreSignalCall.id)))
+
+
+async def add_call(
+    factory: async_sessionmaker[AsyncSession],
+    at: datetime,
+    purpose: str,
+    credits: int,
+    **more: Any,
+) -> None:
+    """One finished call in the log, as if Core Signal had answered 200."""
+    kind = more.pop("kind", "collect" if credits else "search")
+    async with factory() as db:
+        db.add(
+            CoreSignalCall(
+                at=at, purpose=purpose, kind=kind, credits=credits, status=200, ms=900, **more
+            )
+        )
+        await db.commit()
 
 
 def rules_with_coresignal(rules: LeadFinderRules, **number_changes: Any) -> LeadFinderRules:

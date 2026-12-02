@@ -435,6 +435,10 @@ class Settings(BaseSettings):
     # a saved copy is used for this many days. Both TBC with Al-khair.
     coresignal_max_credits_per_run: int = Field(280, ge=0, le=14_000)
     coresignal_details_fresh_days: int = Field(30, ge=1, le=365)
+    # Every Core Signal call together, in a month (PLAN-V30 choice 12, Melbourne months): a paid
+    # call that would take the month past this many credits isn't sent. 0 sends no paid call.
+    # Admin's Health row turns to a problem at 80%. 2,000 is the trial's credits (TBC, A2).
+    coresignal_monthly_credits: int = Field(2000, ge=0, le=1_000_000)
 
     # --- Email (PLAN-V9 C1, env-only): core/email/sender.py ---------------------------
     # log writes each email to the log and sends nothing (the laptop and the tests). resend sends

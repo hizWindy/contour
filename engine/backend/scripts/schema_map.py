@@ -80,6 +80,20 @@ PURPOSE = {
         "One row for each tool: a 24-hour pause after a block and why, the last problem, and the "
         "last good sign-in."
     ),
+    "core.coresignal_calls": (
+        "Every request to Core Signal, free or paid (PLAN-V30): when, why, what kind, its answer, "
+        "the credits it was charged, the credits Core Signal said were left, the error in our own "
+        "words and the run that asked. The month's credit budget is counted from it."
+    ),
+    "core.company_growth": (
+        "One snapshot of a company's Core Signal numbers each Melbourne month, by its website "
+        "(PLAN-V30): headcount now, 12 months ago and in Australia, job ads, and the whole kept "
+        "record. Company numbers only, never a person."
+    ),
+    "core.coresignal_changes": (
+        "Core Signal's change alerts for tracked companies, saved as they come (PLAN-V30 T2-5): "
+        "which fields changed, what changed, and when it was handled. Company numbers only."
+    ),
     "core.hubspot_companies": (
         "Our copy of HubSpot's companies, from the sync (source api) or an export upload "
         "(source export)."
@@ -270,6 +284,12 @@ SOFT_LINKS = (
     ("companies.account_news.hubspot_id", "core.hubspot_companies.hubspot_id", "the same reason"),
     ("companies.account_picks.hubspot_id", "core.hubspot_companies.hubspot_id", "the same reason"),
     ("companies.account_picks.owner_id", "core.hubspot_owners.owner_id", "the same reason"),
+    ("core.coresignal_calls.run_id", "core.runs.id", "a log row outlives its run"),
+    (
+        "core.company_growth.hubspot_company_id",
+        "core.hubspot_companies.hubspot_id",
+        "a HubSpot record can be merged or deleted in HubSpot",
+    ),
 )
 
 INTERNAL = "('pg_catalog', 'information_schema', 'pg_toast', 'public')"

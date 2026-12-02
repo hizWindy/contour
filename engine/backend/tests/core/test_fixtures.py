@@ -40,6 +40,7 @@ from apps.companies.tables import (
 from apps.lead_finder.tables import CoreSignalDetails, Lead, Rival, SignalHireDetails
 from core.auth.models import AuditEntry, User, UserSession
 from core.config import get_settings
+from core.coresignal.models import CompanyGrowth, CoreSignalCall, CoreSignalChange
 from core.data.models import AdminEdit
 from core.hubspot.models import (
     HubSpotCall,
@@ -105,6 +106,14 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
                 CoreSignalDetails(  # PLAN-V29 T2-3
                     domain="northwind.example", details={}, fetched_at=datetime.now(UTC)
                 ),
+                CoreSignalCall(purpose="check", kind="search", status=200),  # PLAN-V30 T1-2
+                CompanyGrowth(  # PLAN-V30 T2-3
+                    domain="northwind.example",
+                    month=date(2026, 12, 1),
+                    purpose="research",
+                    read_at=datetime.now(UTC),
+                ),
+                CoreSignalChange(coresignal_id=5001234),  # PLAN-V30 T2-5
                 HubSpotCompany(hubspot_id="1", name="Acme", source="export"),
                 HubSpotOwner(owner_id="11", name="Pat Lee"),
                 HubSpotOwnerTeam(owner_id="11", team_id="214430", team_name="Sample Sales"),

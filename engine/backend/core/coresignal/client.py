@@ -1,311 +1,336 @@
-"""Core Signal: a company's headcount now and 12 months ago, and its open jobs (PLAN-V29 T2-3).
+"""Core Signal over HTTPS: free searches, paid company and job ad reads, and a free check
+(PLAN-V29 T2-3, PLAN-V30 T2-1 and T1-2).
 
-Built from Core Signal's public API docs (docs.coresignal.com, read on 30 Nov 2026). It uses one
-call, Enrich: `GET /cdapi/v2/company_multi_source/enrich?website=...` finds a company by its
-website and answers with its company record. It asks for the core record and one bundle, Growth
-Signals (`bundle=growth_signals`): 14 credits for each answer that finds the company (10 for the
-core record and 4 for the first bundle). Only an answer with status 200 is charged.
+Built from Core Signal's public API docs (docs.coresignal.com, read on 30 Nov and 2 Dec 2026).
+The address is `https://api.coresignal.com/cdapi/v2`. The key goes in an `apikey` header, never
+in the address, and is never logged (core.logs removes it from any line).
 
-`fields` asks for only what is read here, so the answer holds no phone number, no email address
-and no person (the core record has the company's public phones and emails, and some of its
-people). The parser keeps nothing else either. What it reads, from the Growth Signals bundle:
-- the headcount now: `employees_count_change.current`, else the core record's `employees_count`;
-- 12 months before: `current` less `employees_count_change.change_yearly`, else the
-  `employees_count_by_month` entry 12 months before the newest one (the list keeps 3 years);
-- the open jobs: `active_job_postings_count_change.current`.
-A headcount here is the people a professional network lists at the company, not its real staff.
-Every field is optional and read leniently: an odd value is dropped, not an error.
+**The calls,** with what one answer with status 200 costs (only a 200 is charged):
+- `search_companies`: a company search by named filters (`POST /company_multi_source/search/
+  filter`), and `search_companies_dsl` by an Elasticsearch query (`.../search/es_dsl`) for what
+  the named filters can't say, like growth (TBC: T1-4 finds out what a search can filter on).
+  Both answer Core Signal's company ids. Free.
+- `company_by_website` (Enrich, `GET /company_multi_source/enrich?website=`) and `company_by_id`
+  (Collect, `GET /company_multi_source/collect/{id}`): one company's record with the Growth
+  Signals bundle (`bundle=growth_signals`). 14 credits: the core record (10) and one bundle (4).
+- `search_jobs`: a job ad search by an Elasticsearch query (`POST /job_multi_source/search/
+  es_dsl`). Free.
+- `job_by_id`: one job ad. 1 credit. Its address isn't in the docs read (TBC, `JOB_READ_PATH`).
+- `check`: the free check for Admin's Health row: one narrow company search, never tried again.
 
-The key goes in an `apikey` header, never in the address, and is never logged (core.logs removes
-it from any line). A 429 or a server error is tried again, at most twice, after the wait Core
-Signal asks for (`Retry-After`): only a 200 is charged. A slow answer is never asked again, because
-it may have been charged.
+`fields` names only what is read (core/coresignal/record.py), so no phone, email or person is
+kept. A field outside the bundles asked for makes Core Signal answer 400, so a company read
+that gets a 400 or a 422 asks once more with the PLAN-V29 fields alone (a refusal isn't charged).
 
-Projects depend on the `CoreSignal` protocol, not on this class, so tests use a fake that answers
-from saved samples in the shape the docs show.
+**Pace.** At most 5 requests a second for this whole backend, every client together (`PACE`):
+Core Signal's limit on the trial, Mini and Starter plans. A 429 (too many requests) or a 503
+(busy) waits for the `Retry-After` Core Signal asks for (at most 10 seconds) and tries once more:
+neither was charged. Nothing else is tried again. A 500, 502 or 504 may have been done and
+charged, and a slow answer is never asked again either, because it may have been charged.
+
+**The log and the month's budget** (core/coresignal/ledger.py). Every request is written down
+with its purpose, which the caller gives. A paid one is sent only when this month's budget has
+room for it; if not, `CoreSignalMonthSpent` and nothing is sent. Writing a row down never stops
+or holds up a call for more than `LOG_SECONDS`.
+
+Projects depend on the `CoreSignal` protocol, not on this class, so tests use a fake that
+answers from saved samples in the shape the docs show (tests/core/coresignal_fake.py).
 """
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
-from datetime import date
-from typing import Any, Protocol, Self
+import threading
+import time
+import uuid
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, replace
+from datetime import datetime
+from typing import Any, Final, Literal, Protocol, Self
 
 import httpx2
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
+from core.auth.clock import utcnow
 from core.config import Settings, get_settings
+from core.coresignal.calls import DbLedger
+from core.coresignal.errors import (
+    CoreSignalError,
+    CoreSignalMonthSpent,
+    CoreSignalOutOfCredits,
+    CoreSignalTimeout,
+    CoreSignalUnavailable,
+)
+from core.coresignal.ledger import Call, CallKind, Ledger, OverBudget, Purpose
+from core.coresignal.record import (
+    FIELDS,
+    JOB_FIELDS,
+    MORE_FIELDS,
+    GrowthRecord,
+    JobAd,
+    read_ids,
+    read_job,
+    read_record,
+)
+from core.db.engine import get_sessionmaker
 
 log = logging.getLogger(__name__)
 
-BASE_URL = "https://api.coresignal.com/cdapi/v2"
-ENRICH_PATH = "/company_multi_source/enrich"
-BUNDLE = "growth_signals"
-# What one answer that finds the company costs: the core record (10) and one bundle (4)
-CREDITS_PER_COMPANY = 14
-# The record's fields read here. Each is in the core record or the Growth Signals bundle: a field
-# outside the bundles asked for makes Core Signal answer 400.
-FIELDS = (
-    "company_name",
-    "website",
-    "website_domain",
-    "hq_country",
-    "employees_count",
-    "employees_count_change",
-    "employees_count_by_month",
-    "active_job_postings_count_change",
-)
-MAX_TRIES = 3  # a 429 or a server error is tried again, at most twice
-MAX_WAIT_SECONDS = 10.0
-RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
-MAX_COUNT = 10_000_000  # a headcount or a job count above this is a mistake, not a number
-MAX_MONTHS = 240  # the monthly counts keep 3 years; a longer list is cut
-MAX_TEXT_CHARS = 200
+BASE_URL: Final = "https://api.coresignal.com/cdapi/v2"
+ENRICH_PATH: Final = "/company_multi_source/enrich"
+COLLECT_PATH: Final = "/company_multi_source/collect/{company_id}"
+SEARCH_FILTER_PATH: Final = "/company_multi_source/search/filter"
+SEARCH_DSL_PATH: Final = "/company_multi_source/search/es_dsl"
+JOB_SEARCH_PATH: Final = "/job_multi_source/search/es_dsl"
+# TBC: the docs read on 2 Dec 2026 give a job ad's price (1 credit) but not its address. This is
+# Collect's address for companies, in the jobs API. T1-4 checks it; it is kept in this one place.
+JOB_READ_PATH: Final = "/job_multi_source/collect/{job_id}"
+BUNDLE: Final = "growth_signals"
+
+# What one answer with status 200 costs (the docs, 2 Dec 2026). A company read is the core record
+# (10) and one bundle (4). Whether a subscription for change alerts costs credits isn't in the docs
+# (TBC, PLAN-V30 L1): T2-5 settles it before it subscribes.
+CREDITS_PER_COMPANY: Final = 14
+PRICES: Final[dict[CallKind, int]] = {
+    "search": 0,
+    "enrich": CREDITS_PER_COMPANY,
+    "collect": CREDITS_PER_COMPANY,
+    "job_search": 0,
+    "job_read": 1,
+    "subscribe": 0,
+}
+
+REQUESTS_PER_SECOND: Final = 5.0
+MAX_TRIES: Final = 2  # a 429 or a 503 is tried once more; nothing else is tried again
+RETRY_ONCE: Final = frozenset({429, 503})
+MAX_WAIT_SECONDS: Final = 10.0
+MAX_IDS: Final = 1000  # the most ids a search keeps
+CHECK_SECONDS: Final = 3.0  # the free check's own limit, inside the Health tab's 5 seconds
+LOG_SECONDS: Final = 2.0  # writing a call down never holds a call up for longer
+BUDGET_SECONDS: Final = 5.0  # reading the month's budget before a paid call
+INT_MAX: Final = 2_147_483_647  # the largest number a Postgres integer column holds
 
 
-class CoreSignalError(Exception):
-    """Core Signal couldn't answer. `title` and `detail` are safe to show to a person."""
+class CompanyFilters(BaseModel):
+    """Named filters for the free company search (`search/filter`). Only those set are sent.
 
-    def __init__(self, title: str, detail: str) -> None:
-        super().__init__(f"{title}: {detail}")
-        self.title = title
-        self.detail = detail
+    The first five are in the docs read on 2 Dec 2026. The last three weren't (TBC): T1-4
+    checks them, and a filter Core Signal doesn't know is answered 422, which costs nothing."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    hq_country: str | None = Field(None, examples=["Australia"])
+    hq_country_iso2: str | None = Field(None, examples=["AU"])
+    hq_state: str | None = Field(None, examples=["New South Wales"])
+    hq_city: str | None = Field(None, examples=["Sydney"])
+    last_updated_at_gte: str | None = Field(None, examples=["2026-11-01"])
+    industry: str | None = None  # TBC
+    employees_count_gte: int | None = Field(None, ge=0)  # TBC
+    employees_count_lte: int | None = Field(None, ge=0)  # TBC
+
+    def body(self) -> dict[str, Any]:
+        return self.model_dump(exclude_none=True)
 
 
-class CoreSignalUnavailable(CoreSignalError):
-    """No connection, or a refused key or plan. Trying again won't help until someone fixes it.
-    Nothing was charged."""
-
-
-class CoreSignalOutOfCredits(CoreSignalError):
-    """The plan's credits are used up (HTTP 402). Nothing was charged."""
-
-
-class CoreSignalTimeout(CoreSignalError):
-    """No answer in time. It may still have been charged, so it is never asked again."""
-
-
-@dataclass(frozen=True)
-class GrowthRecord:
-    """A company's growth numbers as Core Signal's record has them. A number is None when the
-    record doesn't hold it."""
-
-    name: str | None
-    website: str | None  # the record's own: its website_domain, else its website
-    country: str | None  # where its head office is
-    headcount_now: int | None
-    headcount_year_ago: int | None  # 12 months before `headcount_now`
-    open_jobs: int | None
+# The free check: one city, a narrow search, nothing kept but how many ids came back.
+CHECK_FILTERS: Final = CompanyFilters(hq_city="Hobart", hq_country="Australia")
 
 
 class CoreSignal(Protocol):
-    async def company_by_website(self, website: str) -> GrowthRecord | None:
+    """What projects use. Every call says why it is made (`purpose`, for the call log) and, when
+    a run asked, which run."""
+
+    async def company_by_website(
+        self, website: str, *, purpose: Purpose, run_id: uuid.UUID | None = None
+    ) -> GrowthRecord | None:
         """The company with this website, or None when Core Signal doesn't know it. Costs
         `CREDITS_PER_COMPANY` when it knows it, and nothing when it doesn't."""
         ...
 
+    async def company_by_id(
+        self, company_id: int, *, purpose: Purpose, run_id: uuid.UUID | None = None
+    ) -> GrowthRecord | None:
+        """The company with Core Signal's id, or None when it has none. Costs
+        `CREDITS_PER_COMPANY` when found."""
+        ...
 
-# --- What Core Signal sends. Every field is optional and read leniently: a field of an odd type
-# is dropped, not an error, because the docs don't promise each type. -----------------------------
+    async def search_companies(
+        self,
+        filters: CompanyFilters,
+        *,
+        purpose: Purpose,
+        run_id: uuid.UUID | None = None,
+        limit: int = MAX_IDS,
+    ) -> list[int]:
+        """The ids of the companies these filters find. Free."""
+        ...
 
+    async def search_companies_dsl(
+        self,
+        query: Mapping[str, Any],
+        *,
+        purpose: Purpose,
+        run_id: uuid.UUID | None = None,
+        limit: int = MAX_IDS,
+    ) -> list[int]:
+        """The ids of the companies an Elasticsearch query finds. Free."""
+        ...
 
-def _text(value: Any) -> str | None:
-    if not isinstance(value, str):
-        return None
-    return " ".join(value.split())[:MAX_TEXT_CHARS] or None
+    async def search_jobs(
+        self,
+        query: Mapping[str, Any],
+        *,
+        purpose: Purpose,
+        run_id: uuid.UUID | None = None,
+        limit: int = MAX_IDS,
+    ) -> list[int]:
+        """The ids of the job ads an Elasticsearch query finds. Free."""
+        ...
 
+    async def job_by_id(
+        self, job_id: int, *, purpose: Purpose, run_id: uuid.UUID | None = None
+    ) -> JobAd | None:
+        """One job ad, or None when Core Signal has none with this id. 1 credit when found."""
+        ...
 
-def _whole(value: Any, *, signed: bool = False) -> int | None:
-    """A whole number, from an int or from a float with nothing after the point. None for
-    anything else, and for a number out of range."""
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, float) and value.is_integer():
-        value = int(value)
-    if not isinstance(value, int):
-        return None
-    low = -MAX_COUNT if signed else 0
-    return value if low <= value <= MAX_COUNT else None
-
-
-def _month(value: Any) -> date | None:
-    """The month of a record date, written `2026-10-01` or `2026-10` (the docs show both)."""
-    if not isinstance(value, str):
-        return None
-    text = value.strip()[:10]
-    if len(text) == len("2026-10"):
-        text = f"{text}-01"
-    try:
-        return date.fromisoformat(text).replace(day=1)
-    except ValueError:
-        return None
-
-
-class _Reply(BaseModel):
-    model_config = ConfigDict(extra="ignore", populate_by_name=True)
-
-
-class _Change(_Reply):
-    """One of the record's `..._change` parts: the count now, and its change over a year."""
-
-    current: int | None = None
-    change_yearly: int | None = None
-
-    @field_validator("current", mode="before")
-    @classmethod
-    def _count(cls, value: Any) -> int | None:
-        return _whole(value)
-
-    @field_validator("change_yearly", mode="before")
-    @classmethod
-    def _change(cls, value: Any) -> int | None:
-        return _whole(value, signed=True)
+    async def check(self) -> int:
+        """The free check for Admin's Health row: how many ids one narrow search found. Raises a
+        `CoreSignalError` when Core Signal didn't answer well."""
+        ...
 
 
-class _Month(_Reply):
-    employees_count: int | None = None
-    month: date | None = Field(None, alias="date")
-
-    @field_validator("employees_count", mode="before")
-    @classmethod
-    def _count(cls, value: Any) -> int | None:
-        return _whole(value)
-
-    @field_validator("month", mode="before")
-    @classmethod
-    def _date(cls, value: Any) -> date | None:
-        return _month(value)
+# --- The pace, for the whole backend ---------------------------------------------------------
 
 
-class _Record(_Reply):
-    company_name: str | None = None
-    website: str | None = None
-    website_domain: str | None = None
-    hq_country: str | None = None
-    employees_count: int | None = None
-    employees_count_change: _Change | None = None
-    employees_count_by_month: list[_Month] = Field(default_factory=list)
-    active_job_postings_count_change: _Change | None = None
+class Pace:
+    """At most `per_second` requests a second, spread out evenly. One `PACE` serves every client
+    in this backend, so two researches at once share Core Signal's limit. It holds a thread lock
+    only while it picks the next turn, never while a caller waits for it, so it works from any
+    event loop. `clock` is for tests."""
 
-    @field_validator("company_name", "website", "website_domain", "hq_country", mode="before")
-    @classmethod
-    def _plain(cls, value: Any) -> str | None:
-        return _text(value)
+    def __init__(self, per_second: float, *, clock: Callable[[], float] = time.monotonic) -> None:
+        if per_second <= 0:
+            raise ValueError("per_second must be more than 0")
+        self._gap = 1.0 / per_second
+        self._clock = clock
+        self._next: float | None = None
+        self._lock = threading.Lock()
 
-    @field_validator("employees_count", mode="before")
-    @classmethod
-    def _count(cls, value: Any) -> int | None:
-        return _whole(value)
-
-    @field_validator("employees_count_change", "active_job_postings_count_change", mode="before")
-    @classmethod
-    def _part(cls, value: Any) -> Any:
-        return value if isinstance(value, dict) else None
-
-    @field_validator("employees_count_by_month", mode="before")
-    @classmethod
-    def _list(cls, value: Any) -> list[Any]:
-        if not isinstance(value, list):
-            return []
-        return [item for item in value if isinstance(item, dict)][:MAX_MONTHS]
+    def turn(self) -> float:
+        """Takes the next turn, and says how many seconds to wait for it."""
+        with self._lock:
+            now = self._clock()
+            start = now if self._next is None else max(now, self._next)
+            self._next = start + self._gap
+            return start - now
 
 
-def read_record(data: dict[str, Any]) -> GrowthRecord:
-    """The growth numbers in one Enrich answer. Nothing else in it is kept."""
-    try:
-        record = _Record.model_validate(data)
-    except ValidationError as error:
-        raise CoreSignalError(
-            "Core Signal sent an answer we couldn't read",
-            "It didn't have the shape its documentation describes.",
-        ) from error
-    now, year_ago = _headcounts(record)
-    jobs = record.active_job_postings_count_change
-    return GrowthRecord(
-        name=record.company_name,
-        website=record.website_domain or record.website,
-        country=record.hq_country,
-        headcount_now=now,
-        headcount_year_ago=year_ago,
-        open_jobs=jobs.current if jobs is not None else None,
-    )
+PACE: Final = Pace(REQUESTS_PER_SECOND)
 
 
-def _headcounts(record: _Record) -> tuple[int | None, int | None]:
-    """The headcount now and 12 months before, both from one place so they belong together: Core
-    Signal's own change over a year, else its monthly counts. With neither, the count now alone."""
-    change = record.employees_count_change
-    if change is not None and change.current is not None and change.change_yearly is not None:
-        before = change.current - change.change_yearly
-        if before >= 0:
-            return change.current, before
-    months = {
-        item.month: item.employees_count
-        for item in record.employees_count_by_month
-        if item.month is not None and item.employees_count is not None
-    }
-    if months:
-        newest = max(months)
-        year_before = newest.replace(year=newest.year - 1)  # always the 1st: no 29 Feb
-        if year_before in months:
-            return months[newest], months[year_before]
-    if change is not None and change.current is not None:
-        return change.current, None
-    if record.employees_count is not None:
-        return record.employees_count, None
-    return (months[max(months)], None) if months else (None, None)
+# --- What a failure means, in plain words ----------------------------------------------------
 
 
 def _problem(status: int) -> CoreSignalError:
-    """What a failed answer means, in plain words. The body is never repeated: it isn't ours."""
+    """What a failed answer means. Core Signal's body is never repeated: it isn't ours."""
     if status == 401:
         return CoreSignalUnavailable(
-            "Core Signal refused the key", "An admin needs to check the Core Signal key."
+            "Core Signal refused the key",
+            "An admin needs to check the Core Signal key.",
+            status=status,
         )
     if status == 402:
         return CoreSignalOutOfCredits(
             "Core Signal has no credits left",
             "The plan's credits are used up. More come with the plan's next month, or a top-up.",
+            status=status,
         )
     if status == 403:
         return CoreSignalUnavailable(
             "Core Signal said no",
-            "This key's plan can't read company data. An admin needs to check the plan.",
+            "This key's plan can't read this data. An admin needs to check the plan.",
+            status=status,
         )
     if status in (400, 422):
         return CoreSignalError(
             "Core Signal didn't accept the request",
-            f"It refused the website or the data asked for (error {status}).",
+            f"It refused what was asked for (error {status}).",
+            status=status,
         )
     if status == 429:
         return CoreSignalError(
-            "Core Signal is busy", "Too many requests at once. Try again in a moment."
+            "Too many requests to Core Signal",
+            "It asked us to slow down. Try again in a moment.",
+            status=status,
         )
-    return CoreSignalError("Core Signal had a problem", f"It answered with error {status}.")
+    if status == 503:
+        return CoreSignalError(
+            "Core Signal is busy",
+            "It couldn't answer just now. Try again in a few minutes.",
+            status=status,
+        )
+    return CoreSignalError(
+        "Core Signal had a problem", f"It answered with error {status}.", status=status
+    )
+
+
+TIMEOUT_TITLE: Final = "Core Signal took too long"
+UNREACHABLE_TITLE: Final = "Core Signal can't be reached"
+NOT_SENT_TITLE: Final = "Stopped before it was sent"
 
 
 def _credits_left(response: httpx2.Response) -> int | None:
     """The account's credits after this answer (`x-credits-remaining`), when it says."""
     left = str(response.headers.get("x-credits-remaining", "")).strip()
-    return int(left) if left.isdigit() else None
+    if not left.isdigit():
+        return None
+    return int(left) if int(left) <= INT_MAX else None
+
+
+def _wait(response: httpx2.Response) -> float:
+    """Seconds to wait before trying once more: what Core Signal asks for, else 1 second."""
+    asked = str(response.headers.get("retry-after", "")).strip()
+    return min(float(asked), MAX_WAIT_SECONDS) if asked.isdigit() else 1.0
+
+
+@dataclass(frozen=True)
+class _Ask:
+    """One request to make."""
+
+    method: Literal["GET", "POST"]
+    path: str
+    kind: CallKind
+    purpose: Purpose
+    run_id: uuid.UUID | None
+    params: Mapping[str, str | list[str]] | None = None
+    body: Mapping[str, Any] | None = None
+    timeout: float | None = None  # None: the client's own
+
+
+# --- The real Core Signal --------------------------------------------------------------------
 
 
 class HttpCoreSignal:
-    """The real Core Signal, over HTTPS. `client` and `pause` are for tests."""
+    """The real Core Signal, over HTTPS. Every call is written in `ledger`. `client`, `pause`,
+    `pace` and `clock` are for tests."""
 
     def __init__(
         self,
         api_key: str,
         *,
+        ledger: Ledger,
         timeout: float = 30.0,
         client: httpx2.AsyncClient | None = None,
         pause: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        pace: Pace = PACE,
+        clock: Callable[[], datetime] = utcnow,
     ) -> None:
         self._key = api_key
+        self._ledger = ledger
         self._client = client or httpx2.AsyncClient(timeout=httpx2.Timeout(timeout))
         self._owns_client = client is None
         self._pause = pause
+        self._pace = pace
+        self._clock = clock
 
     async def __aenter__(self) -> Self:
         return self
@@ -317,83 +342,273 @@ class HttpCoreSignal:
         if self._owns_client:
             await self._client.aclose()
 
-    async def company_by_website(self, website: str) -> GrowthRecord | None:
-        params: dict[str, str | list[str]] = {
-            "website": website,
-            "bundle": BUNDLE,
-            "fields": list(FIELDS),
-        }
-        data = await self._call(ENRICH_PATH, params)
+    # --- Companies -------------------------------------------------------------------------
+
+    async def company_by_website(
+        self, website: str, *, purpose: Purpose, run_id: uuid.UUID | None = None
+    ) -> GrowthRecord | None:
+        return await self._company(ENRICH_PATH, {"website": website}, "enrich", purpose, run_id)
+
+    async def company_by_id(
+        self, company_id: int, *, purpose: Purpose, run_id: uuid.UUID | None = None
+    ) -> GrowthRecord | None:
+        if company_id <= 0:
+            raise ValueError("a Core Signal id is a whole number above 0")
+        path = COLLECT_PATH.format(company_id=company_id)
+        return await self._company(path, {}, "collect", purpose, run_id)
+
+    async def _company(
+        self,
+        path: str,
+        params: dict[str, str],
+        kind: CallKind,
+        purpose: Purpose,
+        run_id: uuid.UUID | None,
+    ) -> GrowthRecord | None:
+        ask = _Ask(
+            "GET",
+            path,
+            kind,
+            purpose,
+            run_id,
+            params={**params, "bundle": BUNDLE, "fields": [*FIELDS, *MORE_FIELDS]},
+        )
+        response = await self._call(ask)
+        if response.status_code in (400, 422):
+            # A field Core Signal doesn't know (TBC names) would stop every read: ask once more
+            # with the PLAN-V29 fields alone. A refusal isn't charged.
+            log.warning(
+                "coresignal_fields_refused", extra={"kind": kind, "status": response.status_code}
+            )
+            fewer: dict[str, str | list[str]] = {**params, "bundle": BUNDLE, "fields": list(FIELDS)}
+            response = await self._call(replace(ask, params=fewer))
+        data = self._object(response)
         return None if data is None else read_record(data)
+
+    async def search_companies(
+        self,
+        filters: CompanyFilters,
+        *,
+        purpose: Purpose,
+        run_id: uuid.UUID | None = None,
+        limit: int = MAX_IDS,
+    ) -> list[int]:
+        ask = _Ask("POST", SEARCH_FILTER_PATH, "search", purpose, run_id, body=filters.body())
+        return await self._ids(ask, limit)
+
+    async def search_companies_dsl(
+        self,
+        query: Mapping[str, Any],
+        *,
+        purpose: Purpose,
+        run_id: uuid.UUID | None = None,
+        limit: int = MAX_IDS,
+    ) -> list[int]:
+        ask = _Ask("POST", SEARCH_DSL_PATH, "search", purpose, run_id, body=dict(query))
+        return await self._ids(ask, limit)
+
+    # --- Job ads ---------------------------------------------------------------------------
+
+    async def search_jobs(
+        self,
+        query: Mapping[str, Any],
+        *,
+        purpose: Purpose,
+        run_id: uuid.UUID | None = None,
+        limit: int = MAX_IDS,
+    ) -> list[int]:
+        ask = _Ask("POST", JOB_SEARCH_PATH, "job_search", purpose, run_id, body=dict(query))
+        return await self._ids(ask, limit)
+
+    async def job_by_id(
+        self, job_id: int, *, purpose: Purpose, run_id: uuid.UUID | None = None
+    ) -> JobAd | None:
+        if job_id <= 0:
+            raise ValueError("a Core Signal id is a whole number above 0")
+        path = JOB_READ_PATH.format(job_id=job_id)
+        ask = _Ask("GET", path, "job_read", purpose, run_id, params={"fields": list(JOB_FIELDS)})
+        data = self._object(await self._call(ask))
+        return None if data is None else read_job(data)
+
+    # --- The free check --------------------------------------------------------------------
+
+    async def check(self) -> int:
+        ask = _Ask(
+            "POST",
+            SEARCH_FILTER_PATH,
+            "search",
+            "check",
+            None,
+            body=CHECK_FILTERS.body(),
+            timeout=CHECK_SECONDS,
+        )
+        response = await self._call(ask, retry=False)  # Health says what went wrong at once
+        if response.status_code == 404:
+            return 0
+        return len(read_ids(self._decoded(response), 1))
 
     # --- One request -----------------------------------------------------------------------
 
-    async def _call(self, path: str, params: dict[str, str | list[str]]) -> dict[str, Any] | None:
-        """The answer as a dict, or None for a 404 (a company Core Signal doesn't know)."""
-        response = await self._send(path, params)
-        for attempt in range(MAX_TRIES - 1):
-            if response.status_code not in RETRY_STATUSES:
-                break
-            await self._pause(self._wait(response, attempt))
-            response = await self._send(path, params)
-        if response.status_code == 404:
-            return None
+    async def _ids(self, ask: _Ask, limit: int) -> list[int]:
+        response = await self._call(ask)
+        if response.status_code == 404:  # nothing found, if Core Signal says it so (TBC)
+            return []
+        return read_ids(self._decoded(response), min(limit, MAX_IDS))
+
+    async def _call(self, ask: _Ask, *, retry: bool = True) -> httpx2.Response:
+        """The answer, after one more try for a 429 or a 503 (neither was charged)."""
+        response = await self._send(ask)
+        if retry and response.status_code in RETRY_ONCE:
+            await self._pause(_wait(response))
+            response = await self._send(ask)
+        return response
+
+    async def _send(self, ask: _Ask) -> httpx2.Response:
+        """One request: the month's budget first for a paid one, then its turn in the pace, then
+        the request, then its row in the log."""
+        price = PRICES[ask.kind]
+        ticket = await self._reserve(ask, price) if price else None
+        wait = self._pace.turn()
+        try:
+            if wait > 0:
+                await self._pause(wait)
+        except asyncio.CancelledError:
+            if ticket is not None:  # stopped before it was sent: its credits go back
+                stopped = self._note(
+                    ask, ticket, self._clock(), time.monotonic(), None, 0, None, NOT_SENT_TITLE
+                )
+                await asyncio.shield(stopped)
+            raise
+        at, started = self._clock(), time.monotonic()
+        try:
+            response = await self._client.request(
+                ask.method,
+                f"{BASE_URL}{ask.path}",
+                params=ask.params,
+                json=ask.body,
+                headers={"apikey": self._key, "accept": "application/json"},
+                timeout=httpx2.USE_CLIENT_DEFAULT if ask.timeout is None else ask.timeout,
+            )
+        except httpx2.TimeoutException as error:
+            # Not asked again: the answer may have been charged, so its credits stay counted.
+            await self._note(ask, ticket, at, started, None, price, None, TIMEOUT_TITLE)
+            raise CoreSignalTimeout(
+                TIMEOUT_TITLE,
+                "It didn't answer in time, and it wasn't asked again in case it had charged.",
+            ) from error
+        except httpx2.HTTPError as error:
+            await self._note(ask, ticket, at, started, None, 0, None, UNREACHABLE_TITLE)
+            raise CoreSignalUnavailable(
+                UNREACHABLE_TITLE, "Check the connection, then try again."
+            ) from error
+        status = response.status_code
+        left = _credits_left(response)
+        charged = price if status == 200 else 0  # only a 200 is charged
+        failed = None if status in (200, 404) else _problem(status).title
+        await self._note(ask, ticket, at, started, status, charged, left, failed)
+        log.info(
+            "coresignal_call",
+            extra={
+                "kind": ask.kind,
+                "purpose": ask.purpose,
+                "status": status,
+                "credits": charged,
+                "credits_left": left,
+            },
+        )
+        return response
+
+    async def _reserve(self, ask: _Ask, price: int) -> int:
+        """Room in this month's budget for a paid call, or the reason it isn't sent."""
+        try:
+            async with asyncio.timeout(BUDGET_SECONDS):
+                held = await self._ledger.reserve(ask.kind, ask.purpose, ask.run_id, price)
+        except Exception as error:
+            log.warning("coresignal_budget_unread", extra={"reason": type(error).__name__})
+            raise CoreSignalError(
+                "Core Signal's monthly budget couldn't be checked",
+                "So nothing was read or paid for. Try again in a minute.",
+            ) from error
+        if isinstance(held, OverBudget):
+            again = held.starts_again
+            raise CoreSignalMonthSpent(
+                "This month's Core Signal budget is used",
+                f"{held.used:,} of its {held.budget:,} credits are used, so nothing was read. "
+                f"Paid reads start again on {again.day} {again:%b}.",
+            )
+        return held
+
+    async def _note(
+        self,
+        ask: _Ask,
+        ticket: int | None,
+        at: datetime,
+        started: float,
+        status: int | None,
+        credits: int,
+        left: int | None,
+        error: str | None,
+    ) -> None:
+        """Writes the call down. A failure here is logged and never stops the call."""
+        call = Call(
+            kind=ask.kind,
+            purpose=ask.purpose,
+            run_id=ask.run_id,
+            at=at,
+            status=status,
+            credits=credits,
+            credits_left=left,
+            error=error,
+            ms=max(0, round((time.monotonic() - started) * 1000)),
+        )
+        try:
+            async with asyncio.timeout(LOG_SECONDS):
+                if ticket is None:
+                    await self._ledger.record(call)
+                else:
+                    await self._ledger.finish(ticket, call)
+        except Exception as failure:
+            log.warning(
+                "coresignal_log_failed",
+                extra={"kind": ask.kind, "reason": type(failure).__name__},
+            )
+
+    @staticmethod
+    def _decoded(response: httpx2.Response) -> Any:
+        """The answer's JSON, for a 200. Any other status is its error, in plain words."""
         if response.status_code != 200:
             raise _problem(response.status_code)
         try:
-            data = response.json()
+            return response.json()
         except ValueError as error:
             raise CoreSignalError(
                 "Core Signal sent an answer we couldn't read", "It wasn't JSON."
             ) from error
+
+    @classmethod
+    def _object(cls, response: httpx2.Response) -> dict[str, Any] | None:
+        """A record, or None for a 404 (one Core Signal doesn't know)."""
+        if response.status_code == 404:
+            return None
+        data = cls._decoded(response)
         if not isinstance(data, dict):
             raise CoreSignalError(
                 "Core Signal sent an answer we couldn't read", "It wasn't a JSON object."
             )
         return data
 
-    async def _send(self, path: str, params: dict[str, str | list[str]]) -> httpx2.Response:
-        try:
-            response = await self._client.get(
-                f"{BASE_URL}{path}",
-                params=params,
-                headers={"apikey": self._key, "accept": "application/json"},
-            )
-        except httpx2.TimeoutException as error:
-            # Not asked again: the answer may have been charged already.
-            raise CoreSignalTimeout(
-                "Core Signal took too long",
-                "It didn't answer in time, and it wasn't asked again in case it had charged.",
-            ) from error
-        except httpx2.HTTPError as error:
-            raise CoreSignalUnavailable(
-                "Core Signal can't be reached", "Check the connection, then try again."
-            ) from error
-        log.info(
-            "coresignal_call",
-            extra={
-                "endpoint": path,
-                "status": response.status_code,
-                "credits_left": _credits_left(response),
-            },
-        )
-        return response
 
-    @staticmethod
-    def _wait(response: httpx2.Response, attempt: int) -> float:
-        """Seconds to wait before the next try: what Core Signal asks for, or 0.5, 1, 2 ..."""
-        asked = str(response.headers.get("retry-after", "")).strip()
-        if asked.isdigit():
-            return min(float(asked), MAX_WAIT_SECONDS)
-        return min(0.5 * (1 << attempt), MAX_WAIT_SECONDS)
-
-
-def get_coresignal(settings: Settings | None = None) -> HttpCoreSignal | None:
-    """A client for the key in settings, or None when there is no key. The caller closes it
-    (`async with`)."""
+def get_coresignal(
+    settings: Settings | None = None, *, ledger: Ledger | None = None
+) -> HttpCoreSignal | None:
+    """A client for the key in settings, or None when there is no key. Its calls are written in
+    `ledger`: by default the database's call log (`core.coresignal_calls`), with this month's
+    budget from settings. The caller closes it (`async with`)."""
     settings = settings or get_settings()
     secret = settings.coresignal_api_key
     key = secret.get_secret_value().strip() if secret is not None else ""
     if not key:
         return None
-    return HttpCoreSignal(key, timeout=settings.coresignal_timeout_seconds)
+    if ledger is None:
+        ledger = DbLedger(get_sessionmaker(), monthly_credits=settings.coresignal_monthly_credits)
+    return HttpCoreSignal(key, ledger=ledger, timeout=settings.coresignal_timeout_seconds)

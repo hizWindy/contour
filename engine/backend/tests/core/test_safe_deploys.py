@@ -117,6 +117,12 @@ ERROR_MAKERS = {
     "HubSpotError",
     "HubSpotUnavailable",
     "SignalHireUnavailable",
+    # Core Signal's: a lead card's problems and Admin's Health row show them (PLAN-V30)
+    "CoreSignalError",
+    "CoreSignalUnavailable",
+    "CoreSignalOutOfCredits",
+    "CoreSignalTimeout",
+    "CoreSignalMonthSpent",
 }
 # Developer-only text: the command line and the settings checks at start-up.
 NOT_SHOWN = {"core/cli.py", "core/config.py", "apps/lead_finder/cli.py"}

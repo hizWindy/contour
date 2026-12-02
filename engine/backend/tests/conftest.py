@@ -112,6 +112,9 @@ TEST_TABLES = (
     "lead_finder.leads",
     "lead_finder.signalhire_details",
     "lead_finder.coresignal_details",  # PLAN-V29 T2-3
+    "core.coresignal_calls",  # PLAN-V30 T1-2
+    "core.company_growth",  # PLAN-V30 T2-3
+    "core.coresignal_changes",  # PLAN-V30 T2-5
     "core.searches",
     "core.memory",
     "core.hubspot_writes",

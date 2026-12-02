@@ -10,6 +10,7 @@ coresignal_fake.py), so no test costs a credit or reaches the network. Made-up c
 """
 
 import shutil
+import uuid
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -45,14 +46,16 @@ from apps.lead_finder.scoring import judge
 from apps.lead_finder.tables import CoreSignalDetails, Lead
 from core.config import Settings, get_settings
 from core.coresignal import client as coresignal_client
-from core.coresignal.client import (
-    CREDITS_PER_COMPANY,
+from core.coresignal.client import CREDITS_PER_COMPANY
+from core.coresignal.details import CoreSignalCompany
+from core.coresignal.errors import (
+    CoreSignalMonthSpent,
     CoreSignalOutOfCredits,
     CoreSignalTimeout,
     CoreSignalUnavailable,
-    GrowthRecord,
 )
-from core.coresignal.details import CoreSignalCompany
+from core.coresignal.ledger import Purpose
+from core.coresignal.record import GrowthRecord
 from core.hubspot.matching import HubSpotMatch
 from tests.conftest import alembic_config, server_conninfo
 from tests.core.coresignal_fake import (
@@ -94,6 +97,7 @@ async def lookup(
     website: str | None = NORTHWIND,
     credits: CreditMeter | None = None,
     now: datetime = READ_ON,
+    run_id: uuid.UUID | None = None,
 ) -> GrowthLookup:
     return await look_up_growth(
         client,
@@ -102,6 +106,7 @@ async def lookup(
         settings=SETTINGS,
         credits=credits if credits is not None else CreditMeter(280),
         now=now,
+        run_id=run_id,
     )
 
 
@@ -554,9 +559,11 @@ async def test_no_database_connection_is_held_while_core_signal_answers(
     seen: list[bool] = []
 
     class Watching(FakeCoreSignal):
-        async def company_by_website(self, website: str) -> GrowthRecord | None:
+        async def company_by_website(
+            self, website: str, *, purpose: Purpose, run_id: uuid.UUID | None = None
+        ) -> GrowthRecord | None:
             seen.append(session.in_transaction())
-            return await super().company_by_website(website)
+            return await super().company_by_website(website, purpose=purpose, run_id=run_id)
 
     card = await research_northwind(session, RULES, coresignal=Watching())
 
@@ -611,6 +618,22 @@ async def test_a_runs_companies_share_one_meter(session: AsyncSession) -> None:
     )
     assert first.growth is not None and second.growth is None
     assert any("this run has used its 14 Core Signal credits" in line for line in second.problems)
+
+
+# --- The month's budget (PLAN-V30) ----------------------------------------------------------------
+
+
+@db
+async def test_a_spent_month_is_a_line_and_its_credits_go_back(session: AsyncSession) -> None:
+    spent = CoreSignalMonthSpent(
+        "This month's Core Signal budget is used",
+        "2,000 of its 2,000 credits are used, so nothing was read. Paid reads start again on "
+        "1 Dec.",
+    )
+    credits = CreditMeter(280)
+    found = await lookup(session, FakeCoreSignal(failure=spent), credits=credits)
+    assert found.problems == [f"{PROBLEM}: {spent.title}. {spent.detail}"]
+    assert credits.used == 0 and found.details is None
 
 
 # --- Migration 0032 (integration) -----------------------------------------------------------------
