@@ -17,6 +17,10 @@ in the address, and is never logged (core.logs removes it from any line).
   es_dsl`). Free.
 - `job_by_id`: one job ad. 1 credit. Its address isn't in the docs read (TBC, `JOB_READ_PATH`).
 - `check`: the free check for Admin's Health row: one narrow company search, never tried again.
+- `subscribe` (PLAN-V30 T2-5): daily change alerts for some companies, posted to our address
+  (`POST /subscriptions/company_multi_source/ids`). Whether it costs credits isn't in the docs
+  (TBC, L1): it is booked at 0 until then. A subscription lasts 91 days (TBC). Only the alerts
+  module calls it, and only while the alerts are switched on.
 
 `fields` names only what is read (core/coresignal/record.py), so no phone, email or person is
 kept. A field outside the bundles asked for makes Core Signal answer 400, so a company read
@@ -47,7 +51,7 @@ import logging
 import threading
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Final, Literal, Protocol, Self
@@ -89,7 +93,21 @@ JOB_SEARCH_PATH: Final = "/job_multi_source/search/es_dsl"
 # TBC: the docs read on 2 Dec 2026 give a job ad's price (1 credit) but not its address. This is
 # Collect's address for companies, in the jobs API. T1-4 checks it; it is kept in this one place.
 JOB_READ_PATH: Final = "/job_multi_source/collect/{job_id}"
+SUBSCRIBE_PATH: Final = "/subscriptions/company_multi_source/ids"  # PLAN-V30 T2-5
 BUNDLE: Final = "growth_signals"
+# TBC: the docs read on 2 Dec say a subscription takes our address, the ids and the fields to
+# watch, but don't show the keys' own names. Kept here, in one place, for the first real try.
+SUBSCRIBE_KEYS: Final = {"url": "webhook_url", "ids": "ids", "fields": "fields"}
+# The fields an alert can watch (the docs): not the change per cent fields.
+WATCHED_FIELDS: Final = (
+    "employees_count",
+    "active_job_postings",
+    "key_executive_arrivals",
+    "company_locations_full",
+    "hq_city",
+    "funding_rounds",
+)
+MAX_SUBSCRIBE_IDS: Final = 1000  # the most ids one subscribe call sends (TBC)
 
 # What one answer with status 200 costs (the docs, 2 Dec 2026). A company read is the core record
 # (10) and one bundle (4). Whether a subscription for change alerts costs credits isn't in the docs
@@ -200,6 +218,13 @@ class CoreSignal(Protocol):
     async def check(self) -> int:
         """The free check for Admin's Health row: how many ids one narrow search found. Raises a
         `CoreSignalError` when Core Signal didn't answer well."""
+        ...
+
+    async def subscribe(
+        self, company_ids: Sequence[int], *, url: str, fields: Sequence[str] = WATCHED_FIELDS
+    ) -> int:
+        """Asks for daily change alerts for these companies at `url` (PLAN-V30 T2-5), watching
+        `fields`; how many ids were sent. Raises a `CoreSignalError` when refused."""
         ...
 
 
@@ -468,6 +493,25 @@ class HttpCoreSignal:
             return 0
         return len(read_ids(self._decoded(response), 1))
 
+    # --- Change alerts (PLAN-V30 T2-5) -------------------------------------------------------
+
+    async def subscribe(
+        self, company_ids: Sequence[int], *, url: str, fields: Sequence[str] = WATCHED_FIELDS
+    ) -> int:
+        ids = sorted({company_id for company_id in company_ids if company_id > 0})
+        keys = SUBSCRIBE_KEYS
+        for start in range(0, len(ids), MAX_SUBSCRIBE_IDS):
+            body = {
+                keys["url"]: url,
+                keys["ids"]: ids[start : start + MAX_SUBSCRIBE_IDS],
+                keys["fields"]: list(fields),
+            }
+            ask = _Ask("POST", SUBSCRIBE_PATH, "subscribe", "alerts", None, body=body)
+            response = await self._call(ask)
+            if not 200 <= response.status_code < 300:
+                raise _problem(response.status_code)
+        return len(ids)
+
     # --- One request -----------------------------------------------------------------------
 
     async def _ids(self, ask: _Ask, limit: int) -> list[int]:
@@ -525,7 +569,7 @@ class HttpCoreSignal:
         status = response.status_code
         left = _credits_left(response)
         charged = price if status == 200 else 0  # only a 200 is charged
-        failed = None if status in (200, 404) else _problem(status).title
+        failed = None if 200 <= status < 300 or status == 404 else _problem(status).title
         await self._note(ask, ticket, at, started, status, charged, left, failed)
         log.info(
             "coresignal_call",

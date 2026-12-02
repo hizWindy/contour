@@ -33,6 +33,8 @@ from core.coresignal.client import (
     BASE_URL,
     CREDITS_PER_COMPANY,
     REQUESTS_PER_SECOND,
+    SUBSCRIBE_PATH,
+    WATCHED_FIELDS,
     CompanyFilters,
     HttpCoreSignal,
     Pace,
@@ -315,6 +317,7 @@ class FakeCoreSignal:
         self.calls: list[str] = []
         self.asked: list[Asked] = []
         self.credits_used = 0
+        self.subscribed: list[tuple[list[int], str, list[str]]] = []
 
     def _ask(self, kind: CallKind, purpose: Purpose, run_id: uuid.UUID | None, what: str) -> None:
         self.asked.append(Asked(kind, purpose, run_id, what))
@@ -387,6 +390,15 @@ class FakeCoreSignal:
         self._ask("search", "check", None, "check")
         return min(1, len(self.search_ids))
 
+    async def subscribe(
+        self, company_ids: Sequence[int], *, url: str, fields: Sequence[str] = WATCHED_FIELDS
+    ) -> int:
+        """PLAN-V30 T2-5: records the ids, the address and the fields in `subscribed`."""
+        ids = sorted({company_id for company_id in company_ids if company_id > 0})
+        self._ask("subscribe", "alerts", None, json.dumps(ids))
+        self.subscribed.append((ids, url, list(fields)))
+        return len(ids)
+
 
 @dataclass
 class FakeCoreSignalServer:
@@ -436,6 +448,8 @@ class FakeCoreSignalServer:
         return httpx2.Response(404, json={"detail": "Not found"})
 
     def _search(self, path: str) -> httpx2.Response:
+        if path == SUBSCRIBE_PATH:  # PLAN-V30 T2-5: the shape of its answer is TBC
+            return httpx2.Response(200, json={"status": "subscribed"})
         if path in ("/company_multi_source/search/filter", "/company_multi_source/search/es_dsl"):
             return httpx2.Response(200, json=self.search_ids)
         if path == "/job_multi_source/search/es_dsl":

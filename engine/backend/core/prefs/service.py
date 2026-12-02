@@ -63,6 +63,7 @@ SETTINGS_LOCK = 7_244_003
 ENV_ONLY_KEYS: tuple[str, ...] = (
     "hubspot_names_to_claude_ok",
     "coresignal_hubspot_ok",  # PLAN-V30 T2-3
+    "coresignal_alerts_enabled",  # PLAN-V30 T2-5
     "property_daily_to_claude_ok",
     "arealytics_to_claude_ok",
     "browser_speech_ok",  # PLAN-V18 M1
@@ -423,6 +424,12 @@ TEXT: dict[str, tuple[str, str]] = {
         "HubSpot names may go to Claude",
         "The data approval from Levi. While it is off, no HubSpot company name is sent to "
         "Claude. " + ENV_ONLY_NOTE,
+    ),
+    "coresignal_alerts_enabled": (
+        "Core Signal's change alerts",
+        "Built but off until Levi agrees and we know whether alerts cost credits. While it is "
+        "off, nothing subscribes to Core Signal's daily alerts and any alert that comes is "
+        "turned away. " + ENV_ONLY_NOTE,
     ),
     "coresignal_hubspot_ok": (
         "HubSpot companies may go to Core Signal",

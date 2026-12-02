@@ -450,6 +450,14 @@ class Settings(BaseSettings):
     # page: it stops reading when its own credits this month reach the share. 0.5 to start (TBC
     # with Al-khair, A2). 0 reads nothing.
     coresignal_tracking_share: float = Field(0.5, ge=0.0, le=1.0)
+    # Core Signal's change alerts (PLAN-V30 T2-5, choice 17): built but off until Levi agrees and
+    # we know whether they cost credits (L1). While it is off, the alert route answers 404 and
+    # saves nothing, and the monthly tracking subscribes nothing. Same exact-text rule.
+    coresignal_alerts_enabled: StrictBool = False
+    # The alert route's secret: Core Signal posts to /api/v1/coresignal/changes/<secret>, and its
+    # docs show no signature, so this is the check. 32 to 200 letters, digits, - or _ (like
+    # `python -c "import secrets; print(secrets.token_urlsafe(48))"`). Empty: every call is a 404.
+    coresignal_alerts_secret: SecretStr | None = None
 
     # --- Email (PLAN-V9 C1, env-only): core/email/sender.py ---------------------------
     # log writes each email to the log and sends nothing (the laptop and the tests). resend sends
@@ -690,6 +698,7 @@ class Settings(BaseSettings):
         "hubspot_names_to_claude_ok",
         "hubspot_names_to_signalhire_ok",
         "coresignal_hubspot_ok",
+        "coresignal_alerts_enabled",
         "browser_speech_ok",
         "sign_in_records_ok",
         "hubspot_write_enabled",
@@ -732,6 +741,16 @@ class Settings(BaseSettings):
     @classmethod
     def _public_origin(cls, value: str | None) -> str | None:
         return None if value is None else _clean_public_origin(value)
+
+    @field_validator("coresignal_alerts_secret", mode="before")
+    @classmethod
+    def _blank_secret_is_not_set(cls, value: Any) -> Any:
+        """Empty is none. Its shape is checked where it is used (core/coresignal/alerts.py), so no
+        settings error can ever repeat it: one too short or with other characters opens
+        nothing."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @field_validator("trusted_proxies", mode="before")
     @classmethod

@@ -45,7 +45,13 @@ from tests.core.auth_world import (
 from tests.lead_finder.factories import make_run
 
 # Routes that explicitly do NOT carry a tick/role guard beyond session sign-in / public status:
-PUBLIC_ROUTES = {("GET", "/api/v1/health"), ("POST", "/api/v1/auth/login")}
+PUBLIC_ROUTES = {
+    ("GET", "/api/v1/health"),
+    ("POST", "/api/v1/auth/login"),
+    # PLAN-V30 T2-5: Core Signal's change alerts. A server posts them and can't sign in: the long
+    # random secret in the address is the check, and it is a 404 while the alerts are off.
+    ("POST", "/api/v1/coresignal/changes/{secret}"),
+}
 SELF_AUTH_ROUTES = {
     ("POST", "/api/v1/auth/logout"),
     ("POST", "/api/v1/auth/logout-everywhere"),

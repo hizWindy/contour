@@ -16,7 +16,7 @@ from fastapi import FastAPI
 from sqlalchemy.exc import OperationalError
 
 from core.api.app import create_app
-from core.api.guard import PUBLIC, document_sign_in, is_public
+from core.api.guard import PUBLIC, PUBLIC_WITH_SECRET, document_sign_in, is_public
 from core.api.routes import api_routes
 from core.api.signin import auth_settings_dependency
 from core.auth import sessions
@@ -95,7 +95,9 @@ def is_sign_in_needed(response: httpx.Response) -> bool:
 # --- No database needed -----------------------------------------------------------------------
 
 
-async def test_every_route_without_a_session_is_a_401_except_the_two_public_ones() -> None:
+async def test_every_route_without_a_session_is_a_401_except_the_public_ones() -> None:
+    """The health check and the sign-in, and Core Signal's change alerts, whose secret in the
+    address is the check (PLAN-V30 T2-5; it answers 404 while the alerts are off)."""
     app = guarded_app()
     routes = api_routes(app)
     assert len(routes) > 45  # the list isn't empty by mistake, and includes the auth routes
@@ -104,7 +106,7 @@ async def test_every_route_without_a_session_is_a_401_except_the_two_public_ones
         for route in routes:
             for method in sorted(route.methods):
                 response = await client.request(method, filled(route.path))
-                if (method, route.path) in PUBLIC:
+                if (method, route.path) in PUBLIC | PUBLIC_WITH_SECRET:
                     open_ones.append((method, route.path))
                     assert not is_sign_in_needed(response), (method, route.path)
                 else:
@@ -117,8 +119,12 @@ async def test_every_route_without_a_session_is_a_401_except_the_two_public_ones
                         "detail": "Sign in to use Contour HQ.",
                         "code": "auth_required",
                     }
-    assert sorted(open_ones) == [("GET", f"{PREFIX}/health"), ("POST", f"{PREFIX}/auth/login")]
-    assert len(refused) == sum(len(route.methods) for route in routes) - 2
+    assert sorted(open_ones) == [
+        ("GET", f"{PREFIX}/health"),
+        ("POST", f"{PREFIX}/auth/login"),
+        ("POST", f"{PREFIX}/coresignal/changes/{{secret}}"),
+    ]
+    assert len(refused) == sum(len(route.methods) for route in routes) - 3
 
 
 async def test_the_sign_in_and_the_health_check_are_reached_without_a_session() -> None:
@@ -178,6 +184,8 @@ def test_what_is_public_is_decided_by_method_and_exact_path() -> None:
     assert public("HEAD", f"{PREFIX}/health")
     assert public("POST", f"{PREFIX}/auth/login")
     assert public("GET", "/docs") and public("GET", "/openapi.json")
+    # Core Signal's change alerts (PLAN-V30 T2-5): a POST with one last part, and nothing else.
+    assert public("POST", f"{PREFIX}/coresignal/changes/a-long-random-secret")
     for method, path in (
         ("GET", f"{PREFIX}/health/"),
         ("GET", f"{PREFIX}/HEALTH"),
@@ -185,6 +193,12 @@ def test_what_is_public_is_decided_by_method_and_exact_path() -> None:
         ("POST", f"{PREFIX}/auth/logout"),
         ("POST", "/docs"),
         ("GET", f"{PREFIX}/auth/login/x"),
+        ("GET", f"{PREFIX}/coresignal/changes/a-long-random-secret"),
+        ("POST", f"{PREFIX}/coresignal/changes/"),
+        ("POST", f"{PREFIX}/coresignal/changes"),
+        ("POST", f"{PREFIX}/coresignal/changes/x/y"),
+        ("POST", f"{PREFIX}/coresignal/changes/../../runs"),
+        ("POST", f"{PREFIX}/coresignal/usage"),
     ):
         assert not public(method, path), (method, path)
 
@@ -365,7 +379,7 @@ def test_the_api_file_says_which_operations_need_the_session_cookie() -> None:
             if operation.get("security"):
                 assert operation["security"] == [{"sessionCookie": []}]
     assert sorted(open_ones) == sorted(
-        (method, path) for method, path in PUBLIC if method != "HEAD"
+        (method, path) for method, path in PUBLIC | PUBLIC_WITH_SECRET if method != "HEAD"
     )
     assert len(needs) > 45
     health = schema["paths"][f"{PREFIX}/health"]["get"]["responses"]

@@ -186,6 +186,7 @@ ROUTES = [
     ("POST", f"{API}/sources/{{source_id}}/check"),
     ("POST", f"{API}/sources/{{source_id}}/resume"),
     ("GET", f"{API}/coresignal/usage"),  # Core Signal's credits, for Admin (PLAN-V30 T1-2)
+    ("POST", f"{API}/coresignal/changes/{{secret}}"),  # its change alerts, off (PLAN-V30 T2-5)
     ("POST", f"{API}/hubspot/import"),
     ("GET", f"{API}/hubspot/summary"),
     ("POST", f"{API}/hubspot/profiles/rebuild"),

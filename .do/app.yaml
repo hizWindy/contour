@@ -20,6 +20,10 @@
 #   LIVE_VOICE_OK=true only after Levi's OK. Without both, live voice stays off for everyone.
 #   CORESIGNAL_API_KEY (PLAN-V29 T2-3): leave it out until Levi agrees to Core Signal's cost (L5).
 #   It also needs core_signal listed in size.growth_sources in criteria.yaml. Without both, it's off.
+#   CORESIGNAL_ALERTS_SECRET (PLAN-V30 T2-5: Core Signal's change alerts, a long random one), with
+#   CORESIGNAL_ALERTS_ENABLED=true, only after Levi's OK (L1). Without both, every alert is a 404.
+#   CORESIGNAL_HUBSPOT_OK=true (PLAN-V30 T2-3) lets the monthly tracking read companies in our
+#   HubSpot copy: only on Levi's word too.
 # Paste the HubSpot key last, after Levi's OK to keep HubSpot data on a server in Sydney: with the
 # key in place the backend copies HubSpot into the database at start and every day.
 # Do not apply this file again over a running app with `doctl apps update` without first exporting
