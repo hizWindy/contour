@@ -40,6 +40,7 @@ SystemId = Literal[
     "claude",
     "hubspot",
     "signalhire",
+    "coresignal",  # PLAN-V30 T1-2
     "email",
     "runs",
     "schedules",
@@ -274,8 +275,9 @@ async def health_details_of(app: FastAPI, now: datetime, *, refresh: bool) -> He
     response_model=HealthDetails,
     summary="Every system's health, for Admin's Health tab",
     description=(
-        "One check for each system: the database, Claude, HubSpot, Signal Hire, email, the runs, "
-        "the schedules and the API. Each is free (no paid Claude request, no email sent), runs at "
+        "One check for each system: the database, Claude, HubSpot, Signal Hire, Core Signal, "
+        "email, the runs, the schedules and the API. Each is free (no paid Claude request, no "
+        "paid Core Signal read, no email sent), runs at "
         "the same time as the others and stops at 5 seconds. The answer is kept for 60 seconds; "
         "`refresh=true` checks again now, unless a check finished while the request waited. For "
         "Admins only."

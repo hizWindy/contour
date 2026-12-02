@@ -118,6 +118,7 @@ async def test_an_admin_gets_every_system(setup: Setup) -> None:
         "claude",
         "hubspot",
         "signalhire",
+        "coresignal",  # PLAN-V30 T1-2
         "email",
         "property_daily",  # PLAN-V16 T2-8
         "arealytics",
@@ -137,6 +138,7 @@ async def test_an_admin_gets_every_system(setup: Setup) -> None:
         "No sync has finished yet.",
     )
     assert found["signalhire"]["sentence"] == "Key works. The account has 27 credits."
+    assert (found["coresignal"]["state"], found["coresignal"]["name"]) == ("off", "Core Signal")
     assert found["email"]["state"] == "off"
     assert (found["schedules"]["state"], found["schedules"]["sentence"]) == (
         "off",

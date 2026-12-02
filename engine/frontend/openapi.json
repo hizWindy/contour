@@ -6154,6 +6154,137 @@
         "title": "ConnectionCheck",
         "type": "object"
       },
+      "CoreSignalUsage": {
+        "properties": {
+          "budget": {
+            "description": "The most credits a month may use, set on the server",
+            "title": "Budget",
+            "type": "integer"
+          },
+          "credits_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Core Signal's own count of the account's credits, from its newest answer that gave it (each paid answer does). Empty before the first",
+            "title": "Credits Left"
+          },
+          "credits_left_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credits Left At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "This month's newest failed call, in plain words",
+            "examples": [
+              "Too many requests to Core Signal"
+            ],
+            "title": "Last Error"
+          },
+          "last_error_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error At"
+          },
+          "left": {
+            "description": "What is left of the month's budget",
+            "title": "Left",
+            "type": "integer"
+          },
+          "level": {
+            "description": "ok; amber from 80% of the budget; stopped once a company read (14 credits) no longer fits, so paid company reads wait for next month",
+            "enum": [
+              "ok",
+              "amber",
+              "stopped"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "month": {
+            "description": "This Melbourne calendar month",
+            "examples": [
+              "2026-12"
+            ],
+            "title": "Month",
+            "type": "string"
+          },
+          "months": {
+            "description": "This month first, then the months before it",
+            "items": {
+              "$ref": "#/components/schemas/MonthUse"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "starts_again": {
+            "description": "The first day of next month, when the budget resets",
+            "format": "date",
+            "title": "Starts Again",
+            "type": "string"
+          },
+          "used": {
+            "description": "This month's credits so far, paid calls still going included",
+            "title": "Used",
+            "type": "integer"
+          },
+          "used_per_cent": {
+            "description": "`used` as a share of `budget`, rounded down",
+            "title": "Used Per Cent",
+            "type": "integer"
+          },
+          "words": {
+            "examples": [
+              "660 used of 2,000 this month."
+            ],
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "budget",
+          "used",
+          "left",
+          "used_per_cent",
+          "level",
+          "starts_again",
+          "credits_left",
+          "credits_left_at",
+          "last_error",
+          "last_error_at",
+          "words",
+          "months"
+        ],
+        "title": "CoreSignalUsage",
+        "type": "object"
+      },
       "Criteria": {
         "additionalProperties": false,
         "properties": {
@@ -15060,6 +15191,42 @@
         "title": "ModeOption",
         "type": "object"
       },
+      "MonthUse": {
+        "properties": {
+          "by_purpose": {
+            "description": "Every purpose, in a fixed order: research, trigger, tracking, check, alerts",
+            "items": {
+              "$ref": "#/components/schemas/PurposeUse"
+            },
+            "title": "By Purpose",
+            "type": "array"
+          },
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "credits": {
+            "title": "Credits",
+            "type": "integer"
+          },
+          "month": {
+            "description": "A Melbourne calendar month",
+            "examples": [
+              "2026-12"
+            ],
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "calls",
+          "credits",
+          "by_purpose"
+        ],
+        "title": "MonthUse",
+        "type": "object"
+      },
       "MoveStageRules": {
         "additionalProperties": false,
         "description": "Past the lead stage (PLAN-V29 T1-1, Levi 23 Nov: \"probably beyond a lead\"). The research's\n`expected_move` has a stage (`fields.MoveStage`). The code is `scoring.past_stage`.\n\n- `past_stage`: what a company that has picked its next office (committed or under_way) is.\n  `drop`: left out like an exclusion, with its reason and source, and a person can override\n  it. `watch`: a Watch. TBC with Levi (L1).\n- `label`: the reason's words on the card.\n- `in_market_sign`: the supporting sign a company looking for space gets. Never a main sign.",
@@ -17546,6 +17713,38 @@
           "read_at"
         ],
         "title": "PropertyRecord",
+        "type": "object"
+      },
+      "PurposeUse": {
+        "properties": {
+          "calls": {
+            "description": "Requests to Core Signal, free and paid",
+            "title": "Calls",
+            "type": "integer"
+          },
+          "credits": {
+            "description": "Credits charged, and held by paid calls still going",
+            "title": "Credits",
+            "type": "integer"
+          },
+          "purpose": {
+            "enum": [
+              "research",
+              "trigger",
+              "tracking",
+              "check",
+              "alerts"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "purpose",
+          "calls",
+          "credits"
+        ],
+        "title": "PurposeUse",
         "type": "object"
       },
       "Queries": {
@@ -24473,6 +24672,7 @@
               "claude",
               "hubspot",
               "signalhire",
+              "coresignal",
               "email",
               "runs",
               "schedules",
@@ -41671,6 +41871,159 @@
         ]
       }
     },
+    "/coresignal/usage": {
+      "get": {
+        "description": "This month's credits against the month's budget, Core Signal's own balance from its newest answer, this month's newest error, and each month's calls and credits by purpose (research, trigger, tracking, check, alerts), this month first. Months are Melbourne months. Read from the call log only, so it is free and asks Core Signal nothing. For the Platform admin.",
+        "operationId": "coresignal_usage",
+        "parameters": [
+          {
+            "description": "How many months, this one included",
+            "in": "query",
+            "name": "months",
+            "required": false,
+            "schema": {
+              "default": 3,
+              "description": "How many months, this one included",
+              "maximum": 12,
+              "minimum": 1,
+              "title": "Months",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoreSignalUsage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Core Signal's credits this month and the months before, for Admin",
+        "tags": [
+          "coresignal"
+        ]
+      }
+    },
     "/data/edits": {
       "get": {
         "operationId": "data_table_edits",
@@ -42949,7 +43302,7 @@
     },
     "/health/details": {
       "get": {
-        "description": "One check for each system: the database, Claude, HubSpot, Signal Hire, email, the runs, the schedules and the API. Each is free (no paid Claude request, no email sent), runs at the same time as the others and stops at 5 seconds. The answer is kept for 60 seconds; `refresh=true` checks again now, unless a check finished while the request waited. For Admins only.",
+        "description": "One check for each system: the database, Claude, HubSpot, Signal Hire, Core Signal, email, the runs, the schedules and the API. Each is free (no paid Claude request, no paid Core Signal read, no email sent), runs at the same time as the others and stops at 5 seconds. The answer is kept for 60 seconds; `refresh=true` checks again now, unless a check finished while the request waited. For Admins only.",
         "operationId": "health_details",
         "parameters": [
           {

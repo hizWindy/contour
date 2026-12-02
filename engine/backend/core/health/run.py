@@ -25,6 +25,7 @@ SystemId = Literal[
     "claude",
     "hubspot",
     "signalhire",
+    "coresignal",  # PLAN-V30 T1-2
     "email",
     "runs",
     "schedules",

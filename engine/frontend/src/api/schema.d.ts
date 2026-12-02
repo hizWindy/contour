@@ -1541,6 +1541,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/coresignal/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Core Signal's credits this month and the months before, for Admin
+         * @description This month's credits against the month's budget, Core Signal's own balance from its newest answer, this month's newest error, and each month's calls and credits by purpose (research, trigger, tracking, check, alerts), this month first. Months are Melbourne months. Read from the call log only, so it is free and asks Core Signal nothing. For the Platform admin.
+         */
+        get: operations["coresignal_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/data/edits": {
         parameters: {
             query?: never;
@@ -1666,7 +1686,7 @@ export interface paths {
         };
         /**
          * Every system's health, for Admin's Health tab
-         * @description One check for each system: the database, Claude, HubSpot, Signal Hire, email, the runs, the schedules and the API. Each is free (no paid Claude request, no email sent), runs at the same time as the others and stops at 5 seconds. The answer is kept for 60 seconds; `refresh=true` checks again now, unless a check finished while the request waited. For Admins only.
+         * @description One check for each system: the database, Claude, HubSpot, Signal Hire, Core Signal, email, the runs, the schedules and the API. Each is free (no paid Claude request, no paid Core Signal read, no email sent), runs at the same time as the others and stops at 5 seconds. The answer is kept for 60 seconds; `refresh=true` checks again now, unless a check finished while the request waited. For Admins only.
          */
         get: operations["health_details"];
         put?: never;
@@ -5703,6 +5723,72 @@ export interface components {
             /** Scopes */
             scopes: components["schemas"]["ScopeOut"][];
         };
+        /** CoreSignalUsage */
+        CoreSignalUsage: {
+            /**
+             * Budget
+             * @description The most credits a month may use, set on the server
+             */
+            budget: number;
+            /**
+             * Credits Left
+             * @description Core Signal's own count of the account's credits, from its newest answer that gave it (each paid answer does). Empty before the first
+             */
+            credits_left: number | null;
+            /** Credits Left At */
+            credits_left_at: string | null;
+            /**
+             * Last Error
+             * @description This month's newest failed call, in plain words
+             * @example Too many requests to Core Signal
+             */
+            last_error: string | null;
+            /** Last Error At */
+            last_error_at: string | null;
+            /**
+             * Left
+             * @description What is left of the month's budget
+             */
+            left: number;
+            /**
+             * Level
+             * @description ok; amber from 80% of the budget; stopped once a company read (14 credits) no longer fits, so paid company reads wait for next month
+             * @enum {string}
+             */
+            level: "ok" | "amber" | "stopped";
+            /**
+             * Month
+             * @description This Melbourne calendar month
+             * @example 2026-12
+             */
+            month: string;
+            /**
+             * Months
+             * @description This month first, then the months before it
+             */
+            months: components["schemas"]["MonthUse"][];
+            /**
+             * Starts Again
+             * Format: date
+             * @description The first day of next month, when the budget resets
+             */
+            starts_again: string;
+            /**
+             * Used
+             * @description This month's credits so far, paid calls still going included
+             */
+            used: number;
+            /**
+             * Used Per Cent
+             * @description `used` as a share of `budget`, rounded down
+             */
+            used_per_cent: number;
+            /**
+             * Words
+             * @example 660 used of 2,000 this month.
+             */
+            words: string;
+        };
         /** Criteria */
         Criteria: {
             automatic_look_back: components["schemas"]["AutomaticLookBack"];
@@ -9515,6 +9601,24 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** MonthUse */
+        MonthUse: {
+            /**
+             * By Purpose
+             * @description Every purpose, in a fixed order: research, trigger, tracking, check, alerts
+             */
+            by_purpose: components["schemas"]["PurposeUse"][];
+            /** Calls */
+            calls: number;
+            /** Credits */
+            credits: number;
+            /**
+             * Month
+             * @description A Melbourne calendar month
+             * @example 2026-12
+             */
+            month: string;
+        };
         /**
          * MoveStageRules
          * @description Past the lead stage (PLAN-V29 T1-1, Levi 23 Nov: "probably beyond a lead"). The research's
@@ -10528,6 +10632,24 @@ export interface components {
              * @description The page the fact came from
              */
             url: string;
+        };
+        /** PurposeUse */
+        PurposeUse: {
+            /**
+             * Calls
+             * @description Requests to Core Signal, free and paid
+             */
+            calls: number;
+            /**
+             * Credits
+             * @description Credits charged, and held by paid calls still going
+             */
+            credits: number;
+            /**
+             * Purpose
+             * @enum {string}
+             */
+            purpose: "research" | "trigger" | "tracking" | "check" | "alerts";
         };
         /** Queries */
         Queries: {
@@ -13743,7 +13865,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "database" | "claude" | "hubspot" | "signalhire" | "email" | "runs" | "schedules" | "api" | "property_daily" | "arealytics";
+            id: "database" | "claude" | "hubspot" | "signalhire" | "coresignal" | "email" | "runs" | "schedules" | "api" | "property_daily" | "arealytics";
             /**
              * Name
              * @example HubSpot
@@ -25903,6 +26025,128 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrepFacts"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    coresignal_usage: {
+        parameters: {
+            query?: {
+                /** @description How many months, this one included */
+                months?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoreSignalUsage"];
                 };
             };
             /** @description The request can't be understood */

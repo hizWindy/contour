@@ -41,7 +41,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder.context import CreditMeter, Origin
 from apps.lead_finder.fields import CompanyFacts, TriggerFound
-from apps.lead_finder.rules import LeadFinderRules
+from apps.lead_finder.rules import LeadFinderRules, load_rules
 from apps.lead_finder.sanitize import clean_domain, one_line
 from apps.lead_finder.sources import host_of, url_key
 from apps.lead_finder.tables import CoreSignalDetails
@@ -100,6 +100,13 @@ class GrowthLookup:
     from_saved: bool = False  # the numbers came from the saved copy, so they cost nothing
     credits_used: int = 0
     problems: list[str] = field(default_factory=list)
+
+
+def uses_core_signal() -> bool:
+    """Whether the rules in use list Core Signal (`size.growth_sources`): the Lead Finder's hook
+    for Admin's Health row (`AppSpec.uses_coresignal`, PLAN-V30 T1-2). Quick and free: the rules
+    are read once."""
+    return SOURCE in load_rules().criteria.size.growth_sources
 
 
 def wants_growth(rules: LeadFinderRules, *, origin: Origin) -> bool:

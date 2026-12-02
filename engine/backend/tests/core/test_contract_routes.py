@@ -185,6 +185,7 @@ ROUTES = [
     ("GET", f"{API}/sources"),  # Property Daily and Arealytics (PLAN-V16 T2-8)
     ("POST", f"{API}/sources/{{source_id}}/check"),
     ("POST", f"{API}/sources/{{source_id}}/resume"),
+    ("GET", f"{API}/coresignal/usage"),  # Core Signal's credits, for Admin (PLAN-V30 T1-2)
     ("POST", f"{API}/hubspot/import"),
     ("GET", f"{API}/hubspot/summary"),
     ("POST", f"{API}/hubspot/profiles/rebuild"),

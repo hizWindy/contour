@@ -13,6 +13,7 @@ from starlette.types import ASGIApp
 
 from core.api import (
     activity,
+    coresignal,
     data,
     data_edits,
     health,
@@ -234,6 +235,7 @@ def create_app() -> FastAPI:
             )
     api.include_router(schedule_routes.router)
     api.include_router(source_routes.router)  # Property Daily and Arealytics (PLAN-V16 T2-8)
+    api.include_router(coresignal.router)  # Core Signal's credits, for Admin (PLAN-V30 T1-2)
     for spec in specs:
         # Only the people with the project ticked (and Admins) may use it (PLAN-V9 E1).
         api.include_router(

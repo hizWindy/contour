@@ -74,6 +74,10 @@ class AppSpec:
     run_finished: "Callable[[FastAPI, RunOut, AsyncSession, Settings], Awaitable[None]] | None" = (
         None
     )
+    # PLAN-V30 T1-2: whether it has Core Signal switched on now, like the Lead Finder when its
+    # rules list `core_signal`. Admin's Health row for Core Signal is Off while no project does.
+    # Called at each health check, so it must be quick and free.
+    uses_coresignal: Callable[[], bool] | None = None
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

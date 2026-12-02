@@ -26,6 +26,10 @@ from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from core.config import BACKEND_DIR, Settings
+from core.coresignal.calls import DbLedger
+from core.coresignal.client import get_coresignal
+from core.coresignal.errors import CoreSignalError, CoreSignalTimeout, CoreSignalUnavailable
+from core.coresignal.usage import CoreSignalUsage, usage_of
 from core.health.run import Check, Finding
 from core.health.traffic import ApiTraffic, EndpointTraffic, Traffic
 from core.hubspot.check import ConnectionCheck
@@ -103,6 +107,32 @@ async def signalhire_credits(settings: Settings) -> int:
         return await client.credits()
 
 
+async def coresignal_check(settings: Settings, sessions: async_sessionmaker[AsyncSession]) -> int:
+    """Core Signal's free check: one narrow search, which costs no credits. It is written in the
+    call log, as every call is, with the purpose `check`."""
+    ledger = DbLedger(sessions, monthly_credits=settings.coresignal_monthly_credits)
+    client = get_coresignal(settings, ledger=ledger)
+    if client is None:
+        raise LookupError("no key")
+    async with client:
+        return await client.check()
+
+
+def coresignal_listed(app: FastAPI) -> bool:
+    """Whether a project has Core Signal switched on now (`AppSpec.uses_coresignal`: the Lead
+    Finder's rules list it). The core can't read a project's rules itself."""
+    for spec in getattr(app.state, "apps", None) or ():
+        uses = getattr(spec, "uses_coresignal", None)
+        if uses is None:
+            continue
+        try:
+            if uses():
+                return True
+        except Exception:
+            log.warning("health_coresignal_hook_failed", extra={"app": spec.name})
+    return False
+
+
 @dataclass(frozen=True)
 class Migrations:
     """The migrations this code knows: the newest (`heads`) and every one (`known`)."""
@@ -134,6 +164,10 @@ class Probes:
     signalhire_credits: Callable[[Settings], Awaitable[int]] = signalhire_credits
     migrations: Callable[[], Awaitable[Migrations]] = code_migrations_async
     hubspot_check: Callable[[FastAPI, bool], Awaitable[ConnectionCheck]] | None = None
+    coresignal_check: Callable[[Settings, async_sessionmaker[AsyncSession]], Awaitable[int]] = (
+        coresignal_check
+    )
+    coresignal_listed: Callable[[FastAPI], bool] = coresignal_listed
 
 
 @dataclass(frozen=True)
@@ -378,6 +412,153 @@ async def check_signalhire(ctx: Context) -> Finding:
         log.warning("health_signalhire_failed", extra={"kind": type(error).__name__})
         return signalhire_finding(None, error)
     return signalhire_finding(credits, None)
+
+
+# --- Core Signal (PLAN-V30 T1-2) --------------------------------------------------------------
+
+# What each answer to the free check means (PLAN-V30 choice 11): (the sentence, the next step).
+CORESIGNAL_PROBLEMS: dict[int, tuple[str, str]] = {
+    401: (
+        "The key is wrong.",
+        "Make a new key in Core Signal's dashboard, put it in the server's settings and restart "
+        "the backend.",
+    ),
+    402: (
+        "Out of credits until the plan's next month or a top-up.",
+        "Top up in Core Signal's dashboard, or wait for the plan's next month. Searches still "
+        "work: they are free.",
+    ),
+    403: (
+        "The plan can't use this.",
+        "Check the plan in Core Signal's dashboard: it must allow company searches.",
+    ),
+    429: ("Too many requests.", "Wait a minute, then check again."),
+    503: ("Core Signal is busy.", "Check again in a few minutes."),
+}
+RAISE_BUDGET = (
+    "To read more this month, raise the month's Core Signal budget in the server's settings "
+    "and restart the backend."
+)
+
+
+@dataclass(frozen=True)
+class CoreSignalFacts:
+    key_set: bool
+    listed: bool  # a project lists Core Signal as a source
+    error: Exception | None  # the free check's failure
+    usage: CoreSignalUsage | None  # this month, from the call log
+
+
+def _coresignal_error_words(error: Exception) -> tuple[str, str]:
+    """A failed check in plain words: never the error's own text."""
+    if isinstance(error, CoreSignalTimeout):
+        return "Core Signal didn't answer in time.", "Check again in a minute."
+    if isinstance(error, CoreSignalError):
+        if error.status in CORESIGNAL_PROBLEMS:
+            return CORESIGNAL_PROBLEMS[error.status]
+        if error.status is not None:
+            return (
+                f"Core Signal had a problem (error {error.status}).",
+                "Check again in a few minutes. " + SEE_THE_LOG,
+            )
+        if isinstance(error, CoreSignalUnavailable):
+            return (
+                "Core Signal can't be reached.",
+                "Check this computer's internet connection, then check again.",
+            )
+        return f"{error.title}.", error.detail  # our own words, like an answer we couldn't read
+    return "The check of Core Signal failed.", SEE_THE_LOG
+
+
+def _credits_left_words(usage: CoreSignalUsage) -> str:
+    """ "1,840 credits left. ", from Core Signal's newest answer that said; empty before one."""
+    if usage.credits_left is None:
+        return ""
+    return f"{plural(usage.credits_left, 'credit')} left. "
+
+
+def _coresignal_usage_words(usage: CoreSignalUsage) -> str:
+    """ "1,840 credits left. 660 used of 2,000 this month." """
+    return _credits_left_words(usage) + usage.words
+
+
+def coresignal_finding(facts: CoreSignalFacts, now: datetime) -> Finding:
+    """Off without a key or with no project listing it; a problem for a failed free check, and
+    from 80% of the month's budget (the Health tab has no amber state: a problem is its "needs
+    you"); else OK, with the credits left, the month's use and the month's newest error."""
+    if not facts.key_set and not facts.listed:
+        return Finding(
+            "off",
+            "No Core Signal key is set, and no project lists Core Signal as a source.",
+            "Once Levi agrees to its cost: add the Core Signal key to the server's settings, "
+            "list Core Signal in the Lead Finder's rules, and restart the backend.",
+        )
+    if not facts.key_set:
+        return Finding(
+            "off",
+            "No Core Signal key is set, so nothing is read from Core Signal.",
+            "Add the Core Signal key to the server's settings and restart the backend.",
+        )
+    if not facts.listed:
+        return Finding(
+            "off",
+            "The Core Signal key is set, but no project lists Core Signal as a source, so "
+            "nothing is read from it.",
+            "Once Levi agrees to its cost, list Core Signal in the Lead Finder's rules (its "
+            "growth sources) and restart the backend.",
+        )
+    usage = facts.usage
+    used = f" {_coresignal_usage_words(usage)}" if usage is not None else ""
+    if facts.error is not None:
+        sentence, next_step = _coresignal_error_words(facts.error)
+        return Finding("problem", sentence + used, next_step)
+    if usage is None:
+        return Finding("ok", "Working.")
+    if usage.budget == 0:
+        return Finding(
+            "problem",
+            "Working, but paid reads are off: the month's budget is 0 credits.",
+            "To read companies, set a month's Core Signal budget in the server's settings and "
+            "restart the backend.",
+        )
+    again = f"{usage.starts_again.day} {usage.starts_again:%b}"
+    if usage.level == "stopped":
+        return Finding(
+            "problem",
+            f"Working, but paid reads wait until {again}: {usage.used:,} of this month's "
+            f"{usage.budget:,} credits are used. {_credits_left_words(usage)}".rstrip(),
+            RAISE_BUDGET,
+        )
+    if usage.level == "amber":
+        return Finding(
+            "problem",
+            f"Working. {_credits_left_words(usage)}{usage.used:,} used of {usage.budget:,} this "
+            f"month: {usage.used_per_cent}% of the month's budget.",
+            f"Paid reads stop at {usage.budget:,} credits until {again}. {RAISE_BUDGET}",
+        )
+    last = ""
+    if usage.last_error is not None and usage.last_error_at is not None:
+        last = f" Last error: {usage.last_error}, {when_text(usage.last_error_at, now)}."
+    return Finding("ok", f"Working.{used}{last}")
+
+
+async def check_coresignal(ctx: Context) -> Finding:
+    key = ctx.settings.coresignal_api_key
+    key_set = key is not None and bool(key.get_secret_value().strip())
+    listed = ctx.probes.coresignal_listed(ctx.app)
+    if not key_set or not listed:
+        return coresignal_finding(CoreSignalFacts(key_set, listed, None, None), ctx.now)
+    error: Exception | None = None
+    try:
+        await ctx.probes.coresignal_check(ctx.settings, ctx.sessions)
+    except Exception as failure:
+        log.warning("health_coresignal_failed", extra={"kind": type(failure).__name__})
+        error = failure
+    async with ctx.sessions() as session:
+        usage = await usage_of(
+            session, budget=ctx.settings.coresignal_monthly_credits, now=ctx.now, months=1
+        )
+    return coresignal_finding(CoreSignalFacts(True, True, error, usage), ctx.now)
 
 
 # --- Email ------------------------------------------------------------------------------------
@@ -793,6 +974,7 @@ def all_checks(ctx: Context) -> list[Check]:
         Check("claude", "Claude", lambda: check_claude(ctx)),
         Check("hubspot", "HubSpot", lambda: check_hubspot(ctx)),
         Check("signalhire", "Signal Hire", lambda: check_signalhire(ctx)),
+        Check("coresignal", "Core Signal", lambda: check_coresignal(ctx)),
         Check("email", "Email", lambda: check_email(ctx)),
         Check("property_daily", "Property Daily", lambda: check_property_daily(ctx)),
         Check("arealytics", "Arealytics", lambda: check_arealytics(ctx)),
