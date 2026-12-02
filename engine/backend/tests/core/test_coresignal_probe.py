@@ -28,6 +28,7 @@ from core.coresignal.probe import (
     run_check,
     shape_of,
 )
+from core.logs import QUIET
 from tests.core.coresignal_fake import (
     KEY,
     NORTHWIND,
@@ -191,6 +192,28 @@ async def test_a_plan_that_cant_read_companies_says_no_to_the_bundle() -> None:
     assert server.charged == 1  # the job ad only
 
 
+@dataclass
+class Slow(FakeCoreSignalServer):
+    """Every company read times out."""
+
+    def handler(self, request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/enrich"):
+            self.requests.append(request)
+            raise httpx2.ReadTimeout("slow", request=request)
+        return super().handler(request)
+
+
+async def test_a_read_that_timed_out_says_its_credits_stay_counted() -> None:
+    report, ledger = await check(Slow(), pay=True, websites=[NORTHWIND])
+
+    assert (
+        "Company 1: Core Signal took too long. It may have been charged, so its 14 credits stay "
+        "counted." in report.text()
+    )
+    assert [row.credits for row in ledger.rows if row.kind == "enrich"] == [14, 14]  # and the 404
+    no_secrets_in(report.text())
+
+
 async def test_a_wrong_key_stops_after_the_free_check() -> None:
     server = FakeCoreSignalServer()
     report, _ = await check(server, pay=True, key="not-the-key")
@@ -251,9 +274,9 @@ async def test_the_listener_hears_each_answer_and_never_stops_a_call() -> None:
 
 
 async def test_no_website_reaches_the_log(caplog: pytest.LogCaptureFixture) -> None:
-    """The client's own lines name the kind and the purpose, and the command quiets httpx2,
-    whose INFO lines name each address."""
-    logging.getLogger("httpx2").setLevel(logging.WARNING)  # as the command does
+    """The client's own lines name the kind and the purpose, and setup_logging quiets httpx2,
+    whose INFO lines name each address (core.logs.QUIET)."""
+    logging.getLogger("httpx2").setLevel(logging.WARNING)  # as setup_logging does
     try:
         with caplog.at_level(logging.INFO):
             await check(FakeCoreSignalServer(), pay=True)
@@ -268,9 +291,11 @@ async def test_no_website_reaches_the_log(caplog: pytest.LogCaptureFixture) -> N
 
 @pytest.fixture
 def quiet_loggers() -> Iterator[None]:
+    """The command sets up the log (core.logs.setup_logging): its quiet levels are put back."""
+    levels = {name: logging.getLogger(name).level for name in QUIET}
     yield
-    for name in ("httpx2", "httpx"):
-        logging.getLogger(name).setLevel(logging.NOTSET)
+    for name, level in levels.items():
+        logging.getLogger(name).setLevel(level)
 
 
 @pytest.mark.usefixtures("quiet_loggers")
@@ -307,7 +332,7 @@ def test_the_command_runs_the_check_quietly_and_asks_before_paying(
     assert seen == [([NORTHWIND], False), ([NORTHWIND], True)]
     assert logging.getLogger("httpx2").level == logging.WARNING
     out = capsys.readouterr().out
-    assert "at most 15 credits" in out  # one website and one job ad
+    assert out.count("at most 15 credits") == 1  # said with --yes only: a website and a job ad
     no_secrets_in(out)
 
 

@@ -7,7 +7,7 @@ This plan builds two things. **Core Signal** goes live: first as a trigger that 
 - **Status:** drafted on 2 Dec 2026 at the laptop, from Al-khair's chat of 2 Dec and the design canvas of the same day, and checked against the code on `master` (`ecb7675d`). Being built in a cloud session since 2 Dec 2026.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**. The manager who built the three tools confirms what is marked **TBC with her**.
 - **Last updated:** 2 Dec 2026.
-- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 1 of 25 (T2-1). M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 2 of 25 (T2-1, T1-3). M1 to M4: 0 of 4.
 - **Sources:**
   - Al-khair's chat of 2 Dec 2026: Levi's ask for BD and Sales dashboards, the manager's message about her three tools, and every design choice (see "Decided in chat").
   - The design canvas, page 3 ("Draft 3: each dashboard answers one question"): https://claude.ai/artifact/V9P3hGZSqe3ve4z4gLJjH9. It is private. Al-khair can open it; a cloud session can't, so this plan writes down everything the build needs from it.
@@ -318,15 +318,18 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v30` f
 
 - [ ] **T1-1. Growth on screen.** (F the lead card, the company page and call prep; the e2e fake backend's sample.) Choice 10.
   - **Done when:** tests pass for a company with growth numbers, one without, and one whose read failed. The screens are built, waiting for a look.
+  - **Backend built on 2 Dec 2026** (`0670f9b`), with the e2e fake backend's samples. The screens are being built.
 - [ ] **T1-2. Health row and usage meter.** (`core/health/checks.py`, `core/api/health.py` `SystemId`, `core/coresignal/client.py` with a free check and the call log, migration `0036_v30_growth`, the monthly budget setting, F the Health tab and the Admin usage view.) Choices 11 and 12.
   - **Done when:** tests pass for off, OK and each problem (401, 402, 403, 429, 503). The free check costs no credits in the fake's count. Every paid call adds a log row. Paid calls stop at the monthly limit. Health turns amber at 80%.
-- [ ] **T1-3. Saved numbers everywhere.** (My accounts' free pass, `rejudge`.) Choice 13.
+- [x] **T1-3. Saved numbers everywhere.** (My accounts' free pass, `rejudge`.) Choice 13.
   - **Done when:** tests pass: My accounts reads a saved snapshot without paying, and `rejudge` drops `fast_growth` when the newest snapshot no longer shows it.
+  - **Done on 2 Dec 2026** (`bde9ebb`), in the cloud. See the Log.
 - [ ] **T1-4. First real answers (at the laptop, on the trial).** A free script, `lead-finder coresignal-check`, that:
   - runs the free check and one free search in Sydney;
   - reads 5 Australian companies Al-khair picks (70 credits). Their names stay out of git and the Log; the Log keeps only the counts;
   - says whether the Growth Signals bundle answers on this plan, whether search can filter on growth, how many companies have Australian headcount, and what a 404 looks like.
   - **Done when:** Al-khair runs it and the answers are in the Log. Choices 14 and 16 are adjusted to what it found.
+  - **Built on 2 Dec 2026** (`9a25a2c`, `dfdefbe`), **waiting for Al-khair's run at the laptop** (after S1): `uv run lead-finder coresignal-check` (free), then with up to 5 websites and `--yes` (the paid part). See the Log.
 
 ## Part 2: Core Signal as a trigger and a tracker
 

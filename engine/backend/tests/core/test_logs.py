@@ -17,6 +17,7 @@ from collections.abc import Iterator
 from typing import Any
 from urllib.parse import quote
 
+import httpx2
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
@@ -593,6 +594,31 @@ def test_setup_logging_installs_the_cleaning_formatter(
     assert PASSWORD not in written
     assert API_KEY not in written
     assert json.loads(written)["message"] == "it broke"
+
+
+async def test_a_request_address_never_reaches_the_log(
+    root_logger_restored: logging.Logger, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """httpx2 writes each request's whole address at INFO, and a Core Signal read's address holds
+    the company's website (PLAN-V30). The server and every command quiet it, so only our own
+    lines say what was asked, and never the address."""
+    setup_logging()
+    for name in ("httpx2", "httpcore2", "httpx"):
+        assert logging.getLogger(name).getEffectiveLevel() == logging.WARNING
+
+    transport = httpx2.MockTransport(lambda request: httpx2.Response(200, json={}))
+    async with httpx2.AsyncClient(transport=transport) as client:
+        answer = await client.get(
+            "https://api.example.test/enrich", params={"website": "northwind.com.au"}
+        )
+    assert answer.status_code == 200
+    logging.getLogger("tests.logs").info("our_own_line")
+
+    written = capsys.readouterr().err
+    assert "northwind" not in written
+    assert "api.example.test" not in written
+    assert "HTTP Request" not in written
+    assert json.loads(written)["message"] == "our_own_line"  # the log still works
 
 
 # --- The database engine hides the values it sent ------------------------------------------------
