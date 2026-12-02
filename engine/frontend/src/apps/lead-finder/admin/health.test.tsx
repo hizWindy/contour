@@ -1,6 +1,7 @@
 /**
  * Admin, Health (PLAN-V13 T1-6): one row per system, problems first, what to do next, "Check
- * again", and the API's last hour as a small table.
+ * again", and the API's last hour as a small table. Core Signal's row (PLAN-V30 T1-2) in each of
+ * its states, with the backend's own words: off, OK, look soon (amber) and each problem.
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
@@ -8,7 +9,7 @@ import type { EndpointTraffic, HealthDetails, SystemCheck } from '@/api/types'
 import { mockApi } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
 import AdminHealthTab from './health'
-import { sortChecks } from './health-states'
+import { STATES, sortChecks, systemsSummary } from './health-states'
 
 const AT = '2026-11-10T19:02:00Z' // 6:02 am in Melbourne
 
@@ -91,7 +92,7 @@ describe('Admin, Health', () => {
     ])
   })
 
-  it('puts a system to watch after the problems, and never counts it as one (PLAN-V30)', async () => {
+  it('puts a system to look at soon after the problems, and never counts it as one (PLAN-V30)', async () => {
     const watching = details({
       checks: [
         check('coresignal', 'Core Signal', {
@@ -113,9 +114,22 @@ describe('Admin, Health', () => {
     renderWithProviders(<AdminHealthTab />)
     const systems = await screen.findByRole('list', { name: 'Systems' })
     expect(
-      within(systems).getByRole('listitem', { name: 'Core Signal: Watch' }),
+      within(systems).getByRole('listitem', { name: 'Core Signal: Look soon' }),
     ).toBeInTheDocument()
-    expect(screen.getByText(/1 system needs you\./)).toBeInTheDocument() // HubSpot's problem only
+    // HubSpot's problem needs you; Core Signal is only to look at soon.
+    expect(
+      screen.getByText('Checked at 6:02 am. 1 system needs you. 1 system to look at soon.'),
+    ).toBeInTheDocument()
+  })
+
+  it('says what needs you, then what to look at soon', () => {
+    const watch = check('coresignal', 'Core Signal', { state: 'watch' })
+    const problem = check('hubspot', 'HubSpot', { state: 'problem' })
+    expect(systemsSummary([check('database', 'Database')])).toBe('Nothing needs you.')
+    expect(systemsSummary([watch])).toBe('Nothing needs you. 1 system to look at soon.')
+    expect(systemsSummary([problem, { ...problem, id: 'email' }, watch])).toBe(
+      '2 systems need you. 1 system to look at soon.',
+    )
   })
 
   it('shows each system with an icon and a word, the sentence, the time and what to do next', async () => {
@@ -210,5 +224,189 @@ describe('Admin, Health', () => {
     })
     renderWithProviders(<AdminHealthTab />)
     expect(await screen.findByText('Only an Admin can do this.')).toBeInTheDocument()
+  })
+})
+
+/** The backend's words for Core Signal's row (core/health/checks.py), in each state. */
+const USED = '1,840 credits left. 660 used of 2,000 this month.'
+const RAISE =
+  "To read more this month, raise the month's Core Signal budget in the server's settings and restart the backend."
+const CORE_SIGNAL: [string, Partial<SystemCheck>, string][] = [
+  [
+    'off: no key and no project lists it',
+    {
+      state: 'off',
+      sentence: 'No Core Signal key is set, and no project lists Core Signal as a source.',
+      next_step:
+        "Once Levi agrees to its cost: add the Core Signal key to the server's settings, list Core Signal in the Lead Finder's rules, and restart the backend.",
+    },
+    'Off',
+  ],
+  [
+    'off: no key',
+    {
+      state: 'off',
+      sentence: 'No Core Signal key is set, so nothing is read from Core Signal.',
+      next_step: "Add the Core Signal key to the server's settings and restart the backend.",
+    },
+    'Off',
+  ],
+  [
+    'off: no project lists it',
+    {
+      state: 'off',
+      sentence:
+        'The Core Signal key is set, but no project lists Core Signal as a source, so nothing is read from it.',
+      next_step:
+        "Once Levi agrees to its cost, list Core Signal in the Lead Finder's rules (its growth sources) and restart the backend.",
+    },
+    'Off',
+  ],
+  ['OK', { state: 'ok', sentence: `Working. ${USED}` }, 'OK'],
+  [
+    'OK with the last error',
+    {
+      state: 'ok',
+      sentence: `Working. ${USED} Last error: Too many requests to Core Signal, 3 hours ago.`,
+    },
+    'OK',
+  ],
+  [
+    'look soon: 80% of the month',
+    {
+      state: 'watch',
+      sentence:
+        "Working. 360 credits left. 1,640 used of 2,000 this month: 82% of the month's budget.",
+      next_step: `Paid reads stop at 2,000 credits until 1 Jan. ${RAISE}`,
+    },
+    'Look soon',
+  ],
+  [
+    '401',
+    {
+      state: 'problem',
+      sentence: `The key is wrong. ${USED}`,
+      next_step:
+        "Make a new key in Core Signal's dashboard, put it in the server's settings and restart the backend.",
+    },
+    'Problem',
+  ],
+  [
+    '402',
+    {
+      state: 'problem',
+      sentence: `Out of credits until the plan's next month or a top-up. ${USED}`,
+      next_step:
+        "Top up in Core Signal's dashboard, or wait for the plan's next month. Searches still work: they are free.",
+    },
+    'Problem',
+  ],
+  [
+    '403',
+    {
+      state: 'problem',
+      sentence: `The plan can't use this. ${USED}`,
+      next_step: "Check the plan in Core Signal's dashboard: it must allow company searches.",
+    },
+    'Problem',
+  ],
+  [
+    '429',
+    {
+      state: 'problem',
+      sentence: `Too many requests. ${USED}`,
+      next_step: 'Wait a minute, then check again.',
+    },
+    'Problem',
+  ],
+  [
+    '503',
+    {
+      state: 'problem',
+      sentence: `Core Signal is busy. ${USED}`,
+      next_step: 'Check again in a few minutes.',
+    },
+    'Problem',
+  ],
+  [
+    'a timeout',
+    {
+      state: 'problem',
+      sentence: `Core Signal didn't answer in time. ${USED}`,
+      next_step: 'Check again in a minute.',
+    },
+    'Problem',
+  ],
+  [
+    'no connection',
+    {
+      state: 'problem',
+      sentence: `Core Signal can't be reached. ${USED}`,
+      next_step: "Check this computer's internet connection, then check again.",
+    },
+    'Problem',
+  ],
+  [
+    'paid reads stopped for the month',
+    {
+      state: 'problem',
+      sentence:
+        "Working, but paid reads wait until 1 Jan: 1,990 of this month's 2,000 credits are used. 10 credits left.",
+      next_step: RAISE,
+    },
+    'Problem',
+  ],
+  [
+    'a budget of 0',
+    {
+      state: 'problem',
+      sentence: "Working, but paid reads are off: the month's budget is 0 credits.",
+      next_step:
+        "To read companies, set a month's Core Signal budget in the server's settings and restart the backend.",
+    },
+    'Problem',
+  ],
+]
+
+describe("Admin, Health: Core Signal's row (PLAN-V30 T1-2)", () => {
+  it.each(CORE_SIGNAL)(
+    'shows %s in its own words, with an icon and a word',
+    async (_, row, word) => {
+      const coresignal = check('coresignal', 'Core Signal', row)
+      mockApi({
+        '/api/v1/health/details': details({
+          checks: [check('database', 'Database'), coresignal],
+        }),
+      })
+      renderWithProviders(<AdminHealthTab />)
+      const systems = await screen.findByRole('list', { name: 'Systems' })
+      const item = within(systems).getByRole('listitem', { name: `Core Signal: ${word}` })
+      expect(within(item).getByText(row.sentence ?? '')).toBeInTheDocument()
+      const badge = within(item).getByText(word).closest('[data-slot=badge]')
+      expect(badge?.querySelector('svg')).not.toBeNull()
+      if (row.next_step) {
+        const prefix = row.state === 'problem' ? 'Next: ' : ''
+        expect(within(item).getByText(`${prefix}${row.next_step}`)).toBeInTheDocument()
+      } else {
+        expect(within(item).queryByText(/Next:/)).toBeNull()
+      }
+    },
+  )
+
+  it('shows "look soon" in amber, apart from a problem, and never as the only sign', async () => {
+    expect(STATES.watch).toMatchObject({ label: 'Look soon', variant: 'review' })
+    expect(STATES.watch.icon).not.toBe(STATES.problem.icon)
+    mockApi({
+      '/api/v1/health/details': details({
+        checks: [check('coresignal', 'Core Signal', { state: 'watch', sentence: 'Working.' })],
+      }),
+    })
+    renderWithProviders(<AdminHealthTab />)
+    const badge = (await screen.findByText('Look soon')).closest('[data-slot=badge]')
+    expect(badge).toHaveAttribute('data-variant', 'review')
+    expect(badge).toHaveAttribute('data-state', 'watch')
+    expect(
+      screen.getByText('Checked at 6:02 am. Nothing needs you. 1 system to look at soon.'),
+    ).toBeInTheDocument()
   })
 })

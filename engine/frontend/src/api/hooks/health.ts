@@ -18,7 +18,10 @@ export function useHealth() {
   })
 }
 
-/** "Check again": every system now, not the answer kept for a minute. */
+/**
+ * "Check again": every system now, not the answer kept for a minute. Core Signal's credits are
+ * read again too (PLAN-V30 T1-2): its check is one more call in the month's log.
+ */
 export function useCheckHealthAgain() {
   const queryClient = useQueryClient()
   return useMutation<HealthDetails, ApiProblem>({
@@ -26,6 +29,7 @@ export function useCheckHealthAgain() {
       unwrap(await api.GET('/health/details', { params: { query: { refresh: true } } })),
     onSuccess: (details) => {
       queryClient.setQueryData(queryKeys.health.all, details)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.coresignal.all })
     },
   })
 }
