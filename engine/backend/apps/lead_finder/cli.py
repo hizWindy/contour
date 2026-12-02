@@ -10,6 +10,7 @@ Run it from engine/backend:
     uv run lead-finder refill --yes
     uv run lead-finder why-now --lead <id> --lead <id> --yes
     uv run lead-finder compare-research --yes
+    uv run lead-finder coresignal-check [website ...] [--yes]
 The first two spend money on Claude. Every request is in the search log. `rejudge` is free: it
 judges the saved leads again with the current rules, from their cards, and saves nothing.
 `rejudge --save --yes` also saves the new result, score, tier and confidence on each lead
@@ -28,10 +29,15 @@ the daily quota). It needs SIGNALHIRE_API_KEY in engine/.env, and uses no databa
 money (at most US$20), so it needs `--yes`, on Al-khair's word.
 `refill` fills the answer form again for the leads whose form failed, from the notes memory
 keeps: no web search, about US$0.35 a lead, two requests (PLAN-V4 B5, PLAN-V20).
+`coresignal-check` (PLAN-V30 T1-4) checks Core Signal's real answers on this plan: free unless
+`--yes`, which reads up to 5 websites given (14 credits each), a made-up one for a 404 (free) and
+one job ad (1 credit), within the month's budget. It prints counts and shapes only: never a
+company's name, website or numbers (core/coresignal/probe.py).
 """
 
 import argparse
 import asyncio
+import logging
 import sys
 import uuid
 from collections.abc import Sequence
@@ -519,6 +525,65 @@ def _why_now_command(args: argparse.Namespace) -> int:
     return 0
 
 
+async def _coresignal_check(websites: list[str], pay: bool) -> int:
+    """Core Signal's check (PLAN-V30 T1-4), with the month's use before and after. Every call is
+    in the call log with the purpose `check`, within the month's budget."""
+    from core.coresignal.client import Heard, get_coresignal
+    from core.coresignal.probe import run_check
+    from core.coresignal.usage import usage_of
+    from core.db.engine import get_engine, get_sessionmaker
+
+    settings = get_settings()
+    heard: list[Heard] = []
+    client = get_coresignal(settings, listen=heard.append)
+    if client is None:
+        print("CORESIGNAL_API_KEY is not set in engine/.env.", file=sys.stderr)
+        return 1
+
+    async def month_words() -> str:
+        async with get_sessionmaker()() as session:
+            usage = await usage_of(
+                session,
+                budget=settings.coresignal_monthly_credits,
+                now=datetime.now(ZoneInfo("Australia/Melbourne")),
+                months=1,
+            )
+        return f"This month's Core Signal budget: {usage.words}"
+
+    try:
+        print(await month_words(), flush=True)
+        async with client:
+            report = await run_check(client, heard, websites, pay=pay)
+        print(report.text(), flush=True)
+        print(await month_words(), flush=True)
+    finally:
+        await get_engine().dispose()
+    return 1 if report.stopped else 0
+
+
+def _coresignal_check_command(args: argparse.Namespace) -> int:
+    """Checks the websites first (never repeating one), then runs the check."""
+    from core.coresignal.probe import CheckRefused, clean_websites, most_credits
+
+    try:
+        websites = clean_websites(args.websites or [])
+    except CheckRefused as refused:
+        print(str(refused), file=sys.stderr)
+        return 1
+    if websites and not args.yes:
+        print(
+            f"Without --yes only the free checks run. With --yes the {len(websites)} website(s) "
+            f"are read too: at most {most_credits(len(websites))} credits.",
+            flush=True,
+        )
+    # httpx2 logs each request's address at INFO, and a company read's address holds its website:
+    # the check never lets a website reach the log.
+    for name in ("httpx2", "httpx"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+    migrate()
+    return asyncio.run(_coresignal_check(websites, args.yes), loop_factory=loop_factory())
+
+
 def _table(cards: list[LeadCard], label: str) -> None:
     print(f"{label}\n{'Company':<20} {'Result':<16} {'Score':>5} {'Unknown':>7} {'Cost US$':>9}")
     for card in cards:
@@ -604,6 +669,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         "(costs money, at most US$20; PLAN-V27 T5-2).",
     )
     compare_cmd.add_argument("--yes", action="store_true", help="Confirm the spend.")
+    check_cmd = commands.add_parser(
+        "coresignal-check",
+        help="Check Core Signal's real answers on this plan (PLAN-V30 T1-4). Free; with --yes it "
+        "also reads up to 5 websites you give (14 credits each) and one job ad (1 credit). "
+        "Counts and shapes only.",
+    )
+    check_cmd.add_argument(
+        "websites",
+        nargs="*",
+        help="Up to 5 Australian companies' websites, like northwind.com.au. Never printed, "
+        "logged or kept.",
+    )
+    check_cmd.add_argument("--yes", action="store_true", help="Confirm the credits.")
     args = parser.parse_args(argv)
 
     try:
@@ -620,6 +698,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.command == "headcount":  # no database either
             return _headcount(args)
+        if args.command == "coresignal-check":  # migrates once the websites are checked
+            return _coresignal_check_command(args)
         if args.command == "forms":  # no database either
             return _forms(args)
         if args.command == "compare-research" and not args.yes:

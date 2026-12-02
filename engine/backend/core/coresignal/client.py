@@ -33,6 +33,11 @@ with its purpose, which the caller gives. A paid one is sent only when this mont
 room for it; if not, `CoreSignalMonthSpent` and nothing is sent. Writing a row down never stops
 or holds up a call for more than `LOG_SECONDS`.
 
+**A listener** (`listen`, PLAN-V30 T1-4) hears each answer: its kind, status and JSON. Only the
+check script (`lead-finder coresignal-check`, core/coresignal/probe.py) listens, to say what shape
+Core Signal's real answers have; it keeps shapes and counts, never a value. A listener that fails
+never stops a call.
+
 Projects depend on the `CoreSignal` protocol, not on this class, so tests use a fake that
 answers from saved samples in the shape the docs show (tests/core/coresignal_fake.py).
 """
@@ -293,6 +298,20 @@ def _wait(response: httpx2.Response) -> float:
 
 
 @dataclass(frozen=True)
+class Heard:
+    """One answer Core Signal gave, for a listener (PLAN-V30 T1-4). `body` is its JSON, or None
+    when it wasn't JSON. Nothing here keeps it: the check script reads its shape and lets it go."""
+
+    kind: CallKind
+    status: int
+    content_type: str | None
+    body: Any
+
+
+type Listener = Callable[[Heard], None]
+
+
+@dataclass(frozen=True)
 class _Ask:
     """One request to make."""
 
@@ -323,6 +342,7 @@ class HttpCoreSignal:
         pause: Callable[[float], Awaitable[None]] = asyncio.sleep,
         pace: Pace = PACE,
         clock: Callable[[], datetime] = utcnow,
+        listen: Listener | None = None,
     ) -> None:
         self._key = api_key
         self._ledger = ledger
@@ -331,6 +351,7 @@ class HttpCoreSignal:
         self._pause = pause
         self._pace = pace
         self._clock = clock
+        self._listen = listen
 
     async def __aenter__(self) -> Self:
         return self
@@ -516,7 +537,24 @@ class HttpCoreSignal:
                 "credits_left": left,
             },
         )
+        if self._listen is not None:
+            self._hear(ask.kind, response)
         return response
+
+    def _hear(self, kind: CallKind, response: httpx2.Response) -> None:
+        """Tells the listener about one answer. A failure there is logged and never stops a call."""
+        listen = self._listen
+        if listen is None:
+            return
+        try:
+            body: Any = response.json()
+        except ValueError:
+            body = None
+        content_type = response.headers.get("content-type")
+        try:
+            listen(Heard(kind, response.status_code, str(content_type or "") or None, body))
+        except Exception as error:
+            log.warning("coresignal_listener_failed", extra={"reason": type(error).__name__})
 
     async def _reserve(self, ask: _Ask, price: int) -> int:
         """Room in this month's budget for a paid call, or the reason it isn't sent."""
@@ -599,11 +637,15 @@ class HttpCoreSignal:
 
 
 def get_coresignal(
-    settings: Settings | None = None, *, ledger: Ledger | None = None
+    settings: Settings | None = None,
+    *,
+    ledger: Ledger | None = None,
+    listen: Listener | None = None,
 ) -> HttpCoreSignal | None:
     """A client for the key in settings, or None when there is no key. Its calls are written in
     `ledger`: by default the database's call log (`core.coresignal_calls`), with this month's
-    budget from settings. The caller closes it (`async with`)."""
+    budget from settings. `listen` hears each answer (the check script only). The caller closes it
+    (`async with`)."""
     settings = settings or get_settings()
     secret = settings.coresignal_api_key
     key = secret.get_secret_value().strip() if secret is not None else ""
@@ -611,4 +653,6 @@ def get_coresignal(
         return None
     if ledger is None:
         ledger = DbLedger(get_sessionmaker(), monthly_credits=settings.coresignal_monthly_credits)
-    return HttpCoreSignal(key, ledger=ledger, timeout=settings.coresignal_timeout_seconds)
+    return HttpCoreSignal(
+        key, ledger=ledger, timeout=settings.coresignal_timeout_seconds, listen=listen
+    )
