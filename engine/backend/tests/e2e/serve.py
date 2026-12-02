@@ -27,6 +27,15 @@ It is for clicking through the website (and for browser checks) without the real
   amber with a ready review, and one green, for two made-up owners (`add_sample_deals`). The fake
   HubSpot has them too, and may write their fields, so "Update HubSpot" can be tried. Deal reviews
   stay off until the Settings page turns them on; then the FakeClaude writes them.
+- The Dashboards (PLAN-V30 T4-1 to T4-3) get made-up numbers at start (`add_sample_dashboards`):
+  four HubSpot owners, Jo and Pat in the "Sample BD" team (set as the BD team) and Kim and Lee
+  who sell; new leads, calls, first meetings (one cancelled), a pre-read sent and one drafted, a
+  call logged in Contour only and a lead the Lead Finder sent; and deals in the Sales and Whales
+  Pipelines across their stages: won this quarter, lost, late, gone quiet, a proposal asked for,
+  one to follow up and one on hold. So BD, Sales and the Overview show real-looking numbers, a
+  biggest drop, quiet deals and Needs you today. Dates are relative to today. Jo has an account
+  (no one signs in as Jo) to have logged the call; with `--auth` the demo Admin is Pat in HubSpot,
+  so Just me shows numbers. A sync from the fake HubSpot doesn't know these, and would drop them.
 - Sign-in is OFF, whatever engine/.env says, so the website works as it always has. `--auth` turns
   it on (`AUTH_REQUIRED=true`) and makes a demo Admin, `demo@example.test` (or `demo`), with a new
   random password printed once when it starts. The sign-in tables are wiped on every start, so the
@@ -580,7 +589,8 @@ def demo_password() -> str:
 
 
 async def make_demo_admin(password: str) -> str:
-    """Makes the demo Admin in the e2e database (the tables were just wiped)."""
+    """Makes the demo Admin in the e2e database (the tables were just wiped). It is Pat Sample in
+    HubSpot (`DEMO_OWNER`), so the Dashboards' Just me shows numbers."""
     from datetime import UTC, datetime
 
     from core.auth import admin
@@ -597,6 +607,9 @@ async def make_demo_admin(password: str) -> str:
                 now=datetime.now(UTC),
                 role="platform_admin",
             )
+            user.hubspot_owner_id = DEMO_OWNER
+            user.hubspot_owner_matched_by = "person"
+            await db.commit()
     finally:
         await get_engine().dispose()
     return f"Made the demo Admin {user.email} (or the username {user.username})."
@@ -890,6 +903,373 @@ async def seed_deals_sample(today: date) -> str:
     return f"Added {len(deals)} made-up deals for the Deals tab: red, amber and green."
 
 
+# --- The Dashboards' made-up numbers (PLAN-V30 T4-1 to T4-3) -------------------------------------
+
+# (owner id, name, HubSpot team id, team name). Their ids are far from the export's.
+DASH_OWNERS = (
+    ("990000011", "Jo Sample", "990000091", "Sample BD"),
+    ("990000012", "Pat Sample", "990000091", "Sample BD"),
+    ("990000013", "Kim Sample", "990000092", "Sample Sales"),
+    ("990000014", "Lee Sample", "990000092", "Sample Sales"),
+)
+JO, PAT, KIM, LEE = (owner for owner, _, _, _ in DASH_OWNERS)
+DASH_TEAM = "Sample BD"
+DEMO_OWNER = PAT  # the demo Admin (--auth) is Pat in HubSpot: Just me shows Pat's numbers
+DASH_REP = ("jo.sample@example.test", "josample", "Jo Sample")  # Jo's account: logged a call
+SALES_ID, WHALES_ID = "default", "68405822"
+DASH_STAGES = (  # (pipeline id, pipeline, stage id, stage, closed, order): with the deals sample's
+    (SALES_ID, "Sales Pipeline", "presentationscheduled", "Qualified Deal", False, 3),
+    (SALES_ID, "Sales Pipeline", "990000701", "Strategy Proposal Request", False, 4),
+    (SALES_ID, "Sales Pipeline", "990000702", "Proposal Submitted - 50%", False, 8),
+    (SALES_ID, "Sales Pipeline", "990000703", "Proposal Submitted - 70%", False, 9),
+    (SALES_ID, "Sales Pipeline", "990000704", "Design Engagement", False, 10),
+    (SALES_ID, "Sales Pipeline", "closedwon", "Ordered - Contract Signed", True, 12),
+    (SALES_ID, "Sales Pipeline", "closedlost", "Closed lost", True, 13),
+    (SALES_ID, "Sales Pipeline", "contractsent", "Dissolved", True, 14),
+    (SALES_ID, "Sales Pipeline", "990000705", "On Hold", False, 15),
+    (WHALES_ID, "Whales Pipeline", "990000711", "Proposal Submitted 50%", False, 5),
+    (
+        WHALES_ID,
+        "Whales Pipeline",
+        "990000712",
+        "Contract Signed - transfer to main pipeline",
+        True,
+        8,
+    ),
+)
+# BD's leads: (id, name, owner, days since HubSpot got it, its last contact in days ago).
+# Sample Architects has no owner: the Lead Finder sent it.
+DASH_LEADS = (
+    ("990000201", "Sample Builders", JO, 25, None),  # not called yet
+    ("990000202", "Sample Dental Group", PAT, 20, 6),  # called twice, no meeting
+    ("990000203", "Sample Studio Co", JO, 12, 4),  # met 4 days ago, no deal yet
+    ("990000204", "Sample Engineering", PAT, 9, 8),  # meets in 2 days, its pre-read a draft
+    ("990000205", "Sample Legal Partners", JO, 15, 2),  # met, pre-read sent, a deal 2 days ago
+    ("990000206", "Sample Media House", JO, 5, 3),  # called in Contour 3 days ago
+    ("990000207", "Sample Accounting", PAT, 28, 5),  # met 20 days ago, called since
+    ("990000208", "Sample Architects", None, 3, None),  # sent by the Lead Finder, not called
+)
+# The Sales pipeline's clients: (id, name, its last contact, in days ago; None: never).
+DASH_CLIENTS = (
+    ("990000221", "Sample Labs", 3),
+    ("990000222", "Sample Retail Group", 5),
+    ("990000223", "Sample Insurance", 9),
+    ("990000224", "Sample Tech", 30),
+    ("990000225", "Sample Council", 2),
+    ("990000226", "Sample Foods", 7),
+    ("990000227", "Sample Hotels", 50),
+    ("990000228", "Sample Airline", None),
+    ("990000229", "Sample Bank", 20),
+    ("990000230", "Sample Clinic", 2),
+    ("990000231", "Sample Property Group", 40),
+    ("990000232", "Sample Transport", 30),
+    ("990000233", "Sample Energy Co", 60),
+    ("990000234", "Sample Logistics West", 75),
+)
+# (id, company, owner, days ago). Kim's call counts for everyone, not the BD team.
+DASH_CALLS = (
+    ("990000401", "990000202", PAT, 18),
+    ("990000402", "990000202", PAT, 6),
+    ("990000403", "990000203", JO, 11),
+    ("990000404", "990000204", PAT, 8),
+    ("990000405", "990000205", JO, 14),
+    ("990000406", "990000207", PAT, 26),
+    ("990000407", "990000221", PAT, 3),
+    ("990000408", "990000225", KIM, 2),
+    ("990000409", "990000207", PAT, 5),
+)
+# (id, company, owner, days from today: below 0 is past, cancelled)
+DASH_MEETINGS = (
+    ("990000301", "990000203", JO, -4, False),
+    ("990000302", "990000204", PAT, 2, False),
+    ("990000303", "990000205", JO, -7, False),
+    ("990000304", "990000207", PAT, -20, False),
+    ("990000305", "990000201", JO, 5, True),
+    ("990000306", "990000225", KIM, 3, False),
+)
+DASH_DEALS = tuple(f"9900005{n:02}" for n in range(21, 36))
+
+
+def sample_dashboard_deals(today: date) -> list[dict[str, Any]]:
+    """The made-up deals, as our copy keeps them: dates relative to today, so the quarter always
+    has some won, some due by its end, one late, two quiet and one on hold."""
+    from apps.dashboards.quarters import quarter_end, quarter_start
+
+    start, end = quarter_start(today), quarter_end(today)
+    gone = (today - start).days
+
+    def due(days: int) -> date:  # a close date by the quarter's end
+        return min(today + timedelta(days=days), end)
+
+    def won_at(share: float) -> date:  # a day this quarter, before today
+        return start + timedelta(days=int(gone * share))
+
+    names = {owner: name for owner, name, _, _ in DASH_OWNERS}
+    labels = {(pipe, stage): (label, name) for pipe, label, stage, name, _, _ in DASH_STAGES}
+    rows = [  # (id, company, deal, owner, pipeline, stage, amount, close date, more)
+        (21, 205, "Sample Legal Partners - Fitout", JO, SALES_ID, "presentationscheduled",
+         350_000, due(40), {"created_in_hubspot": today - timedelta(days=2)}),
+        (22, 221, "Sample Labs - New office", PAT, SALES_ID, "presentationscheduled", 300_000,
+         due(18), {}),
+        (23, 222, "Sample Retail Group - Head office", LEE, SALES_ID, "990000701", 450_000,
+         today + timedelta(days=45), {"stage_entered_at": _at(today - timedelta(days=5))}),
+        (24, 223, "Sample Insurance - Level 5", KIM, SALES_ID, "990000702", 500_000, due(13),
+         {}),
+        (25, 224, "Sample Tech - Fitout", LEE, SALES_ID, "990000703", 700_000, due(8), {}),
+        (26, 225, "Sample Council - Civic centre", KIM, SALES_ID, "990000704", 850_000, due(16),
+         {}),
+        (27, 226, "Sample Foods - Office", LEE, SALES_ID, "presentationscheduled", 250_000,
+         today - timedelta(days=12), {}),
+        (28, 227, "Sample Hotels - Refurbishment", KIM, SALES_ID, "990000705", 400_000,
+         due(29), {}),
+        (29, 228, "Sample Airline - Campus", LEE, WHALES_ID, "990000711", 2_500_000,
+         today + timedelta(days=90), {}),
+        (30, 229, "Sample Bank - Head office", KIM, WHALES_ID, "990000712", 300_000,
+         won_at(0.6), {}),
+        (31, 230, "Sample Clinic - Level 2", PAT, SALES_ID, "closedwon", 180_000,
+         max(start, today - timedelta(days=2)), {}),
+        (32, 231, "Sample Property Group - Fitout", KIM, SALES_ID, "closedwon", 420_000,
+         won_at(0.2), {}),
+        (33, 232, "Sample Transport - Office", LEE, SALES_ID, "closedlost", 150_000,
+         today - timedelta(days=30), {}),
+        (34, 233, "Sample Energy Co - Fitout", KIM, SALES_ID, "contractsent", 80_000,
+         today - timedelta(days=60), {}),
+        (35, 234, "Sample Logistics West - Warehouse office", LEE, SALES_ID, "closedwon",
+         250_000, today - timedelta(days=75), {}),
+    ]  # fmt: skip
+    made: list[dict[str, Any]] = []
+    for number, company, name, owner, pipeline, stage, amount, close, more in rows:
+        pipe, label = labels[(pipeline, stage)]
+        deal_id = f"9900005{number:02}"
+        made.append(
+            {
+                "hubspot_deal_id": deal_id,
+                "hubspot_company_id": f"990000{company}",
+                "name": name,
+                "pipeline": pipe,
+                "pipeline_id": pipeline,
+                "stage": label,
+                "stage_id": stage,
+                "amount_aud": amount,
+                "close_date": close,
+                "owner": names[owner],
+                "owner_id": owner,
+                "created_in_hubspot": today - timedelta(days=120),
+                "hubspot_url": f"https://app.hubspot.com/contacts/1/deal/{deal_id}",
+                "source": "api",
+                **more,
+            }
+        )
+    return made
+
+
+async def add_sample_dashboards(session: Any, now: datetime) -> str:
+    """The Dashboards' made-up numbers in the e2e database (see the module text). Written afresh
+    on every start: each row this made before is removed first."""
+    import secrets
+
+    from sqlalchemy import delete, func, select
+    from sqlalchemy.dialects.postgresql import insert
+
+    from apps.companies.tables import CallNote, MeetingForm
+    from apps.dashboards.words import melbourne_day
+    from apps.lead_finder.tables import Lead
+    from core.auth import admin
+    from core.auth.models import User
+    from core.hubspot.models import (
+        HubSpotCall,
+        HubSpotCompany,
+        HubSpotDeal,
+        HubSpotDealStage,
+        HubSpotMeeting,
+        HubSpotOwner,
+        HubSpotOwnerTeam,
+        HubSpotWrite,
+    )
+    from core.prefs.models import Setting
+    from tests.lead_finder.factories import make_lead
+
+    today = melbourne_day(now)
+    owners = [owner for owner, _, _, _ in DASH_OWNERS]
+    companies = [company for company, *_ in DASH_LEADS] + [company for company, *_ in DASH_CLIENTS]
+    meetings = [meeting for meeting, *_ in DASH_MEETINGS]
+    await session.execute(delete(MeetingForm).where(MeetingForm.meeting_id.in_(meetings)))
+    await session.execute(delete(CallNote).where(CallNote.company_key.in_(companies)))
+    await session.execute(delete(HubSpotMeeting).where(HubSpotMeeting.hubspot_id.in_(meetings)))
+    await session.execute(
+        delete(HubSpotCall).where(HubSpotCall.hubspot_id.in_([call for call, *_ in DASH_CALLS]))
+    )
+    await session.execute(delete(HubSpotCompany).where(HubSpotCompany.hubspot_id.in_(companies)))
+    await session.execute(delete(HubSpotOwnerTeam).where(HubSpotOwnerTeam.owner_id.in_(owners)))
+    await session.execute(delete(Lead).where(Lead.hubspot_id == "990000208"))
+    await session.execute(delete(User).where(User.email == DASH_REP[0]))
+    for owner, name, team, team_name in DASH_OWNERS:
+        row = insert(HubSpotOwner).values(owner_id=owner, name=name, archived=False)
+        await session.execute(
+            row.on_conflict_do_update(
+                index_elements=[HubSpotOwner.owner_id], set_={"name": name, "archived": False}
+            )
+        )
+        session.add(
+            HubSpotOwnerTeam(owner_id=owner, team_id=team, team_name=team_name, is_primary=True)
+        )
+    for pipeline_id, pipeline, stage_id, label, closed, order in DASH_STAGES:
+        stage = insert(HubSpotDealStage).values(
+            pipeline_id=pipeline_id,
+            stage_id=stage_id,
+            pipeline=pipeline,
+            label=label,
+            display_order=order,
+            closed=closed,
+        )
+        await session.execute(
+            stage.on_conflict_do_update(
+                index_elements=[HubSpotDealStage.pipeline_id, HubSpotDealStage.stage_id],
+                set_={"label": label, "closed": closed, "display_order": order},
+            )
+        )
+    setting = insert(Setting).values(key="bd_team_name", value=DASH_TEAM)
+    await session.execute(
+        setting.on_conflict_do_update(index_elements=[Setting.key], set_={"value": DASH_TEAM})
+    )
+    names = {owner: name for owner, name, _, _ in DASH_OWNERS}
+    session.add_all(
+        HubSpotCompany(
+            hubspot_id=company,
+            name=name,
+            city="Melbourne",
+            owner_id=owner,
+            owner=names.get(owner) if owner else None,
+            created_in_hubspot=today - timedelta(days=days),
+            last_contacted=today - timedelta(days=contact) if contact is not None else None,
+            hubspot_url=f"https://app.hubspot.com/contacts/1/company/{company}",
+            source="api",
+        )
+        for company, name, owner, days, contact in DASH_LEADS
+    )
+    session.add_all(
+        HubSpotCompany(
+            hubspot_id=company,
+            name=name,
+            city="Melbourne",
+            owner_id=None,
+            created_in_hubspot=today - timedelta(days=400),
+            last_contacted=today - timedelta(days=days) if days is not None else None,
+            hubspot_url=f"https://app.hubspot.com/contacts/1/company/{company}",
+            source="api",
+        )
+        for company, name, days in DASH_CLIENTS
+    )
+    await session.flush()
+    session.add_all(HubSpotDeal(**row) for row in sample_dashboard_deals(today))
+    session.add_all(
+        HubSpotCall(
+            hubspot_id=call,
+            hubspot_company_id=company,
+            called_at=now - timedelta(days=days),
+            outcome="Connected",
+            owner=names[owner],
+            owner_id=owner,
+        )
+        for call, company, owner, days in DASH_CALLS
+    )
+    session.add_all(
+        HubSpotMeeting(
+            hubspot_id=meeting,
+            hubspot_company_id=company,
+            owner_id=owner,
+            title="First meeting",
+            starts_at=now + timedelta(days=days),
+            ends_at=now + timedelta(days=days, hours=1),
+            outcome="CANCELED" if cancelled else "SCHEDULED",
+        )
+        for meeting, company, owner, days, cancelled in DASH_MEETINGS
+    )
+    leads = {company: name for company, name, *_ in DASH_LEADS}
+    session.add_all(
+        [
+            MeetingForm(  # drafted, not sent: Do next drafts it
+                meeting_id="990000302",
+                company_key="990000204",
+                company_name=leads["990000204"],
+                title="First meeting",
+                starts_at=now + timedelta(days=2),
+                status="draft",
+            ),
+            MeetingForm(
+                meeting_id="990000303",
+                company_key="990000205",
+                company_name=leads["990000205"],
+                title="First meeting",
+                starts_at=now - timedelta(days=7),
+                status="sent",
+                sent_at=now - timedelta(days=8),
+            ),
+        ]
+    )
+    email, username, name = DASH_REP
+    rep = await admin.create_person(
+        session,
+        email=email,
+        username=username,
+        name=name,
+        role="staff",
+        password=f"Sample-{secrets.token_urlsafe(24)}",  # nobody signs in as Jo
+        now=now,
+        features=["dashboards.bd", "companies.call_logs", "companies.meetings"],
+        hubspot_owner_id=JO,
+    )
+    session.add(
+        CallNote(  # in Contour only: it waits for a follow-up
+            made_by=rep.id,
+            company_key="990000206",
+            company_name=leads["990000206"],
+            text="Left a message about their office plans.",
+            source="typed",
+            called_at=now - timedelta(days=3),
+            status="to_confirm",
+        )
+    )
+    lead = make_lead(
+        leads["990000208"], status="sent", hubspot_id="990000208", hubspot_status="in_hubspot"
+    )
+    session.add(lead)
+    await session.flush()
+    session.add(
+        HubSpotWrite(
+            app="lead_finder",
+            subject=f"lead:{lead.id}",
+            status="done",
+            plan={},
+            result={},
+            hubspot_company_id="990000208",
+            finished_at=now - timedelta(days=3),
+        )
+    )
+    await session.commit()
+    deals = await session.scalar(
+        select(func.count())
+        .select_from(HubSpotDeal)
+        .where(HubSpotDeal.hubspot_deal_id.in_(DASH_DEALS))
+    )
+    return (
+        f"Added the Dashboards' made-up numbers: {len(DASH_OWNERS)} owners, {len(DASH_LEADS)} "
+        f"leads, {len(DASH_CALLS)} calls, {len(DASH_MEETINGS)} meetings and {deals} deals."
+    )
+
+
+async def seed_dashboards_sample(now: datetime) -> str:
+    """Adds the Dashboards' made-up numbers to the e2e database."""
+    from core.db.engine import get_engine, get_sessionmaker
+
+    try:
+        async with get_sessionmaker()() as session:
+            said = await add_sample_dashboards(session, now)
+    finally:
+        await get_engine().dispose()
+    return said
+
+
 async def serve(app: "FastAPI") -> None:
     import uvicorn
 
@@ -959,6 +1339,8 @@ def main(argv: list[str] | None = None) -> int:
     print(reports, file=sys.stderr)
     deals = asyncio.run(seed_deals_sample(date.today()), loop_factory=loop_factory())
     print(deals, file=sys.stderr)
+    dashboards = asyncio.run(seed_dashboards_sample(datetime.now(UTC)), loop_factory=loop_factory())
+    print(dashboards, file=sys.stderr)
     if args.auth:
         password = demo_password()
         print(asyncio.run(make_demo_admin(password), loop_factory=loop_factory()), file=sys.stderr)

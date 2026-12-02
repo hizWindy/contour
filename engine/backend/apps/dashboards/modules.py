@@ -2,20 +2,22 @@
 place, scopes, and how it is counted.
 
 - **The order:** Overview first, then BD pipeline, then Sales pipeline (`ORDER`, choice 2).
-- **Only built modules are listed** (`MODULES`): BD pipeline now. Sales pipeline (T4-2) and
-  Overview (T4-3) join here when they are built, each with a `ModuleSpec` like `BD`; Claims, Card
-  coding and Ops join with Parts 5 and 6, each with its own new tick. A tick whose module isn't
-  built opens nothing yet.
+- **Only built modules are listed** (`MODULES`): Overview (T4-3), BD pipeline (T4-1) and Sales
+  pipeline (T4-2). Claims, Card coding and Ops join with Parts 5 and 6, each with a `ModuleSpec`
+  like `BD` and its own new tick. A tick whose module isn't built opens nothing yet.
 - **Building one** (`ModuleSpec.build`, with a `BuildContext`): the module reads its facts, the
   read ends (no database connection is held while counting), and the numbers are counted in a
   thread. The answer is the same for everyone in a scope, so it is kept for 5 minutes
   (`cache.py`), keyed by `settings_used` too.
-- **Overview** (T4-3) will build from the other modules' own answers (their headline KPI and
-  their first Do next row) through `BuildContext.dashboard`, so it shows only the modules the
-  person may see (`BuildContext.visible`), which its cache key must then hold.
+- **Overview** (`gathers`) builds from the other modules' own answers (each one's headline KPI
+  and its first Do next row) through `BuildContext.dashboard`, which goes through the same
+  5-minute memory, so it shows only the modules the person may see (`BuildContext.visible`).
+  Its memory is kept for each set of those modules, and holds their settings (`service.counted`).
+  One that fails leaves the others, and the Overview says so.
 """
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -23,12 +25,14 @@ from typing import Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.dashboards import bd, gather
-from apps.dashboards.facts import me_who, team_who
+from apps.dashboards import bd, gather, overview, sales
+from apps.dashboards.facts import Who, me_who, team_who, whole_team
 from apps.dashboards.schemas import DashboardOut, ModuleKey, Scope
 from core.apps import AppSpec
 from core.auth.features import Feature
 from core.config import Settings
+
+log = logging.getLogger(__name__)
 
 ORDER: Final[tuple[ModuleKey, ...]] = ("overview", "bd", "sales")
 
@@ -61,19 +65,49 @@ class ModuleSpec:
     scopes: tuple[Scope, ...]
     settings_used: tuple[str, ...]  # its numbers change with these settings
     build: Callable[[BuildContext], Awaitable[DashboardOut]]
+    gathers: bool = False  # built from the other modules' answers (Overview)
+
+
+def _me(context: BuildContext) -> Who:
+    if context.owner_id is None:
+        raise ValueError("Just me needs the person's HubSpot owner")
+    return me_who(context.owner_id)
 
 
 async def build_bd(context: BuildContext) -> DashboardOut:
     """The BD pipeline (`bd.py`)."""
     facts = await gather.bd_facts(context.session, context.specs, context.settings, context.now)
     await context.session.rollback()  # the read is over: no connection is held while counting
-    if context.scope == "me":
-        if context.owner_id is None:
-            raise ValueError("Just me needs the person's HubSpot owner")
-        who = me_who(context.owner_id)
-    else:
-        who = team_who(facts)
+    who = _me(context) if context.scope == "me" else team_who(facts)
     return await asyncio.to_thread(bd.build, facts, who, context.scope, context.settings)
+
+
+async def build_sales(context: BuildContext) -> DashboardOut:
+    """The Sales pipeline (`sales.py`)."""
+    facts = await gather.sales_facts(context.session, context.now)
+    await context.session.rollback()  # the read is over: no connection is held while counting
+    who = _me(context) if context.scope == "me" else whole_team()
+    return await asyncio.to_thread(sales.build, facts, who, context.scope, context.settings)
+
+
+# The modules the Overview may gather, by key, for a card that couldn't be counted.
+TITLES: Final[dict[ModuleKey, str]] = {"bd": bd.TITLE, "sales": sales.TITLE}
+
+
+async def build_overview(context: BuildContext) -> DashboardOut:
+    """The Overview (`overview.py`), from the other modules' answers in the 5-minute memory."""
+    if context.dashboard is None:
+        raise ValueError("The Overview needs the other modules' answers")
+    parts: list[overview.Part] = []
+    for key in context.visible:
+        title = TITLES.get(key, key)
+        try:
+            parts.append(overview.Part(key, title, await context.dashboard(key)))
+        except Exception:  # one module's failure leaves the others on the Overview
+            log.exception("overview_module_failed", extra={"dashboard": key})
+            await context.session.rollback()
+            parts.append(overview.Part(key, title, None))
+    return overview.build(parts, context.scope, context.now)
 
 
 BD: Final = ModuleSpec(
@@ -91,8 +125,37 @@ BD: Final = ModuleSpec(
     build=build_bd,
 )
 
+SALES: Final = ModuleSpec(
+    key="sales",
+    title=sales.TITLE,
+    question=sales.QUESTION,
+    feature="dashboards.sales",
+    scopes=sales.SCOPES,
+    settings_used=(
+        "sales_target_quarter_aud",
+        "sales_target_cover",
+        "sales_target_win_rate_pct",
+        "sales_weight_early_pct",
+        "sales_weight_proposal_pct",
+        "sales_weight_negotiation_pct",
+        "today_quiet_days",
+    ),
+    build=build_sales,
+)
+
+OVERVIEW: Final = ModuleSpec(
+    key="overview",
+    title=overview.TITLE,
+    question=overview.QUESTION,
+    feature="dashboards.overview",
+    scopes=overview.SCOPES,
+    settings_used=(),  # its memory holds the settings of the modules it gathers
+    build=build_overview,
+    gathers=True,
+)
+
 # The built modules, in any order: `ordered` puts them in `ORDER`.
-MODULES: Final[tuple[ModuleSpec, ...]] = (BD,)
+MODULES: Final[tuple[ModuleSpec, ...]] = (OVERVIEW, BD, SALES)
 
 
 def ordered(modules: Sequence[ModuleSpec]) -> list[ModuleSpec]:

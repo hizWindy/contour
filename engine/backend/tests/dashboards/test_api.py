@@ -1,14 +1,19 @@
-"""PLAN-V30 T3-1 and T4-1: the Dashboards' routes on the real app and the test database.
+"""PLAN-V30 T3-1, T4-1, T4-2 and T4-3: the Dashboards' routes on the real app and the test
+database.
 
 - each tick shows only its module, no tick sees none (and gets the project's 403 in its own
-  words), Overview first is in test_service.py (only BD pipeline is built);
+  words), Overview first, then BD pipeline, then Sales pipeline;
 - the star is kept for each person, a Viewer may star, sign-in off can't keep one;
 - every route has its access guard, 404 for a module that isn't built, 409 for Just me without a
   HubSpot user;
 - the BD pipeline counted from our HubSpot copy and the projects' own tables through core's hook:
   a call Contour sent counted once, a meeting's notes not a call, the Lead Finder's lead a new
   lead, the pre-read's draft on its row;
-- the 5-minute memory, and a changed target shown at once.
+- the 5-minute memory, and a changed target shown at once;
+- the Sales pipeline counted from our deals copy: the Sales and Whales Pipelines only, HubSpot's
+  own closed flag for open, the company's last contact for quiet, Just me, and the buttons;
+- the Overview: only the modules a person may see, Needs you today, and nothing to show with its
+  tick alone.
 
 Every name is made up.
 """
@@ -16,7 +21,7 @@ Every name is made up.
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 import httpx
@@ -30,6 +35,7 @@ from core.hubspot.models import (
     HubSpotCall,
     HubSpotCompany,
     HubSpotDeal,
+    HubSpotDealStage,
     HubSpotMeeting,
     HubSpotOwner,
     HubSpotOwnerTeam,
@@ -134,12 +140,17 @@ async def test_the_bd_tick_shows_bd_pipeline_only(world: World, boss: User) -> N
         assert (one.json()["key"], one.json()["scope"]) == ("bd", "team")
 
 
-async def test_a_module_not_built_yet_shows_nothing_and_is_a_404(world: World, boss: User) -> None:
+async def test_two_ticks_show_two_modules_overview_first_and_one_not_built_is_a_404(
+    world: World, boss: User
+) -> None:
     await person(world, "seller", ["dashboards.sales", "dashboards.overview"])
     async with as_person(world, "seller") as browser:
         body = (await browser.get(API)).json()
-        assert (body["modules"], body["opens"]) == ([], None)
-        for module in ("sales", "overview", "finance", "ops"):
+        assert [module["key"] for module in body["modules"]] == ["overview", "sales"]
+        assert body["opens"] == "overview"
+        for module in ("overview", "sales"):
+            assert (await browser.get(f"{API}/{module}")).status_code == 200, module
+        for module in ("finance", "ops"):
             gone = await browser.get(f"{API}/{module}")
             assert gone.status_code == 404, module
             assert gone.json()["code"] == "dashboard_not_found"
@@ -155,7 +166,8 @@ async def test_a_module_not_built_yet_shows_nothing_and_is_a_404(world: World, b
 async def test_an_admin_sees_every_built_module(world: World, boss: User) -> None:
     async with as_person(world, "alkhair") as browser:
         body = (await browser.get(API)).json()
-        assert [module["key"] for module in body["modules"]] == ["bd"]
+        assert [module["key"] for module in body["modules"]] == ["overview", "bd", "sales"]
+        assert body["opens"] == "overview"
 
 
 # --- The star --------------------------------------------------------------------------------
@@ -181,7 +193,8 @@ async def test_the_star_is_kept_for_each_person(world: World, boss: User) -> Non
         cleared = await browser.put(f"{API}/star", json={"module": None})
         assert cleared.json() == {"star": None, "opens": "bd"}
         assert (await browser.get(API)).json()["star"] is None
-        assert (await browser.put(f"{API}/star", json={"module": "sales"})).status_code == 404
+        refused = await browser.put(f"{API}/star", json={"module": "sales"})  # not my tick
+        assert (refused.status_code, refused.json()["code"]) == (403, "feature_not_allowed")
         assert (await browser.put(f"{API}/star", json={"module": "finance"})).status_code == 422
 
 
@@ -202,7 +215,7 @@ async def test_with_sign_in_off_every_module_shows_and_no_star_is_kept(world: Wo
     world.settings(auth_required=False)
     async with world.browser() as browser:
         body = (await browser.get(API)).json()
-        assert [module["key"] for module in body["modules"]] == ["bd"]
+        assert [module["key"] for module in body["modules"]] == ["overview", "bd", "sales"]
         assert (body["can_star"], body["just_me"]) == (False, False)
         assert body["just_me_note"] == (
             "Nobody is signed in, so there are no numbers of your own. Whole team shows everyone's."
@@ -458,3 +471,218 @@ async def test_without_the_bd_team_everyone_counts_and_the_dashboard_says_so(
         body = (await browser.get(f"{API}/bd")).json()
     assert body["notices"][0].startswith("The BD team isn't set yet")
     assert kpi(body, "calls_made")["value"] == "4"  # Kim's k3 counts now too
+
+
+# --- The Sales pipeline from our deals copy (T4-2) -------------------------------------------
+
+SALES_PIPELINE, WHALES, LEADS = "default", "68405822", "leads"
+STAGES = (  # (pipeline id, label, stage id, label, closed, order)
+    (SALES_PIPELINE, "Sales Pipeline", "qualified", "Qualified Deal", False, 3),
+    (SALES_PIPELINE, "Sales Pipeline", "proposal50", "Proposal Submitted - 50%", False, 8),
+    (SALES_PIPELINE, "Sales Pipeline", "closedwon", "Ordered - Contract Signed", True, 12),
+    (SALES_PIPELINE, "Sales Pipeline", "closedlost", "Closed lost", True, 13),
+    (SALES_PIPELINE, "Sales Pipeline", "onhold", "On Hold", False, 15),
+    (WHALES, "Whales Pipeline", "whaleproposal", "Proposal Submitted 50%", False, 5),
+    (WHALES, "Whales Pipeline", "whalewon", "Contract Signed - transfer to main pipeline", True, 8),
+    (LEADS, "Leads", "lead", "Lead", False, 0),
+)
+LABELS = {(pipeline, stage): (pipe, label) for pipeline, pipe, stage, label, _, _ in STAGES}
+
+
+def deal_row(deal_id: str, company: str, owner: str, pipeline: str, stage: str, **more: Any) -> Any:
+    pipe, label = LABELS[(pipeline, stage)]
+    return HubSpotDeal(
+        hubspot_deal_id=deal_id,
+        hubspot_company_id=company,
+        name=f"Sample deal {deal_id}",
+        pipeline=pipe,
+        pipeline_id=pipeline,
+        stage=label,
+        stage_id=stage,
+        owner_id=owner,
+        source="api",
+        **more,
+    )
+
+
+async def a_sales_quarter(world: World, *, owners: bool = True) -> None:
+    """Kim (o3) and Lee (o4) sell. Won this quarter: $400k and a whale's $200k; one lost; four
+    open in the Sales and Whales Pipelines; one in the Leads pipeline (not Sales'); one our
+    copy has from an export, its stage unknown."""
+    day = NOW.date()
+    contacts: list[dict[str, Any]] = [  # each company's last contact, by its place
+        {},
+        {},
+        {},
+        # The deal's own last contact is a month old, but the company was in touch 4 days ago:
+        # not quiet (Today's rule).
+        {"last_activity": NOW - timedelta(days=4)},
+        {"last_contacted": day - timedelta(days=7)},
+        {},  # never contacted
+        {},
+        {},
+        {"last_contacted": day - timedelta(days=2)},
+    ]
+    if owners:
+        await add(world, HubSpotOwner(owner_id="o3", name="Kim Sample"))
+    await add(
+        world,
+        HubSpotOwner(owner_id="o4", name="Lee Sample"),
+        *(
+            HubSpotDealStage(
+                pipeline_id=pipeline, stage_id=stage, pipeline=pipe, label=label,
+                display_order=order, closed=closed,
+            )
+            for pipeline, pipe, stage, label, closed, order in STAGES
+        ),
+        *(
+            HubSpotCompany(hubspot_id=f"5{n}", name=f"Sample Client {n}", source="api", **more)
+            for n, more in enumerate(contacts)
+        ),
+    )  # fmt: skip
+    await add(
+        world,
+        deal_row("d1", "50", "o3", SALES_PIPELINE, "closedwon", amount_aud=400_000,
+                 close_date=date(2026, 10, 20)),
+        deal_row("d2", "51", "o4", WHALES, "whalewon", amount_aud=200_000,
+                 close_date=date(2026, 11, 30)),
+        deal_row("d3", "52", "o3", SALES_PIPELINE, "closedlost", amount_aud=100_000,
+                 close_date=date(2026, 11, 5)),
+        deal_row("d4", "53", "o3", SALES_PIPELINE, "proposal50", amount_aud=500_000,
+                 close_date=date(2026, 12, 15), last_contacted=date(2026, 11, 1)),
+        deal_row("d5", "54", "o4", SALES_PIPELINE, "qualified", amount_aud=300_000,
+                 close_date=date(2026, 11, 20)),
+        deal_row("d6", "55", "o4", SALES_PIPELINE, "onhold", amount_aud=400_000,
+                 close_date=date(2026, 12, 31)),
+        deal_row("d7", "56", "o3", LEADS, "lead", amount_aud=50_000),
+        HubSpotDeal(  # an export's row: its stage our copy doesn't know
+            hubspot_deal_id="d8", hubspot_company_id="57", name="Sample deal d8",
+            pipeline="Sales Pipeline", stage="Qualified Deal", amount_aud=90_000,
+            close_date=date(2026, 12, 10), owner_id="o3", source="export",
+        ),
+        deal_row("d9", "58", "o3", WHALES, "whaleproposal", amount_aud=1_000_000,
+                 close_date=date(2027, 3, 1)),
+    )  # fmt: skip
+
+
+async def test_the_sales_pipeline_counts_from_our_deals_copy(world: World, boss: User) -> None:
+    await a_sales_quarter(world)
+    async with as_person(world, "alkhair") as browser:
+        answer = await browser.get(f"{API}/sales")
+    assert answer.status_code == 200, answer.text
+    body = answer.json()
+    won, cover, rate, quiet = (kpi(body, key) for key in KEYS)
+    assert (won["value"], won["pace"], won["status"]) == ("600000.00", "1010869.57", "behind")
+    # Due by 31 Dec: d4 $500k x 50% and d5 $300k x 20% (late, still due); d6 is on hold; d9 is
+    # due in March. $310k against $900k left.
+    assert (cover["value"], cover["value_text"], cover["status"]) == ("0.34", "0.3x", "behind")
+    assert (rate["value"], rate["status"]) == ("66.7", None)  # 2 of 3: too few to judge
+    assert (quiet["value"], quiet["status"]) == ("1", "needs_you")  # d6, never contacted
+    assert body["answer"]["line"] == (
+        "Not yet. $600k won of $1.5M this quarter. Forecast $910k by 31 Dec. 1 deal has gone quiet."
+    )
+    pace, stages = body["charts"]
+    assert (pace["kind"], pace["forecast"], pace["days_gone"]) == ("pace", "910000.00", 62)
+    assert [row["deal_id"] for row in pace["rows"]] == ["d2", "d1"]
+    assert stages["kind"] == "stages"
+    assert [(bar["key"], bar["deals"], bar["value"]) for bar in stages["bars"]] == [
+        ("early", 1, "300000.00"),  # d5; not d8 (stage unknown), not d7 (the Leads pipeline)
+        ("proposal", 2, "1500000.00"),  # d4 and the whale d9
+        ("negotiation", 0, "0"),
+        ("on_hold", 1, "400000.00"),
+    ]
+    assert [row["key"] for row in body["do_next"]] == [
+        "late_deal:d5",
+        "quiet_deal:d6",
+        "won_deal:d2",
+    ]
+    late = body["do_next"][0]
+    assert late["deal"]["hubspot_deal_id"] == "d5"
+    assert late["company"]["name"] == "Sample Client 4"
+    assert [item["action"] for item in late["actions"]] == ["move_date", "draft_nudge"]
+    assert body["notices"] == [
+        "1 deal is at a stage our HubSpot copy doesn't know, so they don't count as open. A full "
+        "HubSpot sync fills them in."
+    ]
+
+
+KEYS = ("won_quarter", "pipeline_cover", "win_rate", "quiet_deals")
+
+
+async def test_just_me_on_sales_counts_my_own_deals_with_no_team_target(
+    world: World, boss: User
+) -> None:
+    await a_sales_quarter(world)
+    await person(world, "kimsample", ["dashboards.sales", "companies.deals"], owner="o3")
+    async with as_person(world, "kimsample") as browser:
+        mine = (await browser.get(f"{API}/sales", params={"scope": "me"})).json()
+    won, cover, _, quiet = (kpi(mine, key) for key in KEYS)
+    assert (won["value"], won["target_line"], won["status"]) == ("400000.00", None, None)
+    assert cover["value_text"] == "No target"
+    assert quiet["value"] == "0"  # d4: the company was in touch 4 days ago
+    assert mine["answer"]["line"] == (
+        "$400k won this quarter. Forecast $650k by 31 Dec."  # $400k + d4's $250k
+    )
+
+
+async def test_a_sales_rows_buttons_follow_the_persons_ticks(world: World, boss: User) -> None:
+    await a_sales_quarter(world)
+    await person(world, "dealer", ["dashboards.sales", "companies.deals"])
+    async with as_person(world, "dealer") as browser:
+        body = (await browser.get(f"{API}/sales")).json()
+    every = {item["action"] for row in body["do_next"] for item in row["actions"]}
+    assert every == {"move_date"}  # the Deals tick opens the deal; no Assistant tick to draft
+
+
+# --- The Overview (T4-3) --------------------------------------------------------------------
+
+
+async def test_the_overview_shows_each_module_i_may_see_and_needs_you_today(
+    world: World, boss: User
+) -> None:
+    await a_bd_week(world)
+    await a_sales_quarter(world, owners=False)
+    async with as_person(world, "alkhair") as browser:
+        listed = (await browser.get(API)).json()
+        body = (await browser.get(f"{API}/overview")).json()
+    assert [(module["key"], module["status"]) for module in listed["modules"]] == [
+        ("overview", "behind"),
+        ("bd", "behind"),
+        ("sales", "behind"),
+    ]
+    # Both are Behind with 3 KPIs amber: the menu's order breaks the tie.
+    assert [(card["module"], card["key"]) for card in body["kpis"]] == [
+        ("bd", "first_meetings"),
+        ("sales", "won_quarter"),
+    ]
+    assert body["kpis"][1]["why"] == (
+        "Not yet. $600k won of $1.5M this quarter. Forecast $910k by 31 Dec. 1 deal has gone quiet."
+    )
+    assert body["answer"]["line"] == (
+        "Not yet. Look first at BD pipeline: 1 of 8 first meetings booked. Leads stall before "
+        "the pre-read. Sales pipeline: Not yet."
+    )
+    assert [(row["module"], row["key"]) for row in body["do_next"]] == [
+        ("bd", "bd:pre_read:302"),
+        ("sales", "sales:late_deal:d5"),
+    ]
+    assert (body["charts"], body["amber"]) == ([], 2)
+
+
+async def test_the_overview_shows_only_my_modules_and_nothing_with_its_tick_alone(
+    world: World, boss: User
+) -> None:
+    await a_sales_quarter(world)
+    await person(world, "seller", ["dashboards.overview", "dashboards.sales"])
+    await person(world, "lookonly", ["dashboards.overview"])
+    async with as_person(world, "seller") as browser:
+        mine = (await browser.get(f"{API}/overview")).json()
+    assert [card["module"] for card in mine["kpis"]] == ["sales"]
+    assert [row["module"] for row in mine["do_next"]] == ["sales"]
+    async with as_person(world, "lookonly") as browser:
+        listed = (await browser.get(API)).json()
+        alone = (await browser.get(f"{API}/overview")).json()
+    assert [module["key"] for module in listed["modules"]] == ["overview"]
+    assert (alone["kpis"], alone["do_next"]) == ([], [])
+    assert alone["answer"]["line"].startswith("Nothing to show yet.")
+    assert world.app.state.dashboard_cache.builds == 3  # Sales once, two Overviews

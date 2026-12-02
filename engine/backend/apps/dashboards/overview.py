@@ -1,0 +1,182 @@
+"""The Overview (PLAN-V30 T4-3, choice 26): "Is the business on track, and where should I look
+first?" For Levi, every morning.
+
+- **One card per module the person may see** (their ticks), never the Overview itself: the
+  module's headline KPI card as the module shows it, with the module to open (`module`) and its
+  answer line as its one line of why (`why`). The module to look at first comes first: Behind or
+  Needs you, then Watch, then On track, then no status; on a tie, the one with more KPIs amber,
+  then the menu's order. Its card is the headline.
+- **Needs you today** (`do_next`): the most urgent row of each module (the first of its Do next),
+  in the cards' order, each with its `module`.
+- **The answer**: On track when every module with a status is On track and none has a KPI
+  amber; Not yet when one is Behind or Needs you; else Mostly. Then "Look first at BD pipeline:"
+  with that module's own sentences, and each other module's verdict.
+- **Its status** is the first card's; its amber count is the cards' that are amber.
+- **Nothing to show yet**: with the Overview tick alone, it says so in plain words.
+- A module that can't be counted just now has no card, and a notice says so.
+
+Pure code over the other modules' answers, which come through the 5-minute memory
+(`BuildContext.dashboard`, in `modules.py`).
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Final
+
+from apps.dashboards.metrics import AMBER, STATUS_WORDS, answer_of
+from apps.dashboards.schemas import (
+    AnswerOut,
+    DashboardOut,
+    KpiOut,
+    ModuleKey,
+    RowOut,
+    Scope,
+    Status,
+)
+
+TITLE: Final = "Overview"
+QUESTION: Final = "Is the business on track, and where should I look first?"
+SCOPES: Final[tuple[Scope, ...]] = ("team", "me")
+
+NOTHING_LINE: Final = (
+    "Nothing to show yet. The Overview gathers the other dashboards you can see, and none is "
+    "open to you yet."
+)
+NOTHING_NOTICE: Final = "A Platform admin can tick BD pipeline or Sales pipeline for you in People."
+NONE_COUNTED_LINE: Final = (
+    "Nothing to show just now: the dashboards couldn't be counted. Try again in a few minutes."
+)
+SEVERITY: Final[dict[Status | None, int]] = {
+    "behind": 0,
+    "needs_you": 0,
+    "watch": 1,
+    "on_track": 2,
+    None: 3,
+}
+
+
+@dataclass(frozen=True)
+class Part:
+    """One module the person may see, and its answer (None: it couldn't be counted just now)."""
+
+    key: ModuleKey
+    title: str
+    dashboard: DashboardOut | None
+
+
+def failed_notice(title: str) -> str:
+    return f"{title} couldn't be counted just now. Try again in a few minutes."
+
+
+def look_first(parts: Sequence[Part]) -> list[DashboardOut]:
+    """The modules counted, the one to look at first first (see the module text). `parts` come in
+    the menu's order."""
+    counted = [
+        (place, part.dashboard) for place, part in enumerate(parts) if part.dashboard is not None
+    ]
+    counted.sort(key=lambda pair: (SEVERITY[pair[1].status], -pair[1].amber, pair[0]))
+    return [dashboard for _, dashboard in counted]
+
+
+def headline_of(dashboard: DashboardOut) -> KpiOut | None:
+    """A module's headline KPI card: the one its answer rests on."""
+    return next((card for card in dashboard.kpis if card.headline), None) or next(
+        iter(dashboard.kpis), None
+    )
+
+
+def card_of(dashboard: DashboardOut, *, first: bool) -> KpiOut | None:
+    """A module's card on the Overview: its headline KPI, with the module and its why."""
+    card = headline_of(dashboard)
+    if card is None:
+        return None
+    return card.model_copy(
+        update={"module": dashboard.key, "why": dashboard.answer.line, "headline": first}
+    )
+
+
+def needs_you(dashboards: Sequence[DashboardOut]) -> list[RowOut]:
+    """Needs you today: the first row of each module's Do next, with the module."""
+    return [
+        dashboard.do_next[0].model_copy(
+            update={"module": dashboard.key, "key": f"{dashboard.key}:{dashboard.do_next[0].key}"}
+        )
+        for dashboard in dashboards
+        if dashboard.do_next
+    ]
+
+
+def _titles(titles: Sequence[str]) -> str:
+    """ "A", "A and B" or "A, B and C"."""
+    if len(titles) <= 1:
+        return "".join(titles)
+    return f"{', '.join(titles[:-1])} and {titles[-1]}"
+
+
+def _facts_of(answer: AnswerOut) -> str:
+    """A module's answer line without its verdict."""
+    if answer.verdict:
+        return answer.line.removeprefix(f"{answer.verdict}.").strip()
+    return answer.line
+
+
+def answer(ordered: Sequence[DashboardOut], *, any_open: bool = True) -> AnswerOut:
+    """The verdict over the modules, then where to look first (see the module text). `any_open`:
+    the person may see another module, counted or not."""
+    if not ordered:
+        return AnswerOut(verdict=None, line=NONE_COUNTED_LINE if any_open else NOTHING_LINE)
+    known = [dashboard.status for dashboard in ordered if dashboard.status is not None]
+    verdict: str | None
+    if not known:
+        verdict = None
+    elif any(status in AMBER for status in known):
+        verdict = "Not yet"
+    elif all(status == "on_track" for status in known) and not any(
+        dashboard.amber for dashboard in ordered
+    ):
+        verdict = "On track"
+    else:
+        verdict = "Mostly"
+    if verdict == "On track":
+        titles = [dashboard.title for dashboard in ordered]
+        are = "is" if len(titles) == 1 else "are"
+        return answer_of(verdict, [f"{_titles(titles)} {are} on track."])
+    first, others = ordered[0], ordered[1:]
+    said = [f"Look first at {first.title}: {_facts_of(first.answer)}"]
+    said += [
+        f"{dashboard.title}: {dashboard.answer.verdict}."
+        for dashboard in others
+        if dashboard.answer.verdict
+    ]
+    return answer_of(verdict, said)
+
+
+def build(parts: Sequence[Part], scope: Scope, now: datetime) -> DashboardOut:
+    """The Overview from the other modules' answers (see the module text). Pure."""
+    ordered = look_first(parts)
+    cards = [
+        card
+        for number, dashboard in enumerate(ordered)
+        if (card := card_of(dashboard, first=number == 0)) is not None
+    ]
+    notices = [failed_notice(part.title) for part in parts if part.dashboard is None]
+    if not parts:
+        notices.append(NOTHING_NOTICE)
+    status = ordered[0].status if ordered else None
+    return DashboardOut(
+        key="overview",
+        title=TITLE,
+        question=QUESTION,
+        scope=scope,
+        scopes=list(SCOPES),
+        answer=answer(ordered, any_open=bool(parts)),
+        status=status,
+        status_word=STATUS_WORDS[status] if status is not None else None,
+        amber=sum(1 for card in cards if card.amber),
+        kpis=cards,
+        charts=[],
+        do_next=needs_you(ordered),
+        notices=notices,
+        counted_at=now,
+    )

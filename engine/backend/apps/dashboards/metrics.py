@@ -3,8 +3,8 @@
 **One place defines each KPI** (`KpiSpec`): its name, the meaning on its card, its period, how it
 is counted (`count`: pure code over the facts, for whom and as of when), its target setting and
 its status rule. `evaluate` turns one into its card: the value, the target line, the pace line
-when time matters, the change on the period before, the 8-week trend and the status. Sales
-(T4-2) adds its own specs here, the same way.
+when time matters, the change on the period before, the 8-week trend and the status. The BD
+pipeline's KPIs (T4-1) and the Sales pipeline's (T4-2) are at the end.
 
 **The status rules** (all TBC with Levi):
 - A **target** KPI has no status while its target is blank (the setting is empty). Otherwise its
@@ -14,12 +14,18 @@ when time matters, the change on the period before, the 8-week trend and the sta
   `min_sample` in it has no status: too few to judge.
 - A **problem count** (its target is none, like "Waiting for a follow-up"): none is On track, one
   or more is Needs you.
+- A **team target** (`team_target`, like Sales' quarter) is the whole team's: Just me shows no
+  target line and no status for it, and its card says why.
+- A value **already past its goal** (`Measure.met`, like pipeline cover once the quarter's target
+  is won) is On track whatever its number, while its target is set.
 - Amber only for Behind and Needs you (choice 4); the words are `STATUS_WORDS`.
 
 **The trend** is the KPI's own value as it stood at the end of each of the last 8 weeks, oldest
-first; the last point is today's. **The change** is today's value less the value one period
-before ("Up 2 on the 30 days before"). A count with no period, how things stand now, is compared
-with a week ago.
+first; the last point is today's. A point that can't be known is empty (Sales' pipeline cover and
+quiet deals: our copy keeps only how a deal stands now). **The change** is today's value less the
+value one period before ("Up 2 on the 30 days before"); a quarter's KPI compares with the same
+point last quarter (`change_at`). A count with no period, how things stand now, is compared with
+a week ago.
 
 **The answer line** is code's, never Claude's (choice 4): a verdict from the headline KPI's status,
 then the facts in a sentence, then the module's own sentence, like "Not yet. 12 of 16 first
@@ -29,17 +35,27 @@ KPI amber, or in the Watch band; Probably when it is short but the forecast stil
 target (Sales' question, T4-2); Not yet when it is short. No verdict while the headline has no
 target.
 
-**The BD pipeline's KPIs** (T4-1, choice 24) are at the end, with how each is counted.
+**The BD pipeline's KPIs** (T4-1, choice 24) and **the Sales pipeline's** (T4-2, choice 25) are at
+the end, with how each is counted.
 """
 
 import bisect
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Final, Literal
 
-from apps.dashboards.facts import BOOKED_AHEAD, BdIndex, Meeting, Who
+from apps.dashboards.facts import (
+    BOOKED_AHEAD,
+    BdIndex,
+    Meeting,
+    SalesDeal,
+    SalesIndex,
+    Who,
+    amount_of,
+)
+from apps.dashboards.quarters import quarter_start, same_point_last_quarter, share_gone
 from apps.dashboards.schemas import AnswerOut, KpiOut, Status, TrendPoint, Unit
 from apps.dashboards.words import (
     count_text,
@@ -47,6 +63,8 @@ from apps.dashboards.words import (
     money_text,
     percent_text,
     plural,
+    ratio_text,
+    short_day,
 )
 from core.config import Settings
 
@@ -70,8 +88,10 @@ class Measure:
 
     value: Decimal | None  # None: nothing to count, like a rate with nobody in it
     sample: int | None = None  # a rate: how many it is out of
-    items: tuple[str, ...] = ()  # the ids behind it (companies or meetings), the most urgent first
+    items: tuple[str, ...] = ()  # the ids behind it (companies, meetings or deals), urgent first
     ahead: int = 0  # booked for the weeks ahead, not counted yet (first meetings)
+    words: str | None = None  # the value in words when it isn't a number, like "Target reached"
+    met: bool = False  # past its goal whatever the number (cover once the target is won)
 
 
 @dataclass(frozen=True)
@@ -95,8 +115,16 @@ class KpiSpec[F]:
     # For a calendar period (Sales' quarter): the share of the period gone at a moment, 0 to 1,
     # so the pace is the target times it. None: no pace line.
     pace_share: Callable[[datetime], Decimal] | None = None
-    # One more line for the card, when it matters (like where the calls were counted from).
-    note: Callable[[Measure, F], str | None] | None = None
+    # One more line for the card, when it matters (like where the calls were counted from), for
+    # whom it was counted.
+    note: Callable[[Measure, F, Who], str | None] | None = None
+    # The target is the whole team's (Sales' quarter): Just me has no target line or status.
+    team_target: bool = False
+    # The meaning when it holds a setting, like the quiet days. None: `meaning` as it is.
+    meaning_for: Callable[[Settings], str] | None = None
+    # The moment the change compares with, for a calendar period (the same point last quarter).
+    # None: `change_days` before now.
+    change_at: Callable[[datetime], datetime] | None = None
 
 
 @dataclass(frozen=True)
@@ -157,11 +185,13 @@ def pace_of(target: Decimal | None, share: Decimal) -> Decimal | None:
 
 
 def amount_text(unit: Unit, value: Decimal) -> str:
-    """A value as the card shows it: "12", "42%" or "$1.5M"."""
+    """A value as the card shows it: "12", "42%", "$1.5M" or "1.2x"."""
     if unit == "percent":
         return percent_text(value)
     if unit == "aud":
         return money_text(value)
+    if unit == "ratio":
+        return ratio_text(value)
     return count_text(value)
 
 
@@ -206,10 +236,10 @@ def target_of[F](
     spec: KpiSpec[F], settings: Settings, who: Who
 ) -> tuple[Decimal | None, Decimal | None]:
     """(the target for whom, each rep's), from its Admin setting. Blank stays blank, and so does
-    a per-rep target with no reps to count."""
+    a per-rep target with no reps to count, and a team target for Just me."""
     if spec.rule == "problems":
         return Decimal(0), Decimal(0)
-    if spec.target_setting is None:
+    if spec.target_setting is None or (spec.team_target and who.basis == "me"):
         return None, None
     raw = getattr(settings, spec.target_setting)
     if raw is None:
@@ -240,7 +270,8 @@ def evaluate[F](
     ends = week_ends(now)
     measures = [spec.count(facts, who, end) for end in ends]
     current = measures[-1]
-    before = spec.count(facts, who, now - timedelta(days=spec.change_days))
+    then = spec.change_at(now) if spec.change_at else now - timedelta(days=spec.change_days)
+    before = spec.count(facts, who, then)
     change = (
         current.value - before.value
         if current.value is not None and before.value is not None
@@ -257,11 +288,18 @@ def evaluate[F](
         sample=current.sample,
         min_sample=spec.min_sample,
     )
-    value_text = amount_text(spec.unit, current.value) if current.value is not None else "None yet"
+    if current.met and target is not None:
+        status = "on_track"
+    if current.words is not None:
+        value_text = current.words
+    elif current.value is not None:
+        value_text = amount_text(spec.unit, current.value)
+    else:
+        value_text = "None yet"
     card = KpiOut(
         key=spec.key,
         name=spec.name,
-        meaning=spec.meaning,
+        meaning=spec.meaning_for(settings) if spec.meaning_for else spec.meaning,
         period=spec.period,
         unit=spec.unit,
         value=current.value,
@@ -283,7 +321,7 @@ def evaluate[F](
         status=status,
         status_word=STATUS_WORDS[status] if status is not None else None,
         amber=status in AMBER,
-        note=spec.note(current, facts) if spec.note is not None else None,
+        note=spec.note(current, facts, who) if spec.note is not None else None,
         headline=headline,
     )
     return Evaluated(card, current)
@@ -405,17 +443,17 @@ CALLS_THIN_NOTE: Final = (
 )
 
 
-def _first_meetings_note(measure: Measure, index: BdIndex) -> str | None:
+def _first_meetings_note(measure: Measure, index: BdIndex, who: Who) -> str | None:
     if measure.ahead <= 0:
         return None
     return f"Plus {measure.ahead} booked for the weeks ahead."
 
 
-def _calls_note(measure: Measure, index: BdIndex) -> str | None:
+def _calls_note(measure: Measure, index: BdIndex, who: Who) -> str | None:
     return CALLS_THIN_NOTE if index.facts.calls_thin else None
 
 
-def _rate_note(measure: Measure, index: BdIndex) -> str | None:
+def _rate_note(measure: Measure, index: BdIndex, who: Who) -> str | None:
     if not measure.sample:
         return "No leads called in the last 30 days."
     if measure.sample < RATE_MIN_SAMPLE:
@@ -484,4 +522,217 @@ BD_KPIS: Final[tuple[KpiSpec[BdIndex], ...]] = (
     CALLS_MADE,
     CALL_TO_MEETING,
     WAITING,
+)
+
+
+# --- The Sales pipeline's KPIs (T4-2, choice 25) -------------------------------------------------
+# How each deal counts is in `facts.py` (the day it was won or lost, due this quarter, quiet) and
+# `stages.py` (won, lost, open, and the forecast's weights). All TBC with Levi (L2).
+
+WIN_RATE_DAYS: Final = 90
+WIN_RATE_MIN_SAMPLE: Final = 5  # deals won or lost before the rate has a status (TBC)
+RATIO_PLACES: Final = Decimal("0.01")
+TEAM_TARGET_NOTE: Final = "The quarter's target is the team's, so Just me has no target line."
+NEVER_QUIET: Final = 1_000_000  # no contact on record sorts as the longest quiet
+
+
+def biggest_first(index: SalesIndex, deals: Iterable[SalesDeal]) -> list[SalesDeal]:
+    """The biggest amount first (none last), then the longest without contact."""
+
+    def order(deal: SalesDeal) -> tuple[Decimal, int, str]:
+        days = index.quiet_for(deal)
+        return (-(deal.amount or Decimal(0)), -(NEVER_QUIET if days is None else days), deal.id)
+
+    return sorted(deals, key=order)
+
+
+def won_this_quarter(index: SalesIndex, who: Who, as_of: datetime) -> Measure:
+    """The money won from the first day of the quarter `as_of` is in, to its day, on the deals of
+    someone counted here. Its items are the deals, the newest first."""
+    day = melbourne_day(as_of)
+    won = index.closed_between("won", who, quarter_start(day), day)
+    return Measure(amount_of(won), items=tuple(deal.id for deal in reversed(won)))
+
+
+def left_to_win(index: SalesIndex, who: Who) -> Decimal | None:
+    """What is left to win of the quarter's target today; None with no target."""
+    if index.target is None:
+        return None
+    won = index.closed_between("won", who, quarter_start(index.today), index.today)
+    return index.target - amount_of(won)
+
+
+def pipeline_cover(index: SalesIndex, who: Who, as_of: datetime) -> Measure:
+    """The open deals due by the quarter's end, weighted by stage, divided by what is left to win
+    of the quarter's target. Only today's is known (`facts.py`). For Just me, or with no target
+    set, there is none; with the target won, it is met. Its items are the deals that count, the
+    most first."""
+    if as_of < index.now:
+        return Measure(None)
+    due = sorted(
+        (deal for deal in index.open_for(who) if index.counts(deal) > 0),
+        key=lambda deal: (-index.counts(deal), deal.id),
+    )
+    items = tuple(deal.id for deal in due)
+    left = left_to_win(index, who) if who.basis != "me" else None
+    if left is None:
+        return Measure(None, items=items, words="No target")
+    if left <= 0:
+        return Measure(None, items=items, words="Target reached", met=True)
+    weighted = sum((index.counts(deal) for deal in due), Decimal(0))
+    return Measure((weighted / left).quantize(RATIO_PLACES, rounding=ROUND_HALF_UP), items=items)
+
+
+def win_rate(index: SalesIndex, who: Who, as_of: datetime) -> Measure:
+    """Of the deals won or lost in the 90 days to `as_of` (by the day of each), on the deals of
+    someone counted here, the share won (0 to 100). Its items are the deals won, the newest
+    first."""
+    day = melbourne_day(as_of)
+    first = day - timedelta(days=WIN_RATE_DAYS - 1)
+    won = index.closed_between("won", who, first, day)
+    lost = index.closed_between("lost", who, first, day)
+    closed = len(won) + len(lost)
+    if not closed:
+        return Measure(None, sample=0)
+    share = (Decimal(len(won)) * 100 / closed).quantize(ONE_PLACE, rounding=ROUND_HALF_UP)
+    return Measure(share, sample=closed, items=tuple(deal.id for deal in reversed(won)))
+
+
+def deals_gone_quiet(index: SalesIndex, who: Who, as_of: datetime) -> Measure:
+    """The open deals of someone counted here whose company nobody has talked to for the quiet
+    days, or ever (`facts.py`). Only today's is known. Its items are the deals, the biggest
+    first, then the longest quiet."""
+    if as_of < index.now:
+        return Measure(None)
+    quiet = biggest_first(index, (deal for deal in index.open_for(who) if index.is_quiet(deal)))
+    return Measure(Decimal(len(quiet)), items=tuple(deal.id for deal in quiet))
+
+
+def _deals(index: SalesIndex, ids: Iterable[str]) -> list[SalesDeal]:
+    return [index.by_id[deal_id] for deal_id in ids if deal_id in index.by_id]
+
+
+def _won_note(measure: Measure, index: SalesIndex, who: Who) -> str | None:
+    said = [TEAM_TARGET_NOTE] if who.basis == "me" else []
+    missing = sum(1 for deal in _deals(index, measure.items) if deal.amount is None)
+    if missing:
+        said.append(
+            f"{missing} won {plural(missing, 'deal', 'deals')} this quarter "
+            f"{plural(missing, 'has', 'have')} no amount in HubSpot, so "
+            f"{plural(missing, 'it adds', 'they add')} nothing."
+        )
+    return " ".join(said) or None
+
+
+def _cover_note(measure: Measure, index: SalesIndex, who: Who) -> str | None:
+    counted = sum((index.counts(deal) for deal in _deals(index, measure.items)), Decimal(0))
+    due = f"due by {short_day(index.quarter_end)}"
+    if who.basis == "me":
+        said = (
+            "Cover needs a target, and the quarter's target is the team's. Your open deals "
+            f"{due} count {money_text(counted)} toward the forecast."
+        )
+    elif measure.met:
+        said = "The quarter's target is won: nothing is left to cover."
+    elif index.target is None:
+        said = (
+            f"No target is set for the quarter. The open deals {due} count "
+            f"{money_text(counted)} toward the forecast."
+        )
+    else:
+        left = left_to_win(index, who) or Decimal(0)
+        said = (
+            f"{money_text(counted)} weighted, from the open deals {due}, against "
+            f"{money_text(left)} left to win."
+        )
+    undated = sum(1 for deal in index.open_for(who) if deal.close_date is None)
+    if undated:
+        said += (
+            f" {undated} open {plural(undated, 'deal has', 'deals have')} no close date, so "
+            f"{plural(undated, 'it does', 'they do')} not count."
+        )
+    return said
+
+
+def _win_rate_note(measure: Measure, index: SalesIndex, who: Who) -> str | None:
+    if not measure.sample:
+        return "No deals won or lost in the last 90 days."
+    if measure.sample < WIN_RATE_MIN_SAMPLE:
+        return f"Too few deals won or lost to judge yet: {measure.sample}."
+    return f"{len(measure.items)} of {measure.sample} deals won or lost were won."
+
+
+def _quiet_meaning(settings: Settings) -> str:
+    days = settings.today_quiet_days
+    return f"Open deals with no contact for {days} {plural(days, 'day', 'days')} or more"
+
+
+def _quiet_note(measure: Measure, index: SalesIndex, who: Who) -> str | None:
+    worth = amount_of(_deals(index, measure.items))
+    return f"Worth {money_text(worth)} in all." if worth else None
+
+
+WON_QUARTER: Final = KpiSpec[SalesIndex](
+    key="won_quarter",
+    name="Won this quarter",
+    meaning="Deals won since the quarter started",
+    period="This quarter",
+    unit="aud",
+    count=won_this_quarter,
+    rule="target",
+    change_days=91,  # about a quarter; `change_at` finds the same day exactly
+    change_words="the same day last quarter",
+    target_setting="sales_target_quarter_aud",
+    team_target=True,
+    pace_share=share_gone,
+    change_at=same_point_last_quarter,
+    note=_won_note,
+)
+PIPELINE_COVER: Final = KpiSpec[SalesIndex](
+    key="pipeline_cover",
+    name="Pipeline cover",
+    meaning="Open deals weighted by stage, divided by what is left to reach the target",
+    period="This quarter",
+    unit="ratio",
+    count=pipeline_cover,
+    rule="target",
+    change_days=7,
+    change_words="a week ago",
+    target_setting="sales_target_cover",
+    team_target=True,
+    note=_cover_note,
+)
+WIN_RATE: Final = KpiSpec[SalesIndex](
+    key="win_rate",
+    name="Win rate",
+    meaning="Won, divided by won or lost",
+    period="Last 90 days",
+    unit="percent",
+    count=win_rate,
+    rule="target",
+    change_days=WIN_RATE_DAYS,
+    change_words="the 90 days before",
+    target_setting="sales_target_win_rate_pct",
+    min_sample=WIN_RATE_MIN_SAMPLE,
+    note=_win_rate_note,
+)
+QUIET_DEALS: Final = KpiSpec[SalesIndex](
+    key="quiet_deals",
+    name="Deals gone quiet",
+    meaning="Open deals with no contact for 14 days or more",
+    period=None,
+    unit="count",
+    count=deals_gone_quiet,
+    rule="problems",
+    change_days=7,
+    change_words="a week ago",
+    meaning_for=_quiet_meaning,
+    note=_quiet_note,
+)
+# In the order the cards show. The first is the headline: the answer line rests on it.
+SALES_KPIS: Final[tuple[KpiSpec[SalesIndex], ...]] = (
+    WON_QUARTER,
+    PIPELINE_COVER,
+    WIN_RATE,
+    QUIET_DEALS,
 )

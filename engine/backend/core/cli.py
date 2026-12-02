@@ -2,6 +2,10 @@
 rebuild-profiles, purge, and the four that run the sign-in from the server: create-admin,
 reset-password, rename and sign-out-everyone.
 
+A project may add its own (PLAN-V30 T4-4, `AppSpec.commands`): `engine <project> <command>`,
+like `engine dashboards check`. The core loads that one project only when its name is the first
+word, so the other commands never import a project.
+
 Run it with `uv run engine <command>` from engine/backend.
 """
 
@@ -28,6 +32,8 @@ from core.runtime import disable_tracing, loop_factory
 if TYPE_CHECKING:
     from fastapi import FastAPI
     from sqlalchemy.engine import CursorResult
+
+    from core.apps import AppSpec
 
 DATABASE_DOWN = "The database isn't running. Start it from engine/ with: docker compose up -d"
 DEFAULT_OPENAPI_PATH = ENGINE_DIR / "frontend" / "openapi.json"
@@ -656,10 +662,40 @@ def _describe_settings_error(error: ValidationError) -> str:
     return "The settings in engine/.env aren't valid:\n" + "\n".join(lines)
 
 
+def _cli_name(spec: "AppSpec") -> str:
+    return spec.name.replace("_", "-")
+
+
+def _project_named(word: str) -> "AppSpec | None":
+    """The project a command's first word names, like `dashboards`, when it has commands of its
+    own. Only that project is loaded. The settings may refuse (ValidationError)."""
+    name = word.replace("-", "_")
+    if name not in get_settings().apps:
+        return None
+    from core.apps import load_apps
+
+    (spec,) = load_apps([name])
+    return spec if spec.commands else None
+
+
+def _add_project(commands: Any, spec: "AppSpec") -> None:
+    """`engine <project> <command>` for each of the project's commands."""
+    project_cmd = commands.add_parser(_cli_name(spec), help=f"{spec.title}'s own commands.")
+    inner = project_cmd.add_subparsers(dest="project_command", required=True)
+    for command in spec.commands:
+        sub = inner.add_parser(command.name, help=command.help, description=command.help)
+        if command.arguments is not None:
+            command.arguments(sub)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     disable_tracing()  # first: prompts and answers must never reach LangSmith
     setup_logging()
-    parser = argparse.ArgumentParser(prog="engine", description="Contour engine commands.")
+    parser = argparse.ArgumentParser(
+        prog="engine",
+        description="Contour engine commands.",
+        epilog="A project may have commands of its own: engine <project> --help lists them.",
+    )
     commands = parser.add_subparsers(dest="command", required=True)
 
     serve_cmd = commands.add_parser(
@@ -746,8 +782,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     email_cmd.add_argument("--to", required=True, help="The address to send it to")
 
+    words = list(sys.argv[1:] if argv is None else argv)
+    project: AppSpec | None = None
+    if words and not words[0].startswith("-") and words[0] not in commands.choices:
+        try:
+            project = _project_named(words[0])
+        except ValidationError as error:
+            print(_describe_settings_error(error), file=sys.stderr)
+            return 1
+        if project is not None:
+            _add_project(commands, project)
+
     args = parser.parse_args(argv)
     try:
+        if project is not None and args.command == _cli_name(project):
+            command = next(one for one in project.commands if one.name == args.project_command)
+            text, ok = asyncio.run(command.run(args), loop_factory=loop_factory())
+            print(text, file=sys.stdout if ok else sys.stderr)
+            return 0 if ok else 1
         if args.command == "serve":
             return serve(reload=args.reload)
         if args.command == "migrate":

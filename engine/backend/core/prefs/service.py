@@ -377,14 +377,16 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "sales_target_quarter_aud": (
         "Sales target: won a quarter (A$)",
-        "The money the Sales team should win in a quarter, for the whole team. Blank: no target "
-        "line and no status. A$1,500,000 to start, TBC with Levi.",
+        "The money the Sales team should win in a quarter, for the whole team (Just me shows no "
+        "target). A deal is won at Ordered - Contract Signed, or a whale's Contract Signed - "
+        "transfer to main pipeline, on its close date. Blank: no target line and no status. "
+        "A$1,500,000 to start, TBC with Levi.",
     ),
     "sales_target_cover": (
         "Sales target: pipeline cover",
-        "Open deals weighted by stage, divided by what is left to reach the quarter's target: 1.0 "
-        "means the weighted pipeline just covers it. Blank: no target line and no status. 1.0 to "
-        "start, TBC with Levi.",
+        "Open deals due to close by the quarter's end, weighted by stage, divided by what is left "
+        "to reach the quarter's target: 1.0 means the weighted pipeline just covers it. Blank: no "
+        "target line and no status. 1.0 to start, TBC with Levi.",
     ),
     "sales_target_win_rate_pct": (
         "Sales target: win rate (%)",
@@ -393,18 +395,22 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "sales_weight_early_pct": (
         "Forecast: how much an early deal counts (%)",
-        "An open deal in an early stage counts this share of its amount toward the forecast. 20% "
-        "to start, TBC with Levi.",
+        "An open deal at an early stage, before its proposal is in (like Qualified Deal, Strategy "
+        "Proposal Request or Handed Over to Client Relations), counts this share of its amount "
+        "toward the quarter's forecast, when it is due to close by the quarter's end. 20% to "
+        "start, TBC with Levi.",
     ),
     "sales_weight_proposal_pct": (
         "Forecast: how much a deal at proposal counts (%)",
-        "An open deal at the proposal stage counts this share of its amount toward the forecast. "
-        "50% to start, TBC with Levi.",
+        "An open deal at a Proposal Submitted stage counts this share of its amount toward the "
+        "quarter's forecast, when it is due to close by the quarter's end. 50% to start, TBC with "
+        "Levi.",
     ),
     "sales_weight_negotiation_pct": (
         "Forecast: how much a deal in negotiation counts (%)",
-        "An open deal in negotiation counts this share of its amount toward the forecast. 80% to "
-        "start, TBC with Levi.",
+        "An open deal at Design Engagement or LOI counts this share of its amount toward the "
+        "quarter's forecast, when it is due to close by the quarter's end. A deal On Hold counts "
+        "nothing. 80% to start, TBC with Levi.",
     ),
     "live_voice_month_cap_usd": (
         "Live voice: monthly limit (US$)",

@@ -4,6 +4,12 @@ always sent (`OutModel`), so the website reads each answer as complete.
 Numbers are exact decimals, sent as strings like "12" or "1500000.00" (money is never a float):
 `value`, `target`, `pace`, `change` and each trend point. Each number also comes in words, ready
 to show (`value_text`, `target_line`, `change_line` ...), so the website formats nothing.
+
+The Sales pipeline (T4-2) and the Overview (T4-3) only added: two chart kinds (`pace` and
+`stages`), four buttons, six row kinds, the `ratio` unit, a row's `deal` and `module`, and a KPI's
+`module` and `why`. The fields added to a model the website already had (`RowOut`, `KpiOut`) are
+always sent, and the website's types leave them optional (`optional_in_types`), so its test data
+written before still type-checks.
 """
 
 from datetime import date, datetime
@@ -12,7 +18,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from core.api.models import OutModel
+from core.api.models import OutModel, optional_in_types
 
 # The modules with a tick now (PLAN-V30 choice 2). Claims, Card coding and Ops join with Parts 5
 # and 6.
@@ -21,15 +27,40 @@ ModuleKey = Literal["overview", "bd", "sales"]
 Scope = Literal["team", "me"]
 # A KPI's status (choice 4). Amber only for behind and needs_you.
 Status = Literal["on_track", "watch", "behind", "needs_you"]
-Unit = Literal["count", "percent", "aud"]
+# ratio: Sales' pipeline cover, like "1.2x" (T4-2).
+Unit = Literal["count", "percent", "aud", "ratio"]
 # The BD funnel's steps (choice 24), in order.
 StepKey = Literal["new", "called", "meeting", "pre_read", "deal"]
-# What a row's buttons do (choice 24). The website maps each to a flow it has; nothing is sent on
-# its own.
-ActionKey = Literal["draft_follow_up", "draft_pre_read", "open_deal", "call_now", "set_reminder"]
-# Why a row is on a list.
-RowKind = Literal["call", "follow_up", "pre_read", "meeting", "open_deal"]
+# What a row's buttons do (choices 24 and 25). The website maps each to a flow it has; nothing is
+# sent on its own.
+ActionKey = Literal[
+    "draft_follow_up",
+    "draft_pre_read",
+    "open_deal",
+    "call_now",
+    "set_reminder",
+    "draft_nudge",
+    "send_proposal",
+    "move_date",
+    "hand_over",
+]
+# Why a row is on a list. BD's are about companies; Sales' (from late_deal on) about deals.
+RowKind = Literal[
+    "call",
+    "follow_up",
+    "pre_read",
+    "meeting",
+    "open_deal",
+    "late_deal",
+    "quiet_deal",
+    "proposal",
+    "deal_follow_up",
+    "won_deal",
+    "deal",
+]
 TaskKind = Literal["call", "email", "todo"]
+# The Sales pipeline's open deals, by how far on their stage is (T4-2, `stages.py`).
+StageGroup = Literal["early", "proposal", "negotiation", "on_hold"]
 
 STATUS_HELP = (
     "on_track, watch, behind or needs_you. Empty: no status, like a KPI whose target is blank. "
@@ -94,6 +125,13 @@ class TrendPoint(OutModel):
 class KpiOut(OutModel):
     """One KPI card (choice 4)."""
 
+    # Added in PLAN-V30 T4-3: the API always sends them, and the website's types leave them
+    # optional.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("module", "why"),
+    )
+
     key: str = Field(examples=["first_meetings"])
     name: str = Field(examples=["First meetings booked"])
     meaning: str = Field(
@@ -127,6 +165,21 @@ class KpiOut(OutModel):
         description="One more line when it matters, like where the calls were counted from"
     )
     headline: bool = Field(description="The KPI the answer line rests on")
+    module: ModuleKey | None = Field(
+        default=None,
+        description=(
+            "On the Overview: the module this card is the headline KPI of, to open it. Empty on "
+            "the module's own page"
+        ),
+    )
+    why: str | None = Field(
+        default=None,
+        description=(
+            "On the Overview: the module's answer line, its one line of why. Empty on the "
+            "module's own page"
+        ),
+        examples=["Not yet. 12 of 16 first meetings booked. Leads stall after the first call."],
+    )
 
 
 class ReminderOut(OutModel):
@@ -143,13 +196,18 @@ class ActionOut(OutModel):
 
     action: ActionKey = Field(
         description=(
-            "draft_follow_up: an Assistant card for a follow-up. draft_pre_read: the meeting's "
-            "pre-read (`meeting_id`). open_deal: the company in HubSpot, to open a deal there. "
-            "call_now: call prep. set_reminder: a HubSpot task (`reminder`)"
+            "draft_follow_up: an Assistant card for a follow-up (on a deal's row, about the "
+            "deal, `deal`). draft_pre_read: the meeting's pre-read (`meeting_id`). open_deal: "
+            "the company in HubSpot, to open a deal there. call_now: call prep. set_reminder: a "
+            "HubSpot task (`reminder`). draft_nudge: an Assistant card for a nudge about a deal "
+            "that has gone quiet or is late. send_proposal: an Assistant card to send the "
+            "proposal the client asked for. move_date: the deal's page on the Deals tab, where "
+            "its close date can be moved in HubSpot. hand_over: a HubSpot task to hand a won "
+            "deal over to Ops (`reminder`), for the person to pick who and confirm"
         )
     )
     label: str = Field(examples=["Draft a follow-up"])
-    reminder: ReminderOut | None = Field(description="Only for set_reminder")
+    reminder: ReminderOut | None = Field(description="Only for set_reminder and hand_over")
 
 
 class CompanyRef(OutModel):
@@ -160,15 +218,48 @@ class CompanyRef(OutModel):
     hubspot_url: str | None = Field(description="Its page in HubSpot")
 
 
+class DealRef(OutModel):
+    """A HubSpot deal, from our copy (the Sales pipeline's rows)."""
+
+    hubspot_deal_id: str = Field(
+        examples=["501"], description="Its page on the Deals tab, and Move the date's"
+    )
+    name: str = Field(examples=["Northwind - Fitout"])
+    pipeline: str | None = Field(examples=["Sales Pipeline"])
+    stage: str | None = Field(description="HubSpot's stage", examples=["Qualified Deal"])
+    amount: Decimal | None = Field(description="A$. Empty: HubSpot has no amount")
+    amount_text: str | None = Field(examples=["$450k"])
+    close_date: date | None
+    counts: Decimal = Field(
+        description=(
+            "What it counts toward this quarter's forecast now: its stage's share of its amount "
+            "when it is open and due to close by the quarter's end, else 0"
+        )
+    )
+    hubspot_url: str | None = Field(description="Its page in HubSpot")
+
+
 class RowOut(OutModel):
-    """One company on a list (a step's click list or Do next), with its buttons."""
+    """One company or deal on a list (a click list or Do next), with its buttons."""
+
+    # Added in PLAN-V30 T4-2 and T4-3: the API always sends them, and the website's types leave
+    # them optional.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("deal", "module"),
+    )
 
     key: str = Field(description="Unique on the page", examples=["follow_up:301"])
     kind: RowKind = Field(
         description=(
             "call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a "
             "first meeting coming with no pre-read sent. meeting: a first meeting coming, its "
-            "pre-read sent (nothing to do yet). open_deal: met, no deal yet"
+            "pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales "
+            "pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no "
+            "contact for the quiet days. proposal: the client asked for a proposal. "
+            "deal_follow_up: a proposal is in, no contact for a week. won_deal: won this "
+            "quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with "
+            "nothing to do yet"
         )
     )
     company: CompanyRef
@@ -184,6 +275,16 @@ class RowOut(OutModel):
     form_id: str | None = Field(description="The meeting's pre-read draft, when there is one")
     actions: list[ActionOut] = Field(
         description="Its buttons, the main one first. Only the ones this person may use"
+    )
+    deal: DealRef | None = Field(
+        default=None, description="The deal, on the Sales pipeline's rows. Empty on BD's"
+    )
+    module: ModuleKey | None = Field(
+        default=None,
+        description=(
+            "On the Overview's Needs you today: the module the row comes from, to open it. "
+            "Empty on the module's own page"
+        ),
     )
 
 
@@ -249,7 +350,98 @@ class BarsChart(OutModel):
     more: int = Field(description="Bars left out, past the first 25")
 
 
-Chart = Annotated[FunnelChart | BarsChart, Field(discriminator="kind")]
+class PacePoint(OutModel):
+    """One day of the quarter so far."""
+
+    day: date
+    won: Decimal = Field(description="A$ won from the quarter's first day to this day's end")
+
+
+class PaceChart(OutModel):
+    """The Sales pipeline's main chart (T4-2): the money won so far against the target's pace,
+    from the quarter's first day, with a Today line and the forecast to the quarter's end. The
+    pace is a straight line from 0 on `starts` to `target` on `ends`; the forecast line goes from
+    `won` on `today` to `forecast` on `ends`."""
+
+    kind: Literal["pace"] = "pace"
+    key: str = Field(examples=["won_against_pace"])
+    title: str
+    how_to_read: str
+    starts: date = Field(description="The quarter's first day")
+    ends: date = Field(description="The quarter's last day")
+    today: date = Field(description="Where the Today line goes")
+    days_gone: int = Field(description="Whole days gone before today", examples=[62])
+    days: int = Field(description="Days in the quarter", examples=[92])
+    points: list[PacePoint] = Field(description="Each day from the first to today, in order")
+    won: Decimal = Field(description="A$ won so far this quarter")
+    won_text: str = Field(examples=["$900k"])
+    target: Decimal | None = Field(description="The quarter's target. Empty: no target line")
+    target_line: str | None = Field(examples=["Target $1.5M by 31 Dec"])
+    pace: Decimal | None = Field(description="Where we should be today. Empty with no target")
+    pace_line: str | None = Field(examples=["Where we should be today: $1.01M"])
+    forecast: Decimal = Field(
+        description="Won so far, plus the weighted open deals due to close by the quarter's end"
+    )
+    forecast_text: str = Field(examples=["$1.6M"])
+    forecast_line: str = Field(
+        examples=["Forecast by 31 Dec: $1.6M, won plus the weighted open deals due by then"]
+    )
+    rows: list[RowOut] = Field(
+        description="The click list: the deals won this quarter, the newest first, at most 25"
+    )
+    rows_total: int = Field(description="How many deals were won this quarter in all")
+
+
+class StageSlice(OutModel):
+    """One HubSpot stage inside a bar."""
+
+    pipeline: str | None = Field(examples=["Sales Pipeline"])
+    stage: str = Field(examples=["Proposal Submitted - 50%"])
+    deals: int
+    value: Decimal = Field(description="A$ of its open deals")
+    value_text: str
+
+
+class StageBar(OutModel):
+    """One group of stages: its open deals, in dollars, and what they count in the forecast."""
+
+    key: StageGroup
+    label: str = Field(examples=["Proposal"])
+    weight: Decimal = Field(description="The share of a deal's amount that counts, 0 to 100")
+    weight_line: str = Field(examples=["Counts 50% of a deal due by 31 Dec"])
+    deals: int = Field(description="How many open deals are at these stages")
+    value: Decimal = Field(description="A$ of those deals (one with no amount adds nothing)")
+    value_text: str = Field(examples=["$2.1M"])
+    counts: Decimal = Field(
+        description="A$ they count in this quarter's forecast: the weight of those due by its end"
+    )
+    counts_text: str = Field(examples=["$600k"])
+    quiet: int = Field(description="How many of them have gone quiet")
+    stages: list[StageSlice] = Field(description="The HubSpot stages in this group, in order")
+    rows: list[RowOut] = Field(
+        description="The click list: its deals, the quiet ones first, then the biggest, at most 25"
+    )
+    rows_total: int
+
+
+class StagesChart(OutModel):
+    """The Sales pipeline's side chart (T4-2): open deals by stage, in dollars, and how much each
+    counts in the forecast."""
+
+    kind: Literal["stages"] = "stages"
+    key: str = Field(examples=["open_by_stage"])
+    title: str
+    how_to_read: str
+    bars: list[StageBar] = Field(
+        description="Early stages, Proposal, Negotiation and On hold, always in this order"
+    )
+    value: Decimal = Field(description="A$ of every open deal")
+    value_text: str
+    counts: Decimal = Field(description="A$ they count in this quarter's forecast")
+    counts_text: str
+
+
+Chart = Annotated[FunnelChart | BarsChart | PaceChart | StagesChart, Field(discriminator="kind")]
 
 
 class AnswerOut(OutModel):
@@ -276,9 +468,21 @@ class DashboardOut(OutModel):
     status: Status | None = Field(description=f"The headline KPI's status. {STATUS_HELP}")
     status_word: str | None
     amber: int = Field(description="How many KPIs are Behind or Needs you")
-    kpis: list[KpiOut]
-    charts: list[Chart] = Field(description="The main chart first, then the side chart")
-    do_next: list[RowOut] = Field(description="At most 8 rows, the most urgent first")
+    kpis: list[KpiOut] = Field(
+        description=(
+            "Its KPI cards, the headline first. On the Overview: each module's headline KPI, the "
+            "module to look at first first, each with its `module` and `why`"
+        )
+    )
+    charts: list[Chart] = Field(
+        description="The main chart first, then the side chart. None on the Overview"
+    )
+    do_next: list[RowOut] = Field(
+        description=(
+            "At most 8 rows, the most urgent first. On the Overview it is Needs you today: the "
+            "most urgent row of each module, with its `module`"
+        )
+    )
     notices: list[str] = Field(
         description="Plain sentences about how the numbers were counted, when it matters"
     )
