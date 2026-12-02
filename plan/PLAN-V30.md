@@ -4,10 +4,10 @@ This plan builds two things. **Core Signal** goes live: first as a trigger that 
 
 **TBC** means to be confirmed.
 
-- **Status:** drafted on 2 Dec 2026 at the laptop, from Al-khair's chat of 2 Dec and the design canvas of the same day, and checked against the code on `master` (`ecb7675d`). Parts 1 to 4 built in a cloud session on 2 Dec 2026, on `plan-v30` (pushed; not joined into `master` and not deployed: a push to `master` deploys). Parts 5 and 6 wait for S2.
+- **Status:** drafted on 2 Dec 2026 at the laptop, from Al-khair's chat of 2 Dec and the design canvas of the same day, and checked against the code on `master` (`ecb7675d`). Parts 1 to 4 built in a cloud session on 2 Dec 2026, on `plan-v30`, then joined into `master` and pushed the same day on Al-khair's word (a push to `master` deploys; the deploy check waits for the laptop). Parts 5 and 6 wait for S2.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**. The manager who built the three tools confirms what is marked **TBC with her**.
 - **Last updated:** 2 Dec 2026.
-- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 8 of 25 done (T1-3, T2-1 to T2-5, T3-1, T3-2); 6 more built and waiting for a look (T1-1, T1-2, T3-3, T4-1 to T4-3); 3 wait for the laptop (T1-4, T2-6, T4-4); 8 wait for S2 (Parts 5 and 6). M1 to M4: 1 of 4 (M4).
+- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 8 of 25 done (T1-3, T2-1 to T2-5, T3-1, T3-2); 6 more built and waiting for a look (T1-1, T1-2, T3-3, T4-1 to T4-3); 3 wait for the laptop (T1-4, T2-6, T4-4); 8 wait for S2 (Parts 5 and 6). M1 to M4: 2 of 4 (M1, M4), and M2 in part (pushed; its deploy check waits for the laptop).
 - **Sources:**
   - Al-khair's chat of 2 Dec 2026: Levi's ask for BD and Sales dashboards, the manager's message about her three tools, and every design choice (see "Decided in chat").
   - The design canvas, page 3 ("Draft 3: each dashboard answers one question"): https://claude.ai/artifact/V9P3hGZSqe3ve4z4gLJjH9. It is private. Al-khair can open it; a cloud session can't, so this plan writes down everything the build needs from it.
@@ -405,8 +405,10 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v30` f
 
 ## Merge, checks and going live
 
-- [ ] **M1. Merge** (`merge v30`, at the laptop). The checks the cloud can't run, the `merge-check` skill, then `master` moves to `plan-v30`. **No push**: a push deploys.
+- [x] **M1. Merge** (`merge v30`, at the laptop). The checks the cloud can't run, the `merge-check` skill, then `master` moves to `plan-v30`. **No push**: a push deploys.
+  - **Done on 2 Dec 2026**, in the cloud on Al-khair's word ("merge it to the master or the main branch please"): the merge check said Ready with notes, then `master` moved to `plan-v30` by fast-forward (see the Log). The checks the cloud can't run were not run; they wait for the laptop.
 - [ ] **M2. Deploy** (`deploy v30`), after S1, A2 and L1. Put the key and the new settings in DigitalOcean, then push `master`. Check the deploy is active and the migrations ran.
+  - **In part on 2 Dec 2026:** `master` pushed in the cloud on Al-khair's word, before A2 and L1 (see the Log for why that is safe). The key was already in DigitalOcean (S1), and every new setting has a safe default. Still to do at the laptop: check the deploy is active and the migrations ran (`0038_v30_tracking`).
 - [ ] **M3. Live check.** Health's Core Signal row is OK. One run uses the trigger. BD and Sales numbers match HubSpot for a week. She tries Claims and Card coding. Levi tries the Overview and says what's wrong.
 - [x] **M4. The docs.** DESIGN.md (Dashboards), AGENTS.md's map, the run book's keys (`CORESIGNAL_API_KEY`, the new settings), and the `digitalocean` skill (deploy on push since 1 Dec).
   - **Done on 2 Dec 2026**, in the cloud: DESIGN.md's Dashboards section, the engine guide's map and notes, the run book's Core Signal keys and settings, `.do/app.yaml`'s key notes, and the `digitalocean`, `git-workflow` and `github` skills (a push to `master` deploys since 1 Dec). After the deploy, check the skill's "What is live" facts again.
@@ -585,3 +587,17 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v30` f
     5. T2-6, on Al-khair's word (about US$20 of Claude and 140 credits): list `core_signal` in `growth_sources` and `trigger_sources`, then one Sydney run.
     6. `merge v30`, then `deploy v30` after A2 and L1.
   - **Decisions waiting (TBC):** Levi's L1 (Core Signal's plan, and the alerts), L2 (every target and the stage weights), L3 (who gets which tick, and who sees the whole team), L4 (which companies are tracked) and L5 (the growth numbers, the new signs' strengths, the 15% jump and its 5-person minimum, 180 and 31 days, the 92-day snapshot age); PLAN-V29's L5 (`CORESIGNAL_HUBSPOT_OK`); Al-khair's A2 (the monthly credits, 10 trigger reads a run, the 50% tracking share) and A4 (keep deploy on push?), and whether a maybe stays held back from Core Signal, with the card's "may be" words. And the looks marked TBC in DESIGN.md: the Dashboards' glass and colours, "Look soon" in Ochre, the usage card on Health, the Growth line, the boosters under "In its favour", Today's moves, and the ask before the tracking job starts.
+- 2 Dec 2026, **M1, and M2 in part**, on Al-khair's word ("merge it to the master or the main branch please"), after he read the entry above.
+  - **The merge check** (in the cloud): Ready with notes.
+    - **The plan:** Parts 1 to 4 are ticked, or built and waiting for a look. T1-4, T2-6 and T4-4 wait for the laptop, and Parts 5 and 6 wait for S2.
+    - **The branches:** every lane is in `plan-v30`, and every worktree is clean. There are no new packages (the lock files match `master`'s), and nothing that must stay off GitHub.
+    - **The joins:** one migration head, the route list test passes, and the contract and the website's types match a fresh run.
+    - **The checks:** as in "the last checks" above. Not run here: `npm run build`, the bundle report, the full suite with the memory model and `COMPANIES.xlsx`, and the looks in a browser.
+    - **Notes:** five merge commits made in the lanes have git's own message, with no plan step, and one (`8dbb7e6`) kept its conflict notes. They stay, because pushed history isn't rewritten.
+  - **Why the push was safe before A2 and L1.** Nothing new turns on by itself, so the live app spends no Core Signal credits until someone turns it on:
+    - Core Signal stays off until the rules list it (`growth_sources` and `trigger_sources` are empty).
+    - The monthly tracking job is off, and so are the change alerts and `CORESIGNAL_HUBSPOT_OK`.
+    - The three migrations only add tables and columns: 0036 (Core Signal's calls, snapshots and changes), 0037 (each person's saved choices) and 0038 (columns on the changes table, which is new and empty).
+    - The Dashboards tab shows to Admins, and to Staff and Viewers only once a Platform admin ticks it (L3).
+  - `master` moved from `ecb7675` to the commit that adds this entry, by fast-forward, and was pushed with `plan-v30`. A push to `master` deploys, and a deploy restarts the backend, so a run in progress at that moment is marked interrupted.
+  - **Still to do at the laptop:** M2's deploy check (the deploy is active, and the migrations ran), then steps 1 to 5 of the list above, then M3. This entry replaces that list's step 6.
