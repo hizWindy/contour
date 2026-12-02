@@ -31,6 +31,7 @@ from apps.companies.schemas import (
     TeamMember,
 )
 from core.api.models import SafeText, no_default_in_types, optional_in_types
+from core.coresignal.moves import MoveKind
 
 # unclear (PLAN-V23 choice 4): the words are too unclear to make a command. The bar stops before
 # the card, with the words in `read_back`. research (PLAN-V27 T4-1): "Research Northwind".
@@ -779,12 +780,38 @@ class TodayDealStep(Out):
     hubspot_url: str | None
 
 
+class TodayMove(Out):
+    """A big move Core Signal saw at one of my companies in the last 31 days (PLAN-V30 T2-3):
+    "Jump on this now". From the monthly tracking's comparison of two reads, or a change alert."""
+
+    id: int = Field(description="The saved change it is part of")
+    name: str = Field(description="The company, as our HubSpot copy or its project has it")
+    hubspot_id: str | None = Field(
+        description="Its HubSpot id, to open its company page. Empty for a company only a "
+        "project has, like a Lead Finder lead"
+    )
+    link: str | None = Field(
+        description="Its project's page, like /leads/<id>, for a company that isn't in HubSpot"
+    )
+    kind: MoveKind = Field(
+        description="headcount_jump, new_leader, new_office or capital_raise (TBC with Levi)"
+    )
+    words: str = Field(examples=["Jump on this now: a new COO"])
+    on: date | None = Field(
+        description="The move's day when known: a leader's arrival, a round's announcement, or "
+        "the read that saw a jump"
+    )
+    found_at: datetime = Field(description="When Core Signal's read or alert saw it")
+
+
 class Today(Out):
     """The Assistant's first page: my day, the most urgent first. Free: no Claude request."""
 
-    # Added in PLAN-V23 T2-3 and PLAN-V29 T5-6: the API always sends them, and the website's types
-    # leave them optional.
-    model_config = ConfigDict(json_schema_extra=optional_in_types("pre_reads", "deal_steps"))
+    # Added in PLAN-V23 T2-3, PLAN-V29 T5-6 and PLAN-V30 T2-3: the API always sends them, and the
+    # website's types leave them optional.
+    model_config = ConfigDict(
+        json_schema_extra=optional_in_types("pre_reads", "deal_steps", "moves")
+    )
 
     parts: list[TodayPart] = Field(
         description="The parts this person sees, in order. A part left out also comes back empty"
@@ -819,6 +846,15 @@ class Today(Out):
         "a check to act on, each with its top check and one suggested action: red first, as the "
         "Deals tab orders them, at most 10, without the ones I said Not now to in the last 7 "
         "days. Only with the Deals tick, never for a Viewer",
+        json_schema_extra=no_default_in_types,
+    )
+    moves: list[TodayMove] = Field(
+        default_factory=list,
+        description="PLAN-V30 T2-3: the big moves Core Signal saw in the last 31 days at my "
+        "HubSpot companies (I own the company, or an active deal on it) and, with the Lead "
+        "Finder's tick, at its leads that aren't in HubSpot: newest first, at most 10. Each is "
+        "Jump on this now. With sign-in off, every HubSpot company's. It has no part of its own "
+        "in `parts`: show it when it isn't empty",
         json_schema_extra=no_default_in_types,
     )
     quiet_days: int = Field(description="The days without contact that make a deal quiet")

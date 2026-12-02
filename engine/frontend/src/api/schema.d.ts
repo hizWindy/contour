@@ -14370,6 +14370,11 @@ export interface components {
              */
             meetings: components["schemas"]["TodayMeeting"][];
             /**
+             * Moves
+             * @description PLAN-V30 T2-3: the big moves Core Signal saw in the last 31 days at my HubSpot companies (I own the company, or an active deal on it) and, with the Lead Finder's tick, at its leads that aren't in HubSpot: newest first, at most 10. Each is Jump on this now. With sign-in off, every HubSpot company's. It has no part of its own in `parts`: show it when it isn't empty
+             */
+            moves?: components["schemas"]["TodayMove"][];
+            /**
              * Parts
              * @description The parts this person sees, in order. A part left out also comes back empty
              */
@@ -14546,6 +14551,55 @@ export interface components {
             starts_at: string;
             /** Title */
             title: string;
+        };
+        /**
+         * TodayMove
+         * @description A big move Core Signal saw at one of my companies in the last 31 days (PLAN-V30 T2-3):
+         *     "Jump on this now". From the monthly tracking's comparison of two reads, or a change alert.
+         */
+        TodayMove: {
+            /**
+             * Found At
+             * Format: date-time
+             * @description When Core Signal's read or alert saw it
+             */
+            found_at: string;
+            /**
+             * Hubspot Id
+             * @description Its HubSpot id, to open its company page. Empty for a company only a project has, like a Lead Finder lead
+             */
+            hubspot_id: string | null;
+            /**
+             * Id
+             * @description The saved change it is part of
+             */
+            id: number;
+            /**
+             * Kind
+             * @description headcount_jump, new_leader, new_office or capital_raise (TBC with Levi)
+             * @enum {string}
+             */
+            kind: "headcount_jump" | "new_leader" | "new_office" | "capital_raise";
+            /**
+             * Link
+             * @description Its project's page, like /leads/<id>, for a company that isn't in HubSpot
+             */
+            link: string | null;
+            /**
+             * Name
+             * @description The company, as our HubSpot copy or its project has it
+             */
+            name: string;
+            /**
+             * On
+             * @description The move's day when known: a leader's arrival, a round's announcement, or the read that saw a jump
+             */
+            on: string | null;
+            /**
+             * Words
+             * @example Jump on this now: a new COO
+             */
+            words: string;
         };
         /**
          * TodayPreRead

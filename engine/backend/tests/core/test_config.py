@@ -26,6 +26,7 @@ from core.memory.embedder import Embedder, get_embedder
 ENV_ONLY = [
     "hubspot_names_to_claude_ok",
     "hubspot_names_to_signalhire_ok",
+    "coresignal_hubspot_ok",  # PLAN-V30 T2-3: HubSpot companies to Core Signal, Levi's OK
     "browser_speech_ok",  # PLAN-V18 M1: Levi's OK for the browser's speech service
     "hard_run_cap_usd",
     "hard_company_cap_usd",
@@ -418,9 +419,14 @@ def test_each_step_uses_its_own_model_or_the_main_one() -> None:
 
 
 # --- The HubSpot approval switches: env-only and strict --------------------------------
-# One for Claude and one for Signal Hire: each sends the names to another company.
+# One for Claude and one for Signal Hire: each sends the names to another company. Core Signal's
+# (PLAN-V30 T2-3) sends a HubSpot company's website, for the monthly tracking.
 
-HUBSPOT_SWITCHES = ["hubspot_names_to_claude_ok", "hubspot_names_to_signalhire_ok"]
+HUBSPOT_SWITCHES = [
+    "hubspot_names_to_claude_ok",
+    "hubspot_names_to_signalhire_ok",
+    "coresignal_hubspot_ok",
+]
 
 
 @pytest.mark.parametrize("switch", HUBSPOT_SWITCHES)
@@ -460,6 +466,12 @@ def test_each_hubspot_switch_turns_on_by_itself(monkeypatch: pytest.MonkeyPatch)
         False,
         True,
     )
+    assert settings.coresignal_hubspot_ok is False  # nor an OK to send them to Core Signal
+    monkeypatch.delenv("HUBSPOT_NAMES_TO_SIGNALHIRE_OK")
+    monkeypatch.setenv("CORESIGNAL_HUBSPOT_OK", "true")
+    settings = Settings(_env_file=None)
+    assert settings.coresignal_hubspot_ok is True
+    assert not settings.hubspot_names_to_claude_ok and not settings.hubspot_names_to_signalhire_ok
 
 
 # --- The mic's browser speech service (PLAN-V18 M1): Levi's OK, env-only and strict ----------

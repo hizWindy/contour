@@ -36,6 +36,7 @@ from core.api.routes import api_routes
 from core.api.security import ProblemCORSMiddleware, add_security_layers
 from core.apps import load_apps
 from core.config import get_settings
+from core.coresignal.tracking import stop_tracking
 from core.db.engine import get_engine
 from core.health import loop_lag
 from core.health.traffic import ApiTraffic, TrafficMiddleware
@@ -75,6 +76,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await stop_apps(app)
             await lifecycle.stop_waiting(app)
             await schedules.shut_down(app)
+            await stop_tracking(app)  # Core Signal's monthly tracking (PLAN-V30 T2-3)
             await hubspot_connection.shut_down(app)
             await close_sources()  # the tools' jobs and the browser (PLAN-V16)
             await lifecycle.shutdown(app)

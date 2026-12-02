@@ -33,6 +33,8 @@ from apps.companies.meeting_store import MeetingSource
 from core.api.deps import settings_dependency
 from core.auth.features import Feature
 from core.auth.models import User
+from core.coresignal.changes import ChangeCompany, save_change
+from core.coresignal.moves import Move
 from core.hubspot.client import HubSpotUnavailable
 from core.hubspot.meetings import Meeting, MeetingsStatus
 from tests.companies.helpers import API, add, company, deal
@@ -571,4 +573,52 @@ async def test_a_pre_read_on_a_lead_shows_only_to_those_who_may_see_the_lead(
     assert mias["pre_reads"] == []
     assert [(item["title"], item["company"]) for item in lees["pre_reads"]] == [
         ("Intro meeting", {"key": key, "name": "Delta Freight"})
+    ]
+
+
+# --- Jump on this now (PLAN-V30 T2-3) ------------------------------------------------------------
+
+
+async def test_a_big_move_at_my_company_is_a_line_in_today(
+    world: World, settings: dict[str, Any], hubspot: FakeHubSpot, meetings: DayMeetings
+) -> None:
+    """A big move Core Signal saw at a company I own is a "Jump on this now" line; another
+    owner's isn't, and a Lead Finder lead's shows only with its tick. The parts don't change:
+    the list has no part of its own."""
+    await add(
+        world,
+        company("201", "Sample Logistics Pty Ltd", owner_id="o1"),
+        company("202", "Sample Freight Pty Ltd", owner_id="o2"),
+    )
+    new_coo = Move(
+        kind="new_leader", words="Jump on this now: a new COO", on=date(2026, 10, 20), role="COO"
+    )
+    async with world.factory() as session:
+        for hubspot_id, app in (("201", None), ("202", None), (None, "lead_finder")):
+            await save_change(
+                session,
+                source="tracking",
+                at=START - timedelta(days=2),
+                company=ChangeCompany(
+                    domain=f"sample{hubspot_id or 'lead'}.com.au",
+                    hubspot_id=hubspot_id,
+                    app=app,
+                    name="Sample Lead Pty Ltd" if app else None,
+                    link="/leads/1" if app else None,
+                ),
+                moves=[new_coo],
+            )
+        await session.commit()
+    async with signed_in(world, "mia", owner="o1") as (client, _):  # the Companies ticks only
+        mias = await today(client)
+    finder = [*COMPANIES, "lead_finder.results"]
+    async with signed_in(world, "lee", owner="o3", features=finder) as (client, _):
+        lees = await today(client)
+    assert mias["parts"] == ["tasks", "meetings", "pre_reads", "calls", "deals"]
+    assert [(line["name"], line["hubspot_id"], line["words"]) for line in mias["moves"]] == [
+        ("Sample Logistics Pty Ltd", "201", "Jump on this now: a new COO")
+    ]
+    assert mias["moves"][0]["on"] == "2026-10-20" and mias["moves"][0]["link"] is None
+    assert [(line["name"], line["link"]) for line in lees["moves"]] == [
+        ("Sample Lead Pty Ltd", "/leads/1")
     ]

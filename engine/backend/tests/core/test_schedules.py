@@ -41,6 +41,7 @@ pytestmark = pytest.mark.integration
 Factory = async_sessionmaker[AsyncSession]
 MEL = ZoneInfo("Australia/Melbourne")
 SOURCE_KEYS = ("sources.property_daily.feed", "sources.property_daily.lease_endings")
+TRACKING = "core.coresignal_tracking"  # PLAN-V30 T2-3: Core Signal's monthly tracking, off
 NOW = datetime(2026, 11, 4, 9, 0, tzinfo=UTC)  # Wednesday 4 Nov, 8:00 pm in Melbourne
 FORTNIGHTLY = Cadence(every=2, unit="weeks", weekday=0, at=time(7, 0))  # every 2 weeks, Monday 7:00
 DAILY = Cadence(every=1, unit="days", at=time(6, 0))
@@ -205,6 +206,7 @@ async def test_the_two_defaults_are_made_once(session_factory: Factory) -> None:
     async with session_factory() as db:
         made = await service.ensure_defaults(db, defaults(), NOW)
     assert sorted(made) == [  # x.none has no default
+        "core.coresignal_tracking",  # PLAN-V30 T2-3
         "core.hubspot_sync",
         "core.sign_in_records",  # PLAN-V26 T3-4
         "lead_finder.discovery",
@@ -475,7 +477,12 @@ async def test_the_loop_makes_the_default_schedules_when_it_starts(
     )
     await loop.start()
     await loop.stop()
-    assert set(await _by_job(session_factory)) == {HUBSPOT_SYNC, SIGN_IN_RECORDS, *SOURCE_KEYS}
+    assert set(await _by_job(session_factory)) == {
+        HUBSPOT_SYNC,
+        SIGN_IN_RECORDS,
+        *SOURCE_KEYS,
+        TRACKING,
+    }
 
 
 # --- Daylight saving, through the loop --------------------------------------------------------
@@ -568,7 +575,11 @@ async def test_the_hubspot_job_is_running_while_a_sync_is() -> None:
 
 
 def test_the_core_offers_the_hubspot_sync_on_by_default_every_day_at_6am() -> None:
-    job, records, *source_jobs = CORE_JOBS
+    job, records, *source_jobs, tracking = CORE_JOBS
+    # PLAN-V30 T2-3: Core Signal's monthly tracking, every Monday at 6:30 am, and off.
+    assert (tracking.key, tracking.project) == (TRACKING, "core")
+    assert tracking.default is not None and not tracking.default.enabled
+    assert tracking.default.cadence == Cadence(every=1, unit="weeks", weekday=0, at=time(6, 30))
     assert (job.key, job.project) == (HUBSPOT_SYNC, "core")
     # PLAN-V26 T3-4: daily at 5 am, on, and it deletes nothing until Levi's OK.
     assert (records.key, records.project) == (SIGN_IN_RECORDS, "core")
@@ -607,4 +618,4 @@ async def test_a_project_adds_its_jobs_through_its_app_spec() -> None:
     fake = Fake(key="lead_finder.discovery")
     app.state.apps = [SimpleNamespace(jobs=(fake.spec(),)), SimpleNamespace(jobs=())]
     keys = [job.key for job in schedules_runtime.all_jobs(app)]
-    assert keys == [HUBSPOT_SYNC, SIGN_IN_RECORDS, *SOURCE_KEYS, fake.key]
+    assert keys == [HUBSPOT_SYNC, SIGN_IN_RECORDS, *SOURCE_KEYS, TRACKING, fake.key]

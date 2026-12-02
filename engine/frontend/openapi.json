@@ -25749,6 +25749,14 @@
             "title": "Meetings",
             "type": "array"
           },
+          "moves": {
+            "description": "PLAN-V30 T2-3: the big moves Core Signal saw in the last 31 days at my HubSpot companies (I own the company, or an active deal on it) and, with the Lead Finder's tick, at its leads that aren't in HubSpot: newest first, at most 10. Each is Jump on this now. With sign-in off, every HubSpot company's. It has no part of its own in `parts`: show it when it isn't empty",
+            "items": {
+              "$ref": "#/components/schemas/TodayMove"
+            },
+            "title": "Moves",
+            "type": "array"
+          },
           "parts": {
             "description": "The parts this person sees, in order. A part left out also comes back empty",
             "items": {
@@ -26152,6 +26160,94 @@
           "hubspot_url"
         ],
         "title": "TodayMeeting",
+        "type": "object"
+      },
+      "TodayMove": {
+        "description": "A big move Core Signal saw at one of my companies in the last 31 days (PLAN-V30 T2-3):\n\"Jump on this now\". From the monthly tracking's comparison of two reads, or a change alert.",
+        "properties": {
+          "found_at": {
+            "description": "When Core Signal's read or alert saw it",
+            "format": "date-time",
+            "title": "Found At",
+            "type": "string"
+          },
+          "hubspot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its HubSpot id, to open its company page. Empty for a company only a project has, like a Lead Finder lead",
+            "title": "Hubspot Id"
+          },
+          "id": {
+            "description": "The saved change it is part of",
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "headcount_jump, new_leader, new_office or capital_raise (TBC with Levi)",
+            "enum": [
+              "headcount_jump",
+              "new_leader",
+              "new_office",
+              "capital_raise"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its project's page, like /leads/<id>, for a company that isn't in HubSpot",
+            "title": "Link"
+          },
+          "name": {
+            "description": "The company, as our HubSpot copy or its project has it",
+            "title": "Name",
+            "type": "string"
+          },
+          "on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The move's day when known: a leader's arrival, a round's announcement, or the read that saw a jump",
+            "title": "On"
+          },
+          "words": {
+            "examples": [
+              "Jump on this now: a new COO"
+            ],
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "hubspot_id",
+          "link",
+          "kind",
+          "words",
+          "on",
+          "found_at"
+        ],
+        "title": "TodayMove",
         "type": "object"
       },
       "TodayPreRead": {

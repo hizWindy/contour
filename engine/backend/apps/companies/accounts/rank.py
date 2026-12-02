@@ -11,6 +11,9 @@ elsewhere (a report sign's words) loses any email address or phone number (`scru
   - Core Signal's saved numbers (PLAN-V30 T1-3), when the newest snapshot read in the last 92 days
     meets the rules' growth marks (the headcount up 20% or more in 12 months, or 10 or more job
     ads open): 20 points, as for office news. The snapshot is read free: nothing asks Core Signal.
+  - a big move Core Signal saw (PLAN-V30 T2-3: the monthly tracking's comparison of two reads, or
+    a change alert, core/coresignal/moves.py) in the last 31 days: a headcount jump, a new senior
+    leader, a new office or a capital raise. 30 points, and always "Jump on this now".
 - **The score** is the best reason's points, 5 more for each of the next two, and the last
   activity's: worked in the last 30 days, 10 fewer (someone is on it); quiet for 6 months to 2
   years, 10 more; quiet for longer, or never worked, 5 more.
@@ -18,12 +21,11 @@ elsewhere (a report sign's words) loses any email address or phone number (`scru
 - **The pick** is the first `how_many` with at least one reason: a company with no change isn't
   worth a call this month, whatever its last activity.
 - **Jump on this now:** a new top leader, or a strong growth sign or merger, from the last 14
-  days (choice 26).
+  days (choice 26), or a big move Core Signal saw in the last 31 days (PLAN-V30 T2-3).
 
-Signal Hire's saved headcount isn't a reason: its saved copy keeps one count, with no history. A
-big move between two Core Signal snapshots ("Jump on this now") comes with the monthly tracking
-(PLAN-V30 T2-3). Every number here is TBC with Levi (the growth reason's 20 points and 92 days are
-PLAN-V30's, L5).
+Signal Hire's saved headcount isn't a reason: its saved copy keeps one count, with no history.
+Every number here is TBC with Levi (the growth reason's 20 points and 92 days, and a move's 30
+points and 31 days, are PLAN-V30's, L5).
 """
 
 from collections.abc import Iterable, Mapping, Sequence
@@ -32,6 +34,7 @@ from datetime import date, timedelta
 from typing import Any, Final, Literal, get_args
 
 from apps.companies.facts import scrub
+from core.coresignal.moves import JUMP_WORDS, MOVE_DAYS, Move, MoveKind
 
 ReasonKind = Literal["lease_end", "report_sign", "growth", "leader", "merger", "office"]
 NewsKind = Literal["growth", "leader", "merger", "office"]
@@ -48,6 +51,14 @@ STRONG_POINTS: Final = 10
 GROWTH_POINTS: Final = 20  # Core Signal's saved numbers meet the growth marks (TBC with Levi, L5)
 GROWTH_DAYS: Final = 92  # a snapshot read longer ago than this is no reason (TBC with Levi, L5)
 GROWTH_SOURCE: Final = "Core Signal"
+MOVE_POINTS: Final = 30  # a big move Core Signal saw (PLAN-V30 T2-3, TBC with Levi, L5)
+# A move's reason kind, as the list shows it: a new leader and a new office as the news's own.
+MOVE_KINDS: Final[dict[MoveKind, ReasonKind]] = {
+    "headcount_jump": "growth",
+    "new_leader": "leader",
+    "new_office": "office",
+    "capital_raise": "growth",
+}
 NEXT_POINTS: Final = 5  # for each of the next two reasons
 NEXT_REASONS: Final = 2
 JUMP_DAYS: Final = 14
@@ -179,6 +190,25 @@ def growth_reason(words: str, *, read_on: date, today: date) -> Reason | None:
         source=GROWTH_SOURCE,
         url=None,
         points=GROWTH_POINTS,
+    )
+
+
+def move_reason(move: Move, *, found_on: date, today: date) -> Reason | None:
+    """A big move Core Signal saw (PLAN-V30 T2-3), in its words without "Jump on this now", like
+    "Core Signal: a new COO.". Always Jump on this now, while it was found in the last
+    `MOVE_DAYS`; dated the move's own day when known, else the day it was found. No link: Core
+    Signal has no page for each company."""
+    if found_on > today or (today - found_on).days > MOVE_DAYS:
+        return None
+    what = move.words.removeprefix(f"{JUMP_WORDS}: ").rstrip(" .")
+    return Reason(
+        kind=MOVE_KINDS[move.kind],
+        text=f"{GROWTH_SOURCE}: {what}.",
+        day=move.on or found_on,
+        source=GROWTH_SOURCE,
+        url=None,
+        points=MOVE_POINTS,
+        jump=True,
     )
 
 

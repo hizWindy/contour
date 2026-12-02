@@ -45,6 +45,9 @@ JUMP_MIN_PEOPLE: Final = (
     5  # ... and by at least this many people (TBC: a guard against tiny counts)
 )
 RECENT_DAYS: Final = 180  # a leader's arrival or a round older than this, at the read, is old news
+# A move found stays "Jump on this now" this long: long enough for a monthly read and My accounts'
+# monthly scan to meet (TBC with Levi, L5).
+MOVE_DAYS: Final = 31
 MAX_PER_KIND: Final = 3  # the most moves of one kind kept from one comparison
 # Where a new office counts: Australia, or a record that doesn't say (TBC with Levi).
 OFFICE_COUNTRIES: Final = frozenset({"australia", "au", "aus"})

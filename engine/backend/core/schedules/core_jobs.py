@@ -4,6 +4,10 @@
 is on by default, every day at 6:00 am Melbourne time, so the company list is never a day behind.
 `mode` in its settings is `auto` (a full read when the last full one is old, else only what
 changed), `full` or `changes`.
+
+The others: the sign-in records' clean-up (core/auth/records.py), Property Daily's two jobs
+(core/sources/jobs.py) and Core Signal's monthly tracking (core/coresignal/tracking.py, PLAN-V30
+T2-3), each in its own module.
 """
 
 from datetime import time
@@ -11,6 +15,7 @@ from decimal import Decimal
 from typing import Any, cast
 
 from core.auth.records import SIGN_IN_RECORDS_JOB
+from core.coresignal.tracking import JOB as TRACKING_JOB
 from core.hubspot.sync import ModeChoice, SyncAlreadyRunning
 from core.schedules.calc import Cadence
 from core.schedules.jobs import (
@@ -103,4 +108,5 @@ CORE_JOBS = (
     ),
     SIGN_IN_RECORDS_JOB,  # deletes nothing until Levi's OK (PLAN-V26 T3-4)
     *SOURCE_JOBS,  # Property Daily's feed and lease endings (PLAN-V16 T2-7), both off
+    TRACKING_JOB,  # Core Signal's monthly tracking (PLAN-V30 T2-3), off
 )

@@ -1,5 +1,6 @@
-"""Migration 0036 (PLAN-V30 T1-2, T2-3, T2-5): Core Signal's call log, growth snapshots and change
-alerts, on a throwaway database that goes up and down. Integration."""
+"""Migrations 0036 and 0038 (PLAN-V30 T1-2, T2-3, T2-5): Core Signal's call log, growth snapshots
+and changes (alerts and the tracking's big moves), on a throwaway database that goes up and down.
+Integration."""
 
 from collections.abc import Iterator
 
@@ -16,6 +17,7 @@ pytestmark = pytest.mark.integration
 
 MIGRATION = "0036_v30_growth"
 BEFORE = "0035_v29_deals"
+TRACKING = "0038_v30_tracking"  # after 0036 here; after lane B's 0037 once the branches join
 TABLES = ("coresignal_calls", "company_growth", "coresignal_changes")
 
 
@@ -55,7 +57,7 @@ def test_0036_adds_the_three_tables_after_0035_and_runs_down(scratch: tuple[str,
     config = alembic_config(url)
     script = ScriptDirectory.from_config(config)
     assert script.get_revision(MIGRATION).down_revision == BEFORE
-    assert script.get_heads() == [MIGRATION]  # one chain, and this is its newest
+    assert script.get_heads() == [TRACKING]  # one chain, and 0038 is its newest
 
     command.upgrade(config, BEFORE)
     assert columns(conninfo) == {}
@@ -98,7 +100,6 @@ def test_0036_adds_the_three_tables_after_0035_and_runs_down(scratch: tuple[str,
             "note",
         ],
     }
-    command.check(config)  # the models declare the same tables
 
     with psycopg.connect(conninfo, autocommit=True) as connection:
         snapshot = (
@@ -125,3 +126,41 @@ def test_0036_adds_the_three_tables_after_0035_and_runs_down(scratch: tuple[str,
     assert columns(conninfo) == {}
     command.upgrade(config, "head")
     assert set(columns(conninfo)) == set(TABLES)
+
+
+def test_0038_adds_the_company_and_its_moves_to_the_changes(scratch: tuple[str, str]) -> None:
+    """T2-3 and T2-5: where a change came from, the company it is (its HubSpot id, or the project
+    whose tick opens it, with its name and page) and its big moves. A row saved before keeps its
+    values, and reads as an alert with no move."""
+    url, conninfo = scratch
+    config = alembic_config(url)
+    assert ScriptDirectory.from_config(config).get_revision(TRACKING).down_revision == MIGRATION
+    command.upgrade(config, MIGRATION)
+    with psycopg.connect(conninfo, autocommit=True) as connection:
+        connection.execute("INSERT INTO core.coresignal_changes (coresignal_id) VALUES (5001234)")
+    command.upgrade(config, TRACKING)
+    assert columns(conninfo)["coresignal_changes"][-6:] == [
+        "source",
+        "hubspot_company_id",
+        "app",
+        "name",
+        "link",
+        "moves",
+    ]
+    with psycopg.connect(conninfo, autocommit=True) as connection:
+        stored = connection.execute(
+            "SELECT coresignal_id, source, moves FROM core.coresignal_changes"
+        ).fetchone()
+        assert stored == (5001234, "alerts", [])
+        change = "INSERT INTO core.coresignal_changes (source, moves) VALUES (%s, %s::jsonb)"
+        connection.execute(change, ("tracking", '[{"kind": "new_leader"}]'))
+        for bad in (("lunch", "[]"), ("tracking", "{}")):  # a known source; moves are a list
+            with pytest.raises(psycopg.errors.CheckViolation):
+                connection.execute(change, bad)
+
+    command.check(config)  # at the newest, the models declare the same tables
+
+    command.downgrade(config, MIGRATION)
+    assert "moves" not in columns(conninfo)["coresignal_changes"]
+    command.upgrade(config, TRACKING)
+    assert columns(conninfo)["coresignal_changes"][-1] == "moves"

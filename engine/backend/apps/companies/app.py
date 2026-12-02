@@ -4,6 +4,7 @@ needs. Its rows from other projects come through their `company_leads` hook."""
 from fastapi import FastAPI
 
 from apps.companies.accounts.job import stop_account_scan
+from apps.companies.accounts.tracked import tracked_picks
 from apps.companies.activity import ACTIVITY, SPEND_KINDS
 from apps.companies.api import router
 from apps.companies.data_tables import DATA_TABLES
@@ -148,4 +149,5 @@ APP = AppSpec(
     schemas=LIVE_VOICE_MESSAGES,  # live voice's socket messages, for the website (PLAN-V28)
     # A research's report is filled when its run ends, with nobody watching (PLAN-V29 T3-1)
     run_finished=fill_research_reports,
+    coresignal_tracked=tracked_picks,  # My accounts' picks, read again monthly (PLAN-V30 T2-3)
 )
