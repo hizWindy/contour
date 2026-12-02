@@ -8,6 +8,7 @@ tests/lead_finder/test_flow.py.
 import os
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 
 import pytest
 from sqlalchemy import select
@@ -277,3 +278,96 @@ async def test_the_box_opens_the_older_report_by_its_name_alone(session: AsyncSe
     assert answer.known[0].text == f"{OLDER_REPORT} is in HubSpot, with an open deal."
     assert answer.report is not None
     assert (answer.report.company, answer.report.city) == (OLDER_REPORT, "Melbourne")
+
+
+# --- The Dashboards' made-up numbers (PLAN-V30 T4-1 to T4-3) ---------------------------------
+
+DASH_NOW = datetime(2026, 12, 2, 10, tzinfo=UTC)  # 9 pm in Melbourne: day 63 of the quarter
+
+
+@pytest.mark.integration
+async def test_the_dashboards_show_real_looking_numbers(session: AsyncSession) -> None:
+    """BD, Sales and the Overview from the fake backend's samples, with the Deals tab's three
+    deals beside them, as the fake backend has them. Names start with "Sample"."""
+    from apps.dashboards import service as dashboards
+    from apps.dashboards.cache import DashboardCache
+    from core.api.access import AppAccess
+    from core.apps import load_apps
+    from core.prefs.service import effective_settings
+    from tests.e2e.serve import DASH_CLIENTS, DASH_LEADS, DASH_OWNERS, add_sample_dashboards
+
+    await add_sample_deals(session, DASH_NOW.date())
+    said = await add_sample_dashboards(session, DASH_NOW)
+    again = await add_sample_dashboards(session, DASH_NOW)  # each start writes them afresh
+    assert (
+        said
+        == again
+        == (
+            "Added the Dashboards' made-up numbers: 4 owners, 8 leads, 9 calls, 6 meetings and 15 "
+            "deals."
+        )
+    )
+    assert all(name.startswith("Sample") for _, name, *_ in (*DASH_LEADS, *DASH_CLIENTS))
+    assert all(name.endswith(" Sample") for _, name, _, _ in DASH_OWNERS)
+    settings = await effective_settings(session)
+    assert settings.bd_team_name == "Sample BD"
+
+    async def read(module: str) -> Any:
+        return await dashboards.read_dashboard(
+            module,
+            access=AppAccess(auth=None, every=("dashboards",)),  # sign-in is off
+            session=session,
+            specs=load_apps(["lead_finder", "companies", "dashboards"]),
+            settings=settings,
+            now=DASH_NOW,
+            scope="team",
+            cache=cache,
+        )
+
+    cache = DashboardCache()
+    bd = await read("bd")
+    cards = {card.key: card for card in bd.kpis}
+    # Jo and Pat: Pat's 3 calls, and Jo's call logged in Contour; 3 first meetings and 1 ahead.
+    assert (cards["calls_made"].value_text, cards["first_meetings"].value_text) == ("4", "3")
+    assert cards["first_meetings"].note == "Plus 1 booked for the weeks ahead."
+    assert (cards["call_to_meeting"].value_text, cards["waiting"].value_text) == ("67%", "3")
+    funnel = bd.charts[0]
+    assert funnel.kind == "funnel"
+    assert [step.count for step in funnel.steps] == [8, 6, 4, 1, 1]
+    assert funnel.biggest_drop == "meeting"
+    assert [row.key for row in bd.do_next][:4] == [
+        "pre_read:990000204",
+        "follow_up:990000202",
+        "open_deal:990000207",
+        "call:990000201",
+    ]
+    assert "call:990000208" in [row.key for row in bd.do_next]  # the Lead Finder's lead
+    assert bd.notices == []  # the BD team is set and found
+
+    sales = await read("sales")
+    won, cover, rate, quiet = sales.kpis
+    assert (won.value_text, won.status) == ("$900k", "watch")
+    assert (cover.value_text, rate.value_text, quiet.value_text) == ("2.6x", "67%", "4")
+    assert sales.answer.line == (
+        "Probably. $900k won of $1.5M this quarter. Forecast $2.45M by 31 Dec. 4 deals have gone "
+        "quiet."
+    )
+    assert [row.kind for row in sales.do_next] == [
+        "late_deal",
+        "quiet_deal",
+        "proposal",
+        "deal_follow_up",
+        "won_deal",
+        "late_deal",
+        "quiet_deal",
+        "quiet_deal",
+    ]
+    stages = sales.charts[1]
+    assert stages.kind == "stages"
+    # Early: four of these and the Deals tab's three; Proposal: 524, 525 and the whale 529.
+    assert [bar.deals for bar in stages.bars] == [7, 3, 1, 1]
+
+    overview = await read("overview")
+    assert [card.module for card in overview.kpis] == ["bd", "sales"]
+    assert [row.module for row in overview.do_next] == ["bd", "sales"]
+    assert overview.answer.line.startswith("Not yet. Look first at BD pipeline:")
