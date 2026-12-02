@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import ColumnElement
 
 from apps.companies.deals.stages import CLOSED_STAGES, WON_STAGES, DealState, stage_kind
+from apps.companies.growth import growth_part
 from apps.companies.relationship import Pieces, relationship_of
 from apps.companies.schemas import (
     CompanyCall,
@@ -478,10 +479,11 @@ async def company_detail(
     ready = await people_ready(session)
     calls = await calls_of(session, key) if ready else []
     lead: CompanyLead | None = None
+    lead_info: CompanyLeadInfo | None = None
     for hook in hooks:
         info = await hook.detail(session, key, None)
         if info is not None:
-            lead = _lead_out(hook, info)
+            lead, lead_info = _lead_out(hook, info), info
             break
     leases = [
         office.lease_expiry
@@ -554,6 +556,13 @@ async def company_detail(
         people_status="ready" if ready else "waiting",
         lead=lead,
         relationship=stage,
+        growth=await growth_part(
+            session,
+            name=company.name,
+            website=company.domain or company.website,
+            hubspot_id=key,
+            lead=lead_info,
+        ),
     )
 
 
@@ -596,6 +605,9 @@ async def _lead_only_detail(
             people_status="ready" if await people_ready(session) else "waiting",
             lead=_lead_out(hook, info),
             relationship=relationship_of(Pieces(source="lead"), today()),
+            growth=await growth_part(
+                session, name=name, website=info.domain, hubspot_id=None, lead=info
+            ),
         )
     return None
 

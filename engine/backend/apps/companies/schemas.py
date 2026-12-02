@@ -10,6 +10,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstrai
 from apps.companies.deals.stages import DealState, StageKind
 from core.api.models import SafeText, no_default_in_types, optional_in_types
 from core.config import VoiceTool
+from core.coresignal.growth import GrowthPart, no_growth
 from core.hubspot.meetings import Meeting, MeetingsState, MeetingWhere
 
 Source = Literal["hubspot", "lead"]
@@ -169,7 +170,7 @@ class Relationship(Out):
 class CompanyDetail(Out):
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
-        json_schema_extra=optional_in_types("relationship", "meetings"),
+        json_schema_extra=optional_in_types("relationship", "meetings", "growth"),
     )
 
     key: str
@@ -207,6 +208,12 @@ class CompanyDetail(Out):
         default_factory=list,
         description="Its next three meetings, soonest first, then its last three, newest first "
         "(PLAN-V17). A past one has no group. Empty while meetings are off or not read yet",
+    )
+    growth: GrowthPart = Field(
+        default_factory=no_growth,
+        description="Its Growth part (PLAN-V30 choice 10): the newest saved Core Signal numbers, "
+        "read free, by its website or HubSpot id: numbers, none, or failed with why. The API "
+        "always sends it",
     )
 
 
@@ -271,7 +278,7 @@ class PrepFacts(Out):
 
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
-        json_schema_extra=optional_in_types("copy_at", "my_last_note", "report_id"),
+        json_schema_extra=optional_in_types("copy_at", "my_last_note", "report_id", "growth"),
     )
 
     company_key: str
@@ -312,6 +319,12 @@ class PrepFacts(Out):
         None,
         description="The company's fresh research report whose facts are in the pack, R1, R2 ... "
         "(PLAN-V29): open it at /research/<id>. None: no fresh report, or no Research tick",
+    )
+    growth: GrowthPart = Field(
+        default_factory=no_growth,
+        description="The company's Growth part, as its page has it (PLAN-V30 choice 10): the "
+        "newest saved Core Signal numbers, read free. Shown only: it isn't one of the facts "
+        "Claude gets. The API always sends it",
     )
 
 

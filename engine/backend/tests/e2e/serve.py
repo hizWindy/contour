@@ -27,6 +27,12 @@ It is for clicking through the website (and for browser checks) without the real
   amber with a ready review, and one green, for two made-up owners (`add_sample_deals`). The fake
   HubSpot has them too, and may write their fields, so "Update HubSpot" can be tried. Deal reviews
   stay off until the Settings page turns them on; then the FakeClaude writes them.
+- Core Signal's Growth part (PLAN-V30 T1-1), with a fake Core Signal for these researches only:
+  "Sample Scaling Pty Ltd" has full growth numbers (with its headcount in Australia and 36 months
+  of headcount), "Sample Steady Pty Ltd" has none (Core Signal doesn't know it), and "Sample Unread
+  Pty Ltd" has a read that failed (a timeout). The made-up HubSpot company "Sample Freight Pty
+  Ltd" has a saved snapshot, so its company page and call prep show the part. No Core Signal key
+  is used, and nothing reaches it.
 - Sign-in is OFF, whatever engine/.env says, so the website works as it always has. `--auth` turns
   it on (`AUTH_REQUIRED=true`) and makes a demo Admin, `demo@example.test` (or `demo`), with a new
   random password printed once when it starts. The sign-in tables are wiped on every start, so the
@@ -73,6 +79,8 @@ WIPED_TABLES = (
     "core.hubspot_syncs",
     "companies.research_reports",
     "companies.deal_reviews",
+    "core.company_growth",  # PLAN-V30 T1-1
+    "core.coresignal_calls",
 )
 
 
@@ -218,6 +226,9 @@ SAMPLE_COMPANIES = (
     ("990000103", "Sample Freight Pty Ltd"),
 )
 SAMPLE_DEALS = ("990000501", "990000502", "990000503")  # red, amber, green
+# PLAN-V30 T1-1: Sample Freight's website in our copy, so its saved growth snapshot is found. A
+# reserved domain (example.com), so no link can lead to a real company's site.
+SAMPLE_SITES = {"990000103": "samplefreight.example.com"}
 SAMPLE_PIPELINE = "default"
 SAMPLE_STAGES = (  # (id, label, closed, order): the fake HubSpot's Sales Pipeline
     ("34700939", "Unqualified Information Deal", False, 0),
@@ -403,7 +414,13 @@ async def add_sample_deals(session: Any, today: date) -> list[str]:
             )
         )
     session.add_all(
-        HubSpotCompany(hubspot_id=company_id, name=name, city="Melbourne", source="api")
+        HubSpotCompany(
+            hubspot_id=company_id,
+            name=name,
+            city="Melbourne",
+            domain=SAMPLE_SITES.get(company_id),
+            source="api",
+        )
         for company_id, name in SAMPLE_COMPANIES
     )
     await session.flush()
@@ -433,7 +450,9 @@ def add_sample_hubspot(fake: Any, today: date) -> None:
     fake.grant_deal_writes()
     fake.deal_fields = deal_definitions()
     for company_id, name in SAMPLE_COMPANIES:
-        fake.add_company(company_id, name=name, city="Melbourne")
+        fake.add_company(
+            company_id, name=name, city="Melbourne", domain=SAMPLE_SITES.get(company_id)
+        )
     for row in sample_deal_rows(today):
         fake.add_deal(
             row["hubspot_deal_id"],
@@ -889,6 +908,130 @@ async def seed_deals_sample(today: date) -> str:
     return f"Added {len(deals)} made-up deals for the Deals tab: red, amber and green."
 
 
+# --- Core Signal's Growth part (PLAN-V30 T1-1) --------------------------------------------------
+
+GROWTH_FULL = "Sample Scaling Pty Ltd"  # full numbers: Australia and 36 months of headcount
+GROWTH_NONE = "Sample Steady Pty Ltd"  # Core Signal doesn't know it
+GROWTH_FAILED = "Sample Unread Pty Ltd"  # the read timed out
+GROWTH_SITES = {
+    GROWTH_FULL: "samplescaling.example.com",
+    GROWTH_NONE: "samplesteady.example.com",
+    GROWTH_FAILED: "sampleunread.example.com",
+}
+
+
+def _month_before(today: date) -> tuple[int, int]:
+    """Core Signal's newest month: the one before today's."""
+    first = today.replace(day=1) - timedelta(days=1)
+    return first.year, first.month
+
+
+def growth_answer(name: str, website: str, today: date) -> dict[str, Any]:
+    """A made-up growing company as Core Signal would answer: 36 months of headcount (180 to
+    270), its headcount in Australia (235, 190 a year before) and its job ads rising (16 now)."""
+    from tests.core.coresignal_fake import growing_answer
+
+    return growing_answer(
+        name,
+        website,
+        newest=_month_before(today),
+        counts=[270 - round(month * 2.5) for month in range(36)],
+        in_australia=(235, 190),
+        jobs=[16, 14, 12, 11, 9, 8],
+    )
+
+
+async def research_growth_samples(session: Any, embedder: Any, today: date) -> list[Any]:
+    """Researches the three made-up companies of the Growth part, each with its own fake Core
+    Signal, listed in the rules for these researches only, whatever the real rules say. Returns
+    the lead cards: full numbers, none, and a read that failed."""
+    from apps.lead_finder.research import ResearchRequest, research_company
+    from apps.lead_finder.rules import load_rules
+    from core.config import get_settings
+    from core.coresignal.client import TIMEOUT_TITLE
+    from core.coresignal.errors import CoreSignalTimeout
+    from tests.core.coresignal_fake import FakeCoreSignal, rules_with_coresignal
+    from tests.lead_finder.samples import FakeClaude, fact, make_facts
+
+    rules = rules_with_coresignal(load_rules())
+    slow = CoreSignalTimeout(
+        TIMEOUT_TITLE, "It didn't answer in time, and it wasn't asked again in case it had charged."
+    )
+    fakes = {
+        GROWTH_FULL: FakeCoreSignal(
+            answers={
+                GROWTH_SITES[GROWTH_FULL]: growth_answer(
+                    GROWTH_FULL, GROWTH_SITES[GROWTH_FULL], today
+                )
+            }
+        ),
+        GROWTH_NONE: FakeCoreSignal(answers={}),
+        GROWTH_FAILED: FakeCoreSignal(failure=slow),
+    }
+    cards = []
+    for name, coresignal in fakes.items():
+        website = GROWTH_SITES[name]
+        about = f"https://{website}/about"
+        facts = make_facts(
+            name=name,
+            website=fact(website, about),
+            city=fact("Melbourne"),
+            summary=f"{name} is a sample company for the Growth part (Core Signal, all fake).",
+        )
+        claude = FakeClaude(company_facts={name.casefold(): facts})
+        request = ResearchRequest(company=name, city="Melbourne", website=website)
+        cards.append(
+            await research_company(
+                session,
+                embedder,
+                claude,
+                rules,
+                get_settings(),
+                request,
+                today,
+                coresignal=coresignal,
+            )
+        )
+    return cards
+
+
+async def add_hubspot_growth(session: Any, now: datetime) -> str:
+    """Sample Freight's snapshot, as the monthly tracking will keep one: by its website in our
+    copy, with its HubSpot id. Its company page and call prep then show the Growth part."""
+    from core.coresignal.growth import save_snapshot
+    from core.coresignal.record import read_record
+
+    company_id, name = SAMPLE_COMPANIES[2]
+    website = SAMPLE_SITES[company_id]
+    record = read_record(growth_answer(name, website, now.date()))
+    await save_snapshot(
+        session,
+        domain=website,
+        record=record,
+        purpose="tracking",
+        read_at=now - timedelta(days=5),
+        hubspot_company_id=company_id,
+    )
+    await session.commit()
+    return company_id
+
+
+async def seed_growth_samples(today: date) -> str:
+    """Adds the Growth part's samples to the e2e database (after the deals' made-up companies)."""
+    from core.db.engine import get_engine, get_sessionmaker
+    from core.memory.embedder import get_embedder
+
+    try:
+        async with get_sessionmaker()() as session:
+            cards = await research_growth_samples(session, get_embedder(), today)
+        async with get_sessionmaker()() as session:
+            await add_hubspot_growth(session, datetime.now(UTC))
+    finally:
+        await get_engine().dispose()
+    names = ", ".join(card.company for card in cards)
+    return f"Added {names} for the Growth part, and Sample Freight's snapshot (all fake)."
+
+
 async def serve(app: "FastAPI") -> None:
     import uvicorn
 
@@ -958,6 +1101,8 @@ def main(argv: list[str] | None = None) -> int:
     print(reports, file=sys.stderr)
     deals = asyncio.run(seed_deals_sample(date.today()), loop_factory=loop_factory())
     print(deals, file=sys.stderr)
+    growth = asyncio.run(seed_growth_samples(date.today()), loop_factory=loop_factory())
+    print(growth, file=sys.stderr)
     if args.auth:
         password = demo_password()
         print(asyncio.run(make_demo_admin(password), loop_factory=loop_factory()), file=sys.stderr)

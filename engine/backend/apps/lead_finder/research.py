@@ -46,6 +46,7 @@ What a run relies on:
 """
 
 import asyncio
+import builtins
 import logging
 import uuid
 from collections.abc import Collection, Sequence
@@ -54,7 +55,14 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal, cast
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    computed_field,
+    field_validator,
+)
 from pydantic_core import PydanticCustomError
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -64,6 +72,7 @@ from apps.lead_finder.context import CreditMeter, Origin, ResearchContext, Signa
 from apps.lead_finder.coresignal_company import (
     GrowthFacts,
     growth_for_card,
+    growth_problem_of,
     look_up_growth,
     wants_growth,
     with_growth_sign,
@@ -305,11 +314,12 @@ class ResearchCost(BaseModel):
 
 
 class LeadCard(BaseModel):
-    # PLAN-V29 T2-3's growth numbers are left out of `required` in the website's types, so its
-    # test cards, written before them, still type-check. The API always sends them.
+    # PLAN-V29 T2-3's growth numbers, and PLAN-V30's growth_problem, are left out of `required`
+    # in the website's types, so its test cards, written before them, still type-check. The API
+    # always sends them.
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
-        json_schema_extra=optional_in_types("growth"),
+        json_schema_extra=optional_in_types("growth", "growth_problem"),
     )
 
     id: uuid.UUID
@@ -394,8 +404,9 @@ class LeadCard(BaseModel):
         default=None,
         description="Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 "
         "months before, the change in per cent and the job ads open, with their source and when "
-        "it was read, and the sign they added. Empty unless Core Signal is switched on and knows "
-        "the company's website.",
+        "it was read, and the sign they added; and since PLAN-V30 the headcount in Australia, the "
+        "36-month line and the job ads' trend. Empty unless Core Signal is switched on and knows "
+        "the company's website: `growth_problem` then says when a read failed.",
     )
     fact_sources: list[FactSource] = Field(
         default_factory=list,
@@ -477,6 +488,17 @@ class LeadCard(BaseModel):
         description="This research against the last research of the same company: new, upgraded, "
         "downgraded or unchanged, with one sentence. Empty for a card made before PLAN-V16 T1-10.",
     )
+
+    @computed_field(  # type: ignore[prop-decorator]
+        description="Why the card has no growth numbers when Core Signal was tried and gave none "
+        "(PLAN-V30 T1-1), in plain words, like 'Core Signal took too long. It didn't answer in "
+        "time.' or that a run's credits were used. Its line in `problems` says the same. Empty "
+        "with numbers (`growth`), and when Core Signal is off, wasn't asked or doesn't know the "
+        "company. Worked out from the card, never saved apart."
+    )
+    @builtins.property  # the card has a field named `property`
+    def growth_problem(self) -> str | None:
+        return None if self.growth is not None else growth_problem_of(self.problems)
 
 
 @dataclass
@@ -1444,7 +1466,9 @@ async def _growth_step(
     job.problems.extend(lookup.problems)
     if lookup.details is None:
         return None
-    growth, other_company = growth_for_card(lookup.details, job.company, job.rules)
+    growth, other_company = growth_for_card(
+        lookup.details, job.company, job.rules, record=lookup.record
+    )
     if other_company is not None:
         job.problems.append(other_company)
     return growth

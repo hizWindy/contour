@@ -515,6 +515,7 @@ def facts_out(
         copy_at=copy_at,
         my_last_note=my_last_note,
         report_id=pack.report_id,
+        growth=company.growth,
     )
 
 

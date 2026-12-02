@@ -34,18 +34,24 @@ from tests.e2e.serve import (
     DEMO_WORDS,
     E2E_ENV_NAMES,
     FAILED_REPORT,
+    GROWTH_FAILED,
+    GROWTH_FULL,
+    GROWTH_NONE,
     OLDER_REPORT,
     REPORT_AGE_DAYS,
     SAMPLE_COMPANIES,
     SAMPLE_DEALS,
+    SAMPLE_SITES,
     SIGNALHIRE_SAMPLE,
     WIPED_TABLES,
+    add_hubspot_growth,
     add_sample_deals,
     build_app,
     demo_password,
     fake_claude,
     fake_hubspot,
     fresh_report,
+    research_growth_samples,
     research_signalhire_sample,
     sample_reports,
     sample_world,
@@ -277,3 +283,59 @@ async def test_the_box_opens_the_older_report_by_its_name_alone(session: AsyncSe
     assert answer.known[0].text == f"{OLDER_REPORT} is in HubSpot, with an open deal."
     assert answer.report is not None
     assert (answer.report.company, answer.report.city) == (OLDER_REPORT, "Melbourne")
+
+
+# --- Core Signal's Growth part (PLAN-V30 T1-1) --------------------------------------------------
+
+
+@pytest.mark.integration
+async def test_the_growth_samples_have_numbers_none_and_a_read_that_failed(
+    session: AsyncSession,
+) -> None:
+    full, none, failed = await research_growth_samples(session, FakeEmbedder(), TODAY)
+
+    assert [card.company for card in (full, none, failed)] == [
+        GROWTH_FULL,
+        GROWTH_NONE,
+        GROWTH_FAILED,
+    ]
+    assert all(card.company.startswith("Sample ") for card in (full, none, failed))
+    growth = full.growth
+    assert growth is not None and full.growth_problem is None
+    assert (growth.headcount_au, growth.au_scope) == (235, "australia")
+    assert len(growth.headcount_line) == 36 and growth.open_jobs_trend == "up"
+    assert growth.added_sign == "fast_growth"  # 240 to 270 is 12.5%, but 16 job ads are open
+    assert none.growth is None and none.growth_problem is None
+    assert failed.growth is None
+    assert failed.growth_problem is not None
+    assert failed.growth_problem.startswith("Core Signal took too long.")
+    assert {"core.company_growth", "core.coresignal_calls"} <= set(WIPED_TABLES)
+
+
+@pytest.mark.integration
+async def test_a_made_up_hubspot_company_shows_its_snapshot_on_its_page_and_in_call_prep(
+    session: AsyncSession,
+) -> None:
+    from apps.companies import store
+    from apps.companies.facts import build_facts, facts_out
+
+    await add_sample_deals(session, TODAY)
+    company_id = await add_hubspot_growth(session, NOW)
+
+    detail = await store.company_detail(session, company_id, [])
+    assert detail is not None and detail.domain == SAMPLE_SITES[company_id]
+    assert detail.growth.state == "numbers" and detail.growth.numbers is not None
+    assert detail.growth.numbers.headcount_au == 235
+    assert len(detail.growth.numbers.headcount_line) == 36
+    pack = await build_facts(session, company_id, None, [])
+    assert pack is not None
+    prep = facts_out(
+        pack,
+        prep_enabled=False,
+        names_ok=False,
+        people_ready=False,
+        prep_cap_usd=Settings(_env_file=None).prep_cap_usd,
+    )
+    assert prep.growth == detail.growth
+    hubspot = fake_hubspot()
+    assert hubspot.companies[company_id].properties["domain"] == SAMPLE_SITES[company_id]

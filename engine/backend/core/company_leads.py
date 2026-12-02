@@ -13,6 +13,8 @@ A hook gives three things:
 - `by_hubspot()`: a SELECT of the project's newest finding for each HubSpot company, with the
   columns in `BY_HUBSPOT_COLUMNS`. The Companies page joins it on `hubspot_id`.
 - `detail(session, hubspot_id, lead_id)`: the project's section on one company's panel, or None.
+  Since PLAN-V30 it also says when its newest card tried Core Signal's growth numbers and got
+  none (`growth_problem`), so the company page's Growth part can say the read failed.
 - `research` (optional, PLAN-V27 Part 4): how the Assistant researches one company with this
   project. `recent(session, hubspot_id, name, lead_id, since)` gives its newest card of the company
   since a time (free), and `mode` and `params(name, city, from_hubspot=...)` say which run of one
@@ -84,6 +86,9 @@ class CompanyLeadInfo:
     city: str | None = None
     industry: str | None = None
     staff: int | None = None
+    # PLAN-V30 T1-1: why the card has no growth numbers when Core Signal was tried and gave none,
+    # in plain words, so the company page and call prep can say a read failed. None otherwise.
+    growth_problem: str | None = None
 
 
 @dataclass(frozen=True)

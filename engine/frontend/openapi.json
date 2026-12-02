@@ -4451,6 +4451,10 @@
             ],
             "title": "Domain"
           },
+          "growth": {
+            "$ref": "#/components/schemas/GrowthPart",
+            "description": "Its Growth part (PLAN-V30 choice 10): the newest saved Core Signal numbers, read free, by its website or HubSpot id: numbers, none, or failed with why. The API always sends it"
+          },
           "hubspot_url": {
             "anyOf": [
               {
@@ -10140,7 +10144,7 @@
         "type": "object"
       },
       "GrowthFacts": {
-        "description": "A company's growth numbers on the lead card (PLAN-V29 T2-3), with their source.",
+        "description": "A company's growth numbers on the lead card (PLAN-V29 T2-3), with their source: the Growth\npart every screen shows (`GrowthSummary`, PLAN-V30 choice 10) and the card's own fields. A\ncard made before PLAN-V30 has only the headcount now and 12 months ago, the change and the job\nads: its other numbers are empty until `rejudge` reads the newest snapshot.",
         "properties": {
           "added_sign": {
             "anyOf": [
@@ -10153,6 +10157,22 @@
             ],
             "description": "The sign these numbers added, fast_growth, when the count grew 20% or more in 12 months or there are 10 or more job ads open (TBC with Levi). Empty when they added none.",
             "title": "Added Sign"
+          },
+          "au_scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "australia",
+                  "australia_new_zealand"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "australia, or australia_new_zealand when Core Signal only has the region (Australia and New Zealand together). Empty without an Australian count",
+            "title": "Au Scope"
           },
           "company": {
             "anyOf": [
@@ -10178,6 +10198,18 @@
             "description": "The same count 12 months before",
             "title": "Headcount 12M Ago"
           },
+          "headcount_au": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The same count in Australia, when Core Signal has it",
+            "title": "Headcount Au"
+          },
           "headcount_change_12m": {
             "anyOf": [
               {
@@ -10187,8 +10219,16 @@
                 "type": "null"
               }
             ],
-            "description": "How much that count changed in 12 months, in per cent, like 24.0 for about a quarter more. Empty when either count isn't known.",
+            "description": "How much that count changed in 12 months, in per cent to one decimal, like 24.0 for about a quarter more. Empty when either count isn't known",
             "title": "Headcount Change 12M"
+          },
+          "headcount_line": {
+            "description": "The count each month, oldest first: up to 36 months. Empty when not known",
+            "items": {
+              "$ref": "#/components/schemas/MonthCount"
+            },
+            "title": "Headcount Line",
+            "type": "array"
           },
           "headcount_now": {
             "anyOf": [
@@ -10214,16 +10254,61 @@
             "description": "The job ads the company has open now",
             "title": "Open Jobs"
           },
+          "open_jobs_line": {
+            "description": "The job ads open each month, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/MonthCount"
+            },
+            "title": "Open Jobs Line",
+            "type": "array"
+          },
+          "open_jobs_trend": {
+            "anyOf": [
+              {
+                "enum": [
+                  "up",
+                  "down",
+                  "flat"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "up, down or flat: the job ads now against 3 months before (TBC). Empty when not known",
+            "title": "Open Jobs Trend"
+          },
           "read_at": {
-            "description": "When the source was asked. A saved copy keeps it, so it can be a month old.",
+            "description": "When Core Signal was read. Saved numbers keep it, so they can be weeks old",
             "format": "date-time",
             "title": "Read At",
             "type": "string"
+          },
+          "read_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Melbourne day Core Signal was read, for 'Core Signal, 3 Dec'. Empty only on a lead card made before PLAN-V30",
+            "title": "Read On"
           },
           "source": {
             "const": "core_signal",
             "description": "Where the numbers come from: Core Signal",
             "title": "Source",
+            "type": "string"
+          },
+          "source_name": {
+            "const": "Core Signal",
+            "default": "Core Signal",
+            "description": "The source's name on screen, as in 'Core Signal, 3 Dec'",
+            "title": "Source Name",
             "type": "string"
           },
           "url": {
@@ -10235,18 +10320,41 @@
             "description": "The website the source was asked by",
             "title": "Website",
             "type": "string"
+          },
+          "words": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The numbers in one line. Empty only on a lead card made before PLAN-V30",
+            "examples": [
+              "240 staff, up 22% in 12 months (Core Signal, 3 Dec)"
+            ],
+            "title": "Words"
           }
         },
         "required": [
           "source",
-          "url",
-          "company",
-          "website",
+          "source_name",
+          "read_at",
+          "read_on",
           "headcount_now",
           "headcount_12m_ago",
           "headcount_change_12m",
+          "headcount_au",
+          "au_scope",
+          "headcount_line",
           "open_jobs",
-          "read_at",
+          "open_jobs_trend",
+          "open_jobs_line",
+          "words",
+          "url",
+          "company",
+          "website",
           "added_sign"
         ],
         "title": "GrowthFacts",
@@ -10278,6 +10386,233 @@
           }
         },
         "title": "GrowthNumbers",
+        "type": "object"
+      },
+      "GrowthPart": {
+        "description": "A company's Growth part on the company page and in call prep (PLAN-V30 choice 10): its\nnewest saved Core Signal numbers, read free. Never a reason to ask Core Signal.",
+        "properties": {
+          "numbers": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrowthSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With numbers: the newest saved ones"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With failed: why, in plain words",
+            "examples": [
+              "Core Signal took too long. It didn't answer in time."
+            ],
+            "title": "Problem"
+          },
+          "state": {
+            "description": "numbers: Core Signal's numbers are saved, in `numbers`. none: none are saved (Core Signal wasn't asked, or doesn't know the company). failed: the newest try to read them gave none, and `problem` says why, like a timeout or another company's record",
+            "enum": [
+              "numbers",
+              "none",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "numbers",
+          "problem"
+        ],
+        "title": "GrowthPart",
+        "type": "object"
+      },
+      "GrowthSummary": {
+        "description": "A company's growth numbers, as every Growth part shows them (PLAN-V30 choice 10): the\nlead card's (with its own fields, `GrowthFacts`), the company page's and call prep's.",
+        "properties": {
+          "au_scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "australia",
+                  "australia_new_zealand"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "australia, or australia_new_zealand when Core Signal only has the region (Australia and New Zealand together). Empty without an Australian count",
+            "title": "Au Scope"
+          },
+          "headcount_12m_ago": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The same count 12 months before",
+            "title": "Headcount 12M Ago"
+          },
+          "headcount_au": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The same count in Australia, when Core Signal has it",
+            "title": "Headcount Au"
+          },
+          "headcount_change_12m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How much that count changed in 12 months, in per cent to one decimal, like 24.0 for about a quarter more. Empty when either count isn't known",
+            "title": "Headcount Change 12M"
+          },
+          "headcount_line": {
+            "description": "The count each month, oldest first: up to 36 months. Empty when not known",
+            "items": {
+              "$ref": "#/components/schemas/MonthCount"
+            },
+            "title": "Headcount Line",
+            "type": "array"
+          },
+          "headcount_now": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The people a professional network lists at the company now: a count of profiles, not its real staff",
+            "title": "Headcount Now"
+          },
+          "open_jobs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The job ads the company has open now",
+            "title": "Open Jobs"
+          },
+          "open_jobs_line": {
+            "description": "The job ads open each month, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/MonthCount"
+            },
+            "title": "Open Jobs Line",
+            "type": "array"
+          },
+          "open_jobs_trend": {
+            "anyOf": [
+              {
+                "enum": [
+                  "up",
+                  "down",
+                  "flat"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "up, down or flat: the job ads now against 3 months before (TBC). Empty when not known",
+            "title": "Open Jobs Trend"
+          },
+          "read_at": {
+            "description": "When Core Signal was read. Saved numbers keep it, so they can be weeks old",
+            "format": "date-time",
+            "title": "Read At",
+            "type": "string"
+          },
+          "read_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Melbourne day Core Signal was read, for 'Core Signal, 3 Dec'. Empty only on a lead card made before PLAN-V30",
+            "title": "Read On"
+          },
+          "source": {
+            "const": "core_signal",
+            "description": "Where the numbers come from: Core Signal",
+            "title": "Source",
+            "type": "string"
+          },
+          "source_name": {
+            "const": "Core Signal",
+            "default": "Core Signal",
+            "description": "The source's name on screen, as in 'Core Signal, 3 Dec'",
+            "title": "Source Name",
+            "type": "string"
+          },
+          "words": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The numbers in one line. Empty only on a lead card made before PLAN-V30",
+            "examples": [
+              "240 staff, up 22% in 12 months (Core Signal, 3 Dec)"
+            ],
+            "title": "Words"
+          }
+        },
+        "required": [
+          "source",
+          "source_name",
+          "read_at",
+          "read_on",
+          "headcount_now",
+          "headcount_12m_ago",
+          "headcount_change_12m",
+          "headcount_au",
+          "au_scope",
+          "headcount_line",
+          "open_jobs",
+          "open_jobs_trend",
+          "open_jobs_line",
+          "words"
+        ],
+        "title": "GrowthSummary",
         "type": "object"
       },
       "GuidedQuestion": {
@@ -11372,7 +11707,20 @@
                 "type": "null"
               }
             ],
-            "description": "Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 months before, the change in per cent and the job ads open, with their source and when it was read, and the sign they added. Empty unless Core Signal is switched on and knows the company's website."
+            "description": "Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 months before, the change in per cent and the job ads open, with their source and when it was read, and the sign they added; and since PLAN-V30 the headcount in Australia, the 36-month line and the job ads' trend. Empty unless Core Signal is switched on and knows the company's website: `growth_problem` then says when a read failed."
+          },
+          "growth_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the card has no growth numbers when Core Signal was tried and gave none (PLAN-V30 T1-1), in plain words, like 'Core Signal took too long. It didn't answer in time.' or that a run's credits were used. Its line in `problems` says the same. Empty with numbers (`growth`), and when Core Signal is off, wasn't asked or doesn't know the company. Worked out from the card, never saved apart.",
+            "readOnly": true,
+            "title": "Growth Problem"
           },
           "headcount": {
             "anyOf": [
@@ -11870,7 +12218,20 @@
                 "type": "null"
               }
             ],
-            "description": "Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 months before, the change in per cent and the job ads open, with their source and when it was read, and the sign they added. Empty unless Core Signal is switched on and knows the company's website."
+            "description": "Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 months before, the change in per cent and the job ads open, with their source and when it was read, and the sign they added; and since PLAN-V30 the headcount in Australia, the 36-month line and the job ads' trend. Empty unless Core Signal is switched on and knows the company's website: `growth_problem` then says when a read failed."
+          },
+          "growth_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the card has no growth numbers when Core Signal was tried and gave none (PLAN-V30 T1-1), in plain words, like 'Core Signal took too long. It didn't answer in time.' or that a run's credits were used. Its line in `problems` says the same. Empty with numbers (`growth`), and when Core Signal is off, wasn't asked or doesn't know the company. Worked out from the card, never saved apart.",
+            "readOnly": true,
+            "title": "Growth Problem"
           },
           "headcount": {
             "anyOf": [
@@ -15191,6 +15552,27 @@
         "title": "ModeOption",
         "type": "object"
       },
+      "MonthCount": {
+        "properties": {
+          "count": {
+            "minimum": 0.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "month": {
+            "description": "The month's first day",
+            "format": "date",
+            "title": "Month",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "count"
+        ],
+        "title": "MonthCount",
+        "type": "object"
+      },
       "MonthUse": {
         "properties": {
           "by_purpose": {
@@ -16634,6 +17016,10 @@
             },
             "title": "Facts",
             "type": "array"
+          },
+          "growth": {
+            "$ref": "#/components/schemas/GrowthPart",
+            "description": "The company's Growth part, as its page has it (PLAN-V30 choice 10): the newest saved Core Signal numbers, read free. Shown only: it isn't one of the facts Claude gets. The API always sends it"
           },
           "hubspot_url": {
             "anyOf": [

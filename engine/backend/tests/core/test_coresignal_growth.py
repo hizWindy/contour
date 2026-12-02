@@ -14,15 +14,30 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.coresignal.growth import (
+    GrowthMarks,
+    another_company,
     change_pct,
+    failed_part,
+    grew,
     growth_summary,
+    growth_words,
+    hiring,
     jobs_trend,
+    meets_marks,
     newest_by_domain,
+    newest_by_domains,
     newest_by_hubspot_id,
+    newest_by_hubspot_ids,
+    newest_for,
+    newest_for_companies,
+    no_growth,
+    numbers_part,
+    same_company,
     save_snapshot,
     snapshot_domain,
     snapshots_of,
     summary_words,
+    table_ready,
 )
 from core.coresignal.models import CompanyGrowth
 from core.coresignal.record import GrowthRecord, MonthCount, read_record
@@ -70,8 +85,12 @@ def line(*counts: int, newest: tuple[int, int] = (2026, 11)) -> tuple[MonthCount
 def test_the_summary_has_what_a_screen_shows() -> None:
     summary = growth_summary(read_record(NORTHWIND_ANSWER), READ)
 
-    assert (summary.source, summary.read_on) == ("Core Signal", date(2026, 12, 2))
-    assert (summary.headcount_now, summary.headcount_12m_ago, summary.change_12m_pct) == (
+    assert (summary.source, summary.source_name, summary.read_on) == (
+        "core_signal",
+        "Core Signal",
+        date(2026, 12, 2),
+    )
+    assert (summary.headcount_now, summary.headcount_12m_ago, summary.headcount_change_12m) == (
         310,
         250,
         24.0,
@@ -111,7 +130,7 @@ def test_the_job_ads_trend_is_now_against_3_months_before() -> None:
 
 def test_a_record_with_no_numbers_has_an_empty_summary() -> None:
     summary = growth_summary(GrowthRecord(), READ)
-    assert summary.headcount_now is None and summary.change_12m_pct is None
+    assert summary.headcount_now is None and summary.headcount_change_12m is None
     assert summary.headcount_line == [] and summary.open_jobs_trend is None
     assert summary.words == "No headcount (Core Signal, 2 Dec)"
 
@@ -274,3 +293,130 @@ async def test_a_saved_record_that_no_longer_fits_is_skipped(session: AsyncSessi
     await session.commit()
     assert await newest_by_domain(session, NORTHWIND) is None
     assert await snapshots_of(session, NORTHWIND) == []
+
+
+# --- The Growth part, the marks and the name check (pure code, PLAN-V30 T1-1 and T1-3) -----------
+
+MARKS = GrowthMarks(headcount_change_pct=20, open_jobs=10)
+
+
+def test_the_growth_part_is_numbers_none_or_failed_with_why() -> None:
+    from core.coresignal.growth import GrowthSnapshot
+
+    snapshot = GrowthSnapshot(
+        domain=NORTHWIND,
+        month=date(2026, 12, 1),
+        coresignal_id=NORTHWIND_ID,
+        hubspot_company_id=None,
+        purpose="research",
+        read_at=READ,
+        record=read_record(NORTHWIND_ANSWER),
+    )
+    numbers = numbers_part(snapshot)
+    assert numbers.state == "numbers" and numbers.problem is None
+    assert numbers.numbers == growth_summary(snapshot.record, READ)
+    none = no_growth()
+    assert (none.state, none.numbers, none.problem) == ("none", None, None)
+    failed = failed_part("Core Signal took too long.")
+    assert (failed.state, failed.numbers, failed.problem) == (
+        "failed",
+        None,
+        "Core Signal took too long.",
+    )
+    assert another_company(NORTHWIND, "Southwind Holdings") == (
+        "Core Signal's record for northwind.com.au is Southwind Holdings, another company, so its "
+        "numbers aren't shown."
+    )
+
+
+def test_the_marks_count_in_whole_numbers_and_the_sign_says_only_what_met_them() -> None:
+    assert grew(120, 100, MARKS) and not grew(119, 100, MARKS)
+    assert not grew(None, 100, MARKS) and not grew(120, 0, MARKS)
+    assert hiring(10, MARKS) and not hiring(9, MARKS) and not hiring(None, MARKS)
+    assert meets_marks(100, 100, 12, MARKS) and not meets_marks(105, 100, 3, MARKS)
+    assert growth_words(310, 250, 14, MARKS) == (
+        "Core Signal: its headcount grew 24% in 12 months (250 to 310), and it has 14 job ads open."
+    )
+    assert growth_words(120, 120, 1, GrowthMarks(20, 1)) == "Core Signal: it has 1 job ad open."
+
+
+@pytest.mark.parametrize(
+    ("asked", "found", "same"),
+    [
+        ("Northwind", "Northwind Logistics Pty Ltd", True),
+        ("Northwind Logistics", "Northwind Logistics Pty Ltd", True),
+        ("Northwind", None, True),
+        ("Northwind", "Southwind Holdings", False),
+    ],
+)
+def test_a_record_found_by_a_website_must_be_the_company(
+    asked: str, found: str | None, same: bool
+) -> None:
+    assert same_company(asked, found) is same
+
+
+# --- Reading many at once, and by either key (integration, PLAN-V30 T1-1 and T1-3) ---------------
+
+
+async def two_companies(session: AsyncSession) -> None:
+    """Northwind by its website (December), and again by its HubSpot id with a newer read under
+    another website (tracking); Sample Logistics by its website only (November)."""
+    await save_snapshot(
+        session,
+        domain=NORTHWIND,
+        record=read_record(NORTHWIND_ANSWER),
+        purpose="research",
+        read_at=READ,
+    )
+    await save_snapshot(
+        session,
+        domain="northwind.example.com",
+        record=read_record(headcount_of(330)),
+        purpose="tracking",
+        read_at=READ + timedelta(days=2),
+        hubspot_company_id="301",
+    )
+    await save_snapshot(
+        session,
+        domain=SAMPLE_LOGISTICS,
+        record=read_record(SAMPLE_LOGISTICS_ANSWER),
+        purpose="trigger",
+        read_at=READ - timedelta(days=31),
+    )
+    await session.commit()
+
+
+@db
+async def test_the_newest_by_either_key_wins(session: AsyncSession) -> None:
+    await two_companies(session)
+
+    by_both = await newest_for(session, domain=NORTHWIND, hubspot_id="301")
+    assert by_both is not None and by_both.record.headcount_now == 330  # the newer read
+    by_domain = await newest_for(session, domain=NORTHWIND, hubspot_id="999")
+    assert by_domain is not None and by_domain.record.headcount_now == 310
+    by_id = await newest_for(session, domain=None, hubspot_id="301")
+    assert by_id is not None and by_id.domain == "northwind.example.com"
+    assert await newest_for(session, domain=None, hubspot_id=None) is None
+    assert await newest_for(session, domain="not a domain", hubspot_id=None) is None
+
+
+@db
+async def test_many_at_once_by_domain_by_id_and_for_hubspot_companies(
+    session: AsyncSession,
+) -> None:
+    await two_companies(session)
+
+    by_domain = await newest_by_domains(
+        session, ["WWW.Northwind.com.au", SAMPLE_LOGISTICS, "nobody.example.com", "not a domain"]
+    )
+    assert sorted(by_domain) == [NORTHWIND, SAMPLE_LOGISTICS]
+    assert by_domain[NORTHWIND].record.headcount_now == 310
+    by_id = await newest_by_hubspot_ids(session, ["301", "302", ""])
+    assert list(by_id) == ["301"] and by_id["301"].record.headcount_now == 330
+    owned = await newest_for_companies(
+        session, [("301", NORTHWIND), ("302", SAMPLE_LOGISTICS), ("303", None)]
+    )
+    assert sorted(owned) == ["301", "302"]
+    assert owned["301"].record.headcount_now == 330  # its id's read is newer than its site's
+    assert owned["302"].purpose == "trigger"
+    assert await table_ready(session) is True

@@ -7,7 +7,8 @@
 - **The Lead Finder column:** the newest research of each HubSpot company, whatever its result.
 - **The panel's section:** the lead's result, score, summary and best sign, with a link to its card.
   Call prep sends that sign to Claude, so a sign from a property tool whose `..._to_claude_ok`
-  switch is off is passed over for the next one (PLAN-V16 T1-8).
+  switch is off is passed over for the next one (PLAN-V16 T1-8). It also says when the card's
+  Core Signal read gave no numbers (`growth_problem`, PLAN-V30 T1-1), for the Growth part.
 
 The Companies page asks for these only for people with the Lead Finder tick. Test-set leads never
 show.
@@ -36,6 +37,7 @@ from sqlalchemy import Text, cast, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.lead_finder.coresignal_company import growth_problem_in
 from apps.lead_finder.hubspot_send import KNOWN
 from apps.lead_finder.property import hidden_link, hidden_sources
 from apps.lead_finder.rules import LeadFinderRules, load_rules
@@ -187,6 +189,7 @@ async def detail(
         city=lead.city,
         industry=lead.industry,
         staff=lead.staff_in_city,
+        growth_problem=growth_problem_in(card),
     )
 
 

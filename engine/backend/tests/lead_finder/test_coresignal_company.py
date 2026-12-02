@@ -22,7 +22,7 @@ from alembic import command
 from alembic.script import ScriptDirectory
 from psycopg import sql
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder.context import CreditMeter, ResearchContext
@@ -755,3 +755,119 @@ def test_0032_adds_the_saved_copies_after_0031_and_runs_down(scratch: tuple[str,
     assert the_table(conninfo) == (None, [])
     command.upgrade(config, "head")
     assert the_table(conninfo)[0] == "lead_finder.coresignal_details"
+
+
+# --- The Growth part on the card (PLAN-V30 T1-1) and the newest snapshot first (T1-3) -------------
+
+
+@db
+async def test_a_card_with_numbers_has_the_whole_growth_part(session: AsyncSession) -> None:
+    card = await research_northwind(session, RULES, coresignal=FakeCoreSignal())
+
+    growth = card.growth
+    assert growth is not None and card.growth_problem is None
+    assert (growth.source, growth.source_name) == ("core_signal", "Core Signal")
+    assert (growth.headcount_au, growth.au_scope) == (280, "australia")
+    assert len(growth.headcount_line) == 13  # every month the answer had, oldest first
+    assert growth.headcount_line[0].month < growth.headcount_line[-1].month
+    assert (growth.open_jobs, growth.open_jobs_trend) == (14, "up")
+    assert [item.count for item in growth.open_jobs_line] == [7, 9, 10, 12, 14]
+    assert growth.read_on is not None
+    assert growth.words is not None and growth.words.startswith("310 staff, up 24% in 12 months")
+    saved = await session.scalar(select(Lead.card).where(Lead.id == card.id))
+    assert saved is not None and saved["growth"]["headcount_au"] == 280
+    assert "Jo Sample" not in str(saved["growth"])
+
+
+@db
+async def test_a_card_without_numbers_says_no_problem(session: AsyncSession) -> None:
+    """Core Signal doesn't know the website: nothing is charged, and the card has no numbers and
+    no problem, which is how it differs from a read that failed."""
+    fake = FakeCoreSignal(answers={})
+    card = await research_northwind(session, RULES, coresignal=fake)
+
+    assert fake.calls == [NORTHWIND] and fake.credits_used == 0
+    assert card.growth is None and card.growth_problem is None
+
+
+@db
+async def test_a_card_whose_read_failed_says_why(session: AsyncSession) -> None:
+    slow = CoreSignalTimeout("Core Signal took too long", "It didn't answer in time.")
+    card = await research_northwind(session, RULES, coresignal=FakeCoreSignal(failure=slow))
+
+    assert card.growth is None
+    assert card.growth_problem == "Core Signal took too long. It didn't answer in time."
+    assert f"{PROBLEM}: Core Signal took too long. It didn't answer in time." in card.problems
+    saved = await session.scalar(select(Lead.card).where(Lead.id == card.id))
+    assert saved is not None
+    assert saved["growth_problem"] == "Core Signal took too long. It didn't answer in time."
+
+
+def test_the_growth_problem_comes_from_the_cards_own_line() -> None:
+    from apps.lead_finder.coresignal_company import growth_problem_in, growth_problem_of
+
+    spent = f"{PROBLEM}: this run has used its 280 Core Signal credits, so they were not read."
+    assert growth_problem_of(["Search failed.", spent]) == (
+        "This run has used its 280 Core Signal credits, so they were not read."
+    )
+    assert growth_problem_of(["Search failed."]) is None
+    assert growth_problem_in({"growth": None, "problems": [spent]}) is not None
+    assert growth_problem_in({"growth": {"headcount_now": 10}, "problems": [spent]}) is None
+    assert growth_problem_in({"problems": "not a list"}) is None
+
+
+@db
+async def test_a_fresh_snapshot_of_any_read_serves_the_research_free_and_whole(
+    session: AsyncSession,
+) -> None:
+    """A tracking read a week before is the company's newest snapshot: the research reads it,
+    asks Core Signal nothing, and the card has the whole record's numbers."""
+    from core.coresignal.growth import save_snapshot
+    from core.coresignal.record import read_record
+    from tests.core.coresignal_fake import NORTHWIND_ANSWER
+
+    await save_snapshot(
+        session,
+        domain=NORTHWIND,
+        record=read_record(NORTHWIND_ANSWER),
+        purpose="tracking",
+        read_at=datetime.now(UTC) - timedelta(days=7),
+    )
+    await session.commit()
+    fake = FakeCoreSignal()
+    card = await research_northwind(session, RULES, coresignal=fake)
+
+    assert fake.calls == [] and fake.credits_used == 0
+    assert card.growth is not None and card.growth.headcount_au == 280
+    assert card.growth.added_sign == "fast_growth"
+
+
+@db
+async def test_a_stale_snapshot_is_read_again_and_an_old_saved_copy_has_the_counts_only(
+    session: AsyncSession,
+) -> None:
+    from core.coresignal.growth import save_snapshot
+    from core.coresignal.record import read_record
+    from tests.core.coresignal_fake import NORTHWIND_ANSWER
+
+    await save_snapshot(
+        session,
+        domain=NORTHWIND,
+        record=read_record(NORTHWIND_ANSWER),
+        purpose="tracking",
+        read_at=READ_ON - timedelta(days=40),
+    )
+    await session.commit()
+    fake = FakeCoreSignal()
+    found = await lookup(session, fake)
+    assert fake.calls == [NORTHWIND] and found.record is not None  # 40 days: read again
+
+    # A saved copy with no snapshot (kept before PLAN-V30): its counts, nothing more
+    await session.execute(delete(CompanyGrowth))
+    await session.commit()
+    again = await lookup(session, None, now=READ_ON + timedelta(days=2))
+    assert again.from_saved and again.record is None
+    growth, _ = growth_for_card(again.details or details(), "Northwind Logistics", RULES)
+    assert growth is not None and growth.headcount_now == 310
+    assert growth.headcount_au is None and growth.headcount_line == []
+    assert growth.words == "310 staff, up 24% in 12 months (Core Signal, 2 Nov)"

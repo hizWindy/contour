@@ -5053,6 +5053,8 @@ export interface components {
             description: string | null;
             /** Domain */
             domain: string | null;
+            /** @description Its Growth part (PLAN-V30 choice 10): the newest saved Core Signal numbers, read free, by its website or HubSpot id: numbers, none, or failed with why. The API always sends it */
+            growth?: components["schemas"]["GrowthPart"];
             /** Hubspot Url */
             hubspot_url: string | null;
             /** Industry */
@@ -7497,7 +7499,10 @@ export interface components {
         };
         /**
          * GrowthFacts
-         * @description A company's growth numbers on the lead card (PLAN-V29 T2-3), with their source.
+         * @description A company's growth numbers on the lead card (PLAN-V29 T2-3), with their source: the Growth
+         *     part every screen shows (`GrowthSummary`, PLAN-V30 choice 10) and the card's own fields. A
+         *     card made before PLAN-V30 has only the headcount now and 12 months ago, the change and the job
+         *     ads: its other numbers are empty until `rejudge` reads the newest snapshot.
          */
         GrowthFacts: {
             /**
@@ -7505,6 +7510,11 @@ export interface components {
              * @description The sign these numbers added, fast_growth, when the count grew 20% or more in 12 months or there are 10 or more job ads open (TBC with Levi). Empty when they added none.
              */
             added_sign: string | null;
+            /**
+             * Au Scope
+             * @description australia, or australia_new_zealand when Core Signal only has the region (Australia and New Zealand together). Empty without an Australian count
+             */
+            au_scope: ("australia" | "australia_new_zealand") | null;
             /**
              * Company
              * @description The company's name as the source has it
@@ -7516,10 +7526,20 @@ export interface components {
              */
             headcount_12m_ago: number | null;
             /**
+             * Headcount Au
+             * @description The same count in Australia, when Core Signal has it
+             */
+            headcount_au: number | null;
+            /**
              * Headcount Change 12M
-             * @description How much that count changed in 12 months, in per cent, like 24.0 for about a quarter more. Empty when either count isn't known.
+             * @description How much that count changed in 12 months, in per cent to one decimal, like 24.0 for about a quarter more. Empty when either count isn't known
              */
             headcount_change_12m: number | null;
+            /**
+             * Headcount Line
+             * @description The count each month, oldest first: up to 36 months. Empty when not known
+             */
+            headcount_line: components["schemas"]["MonthCount"][];
             /**
              * Headcount Now
              * @description The people a professional network lists at the company now: a count of profiles, not its real staff
@@ -7531,17 +7551,39 @@ export interface components {
              */
             open_jobs: number | null;
             /**
+             * Open Jobs Line
+             * @description The job ads open each month, oldest first
+             */
+            open_jobs_line: components["schemas"]["MonthCount"][];
+            /**
+             * Open Jobs Trend
+             * @description up, down or flat: the job ads now against 3 months before (TBC). Empty when not known
+             */
+            open_jobs_trend: ("up" | "down" | "flat") | null;
+            /**
              * Read At
              * Format: date-time
-             * @description When the source was asked. A saved copy keeps it, so it can be a month old.
+             * @description When Core Signal was read. Saved numbers keep it, so they can be weeks old
              */
             read_at: string;
+            /**
+             * Read On
+             * @description The Melbourne day Core Signal was read, for 'Core Signal, 3 Dec'. Empty only on a lead card made before PLAN-V30
+             */
+            read_on: string | null;
             /**
              * Source
              * @description Where the numbers come from: Core Signal
              * @constant
              */
             source: "core_signal";
+            /**
+             * Source Name
+             * @description The source's name on screen, as in 'Core Signal, 3 Dec'
+             * @default Core Signal
+             * @constant
+             */
+            source_name: "Core Signal";
             /**
              * Url
              * @description A page about the source. It has no page for each company.
@@ -7552,6 +7594,12 @@ export interface components {
              * @description The website the source was asked by
              */
             website: string;
+            /**
+             * Words
+             * @description The numbers in one line. Empty only on a lead card made before PLAN-V30
+             * @example 240 staff, up 22% in 12 months (Core Signal, 3 Dec)
+             */
+            words: string | null;
         };
         /**
          * GrowthNumbers
@@ -7575,6 +7623,109 @@ export interface components {
              * @default fast_growth
              */
             sign: string;
+        };
+        /**
+         * GrowthPart
+         * @description A company's Growth part on the company page and in call prep (PLAN-V30 choice 10): its
+         *     newest saved Core Signal numbers, read free. Never a reason to ask Core Signal.
+         */
+        GrowthPart: {
+            /** @description With numbers: the newest saved ones */
+            numbers: components["schemas"]["GrowthSummary"] | null;
+            /**
+             * Problem
+             * @description With failed: why, in plain words
+             * @example Core Signal took too long. It didn't answer in time.
+             */
+            problem: string | null;
+            /**
+             * State
+             * @description numbers: Core Signal's numbers are saved, in `numbers`. none: none are saved (Core Signal wasn't asked, or doesn't know the company). failed: the newest try to read them gave none, and `problem` says why, like a timeout or another company's record
+             * @enum {string}
+             */
+            state: "numbers" | "none" | "failed";
+        };
+        /**
+         * GrowthSummary
+         * @description A company's growth numbers, as every Growth part shows them (PLAN-V30 choice 10): the
+         *     lead card's (with its own fields, `GrowthFacts`), the company page's and call prep's.
+         */
+        GrowthSummary: {
+            /**
+             * Au Scope
+             * @description australia, or australia_new_zealand when Core Signal only has the region (Australia and New Zealand together). Empty without an Australian count
+             */
+            au_scope: ("australia" | "australia_new_zealand") | null;
+            /**
+             * Headcount 12M Ago
+             * @description The same count 12 months before
+             */
+            headcount_12m_ago: number | null;
+            /**
+             * Headcount Au
+             * @description The same count in Australia, when Core Signal has it
+             */
+            headcount_au: number | null;
+            /**
+             * Headcount Change 12M
+             * @description How much that count changed in 12 months, in per cent to one decimal, like 24.0 for about a quarter more. Empty when either count isn't known
+             */
+            headcount_change_12m: number | null;
+            /**
+             * Headcount Line
+             * @description The count each month, oldest first: up to 36 months. Empty when not known
+             */
+            headcount_line: components["schemas"]["MonthCount"][];
+            /**
+             * Headcount Now
+             * @description The people a professional network lists at the company now: a count of profiles, not its real staff
+             */
+            headcount_now: number | null;
+            /**
+             * Open Jobs
+             * @description The job ads the company has open now
+             */
+            open_jobs: number | null;
+            /**
+             * Open Jobs Line
+             * @description The job ads open each month, oldest first
+             */
+            open_jobs_line: components["schemas"]["MonthCount"][];
+            /**
+             * Open Jobs Trend
+             * @description up, down or flat: the job ads now against 3 months before (TBC). Empty when not known
+             */
+            open_jobs_trend: ("up" | "down" | "flat") | null;
+            /**
+             * Read At
+             * Format: date-time
+             * @description When Core Signal was read. Saved numbers keep it, so they can be weeks old
+             */
+            read_at: string;
+            /**
+             * Read On
+             * @description The Melbourne day Core Signal was read, for 'Core Signal, 3 Dec'. Empty only on a lead card made before PLAN-V30
+             */
+            read_on: string | null;
+            /**
+             * Source
+             * @description Where the numbers come from: Core Signal
+             * @constant
+             */
+            source: "core_signal";
+            /**
+             * Source Name
+             * @description The source's name on screen, as in 'Core Signal, 3 Dec'
+             * @default Core Signal
+             * @constant
+             */
+            source_name: "Core Signal";
+            /**
+             * Words
+             * @description The numbers in one line. Empty only on a lead card made before PLAN-V30
+             * @example 240 staff, up 22% in 12 months (Core Signal, 3 Dec)
+             */
+            words: string | null;
         };
         /**
          * GuidedQuestion
@@ -8037,8 +8188,13 @@ export interface components {
              * @description Numbers taken from Signal Hire, because neither the web research nor HubSpot found a staff number. Empty unless Signal Hire is switched on.
              */
             from_signalhire: string[];
-            /** @description Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 months before, the change in per cent and the job ads open, with their source and when it was read, and the sign they added. Empty unless Core Signal is switched on and knows the company's website. */
+            /** @description Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 months before, the change in per cent and the job ads open, with their source and when it was read, and the sign they added; and since PLAN-V30 the headcount in Australia, the 36-month line and the job ads' trend. Empty unless Core Signal is switched on and knows the company's website: `growth_problem` then says when a read failed. */
             growth?: components["schemas"]["GrowthFacts"] | null;
+            /**
+             * Growth Problem
+             * @description Why the card has no growth numbers when Core Signal was tried and gave none (PLAN-V30 T1-1), in plain words, like 'Core Signal took too long. It didn't answer in time.' or that a run's credits were used. Its line in `problems` says the same. Empty with numbers (`growth`), and when Core Signal is off, wasn't asked or doesn't know the company. Worked out from the card, never saved apart.
+             */
+            readonly growth_problem?: string | null;
             /** @description Local staff now and projected, each confirmed or estimated. Empty when neither is known. */
             headcount: components["schemas"]["Headcount"] | null;
             hubspot: components["schemas"]["HubSpotOut"];
@@ -8217,8 +8373,13 @@ export interface components {
              * @description Numbers taken from Signal Hire, because neither the web research nor HubSpot found a staff number. Empty unless Signal Hire is switched on.
              */
             from_signalhire: string[];
-            /** @description Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 months before, the change in per cent and the job ads open, with their source and when it was read, and the sign they added. Empty unless Core Signal is switched on and knows the company's website. */
+            /** @description Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 months before, the change in per cent and the job ads open, with their source and when it was read, and the sign they added; and since PLAN-V30 the headcount in Australia, the 36-month line and the job ads' trend. Empty unless Core Signal is switched on and knows the company's website: `growth_problem` then says when a read failed. */
             growth?: components["schemas"]["GrowthFacts"] | null;
+            /**
+             * Growth Problem
+             * @description Why the card has no growth numbers when Core Signal was tried and gave none (PLAN-V30 T1-1), in plain words, like 'Core Signal took too long. It didn't answer in time.' or that a run's credits were used. Its line in `problems` says the same. Empty with numbers (`growth`), and when Core Signal is off, wasn't asked or doesn't know the company. Worked out from the card, never saved apart.
+             */
+            readonly growth_problem?: string | null;
             /** @description Local staff now and projected, each confirmed or estimated. Empty when neither is known. */
             headcount: components["schemas"]["Headcount"] | null;
             hubspot: components["schemas"]["HubSpotOut"];
@@ -9601,6 +9762,17 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** MonthCount */
+        MonthCount: {
+            /** Count */
+            count: number;
+            /**
+             * Month
+             * Format: date
+             * @description The month's first day
+             */
+            month: string;
+        };
         /** MonthUse */
         MonthUse: {
             /**
@@ -10199,6 +10371,8 @@ export interface components {
             deal: "open" | "customer" | "none";
             /** Facts */
             facts: components["schemas"]["PrepFact"][];
+            /** @description The company's Growth part, as its page has it (PLAN-V30 choice 10): the newest saved Core Signal numbers, read free. Shown only: it isn't one of the facts Claude gets. The API always sends it */
+            growth?: components["schemas"]["GrowthPart"];
             /** Hubspot Url */
             hubspot_url: string | null;
             /** Industry */

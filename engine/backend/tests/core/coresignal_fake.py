@@ -234,6 +234,47 @@ def answer_for(website: str, **changes: Any) -> dict[str, Any]:
     return {**deepcopy(ANSWERS[website]), **changes}
 
 
+def growing_answer(
+    name: str,
+    website: str,
+    *,
+    newest: tuple[int, int],
+    counts: Sequence[int],
+    in_australia: tuple[int, int] | None = None,
+    jobs: Sequence[int] = (),
+) -> dict[str, Any]:
+    """A made-up company's answer in the docs' shape: `counts` and `jobs` are one a month, newest
+    first, ending in `newest` (year, month); `in_australia` is the headcount in Australia now and
+    12 months before. For the e2e fake backend's samples and the tests (PLAN-V30 T1-1)."""
+    year, month = newest
+    answer: dict[str, Any] = {
+        "company_name": name,
+        "website_domain": website,
+        "hq_country": "Australia",
+        "hq_city": "Melbourne",
+        "employees_count": counts[0],
+        "employees_count_by_month": _months(newest, list(counts)),
+    }
+    if len(counts) > 12:
+        answer["employees_count_change"] = _change(counts[0], counts[0] - counts[12], counts[12])
+    if jobs:
+        answer["active_job_postings_count_change"] = _change(jobs[0], jobs[0] - jobs[-1], jobs[-1])
+        answer["active_job_postings_count_by_month"] = _months(
+            newest, list(jobs), key="active_job_postings_count"
+        )
+    if in_australia is not None:
+        now_au, before_au = in_australia
+        answer["employees_count_by_country"] = [{"country": "Australia", "employee_count": now_au}]
+        answer["employees_count_by_country_by_month"] = [
+            {
+                "date": f"{y:04d}-{month:02d}-01",
+                "employees_count_by_country": [{"country": "Australia", "employee_count": count}],
+            }
+            for y, count in ((year, now_au), (year - 1, before_au))
+        ]
+    return answer
+
+
 @dataclass(frozen=True)
 class Asked:
     """One call to `FakeCoreSignal`."""
