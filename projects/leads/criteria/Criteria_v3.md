@@ -1,6 +1,6 @@
 # Company criteria, version 3
 
-**Draft.** Levi to confirm. Last updated 2026-11-30 (competitors left out, growth first and how far back automatic runs look, top industries and open roles, and Core Signal's headcount history, built but off, [PLAN-V29](../../../plan/PLAN-V29.md) T1-2, T1-3, T2-1 to T2-3; before that [PLAN-V16](../../../plan/PLAN-V16.md), Track 1). This is Levi's refinement notes of 15 Nov 2026 (`documents/lead-finder-docs/LEVI_LEAD_FINDER_REFINEMENT.MD`, kept off GitHub), in plain words and with his section numbers. [Version 2](Criteria_v2.md) stays as the old version. The engine follows version 3 only after PLAN-V16 is merged. It reads every number from `criteria.yaml`, so a change from Levi is an edit to that file.
+**Draft.** Levi to confirm. Last updated 2026-12-02 (Core Signal as a trigger, its new signs and the shrinking dampener, built but off, [PLAN-V30](../../../plan/PLAN-V30.md) T2-2 and T2-4; before that, 30 Nov: competitors left out, growth first and how far back automatic runs look, top industries and open roles, and Core Signal's headcount history, built but off, [PLAN-V29](../../../plan/PLAN-V29.md) T1-2, T1-3, T2-1 to T2-3; before that [PLAN-V16](../../../plan/PLAN-V16.md), Track 1). This is Levi's refinement notes of 15 Nov 2026 (`documents/lead-finder-docs/LEVI_LEAD_FINDER_REFINEMENT.MD`, kept off GitHub), in plain words and with his section numbers. [Version 2](Criteria_v2.md) stays as the old version. The engine follows version 3 only after PLAN-V16 is merged. It reads every number from `criteria.yaml`, so a change from Levi is an edit to that file.
 
 **TBC** means to be confirmed. It marks what Levi's notes don't say, where we had to choose. The questions for Levi are at the end.
 
@@ -125,6 +125,19 @@ Tenure is a very high sign on its own. Any growth sign on top makes it a strong 
   - Four strengths moved to match (the table above). The tenant advisor stays high, as an office sign.
   - A lease ending now means one with no new office chosen. A company that has picked one is past the lead stage.
   - Which signs count as growth is for Levi (L3). Our reading leaves out a hiring push, a growth list, a new business unit and a new facility.
+- **Signs from Core Signal (PLAN-V30 T2-4, 2 Dec, TBC with Levi, L5).** Built, but off with Core Signal. The code adds them from Core Signal's numbers, never Claude or a search. Each is confirmed, and dated when it happened.
+
+  | Sign | Strength | When | Points |
+  |---|---|---|---|
+  | Hiring for the office itself (new) | High | Job ads in Australia for a workplace, facilities or office manager, or property, posted in the last 90 days. A free search, then up to 5 ads read, 1 credit each | 18 as the strongest sign, else 8 |
+  | A new leader (new) | Medium | A CEO or managing director, COO, CFO, or a head of people, HR, property, workplace or facilities, who joined in the last 180 days. Never a deputy or an assistant | 10, else 8 |
+  | A new office or city (new) | Medium | An office in Australia the month before didn't list. It needs two months of reads | 10, else 8 |
+  | Capital raise (from Core Signal too) | High | A Series B or later, private equity, an IPO or a debt raise in the last 18 months. It also shows "can pay" on the card, which earns no points | 18, else 8 |
+  | Fast growth (counted in Australia first) | Very high | The headcount in Australia grew 20% or more in 12 months, when Core Signal has it. Else the whole company's, or 10 or more job ads | 25, else 8 |
+
+  - None of the three new ones is a growth sign, so none makes a lead Tier A or B on its own. Whether they should is for Levi.
+  - A new leader and a new office mean the same as in the monthly tracking (choice 15), so My accounts' "Jump on this now" and these signs agree.
+  - The person is never kept: only the job title and the day.
 
 ## 5. Dampeners
 
@@ -146,13 +159,14 @@ A dampener lowers a lead's score. It never removes the lead. Search for each one
 
 **How we apply this (TBC):**
 - **Five dampeners, six rows.** The two fitout rows are one dampener with two strengths: strong up to 3 years ago, moderate from 3 to 5 years. A fitout longer ago than 5 years doesn't count.
-- **Every lead lists all five.** Each is **found**, **not found** (the check ran and showed nothing) or **not checked** (nobody could check: a lead made before this rule, or a search that was skipped). A check that is not checked says nothing either way.
+- **Every lead lists all five** (six since PLAN-V30 T2-4, with shrinking, below). Each is **found**, **not found** (the check ran and showed nothing) or **not checked** (nobody could check: a lead made before this rule, or a search that was skipped). A check that is not checked says nothing either way.
 - **The search.** The research has a fourth angle, `dampeners`, with up to 3 web searches a company. They are on top of the 12 the Settings page allows, so a company may use 3 more. The money limits are the same. Claude answers each of the four checks `found` or `not_found`, and a found one needs a page we read. Without one, it goes back to "not checked".
 - **Facts we already hold count too.** The move-in date and the last fitout feed the first dampener, and a company that buys fitouts only through tender portals feeds procurement. So a card never says "not found" beside a fitout it shows elsewhere.
 - **A fitout with no date** counts as moderate, and says "date not known".
 - **Outgrow rule.** A found dampener takes nothing off when the company plans to hire a lot, says it will need more space than it has now, and needs it within 24 months. The card still shows it as found, with the reason. This is our reading of "still list the lead".
 - **Consolidation.** Financial stress takes nothing off when the company has a merger or takeover sign, or an office consolidation sign.
 - **The points.** A found dampener takes 20 off (strong) or 10 off (moderate) in the score (section 6), unless it is waived.
+- **Shrinking (PLAN-V30 T2-4, 2 Dec, TBC with Levi, L5).** A sixth dampener: the headcount fell 10% or more in 12 months, by Core Signal's numbers, in Australia when it has them. It is moderate (10 off), because a professional network's count is weaker evidence than news of layoffs (financial stress, strong). A merger or an office consolidation waives it, as for financial stress. Without Core Signal's numbers it is not checked, and that changes no confidence.
 
 ## 6. Scoring
 
@@ -249,6 +263,13 @@ On every run, search each source group, and record which source supports each fa
 - **Claude's web tool never reads either tool's site.** Both are on the blocked list. Only our connector reads them (T1-8). **TBC with Al-khair and Levi:** whether Claude may read Arealytics's public pages.
 - **Open roles (PLAN-V29 T2-2, TBC).** The research notes how many open roles a company advertises, from its careers page or a public job board like SEEK, with the link and the date. Only what web search returns counts: read, don't scrape. It changes no result or score yet. Levi's hiring surge (open roles of 25%+ of the local staff) could use it later.
 - **Headcount history and job ads from Core Signal (PLAN-V29 T2-3, 30 Nov, TBC with Levi, L5).** Built, but off until Levi agrees to its cost. When on, the research asks Core Signal, by the company's website only, for its headcount now and 12 months ago and its job ads open (14 credits a company, once a month). The headcount is the people a professional network lists at the company, not its real staff. The code adds the fast growth sign when the headcount grew 20% or more in 12 months, or there are 10 or more job ads. A company from HubSpot is never sent. The numbers are in `criteria.yaml` (`size.growth_sources`, `size.growth_numbers`).
+- **Core Signal as a trigger (PLAN-V30 T2-2, 2 Dec, TBC).** Built, but off until Levi agrees to Core Signal's plan (L1). It is Levi's "trigger first, then cross referencing with lease data" (23 Nov). When on (`trigger_sources` in `criteria.yaml`, with `size.growth_sources`), each discovery run also makes one free Core Signal search:
+  - **What it asks for:** a head office or an office in the run's city, 25 to 300 people on a professional network, in a priority sector, and in no industry the exclusions leave out. The words are Core Signal's industry names (`core_signal` in `queries.yaml`), and every one is a guess until T1-4 runs with the trial key. Only the rules' words and the run's places are sent, never a name or website from HubSpot or a web page.
+  - **The size, our reading:** the 50 to 600 staff range, halved, because a professional network lists about half the real staff (the LinkedIn rule, 2 times). The count is the whole company's, so a big company with a mid-size office in the city is left out, and so is one under 25 people that is growing into range.
+  - **What it pays for:** the top 10 it finds (140 credits, Al-khair's number, A2). A company read in the last 30 days is read from our copy for free.
+  - **What becomes a lead:** a read whose numbers meet the fast growth marks. It enters with that sign proven, "Found by Core Signal: its headcount grew 24% in 12 months (250 to 310)", and the research adds the office and lease story, and the exclusions, as for any company. Before research, one already in HubSpot (by its website), a lead from the last 30 days, or one a lead showed past the lead stage in the last 18 months is left out.
+  - **The feed** says "Found by Core Signal: 6", and how many were left out and why.
+  - **Not known yet:** whether a search can filter on growth (T1-4). Until then, every paid read checks the growth itself.
 
 **The tools in the research (PLAN-V16 T1-8, 15 Nov). Our reading, TBC.**
 - **Arealytics is dropped from PLAN-V16.** Its site refused automated access (T2-2), so it is always "off" for now. The rules below name it so an API (W1) could take its place with no rule change.
@@ -341,3 +362,5 @@ These are marked **TBC** above. Each is our proposal until he confirms it.
 12. How far back automatic runs look (PLAN-V29 choice 11): 6 months on a city's first run, then 30 days. Are 60 days without a finished run the right time for a first look again?
 13. Your top 5 industries and the roles each hires when it grows (L4, PLAN-V29). We started with energy transition, defence, critical minerals, engineering and technical services, and technology and telecommunications.
 14. Core Signal (L5, PLAN-V29 T2-3): may we pay for it (from US$49 a month for 2,500 credits, about 178 companies)? Is fast growth right at 20% more headcount in 12 months, or 10 or more job ads? Your hiring surge was open roles of 25% or more of the local staff.
+15. Core Signal as a trigger (PLAN-V30 L1, T2-2): may each run find companies by their numbers, paying for 10 reads (140 credits)? It searches 25 to 300 people on a professional network, your 50 to 600 staff halved. Should it also look at bigger companies with a mid-size office in your city?
+16. Core Signal's new signs (PLAN-V30 L5, T2-4): hiring for the office itself high, a new leader and a new office medium, and none of them a growth sign? Is 180 days right for a new leader? Is shrinking (10% fewer people in 12 months) a moderate dampener, 10 points off?

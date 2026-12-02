@@ -280,7 +280,12 @@ class ExclusionRule(Strict):
 
 
 DampenerId = Literal[
-    "recent_fitout", "outsourcing", "competitor_tie", "procurement", "financial_stress"
+    "recent_fitout",
+    "outsourcing",
+    "competitor_tie",
+    "procurement",
+    "financial_stress",
+    "shrinking",
 ]
 DAMPENER_IDS: tuple[DampenerId, ...] = (
     "recent_fitout",
@@ -288,9 +293,13 @@ DAMPENER_IDS: tuple[DampenerId, ...] = (
     "competitor_tie",
     "procurement",
     "financial_stress",
+    "shrinking",  # PLAN-V30 T2-4: from Core Signal's headcount
 )
-# The four Levi has searched for on purpose. Financial stress comes from the `healthy` fact.
+# The four Levi has searched for on purpose. Financial stress comes from the `healthy` fact, and
+# shrinking from a growth source's headcount (PLAN-V30 T2-4).
 SEARCHED_DAMPENER_IDS: tuple[DampenerId, ...] = DAMPENER_IDS[:4]
+# The dampeners a sign can waive: Levi's "unless it is part of a consolidation that creates a move"
+WAIVABLE_DAMPENER_IDS: tuple[DampenerId, ...] = ("financial_stress", "shrinking")
 DampenerStrength = Literal["strong", "moderate"]
 
 
@@ -308,6 +317,9 @@ class DampenerRule(Strict):
       kind gets `strength`.
     - `financial_stress`: `waived_by` are the signs that make it part of a consolidation that
       creates a move, when it takes nothing off (his "unless").
+    - `shrinking` (PLAN-V30 T2-4, TBC with Levi): the headcount fell `down_pct` per cent or more
+      in 12 months, by a growth source's numbers (Core Signal's, in Australia when it has them).
+      It has `waived_by` too, like financial stress.
     """
 
     id: DampenerId
@@ -320,13 +332,20 @@ class DampenerRule(Strict):
     outgrow_months: int | None = Field(default=None, gt=0)
     kinds: dict[str, DampenerStrength] = Field(default_factory=dict)
     waived_by: list[str] = Field(default_factory=list)
+    down_pct: int | None = Field(default=None, gt=0, le=100)  # PLAN-V30 T2-4: shrinking only
 
     @model_validator(mode="after")
     def check_rule(self) -> Self:
         if self.kinds and self.id != "procurement":
             raise ValueError(f"{self.id} has no kinds: only procurement does")
-        if self.waived_by and self.id != "financial_stress":
-            raise ValueError(f"{self.id} can't be waived: only financial_stress can")
+        if self.waived_by and self.id not in WAIVABLE_DAMPENER_IDS:
+            raise ValueError(
+                f"{self.id} can't be waived: only {' and '.join(WAIVABLE_DAMPENER_IDS)} can"
+            )
+        if self.id == "shrinking" and self.down_pct is None:
+            raise ValueError("shrinking needs down_pct: the fall in headcount, in per cent")
+        if self.id != "shrinking" and self.down_pct is not None:
+            raise ValueError(f"{self.id} has no down_pct: only shrinking has one")
         if self.id in SEARCHED_DAMPENER_IDS and not self.meaning:
             raise ValueError(f"{self.id} needs a meaning: it is what Claude is asked to look for")
         missing = [kind for kind in self.kinds if kind not in self.meaning]
@@ -670,6 +689,63 @@ class Score(Strict):
         return self
 
 
+SignId = Annotated[str, Field(pattern=r"^[a-z][a-z_]*$")]
+
+
+class OfficeRolesRule(Strict):
+    """Hiring for the office itself (PLAN-V30 T2-4): Core Signal's job ads for the office's own
+    roles (`office_roles` in queries.yaml), posted in Australia in the last `within_days`. The
+    search is free; each ad read is 1 credit, at most `ads_read` a company (the plan's 5). 0 turns
+    the check off."""
+
+    sign: SignId = "office_roles_hiring"
+    within_days: int = Field(90, ge=1, le=365)
+    ads_read: int = Field(5, ge=0, le=5)
+
+
+class LeaderRule(Strict):
+    """A new senior leader (PLAN-V30 T2-4): a key executive with a senior title (the tracking's own
+    matcher, `core.coresignal.moves.leader_role`) who joined in the last `within_days`. 180 is the
+    tracking's own number (`moves.RECENT_DAYS`), so a new leader means the same everywhere."""
+
+    sign: SignId = "new_leader"
+    within_days: int = Field(180, ge=1, le=730)
+
+
+class LocationRule(Strict):
+    """A new office or city (PLAN-V30 T2-4): one the newest snapshot has and the one before
+    didn't."""
+
+    sign: SignId = "new_location"
+
+
+class FundingRule(Strict):
+    """A capital raise (PLAN-V30 T2-4): a funding round of one of these kinds (whole words, like
+    "series b" or "private equity"), announced in the last `triggers.recent_months`, adds `sign`
+    (a growth sign the searches also look for) and the card's `booster` (can pay)."""
+
+    sign: SignId = "capital_raise"
+    booster: SignId = "can_pay"
+    rounds: list[Annotated[str, Field(min_length=2, max_length=40)]] = Field(default_factory=list)
+
+
+class CoreSignalSigns(Strict):
+    """Signs from Core Signal's numbers, added by code while `size.growth_sources` lists it
+    (PLAN-V30 T2-4, choice 16, `coresignal_signs.py`). Their strengths are in `triggers` (TBC with
+    Levi, L5). Defaults, so the website's types take this part as optional."""
+
+    office_roles: OfficeRolesRule = Field(default_factory=OfficeRolesRule)
+    new_leader: LeaderRule = Field(default_factory=LeaderRule)
+    new_location: LocationRule = Field(default_factory=LocationRule)
+    funding: FundingRule = Field(default_factory=FundingRule)
+
+    @property
+    def own_signs(self) -> list[str]:
+        """The signs only Core Signal's numbers give: no search looks for them, and Claude never
+        reports them."""
+        return [self.office_roles.sign, self.new_leader.sign, self.new_location.sign]
+
+
 class TbcNote(Strict):
     key: str
     note: str
@@ -682,6 +758,11 @@ class Criteria(Strict):
     label: str
     cities: Cities
     size: Size
+    # PLAN-V30 T2-2 (choice 14): where discovery finds companies by their numbers, besides the web
+    # and the property tools. core_signal: Core Signal's free search, then paid reads of the top few
+    # (`coresignal_trigger.py`). The empty list keeps it off. A default_factory, so the website's
+    # types take it as optional, like `size.growth_sources`.
+    trigger_sources: list[GrowthSource] = Field(default_factory=list)
     data_sources: DataSources
     conflicts: Conflicts
     fitout: Fitout
@@ -692,6 +773,8 @@ class Criteria(Strict):
     office_age: OfficeAge
     move_stage: MoveStageRules  # PLAN-V29 T1-1
     triggers: Triggers
+    # PLAN-V30 T2-4: the signs Core Signal's numbers add, by code
+    core_signal_signs: CoreSignalSigns = Field(default_factory=CoreSignalSigns)
     rivals: Rivals
     automatic_look_back: AutomaticLookBack  # PLAN-V29 T2-1
     boosters: list[Item]
@@ -831,6 +914,20 @@ class Criteria(Strict):
         return self
 
     @model_validator(mode="after")
+    def check_trigger_sources(self) -> Self:
+        """Core Signal as a trigger (PLAN-V30 T2-2) reads the same numbers the research shows on
+        the card, so it is on only while the research reads them too (`size.growth_sources`)."""
+        if len(set(self.trigger_sources)) != len(self.trigger_sources):
+            raise ValueError("trigger_sources lists a source twice")
+        missing = sorted(set(self.trigger_sources) - set(self.size.growth_sources))
+        if missing:
+            raise ValueError(
+                f"trigger_sources lists {', '.join(missing)}, so size.growth_sources must list it "
+                "too: the research shows the numbers the trigger found"
+            )
+        return self
+
+    @model_validator(mode="after")
     def check_growth_numbers_sign(self) -> Self:
         """The sign a growth source's numbers add (PLAN-V29 T2-3) is one of the score's growth
         signs, so it counts as growth first (T1-3). Claude and the searches still report it too:
@@ -840,12 +937,47 @@ class Criteria(Strict):
             raise ValueError(f"size.growth_numbers.sign {sign!r} must be one of score.growth_signs")
         return self
 
+    @model_validator(mode="after")
+    def check_core_signal_signs(self) -> Self:
+        """PLAN-V30 T2-4: Core Signal's own signs are signs the rules know, one for each check, and
+        none is another rule's. The capital raise is a growth sign, and its booster one the rules
+        know."""
+        signs = self.core_signal_signs
+        known = {trigger.id for trigger in self.triggers.every}
+        own = signs.own_signs
+        unknown = sorted({*own, signs.funding.sign} - known)
+        if unknown:
+            raise ValueError(
+                f"core_signal_signs names signs that aren't triggers: {', '.join(unknown)}"
+            )
+        if len(set(own)) != len(own) or signs.funding.sign in own:
+            raise ValueError("core_signal_signs gives one sign to two checks")
+        taken = {self.rivals.sign, self.office_age.tenure_sign, self.move_stage.in_market_sign}
+        clash = sorted(set(own) & taken)
+        if clash:
+            raise ValueError(f"core_signal_signs uses another rule's sign: {', '.join(clash)}")
+        if signs.funding.sign not in self.score.growth_signs:
+            raise ValueError(
+                f"core_signal_signs.funding.sign {signs.funding.sign!r} must be one of "
+                "score.growth_signs"
+            )
+        if signs.funding.booster not in {booster.id for booster in self.boosters}:
+            raise ValueError(
+                f"core_signal_signs.funding.booster {signs.funding.booster!r} isn't a booster"
+            )
+        return self
+
     @property
     def made_by_code(self) -> set[str]:
         """The signs the code adds, never a search or Claude: the rivals' own (from the rivals
-        table), the old office's (from the office dates) and the one of a company looking for
-        space (from the move stage, PLAN-V29 T1-1)."""
-        return {self.rivals.sign, self.office_age.tenure_sign, self.move_stage.in_market_sign}
+        table), the old office's (from the office dates), the one of a company looking for
+        space (from the move stage, PLAN-V29 T1-1), and Core Signal's own (PLAN-V30 T2-4)."""
+        return {
+            self.rivals.sign,
+            self.office_age.tenure_sign,
+            self.move_stage.in_market_sign,
+            *self.core_signal_signs.own_signs,
+        }
 
     @property
     def searchable_triggers(self) -> list[Item]:
@@ -857,9 +989,13 @@ class Criteria(Strict):
     @property
     def claude_triggers(self) -> list[Item]:
         """The signs Claude may report: every sign but the old office's, which the code adds from
-        the office dates (PLAN-V11 C1), and the one of a company looking for space, which the
-        code adds from the move stage (PLAN-V29 T1-1)."""
-        made_elsewhere = {self.office_age.tenure_sign, self.move_stage.in_market_sign}
+        the office dates (PLAN-V11 C1), the one of a company looking for space, which the code
+        adds from the move stage (PLAN-V29 T1-1), and Core Signal's own (PLAN-V30 T2-4)."""
+        made_elsewhere = {
+            self.office_age.tenure_sign,
+            self.move_stage.in_market_sign,
+            *self.core_signal_signs.own_signs,
+        }
         return [t for t in self.triggers.every if t.id not in made_elsewhere]
 
     @model_validator(mode="after")
@@ -1058,6 +1194,56 @@ class IndustrySearches(Strict):
         return self
 
 
+CoreSignalWord = Annotated[str, Field(min_length=2, max_length=80)]
+
+
+def _word_key(word: str) -> str:
+    return " ".join(word.casefold().split())
+
+
+class CoreSignalSearch(Strict):
+    """The words of Core Signal's free company search (PLAN-V30 T2-2, choice 14), for a discovery
+    run while `trigger_sources` in criteria.yaml lists `core_signal`. The code is
+    `coresignal_trigger.py`. Nothing from a web page or HubSpot goes into the search: only these
+    words, the run's places and the rules' numbers.
+
+    - `sectors`: Core Signal's own industry names (a professional network's list) for each of
+      Levi's priority sectors. A company found is in one of them.
+    - `left_out`: Core Signal's industry names that an exclusion leaves out (law firms, government,
+      not-for-profits, big banks, competitors). A company in one is never found.
+    - `growth_filter`: the search also asks for the growth marks (`size.growth_numbers`), best
+      first. Off: the paid read checks growth on its own. TBC: T1-4 finds out whether a search can
+      filter on growth.
+    - `office_roles` (PLAN-V30 T2-4): the words of the office's own roles, for the free job ad
+      search of the office roles sign (`core_signal_signs.office_roles`), like "facilities".
+
+    Every name is TBC until T1-4 shows the names Core Signal uses. Defaults, so the website's types
+    take this part as optional."""
+
+    sectors: dict[str, list[CoreSignalWord]] = Field(default_factory=dict)
+    left_out: list[CoreSignalWord] = Field(default_factory=list)
+    growth_filter: bool = False
+    office_roles: list[CoreSignalWord] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def check_words(self) -> Self:
+        empty = sorted(sector for sector, names in self.sectors.items() if not names)
+        if empty:
+            raise ValueError(f"core_signal.sectors has no industry names for: {', '.join(empty)}")
+        found = [_word_key(name) for names in self.sectors.values() for name in names]
+        if len(set(found)) != len(found):
+            raise ValueError("core_signal.sectors lists an industry name twice")
+        left_out = [_word_key(name) for name in self.left_out]
+        if len(set(left_out)) != len(left_out):
+            raise ValueError("core_signal.left_out lists an industry name twice")
+        both = sorted(set(found) & set(left_out))
+        if both:
+            raise ValueError(
+                f"An industry name is in core_signal.sectors and left_out: {', '.join(both)}"
+            )
+        return self
+
+
 class Queries(Strict):
     areas: dict[str, dict[Literal["cbd", "inner"], list[str]]]
     discovery: dict[str, list[str]]
@@ -1065,6 +1251,8 @@ class Queries(Strict):
     company: dict[Literal["property", "people", "money", "tenure", "dampeners"], list[str]]
     source_groups: dict[str, SourceGroup]
     sweeps: Sweeps  # PLAN-V21 T1-3
+    # PLAN-V30 T2-2: Core Signal's free company search, for the trigger
+    core_signal: CoreSignalSearch = Field(default_factory=CoreSignalSearch)
 
     def groups_for_angle(self, angle: str) -> list[SourceGroup]:
         """The source groups a company's research asks in this angle."""
@@ -1246,7 +1434,31 @@ class LeadFinderRules(Strict):
             raise ValueError(f"No areas in queries.yaml for: {', '.join(no_areas)}")
         self._check_sweeps(trigger_ids)
         self._check_industries(trigger_ids)
+        self._check_core_signal_search()
         return self
+
+    def _check_core_signal_search(self) -> None:
+        """PLAN-V30 T2-2: the trigger's search names Levi's priority sectors only, and has words for
+        at least one of them while the rules list Core Signal as a trigger."""
+        search = self.queries.core_signal
+        priority = self.criteria.industries.priority_sectors
+        outside = sorted(set(search.sectors) - set(priority))
+        if outside:
+            raise ValueError(
+                f"core_signal.sectors names sectors that aren't priority sectors: "
+                f"{', '.join(outside)}"
+            )
+        if self.criteria.trigger_sources and not search.sectors:
+            raise ValueError(
+                "trigger_sources lists core_signal, so core_signal.sectors needs the industry "
+                "names its search looks for"
+            )
+        # PLAN-V30 T2-4: the words of the office roles sign
+        if self.criteria.core_signal_signs.office_roles.ads_read and not search.office_roles:
+            raise ValueError(
+                "core_signal.office_roles needs the office roles' words while "
+                "core_signal_signs.office_roles.ads_read is above 0 (0 turns the check off)"
+            )
 
     def _check_industries(self, searchable: set[str]) -> None:
         """Levi's top industries (PLAN-V29 T2-2): their sign is one a search can look for, and each

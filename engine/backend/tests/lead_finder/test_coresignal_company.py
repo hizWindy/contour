@@ -531,7 +531,7 @@ async def test_a_bug_in_the_lookup_is_a_line_and_never_stops_the_lead(
 async def test_the_growth_facts_reach_the_card_with_their_source_and_add_fast_growth(
     session: AsyncSession,
 ) -> None:
-    fake = FakeCoreSignal()
+    fake = FakeCoreSignal(job_ids=[])  # no job ads: the office roles are tested apart
     card = await research_northwind(session, RULES, coresignal=fake)
 
     assert fake.calls == [NORTHWIND]
@@ -542,10 +542,16 @@ async def test_the_growth_facts_reach_the_card_with_their_source_and_add_fast_gr
     assert growth.headcount_change_12m == 24.0
     assert growth.added_sign == "fast_growth"
     assert growth.company == "Northwind Logistics Pty Ltd"
+    # PLAN-V30 T2-4: the sign counts Australia first (230 to 280), and the read's Series B and new
+    # COO are signs of their own
+    assert (growth.headcount_au, growth.headcount_au_12m_ago) == (280, 230)
     ours = [sign for sign in card.triggers if sign.trigger.source_url == SOURCE_URL]
-    assert [sign.trigger.id for sign in ours] == ["fast_growth"]
-    assert ours[0].trigger.what_happened.startswith("Core Signal: its headcount grew 24%")
-    assert ours[0].strength == "very_high"
+    assert [sign.trigger.id for sign in ours] == ["fast_growth", "capital_raise", "new_leader"]
+    assert ours[0].trigger.what_happened == (
+        "Core Signal: its headcount in Australia grew 21.7% in 12 months (230 to 280), and it has "
+        "14 job ads open."
+    )
+    assert [sign.strength for sign in ours] == ["very_high", "high", "medium"]
 
     saved = await session.scalar(select(Lead.card).where(Lead.id == card.id))
     assert saved is not None and saved["growth"]["headcount_change_12m"] == 24.0
@@ -577,7 +583,7 @@ async def test_no_database_connection_is_held_while_core_signal_answers(
 async def test_numbers_under_the_marks_reach_the_card_but_add_no_sign(
     session: AsyncSession,
 ) -> None:
-    fake = FakeCoreSignal()
+    fake = FakeCoreSignal(job_ids=[])
     card = await research_northwind(
         session, RULES, coresignal=fake, website=SAMPLE_LOGISTICS, company="Sample Logistics"
     )
@@ -834,7 +840,7 @@ async def test_a_fresh_snapshot_of_any_read_serves_the_research_free_and_whole(
         read_at=datetime.now(UTC) - timedelta(days=7),
     )
     await session.commit()
-    fake = FakeCoreSignal()
+    fake = FakeCoreSignal(job_ids=[])
     card = await research_northwind(session, RULES, coresignal=fake)
 
     assert fake.calls == [] and fake.credits_used == 0

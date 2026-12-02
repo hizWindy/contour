@@ -11,7 +11,9 @@ resume continues where it stopped instead of paying twice.
   adds up to `rivals.per_run` pending rivals of booming companies in its cities, with the weak
   sign `rival_growth`, and the
   new items of each property tool it picked, each with its sign (PLAN-V16 T1-8,
-  `run_sources.py`). A discovery run that leaves out the web has no slices, and goes straight to
+  `run_sources.py`), and, while the rules list Core Signal as a trigger, the growing companies its
+  search finds, the top few read and paid for (PLAN-V30 T2-2, `coresignal_trigger.py`). A
+  discovery run that leaves out the web has no slices, and goes straight to
   `merge`. The other modes already know their companies (`State.known`): the watchlist, the
   typed list, the test set.
 - `discover`: one Claude request per slice, side by side (the run's discover gate). It holds the
@@ -63,6 +65,14 @@ from langgraph.types import Send  # noqa: E402
 from sqlalchemy import and_, func, or_, select  # noqa: E402
 
 from apps.lead_finder.context import CreditMeter  # noqa: E402
+from apps.lead_finder.coresignal_company import is_core_signal_link  # noqa: E402
+from apps.lead_finder.coresignal_trigger import (  # noqa: E402
+    NO_KEY,
+    feed_events,
+    find_growing,
+    skipped_of,
+    trigger_on,
+)
 from apps.lead_finder.goal import goal_for_run, good_of  # noqa: E402
 from apps.lead_finder.params import DiscoveryParams  # noqa: E402
 from apps.lead_finder.prompts import discover_prompt  # noqa: E402
@@ -92,6 +102,7 @@ from apps.lead_finder.steps.discover import Found, discover_slice  # noqa: E402
 from apps.lead_finder.steps.merge import Merged, merge  # noqa: E402
 from apps.lead_finder.steps.plan import (  # noqa: E402
     Slice,
+    is_national,
     left_out_words,
     make_slices,
     run_cities,
@@ -110,6 +121,7 @@ from apps.lead_finder.steps.state import (  # noqa: E402
 )
 from apps.lead_finder.tables import Lead, company_key  # noqa: E402
 from core.claude.budget import BudgetSpent  # noqa: E402
+from core.coresignal.client import get_coresignal  # noqa: E402
 from core.hubspot.matching import HubSpotMatch, match_company  # noqa: E402
 from core.runs.schemas import (  # noqa: E402
     LEAD_SOURCES,
@@ -205,7 +217,10 @@ async def plan(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
     if tools:
         async with ctx.session() as session:
             feed = await feed_candidates(session, ctx.params, run.rules, tools, datetime.now(UTC))
-    extra = [*rivals, *feed]
+    # Core Signal as a trigger (PLAN-V30 T2-2): growing companies from its free search, the top
+    # few read and paid for. Off unless the rules list it
+    numbers = await _found_by_numbers(run) if trigger_on(run.rules) else []
+    extra = [*rivals, *feed, *numbers]
     await ctx.emit_event(
         PlanReadyData(slices=len(slices), companies=len(extra), labels=[s.label for s in slices])
     )
@@ -227,6 +242,36 @@ async def plan(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
             )
         ctx.totals.counts.goal = found["goal"]
     return found
+
+
+async def _found_by_numbers(run: RunCtx) -> list[Found]:
+    """The growing companies Core Signal finds for this run (`coresignal_trigger.py`), and its
+    lines in the feed: "Found by Core Signal: 6", and who it left out and why. Without a key the
+    feed says so once, and the run goes on with the web."""
+    ctx = run.run
+    client = get_coresignal(ctx.settings)
+    if client is None:
+        await ctx.emit_event(RunProblemData(message=NO_KEY))
+        return []
+    try:
+        result = await find_growing(
+            client,
+            ctx.session_factory,
+            run.rules,
+            ctx.settings,
+            run_cities(ctx.params, run.rules),
+            run.coresignal_credits,
+            datetime.now(UTC),
+            national=is_national(ctx.params, run.rules),
+            run_id=ctx.run_id,
+        )
+    finally:
+        await client.aclose()
+    events = feed_events(result, ctx.settings)
+    ctx.totals.counts.skipped += skipped_of(events)
+    for event in events:
+        await ctx.emit_event(event)
+    return result.found
 
 
 def after_plan(state: State) -> list[Send] | str:
@@ -761,7 +806,8 @@ async def _leads_by_source(
     ctx: RunContext[Any], chosen: list[CompanyTask], rules: LeadFinderRules
 ) -> dict[str, int]:
     """How many of the run's leads each source found (PLAN-V16 T1-8): a company discovery found
-    through a property tool's feed counts for that tool, and one it found on the web for the web.
+    through a property tool's feed counts for that tool, one Core Signal's numbers found for
+    `core_signal` (PLAN-V30 T2-2, only when it found one), and one it found on the web for the web.
     A company two sources found counts for each."""
     async with ctx.session() as session:
         saved = set(
@@ -771,7 +817,12 @@ async def _leads_by_source(
     for task in chosen:
         if company_key(task["name"]) not in saved:
             continue
-        sources = {tool_of(signal["url"], rules.criteria) or "web" for signal in task["signals"]}
+        sources = {
+            "core_signal"
+            if is_core_signal_link(signal["url"])
+            else tool_of(signal["url"], rules.criteria) or "web"
+            for signal in task["signals"]
+        }
         for source in sources:
             found[source] = found.get(source, 0) + 1
     return found

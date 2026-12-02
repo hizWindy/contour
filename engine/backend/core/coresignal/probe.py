@@ -36,7 +36,7 @@ from core.coresignal.client import (
     CoreSignal,
     Heard,
 )
-from core.coresignal.errors import CoreSignalError, CoreSignalMonthSpent
+from core.coresignal.errors import CoreSignalError, CoreSignalMonthSpent, CoreSignalTimeout
 from core.coresignal.growth import domain_key
 from core.coresignal.record import (
     AMOUNT_KEYS,
@@ -310,7 +310,7 @@ async def run_check(
     report.charged = _charged(heard)
     report.lines.append(
         f"Credits charged by this check: {report.charged} (only an answer that finds something "
-        "is charged)."
+        "is charged; a read that timed out may add its credits)."
     )
     return report
 
@@ -425,7 +425,12 @@ async def _paid_part(
         except CoreSignalError as error:
             failed += 1
             refused_plan = refused_plan or error.status == 403
-            report.lines.append(f"Company {place}: {error.title}.")
+            maybe = (
+                f" It may have been charged, so its {CREDITS_PER_COMPANY} credits stay counted."
+                if isinstance(error, CoreSignalTimeout)
+                else ""
+            )
+            report.lines.append(f"Company {place}: {error.title}.{maybe}")
             continue
         answers = _answers(heard, mark)
         refused_fields = refused_fields or any(item.status in (400, 422) for item in answers)

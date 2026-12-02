@@ -5725,6 +5725,53 @@ export interface components {
             /** Scopes */
             scopes: components["schemas"]["ScopeOut"][];
         };
+        /**
+         * CoreSignalSearch
+         * @description The words of Core Signal's free company search (PLAN-V30 T2-2, choice 14), for a discovery
+         *     run while `trigger_sources` in criteria.yaml lists `core_signal`. The code is
+         *     `coresignal_trigger.py`. Nothing from a web page or HubSpot goes into the search: only these
+         *     words, the run's places and the rules' numbers.
+         *
+         *     - `sectors`: Core Signal's own industry names (a professional network's list) for each of
+         *       Levi's priority sectors. A company found is in one of them.
+         *     - `left_out`: Core Signal's industry names that an exclusion leaves out (law firms, government,
+         *       not-for-profits, big banks, competitors). A company in one is never found.
+         *     - `growth_filter`: the search also asks for the growth marks (`size.growth_numbers`), best
+         *       first. Off: the paid read checks growth on its own. TBC: T1-4 finds out whether a search can
+         *       filter on growth.
+         *     - `office_roles` (PLAN-V30 T2-4): the words of the office's own roles, for the free job ad
+         *       search of the office roles sign (`core_signal_signs.office_roles`), like "facilities".
+         *
+         *     Every name is TBC until T1-4 shows the names Core Signal uses. Defaults, so the website's types
+         *     take this part as optional.
+         */
+        CoreSignalSearch: {
+            /**
+             * Growth Filter
+             * @default false
+             */
+            growth_filter: boolean;
+            /** Left Out */
+            left_out?: string[];
+            /** Office Roles */
+            office_roles?: string[];
+            /** Sectors */
+            sectors?: {
+                [key: string]: string[];
+            };
+        };
+        /**
+         * CoreSignalSigns
+         * @description Signs from Core Signal's numbers, added by code while `size.growth_sources` lists it
+         *     (PLAN-V30 T2-4, choice 16, `coresignal_signs.py`). Their strengths are in `triggers` (TBC with
+         *     Levi, L5). Defaults, so the website's types take this part as optional.
+         */
+        CoreSignalSigns: {
+            funding?: components["schemas"]["FundingRule"];
+            new_leader?: components["schemas"]["LeaderRule"];
+            new_location?: components["schemas"]["LocationRule"];
+            office_roles?: components["schemas"]["OfficeRolesRule"];
+        };
         /** CoreSignalUsage */
         CoreSignalUsage: {
             /**
@@ -5798,6 +5845,7 @@ export interface components {
             boosters: components["schemas"]["Item"][];
             cities: components["schemas"]["Cities"];
             conflicts: components["schemas"]["Conflicts"];
+            core_signal_signs?: components["schemas"]["CoreSignalSigns"];
             /** Dampeners */
             dampeners: components["schemas"]["DampenerRule"][];
             data_sources: components["schemas"]["DataSources"];
@@ -5825,6 +5873,8 @@ export interface components {
             };
             /** Tbc */
             tbc: components["schemas"]["TbcNote"][];
+            /** Trigger Sources */
+            trigger_sources?: "core_signal"[];
             triggers: components["schemas"]["Triggers"];
         };
         /**
@@ -5894,7 +5944,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "recent_fitout" | "outsourcing" | "competitor_tie" | "procurement" | "financial_stress";
+            id: "recent_fitout" | "outsourcing" | "competitor_tie" | "procurement" | "financial_stress" | "shrinking";
             /** Label */
             label: string;
             /**
@@ -5986,13 +6036,18 @@ export interface components {
          *       kind gets `strength`.
          *     - `financial_stress`: `waived_by` are the signs that make it part of a consolidation that
          *       creates a move, when it takes nothing off (his "unless").
+         *     - `shrinking` (PLAN-V30 T2-4, TBC with Levi): the headcount fell `down_pct` per cent or more
+         *       in 12 months, by a growth source's numbers (Core Signal's, in Australia when it has them).
+         *       It has `waived_by` too, like financial stress.
          */
         DampenerRule: {
+            /** Down Pct */
+            down_pct?: number | null;
             /**
              * Id
              * @enum {string}
              */
-            id: "recent_fitout" | "outsourcing" | "competitor_tie" | "procurement" | "financial_stress";
+            id: "recent_fitout" | "outsourcing" | "competitor_tie" | "procurement" | "financial_stress" | "shrinking";
             /** Kinds */
             kinds?: {
                 [key: string]: "strong" | "moderate";
@@ -7498,6 +7553,26 @@ export interface components {
             text: string;
         };
         /**
+         * FundingRule
+         * @description A capital raise (PLAN-V30 T2-4): a funding round of one of these kinds (whole words, like
+         *     "series b" or "private equity"), announced in the last `triggers.recent_months`, adds `sign`
+         *     (a growth sign the searches also look for) and the card's `booster` (can pay).
+         */
+        FundingRule: {
+            /**
+             * Booster
+             * @default can_pay
+             */
+            booster: string;
+            /** Rounds */
+            rounds?: string[];
+            /**
+             * Sign
+             * @default capital_raise
+             */
+            sign: string;
+        };
+        /**
          * GrowthFacts
          * @description A company's growth numbers on the lead card (PLAN-V29 T2-3), with their source: the Growth
          *     part every screen shows (`GrowthSummary`, PLAN-V30 choice 10) and the card's own fields. A
@@ -7507,7 +7582,7 @@ export interface components {
         GrowthFacts: {
             /**
              * Added Sign
-             * @description The sign these numbers added, fast_growth, when the count grew 20% or more in 12 months or there are 10 or more job ads open (TBC with Levi). Empty when they added none.
+             * @description The sign these numbers added, fast_growth, when the count grew 20% or more in 12 months or there are 10 or more job ads open (TBC with Levi). The count is the one in Australia when Core Signal has it (PLAN-V30 T2-4). Empty when they added none.
              */
             added_sign: string | null;
             /**
@@ -7530,6 +7605,11 @@ export interface components {
              * @description The same count in Australia, when Core Signal has it
              */
             headcount_au: number | null;
+            /**
+             * Headcount Au 12M Ago
+             * @description The headcount in Australia 12 months before, when Core Signal has it (PLAN-V30 T2-4). With `headcount_au`, the fast growth sign and the shrinking dampener count Australia first
+             */
+            headcount_au_12m_ago?: number | null;
             /**
              * Headcount Change 12M
              * @description How much that count changed in 12 months, in per cent to one decimal, like 24.0 for about a quarter more. Empty when either count isn't known
@@ -8975,6 +9055,24 @@ export interface components {
             web_searches: number;
         };
         /**
+         * LeaderRule
+         * @description A new senior leader (PLAN-V30 T2-4): a key executive with a senior title (the tracking's own
+         *     matcher, `core.coresignal.moves.leader_role`) who joined in the last `within_days`. 180 is the
+         *     tracking's own number (`moves.RECENT_DAYS`), so a new leader means the same everywhere.
+         */
+        LeaderRule: {
+            /**
+             * Sign
+             * @default new_leader
+             */
+            sign: string;
+            /**
+             * Within Days
+             * @default 180
+             */
+            within_days: number;
+        };
+        /**
          * LearnedNameIn
          * @description A name the rep fixed on the card: the words as heard, and the company they picked.
          */
@@ -9031,6 +9129,18 @@ export interface components {
             items: components["schemas"]["LearnedNameOut"][];
             /** Total */
             total: number;
+        };
+        /**
+         * LocationRule
+         * @description A new office or city (PLAN-V30 T2-4): one the newest snapshot has and the one before
+         *     didn't.
+         */
+        LocationRule: {
+            /**
+             * Sign
+             * @default new_location
+             */
+            sign: string;
         };
         /** LockOut */
         LockOut: {
@@ -9977,6 +10087,30 @@ export interface components {
             /** Tenure Years */
             tenure_years: number;
         };
+        /**
+         * OfficeRolesRule
+         * @description Hiring for the office itself (PLAN-V30 T2-4): Core Signal's job ads for the office's own
+         *     roles (`office_roles` in queries.yaml), posted in Australia in the last `within_days`. The
+         *     search is free; each ad read is 1 credit, at most `ads_read` a company (the plan's 5). 0 turns
+         *     the check off.
+         */
+        OfficeRolesRule: {
+            /**
+             * Ads Read
+             * @default 5
+             */
+            ads_read: number;
+            /**
+             * Sign
+             * @default office_roles_hiring
+             */
+            sign: string;
+            /**
+             * Within Days
+             * @default 90
+             */
+            within_days: number;
+        };
         /** OptionCaps */
         OptionCaps: {
             /** Company Cap Usd */
@@ -10837,6 +10971,7 @@ export interface components {
             company: {
                 [key: string]: string[];
             };
+            core_signal?: components["schemas"]["CoreSignalSearch"];
             /** Discovery */
             discovery: {
                 [key: string]: string[];
