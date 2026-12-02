@@ -6,9 +6,11 @@ lacks is unknown, so its check says "not known yet". `save_rejudged` (`rejudge -
 new verdict on each lead: its result, score, tier and confidence (PLAN-V16 T1-6).
 
 **Core Signal's newest numbers** (PLAN-V30 choice 13): while the rules list Core Signal, a lead
-whose website has a snapshot newer than its card's own read is judged with that snapshot's
-numbers (`regrow`): the card's growth numbers become the newest, and Core Signal's sign goes when
-the newest numbers no longer meet the marks, or comes when they now do. The snapshots are read
+whose website has a snapshot newer than its card's own read, and read in the last 92 days
+(`REGROW_DAYS`, as My accounts; TBC with Levi, L5), is judged with that snapshot's numbers
+(`regrow`): the card's growth numbers become the newest, and Core Signal's sign goes when the
+newest numbers no longer meet the marks, or comes when they now do. An older snapshot changes
+nothing: the card keeps the numbers, words and signs it shows. The snapshots are read
 free, a few queries for every lead, and nothing asks Core Signal. A lead from HubSpot, which Core
 Signal is never asked about, is left as it is, and so is every lead while the rules don't list
 Core Signal. `rejudge --save` saves the new numbers and sign with the verdict. A snapshot whose
@@ -103,7 +105,8 @@ def rejudge(
 ) -> Rejudged:
     """The lead as the current rules judge it, and what changed from its saved rule checks. With
     `snapshot` (the newest of the lead's website, PLAN-V30), Core Signal's numbers and sign are
-    the snapshot's when it is newer than the card's own read."""
+    the snapshot's when it is newer than the card's own read and was read in the last 92 days
+    before `today` (`regrow`)."""
     facts = CompanyFacts.model_validate(card["facts"])
     hubspot = TypeAdapter(HubSpotMatch).validate_python(card["hubspot"])
     growth = card_growth(card)

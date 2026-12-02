@@ -35,7 +35,8 @@ and the card says it apart (`LeadCard.growth_problem`, from `growth_problem_of`)
 numbers, one without and one whose read failed are told apart.
 
 `regrow` is `rejudge`'s part (PLAN-V30 choice 13): the card's numbers and Core Signal's sign as the
-newest snapshot has them, so the sign can go as well as come. `growth_marks` gives the rules' marks
+newest snapshot has them, so the sign can go as well as come, when that snapshot was read in the
+last `REGROW_DAYS` (92, as My accounts; TBC with Levi, L5). `growth_marks` gives the rules' marks
 to other projects (`AppSpec.growth_marks`), like My accounts' free pass.
 
 Nothing here ever raises, except a cancel: whatever goes wrong is a line in the card's problems.
@@ -47,7 +48,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import Any, Final
 
 from pydantic import ConfigDict, Field, ValidationError
 from sqlalchemy import select
@@ -97,6 +98,7 @@ from core.coresignal.growth import (
     change_pct,
     growth_summary,
     newest_by_domain,
+    read_on_of,
     save_snapshot,
     snapshots_of,
 )
@@ -110,6 +112,10 @@ PROBLEM = "Core Signal growth numbers"  # starts each line this step adds to the
 STEP_SECONDS = 60.0  # the whole read, so a slow Core Signal can't hold a research for long
 MAX_TEXT_CHARS = 120  # a name or a country: one line, cut after reading
 MAX_SIGN_CHARS = 240
+# `regrow` (rejudge) uses a snapshot read in the last this many days only, counted in Melbourne
+# days: an older one changes no sign and no number on a card. The same as My accounts' growth
+# reason (`GROWTH_DAYS`). TBC with Levi (L5).
+REGROW_DAYS: Final = 92
 
 
 class GrowthFacts(GrowthSummary):
@@ -650,7 +656,15 @@ def regrow(
     first, then the newest numbers' signs are added when they meet their rules, so a sign can go
     as well as come: fast growth, a capital raise and a new leader (PLAN-V30 T2-4), and its "can
     pay". A snapshot of another company leaves the card with none and says so in `problem`, as a
-    research's card does. Pure code: the caller reads the snapshot, for free."""
+    research's card does. Pure code: the caller reads the snapshot, for free.
+
+    None too when the snapshot was read more than `REGROW_DAYS` (92) Melbourne days before
+    `today`: old numbers are no news, so they add, change or take away no sign, and a year-old
+    read can't add fast growth to a card with no numbers. The card then keeps the numbers, words
+    and signs it already shows, from its own read, however old; none is copied from the old
+    snapshot."""
+    if (today - read_on_of(snapshot.read_at)).days > REGROW_DAYS:
+        return None
     if growth is not None and snapshot.read_at < growth.read_at:
         return None
     growth_sign_id = rules.criteria.size.growth_numbers.sign

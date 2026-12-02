@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder.coresignal_company import (
     PROBLEM,
+    REGROW_DAYS,
     SOURCE_URL,
     build_details,
     growth_for_card,
@@ -36,7 +37,7 @@ from apps.lead_finder.research import ResearchRequest, research_company
 from apps.lead_finder.rules import load_rules
 from apps.lead_finder.tables import Lead
 from core.config import get_settings
-from core.coresignal.growth import GrowthSnapshot, save_snapshot
+from core.coresignal.growth import GrowthSnapshot, read_on_of, save_snapshot
 from core.coresignal.record import GrowthRecord, read_record
 from tests.core.coresignal_fake import (
     NORTHWIND,
@@ -77,14 +78,14 @@ def snapshot(record: GrowthRecord, read_at: datetime = LATER) -> GrowthSnapshot:
     )
 
 
-def card_with(record: GrowthRecord | None) -> dict[str, Any]:
-    """A saved card of Northwind whose research read `record` on FIRST_READ: its growth numbers,
+def card_with(record: GrowthRecord | None, read_at: datetime = FIRST_READ) -> dict[str, Any]:
+    """A saved card of Northwind whose research read `record` on `read_at`: its growth numbers,
     and Core Signal's sign when they met the marks. None: Core Signal gave no numbers."""
     card = make_card(uuid.uuid4(), COMPANY)
     facts = make_facts(name=COMPANY, website=fact(NORTHWIND))
     growth = None
     if record is not None:
-        details = build_details(record, NORTHWIND, FIRST_READ)
+        details = build_details(record, NORTHWIND, read_at)
         growth, _ = growth_for_card(details, COMPANY, RULES, record=record)
         facts = with_growth_sign(facts, growth, RULES)
     card["facts"] = facts.model_dump(mode="json")
@@ -162,6 +163,42 @@ def test_a_snapshot_no_newer_than_the_cards_own_read_changes_nothing() -> None:
 
     assert item.regrown is None and item.now == plain.now
     assert SIGN_GONE not in item.changes
+
+
+# In Melbourne days before TODAY (2 Dec): 1 Sep is 92 days, 31 Aug is 93
+DAY_92 = datetime(2026, 8, 31, 14, 30, tzinfo=UTC)  # 1 Sep, 12:30 am in Melbourne
+DAY_93 = datetime(2026, 8, 31, 13, 30, tzinfo=UTC)  # 31 Aug, 11:30 pm in Melbourne
+A_YEAR_AGO = datetime(2025, 12, 1, 22, 0, tzinfo=UTC)
+
+
+def test_a_snapshot_older_than_92_days_adds_no_sign_to_a_card_with_no_numbers() -> None:
+    """A year-old read can't add fast growth (PLAN-V30's review): only a snapshot read in the last
+    92 Melbourne days, as My accounts counts them, changes a card."""
+    assert REGROW_DAYS == 92
+    growing = read_record(NORTHWIND_ANSWER)  # 24% and 14 job ads: fast growth
+    card = card_with(None)
+    for old in (A_YEAR_AGO, DAY_93):
+        item = rejudge(COMPANY, "pass", 60, card, RULES, TODAY, snapshot=snapshot(growing, old))
+        assert item.regrown is None
+        assert not [s for s in item.now.triggers if s.trigger.source_url == SOURCE_URL]
+        assert SIGN_CAME not in item.changes
+    item = rejudge(COMPANY, "pass", 60, card, RULES, TODAY, snapshot=snapshot(growing, DAY_92))
+    assert item.regrown is not None and item.regrown.sign_now  # 92 days: still counts
+
+
+def test_an_old_snapshot_leaves_the_cards_own_numbers_words_and_sign() -> None:
+    """The card read Northwind 200 days ago (fast growth). A flat snapshot from 150 days ago is
+    newer, but too old to change it: the card keeps what it shows, its own read's."""
+    card = card_with(read_record(NORTHWIND_ANSWER), FIRST_READ - timedelta(days=200))
+    flat = snapshot(flat_record(), FIRST_READ - timedelta(days=150))
+    item = rejudge(COMPANY, "pass", 80, card, RULES, TODAY, snapshot=flat)
+    plain = rejudge(COMPANY, "pass", 80, card, RULES, TODAY)
+
+    assert item.regrown is None and item.now == plain.now
+    assert SIGN_GONE not in item.changes
+    assert [s.trigger.id for s in item.now.triggers if s.trigger.source_url == SOURCE_URL] == [
+        "fast_growth"
+    ]
 
 
 def test_another_companys_snapshot_leaves_no_numbers_and_no_sign() -> None:
@@ -290,6 +327,41 @@ async def test_rejudge_save_keeps_the_line_when_the_newest_record_is_another_com
     assert saved.card["growth_problem"] == words
     assert growth_problem_in(saved.card) == words  # the company page's hook reads the same
     assert ANOTHER_COMPANY in saved.card["problems"]
+
+
+@pytest.mark.integration
+async def test_rejudge_save_never_adds_fast_growth_from_a_year_old_snapshot(
+    session: AsyncSession,
+) -> None:
+    """Core Signal didn't know Northwind's website at its research, so the card has no numbers. A
+    growing snapshot read a year ago is its website's newest: rejudge leaves the card as it is."""
+    card = await research_company(
+        session,
+        FakeEmbedder(),
+        FakeClaude(facts=make_facts(name=COMPANY, website=fact(None))),
+        RULES,
+        get_settings(),
+        ResearchRequest(company=COMPANY, city="Melbourne", website=NORTHWIND),
+        coresignal=FakeCoreSignal(answers={}, job_ids=[]),
+    )
+    assert card.growth is None
+    now = datetime.now(UTC)
+    await save_snapshot(
+        session,
+        domain=NORTHWIND,
+        record=read_record(NORTHWIND_ANSWER),  # 24% and 14 job ads: fast growth
+        purpose="tracking",
+        read_at=now - timedelta(days=365),
+    )
+    await session.commit()
+
+    (item,) = await save_rejudged(session, RULES, read_on_of(now))
+
+    assert item.regrown is None and SIGN_CAME not in item.changes
+    saved = await session.scalar(select(Lead).where(Lead.id == card.id))
+    assert saved is not None and saved.card["growth"] is None
+    assert not [s for s in saved.card["facts"]["triggers"] if s["source_url"] == SOURCE_URL]
+    assert "fast_growth" not in (saved.trigger_ids or [])
 
 
 @pytest.mark.integration
