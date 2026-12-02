@@ -155,7 +155,7 @@ describe("the Signs tab's Core Signal sign and boosters", () => {
 })
 
 describe('the shrinking dampener (PLAN-V30 T2-4)', () => {
-  const SHRINKING = 'Shrinking: headcount down 10% or more in 12 months'
+  const SHRINKING = 'Headcount down 10% or more in 12 months'
   const shrinking = (
     changes: Partial<LeadDetail['dampeners'][number]>,
   ): LeadDetail['dampeners'][number] => ({
