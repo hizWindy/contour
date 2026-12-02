@@ -216,6 +216,16 @@ export const OPEN_DEAL_ROW = row(
   [action('open_deal', 'Open a deal')],
 )
 
+/** A first meeting with a deal opened since: on a bar's list, with nothing to do. */
+export const MET_ROW = row(
+  'met',
+  '308',
+  'Sample Harbour',
+  'Met 9 days ago. Deal opened 2 days ago.',
+  [],
+  { meeting_id: 'm-805', deal_id: 'd-908' },
+)
+
 export const FUNNEL: DashboardFunnel = {
   kind: 'funnel',
   key: 'funnel',
@@ -288,9 +298,19 @@ export const REPS: DashboardBars = {
   key: 'first_meetings_by_rep',
   title: 'First meetings by rep, last 30 days',
   how_to_read:
-    "Each bar is one rep's first meetings with new leads. The line is each rep's target.",
+    "Each bar is one rep's first meetings with new leads. The line is each rep's target. Click a bar to see its meetings.",
   bars: [
-    { key: '7001', label: 'Jo Sample', value: '2', value_text: '2', target: '4', status: 'behind' },
+    {
+      key: '7001',
+      label: 'Jo Sample',
+      value: '2',
+      value_text: '2',
+      target: '4',
+      status: 'behind',
+      you: true,
+      rows: [OPEN_DEAL_ROW, MET_ROW],
+      rows_total: 2,
+    },
     {
       key: '7002',
       label: 'Sam Sample',
@@ -298,6 +318,9 @@ export const REPS: DashboardBars = {
       value_text: '1',
       target: '4',
       status: 'behind',
+      you: false,
+      rows: [{ ...MET_ROW, key: 'met:309', company: { ...MET_ROW.company, name: 'Sample Ridge' } }],
+      rows_total: 1,
     },
   ],
   target: '4',
@@ -310,7 +333,7 @@ export const MY_WEEKS: DashboardBars = {
   key: 'first_meetings_by_week',
   title: 'My first meetings, week by week',
   how_to_read:
-    "Each bar is one week's first meetings with new leads, to the day under it. The line is a week's share of the monthly target.",
+    "Each bar is one week's first meetings with new leads, to the day under it. The line is a week's share of the monthly target. Click a bar to see its meetings.",
   bars: WEEK_ENDS.map((day, index) => ({
     key: day,
     label: WEEK_LABELS[index] ?? day,
@@ -318,6 +341,9 @@ export const MY_WEEKS: DashboardBars = {
     value_text: String(index % 3),
     target: '0.9',
     status: null,
+    you: false,
+    rows: [OPEN_DEAL_ROW, MET_ROW].slice(0, index % 3),
+    rows_total: index % 3,
   })),
   target: '0.9',
   target_line: 'Target 0.9 a week',

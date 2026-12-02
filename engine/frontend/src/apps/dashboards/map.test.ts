@@ -1,13 +1,14 @@
 /**
  * The server's dashboard in the shared pieces' shape (`map.ts`, PLAN-V30 T4-1 and T4-2): the
  * server's words for counts, shares and ratios, money for `Money`, a blank target with no line and
- * no status, the answer split from its verdict, weeks named by their first day, and a stage's open
- * deals with the part that counts. Made-up names only.
+ * no status, the answer split from its verdict, weeks named by their first day, your own bar lit,
+ * and a stage's open deals with the part that counts. Made-up names only.
  */
 import { describe, expect, it } from 'vitest'
 import {
   answerOf,
   barsOf,
+  barsPickable,
   changeOf,
   dayLabel,
   kpiOf,
@@ -201,18 +202,25 @@ describe('the charts', () => {
     expect(steps.at(-1)).toMatchObject({ went_on_pct: null, stopped: null })
   })
 
-  it('draws each rep’s target as a tick, and lights this week in a chart of weeks', () => {
+  it('draws each rep’s target as a tick, lights your own bar, and this week in a chart of weeks', () => {
     const reps = barsOf(REPS)
     expect(reps[0]).toEqual({
       key: '7001',
       label: 'Jo Sample',
       value: { kind: 'count', value: 2, display: '2' },
       marker: { kind: 'count', value: 4, display: '4' },
-      highlight: false,
+      highlight: true,
     })
+    expect(reps[1]?.highlight).toBe(false)
     const weeks = barsOf(MY_WEEKS)
     expect(weeks.filter((bar) => bar.highlight).map((bar) => bar.label)).toEqual(['3 Dec'])
     expect(weeks[0]?.marker).toEqual({ kind: 'count', value: 0.9, display: '0.9' })
+  })
+
+  it('lets bars be picked only when the server sends what each counts', () => {
+    expect(barsPickable(REPS)).toBe(true)
+    const before = { ...REPS, bars: REPS.bars.map(({ rows: _rows, ...bar }) => bar) }
+    expect(barsPickable(before)).toBe(false)
   })
 
   it('draws each stage as its open deals, with the part that counts solid, and its deals in words', () => {

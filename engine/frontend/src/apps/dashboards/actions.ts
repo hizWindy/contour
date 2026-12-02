@@ -152,7 +152,7 @@ function nameHref(row: DashboardRow, access: RowAccess): string | null {
 
 /**
  * A row's small facts: a deal's company (unless its name says it), and whose it is on the whole
- * team's list. On Just me they are all yours.
+ * team's list. On Just me, or one rep's list, they are all the same person's.
  */
 function factsOf(row: DashboardRow, owners: boolean): string[] {
   const facts: string[] = []
@@ -170,13 +170,14 @@ export function itemOf(
   access: RowAccess,
   scope: DashboardScope,
   busy: string | null = null,
+  owners = scope === 'team',
 ): DoNextItem {
   return {
     key: row.key,
     name: row.deal?.name ?? row.company.name,
     href: nameHref(row, access),
     why: row.line,
-    facts: factsOf(row, scope === 'team'),
+    facts: factsOf(row, owners),
     actions: actionsOf(row, access, busy),
   }
 }
@@ -234,6 +235,8 @@ export interface PickedList {
   note?: string | null
   /** The words when the list is cut. Default: "The 25 most urgent of 40." */
   cut?: (shown: number, total: number) => string
+  /** Whose each row is, on the whole team's list (the default). Off for one rep's list. */
+  owners?: boolean
 }
 
 /**
@@ -252,7 +255,9 @@ export function listGroup(
   return {
     key: list.key,
     title: list.title,
-    items: list.rows.map((row) => itemOf(row, access, scope, busy)),
+    items: list.rows.map((row) =>
+      itemOf(row, access, scope, busy, (list.owners ?? true) && scope === 'team'),
+    ),
     total: list.total,
     note: said.length > 0 ? said.join(' ') : null,
   }

@@ -481,6 +481,56 @@ describe('the BD pipeline', () => {
     expect(step).toHaveAttribute('aria-pressed', 'false')
   })
 
+  it('lights your own bar, and lists a rep’s first meetings on a click, no deal yet first', async () => {
+    const { user } = renderAt('/dashboards/bd', { list: listOf([BD_MODULE]) })
+    await bdShown()
+    const reps = screen.getByRole('region', { name: 'First meetings by rep, last 30 days' })
+    expect(
+      within(within(reps).getByRole('list', { name: 'Key' }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['You', 'Everyone else', 'Target 4 a rep a month'])
+    const jo = within(reps).getByRole('button', { name: /^Jo Sample: 2\..* You\.$/ })
+    await user.click(jo)
+    expect(jo).toHaveAttribute('aria-pressed', 'true')
+    const list = screen.getByRole('region', { name: 'Do next' })
+    expect(within(list).getByRole('heading', { level: 3 })).toHaveTextContent(
+      "Jo Sample's first meetings, 2",
+    )
+    expect(
+      [...list.querySelectorAll<HTMLElement>('[data-item]')].map((item) => item.dataset.item),
+    ).toEqual(['open_deal:303', 'met:308'])
+    // A meeting with a deal opened since has nothing to do.
+    const met = list.querySelector<HTMLElement>('[data-item="met:308"]')
+    expect(met).toHaveTextContent('Met 9 days ago. Deal opened 2 days ago.')
+    // One rep's list: whose each row is goes without saying.
+    expect(met).not.toHaveTextContent('Jo Sample')
+    expect(within(met as HTMLElement).queryAllByRole('button')).toHaveLength(0)
+    expect(screen.getByText('2 first meetings for Jo Sample.')).toBeInTheDocument()
+
+    // A step picked lets the bar go: one list at a time.
+    await user.click(screen.getByRole('button', { name: /^Called: 8 leads/ }))
+    expect(jo).toHaveAttribute('aria-pressed', 'false')
+    expect(within(list).getByRole('heading', { level: 3 })).toHaveTextContent(
+      'Called, no meeting yet, 28',
+    )
+  })
+
+  it('lists a week’s first meetings on Just me, and says so when there were none', async () => {
+    const { user } = renderAt('/dashboards/bd?scope=me', { list: listOf([BD_MODULE]) })
+    await bdShown()
+    const weeks = await screen.findByRole('region', { name: 'My first meetings, week by week' })
+    await user.click(within(weeks).getByRole('button', { name: /^3 Dec: 1\./ }))
+    const list = screen.getByRole('region', { name: 'Do next' })
+    expect(within(list).getByRole('heading', { level: 3 })).toHaveTextContent(
+      'First meetings in the week to 3 Dec, 1',
+    )
+    await user.click(within(weeks).getByRole('button', { name: /^15 Oct: 0\./ }))
+    expect(within(list).getByText('No first meetings that week.')).toHaveClass('font-serif')
+    await user.click(within(weeks).getByRole('button', { name: 'Show all' }))
+    expect(within(list).getAllByRole('heading', { level: 3 })).toHaveLength(4)
+  })
+
   it('says who stopped at the last step is nobody: those leads have a deal', async () => {
     const { user } = renderAt('/dashboards/bd', { list: listOf([BD_MODULE]) })
     await bdShown()

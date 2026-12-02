@@ -12,8 +12,9 @@
  * - **The trend:** each week is named by its first day ("3 Nov"), since the server dates a week by
  *   its last. A week the server couldn't count is left out, and the words say how many weeks show.
  * - **The funnel's last step** has nobody "stopped" there: it is where the leads got to.
- * - **The bars:** this week's is lit on your own weeks. A stage's bar is its open deals as an
- *   outline, with the part that counts in the forecast solid.
+ * - **The bars:** your own bar is lit on the whole team's chart (`you`), and this week's on your
+ *   own weeks. A stage's bar is its open deals as an outline, with the part that counts in the
+ *   forecast solid.
  */
 import type {
   DashboardAnswer,
@@ -190,7 +191,7 @@ export function isWeekly(chart: Pick<DashboardBars, 'key'>): boolean {
 
 /**
  * Each bar, with its target as a tick. In a chart of weeks, this week's bar is lit, as the trend's
- * dot is.
+ * dot is; on the whole team's, your own (`you`).
  */
 export function barsOf(chart: DashboardBars): BarRow[] {
   const last = chart.bars.length - 1
@@ -203,8 +204,13 @@ export function barsOf(chart: DashboardBars): BarRow[] {
       bar.target === null
         ? null
         : { kind: 'count', value: numberOf(bar.target), display: countWords(numberOf(bar.target)) },
-    highlight: weekly && index === last,
+    highlight: weekly ? index === last : bar.you === true,
   }))
+}
+
+/** The bars come with their click lists: each can be picked (servers before 2 Dec sent none). */
+export function barsPickable(chart: DashboardBars): boolean {
+  return chart.bars.some((bar) => bar.rows !== undefined)
 }
 
 /**

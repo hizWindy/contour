@@ -77,6 +77,7 @@ const KIND_TITLES: Readonly<Record<string, string>> = {
   open_deal: 'Met, no deal yet',
   call: 'Not called yet',
   meeting: 'Meetings coming',
+  met: 'Met, deal opened',
   // The Sales pipeline's deals.
   late_deal: 'Close date passed',
   quiet_deal: 'Gone quiet',
@@ -100,6 +101,21 @@ export function moreBars(more: number): string {
   return more === 1
     ? "The 1 with the fewest isn't shown."
     : `The ${more.toString()} with the fewest aren't shown.`
+}
+
+/** A bar's click list, as the list under it is titled: a rep's, or a week's (to its last day). */
+export function barTitle(label: string, weekly: boolean): string {
+  return weekly ? `First meetings in the week to ${label}` : `${label}'s first meetings`
+}
+
+export function noBarMeetings(weekly: boolean): string {
+  return weekly ? 'No first meetings that week.' : 'No first meetings in the last 30 days.'
+}
+
+/** What a screen reader hears as a bar is picked: "3 first meetings for Jo Sample." */
+export function barPickedWords(total: number, label: string, weekly: boolean): string {
+  const count = `${total.toString()} first ${total === 1 ? 'meeting' : 'meetings'}`
+  return weekly ? `${count} in the week to ${label}.` : `${count} for ${label}.`
 }
 
 // --- The Sales pipeline ----------------------------------------------------------------------------

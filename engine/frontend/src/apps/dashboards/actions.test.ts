@@ -251,6 +251,19 @@ describe('a chart’s click list', () => {
     )
     expect(stage.note).toBe('Counts 50%.')
     expect(stage.items[0]?.facts).toEqual(['Jo Sample'])
+    // One rep's list leaves out whose each row is.
+    const rep = listGroup(
+      {
+        key: 'bar:7001',
+        title: "Jo Sample's first meetings",
+        rows: [QUIET_ROW],
+        total: 1,
+        owners: false,
+      },
+      ALL,
+      'team',
+    )
+    expect(rep.items[0]?.facts).toEqual([])
     expect(listGroup({ key: 'x', title: 'X', rows: [], total: 0 }, ALL, 'team').note).toBeNull()
   })
 })
