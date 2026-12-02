@@ -7,7 +7,10 @@ elsewhere (a report sign's words) loses any email address or phone number (`scru
     15 after that;
   - a fresh research report's signs, by strength: 25, 18, 10 or 4;
   - the news pass's items: growth 30, a merger 30, a new top leader 25 and office news 20, and
-    10 more for a strong one.
+    10 more for a strong one;
+  - Core Signal's saved numbers (PLAN-V30 T1-3), when the newest snapshot read in the last 92 days
+    meets the rules' growth marks (the headcount up 20% or more in 12 months, or 10 or more job
+    ads open): 20 points, as for office news. The snapshot is read free: nothing asks Core Signal.
 - **The score** is the best reason's points, 5 more for each of the next two, and the last
   activity's: worked in the last 30 days, 10 fewer (someone is on it); quiet for 6 months to 2
   years, 10 more; quiet for longer, or never worked, 5 more.
@@ -17,9 +20,10 @@ elsewhere (a report sign's words) loses any email address or phone number (`scru
 - **Jump on this now:** a new top leader, or a strong growth sign or merger, from the last 14
   days (choice 26).
 
-Saved headcount growth (Signal Hire or Core Signal, choice 24) isn't a reason yet: Signal Hire's
-saved copy keeps one count, with no history, and Core Signal is T2-3 (TBC). Every number here is
-TBC with Levi.
+Signal Hire's saved headcount isn't a reason: its saved copy keeps one count, with no history. A
+big move between two Core Signal snapshots ("Jump on this now") comes with the monthly tracking
+(PLAN-V30 T2-3). Every number here is TBC with Levi (the growth reason's 20 points and 92 days are
+PLAN-V30's, L5).
 """
 
 from collections.abc import Iterable, Mapping, Sequence
@@ -41,6 +45,9 @@ SIGN_POINTS: Final[dict[str | None, int]] = {"very_high": 25, "high": 18, "mediu
 UNRATED_SIGN_POINTS: Final = 4
 NEWS_POINTS: Final[dict[str, int]] = {"growth": 30, "merger": 30, "leader": 25, "office": 20}
 STRONG_POINTS: Final = 10
+GROWTH_POINTS: Final = 20  # Core Signal's saved numbers meet the growth marks (TBC with Levi, L5)
+GROWTH_DAYS: Final = 92  # a snapshot read longer ago than this is no reason (TBC with Levi, L5)
+GROWTH_SOURCE: Final = "Core Signal"
 NEXT_POINTS: Final = 5  # for each of the next two reasons
 NEXT_REASONS: Final = 2
 JUMP_DAYS: Final = 14
@@ -155,6 +162,23 @@ def sign_reason(
         source="Research",
         url=url,
         points=SIGN_POINTS.get(strength, UNRATED_SIGN_POINTS),
+    )
+
+
+def growth_reason(words: str, *, read_on: date, today: date) -> Reason | None:
+    """Core Signal's saved numbers that met the rules' growth marks (PLAN-V30 T1-3), in the
+    sign's words, like "Core Signal: its headcount grew 24% in 12 months (250 to 310).". Dated the
+    day Core Signal was read. None when that was more than `GROWTH_DAYS` ago: older numbers are
+    no change this month. Core Signal has no page for each company, so there is no link."""
+    if read_on > today or (today - read_on).days > GROWTH_DAYS:
+        return None
+    return Reason(
+        kind="growth",
+        text=words,
+        day=read_on,
+        source=GROWTH_SOURCE,
+        url=None,
+        points=GROWTH_POINTS,
     )
 
 

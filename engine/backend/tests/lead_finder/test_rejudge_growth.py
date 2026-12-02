@@ -1,0 +1,228 @@
+"""`rejudge` with Core Signal's newest numbers (PLAN-V30 T1-3, choice 13): the card's growth numbers
+become the newest snapshot's, and Core Signal's fast_growth sign can go as well as come.
+
+The judging is pure code (fast); `save_rejudged` reads the snapshots and saves the card on the
+test database (`integration`). A fake Core Signal answers the research; nothing is paid. Made-up
+companies only (Northwind).
+"""
+
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from apps.lead_finder.coresignal_company import (
+    SOURCE_URL,
+    build_details,
+    growth_for_card,
+    with_growth_sign,
+)
+from apps.lead_finder.rejudge import (
+    SIGN_CAME,
+    SIGN_GONE,
+    newest_snapshots,
+    rejudge,
+    save_rejudged,
+)
+from apps.lead_finder.research import ResearchRequest, research_company
+from apps.lead_finder.rules import load_rules
+from apps.lead_finder.tables import Lead
+from core.config import get_settings
+from core.coresignal.growth import GrowthSnapshot, save_snapshot
+from core.coresignal.record import GrowthRecord, read_record
+from tests.core.coresignal_fake import (
+    NORTHWIND,
+    NORTHWIND_ANSWER,
+    FakeCoreSignal,
+    growing_answer,
+    rules_with_coresignal,
+)
+from tests.lead_finder.factories import FakeEmbedder, make_card
+from tests.lead_finder.samples import FakeClaude, fact, make_facts
+
+RULES = rules_with_coresignal(load_rules())  # Core Signal listed in size.growth_sources
+OFF = load_rules()
+TODAY = date(2026, 12, 2)
+FIRST_READ = datetime(2026, 11, 2, 9, 0, tzinfo=UTC)
+LATER = datetime(2026, 12, 1, 22, 0, tzinfo=UTC)  # 2 Dec in Melbourne
+COMPANY = "Northwind Logistics"
+
+
+def flat_record(name: str = "Northwind Logistics Pty Ltd") -> GrowthRecord:
+    """Northwind a month on: 200 to 210 people (5%) and 3 job ads, under both marks."""
+    return read_record(
+        growing_answer(
+            name, NORTHWIND, newest=(2026, 11), counts=[210, *[205] * 11, 200], jobs=[3, 3, 3, 3]
+        )
+    )
+
+
+def snapshot(record: GrowthRecord, read_at: datetime = LATER) -> GrowthSnapshot:
+    return GrowthSnapshot(
+        domain=NORTHWIND,
+        month=date(read_at.year, read_at.month, 1),
+        coresignal_id=None,
+        hubspot_company_id=None,
+        purpose="tracking",
+        read_at=read_at,
+        record=record,
+    )
+
+
+def card_with(record: GrowthRecord | None) -> dict[str, Any]:
+    """A saved card of Northwind whose research read `record` on FIRST_READ: its growth numbers,
+    and Core Signal's sign when they met the marks. None: Core Signal gave no numbers."""
+    card = make_card(uuid.uuid4(), COMPANY)
+    facts = make_facts(name=COMPANY, website=fact(NORTHWIND))
+    growth = None
+    if record is not None:
+        details = build_details(record, NORTHWIND, FIRST_READ)
+        growth, _ = growth_for_card(details, COMPANY, RULES, record=record)
+        facts = with_growth_sign(facts, growth, RULES)
+    card["facts"] = facts.model_dump(mode="json")
+    card["growth"] = growth.model_dump(mode="json") if growth is not None else None
+    return card
+
+
+def ours(triggers: list[Any]) -> list[Any]:
+    return [sign for sign in triggers if sign.source_url == SOURCE_URL]
+
+
+# --- Judging (pure code) --------------------------------------------------------------------------
+
+
+def test_the_sign_goes_when_the_newest_numbers_no_longer_meet_the_marks() -> None:
+    card = card_with(read_record(NORTHWIND_ANSWER))  # 24% and 14 job ads: fast growth
+    assert ours(make_facts().triggers) == []
+    assert len([s for s in card["facts"]["triggers"] if s["source_url"] == SOURCE_URL]) == 1
+
+    item = rejudge(COMPANY, "pass", 80, card, RULES, TODAY, snapshot=snapshot(flat_record()))
+
+    assert item.regrown is not None
+    assert (item.regrown.sign_was, item.regrown.sign_now) == (True, False)
+    assert ours(item.regrown.facts.triggers) == []
+    assert not [score for score in item.now.triggers if score.trigger.source_url == SOURCE_URL]
+    growth = item.regrown.growth
+    assert growth is not None and growth.added_sign is None
+    assert (growth.headcount_now, growth.headcount_change_12m, growth.open_jobs) == (210, 5.0, 3)
+    assert growth.read_at == LATER
+    assert SIGN_GONE in item.changes
+
+
+def test_the_sign_comes_when_the_newest_numbers_meet_the_marks() -> None:
+    card = card_with(flat_record())  # no sign on the card
+    item = rejudge(
+        COMPANY, "pass", 60, card, RULES, TODAY, snapshot=snapshot(read_record(NORTHWIND_ANSWER))
+    )
+
+    assert item.regrown is not None
+    assert (item.regrown.sign_was, item.regrown.sign_now) == (False, True)
+    (sign,) = ours(item.regrown.facts.triggers)
+    assert sign.id == "fast_growth" and sign.date == LATER.date().isoformat()
+    assert [
+        score.trigger.id for score in item.now.triggers if score.trigger.source_url == SOURCE_URL
+    ] == ["fast_growth"]
+    assert SIGN_CAME in item.changes
+    assert item.regrown.growth is not None and item.regrown.growth.headcount_au == 280
+
+
+def test_a_card_whose_read_failed_gets_the_newest_numbers() -> None:
+    item = rejudge(
+        COMPANY,
+        "pass",
+        60,
+        card_with(None),
+        RULES,
+        TODAY,
+        snapshot=snapshot(read_record(NORTHWIND_ANSWER)),
+    )
+    assert item.regrown is not None and item.regrown.growth is not None
+    assert item.regrown.sign_now
+
+
+def test_a_snapshot_no_newer_than_the_cards_own_read_changes_nothing() -> None:
+    card = card_with(read_record(NORTHWIND_ANSWER))
+    older = snapshot(flat_record(), FIRST_READ - timedelta(days=30))
+    item = rejudge(COMPANY, "pass", 80, card, RULES, TODAY, snapshot=older)
+    plain = rejudge(COMPANY, "pass", 80, card, RULES, TODAY)
+
+    assert item.regrown is None and item.now == plain.now
+    assert SIGN_GONE not in item.changes
+
+
+def test_another_companys_snapshot_leaves_no_numbers_and_no_sign() -> None:
+    card = card_with(read_record(NORTHWIND_ANSWER))
+    other = snapshot(flat_record(name="Southwind Holdings"))
+    item = rejudge(COMPANY, "pass", 80, card, RULES, TODAY, snapshot=other)
+
+    assert item.regrown is not None and item.regrown.growth is None
+    assert ours(item.regrown.facts.triggers) == []
+    assert SIGN_GONE in item.changes
+
+
+# --- Saved (integration) ------------------------------------------------------------------------
+
+
+async def research_northwind(session: AsyncSession, rules: Any, **context: Any) -> Any:
+    """Northwind researched now, with a fake Core Signal: 24% and 14 job ads, so fast growth."""
+    from apps.lead_finder.context import ResearchContext
+
+    facts = make_facts(name=COMPANY, website=fact(None))
+    return await research_company(
+        session,
+        FakeEmbedder(),
+        FakeClaude(facts=facts),
+        rules,
+        get_settings(),
+        ResearchRequest(company=COMPANY, city="Melbourne", website=NORTHWIND),
+        context=ResearchContext(**context),
+        coresignal=FakeCoreSignal(),
+    )
+
+
+@pytest.mark.integration
+async def test_rejudge_save_drops_fast_growth_when_the_newest_snapshot_no_longer_shows_it(
+    session: AsyncSession,
+) -> None:
+    card = await research_northwind(session, RULES)
+    assert card.growth is not None and ours(card.facts.triggers)
+    await save_snapshot(
+        session,
+        domain=NORTHWIND,
+        record=flat_record(),
+        purpose="tracking",
+        read_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+    await session.commit()
+
+    (item,) = await save_rejudged(session, RULES, TODAY)
+
+    assert item.regrown is not None and SIGN_GONE in item.changes
+    saved = await session.scalar(select(Lead).where(Lead.id == card.id))
+    assert saved is not None
+    assert saved.card["growth"]["headcount_change_12m"] == 5.0
+    assert saved.card["growth"]["added_sign"] is None
+    assert not [s for s in saved.card["facts"]["triggers"] if s["source_url"] == SOURCE_URL]
+    assert not [s for s in saved.card["triggers"] if s["trigger"]["source_url"] == SOURCE_URL]
+    assert saved.score == saved.card["score"] and "fast_growth" not in (saved.trigger_ids or [])
+
+
+@pytest.mark.integration
+async def test_the_snapshots_are_read_only_while_core_signal_is_on_and_never_for_hubspot(
+    session: AsyncSession,
+) -> None:
+    typed = await research_northwind(session, RULES)
+    from_hubspot = await research_northwind(session, RULES, origin="hubspot")
+    await session.commit()
+    leads = [
+        (lead.id, lead.origin, lead.domain, lead.card)
+        for lead in (await session.scalars(select(Lead))).all()
+    ]
+    assert {lead.id for lead in [typed, from_hubspot]} == {key for key, *_ in leads}
+
+    found = await newest_snapshots(session, leads, RULES)
+    assert set(found) == {typed.id}  # a lead from HubSpot is never read for
+    assert await newest_snapshots(session, leads, OFF) == {}  # Core Signal off: none

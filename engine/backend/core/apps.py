@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from core.activity import ActivityPart
     from core.company_leads import CompanyLeads
     from core.config import Settings
+    from core.coresignal.growth import GrowthMarks
     from core.data.edits import Editable
     from core.data.spec import DataTable
     from core.runs.schemas import RunOut
@@ -78,6 +79,10 @@ class AppSpec:
     # rules list `core_signal`. Admin's Health row for Core Signal is Off while no project does.
     # Called at each health check, so it must be quick and free.
     uses_coresignal: Callable[[], bool] | None = None
+    # PLAN-V30 T1-3: when saved growth numbers count as growth, like the Lead Finder's
+    # `size.growth_numbers`, so another project can use its rules without importing it. My
+    # accounts' free pass asks it once a scan. Quick and free.
+    growth_marks: "Callable[[], GrowthMarks] | None" = None
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

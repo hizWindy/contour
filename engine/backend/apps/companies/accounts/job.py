@@ -25,8 +25,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from apps.companies.accounts import store, words
 from apps.companies.accounts.news import STEP
 from apps.companies.accounts.scan import APP, AccountScanner, month_of
+from core.apps import AppSpec
 from core.claude.client import configure_claude, get_claude
 from core.config import Settings
+from core.coresignal.growth import GrowthMarks
 from core.db.engine import get_sessionmaker
 from core.prefs.service import effective_settings
 from core.runs.estimate import spent_last_24h
@@ -58,12 +60,25 @@ def lead_projects(app: FastAPI) -> list[str]:
     return [spec.name for spec in getattr(app.state, "apps", []) if spec.company_leads]
 
 
+def growth_marks_of(app: FastAPI) -> GrowthMarks | None:
+    """When saved growth numbers count (PLAN-V30 T1-3): the first project that says, like the
+    Lead Finder from its rules (`AppSpec.growth_marks`). None while no project does."""
+    specs: list[AppSpec] = getattr(app.state, "apps", [])
+    for spec in specs:
+        if spec.growth_marks is not None:
+            return spec.growth_marks()
+    return None
+
+
 def scanner_of(app: FastAPI) -> AccountScanner:
     """The app's scanner, made on first use. A test puts its own in app.state."""
     scanner: AccountScanner | None = getattr(app.state, "account_scanner", None)
     if scanner is None:
         scanner = AccountScanner(
-            sessions=_sessions(app), claude=get_claude, lead_projects=lead_projects(app)
+            sessions=_sessions(app),
+            claude=get_claude,
+            lead_projects=lead_projects(app),
+            growth_marks=lambda: growth_marks_of(app),
         )
         app.state.account_scanner = scanner
     return scanner

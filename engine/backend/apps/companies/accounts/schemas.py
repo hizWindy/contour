@@ -19,7 +19,9 @@ class AccountReason(Out):
     kind: AccountReasonKind = Field(
         description="lease_end: the property tools' lease end, 1 to 3 years away. report_sign: a "
         "sign in the company's fresh research report. growth, leader, merger, office: the news "
-        "check's growth sign, new top leader, merger or office news, from the last 30 days"
+        "check's growth sign, new top leader, merger or office news, from the last 30 days. A "
+        "growth reason whose source is Core Signal is its saved numbers (PLAN-V30): read in the "
+        "last 92 days, they met the rules' growth marks"
     )
     text: str = Field(
         description="The reason in plain words",
@@ -29,8 +31,8 @@ class AccountReason(Out):
         description="When it happened, or when the record says so. None: no day"
     )
     source: str = Field(
-        description="Where it is from: Property Daily, Arealytics, Research, or the news page's "
-        "site",
+        description="Where it is from: Property Daily, Arealytics, Research, Core Signal, or the "
+        "news page's site",
         examples=["news.example.com"],
     )
     url: str | None = Field(

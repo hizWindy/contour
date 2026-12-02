@@ -23,6 +23,7 @@ from core.auth.models import User
 from core.claude.client import Reply, Source, WebTools
 from core.claude.pricing import Usage
 from core.config import Settings
+from core.coresignal.growth import GrowthMarks
 from core.hubspot.matching import clean_name
 from core.hubspot.models import HubSpotCompany
 from core.sources.models import PropertyRecordRow
@@ -181,10 +182,14 @@ async def scan(
     *,
     now: datetime | None = None,
     on_time: bool = False,
+    marks: GrowthMarks | None = None,
 ) -> AccountScanner:
-    """One scan, to its end."""
+    """One scan, to its end. `marks`: when Core Signal's saved numbers count (PLAN-V30 T1-3)."""
     scanner = AccountScanner(
-        sessions=world.factory, claude=lambda: claude, lead_projects=LEAD_PROJECTS
+        sessions=world.factory,
+        claude=lambda: claude,
+        lead_projects=LEAD_PROJECTS,
+        growth_marks=lambda: marks,
     )
     await scanner.begin(settings, now or datetime.now(UTC), on_time=on_time)
     await scanner.wait()

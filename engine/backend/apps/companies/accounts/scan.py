@@ -6,8 +6,11 @@
 - **The free pass** (choice 24, no Claude request): every HubSpot company the owner has in our
   copy, ranked from our own data (`rank.py`): the property tools' lease ends 1 to 3 years away
   (only for an owner who may see the Lead Finder's companies, as on the Assistant's research
-  card), a fresh research report's checked signs, this month's saved news, and the last
-  activity. The picks are saved at once, so there is a list even if the news pass is cut short.
+  card), a fresh research report's checked signs, this month's saved news, Core Signal's newest
+  saved numbers when they meet the rules' growth marks (PLAN-V30 T1-3: read free from our
+  snapshots, by the company's website or HubSpot id; the marks come from the project that has
+  them, `AppSpec.growth_marks`), and the last activity. The picks are saved at once, so there is
+  a list even if the news pass is cut short.
 - **The news pass** (choice 25): the best `account_news_per_owner` of each owner after the free
   pass, in turns (each owner's best, then each owner's second ...), each company once a month.
   One request each (`news.py`), one at a time, in the Jobs lane. It runs only while HubSpot names
@@ -42,11 +45,20 @@ from apps.companies.accounts.models import AccountScan
 from apps.companies.accounts.store import Lease, Owned, Owner, PickRow
 from apps.companies.notes import MELBOURNE
 from apps.companies.research import store as research_store
+from apps.companies.research.keys import domain_of
 from apps.companies.research.models import ResearchReport
 from core.claude.client import Claude, ClaudeError, ClaudeUnavailable, Reply, get_claude
 from core.claude.daily import DailyLimitReached
 from core.company_leads import CompanyReport
 from core.config import Settings
+from core.coresignal.growth import (
+    GrowthMarks,
+    GrowthSnapshot,
+    growth_words,
+    meets_marks,
+    newest_for_companies,
+    same_company,
+)
 from core.hubspot.matching import clean_name
 from core.schedules.jobs import JobSkipped
 from core.searches.service import log_reply
@@ -64,6 +76,12 @@ FINAL_NEWS: Final = frozenset({"checked", "names_off", "cap"})
 TOOL_NAMES: Final[dict[str, str]] = {str(tool): name for tool, name in SOURCE_NAMES.items()}
 
 type ClaudeSource = Callable[[], Claude]
+type MarksSource = Callable[[], GrowthMarks | None]
+
+
+def no_marks() -> GrowthMarks | None:
+    """No project gives growth marks: saved growth numbers are no reason."""
+    return None
 
 
 @dataclass(frozen=True)
@@ -136,6 +154,23 @@ def _report_reasons(report: ResearchReport | None) -> list[rank.Reason]:
     return reasons
 
 
+def growth_reason_of(
+    company: Owned, snapshot: GrowthSnapshot | None, marks: GrowthMarks | None, today: date
+) -> rank.Reason | None:
+    """Core Signal's newest saved numbers as a reason, when they meet the marks (PLAN-V30 T1-3).
+    A record of another company (found by a website our copy has wrong) is no reason."""
+    if snapshot is None or marks is None:
+        return None
+    record = snapshot.record
+    if record.name and not same_company(company.name, record.name):
+        return None
+    now, before, jobs = record.headcount_now, record.headcount_year_ago, record.open_jobs
+    if not meets_marks(now, before, jobs, marks):
+        return None
+    read_on = snapshot.read_at.astimezone(MELBOURNE).date()
+    return rank.growth_reason(growth_words(now, before, jobs, marks), read_on=read_on, today=today)
+
+
 def candidate_of(
     company: Owned,
     *,
@@ -143,6 +178,7 @@ def candidate_of(
     report: ResearchReport | None,
     news_items: Sequence[Mapping[str, Any]],
     today: date,
+    growth: rank.Reason | None = None,
 ) -> rank.Candidate:
     reasons: list[rank.Reason] = []
     lease = _soonest_lease(leases, company)
@@ -160,6 +196,8 @@ def candidate_of(
     reasons += [
         reason for item in news_items if (reason := rank.news_reason(item, today)) is not None
     ]
+    if growth is not None:
+        reasons.append(growth)
     return rank.Candidate(
         hubspot_id=company.hubspot_id,
         name=company.name,
@@ -184,8 +222,10 @@ async def free_pass(
     today: date,
     now: datetime,
     settings: Settings,
+    marks: GrowthMarks | None = None,
 ) -> OwnerList:
-    """Every company of the owner, ranked from our own data and this month's saved news."""
+    """Every company of the owner, ranked from our own data, this month's saved news and, with
+    `marks`, Core Signal's newest saved numbers (read free, never asked)."""
     owned = await store.owned_companies(session, owner.owner_id)
     by_id = {company.hubspot_id: company for company in owned}
     leases: list[Lease] = []
@@ -195,6 +235,10 @@ async def free_pass(
     since = now - timedelta(days=settings.research_reuse_days)
     reports = await research_store.fresh_for_hubspot(session, by_id, since)
     saved = await store.news_of(session, month.first, by_id)
+    snapshots: dict[str, GrowthSnapshot] = {}
+    if marks is not None and owned:
+        pairs = [(company.hubspot_id, domain_of(company.domain)) for company in owned]
+        snapshots = await newest_for_companies(session, pairs)
     candidates = [
         candidate_of(
             company,
@@ -202,6 +246,7 @@ async def free_pass(
             report=reports.get(company.hubspot_id),
             news_items=saved.get(company.hubspot_id, []),
             today=today,
+            growth=growth_reason_of(company, snapshots.get(company.hubspot_id), marks, today),
         )
         for company in owned
     ]
@@ -242,10 +287,12 @@ class AccountScanner:
         sessions: async_sessionmaker[AsyncSession],
         claude: ClaudeSource = get_claude,
         lead_projects: Collection[str] = (),
+        growth_marks: MarksSource = no_marks,
     ) -> None:
         self.sessions = sessions
         self.claude = claude
         self.lead_projects = frozenset(lead_projects)
+        self.growth_marks = growth_marks  # PLAN-V30 T1-3: when saved growth numbers count
         self._task: asyncio.Task[None] | None = None
         # One start at a time: the check and the task's start never interleave (PLAN-V29 T4-4).
         self._starting = asyncio.Lock()
@@ -362,10 +409,17 @@ class AccountScanner:
         """Each owner's list, ranked from what we have now, and its picks saved."""
         lists: list[OwnerList] = []
         companies = picks = 0
+        marks = self._marks()
         for owner in people:
             async with self.sessions() as session:
                 owner_list = await free_pass(
-                    session, owner, month=month, today=today, now=now, settings=settings
+                    session,
+                    owner,
+                    month=month,
+                    today=today,
+                    now=now,
+                    settings=settings,
+                    marks=marks,
                 )
                 picks += await store.save_picks(
                     session,
@@ -382,6 +436,14 @@ class AccountScanner:
                 row.companies, row.picks = companies, picks
                 await session.commit()
         return lists
+
+    def _marks(self) -> GrowthMarks | None:
+        """The growth marks, read once a pass. A broken hook only leaves growth out."""
+        try:
+            return self.growth_marks()
+        except Exception as error:
+            log.warning("account_scan_marks_failed", extra={"kind": type(error).__name__})
+            return None
 
     async def _news_pass(
         self,

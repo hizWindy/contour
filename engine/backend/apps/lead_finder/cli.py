@@ -13,7 +13,9 @@ Run it from engine/backend:
 The first two spend money on Claude. Every request is in the search log. `rejudge` is free: it
 judges the saved leads again with the current rules, from their cards, and saves nothing.
 `rejudge --save --yes` also saves the new result, score, tier and confidence on each lead
-(PLAN-V16 T1-6). It changes saved leads, so it needs `--yes`.
+(PLAN-V16 T1-6). It changes saved leads, so it needs `--yes`. While Core Signal is on, both judge
+with the newest saved snapshot of each lead's website, so its growth sign can go as well as come
+(PLAN-V30 choice 13; read free, Core Signal is never asked).
 `why-now` writes the lead card's Why now for saved leads, from their cards and notes: no web
 search, one short Claude request a lead (PLAN-V12 C3). Without `--yes` it lists the leads and the
 estimated cost, and spends nothing.
@@ -45,7 +47,7 @@ from sqlalchemy.exc import OperationalError
 from apps.lead_finder.fields import AngleNotes, Candidates, CompanyCoreForm, CompanyExtrasForm
 from apps.lead_finder.headcount import HeadcountReading, describe_reading, read_headcount
 from apps.lead_finder.property import hidden_sources
-from apps.lead_finder.rejudge import Rejudged, rejudge, save_rejudged, table
+from apps.lead_finder.rejudge import Rejudged, newest_snapshots, rejudge, save_rejudged, table
 from apps.lead_finder.research import (
     LeadCard,
     ResearchRequest,
@@ -195,12 +197,37 @@ async def _rejudge() -> list[Rejudged]:
     rules, today = load_rules(), datetime.now(ZoneInfo("Australia/Melbourne")).date()
     try:
         async with get_sessionmaker()() as session:
-            rows = await session.execute(
-                select(Lead.company, Lead.result, Lead.score, Lead.card)
-                .where(Lead.is_test.is_(False))
-                .order_by(Lead.created_at)
+            rows = (
+                await session.execute(
+                    select(
+                        Lead.id,
+                        Lead.company,
+                        Lead.result,
+                        Lead.score,
+                        Lead.card,
+                        Lead.origin,
+                        Lead.domain,
+                    )
+                    .where(Lead.is_test.is_(False))
+                    .order_by(Lead.created_at)
+                )
+            ).all()
+            # Core Signal's newest numbers, read free (PLAN-V30 choice 13)
+            snapshots = await newest_snapshots(
+                session, [(row.id, row.origin, row.domain, row.card) for row in rows], rules
             )
-            return [rejudge(c, r, s, card, rules, today) for c, r, s, card in rows.all()]
+            return [
+                rejudge(
+                    row.company,
+                    row.result,
+                    row.score,
+                    row.card,
+                    rules,
+                    today,
+                    snapshot=snapshots.get(row.id),
+                )
+                for row in rows
+            ]
     finally:
         await get_engine().dispose()
 
