@@ -4,10 +4,10 @@ This plan builds two things. **Core Signal** goes live: first as a trigger that 
 
 **TBC** means to be confirmed.
 
-- **Status:** drafted on 2 Dec 2026 at the laptop, from Al-khair's chat of 2 Dec and the design canvas of the same day, and checked against the code on `master` (`ecb7675d`). Not started.
+- **Status:** drafted on 2 Dec 2026 at the laptop, from Al-khair's chat of 2 Dec and the design canvas of the same day, and checked against the code on `master` (`ecb7675d`). Being built in a cloud session since 2 Dec 2026.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**. The manager who built the three tools confirms what is marked **TBC with her**.
 - **Last updated:** 2 Dec 2026.
-- **Progress:** not started. Before the build: 0 of 3. Parts 1 to 6: 0 of 25. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 0 of 25. M1 to M4: 0 of 4.
 - **Sources:**
   - Al-khair's chat of 2 Dec 2026: Levi's ask for BD and Sales dashboards, the manager's message about her three tools, and every design choice (see "Decided in chat").
   - The design canvas, page 3 ("Draft 3: each dashboard answers one question"): https://claude.ai/artifact/V9P3hGZSqe3ve4z4gLJjH9. It is private. Al-khair can open it; a cloud session can't, so this plan writes down everything the build needs from it.
@@ -304,8 +304,9 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v30` f
 
 ## Before the build starts
 
-- [ ] **S0. The branch and the computer.** `plan-v30` is already on GitHub with this plan: `git fetch origin`, `git switch plan-v30`, `git pull`. Set up the computer. Run the baseline and write the counts in the Log. Check that the newest migration is still `0035_v29_deals`; if not, shift this plan's numbers.
+- [x] **S0. The branch and the computer.** `plan-v30` is already on GitHub with this plan: `git fetch origin`, `git switch plan-v30`, `git pull`. Set up the computer. Run the baseline and write the counts in the Log. Check that the newest migration is still `0035_v29_deals`; if not, shift this plan's numbers.
   - **Done when:** `plan-v30` is on GitHub, the fast backend tests and the website tests pass, and the Log has the baseline.
+  - **Done on 2 Dec 2026**, in the cloud session. The baseline is in the Log.
 - [ ] **S1. The Core Signal key (Al-khair, at the laptop).** He gave it in chat on 2 Dec. It is not in this plan or any file in git.
   - Put it in `engine/.env` as `CORESIGNAL_API_KEY`. Git ignores that file.
   - Put it in DigitalOcean before M2. **Done on 2 Dec 2026** at Al-khair's word: an app-level setting like `SIGNALHIRE_API_KEY`, encrypted, run time only. The redeploy (same commit, `ecb7675`) went live at 07:24 UTC. Core Signal stays off until `growth_sources` lists it, so no credits are used yet.
@@ -434,3 +435,11 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v30` f
 
 - 2 Dec 2026, drafted at the laptop from Al-khair's chat. Core Signal's docs read the same day by a web agent (23 pages; see "Core Signal: what its docs say"). The key was given in chat; it is not in this plan or in git. `master` and the live app were both at `ecb7675` (DigitalOcean's deploy list: active since 1 Dec 09:52 UTC, caused by the push).
 - 2 Dec 2026, S1 in part: `CORESIGNAL_API_KEY` added to the live app with doctl, on Al-khair's word. The live spec was read and changed in memory and the temporary file deleted; no value was printed. It sits at app level beside the other keys (the live app keeps every key at app level, not on the backend). The redeploy is active, and `/api/v1/health` answers 200. Still to do: the key in `engine/.env`, and a new key, since this one was pasted in chat.
+- 2 Dec 2026, **S0, the cloud session** (Al-khair's `implement v30`, with "merged properly to the main branch" in the same message; see the Log's last entry for what that meant here).
+  - `plan-v30` was already on GitHub (`31ccd22`). The session's own branch, `claude/elegant-lovelace-58cbmg`, is kept at the same commits as `plan-v30`.
+  - **The computer:** uv's Python 3.12.13 (the system's 3.12.3 can't load the tests, as in PLAN-V29). The database is the computer's PostgreSQL 16 with pgvector, on port 5433 (Docker wasn't tried: PLAN-V29 found Docker Hub refuses the image). `engine/.env` holds the `POSTGRES_*` lines only.
+  - **Baseline:** backend ruff and the format check clean (632 files), mypy clean (586 files), fast tests 4,323 passed and 45 skipped (3 min 24 s). Website lint and types clean, 3,955 tests passed in 252 files. The integration tests weren't run for the baseline: they run per folder at each part's check.
+  - The newest migration is still `0035_v29_deals`.
+  - **Keys:** no Contour key (Claude, HubSpot, Signal Hire, Core Signal, Google) is in the environment. The cloud computer's own tokens weren't used or printed.
+  - **Lanes:** Parts 1 and 2 (Core Signal) are built here on `plan-v30`. The Dashboards' backend (Parts 3 and 4) is built in `../contour-v30-b` on `plan-v30-b`, and its screens in `../contour-v30-c` on `plan-v30-c`. They join `plan-v30` after Part 2. Lane B's migration starts after `0035` and is moved after `0036` at the join. Lane B has its own test database (`LEADFINDER_TEST_DB_SUFFIX=_b`).
+  - **Parts 5 and 6 wait for S2** (her three tools), as the plan says. They are not started.
