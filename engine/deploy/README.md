@@ -260,7 +260,7 @@ Then sign in in the browser and open `https://contour-hq-mxeqw.ondigitalocean.ap
 
 ### Day to day
 
-- **An update:** merge to `master`, push, then press Deploy (the file turns deploy on push off). The `migrate` step runs first, then the new backend takes over as above.
+- **An update:** merge to `master` and push. **Since 1 Dec 2026 the push itself deploys:** DigitalOcean's deploy list shows "commit … pushed" as the cause, although `.do/app.yaml` still says `deploy_on_push: false` (the live app's settings differ from the file; whether to keep deploy on push is Al-khair's call, PLAN-V30's A4). So push `master` only when you mean to deploy. If deploy on push is turned off again, press Deploy after the push. The `migrate` step runs first, then the new backend takes over as above.
 - **A rollback:** the dashboard lists every deployment and can go back to an earlier one. As in "A rollback" above, older code may not work with a database an update changed. **TBC:** not tried.
 - **A command** (reset a password, sign everyone out): open the backend's Console tab and run it there, like `engine reset-password --user you@example.com`. **TBC:** whether the console's password prompt works. The command needs a terminal.
 - **The logs:** the Runtime Logs tab. They never hold a password, a key or a cookie.

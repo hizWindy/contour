@@ -26,7 +26,7 @@ Source: [limits](https://docs.digitalocean.com/products/app-platform/details/lim
 
 ## Deploys
 
-- **Ours are by hand.** A push to `master` doesn't deploy. Each deploy builds, runs `migrate`, then starts the new backend while the old one still runs. The run book's "Updates and the one-backend lock" has the rest.
+- **A push to `master` deploys, since 1 Dec 2026.** DigitalOcean's deploy list shows "commit … pushed" as the cause (PLAN-V30's Log), although `.do/app.yaml` still says `deploy_on_push: false`: the live app's settings differ from the file. Whether to keep it is Al-khair's call (PLAN-V30's A4). So push `master` only to deploy. Each deploy builds, runs `migrate`, then starts the new backend while the old one still runs. The run book's "Updates and the one-backend lock" has the rest.
 - **To start one** (ask first): in the dashboard, Activity, Actions, Deploy. Or `doctl apps create-deployment <app id> --wait`. Add `--force-rebuild` to skip the build cache.
 - **Spec changes and code:** doctl's help says `doctl apps update --spec` changes settings without pulling new code, unless you add `--update-sources`. The limits page says a settings change that redeploys also pulls the latest code. Which one wins is **TBC**. Treat any spec change as a deploy of `master`'s latest commit.
 - **DigitalOcean can redeploy by itself** for infrastructure maintenance. Deployment alerts fire for those too.

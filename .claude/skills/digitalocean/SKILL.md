@@ -34,7 +34,7 @@ The run book is [engine/deploy/README.md](../../../engine/deploy/README.md) ("On
 - **The address:** https://contourhq.online, since 20 Nov 2026 (PLAN-V24's Log). The old `contour-hq-mxeqw.ondigitalocean.app` still serves the website, but the backend answers it with 400 `host_not_allowed`.
 - **The domain:** `contourhq.online` (20 Nov 2026). DOMAINS.md was written before it, so its DNS set-up is **TBC** there.
 - **The database:** `contour-db`, PostgreSQL 18, 1 node, `db-s-1vcpu-1gb`, 10 GiB disk, `syd1`. See DATABASE.md.
-- **Deploys:** by hand only (`deploy_on_push` is false). The last four were all manual, 17 to 19 Nov. The active one is from 24 Nov 2026, 22:09 UTC (PLAN-V27, `b52190b`).
+- **Deploys:** since 1 Dec 2026, a push to `master` deploys (the deploy list says "commit … pushed"; PLAN-V30's Log), although `.do/app.yaml` still says `deploy_on_push: false`. Before that, by hand only (17 to 19 Nov, and 24 Nov for PLAN-V27's `b52190b`). The push of `ecb7675` (PLAN-V29) deployed on 1 Dec, 09:52 UTC. On 2 Dec, adding the Core Signal key redeployed the same code (PLAN-V30's S1, in part).
 - **The project** "Contour HQ" holds the app and the database. The account's default project is "first-project".
 
 These facts change. Check them live before you state one (DOCTL.md, "Look").

@@ -14,7 +14,7 @@ GitHub is outside the laptop. Anything pushed or written there can be copied or 
 - **The `gh` CLI** is installed (2.103.3) but not signed in. Al-khair signs in himself: `! gh auth login` in Claude Code. Never ask for, read or store a token.
 - **The repo is private** (the AI Brain project notes, not re-checked on 14 Nov). Still write every push, title and comment as if it could leak: a private repo can be shared or made public later.
 - **No GitHub Actions** (no `.github/` folder). The checks run on the laptop: the pre-commit hook, and the `merge-check` skill before a merge.
-- **Pushing doesn't deploy.** App Platform's `deploy_on_push` is false: someone presses Deploy.
+- **Pushing `master` deploys, since 1 Dec 2026** (PLAN-V30's Log), although `.do/app.yaml` still says `deploy_on_push: false`. Push `master` only on Al-khair's `deploy vNN`. Plan and track branches are safe to push.
 
 ## Never on GitHub
 
