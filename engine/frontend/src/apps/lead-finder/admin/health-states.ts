@@ -2,24 +2,30 @@
  * How Admin's Health tab shows each state, and the order of its rows (PLAN-V13 T1-6). Kept apart
  * from the page so the page file exports only the page.
  */
-import { CircleCheck, CircleMinus, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleMinus, TriangleAlert, type LucideIcon } from 'lucide-react'
 import type { ApiTraffic, HealthState, SystemCheck } from '@/api/types'
 import { formatNumber, pluralise } from '@/lib/format'
 
-/** How each state looks: an icon and a word, so colour is never the only signal. */
+/**
+ * How each state looks: an icon and a word, so colour is never the only signal. `watch` (PLAN-V30)
+ * is "fine now, but look soon", like Core Signal's month at 80% of its budget: it is never counted
+ * as a problem. Its amber look and its word are TBC (a placeholder until the website's pass).
+ */
 export const STATES: Record<
   HealthState,
   { label: string; icon: LucideIcon; variant: 'default' | 'outline' | 'destructive'; order: number }
 > = {
   problem: { label: 'Problem', icon: TriangleAlert, variant: 'destructive', order: 0 },
-  off: { label: 'Off', icon: CircleMinus, variant: 'outline', order: 1 },
-  ok: { label: 'OK', icon: CircleCheck, variant: 'default', order: 2 },
+  watch: { label: 'Watch', icon: CircleAlert, variant: 'outline', order: 1 },
+  off: { label: 'Off', icon: CircleMinus, variant: 'outline', order: 2 },
+  ok: { label: 'OK', icon: CircleCheck, variant: 'default', order: 3 },
 }
 
 /** The API table shows this many endpoints until "Show all". */
 export const API_ROWS = 8
 
-/** Problems first, then what is off, then what is fine; the backend's own order inside each. */
+/** Problems first, then what to watch, then what is off, then what is fine; the backend's own
+ * order inside each. */
 export function sortChecks(checks: readonly SystemCheck[]): SystemCheck[] {
   return checks
     .map((check, index) => ({ check, index }))

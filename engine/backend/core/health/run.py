@@ -19,7 +19,8 @@ log = logging.getLogger(__name__)
 
 TIMEOUT_SECONDS = 5.0
 
-State = Literal["ok", "problem", "off"]
+# watch (PLAN-V30): fine now, but look soon. Never a problem: the tab counts only "problem".
+State = Literal["ok", "watch", "problem", "off"]
 SystemId = Literal[
     "database",
     "claude",

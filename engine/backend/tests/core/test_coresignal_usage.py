@@ -188,7 +188,9 @@ async def test_the_health_row_is_ok_after_a_free_check_that_costs_nothing(setup:
     assert [(row.kind, row.status, row.credits) for row in checks_logged] == [("search", 200, 0)]
 
 
-async def test_the_health_row_turns_amber_at_80_per_cent_and_says_a_problem(setup: Setup) -> None:
+async def test_a_failed_check_is_a_problem_and_80_per_cent_is_amber(setup: Setup) -> None:
+    """A failed check is a problem; once it answers, 80% of the month is amber (watch, PLAN-V30),
+    never a problem."""
     await signed_in_as(setup, "platform_admin")
     server = FakeCoreSignalServer(fail=[(429, {})])
     setup.world.app.state.health_probes = probes_with(server)
@@ -201,7 +203,7 @@ async def test_the_health_row_turns_amber_at_80_per_cent_and_says_a_problem(setu
         "Too many requests. 1,600 used of 2,000 this month.",
     )
     again = await coresignal_row(setup, refresh="true")  # Check again: it answers this time
-    assert again["state"] == "problem"
+    assert again["state"] == "watch"
     assert again["sentence"] == (
         "Working. 1,600 used of 2,000 this month: 80% of the month's budget."
     )

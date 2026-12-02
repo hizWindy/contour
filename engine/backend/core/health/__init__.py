@@ -1,8 +1,10 @@
 """Health checks for Admin's Health tab (PLAN-V13 T1-2): is each system working?
 
 One check for each system: the database, Claude, HubSpot, Signal Hire, Core Signal (PLAN-V30
-T1-2), email, the runs, the schedules and the API. Each gives a state (`ok`, `problem` or `off`),
-one plain sentence, what to do next when there is a problem, the time it took and when it ran.
+T1-2), email, the runs, the schedules and the API. Each gives a state (`ok`, `watch`, `problem` or
+`off`), one plain sentence, what to do next when there is a problem, the time it took and when it
+ran. `watch` (PLAN-V30) is "fine now, but look soon", like Core Signal's month at 80% of its
+budget: the tab shows it in amber and never counts it as a problem.
 
 **The rules every check keeps:**
 - **Free.** No check spends money. Claude is asked for its model list, never for an answer.

@@ -21884,6 +21884,7 @@
           "state": {
             "enum": [
               "ok",
+              "watch",
               "problem",
               "off"
             ],
@@ -25097,9 +25098,10 @@
             "type": "string"
           },
           "state": {
-            "description": "ok, problem, or off (not set up here)",
+            "description": "ok; watch: fine now, but look soon, like Core Signal's month at 80% of its budget (amber, PLAN-V30), never counted as a problem; problem: it needs you; or off: not set up here",
             "enum": [
               "ok",
+              "watch",
               "problem",
               "off"
             ],

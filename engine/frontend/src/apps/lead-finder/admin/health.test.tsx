@@ -91,6 +91,33 @@ describe('Admin, Health', () => {
     ])
   })
 
+  it('puts a system to watch after the problems, and never counts it as one (PLAN-V30)', async () => {
+    const watching = details({
+      checks: [
+        check('coresignal', 'Core Signal', {
+          state: 'watch',
+          sentence: "Working. 1,640 used of 2,000 this month: 82% of the month's budget.",
+          next_step: 'Paid reads stop at 2,000 credits until 1 Jan.',
+        }),
+        ...details().checks,
+      ],
+    })
+    expect(sortChecks(watching.checks).map((item) => item.id)).toEqual([
+      'hubspot',
+      'coresignal',
+      'email',
+      'database',
+      'claude',
+    ])
+    mockApi({ '/api/v1/health/details': watching })
+    renderWithProviders(<AdminHealthTab />)
+    const systems = await screen.findByRole('list', { name: 'Systems' })
+    expect(
+      within(systems).getByRole('listitem', { name: 'Core Signal: Watch' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/1 system needs you\./)).toBeInTheDocument() // HubSpot's problem only
+  })
+
   it('shows each system with an icon and a word, the sentence, the time and what to do next', async () => {
     mockApi({ '/api/v1/health/details': details() })
     renderWithProviders(<AdminHealthTab />)

@@ -155,6 +155,44 @@ async def test_an_admin_gets_every_system(setup: Setup) -> None:
     assert body["schedules"] == []
 
 
+async def test_core_signal_at_80_per_cent_is_watch_and_never_counted_as_a_problem(
+    setup: Setup,
+) -> None:
+    """PLAN-V30: 1,600 of the month's 2,000 credits used is amber on the tab, a state of its own
+    that no count of problems takes."""
+    from dataclasses import replace
+
+    from tests.core.coresignal_fake import add_call
+
+    async def free_check(settings: Settings, sessions: Factory) -> int:
+        return 1
+
+    setup.world.app.state.health_probes = replace(
+        probes(setup.calls), coresignal_check=free_check, coresignal_listed=lambda app: True
+    )
+    setup.world.app.state.health_settings = Settings(
+        _env_file=None,
+        anthropic_api_key="sk-ant-test",
+        signalhire_api_key="sh-test",
+        coresignal_api_key="cs-test",
+        coresignal_monthly_credits=2000,
+        email_provider="log",
+    )
+    await add_call(setup.factory, setup.world.clock.now, "research", 1600)
+    await signed_in_as(setup, "platform_admin")
+
+    body = (await setup.client.get(URL)).json()
+
+    found = {item["id"]: item for item in body["checks"]}
+    assert found["coresignal"]["state"] == "watch"
+    assert (
+        "1,600 used of 2,000 this month: 80% of the month's budget"
+        in (found["coresignal"]["sentence"])
+    )
+    problems = {item["id"] for item in body["checks"] if item["state"] == "problem"}
+    assert problems == {"hubspot", "runs"}  # as without Core Signal: watch isn't one
+
+
 async def test_the_answer_is_kept_for_a_minute_unless_asked_again(setup: Setup) -> None:
     await signed_in_as(setup, "platform_admin")
     first = (await setup.client.get(URL)).json()

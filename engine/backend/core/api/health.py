@@ -34,7 +34,9 @@ router = APIRouter(tags=["health"])
 
 FRESH_SECONDS = 60.0
 
-HealthState = Literal["ok", "problem", "off"]
+# ok; watch (PLAN-V30): fine now, but look soon, which the tab shows in amber and never counts as
+# a problem; problem: it needs you; off: not set up here.
+HealthState = Literal["ok", "watch", "problem", "off"]
 SystemId = Literal[
     "database",
     "claude",
@@ -96,7 +98,11 @@ async def health(request: Request, session: SessionDep, auth: AuthSettingsDep) -
 class SystemCheckOut(OutModel):
     id: SystemId
     name: str = Field(examples=["HubSpot"])
-    state: HealthState = Field(description="ok, problem, or off (not set up here)")
+    state: HealthState = Field(
+        description="ok; watch: fine now, but look soon, like Core Signal's month at 80% of its "
+        "budget (amber, PLAN-V30), never counted as a problem; problem: it needs you; or off: "
+        "not set up here"
+    )
     sentence: str = Field(
         description="What the check found, in one plain sentence",
         examples=["Last sync 6:02 am, 13,913 companies."],

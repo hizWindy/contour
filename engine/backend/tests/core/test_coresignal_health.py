@@ -223,16 +223,58 @@ def test_each_problem_is_said_in_our_own_words_with_the_months_use(
     assert "secret text" not in found.sentence + (found.next_step or "")
 
 
-def test_amber_at_80_per_cent_is_a_problem_that_says_when_paid_reads_stop() -> None:
-    """The Health tab has no amber state: its "needs you" state is a problem."""
-    assert coresignal_finding(facts(used=1599), NOW).state == "ok"
+def test_watch_from_80_per_cent_says_when_paid_reads_stop() -> None:
+    """Amber on the tab (PLAN-V30): fine now, but look soon. Never a problem."""
     found = coresignal_finding(facts(used=1640), NOW)
-    assert found.state == "problem"
+    assert found.state == "watch"
     assert found.sentence == (
         "Working. 1,840 credits left. 1,640 used of 2,000 this month: 82% of the month's budget."
     )
     assert found.next_step is not None
     assert found.next_step.startswith("Paid reads stop at 2,000 credits until 1 Jan.")
+
+
+@pytest.mark.parametrize(
+    ("used", "state"),
+    [
+        (1580, "ok"),  # 79%
+        (1599, "ok"),  # 79.95%: under 80% yet
+        (1600, "watch"),  # 80% exactly
+        (1986, "watch"),  # one more company read (14) still fits
+        (1987, "problem"),  # paid reads have stopped for the month
+        (2000, "problem"),
+    ],
+)
+def test_ok_under_80_per_cent_watch_from_80_and_a_problem_once_paid_reads_stop(
+    used: int, state: str
+) -> None:
+    assert coresignal_finding(facts(used=used), NOW).state == state
+
+
+def test_a_failed_check_is_a_problem_whatever_the_months_use() -> None:
+    slow = CoreSignalTimeout("Core Signal took too long", "It didn't answer.")
+    assert coresignal_finding(facts(slow, used=1640), NOW).state == "problem"
+
+
+def test_watch_is_a_state_of_its_own_that_no_count_of_problems_takes() -> None:
+    """The API's state list has watch, and the tab counts only "problem" (PLAN-V30)."""
+    from typing import get_args
+
+    from core.api.health import HealthState, SystemCheckOut
+    from core.health.run import State
+
+    assert set(get_args(HealthState)) == set(get_args(State)) == {"ok", "watch", "problem", "off"}
+    row = SystemCheckOut(
+        id="coresignal",
+        name="Core Signal",
+        state="watch",
+        sentence="Working.",
+        next_step=None,
+        took_ms=12,
+        checked_at=NOW,
+    )
+    rows = [row, row.model_copy(update={"id": "hubspot", "state": "problem"})]
+    assert [item.id for item in rows if item.state == "problem"] == ["hubspot"]
 
 
 def test_stopped_when_the_month_has_no_room_for_a_company_read() -> None:
@@ -346,7 +388,7 @@ async def test_the_check_turns_amber_at_80_per_cent_of_the_settings_budget(
 ) -> None:
     month_use[0] = usage(used=800, budget=1000)
     found = await checks.check_coresignal(context_with(FakeCoreSignal(), budget=1000))
-    assert found.state == "problem"
+    assert found.state == "watch"  # amber, never a problem (PLAN-V30)
     assert "800 used of 1,000 this month: 80% of the month's budget" in found.sentence
 
 

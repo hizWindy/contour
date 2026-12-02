@@ -484,8 +484,9 @@ def _coresignal_usage_words(usage: CoreSignalUsage) -> str:
 
 def coresignal_finding(facts: CoreSignalFacts, now: datetime) -> Finding:
     """Off without a key or with no project listing it; a problem for a failed free check, and
-    from 80% of the month's budget (the Health tab has no amber state: a problem is its "needs
-    you"); else OK, with the credits left, the month's use and the month's newest error."""
+    once paid reads stop for the month (or the budget is 0); watch, the tab's amber (PLAN-V30),
+    from 80% of the month's budget until then; else OK, with the credits left, the month's use
+    and the month's newest error."""
     if not facts.key_set and not facts.listed:
         return Finding(
             "off",
@@ -531,7 +532,7 @@ def coresignal_finding(facts: CoreSignalFacts, now: datetime) -> Finding:
         )
     if usage.level == "amber":
         return Finding(
-            "problem",
+            "watch",
             f"Working. {_credits_left_words(usage)}{usage.used:,} used of {usage.budget:,} this "
             f"month: {usage.used_per_cent}% of the month's budget.",
             f"Paid reads stop at {usage.budget:,} credits until {again}. {RAISE_BUDGET}",

@@ -12589,7 +12589,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "ok" | "problem" | "off";
+            state: "ok" | "watch" | "problem" | "off";
         };
         /**
          * ScheduleEdit
@@ -14058,10 +14058,10 @@ export interface components {
             sentence: string;
             /**
              * State
-             * @description ok, problem, or off (not set up here)
+             * @description ok; watch: fine now, but look soon, like Core Signal's month at 80% of its budget (amber, PLAN-V30), never counted as a problem; problem: it needs you; or off: not set up here
              * @enum {string}
              */
-            state: "ok" | "problem" | "off";
+            state: "ok" | "watch" | "problem" | "off";
             /**
              * Took Ms
              * @description How long the check took, in milliseconds
