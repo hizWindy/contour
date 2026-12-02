@@ -35,7 +35,7 @@ export const GROWTH_FAILED = 'No growth numbers from Core Signal.'
 /** Only if the backend gave no reason, which it always does. */
 const FAILED_WHY = 'The last try to read them failed.'
 export const HEADCOUNT_NOTE =
-  'Core Signal counts the people a professional network lists at the company, not its payroll.'
+  'A headcount is the people a professional network lists at the company, not its payroll.'
 export const SHOW_MONTHS = 'Show the months'
 
 const MONTHS = [

@@ -87,7 +87,7 @@ function MonthsTable({ points }: { points: readonly MonthCount[] }) {
 
 function Failed({ problem, short = false }: { problem: string; short?: boolean }) {
   return (
-    <p className="flex items-start gap-2 text-ui">
+    <p className="flex items-start gap-2 text-ui text-pretty">
       <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <span>
         {short ? `${GROWTH_NONE_SHORT}.` : GROWTH_FAILED}{' '}
@@ -106,7 +106,7 @@ export interface GrowthPartProps {
 export function GrowthPart({ growth, className }: GrowthPartProps) {
   if (growth.state === 'none') {
     return (
-      <p data-slot="growth" className={cn('text-ui text-muted-foreground', className)}>
+      <p data-slot="growth" className={cn('text-ui text-pretty text-muted-foreground', className)}>
         {GROWTH_NONE}
       </p>
     )
@@ -123,7 +123,7 @@ export function GrowthPart({ growth, className }: GrowthPartProps) {
   const figures = growthFigures(numbers)
   return (
     <div data-slot="growth" className={cn('flex flex-col gap-3', className)}>
-      <p className="max-w-prose text-body">{growthWords(numbers)}</p>
+      <p className="max-w-prose text-body text-pretty">{growthWords(numbers)}</p>
       {/* Capped, so on the full-width company page the 3 years keep their shape. */}
       {points.length >= 2 ? <GrowthLine points={points} className="max-w-2xl" /> : null}
       {figures.length > 0 ? (
@@ -136,7 +136,7 @@ export function GrowthPart({ growth, className }: GrowthPartProps) {
           ))}
         </dl>
       ) : null}
-      <p className="max-w-prose text-caption text-muted-foreground">
+      <p className="max-w-prose text-caption text-pretty text-muted-foreground">
         {HEADCOUNT_NOTE}
         {sourceUrl ? (
           <>
