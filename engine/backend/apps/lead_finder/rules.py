@@ -682,6 +682,11 @@ class Criteria(Strict):
     label: str
     cities: Cities
     size: Size
+    # PLAN-V30 T2-2 (choice 14): where discovery finds companies by their numbers, besides the web
+    # and the property tools. core_signal: Core Signal's free search, then paid reads of the top few
+    # (`coresignal_trigger.py`). The empty list keeps it off. A default_factory, so the website's
+    # types take it as optional, like `size.growth_sources`.
+    trigger_sources: list[GrowthSource] = Field(default_factory=list)
     data_sources: DataSources
     conflicts: Conflicts
     fitout: Fitout
@@ -827,6 +832,20 @@ class Criteria(Strict):
         if made:
             raise ValueError(
                 f"score.growth_signs can't hold a sign the code adds: {', '.join(made)}"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def check_trigger_sources(self) -> Self:
+        """Core Signal as a trigger (PLAN-V30 T2-2) reads the same numbers the research shows on
+        the card, so it is on only while the research reads them too (`size.growth_sources`)."""
+        if len(set(self.trigger_sources)) != len(self.trigger_sources):
+            raise ValueError("trigger_sources lists a source twice")
+        missing = sorted(set(self.trigger_sources) - set(self.size.growth_sources))
+        if missing:
+            raise ValueError(
+                f"trigger_sources lists {', '.join(missing)}, so size.growth_sources must list it "
+                "too: the research shows the numbers the trigger found"
             )
         return self
 
@@ -1058,6 +1077,53 @@ class IndustrySearches(Strict):
         return self
 
 
+CoreSignalWord = Annotated[str, Field(min_length=2, max_length=80)]
+
+
+def _word_key(word: str) -> str:
+    return " ".join(word.casefold().split())
+
+
+class CoreSignalSearch(Strict):
+    """The words of Core Signal's free company search (PLAN-V30 T2-2, choice 14), for a discovery
+    run while `trigger_sources` in criteria.yaml lists `core_signal`. The code is
+    `coresignal_trigger.py`. Nothing from a web page or HubSpot goes into the search: only these
+    words, the run's places and the rules' numbers.
+
+    - `sectors`: Core Signal's own industry names (a professional network's list) for each of
+      Levi's priority sectors. A company found is in one of them.
+    - `left_out`: Core Signal's industry names that an exclusion leaves out (law firms, government,
+      not-for-profits, big banks, competitors). A company in one is never found.
+    - `growth_filter`: the search also asks for the growth marks (`size.growth_numbers`), best
+      first. Off: the paid read checks growth on its own. TBC: T1-4 finds out whether a search can
+      filter on growth.
+
+    Every name is TBC until T1-4 shows the names Core Signal uses. Defaults, so the website's types
+    take this part as optional."""
+
+    sectors: dict[str, list[CoreSignalWord]] = Field(default_factory=dict)
+    left_out: list[CoreSignalWord] = Field(default_factory=list)
+    growth_filter: bool = False
+
+    @model_validator(mode="after")
+    def check_words(self) -> Self:
+        empty = sorted(sector for sector, names in self.sectors.items() if not names)
+        if empty:
+            raise ValueError(f"core_signal.sectors has no industry names for: {', '.join(empty)}")
+        found = [_word_key(name) for names in self.sectors.values() for name in names]
+        if len(set(found)) != len(found):
+            raise ValueError("core_signal.sectors lists an industry name twice")
+        left_out = [_word_key(name) for name in self.left_out]
+        if len(set(left_out)) != len(left_out):
+            raise ValueError("core_signal.left_out lists an industry name twice")
+        both = sorted(set(found) & set(left_out))
+        if both:
+            raise ValueError(
+                f"An industry name is in core_signal.sectors and left_out: {', '.join(both)}"
+            )
+        return self
+
+
 class Queries(Strict):
     areas: dict[str, dict[Literal["cbd", "inner"], list[str]]]
     discovery: dict[str, list[str]]
@@ -1065,6 +1131,8 @@ class Queries(Strict):
     company: dict[Literal["property", "people", "money", "tenure", "dampeners"], list[str]]
     source_groups: dict[str, SourceGroup]
     sweeps: Sweeps  # PLAN-V21 T1-3
+    # PLAN-V30 T2-2: Core Signal's free company search, for the trigger
+    core_signal: CoreSignalSearch = Field(default_factory=CoreSignalSearch)
 
     def groups_for_angle(self, angle: str) -> list[SourceGroup]:
         """The source groups a company's research asks in this angle."""
@@ -1246,7 +1314,25 @@ class LeadFinderRules(Strict):
             raise ValueError(f"No areas in queries.yaml for: {', '.join(no_areas)}")
         self._check_sweeps(trigger_ids)
         self._check_industries(trigger_ids)
+        self._check_core_signal_search()
         return self
+
+    def _check_core_signal_search(self) -> None:
+        """PLAN-V30 T2-2: the trigger's search names Levi's priority sectors only, and has words for
+        at least one of them while the rules list Core Signal as a trigger."""
+        search = self.queries.core_signal
+        priority = self.criteria.industries.priority_sectors
+        outside = sorted(set(search.sectors) - set(priority))
+        if outside:
+            raise ValueError(
+                f"core_signal.sectors names sectors that aren't priority sectors: "
+                f"{', '.join(outside)}"
+            )
+        if self.criteria.trigger_sources and not search.sectors:
+            raise ValueError(
+                "trigger_sources lists core_signal, so core_signal.sectors needs the industry "
+                "names its search looks for"
+            )
 
     def _check_industries(self, searchable: set[str]) -> None:
         """Levi's top industries (PLAN-V29 T2-2): their sign is one a search can look for, and each

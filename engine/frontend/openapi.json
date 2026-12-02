@@ -6158,6 +6158,40 @@
         "title": "ConnectionCheck",
         "type": "object"
       },
+      "CoreSignalSearch": {
+        "additionalProperties": false,
+        "description": "The words of Core Signal's free company search (PLAN-V30 T2-2, choice 14), for a discovery\nrun while `trigger_sources` in criteria.yaml lists `core_signal`. The code is\n`coresignal_trigger.py`. Nothing from a web page or HubSpot goes into the search: only these\nwords, the run's places and the rules' numbers.\n\n- `sectors`: Core Signal's own industry names (a professional network's list) for each of\n  Levi's priority sectors. A company found is in one of them.\n- `left_out`: Core Signal's industry names that an exclusion leaves out (law firms, government,\n  not-for-profits, big banks, competitors). A company in one is never found.\n- `growth_filter`: the search also asks for the growth marks (`size.growth_numbers`), best\n  first. Off: the paid read checks growth on its own. TBC: T1-4 finds out whether a search can\n  filter on growth.\n\nEvery name is TBC until T1-4 shows the names Core Signal uses. Defaults, so the website's types\ntake this part as optional.",
+        "properties": {
+          "growth_filter": {
+            "default": false,
+            "title": "Growth Filter",
+            "type": "boolean"
+          },
+          "left_out": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 2,
+              "type": "string"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "sectors": {
+            "additionalProperties": {
+              "items": {
+                "maxLength": 80,
+                "minLength": 2,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Sectors",
+            "type": "object"
+          }
+        },
+        "title": "CoreSignalSearch",
+        "type": "object"
+      },
       "CoreSignalUsage": {
         "properties": {
           "budget": {
@@ -6401,6 +6435,14 @@
               "$ref": "#/components/schemas/TbcNote"
             },
             "title": "Tbc",
+            "type": "array"
+          },
+          "trigger_sources": {
+            "items": {
+              "const": "core_signal",
+              "type": "string"
+            },
+            "title": "Trigger Sources",
             "type": "array"
           },
           "triggers": {
@@ -18173,6 +18215,9 @@
             },
             "title": "Company",
             "type": "object"
+          },
+          "core_signal": {
+            "$ref": "#/components/schemas/CoreSignalSearch"
           },
           "discovery": {
             "additionalProperties": {

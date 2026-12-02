@@ -73,9 +73,11 @@ from apps.lead_finder.coresignal_company import (
     GrowthFacts,
     growth_for_card,
     growth_problem_of,
+    is_core_signal_link,
     look_up_growth,
     wants_growth,
     with_growth_sign,
+    with_trigger_signs,
 )
 from apps.lead_finder.fields import (
     AngleNotes,
@@ -1003,6 +1005,8 @@ async def _judge_and_card(
     facts, from_hubspot = office.facts, office.from_hubspot
     sources.extend(office.entries)
     facts = record_signs(facts, job.from_tools, context.signals, metro, rules, job.today)
+    # The sign a company Core Signal found came with, confirmed (PLAN-V30 T2-2)
+    facts = with_trigger_signs(facts, context.signals, rules)
     facts, from_search = add_search_signs(facts, context.signals, rules)
     website = facts.website.value or request.website
     # Core Signal's growth numbers (PLAN-V29 T2-3), while it is on: the card shows them, and they
@@ -1780,14 +1784,17 @@ def add_search_signs(
     counts like any sign: its link was among the pages discovery read, and it passed the date
     check. A sign the facts already have (the same id) isn't added again. News that the company has
     already picked its next office (`Signal.office_news_only`, PLAN-V29 T1-1) is no sign: a signed
-    lease must never come back as a lease ending. Returns the facts and the (sign, link) of each
-    sign added, for `mark_search_signs`."""
+    lease must never come back as a lease ending. A company Core Signal found has its sign from
+    `with_trigger_signs`, confirmed, so it is never one of these (PLAN-V30 T2-2). Returns the facts
+    and the (sign, link) of each sign added, for `mark_search_signs`."""
     known = {item.id for item in rules.criteria.triggers.every}
     have = {sign.id for sign in facts.triggers}
     added: list[TriggerFound] = []
     keys: set[tuple[str, str]] = set()
     for signal in signals:
         if signal.trigger_id not in known or signal.trigger_id in have or signal.office_news_only:
+            continue
+        if is_core_signal_link(signal.url):
             continue
         have.add(signal.trigger_id)
         keys.add((signal.trigger_id, url_key(signal.url)))

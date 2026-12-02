@@ -17,12 +17,13 @@ Two fakes:
 """
 
 import json
+import re
 import uuid
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import Any, Final
 
 import httpx2
 from sqlalchemy import select
@@ -315,6 +316,15 @@ class FakeCoreSignal:
         self.calls: list[str] = []
         self.asked: list[Asked] = []
         self.credits_used = 0
+        self.closed = False
+
+    async def aclose(self) -> None:
+        """Like the real client's, for code that closes the client it made."""
+        self.closed = True
+
+    def kinds(self) -> list[CallKind]:
+        """The kind of every call, in order."""
+        return [call.kind for call in self.asked]
 
     def _ask(self, kind: CallKind, purpose: Purpose, run_id: uuid.UUID | None, what: str) -> None:
         self.asked.append(Asked(kind, purpose, run_id, what))
@@ -511,3 +521,38 @@ def rules_with_coresignal(rules: LeadFinderRules, **number_changes: Any) -> Lead
     return rules.model_copy(
         update={"criteria": rules.criteria.model_copy(update={"size": changed})}
     )
+
+
+def rules_with_trigger(rules: LeadFinderRules, **search_changes: Any) -> LeadFinderRules:
+    """The rules with Core Signal listed as a growth source and as a trigger (PLAN-V30 T2-2), and
+    any change to the search's words (`queries.core_signal`), like `growth_filter=True`."""
+    base = rules_with_coresignal(rules)
+    criteria = base.criteria.model_copy(update={"trigger_sources": ["core_signal"]})
+    words = base.queries.core_signal.model_copy(update=search_changes)
+    queries = base.queries.model_copy(update={"core_signal": words})
+    return base.model_copy(update={"criteria": criteria, "queries": queries})
+
+
+GROWING: Final = (130, 128, 125, 123, 120, 118, 115, 113, 110, 108, 105, 103, 100)  # up 30%
+FLAT: Final = (100,) * 13  # no change in 12 months, and no job ads: no growth
+
+
+def site_of(name: str) -> str:
+    """The website the fake Claude gives a company's research (tests/lead_finder/samples.py), so
+    a company's Core Signal record and its card agree."""
+    return (re.sub(r"[^a-z0-9]+", "", name.casefold())[:30] or "company") + ".com.au"
+
+
+def company_answer(
+    company_id: int,
+    name: str,
+    *,
+    counts: Sequence[int] = GROWING,
+    city: str = "Sydney",
+    website: str | None = None,
+    **more: Any,
+) -> dict[str, Any]:
+    """A made-up company's Collect answer, by Core Signal's id, with its head office in `city`
+    and its headcount by month (newest first): growing 30% by default (PLAN-V30 T2-2)."""
+    answer = growing_answer(name, website or site_of(name), newest=(2026, 11), counts=counts)
+    return {**answer, "id": company_id, "hq_city": city, **more}

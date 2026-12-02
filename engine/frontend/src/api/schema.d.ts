@@ -5725,6 +5725,37 @@ export interface components {
             /** Scopes */
             scopes: components["schemas"]["ScopeOut"][];
         };
+        /**
+         * CoreSignalSearch
+         * @description The words of Core Signal's free company search (PLAN-V30 T2-2, choice 14), for a discovery
+         *     run while `trigger_sources` in criteria.yaml lists `core_signal`. The code is
+         *     `coresignal_trigger.py`. Nothing from a web page or HubSpot goes into the search: only these
+         *     words, the run's places and the rules' numbers.
+         *
+         *     - `sectors`: Core Signal's own industry names (a professional network's list) for each of
+         *       Levi's priority sectors. A company found is in one of them.
+         *     - `left_out`: Core Signal's industry names that an exclusion leaves out (law firms, government,
+         *       not-for-profits, big banks, competitors). A company in one is never found.
+         *     - `growth_filter`: the search also asks for the growth marks (`size.growth_numbers`), best
+         *       first. Off: the paid read checks growth on its own. TBC: T1-4 finds out whether a search can
+         *       filter on growth.
+         *
+         *     Every name is TBC until T1-4 shows the names Core Signal uses. Defaults, so the website's types
+         *     take this part as optional.
+         */
+        CoreSignalSearch: {
+            /**
+             * Growth Filter
+             * @default false
+             */
+            growth_filter: boolean;
+            /** Left Out */
+            left_out?: string[];
+            /** Sectors */
+            sectors?: {
+                [key: string]: string[];
+            };
+        };
         /** CoreSignalUsage */
         CoreSignalUsage: {
             /**
@@ -5825,6 +5856,8 @@ export interface components {
             };
             /** Tbc */
             tbc: components["schemas"]["TbcNote"][];
+            /** Trigger Sources */
+            trigger_sources?: "core_signal"[];
             triggers: components["schemas"]["Triggers"];
         };
         /**
@@ -10837,6 +10870,7 @@ export interface components {
             company: {
                 [key: string]: string[];
             };
+            core_signal?: components["schemas"]["CoreSignalSearch"];
             /** Discovery */
             discovery: {
                 [key: string]: string[];

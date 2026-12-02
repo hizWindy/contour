@@ -46,14 +46,14 @@ import logging
 import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pydantic import Field, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.lead_finder.context import CreditMeter, Origin
+from apps.lead_finder.context import CreditMeter, Origin, Signal
 from apps.lead_finder.fields import CompanyFacts, TriggerFound
 from apps.lead_finder.rules import LeadFinderRules, load_rules
 from apps.lead_finder.sanitize import clean_domain, one_line
@@ -119,10 +119,11 @@ class GrowthLookup:
 
 
 def uses_core_signal() -> bool:
-    """Whether the rules in use list Core Signal (`size.growth_sources`): the Lead Finder's hook
-    for Admin's Health row (`AppSpec.uses_coresignal`, PLAN-V30 T1-2). Quick and free: the rules
-    are read once."""
-    return SOURCE in load_rules().criteria.size.growth_sources
+    """Whether the rules in use list Core Signal (`size.growth_sources`, or `trigger_sources` for
+    the trigger, PLAN-V30 T2-2): the Lead Finder's hook for Admin's Health row
+    (`AppSpec.uses_coresignal`, PLAN-V30 T1-2). Quick and free: the rules are read once."""
+    criteria = load_rules().criteria
+    return SOURCE in criteria.size.growth_sources or SOURCE in criteria.trigger_sources
 
 
 def marks_of(rules: LeadFinderRules) -> GrowthMarks:
@@ -336,6 +337,23 @@ def growth_for_card(
     )
 
 
+def record_grows(record: GrowthRecord, rules: LeadFinderRules) -> bool:
+    """Whether a Core Signal read meets the rules' growth marks (`size.growth_numbers`, TBC with
+    Levi): the test the card's sign and the trigger (PLAN-V30 T2-2) both use."""
+    return meets_marks(
+        record.headcount_now, record.headcount_year_ago, record.open_jobs, marks_of(rules)
+    )
+
+
+def record_words(record: GrowthRecord, rules: LeadFinderRules) -> str:
+    """The sign's sentence for a read, with only the numbers that met their mark, like "Core
+    Signal: its headcount grew 24% in 12 months (250 to 310)." """
+    said = sign_words(
+        record.headcount_now, record.headcount_year_ago, record.open_jobs, marks_of(rules)
+    )
+    return one_line(said, MAX_SIGN_CHARS)
+
+
 def growth_words(growth: GrowthFacts, rules: LeadFinderRules) -> str:
     """The sign's sentence, with only the numbers that met their mark, like "Core Signal: its
     headcount grew 24% in 12 months (250 to 310), and it has 14 job ads open." """
@@ -343,6 +361,12 @@ def growth_words(growth: GrowthFacts, rules: LeadFinderRules) -> str:
         growth.headcount_now, growth.headcount_12m_ago, growth.open_jobs, marks_of(rules)
     )
     return one_line(said, MAX_SIGN_CHARS)
+
+
+def read_day(read_at: datetime) -> str:
+    """The day of a read, as a sign's date: its UTC day, so a sign from the same read always has
+    the same date, whichever path made it."""
+    return read_at.astimezone(UTC).date().isoformat()
 
 
 def growth_sign(growth: GrowthFacts | None, rules: LeadFinderRules) -> TriggerFound | None:
@@ -353,7 +377,7 @@ def growth_sign(growth: GrowthFacts | None, rules: LeadFinderRules) -> TriggerFo
     return TriggerFound(
         id=growth.added_sign,
         what_happened=growth_words(growth, rules),
-        date=growth.read_at.date().isoformat(),
+        date=read_day(growth.read_at),
         source_url=growth.url,
         label="confirmed",
     )
@@ -366,12 +390,51 @@ def with_growth_sign(
     kept: this one sits beside it, and the scoring never counts the same sign twice. The same sign
     with the same link and date isn't added again."""
     sign = growth_sign(growth, rules)
-    if sign is None:
-        return facts
-    key = (sign.id, url_key(sign.source_url), sign.date)
-    if any((item.id, url_key(item.source_url), item.date) == key for item in facts.triggers):
-        return facts
-    return facts.model_copy(update={"triggers": [*facts.triggers, sign]})
+    return facts if sign is None else with_signs(facts, [sign])
+
+
+def with_signs(facts: CompanyFacts, signs: Sequence[TriggerFound]) -> CompanyFacts:
+    """The facts with these code-made signs beside the others. A sign with the same id, link and
+    date as one the facts have isn't added again."""
+    seen = {(item.id, url_key(item.source_url), item.date) for item in facts.triggers}
+    added: list[TriggerFound] = []
+    for sign in signs:
+        key = (sign.id, url_key(sign.source_url), sign.date)
+        if key not in seen:
+            seen.add(key)
+            added.append(sign)
+    return facts.model_copy(update={"triggers": [*facts.triggers, *added]}) if added else facts
+
+
+# --- Found by Core Signal (PLAN-V30 T2-2) --------------------------------------------------------
+
+
+def is_core_signal_link(url: str | None) -> bool:
+    """A link to Core Signal's own page, which only this code makes: the link of every sign and
+    company Core Signal's numbers give (it has no public page for each company)."""
+    return bool(url) and url_key(url or "") == url_key(SOURCE_URL)
+
+
+def with_trigger_signs(
+    facts: CompanyFacts, signals: Sequence[Signal], rules: LeadFinderRules
+) -> CompanyFacts:
+    """The facts with the sign each company Core Signal found came with (the trigger, PLAN-V30
+    T2-2): confirmed, since its numbers are Core Signal's own read, and never "from the search".
+    It sits beside a sign Claude found, like the growth numbers' own (`with_growth_sign`), which
+    is the same sign when the research reads the same snapshot, so it isn't added twice."""
+    known = {item.id for item in rules.criteria.triggers.every}
+    signs = [
+        TriggerFound(
+            id=signal.trigger_id,
+            what_happened=one_line(signal.what_happened, MAX_SIGN_CHARS),
+            date=signal.date or signal.published,
+            source_url=SOURCE_URL,
+            label="confirmed",
+        )
+        for signal in signals
+        if is_core_signal_link(signal.url) and signal.trigger_id in known
+    ]
+    return with_signs(facts, signs)
 
 
 # --- A read that gave no numbers (PLAN-V30 T1-1) ------------------------------------------------

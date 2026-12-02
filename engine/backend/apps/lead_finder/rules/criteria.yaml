@@ -92,6 +92,16 @@ size:
     headcount_change_pct: 20
     open_jobs: 10
 
+# PLAN-V30 T2-2 (choice 14): Core Signal as a trigger. Each discovery run's free Core Signal search
+# finds companies with their head office or an office in the run's places, a headcount in the size
+# range above, in a priority sector and not in an industry the exclusions leave out (the words are
+# core_signal in queries.yaml). The run pays to read the top few (CORESIGNAL_TRIGGER_READS_PER_RUN,
+# 10, 140 credits), and a read whose numbers meet size.growth_numbers becomes a company found with
+# that sign, "Found by Core Signal". OFF: core_signal isn't listed. To turn it on, list it here and
+# in size.growth_sources (the research shows the numbers), with CORESIGNAL_API_KEY set. Levi agrees
+# to Core Signal's cost first (L1).
+trigger_sources: []
+
 # Which source is main for which data (PLAN-V4 C2). In each list the first source with a value is
 # the one the rules use, and the sources after it are the backup: they fill in only when the ones
 # before have nothing. The other values stay on the lead card, and a big gap raises a flag for a
@@ -535,6 +545,8 @@ tbc:
     note: PLAN-V29 choice 14. Core Signal is built but off, until Levi agrees to its cost (L5). Its public pages (30 Nov) put its company data on every plan, from US$49 a month for 2,500 credits. Reading one company costs 14 credits, so that plan covers about 178 companies a month. A run reads at most 20 new ones, and a company is paid for once a month. Only a company with a known website is asked, and never one that came from HubSpot, since no switch lets HubSpot's companies go to Core Signal yet.
   - key: size.growth_numbers
     note: PLAN-V29 choice 14, our numbers. Fast growth when the headcount grew 20% or more in 12 months, or the company advertises 10 or more open jobs. Levi's hiring surge was open roles of 25% or more of the local staff, which a flat 10 jobs doesn't follow for a big company. The headcount is the people a professional network lists at the company, not its real staff, and a small count moves a lot (8 to 10 people is 25%).
+  - key: trigger_sources
+    note: PLAN-V30 choice 14, our readings, TBC. (1) Off until Levi agrees to Core Signal's plan (L1), and it needs size.growth_sources to list core_signal too. (2) Core Signal's headcount is the people a professional network lists at the company, worldwide, about half its real staff (size.linkedin_staff_multiplier, 2). So the search looks for 25 to 300 people, the size range of 50 to 600 staff halved. A big company with a mid-size office in the city is left out, and so is a company under 25 people that is growing into the range. (3) Its industry names are Core Signal's, not Claude's groups, and every name is a guess until T1-4 runs with the trial key. (4) Whether a search can filter on growth is not known yet (core_signal.growth_filter in queries.yaml, off), so every paid read checks the growth marks itself. (5) A run reads at most 10 companies (Al-khair, A2), each 14 credits, and a company read in the last 30 days is read again from its snapshot, free. (6) A company read that is already a lead from the last 30 days, or that a lead from the last 18 months (triggers.recent_months) showed past the lead stage, is left out before research, and so is one our HubSpot copy has (by its website, as in every Find new leads run).
   - key: size.grow_into_range_months
     note: Levi's 29 Oct email says a small company that will soon grow into the range counts (Southern Launch, 30 to 40 staff, funding for 150). He didn't say how soon. 24 months is our guess.
   - key: size.director_band_m2

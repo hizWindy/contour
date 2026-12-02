@@ -377,3 +377,57 @@ sweeps:
   areas:
     - "{area} company {terms} {year}"
     - "{area} office {terms} {month_year}"
+
+# Core Signal's free company search (PLAN-V30 T2-2, choice 14), for the trigger: a discovery run's
+# search while criteria.yaml's trigger_sources lists core_signal. Its words are Core Signal's own
+# industry names (a professional network's list), one list for each of Levi's priority sectors, and
+# the names of the industries the exclusions leave out. Every name is a guess until T1-4 shows the
+# names Core Signal uses (TBC). The places come from the run, and the headcount from size in
+# criteria.yaml. growth_filter: the search also asks for size.growth_numbers' marks, best first
+# (TBC: T1-4 finds out whether a search can filter on growth). Off: every paid read checks them.
+core_signal:
+  sectors:
+    Energy and infrastructure:
+      - Utilities
+      - Renewable Energy Power Generation
+      - Electric Power Generation
+      - Electric Power Transmission, Control, and Distribution
+      - Oil and Gas
+    Defence and advanced manufacturing:
+      - Defense and Space Manufacturing
+      - Aviation and Aerospace Component Manufacturing
+    Engineering and technical services:
+      - Civil Engineering
+      - Engineering Services
+      - Industrial Automation
+    Selected financial and corporate services:
+      - Insurance
+      - Financial Services
+      - Investment Management
+      - Capital Markets
+    Technology and telecommunications:
+      - Software Development
+      - IT Services and IT Consulting
+      - Telecommunications
+      - Technology, Information and Internet
+      - Computer and Network Security
+    Other corporate professional services:
+      - Business Consulting and Services
+      - Accounting
+      - Human Resources Services
+      - Research Services
+    Mining and resources:
+      - Mining
+      - Oil, Gas, and Mining
+  left_out:
+    - Law Practice
+    - Legal Services
+    - Government Administration
+    - Public Policy Offices
+    - Non-profit Organizations
+    - Civic and Social Organizations
+    - Banking
+    - Architecture and Planning
+    - Interior Design
+    - Design Services
+  growth_filter: false
