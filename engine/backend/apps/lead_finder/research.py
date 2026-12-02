@@ -19,8 +19,10 @@ The steps, in order:
    `size.staff_sources` wins (the others stay on the card). The office's size, lease end and
    move-in date come from the first source in `data_sources` (the property tools, HubSpot, then the
    research), and the records add their own signs. While Core Signal is on (PLAN-V29 T2-3), its
-   growth numbers go on the card and may add the fast growth sign (`coresignal_company.py`).
-   Apply the rules and the score.
+   growth numbers go on the card and may add the fast growth sign (`coresignal_company.py`). It
+   comes after the HubSpot match, so a HubSpot company's website is never sent while that waits
+   for Levi's OK (core/coresignal/privacy.py): its saved numbers are used, free. Apply the rules
+   and the score.
 6. Why now (PLAN-V12, while `why_now_enabled` is on): for a Pass, a Watch or a Director review,
    one short Claude request with no web search writes why to call now (apps/lead_finder/why.py).
    It comes after the judging, so it never changes the result or the score. Then save the card,
@@ -70,12 +72,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder.context import CreditMeter, Origin, ResearchContext, Signal
 from apps.lead_finder.coresignal_company import (
+    HUBSPOT_WAITING,
+    JOBS_HUBSPOT_WAITING,
     GrowthFacts,
     MoreSigns,
+    domain_of,
     growth_for_card,
     growth_headcount,
     growth_problem_of,
     is_core_signal_link,
+    kept_from_core_signal,
     kept_office_roles,
     look_up_growth,
     more_signs,
@@ -414,7 +420,8 @@ class LeadCard(BaseModel):
         "months before, the change in per cent and the job ads open, with their source and when "
         "it was read, and the sign they added; and since PLAN-V30 the headcount in Australia, the "
         "36-month line and the job ads' trend. Empty unless Core Signal is switched on and knows "
-        "the company's website: `growth_problem` then says when a read failed.",
+        "the company's website: `growth_problem` then says why, when a read failed or a HubSpot "
+        "company waits for Levi's OK.",
     )
     fact_sources: list[FactSource] = Field(
         default_factory=list,
@@ -500,9 +507,11 @@ class LeadCard(BaseModel):
     @computed_field(  # type: ignore[prop-decorator]
         description="Why the card has no growth numbers when Core Signal was tried and gave none "
         "(PLAN-V30 T1-1), in plain words, like 'Core Signal took too long. It didn't answer in "
-        "time.' or that a run's credits were used. Its line in `problems` says the same. Empty "
-        "with numbers (`growth`), and when Core Signal is off, wasn't asked or doesn't know the "
-        "company. Worked out from the card, never saved apart."
+        "time.' or that a run's credits were used, or why it wasn't asked: the company is in "
+        "HubSpot, and HubSpot companies go to Core Signal only after Levi's OK. Its line in "
+        "`problems` says the same. Empty with numbers (`growth`), and when Core Signal is off, "
+        "doesn't know the company, or wasn't asked for another reason (no website, a re-fill). "
+        "Worked out from the card, never saved apart."
     )
     @builtins.property  # the card has a field named `property`
     def growth_problem(self) -> str | None:
@@ -1019,8 +1028,11 @@ async def _judge_and_card(
     facts, from_search = add_search_signs(facts, context.signals, rules)
     website = facts.website.value or request.website
     # Core Signal's growth numbers (PLAN-V29 T2-3), while it is on: the card shows them, and they
-    # may add the fast growth sign before the rules judge the lead
-    step = await _growth_step(session, job, website, coresignal, now)
+    # may add the fast growth sign before the rules judge the lead. After the HubSpot match, so a
+    # HubSpot company's website is never sent while that waits for Levi (PLAN-V29's L5)
+    step = await _growth_step(
+        session, job, website, coresignal, now, hubspot_id=hubspot.hubspot_id or context.hubspot_id
+    )
     growth = step.growth
     facts = with_growth_sign(facts, growth, rules)
     # The other signs Core Signal's numbers show, and its "can pay" (PLAN-V30 T2-4)
@@ -1462,25 +1474,44 @@ async def _growth_step(
     website: str | None,
     given: CoreSignal | None,
     now: datetime,
+    *,
+    hubspot_id: str | None,
 ) -> GrowthStep:
     """Core Signal's growth numbers for the card (PLAN-V29 T2-3): the headcount now and 12 months
     before, and the job ads open. Only while `core_signal` is in `size.growth_sources` and there is
-    a key (or a fake): else nothing is asked and nothing is said. Nothing for a company that came
-    from HubSpot, for one too small to research, or for a lead saved after an error: none of them
-    is paid for. A re-fill uses the saved copy only. Whatever goes wrong is a line in the card's
-    problems: the lead is still saved and the run goes on. With the numbers on the card, the other
-    signs they show come too (PLAN-V30 T2-4, `more_signs`): a capital raise, a new leader, a new
-    office, and the office roles from a job ad search (not on a re-fill)."""
+    a key (or a fake): else nothing is asked and nothing is said. Nothing for a company too small
+    to research, or for a lead saved after an error: neither is paid for. A re-fill uses the saved
+    copy only. Whatever goes wrong is a line in the card's problems: the lead is still saved and
+    the run goes on. With the numbers on the card, the other signs they show come too (PLAN-V30
+    T2-4, `more_signs`): a capital raise, a new leader, a new office, and the office roles from a
+    job ad search (not on a re-fill).
+
+    A HubSpot company's website is never sent while that waits for Levi's OK (PLAN-V29's L5, the
+    one rule in core/coresignal/privacy.py): one that came from HubSpot, has a HubSpot id
+    (`hubspot_id`, from the HubSpot match just made: it can be sure where the run's choice saw
+    only a maybe, and a quiet company a Find new leads run keeps has one), or whose website's
+    domain is a HubSpot company's in our copy. Its saved numbers are still used, free, but
+    nothing is paid for and no job ad is searched, and the card says why."""
     if job.no_signalhire or job.too_small is not None:
         return GrowthStep()
-    if not wants_growth(job.rules, origin=job.context.origin):
+    if not wants_growth(job.rules):
         return GrowthStep()
     owned = None if given is not None else get_coresignal(job.settings)  # closed below
     client: CoreSignal | None = given if given is not None else owned
     if client is None:  # no key: Core Signal is off
         return GrowthStep()
-    paying = client if job.growth_may_pay else None
     try:
+        # Asked before anything is sent. The words go on the card only when this rule is what kept
+        # a read back: a re-fill never reads, and a company with no website is never asked.
+        kept_back = await kept_from_core_signal(
+            session,
+            job.settings,
+            origin=job.context.origin,
+            hubspot_id=hubspot_id,
+            website=website,
+        )
+        paying = client if job.growth_may_pay and not kept_back else None
+        say_why = kept_back and job.growth_may_pay and domain_of(website) is not None
         lookup = await look_up_growth(
             paying,
             session,
@@ -1492,6 +1523,8 @@ async def _growth_step(
         )
         job.problems.extend(lookup.problems)
         if lookup.details is None:
+            if say_why:
+                job.problems.append(HUBSPOT_WAITING)
             return GrowthStep()
         growth, other_company = growth_for_card(
             lookup.details, job.company, job.rules, record=lookup.record
@@ -1511,6 +1544,8 @@ async def _growth_step(
             run_id=job.context.run_id,
         )
         job.problems.extend(more.problems)
+        if say_why:  # saved numbers on the card, but no job ad was searched
+            job.problems.append(JOBS_HUBSPOT_WAITING)
         return GrowthStep(growth, more)
     finally:
         if owned is not None:

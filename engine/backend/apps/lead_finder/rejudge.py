@@ -6,31 +6,35 @@ lacks is unknown, so its check says "not known yet". `save_rejudged` (`rejudge -
 new verdict on each lead: its result, score, tier and confidence (PLAN-V16 T1-6).
 
 **Core Signal's newest numbers** (PLAN-V30 choice 13): while the rules list Core Signal, a lead
-whose website has a snapshot newer than its card's own read is judged with that snapshot's
-numbers (`regrow`): the card's growth numbers become the newest, and Core Signal's sign goes when
-the newest numbers no longer meet the marks, or comes when they now do. The snapshots are read
-free, a few queries for every lead, and nothing asks Core Signal. A lead from HubSpot, which Core
-Signal is never asked about, is left as it is, and so is every lead while the rules don't list
-Core Signal. `rejudge --save` saves the new numbers and sign with the verdict.
+whose website has a snapshot newer than its card's own read, and read in the last 92 days
+(`REGROW_DAYS`, as My accounts; TBC with Levi, L5), is judged with that snapshot's numbers
+(`regrow`): the card's growth numbers become the newest, and Core Signal's sign goes when the
+newest numbers no longer meet the marks, or comes when they now do. An older snapshot changes
+nothing: the card keeps the numbers, words and signs it shows. The snapshots are read
+free, a few queries for every lead, and nothing asks Core Signal, so a lead from HubSpot is
+judged with its snapshot too (its research shows its saved numbers, PLAN-V29's L5 only stops a
+paid read). Every lead is left as it is while the rules don't list Core Signal. `rejudge --save`
+saves the new numbers and sign with the verdict. A snapshot whose
+record is another company's leaves the card with no numbers, and `--save` keeps the line that says
+so in its problems, as a research's card would (`regrown_problems`), so `growth_problem` says it.
 """
 
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, cast
+from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.lead_finder.context import Origin
 from apps.lead_finder.coresignal_company import (
-    SOURCE,
     GrowthFacts,
     Regrown,
     growth_headcount,
     regrow,
+    regrown_problems,
     wants_growth,
 )
 from apps.lead_finder.fields import CompanyFacts
@@ -100,7 +104,8 @@ def rejudge(
 ) -> Rejudged:
     """The lead as the current rules judge it, and what changed from its saved rule checks. With
     `snapshot` (the newest of the lead's website, PLAN-V30), Core Signal's numbers and sign are
-    the snapshot's when it is newer than the card's own read."""
+    the snapshot's when it is newer than the card's own read and was read in the last 92 days
+    before `today` (`regrow`)."""
     facts = CompanyFacts.model_validate(card["facts"])
     hubspot = TypeAdapter(HubSpotMatch).validate_python(card["hubspot"])
     growth = card_growth(card)
@@ -133,18 +138,20 @@ def growth_domain(card: dict[str, Any], domain: str | None) -> str | None:
 
 async def newest_snapshots(
     session: AsyncSession,
-    leads: Sequence[tuple[Any, str, str | None, dict[str, Any]]],
+    leads: Sequence[tuple[Any, str | None, dict[str, Any]]],
     rules: LeadFinderRules,
 ) -> dict[Any, GrowthSnapshot]:
-    """The newest snapshot of each lead's website, by the lead's key, for the leads Core Signal
-    may be read for: `leads` is (key, origin, domain, card). Empty while the rules don't list
-    Core Signal, or on a database without the snapshots' table yet. Free."""
-    if SOURCE not in rules.criteria.size.growth_sources or not await table_ready(session):
+    """The newest snapshot of each lead's website, by the lead's key: `leads` is (key, domain,
+    card). Every lead's, a lead from HubSpot's too: reading a snapshot sends nothing to Core
+    Signal, and the research shows a HubSpot company's saved numbers too, so its sign must be
+    able to go. Empty while the rules don't list Core Signal, or on a database without the
+    snapshots' table yet. Free."""
+    if not wants_growth(rules) or not await table_ready(session):
         return {}
     wanted: dict[Any, str] = {}
-    for key, origin, domain, card in leads:
+    for key, domain, card in leads:
         found = growth_domain(card, domain)
-        if found is not None and wants_growth(rules, origin=cast(Origin, origin)):
+        if found is not None:
             wanted[key] = found
     snapshots = await newest_by_domains(session, wanted.values())
     return {key: snapshots[domain] for key, domain in wanted.items() if domain in snapshots}
@@ -201,7 +208,7 @@ async def save_rejudged(
         await session.scalars(select(Lead).where(Lead.is_test.is_(False)).order_by(Lead.created_at))
     ).all()
     snapshots = await newest_snapshots(
-        session, [(lead.id, lead.origin, lead.domain, lead.card) for lead in leads], rules
+        session, [(lead.id, lead.domain, lead.card) for lead in leads], rules
     )
     done: list[Rejudged] = []
     for lead in leads:
@@ -217,7 +224,12 @@ async def save_rejudged(
         card = LeadCard.model_validate(lead.card)
         if item.regrown is not None:
             card = card.model_copy(
-                update={"facts": item.regrown.facts, "growth": item.regrown.growth}
+                update={
+                    "facts": item.regrown.facts,
+                    "growth": item.regrown.growth,
+                    # Another company's record says so, as a research's card would
+                    "problems": regrown_problems(card.problems, item.regrown),
+                }
             )
         card = apply_verdict(card, item.now)
         card = card.model_copy(update={"rules_version": rules.version})

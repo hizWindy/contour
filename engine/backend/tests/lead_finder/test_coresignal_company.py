@@ -27,13 +27,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder.context import CreditMeter, ResearchContext
 from apps.lead_finder.coresignal_company import (
+    HUBSPOT_WAITING,
+    JOBS_HUBSPOT_WAITING,
     PROBLEM,
     SOURCE_URL,
     GrowthLookup,
     change_in_12_months,
     domain_of,
     growth_for_card,
+    growth_headcount,
     growth_sign,
+    kept_from_core_signal,
     look_up_growth,
     same_company,
     wants_growth,
@@ -54,14 +58,16 @@ from core.coresignal.errors import (
     CoreSignalTimeout,
     CoreSignalUnavailable,
 )
-from core.coresignal.growth import newest_by_domain
+from core.coresignal.growth import newest_by_domain, save_snapshot
 from core.coresignal.ledger import Purpose
 from core.coresignal.models import CompanyGrowth
-from core.coresignal.record import GrowthRecord
+from core.coresignal.record import GrowthRecord, read_record
 from core.hubspot.matching import HubSpotMatch
+from core.hubspot.models import HubSpotCompany
 from tests.conftest import alembic_config, server_conninfo
 from tests.core.coresignal_fake import (
     NORTHWIND,
+    NORTHWIND_ANSWER,
     SAMPLE_HIRING,
     SAMPLE_LOGISTICS,
     FakeCoreSignal,
@@ -122,7 +128,7 @@ async def saved_rows(session: AsyncSession) -> list[CoreSignalDetails]:
 def test_core_signal_is_off_in_the_rules_file_and_its_numbers_are_the_plans() -> None:
     size = OFF.criteria.size
     assert size.growth_sources == []  # not listed: off until Levi agrees to its cost (L5)
-    assert not wants_growth(OFF, origin="typed")
+    assert not wants_growth(OFF)
     numbers = size.growth_numbers
     assert (numbers.sign, numbers.headcount_change_pct, numbers.open_jobs) == (
         "fast_growth",
@@ -134,9 +140,10 @@ def test_core_signal_is_off_in_the_rules_file_and_its_numbers_are_the_plans() ->
     assert {"size.growth_sources", "size.growth_numbers"} <= tbc
 
 
-def test_it_is_wanted_only_when_listed_and_never_for_a_company_from_hubspot() -> None:
-    assert wants_growth(RULES, origin="typed") and wants_growth(RULES, origin="web")
-    assert not wants_growth(RULES, origin="hubspot")  # no switch lets HubSpot's companies go yet
+def test_it_is_wanted_only_when_listed() -> None:
+    """Whether a HubSpot company's website may go is the privacy rule's, after the HubSpot match
+    (`kept_from_core_signal`, below), not the rules'."""
+    assert wants_growth(RULES) and not wants_growth(OFF)
 
 
 def copy_rules(target: Path) -> Path:
@@ -175,7 +182,7 @@ def test_a_wrong_growth_rule_stops_start_up(tmp_path: Path, old: str, new: str, 
 def test_listing_core_signal_is_all_it_takes_in_the_rules(tmp_path: Path) -> None:
     rules_dir = copy_rules(tmp_path)
     edit(rules_dir / "criteria.yaml", "growth_sources: []", "growth_sources: [core_signal]")
-    assert wants_growth(read_rules(rules_dir), origin="typed")
+    assert wants_growth(read_rules(rules_dir))
 
 
 # --- When fast growth follows the numbers (pure code) ---------------------------------------------
@@ -237,6 +244,20 @@ def test_the_sign_names_core_signal_and_only_the_numbers_that_met_their_mark() -
     jobs_only, _ = growth_for_card(details(headcount_12m_ago=300), "Northwind", RULES)
     words = growth_sign(jobs_only, RULES)
     assert words is not None and words.what_happened == "Core Signal: it has 14 job ads open."
+
+
+def test_the_sign_is_dated_the_melbourne_day_the_card_shows() -> None:
+    """A read at 1:30 am on 2 Dec in Melbourne is still 1 Dec in UTC. The card says "Core Signal,
+    2 Dec", and the sign and the shrinking dampener's numbers from the same read say 2 Dec too,
+    never the UTC day (PLAN-V30's review)."""
+    late = datetime(2026, 12, 1, 14, 30, tzinfo=UTC)  # 2 Dec, 1:30 am in Melbourne
+    growth, _ = growth_for_card(details(fetched_at=late), "Northwind", RULES)
+    assert growth is not None and growth.read_on == date(2026, 12, 2)
+    assert growth.words == "310 staff, up 24% in 12 months (Core Signal, 2 Dec)"
+    sign = growth_sign(growth, RULES)
+    assert sign is not None and sign.date == "2026-12-02"
+    headcount = growth_headcount(growth)
+    assert headcount is not None and headcount.read_on == "2026-12-02"
 
 
 @pytest.mark.parametrize(
@@ -338,6 +359,7 @@ async def research_northwind(
     context: ResearchContext | None = None,
     website: str = NORTHWIND,
     company: str = "Northwind Logistics",
+    settings: Settings | None = None,
 ) -> Any:
     request = ResearchRequest(company=company, city="Melbourne", website=website)
     return await research_company(
@@ -345,7 +367,7 @@ async def research_northwind(
         FakeEmbedder(),
         FakeClaude(facts=northwind_facts().model_copy(update={"name": company})),
         rules,
-        get_settings(),
+        settings or get_settings(),
         request,
         context=context,
         coresignal=coresignal,
@@ -377,11 +399,131 @@ async def test_with_the_switch_off_nothing_is_asked_even_with_a_key(session: Asy
 
 @db
 async def test_a_company_from_hubspot_is_never_sent(session: AsyncSession) -> None:
+    """A watchlist company: nothing is asked, not even the free job ad search, which sends the
+    website too, and the card says why in plain words."""
     fake = FakeCoreSignal()
     card = await research_northwind(
         session, RULES, coresignal=fake, context=ResearchContext(origin="hubspot")
     )
-    assert fake.calls == [] and card.growth is None
+    assert fake.asked == [] and card.growth is None
+    assert card.growth_problem == WAITING_WORDS
+    assert HUBSPOT_WAITING in card.problems
+
+
+# --- A HubSpot company's website never goes (PLAN-V29's L5, core/coresignal/privacy.py) -----------
+
+WAITING_WORDS = (
+    "The company is in HubSpot, so they were not read. HubSpot companies go to Core Signal only "
+    "after Levi's OK."
+)
+
+
+async def in_our_copy(session: AsyncSession, domain: str | None = NORTHWIND) -> None:
+    """Our HubSpot copy has Northwind, with this website."""
+    session.add(
+        HubSpotCompany(
+            hubspot_id="901", name="Northwind Logistics Pty Ltd", domain=domain, source="export"
+        )
+    )
+    await session.commit()
+
+
+@db
+async def test_a_typed_company_hubspot_already_has_is_never_sent(session: AsyncSession) -> None:
+    """A person typed Northwind, and our HubSpot copy has its website. The research's HubSpot
+    match comes before the growth step, so its website never goes (PLAN-V30's review)."""
+    await in_our_copy(session)
+    fake = FakeCoreSignal()
+    card = await research_northwind(session, RULES, coresignal=fake)
+
+    assert card.hubspot.hubspot_id == "901"
+    assert fake.asked == [] and card.growth is None
+    assert card.growth_problem == WAITING_WORDS
+    saved = await session.scalar(select(Lead.card).where(Lead.id == card.id))
+    assert saved is not None and saved["growth_problem"] == WAITING_WORDS
+
+
+@db
+async def test_a_company_the_match_gives_a_hubspot_id_is_never_sent(session: AsyncSession) -> None:
+    """Our copy has Northwind under another website: the match finds it by its name, and its
+    HubSpot id is enough. Nobody worked it lately, so a Find new leads run keeps it (quiet)."""
+    await in_our_copy(session, domain="northwind-group.com.au")
+    fake = FakeCoreSignal()
+    card = await research_northwind(session, RULES, coresignal=fake)
+
+    assert (card.hubspot.hubspot_id, card.hubspot.matched_by) == ("901", "name")
+    assert fake.asked == [] and card.growth_problem == WAITING_WORDS
+
+
+@db
+async def test_a_hubspot_companys_saved_numbers_are_shown_and_nothing_is_paid(
+    session: AsyncSession,
+) -> None:
+    """A snapshot from 3 days ago is free to show. No read and no job ad search: the card says the
+    job ads weren't searched, and has no office roles sign."""
+    await save_snapshot(
+        session,
+        domain=NORTHWIND,
+        record=read_record(NORTHWIND_ANSWER),
+        purpose="trigger",
+        read_at=datetime.now(UTC) - timedelta(days=3),
+    )
+    await session.commit()
+    fake = FakeCoreSignal()
+    card = await research_northwind(
+        session, RULES, coresignal=fake, context=ResearchContext(origin="hubspot")
+    )
+
+    assert fake.asked == [] and fake.credits_used == 0
+    assert card.growth is not None and card.growth.headcount_au == 280
+    assert card.growth_problem is None and HUBSPOT_WAITING not in card.problems
+    assert JOBS_HUBSPOT_WAITING in card.problems
+    assert "office_roles_hiring" not in {sign.id for sign in card.facts.triggers}
+
+
+@db
+async def test_with_levis_ok_a_hubspot_company_is_read(session: AsyncSession) -> None:
+    await in_our_copy(session)
+    fake = FakeCoreSignal(job_ids=[])
+    card = await research_northwind(
+        session,
+        RULES,
+        coresignal=fake,
+        context=ResearchContext(origin="hubspot"),
+        settings=get_settings().model_copy(update={"coresignal_hubspot_ok": True}),
+    )
+    assert fake.calls == [NORTHWIND] and card.growth is not None
+    assert not [line for line in card.problems if "Levi's OK" in line]
+
+
+@db
+async def test_the_rule_is_the_one_rule_and_fails_closed(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A HubSpot company: from HubSpot, a HubSpot id, or a website our copy has. Levi's OK lets
+    each go. A rule that can't be checked keeps the company back."""
+    await in_our_copy(session)
+    ok = SETTINGS.model_copy(update={"coresignal_hubspot_ok": True})
+
+    async def kept(settings: Settings = SETTINGS, **company: Any) -> bool:
+        asked: dict[str, Any] = {"origin": "typed", "hubspot_id": None, "website": SAMPLE_LOGISTICS}
+        return await kept_from_core_signal(session, settings, **{**asked, **company})
+
+    assert not await kept()  # not in our copy: it may go
+    hubspot_companies: list[dict[str, Any]] = [
+        {"origin": "hubspot"},
+        {"hubspot_id": "77"},
+        {"website": "https://www.Northwind.com.au/about"},  # its domain is in our copy
+    ]
+    for company in hubspot_companies:
+        assert await kept(**company), company
+        assert not await kept(ok, **company), company
+
+    async def broken(*args: object, **kwargs: object) -> bool:
+        raise RuntimeError("a bug")
+
+    monkeypatch.setattr("apps.lead_finder.coresignal_company.held_back", broken)
+    assert await kept()
 
 
 @db

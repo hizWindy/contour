@@ -19,15 +19,24 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.lead_finder import research as research_module
+from apps.lead_finder.context import CreditMeter
 from apps.lead_finder.coresignal_company import SOURCE_URL
-from apps.lead_finder.coresignal_trigger import NO_GROWTH, NO_KEY, PAST_STAGE, known_words
+from apps.lead_finder.coresignal_trigger import (
+    NO_GROWTH,
+    NO_KEY,
+    PAST_STAGE,
+    find_growing,
+    known_words,
+)
 from apps.lead_finder.rules import LeadFinderRules, load_rules
 from apps.lead_finder.scoring import PAST_STAGE_CHECK, RuleCheck
 from apps.lead_finder.steps import graph
 from apps.lead_finder.steps.choose import IN_HUBSPOT_REASON
 from apps.lead_finder.tables import Lead
 from core.config import Settings
+from core.coresignal.growth import save_snapshot
 from core.coresignal.models import CompanyGrowth, CoreSignalCall
+from core.coresignal.record import read_record
 from core.hubspot.models import HubSpotCompany
 from tests.core.coresignal_fake import (
     FLAT,
@@ -246,6 +255,35 @@ async def test_a_company_a_saved_lead_showed_past_the_lead_stage_is_left_out(
     )
     assert "Found by Core Signal: 6" in problems(events)  # 7 growing, less the one past the stage
     assert claude.requests_for(NEW[0]) == []
+
+
+async def test_a_company_an_older_snapshot_shows_is_in_hubspot_by_its_website_is_never_read(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    """Sample Hubspotted was read in September, before our HubSpot copy had it: its snapshot
+    keeps no HubSpot id. Its website is in our copy now, so the trigger skips it unread, by the
+    privacy rule's own test, and pays for the next one instead (PLAN-V30's review)."""
+    await in_hubspot(session)
+    order = search_order()
+    hubspotted = next(company_id for company_id, name, _ in order if name == IN_HUBSPOT)
+    await save_snapshot(
+        session,
+        domain=site_of(IN_HUBSPOT),
+        record=read_record(company_answer(hubspotted, IN_HUBSPOT)),
+        purpose="trigger",
+        read_at=datetime(2026, 9, 10, tzinfo=UTC),
+    )
+    await session.commit()
+    fake = fake_core_signal()
+
+    result = await find_growing(
+        fake, session_factory, RULES, lf_settings(), ["Sydney"], CreditMeter(280), datetime.now(UTC)
+    )
+
+    paid = [int(call.what) for call in fake.asked if call.kind == "collect"]
+    assert hubspotted not in paid and len(paid) == 10
+    assert result.in_hubspot == 1
+    assert IN_HUBSPOT not in {found.name for found in result.found}
 
 
 async def test_a_run_with_the_trigger_off_is_unchanged(

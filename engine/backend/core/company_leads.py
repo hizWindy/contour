@@ -87,7 +87,8 @@ class CompanyLeadInfo:
     industry: str | None = None
     staff: int | None = None
     # PLAN-V30 T1-1: why the card has no growth numbers when Core Signal was tried and gave none,
-    # in plain words, so the company page and call prep can say a read failed. None otherwise.
+    # or wasn't asked because the company is in HubSpot (PLAN-V29's L5), in plain words, so the
+    # company page and call prep can say why. None otherwise.
     growth_problem: str | None = None
 
 

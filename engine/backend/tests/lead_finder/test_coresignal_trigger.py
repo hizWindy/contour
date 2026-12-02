@@ -250,6 +250,25 @@ def test_only_the_top_few_are_paid_for_and_fresh_snapshots_are_free() -> None:
     ]
 
 
+def test_an_older_snapshot_whose_website_is_in_our_hubspot_copy_is_never_read() -> None:
+    """The privacy rule's own test (core/coresignal/privacy.py): a snapshot with no HubSpot id,
+    but a website our HubSpot copy has, is a HubSpot company, so it is skipped unread, whatever
+    the switch: the trigger looks for new companies (PLAN-V30's review)."""
+    old = NOW - timedelta(days=45)
+    snapshots = {
+        3: snapshot("hubspotted.com.au", read_at=old, company_id=3),
+        4: snapshot("new.com.au", read_at=old, company_id=4),
+    }
+    in_copy = {"hubspotted.com.au": "77"}
+    planned = plan_reads([3, 4], snapshots, {}, now=NOW, fresh_days=30, reads=10, hubspot=in_copy)
+    assert planned == [(3, "in_hubspot"), (4, "read")]
+    # A fresh snapshot is read again from what is saved, for free: nothing is sent
+    fresh = {3: snapshot("hubspotted.com.au", read_at=NOW - timedelta(days=2), company_id=3)}
+    assert plan_reads([3], fresh, {}, now=NOW, fresh_days=30, reads=10, hubspot=in_copy) == [
+        (3, "reuse")
+    ]
+
+
 def test_a_snapshot_from_this_month_is_free_even_when_older_than_the_fresh_days() -> None:
     later = datetime(2026, 12, 20, tzinfo=UTC)
     first_of_december = datetime(2026, 11, 30, 14, 0, tzinfo=UTC)  # 1 Dec, 1 am in Melbourne
@@ -423,13 +442,18 @@ def test_a_trigger_sign_the_rules_dont_know_is_dropped() -> None:
 
 
 def test_the_found_sign_and_the_cards_own_sign_of_one_read_have_the_same_day() -> None:
+    """Both are dated the Melbourne day of the read, the day the card shows ("Core Signal, 3
+    Dec"), never its UTC day (PLAN-V30's review)."""
     late = datetime(2026, 12, 2, 20, 0, tzinfo=UTC)  # already 3 Dec in Melbourne
     found = found_of(
         record(), "Sample Growing", "samplegrowing.com.au", late, ["Sydney"], RULES, national=False
     )
-    assert found.date == "2026-12-02"  # the read's UTC day, as the card's own sign has
+    assert found.date == found.published == "2026-12-03"
     in_melbourne = late.astimezone(ZoneInfo("Australia/Melbourne"))
     details = build_details(record(), "samplegrowing.com.au", in_melbourne)
     growth, _ = growth_for_card(details, "Sample Growing", RULES, record=record())
     sign = growth_sign(growth, RULES)
     assert sign is not None and sign.date == found.date
+    assert growth is not None and growth.read_on is not None
+    assert growth.read_on.isoformat() == sign.date
+    assert growth.words is not None and growth.words.endswith("(Core Signal, 3 Dec)")

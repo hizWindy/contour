@@ -459,8 +459,10 @@ class Settings(BaseSettings):
     # Admin's Health row turns to a problem at 80%. 2,000 is the trial's credits (TBC, A2).
     coresignal_monthly_credits: int = Field(2000, ge=0, le=1_000_000)
     # May a company in our HubSpot copy go to Core Signal (PLAN-V30 T2-3; PLAN-V29's L5, still
-    # open with Levi)? Off: the monthly tracking reads no My accounts pick, no company with an
-    # active deal, and no lead whose website is a HubSpot company's. Same exact-text rule as
+    # open with Levi)? Off: nothing in our copy goes (core/coresignal/privacy.py, the one rule).
+    # The monthly tracking reads no My accounts pick, no company with an active deal, and no lead
+    # whose website is a HubSpot company's; the research uses a HubSpot company's saved numbers
+    # only; the check script refuses its website. Same exact-text rule as
     # hubspot_names_to_claude_ok.
     coresignal_hubspot_ok: StrictBool = False
     # The monthly tracking's share of `coresignal_monthly_credits` (PLAN-V30 T2-3), on the Settings

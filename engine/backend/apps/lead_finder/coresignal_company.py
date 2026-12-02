@@ -4,9 +4,15 @@ jobs (PLAN-V29 T2-3, choice 14). Built, but off.
 It is asked only while `core_signal` is listed in `size.growth_sources` (criteria.yaml) and the
 Core Signal key is set. With either missing, nothing is asked and nothing is said. The research
 asks in step 5, once it knows the website: Core Signal finds a company by its website, so a company
-with no known website isn't asked. Only the website goes to Core Signal, never a name. A company
-that came from HubSpot is never sent: no switch lets HubSpot's companies go to Core Signal yet
-(TBC), as HUBSPOT_NAMES_TO_SIGNALHIRE_OK does for Signal Hire.
+with no known website isn't asked. Only the website goes to Core Signal, never a name.
+
+**A HubSpot company's website never goes** while `coresignal_hubspot_ok` is off (PLAN-V29's L5,
+open with Levi): the one rule every caller asks, core/coresignal/privacy.py. The research asks it
+after its HubSpot match (`kept_from_core_signal`): a company is a HubSpot company when it came
+from HubSpot, the match gave it a HubSpot id, or its website's domain is a HubSpot company's in
+our copy. A maybe (`possible_match`) names no company, so it has no HubSpot id. Then nothing is
+paid for and no job ad is searched: its saved numbers are shown, free, and with none the card
+says why (`HUBSPOT_WAITING`).
 
 The same company is paid for once a month: the answer is saved (`CoreSignalDetails`, by website)
 and used again until it is older than `coresignal_details_fresh_days`. A run spends at most
@@ -35,7 +41,8 @@ and the card says it apart (`LeadCard.growth_problem`, from `growth_problem_of`)
 numbers, one without and one whose read failed are told apart.
 
 `regrow` is `rejudge`'s part (PLAN-V30 choice 13): the card's numbers and Core Signal's sign as the
-newest snapshot has them, so the sign can go as well as come. `growth_marks` gives the rules' marks
+newest snapshot has them, so the sign can go as well as come, when that snapshot was read in the
+last `REGROW_DAYS` (92, as My accounts; TBC with Levi, L5). `growth_marks` gives the rules' marks
 to other projects (`AppSpec.growth_marks`), like My accounts' free pass.
 
 Nothing here ever raises, except a cancel: whatever goes wrong is a line in the card's problems.
@@ -47,7 +54,7 @@ import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import Any, Final
 
 from pydantic import ConfigDict, Field, ValidationError
 from sqlalchemy import select
@@ -97,10 +104,12 @@ from core.coresignal.growth import (
     change_pct,
     growth_summary,
     newest_by_domain,
+    read_on_of,
     save_snapshot,
     snapshots_of,
 )
 from core.coresignal.growth import same_company as same_company
+from core.coresignal.privacy import held_back
 from core.coresignal.record import GrowthRecord
 
 log = logging.getLogger(__name__)
@@ -110,6 +119,20 @@ PROBLEM = "Core Signal growth numbers"  # starts each line this step adds to the
 STEP_SECONDS = 60.0  # the whole read, so a slow Core Signal can't hold a research for long
 MAX_TEXT_CHARS = 120  # a name or a country: one line, cut after reading
 MAX_SIGN_CHARS = 240
+# `regrow` (rejudge) uses a snapshot read in the last this many days only, counted in Melbourne
+# days: an older one changes no sign and no number on a card. The same as My accounts' growth
+# reason (`GROWTH_DAYS`). TBC with Levi (L5).
+REGROW_DAYS: Final = 92
+# The card's words while the privacy rule keeps a HubSpot company from Core Signal (PLAN-V29's L5):
+# with no saved numbers, and beside saved numbers, for the job ads that weren't searched
+HUBSPOT_WAITING: Final = (
+    f"{PROBLEM}: the company is in HubSpot, so they were not read. HubSpot companies go to Core "
+    "Signal only after Levi's OK."
+)
+JOBS_HUBSPOT_WAITING: Final = (
+    f"{JOBS_PROBLEM}: the company is in HubSpot, so they weren't searched. HubSpot companies go to "
+    "Core Signal only after Levi's OK."
+)
 
 
 class GrowthFacts(GrowthSummary):
@@ -194,11 +217,41 @@ def growth_marks() -> GrowthMarks:
     return marks_of(load_rules())
 
 
-def wants_growth(rules: LeadFinderRules, *, origin: Origin) -> bool:
-    """Whether the research may ask Core Signal about this company: `core_signal` is listed in
-    `size.growth_sources`, and the company didn't come from HubSpot. The key is not checked here:
-    the caller makes a client only when this is true, and does nothing without a key."""
-    return SOURCE in rules.criteria.size.growth_sources and origin != "hubspot"
+def wants_growth(rules: LeadFinderRules) -> bool:
+    """Whether the Lead Finder uses Core Signal's growth numbers at all: `core_signal` is listed
+    in `size.growth_sources`. Whether one company's website may go to Core Signal is the privacy
+    rule's (`kept_from_core_signal`); its saved numbers are free to show either way. The key is
+    not checked here: the caller makes a client only when this is true, and does nothing without
+    a key."""
+    return SOURCE in rules.criteria.size.growth_sources
+
+
+async def kept_from_core_signal(
+    session: AsyncSession,
+    settings: Settings,
+    *,
+    origin: Origin,
+    hubspot_id: str | None,
+    website: str | None,
+) -> bool:
+    """Whether the one rule (core/coresignal/privacy.py) keeps this company from Core Signal: it
+    came from HubSpot, has a HubSpot id (`hubspot_id`: the research's own match, which can be
+    sure where the run's choice saw only a maybe), or its website's domain is a HubSpot company's
+    in our copy, while HubSpot companies may not go (PLAN-V29's L5, open with Levi). Free: one
+    query. When it can't be checked, the company is kept back: the rule fails closed, and the
+    lead is still saved."""
+    try:
+        return await held_back(
+            session,
+            settings,
+            from_hubspot=origin == "hubspot",
+            hubspot_id=hubspot_id,
+            domain=domain_of(website),
+        )
+    except Exception as error:  # never sends a HubSpot company on a bug, and never loses the lead
+        log.warning("coresignal_privacy_unchecked", extra={"reason": type(error).__name__})
+        await session.rollback()
+        return True
 
 
 def domain_of(website: str | None) -> str | None:
@@ -411,8 +464,9 @@ def growth_words(growth: GrowthFacts, rules: LeadFinderRules) -> str:
 
 
 def growth_sign(growth: GrowthFacts | None, rules: LeadFinderRules) -> TriggerFound | None:
-    """The sign the numbers add, or None. Dated the day Core Signal was read, so it ages like any
-    sign, and confirmed: the numbers are Core Signal's own."""
+    """The sign the numbers add, or None. Dated the Melbourne day Core Signal was read, the day
+    the card shows (`read_on`), so it ages like any sign; and confirmed: the numbers are Core
+    Signal's own."""
     if growth is None or growth.added_sign is None:
         return None
     return TriggerFound(
@@ -590,6 +644,21 @@ class Regrown:
     growth: GrowthFacts | None
     sign_was: bool  # the card had Core Signal's sign before
     sign_now: bool  # and has it now
+    # The card's line when the snapshot gave no numbers: its record is another company's. None
+    # with numbers. `regrown_problems` puts it on the card, so `growth_problem` says it.
+    problem: str | None = None
+
+
+def regrown_problems(problems: Sequence[str], regrown: Regrown) -> list[str]:
+    """The card's problems with the newest snapshot's outcome: the lines about the card's older
+    Core Signal read (a timeout, a run's credits, another company's record, a HubSpot company that
+    waits for Levi's OK) are taken out, since the snapshot replaced that read, and the snapshot's
+    own line is added.
+    So `growth_problem` says why the newest numbers aren't used, and a card that now has numbers
+    keeps no old reason for having none. The job ad lines stay: `regrow` keeps the office roles."""
+    start = f"{PROBLEM}: "
+    kept = [line for line in problems if not line.startswith(start)]
+    return kept if regrown.problem is None else [*kept, regrown.problem]
 
 
 def is_our_sign(sign: TriggerFound) -> bool:
@@ -634,8 +703,16 @@ def regrow(
     newer than the card's own read. Core Signal's signs from the older numbers are taken out
     first, then the newest numbers' signs are added when they meet their rules, so a sign can go
     as well as come: fast growth, a capital raise and a new leader (PLAN-V30 T2-4), and its "can
-    pay". A snapshot of another company leaves the card with none, as a research would. Pure code:
-    the caller reads the snapshot, for free."""
+    pay". A snapshot of another company leaves the card with none and says so in `problem`, as a
+    research's card does. Pure code: the caller reads the snapshot, for free.
+
+    None too when the snapshot was read more than `REGROW_DAYS` (92) Melbourne days before
+    `today`: old numbers are no news, so they add, change or take away no sign, and a year-old
+    read can't add fast growth to a card with no numbers. The card then keeps the numbers, words
+    and signs it already shows, from its own read, however old; none is copied from the old
+    snapshot."""
+    if (today - read_on_of(snapshot.read_at)).days > REGROW_DAYS:
+        return None
     if growth is not None and snapshot.read_at < growth.read_at:
         return None
     growth_sign_id = rules.criteria.size.growth_numbers.sign
@@ -652,10 +729,10 @@ def regrow(
         }
     )
     details = build_details(snapshot.record, snapshot.domain, snapshot.read_at)
-    new_growth, _ = growth_for_card(details, company, rules, record=snapshot.record)
+    new_growth, other_company = growth_for_card(details, company, rules, record=snapshot.record)
     new_facts = with_growth_sign(kept, new_growth, rules)
     if new_growth is not None:
         new_facts = with_signs(new_facts, record_signs(snapshot.record, rules, today))
         new_facts = with_boosters(new_facts, record_boosters(snapshot.record, rules, today))
     sign_now = any(is_our_sign(sign) and sign.id == growth_sign_id for sign in new_facts.triggers)
-    return Regrown(new_facts, new_growth, sign_was, sign_now)
+    return Regrown(new_facts, new_growth, sign_was, sign_now, problem=other_company)
