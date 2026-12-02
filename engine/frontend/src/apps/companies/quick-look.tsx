@@ -1,11 +1,14 @@
 /**
  * Call prep's quick look (PLAN-V18 T3-7): what we know about the company, from our HubSpot copy and
- * with no AI, the moment the panel opens. Its facts come from `GET /companies/{key}/facts`, which
- * the Prep button fetched while the pointer rested on it, so they are usually there already. The
- * company's record adds the deal's stage and the next meeting once it comes.
+ * Core Signal's saved numbers, with no AI, the moment the panel opens. Its facts come from `GET
+ * /companies/{key}/facts`, which the Prep button fetched while the pointer rested on it, so they
+ * are usually there already. The company's record adds the deal's stage and the next meeting once
+ * it comes.
  *
  * - **The facts:** the owner, the deal and its stage, staff, the next lease end and the next
- *   meeting, each with its label above it, in two columns (one on a phone). The last talk follows
+ *   meeting, each with its label above it, in two columns (one on a phone). Then Growth across
+ *   both columns (PLAN-V30 T1-1): Core Signal's line, its headcounts and job ads in one short line,
+ *   and a small 36-month line, or one quiet line when there are no numbers. The last talk follows
  *   in its own section (`LastTalk`), and the number stays in the panel's footer, so each shows once
  *   (DESIGN.md "Say it once").
  * - **"Calling":** who the call is with. It opens on the last person we talked to, else the first
@@ -19,6 +22,7 @@ import { Building2, ChevronDown, PhoneOutgoing } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import { runFailedReadsAgain } from '@/api/connection'
 import type { CompanyDetail, CompanyPerson, PrepFacts } from '@/api/types'
+import { GROWTH_TITLE, GrowthBrief, growthOfPart } from '@/components/growth'
 import { Pending } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,6 +34,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDateTime, formatNumber } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { ChoiceItem } from './choice-item'
 import { DealMark, LeaseEnd } from './marks'
 import type { PrepPerson } from './prep-box'
@@ -50,9 +55,17 @@ import {
   WHO_TO_CALL,
 } from './words'
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+function Fact({
+  label,
+  children,
+  className,
+}: {
+  label: string
+  children: ReactNode
+  className?: string
+}) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
+    <div className={cn('flex min-w-0 flex-col gap-0.5', className)}>
       <dt className="text-caption text-muted-foreground">{label}</dt>
       <dd className="min-w-0 text-ui text-foreground">{children}</dd>
     </div>
@@ -81,6 +94,8 @@ export function QuickLook({ facts, company, failed, today, onOpenCompany }: Quic
   const owner = facts?.owner ?? company?.owner ?? null
   const leaseEnd = facts?.next_lease_end ?? company?.next_lease_end ?? null
   const dealState = facts?.deal ?? company?.deal ?? 'none'
+  // Null only when neither answer has the part (an older backend): then no Growth line.
+  const growth = growthOfPart(facts?.growth ?? company?.growth)
   const now = new Date().toISOString()
   const meeting =
     company?.meetings
@@ -140,6 +155,11 @@ export function QuickLook({ facts, company, failed, today, onOpenCompany }: Quic
               <Quiet>{NEXT_MEETING_NONE}</Quiet>
             )}
           </Fact>
+          {growth ? (
+            <Fact label={GROWTH_TITLE} className="col-span-2 max-sm:col-span-1">
+              <GrowthBrief growth={growth} />
+            </Fact>
+          ) : null}
         </dl>
       ) : failed ? (
         <div className="flex flex-col items-start gap-2">
@@ -160,10 +180,14 @@ export function QuickLook({ facts, company, failed, today, onOpenCompany }: Quic
         </div>
       ) : (
         <Pending label={QUICK_LOOK_LOADING}>
-          {/* The real size: five facts in two columns, so nothing jumps when they come. */}
+          {/* The real size: five facts in two columns and Growth across both, so nothing jumps
+              when they come. */}
           <div className="grid grid-cols-2 gap-x-4 gap-y-3 max-sm:grid-cols-1">
-            {[0, 1, 2, 3, 4].map((index) => (
-              <div key={index} className="flex flex-col gap-1">
+            {[0, 1, 2, 3, 4, 5].map((index) => (
+              <div
+                key={index}
+                className={cn('flex flex-col gap-1', index === 5 && 'col-span-2 max-sm:col-span-1')}
+              >
                 <Skeleton className="h-4 w-20" />
                 <Skeleton className="h-5 w-32" />
               </div>

@@ -1,9 +1,10 @@
 /**
  * The Overview tab: Why now first (PLAN-V12 D1), then the property record (PLAN-V16 T3-4: the
  * current office and what the tools know), then the summary with the Contour angle, the suggested
- * opener and the talking points, the size (staff and space, now and projected), the dampeners,
- * and who to talk to (the likely roles, the people public pages name, the senior people Signal
- * Hire has) and past fitout firms.
+ * opener and the talking points, the size (staff and space, now and projected), the growth (Core
+ * Signal's numbers, PLAN-V30 T1-1, the same part as the company page's), the dampeners, and who to
+ * talk to (the likely roles, the people public pages name, the senior people Signal Hire has) and
+ * past fitout firms.
  *
  * Why now's When line holds the years at the address. A lead without a Why now keeps the office
  * line (PLAN-V11 B5) at the top of its Summary instead, so the office is never shown twice.
@@ -12,6 +13,7 @@
  * through `SourceLink`.
  */
 import type { LeadDetail } from '@/api/types'
+import { GROWTH_TITLE, GrowthPart, growthOfLead } from '@/components/growth'
 import { SourceLink } from '@/components/source-link'
 import { melbourneDate } from '@/lib/format'
 import { Section, ShowFirst } from './parts'
@@ -74,6 +76,22 @@ function SignalHirePeople({ people }: { people: LeadDetail['signalhire_people'] 
   )
 }
 
+/**
+ * Core Signal's numbers for the company (PLAN-V30 T1-1): numbers, none, or why the read failed.
+ * Beside Size, since it says how that headcount has moved.
+ */
+function GrowthSection({ lead }: { lead: LeadDetail }) {
+  const growth = growthOfLead(lead)
+  if (!growth) {
+    return null
+  }
+  return (
+    <Section title={GROWTH_TITLE}>
+      <GrowthPart growth={growth} />
+    </Section>
+  )
+}
+
 export function OverviewTab({ lead }: { lead: LeadDetail }) {
   const people =
     peopleFirst(lead) === 'claude' ? (
@@ -126,6 +144,7 @@ export function OverviewTab({ lead }: { lead: LeadDetail }) {
         ) : null}
       </Section>
       <SizeSection lead={lead} />
+      <GrowthSection lead={lead} />
       <DampenersSection lead={lead} />
       <Section title="Who to talk to">
         {lead.contact_roles.length > 0 ? (

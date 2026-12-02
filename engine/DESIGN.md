@@ -2,7 +2,7 @@
 
 How the Lead Finder website looks and behaves. This file is the one to update. It started as a copy of the design system section in [PLAN-V1.md](../plan/PLAN-V1.md) (25 Oct 2026).
 
-Last updated: 17 Nov 2026 (Improvements 1, from Al-khair's list: the mic card opens in the middle, the Companies group is now called Relationships, glass on the menu, smoother motion, the installable app and warmed switches; 16 Nov: Activity is now called Call logs, PLAN-V18 T3-2, and four motion lines from PLAN-V18 wait under "Ideas waiting for a decision"; 15 Nov: the call notes rules Al-khair agreed for Log call and Activity, PLAN-V17 T3-8, and a left-out card dimmed with the quieter text colour; earlier that day, call prep moved to a side panel on Companies; 14 Nov: rules added from the design principles).
+Last updated: 2 Dec 2026 (PLAN-V30 T1-1: the Growth part, built and waiting for Al-khair's look under "Ideas waiting for a decision"); 17 Nov 2026 (Improvements 1, from Al-khair's list: the mic card opens in the middle, the Companies group is now called Relationships, glass on the menu, smoother motion, the installable app and warmed switches; 16 Nov: Activity is now called Call logs, PLAN-V18 T3-2, and four motion lines from PLAN-V18 wait under "Ideas waiting for a decision"; 15 Nov: the call notes rules Al-khair agreed for Log call and Activity, PLAN-V17 T3-8, and a left-out card dimmed with the quieter text colour; earlier that day, call prep moved to a side panel on Companies; 14 Nov: rules added from the design principles).
 
 The general principles behind these rules, with their sources, are in [design/principles/](../design/principles/README.md). A rule taken from there names it, like "(principles 03 #14)": library item 03, point 14. Where a principle and this file disagree, this file wins until it is changed. The `frontend-agent` (`.claude/agents/frontend-agent.md`) works from both.
 
@@ -311,6 +311,15 @@ From [PLAN-V18](../plan/PLAN-V18.md) (16 Nov 2026): five lines, built and waitin
 - **An icon that turns once** (`SpinOnce`): a refresh icon turns one full turn for each press, on `smooth` (400ms, no bounce), as on Meetings' Sync. A second press while it turns carries on from where it is and ends one turn further. It never loops, and the words beside it say what is going on ("Checking HubSpot"). With reduced motion it stays still. (PLAN-V18 T2-2, T2-3)
 - **Steps that fill as they arrive** (`StepTrail`): a few steps in a row, like the pre-read's "Reading HubSpot", "Writing the summaries" and "Ready for you to check". A dot fills only when the server says its state has arrived, never on a timer: it grows from its centre on `soft`, and the line to it fills along on `snappy`, both as a scale. The fill is the accent, as progress is. A failure stops the trail at its step, with a Terracotta cross and the reason beside it. With reduced motion the dots are simply filled. (PLAN-V18 T2-2, T2-4)
 - **The mic button is square,** 44px with the 10px corner. PLAN-V18 asked for a round one; "No pills" keeps it square until Al-khair decides. (PLAN-V18 T3-4)
+
+From [PLAN-V30](../plan/PLAN-V30.md) (2 Dec 2026): built and waiting for Al-khair's look (**TBC**).
+
+- **The Growth part** (`src/components/growth/`, T1-1): a company's Core Signal numbers, the same on the lead card (Overview, after Size), the company page (after About) and call prep's quick look (its last fact, across both columns).
+  - **Full** (lead card, company page): the backend's line ("270 staff, up 12% in 12 months (Core Signal, 27 Nov)"), the 36-month headcount line, then the headcount 12 months ago, in Australia, and the job ads open with their trend ("16, up on 3 months ago"). Under them, one line says a headcount is the people a professional network lists, not payroll, and "Show the months" folds the line away as a table (a row a month, a column a year).
+  - **The line:** hand-built SVG, no chart library. A 2px line in the muted ink at 70% (3:1 on the card in light and dark) and one 8px dot in the accent with a 2px ring of the card's colour: the lit month, the newest unless you point at another or move to it with the arrow keys (Home and End jump). No axis and no grid: the first month and the lit month are written under it with their counts. The height spans the counts, but a change under 30% of the biggest count never fills it, so a 2% wobble isn't drawn as a boom. At most 672px wide. Nothing animates.
+  - **Short** (call prep): the same line of words, the headcounts and job ads in one muted line, and a small 96px line with the newest dot, hidden from screen readers (the words say it).
+  - **No numbers:** one calm muted line, "No growth numbers from Core Signal for this company." (call prep: "No numbers from Core Signal", like "None booked").
+  - **A failed read:** an icon, "No growth numbers from Core Signal.", and the backend's reason in muted text. Never a red box: there is nothing to do.
 
 ## Tokens for shadcn
 
