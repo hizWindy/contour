@@ -7,7 +7,8 @@
  * - **numbers:** the newest saved numbers, with the line the backend wrote for them, like "240
  *   staff, up 22% in 12 months (Core Signal, 3 Dec)".
  * - **none:** no numbers. Core Signal is off, wasn't asked, or doesn't know the company. Nothing
- *   to do, so the words stay calm.
+ *   to do, so the words stay calm. The backend may say why it wasn't asked (`problem`), like a
+ *   HubSpot company held back from Core Signal until Levi's OK: the reason follows, as calm.
  * - **failed:** the newest read gave none, and the backend says why in plain words, like "Core
  *   Signal took too long. It didn't answer in time."
  *
@@ -25,7 +26,11 @@ export type GrowthNumbers = GrowthSummary & { headcount_au_12m_ago?: number | nu
 
 export type GrowthView =
   | { state: 'numbers'; numbers: GrowthNumbers }
-  | { state: 'none' }
+  | {
+      state: 'none'
+      /** Why none were read, when the backend says: a HubSpot company held until Levi's OK. */
+      problem?: string
+    }
   | { state: 'failed'; problem: string }
 
 export const GROWTH_TITLE = 'Growth'
@@ -65,12 +70,15 @@ export function growthOfPart(part: GrowthPart | undefined): GrowthView | null {
   if (part.state === 'failed') {
     return { state: 'failed', problem: part.problem?.trim() || FAILED_WHY }
   }
-  return { state: 'none' }
+  const why = part.state === 'none' ? part.problem?.trim() : ''
+  return why ? { state: 'none', problem: why } : { state: 'none' }
 }
 
 /**
  * The lead card's numbers, or why its read gave none. The API always sends both fields (null when
- * empty); a card with neither field is one made by hand in a test, and shows no part.
+ * empty); a card with neither field is one made by hand in a test, and shows no part. The card has
+ * no state, so its `growth_problem` shows as a failed read, a hold until Levi's OK too, until the
+ * API tells the two apart (TBC).
  */
 export function growthOfLead(
   lead: Pick<LeadDetail, 'growth' | 'growth_problem'>,

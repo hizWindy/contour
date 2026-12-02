@@ -37,6 +37,13 @@ const NUMBERS: GrowthPart = {
   },
 }
 const NONE: GrowthPart = { state: 'none', numbers: null, problem: null }
+/** A HubSpot company held back from Core Signal until Levi's OK: none on purpose, with why. */
+const HELD: GrowthPart = {
+  state: 'none',
+  numbers: null,
+  problem:
+    "The company is in HubSpot, so they were not read. HubSpot companies go to Core Signal only after Levi's OK.",
+}
 const FAILED: GrowthPart = {
   state: 'failed',
   numbers: null,
@@ -137,6 +144,18 @@ describe('the company page’s Growth part', () => {
     )
   })
 
+  it('says calmly why there are none when the company is held back, with no icon', () => {
+    mockApi({})
+    renderWithProviders(<CompanyView company={company(HELD)} today="2026-12-02" />)
+    const growth = within(screen.getByRole('region', { name: 'Growth' }))
+    const line = growth.getByText(/^No growth numbers from Core Signal for this company\./)
+    expect(line).toHaveTextContent(
+      `No growth numbers from Core Signal for this company. ${HELD.problem ?? ''}`,
+    )
+    expect(line).toHaveClass('text-muted-foreground')
+    expect(line.querySelector('svg')).toBeNull()
+  })
+
   it('has no Growth part when the answer has none at all', () => {
     mockApi({})
     renderWithProviders(<CompanyView company={company()} today="2026-12-02" />)
@@ -179,6 +198,16 @@ describe("call prep's quick look", () => {
     expect(screen.getByText(/^No numbers from Core Signal\./)).toHaveTextContent(
       `No numbers from Core Signal. ${FAILED.problem ?? ''}`,
     )
+  })
+
+  it('says calmly why there are none when the company is held back, with no icon', () => {
+    renderWithProviders(
+      <QuickLook facts={facts(HELD)} company={undefined} failed={false} today="2026-12-02" />,
+    )
+    const line = screen.getByText(/^No numbers from Core Signal\./)
+    expect(line).toHaveTextContent(`No numbers from Core Signal. ${HELD.problem ?? ''}`)
+    expect(line).toHaveClass('text-muted-foreground')
+    expect(line.parentElement?.querySelector('svg')).toBeNull()
   })
 
   it("reads the company's record when the facts have no Growth part", () => {

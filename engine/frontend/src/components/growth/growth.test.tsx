@@ -75,6 +75,12 @@ const UNREAD: GrowthView = {
   state: 'failed',
   problem: "Core Signal took too long. It didn't answer in time.",
 }
+/** A HubSpot company held back from Core Signal until Levi's OK: none, on purpose. */
+const HELD: GrowthView = {
+  state: 'none',
+  problem:
+    "The company is in HubSpot, so they were not read. HubSpot companies go to Core Signal only after Levi's OK.",
+}
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -93,6 +99,18 @@ describe('the Growth part, in words', () => {
       problem: 'The last try to read them failed.',
     })
     expect(growthOfPart(undefined)).toBeNull()
+  })
+
+  it('keeps why there are none, when the backend says, like a hold until Levi’s OK', () => {
+    const held = HELD.state === 'none' ? (HELD.problem ?? null) : null
+    expect(growthOfPart({ state: 'none', numbers: null, problem: held })).toEqual(HELD)
+    expect(growthOfPart({ state: 'none', numbers: null, problem: `  ${held ?? ''} ` })).toEqual(
+      HELD,
+    )
+    // A blank reason is no reason: none, as before.
+    expect(growthOfPart({ state: 'none', numbers: null, problem: '  ' })).toEqual({
+      state: 'none',
+    })
   })
 
   it('reads the lead card: its numbers, why a read gave none, or none', () => {
@@ -324,6 +342,16 @@ describe('the full Growth part (the lead card and the company page)', () => {
     expect(screen.queryByRole('group')).toBeNull()
   })
 
+  it('says calmly why there are none, when the backend says, in muted text with no icon', () => {
+    const { container } = renderWithProviders(<GrowthPart growth={HELD} />)
+    const line = screen.getByText(GROWTH_NONE, { exact: false })
+    expect(line).toHaveTextContent(
+      "No growth numbers from Core Signal for this company. The company is in HubSpot, so they were not read. HubSpot companies go to Core Signal only after Levi's OK.",
+    )
+    expect(line).toHaveClass('text-muted-foreground')
+    expect(container.querySelector('svg')).toBeNull()
+  })
+
   it('says why a read gave none, in plain words, after an icon', () => {
     const { container } = renderWithProviders(<GrowthPart growth={UNREAD} />)
     const line = screen.getByText(GROWTH_FAILED, { exact: false })
@@ -354,6 +382,16 @@ describe("call prep's short Growth part", () => {
   it('says there are no numbers in a few words, like its other facts', () => {
     renderWithProviders(<GrowthBrief growth={STEADY} />)
     expect(screen.getByText(GROWTH_NONE_SHORT)).toBeInTheDocument()
+  })
+
+  it('says calmly why there are none, when the backend says, with no icon', () => {
+    const { container } = renderWithProviders(<GrowthBrief growth={HELD} />)
+    const line = screen.getByText(/^No numbers from Core Signal\./)
+    expect(line).toHaveTextContent(
+      "No numbers from Core Signal. The company is in HubSpot, so they were not read. HubSpot companies go to Core Signal only after Levi's OK.",
+    )
+    expect(line).toHaveClass('text-muted-foreground')
+    expect(container.querySelector('svg')).toBeNull()
   })
 
   it('says why a read failed', () => {
