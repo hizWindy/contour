@@ -2,7 +2,7 @@
 
 How the Lead Finder website looks and behaves. This file is the one to update. It started as a copy of the design system section in [PLAN-V1.md](../plan/PLAN-V1.md) (25 Oct 2026).
 
-Last updated: 17 Nov 2026 (Improvements 1, from Al-khair's list: the mic card opens in the middle, the Companies group is now called Relationships, glass on the menu, smoother motion, the installable app and warmed switches; 16 Nov: Activity is now called Call logs, PLAN-V18 T3-2, and four motion lines from PLAN-V18 wait under "Ideas waiting for a decision"; 15 Nov: the call notes rules Al-khair agreed for Log call and Activity, PLAN-V17 T3-8, and a left-out card dimmed with the quieter text colour; earlier that day, call prep moved to a side panel on Companies; 14 Nov: rules added from the design principles).
+Last updated: 2 Dec 2026 (PLAN-V30 T3-3, built and waiting for Al-khair's look: the Dashboards' frosted glass over soft colour fields and contour lines, allowed on the Dashboards tab only, the four series colours for a chart of kinds, and a new "Dashboards" section; 17 Nov 2026: Improvements 1, from Al-khair's list: the mic card opens in the middle, the Companies group is now called Relationships, glass on the menu, smoother motion, the installable app and warmed switches; 16 Nov: Activity is now called Call logs, PLAN-V18 T3-2, and four motion lines from PLAN-V18 wait under "Ideas waiting for a decision"; 15 Nov: the call notes rules Al-khair agreed for Log call and Activity, PLAN-V17 T3-8, and a left-out card dimmed with the quieter text colour; earlier that day, call prep moved to a side panel on Companies; 14 Nov: rules added from the design principles).
 
 The general principles behind these rules, with their sources, are in [design/principles/](../design/principles/README.md). A rule taken from there names it, like "(principles 03 #14)": library item 03, point 14. Where a principle and this file disagree, this file wins until it is changed. The `frontend-agent` (`.claude/agents/frontend-agent.md`) works from both.
 
@@ -66,7 +66,7 @@ Where it never goes: a button fill (Navy keeps the main buttons), body text, a r
 - Navy, the accent's strong step, Sand and the state colours are fills, never body text. A badge puts a dark step of its colour on a light tint of the same colour. The one exception: `--accent-strong` is link text, and it passes 4.5:1 on the page and on cards in both modes (5.3:1 light, 6.4:1 dark).
 - Text is Ink on Stone, or Stone on Ink. All text passes 4.5:1 contrast: Ink on the page is about 14:1, quieter text about 6.5:1, and light text on Navy about 11:1.
 - Form field borders use `#8F937F`, which passes 3:1, so fields are easy to see. Plain dividers can be lighter.
-- Two colours with jobs, Navy and the accent, and nothing else coloured but results. No gradients.
+- Two colours with jobs, Navy and the accent, and nothing else coloured but results. No gradients. The Dashboards tab adds two things of its own: its soft colour fields, and four series colours for a chart of two to four kinds (see "Dashboards").
 - **Project colour:** each project may have one quiet tint, so a page shows which project it belongs to. The Lead Finder is Eucalyptus (`--lead` `#3E6E66`, tile `--lead-soft` `#E0ECE8` with `--lead-ink` `#2A4E47`). It goes only on the project's icon tiles (Home card, page titles), its icon in the menu and on its Home card. Never on buttons, text, links or status: Navy and the result colours keep those jobs. The Companies page (PLAN-V10) is Heath, a muted plum (`--companies` `#6E5470`, tile `--companies-soft` `#ECE4EC` with `--companies-ink` `#4E3A50`; **TBC**).
 - **The sign-in page** (PLAN-V6) has a Navy brand panel with Contour's cream wordmark and fine contour lines. There Navy is the brand, not an action, so the panel stays Navy in dark mode too (`--brand`). In the form, Navy is still only the "Sign in" button.
 - **The sign-in avatar** is an illustration of a person in a suit and glasses, in its own `--avatar-*` tokens. It is never text and never the only sign of a state.
@@ -185,8 +185,13 @@ Smooth and quick, like a well-made phone app (PLAN-V13, 11 Nov 2026). Motion sho
 - **Second exception, waiting for an OK (TBC):** the sign-in avatar reacts to the form. Its eyes follow the login as it is typed (150ms), it shakes its head once after a wrong try (0.6s) and waves once after a sign-out (1.8s). Nothing loops, and reduced motion keeps it still (the face still changes).
 - **One exception, waiting for an OK (TBC):** the sign-in page's contour lines draw once, over 1.6s, when the page opens. They never loop, and reduced motion turns them off.
 - **Glass on the menu:** one pane of see-through glass slides from row to row of the sidebar after the pointer or the keyboard focus (`GlassMenu`; `layoutId`, so only `transform` and `opacity` move). It is white at 58% (9% in dark) with a bright rim, a shine along its top edge and a soft shadow (the `--glass-*` tokens in `tokens.css`). It fades in when it first meets the menu and out in 150ms when it leaves. The selected page has its own pane, the accent's tint with its 2px bar, and it slides when you change page. Nothing is blurred and no colour ramps, because the menu behind it is one flat colour, so it is a tint with a rim, not glassmorphism. A finger never calls it up, and with reduced motion the panes simply appear. (Al-khair's Improvements 1 list, 17 Nov 2026, #7: "glass like on iPhone, a smooth hover")
-- **Faint glass on the page (PLAN-V26 choice 21, which changes PLAN-V19's choice 17):** each page's header band (`.glass-band`) and Home's cards (`.glass-cards` on their grid) are see-through card colour with a bright top edge (`--glass-band`, `--glass-card`, `--glass-edge`). Nothing is blurred, because only the flat page is behind them. Text on them keeps 4.5:1 in light and dark (`src/test/faint-glass.test.ts`), and `prefers-reduced-transparency` makes them solid. Tables, rows, forms and lists stay solid.
-- **Subtle glass on floating layers (PLAN-V19 T3-6, choice 17):** floating surfaces above content use `.glass-surface` (`--glass-surface` with static 16px backdrop blur: popovers, dropdown menus, selects, `Ctrl+K`, and sticky sheet headers), the sticky top bar uses `.glass-bar` (`--glass-bar` with static 14px blur) only while the page scrolls under it, and dialog, alert dialog, and sheet dims use `.glass-overlay` with a light 4px blur. Tables, forms, cards away from Home and the page background stay flat and solid. Blur never animates, and `@media (prefers-reduced-transparency: reduce)` (or `@supports` fallback) returns every floating layer to its solid token colour with `backdrop-filter: none`.
+- **Faint glass on the page (PLAN-V26 choice 21, which changes PLAN-V19's choice 17):** each page's header band (`.glass-band`) and Home's cards (`.glass-cards` on their grid) are see-through card colour with a bright top edge (`--glass-band`, `--glass-card`, `--glass-edge`). Nothing is blurred, because only the flat page is behind them. Text on them keeps 4.5:1 in light and dark (`src/test/faint-glass.test.ts`), and `prefers-reduced-transparency` makes them solid. Tables, rows, forms and lists stay solid. The Dashboards tab has a glass of its own, frosted (next point).
+- **Frosted glass on Dashboards (PLAN-V30 T3-3, from "Decided in chat" 6; waiting for Al-khair's look, TBC):** the Dashboards tab, and no other page, sits on soft colour fields and contour lines (`DashboardSurface`), and its cards are white frosted glass (`DashCard`, `.glass-dash`).
+  - **The cards:** white at 70% (the card colour at 72% in dark, `--glass-dash`), a still 16px blur, the card's 1px border and the bright top edge. Here something is behind the cards, so the blur shows: the fields' tint and lines soften through them. The blur never animates.
+  - **The fields:** three families of contour rings, like a map's hills. Each ring is its field's tint at 18%, so the colour builds towards the middle in flat steps: no gradient and no blur of its own. Mist (a pale step of Navy) sits at the top right, Eucalyptus on the left and Sand at the bottom right (`--dash-field-1` to `--dash-field-3`). Each ring is also a 1px contour line in `--border`. The fields never move, are hidden from screen readers, and are left out in print and in high contrast mode. They reach into the page's padding and are cut at its edge, so nothing scrolls sideways.
+  - **Contrast:** text on the glass keeps 4.5:1 and marks 3:1, over the page, over each field's middle and over all three fields at once, in light and dark (`src/test/dashboard-glass.test.ts`). Between the cards, only the ink and the quieter ink sit straight on a field; links and other accent text belong on a card.
+  - **Solid when asked:** where the browser can't blur, and with `prefers-reduced-transparency`, the cards are the plain solid card. The design lint keeps the class inside the Dashboards' own files (`glass-dash-only` in `src/test/design-rules.ts`).
+- **Subtle glass on floating layers (PLAN-V19 T3-6, choice 17):** floating surfaces above content use `.glass-surface` (`--glass-surface` with static 16px backdrop blur: popovers, dropdown menus, selects, `Ctrl+K`, and sticky sheet headers), the sticky top bar uses `.glass-bar` (`--glass-bar` with static 14px blur) only while the page scrolls under it, and dialog, alert dialog, and sheet dims use `.glass-overlay` with a light 4px blur. Tables, forms, cards away from Home and Dashboards, and the page background stay flat and solid. Blur never animates, and `@media (prefers-reduced-transparency: reduce)` (or `@supports` fallback) returns every floating layer to its solid token colour with `backdrop-filter: none`.
 
 ## Actions and forms
 
@@ -199,6 +204,31 @@ Smooth and quick, like a well-made phone app (PLAN-V13, 11 Nov 2026). Motion sho
 - **A note being written is kept in the browser** until the server has it, through a refresh or a closed panel. A failed save keeps the text and says so: "Not saved yet. Try again." (Al-khair, 15 Nov 2026; PLAN-V17 T3-5)
 - **A card edits in place:** Edit (or E) opens its fields. Each field saves when it is left, and Esc puts it back. (Al-khair, 15 Nov 2026; PLAN-V17 T3-6)
 - **Leaving a card out of a batch** (X, or "Leave out") keeps it in place, dimmed, with "Put back" instead of an Undo toast. Dimmed means its title, summary and parts take the quieter text colour (`--muted-foreground`), not lower opacity, so every line still passes 4.5:1: about 6.8:1 on a card and 5.8:1 on the selected tint in light mode, 7.0:1 and 6.1:1 in dark. Its status line and buttons stay at full strength. (Al-khair, 15 Nov 2026; PLAN-V17 T3-6, T3-8)
+
+## Dashboards
+
+[PLAN-V30](../plan/PLAN-V30.md) T3-3 (2 Dec 2026), from its "Decided in chat" 2 to 6 and choices 21 and 27. Built, waiting for Al-khair's look: until he has compared the screens with the design canvas's page 3, every rule here is **TBC**. The shared pieces are in `src/components/dashboards/` (`index.ts` lists them), and they take the server's JSON as it comes.
+
+- **Question first.** Each dashboard answers one question, and its first card says so: "This dashboard answers", the question, then today's answer as a verdict and one sentence: "Not yet. 12 of 16 first meetings booked. Leads stall after the first call." The server's code writes the answer, never Claude. The answer is the biggest text on the dashboard (24px), with the verdict in 600.
+- **A KPI card,** top to bottom:
+  - the name, and its status at the right;
+  - the value, 24px and 600 (money through `Money`, short: A$1.01M);
+  - the change since the last period, with its arrow: "Up 2 on the 30 days before";
+  - the target ("Target 16 this month") and, when time matters, the pace ("Where we should be today: 14");
+  - the last 8 weeks as a small line: the muted ink, this week's dot in the accent, every week in words for a screen reader;
+  - the one-line meaning, and a note if any ("Counts Contour's call logs only").
+  - A blank target shows no target line, no pace and no status.
+- **Status words and colours:** On track is Olive with a circle and a tick. Watch is Sand with an eye. Behind is Ochre with a clock and a mark. Needs you is Ochre with a raised hand. Amber is only for Behind and Needs you. A status always shows its word and its icon. In a tab, where a badge would crowd, it is the icon in its colour, with the word in the tab's name.
+- **Every chart has words:** a title that says exactly what it shows, a line on how to read it, the numbers beside the bars, and a key when there are two or more colours or a tick.
+  - Bars are the muted ink at 70%. The one lit bar (you, in a team's chart, or the money won) is the accent. A whole with a solid part (a stage's deals, and how much counts in the forecast) is an outline. A target or a pace is a 2px tick in the ink.
+  - A funnel marks its biggest drop in words, "Biggest drop", with its icon: the step the server marks, else the one with the lowest share that went on.
+  - A chart of kinds, like Ops' stages, uses `--series-1` to `--series-4` in that order: Plum, Teal, Cobalt, Olive green. The light steps are the plan's, checked on 2 Dec; the dark steps were picked for the dark card. In that order, neighbours pass every check of the dataviz validator in both modes (the worst colour-blind distance is 9.6 in light and 10.0 in dark; the target is 8). Teal and Olive green are close (11.5 in light and 11.6 in dark, under the validator's 15), so they are not neighbours in the order. A chart where they can still touch names each kind on the chart.
+  - Amber stays for "At risk", always with its icon and word: it sits close to Olive green, and nearly matches it for a colour-blind eye.
+- **Clickable rows:** a click, Enter or Space on a funnel's step, a rep or a stage picks it, and the list below shows only that. Again, or "Show all", lets it go. A picked row has the selected rows' Navy tint and edge. "Show all" keeps its room while it is hidden, so nothing jumps.
+- **Do next:** the rows behind the answer, each with one-click buttons ("Draft a follow-up", "Call now", "Open a deal", "Set a reminder"), and one button for a group ("Draft all 4"). Drafts go to the Assistant for a person to check; nothing is sent on its own, and the list says so. The buttons are quiet outlines, and a page makes at most one of them Navy.
+- **Whole team or Just me** is the `Segmented` control. Without a HubSpot user linked to the account, "Just me" is greyed out and the reason shows beside it.
+- **The switcher and the star:** one dashboard means no switcher. Two or more are tabs (links, as on Admin), Overview first, each with its status. The star at the end of the row makes the open dashboard the one that opens first; pressed again, Overview does. No drag-and-drop, and no dashboards a person builds.
+- **The look:** frosted cards over soft colour fields and contour lines. See "Frosted glass on Dashboards" under "Motion".
 
 ## Speed
 
@@ -267,12 +297,12 @@ PLAN-V15 (12 Nov 2026). The words for every case are in `src/api/words.ts` ("Wor
 
 ## Banned (no AI slop)
 
-- Gradients, glow, and heavy glassmorphism. Only the menu's hover pane, the floating layers named in Motion, and the faint glass on a page's header band and Home's cards may use glass; tables, rows, forms, lists and other cards stay flat and solid.
+- Gradients, glow, and heavy glassmorphism. Only the menu's hover pane, the floating layers named in Motion, the faint glass on a page's header band and Home's cards, and the frosted cards of the Dashboards tab may use glass; tables, rows, forms, lists and other cards stay flat and solid.
 - Pills: fully round buttons or badges.
 - Sparkle icons, emoji, robot mascots, and words like "magic" or "AI-powered".
 - shadcn's default look shipped as is: grey on white, the default font, untouched.
 - Hover that grows, moves or adds a shadow (but for the menu's glass pane above). Pulsing or looping animation. Shimmer. A bounce, except the very small one a toggle or a chip gets from the motion kit's `soft` spring.
-- Glow, blur and glass (but for the glass named above), even on the dashboards the references use them on. Sparkle icons and AI-assistant blobs.
+- Glow, and blur or glass beyond the glass named above. The reference dashboards use them freely; Contour's Dashboards keep to frosted cards over flat fields. Sparkle icons and AI-assistant blobs.
 - A wall of big vanity numbers. Every number on screen helps a decision.
 - Centred body text. Text is left-aligned, and numbers are right-aligned.
 - A third typeface, or Navy or the accent as body text.
@@ -335,6 +365,9 @@ Phase 0 sets these as CSS variables (shadcn stores them in OKLCH). In shadcn, `-
 | `--sidebar-selected`, `--sidebar-selected-foreground` (the selected menu item) | `--accent-soft`, `--accent-ink` | Same |
 | `--lead`, `--lead-soft`, `--lead-ink` (Lead Finder colour) | `#3E6E66`, `#E0ECE8`, `#2A4E47` | `#86B8AD`, `#263A35`, `#B5D9CF` |
 | `--companies`, `--companies-soft`, `--companies-ink` (Companies colour) | `#6E5470`, `#ECE4EC`, `#4E3A50` | `#C2A8C4`, `#3A2E3B`, `#E2CFE3` |
+| `--glass-dash` (the Dashboards' frosted cards, TBC) | White at 70% | `#322E25` at 72% |
+| `--dash-field-1` to `--dash-field-3` (the Dashboards' fields: Mist, Eucalyptus, Sand; TBC) | `#C7D6E8`, `#BFDFCF`, `#E9D6BD` | `#2B3648`, `#243B31`, `#433523` |
+| `--series-1` to `--series-4` (a chart of kinds: Plum, Teal, Cobalt, Olive green; TBC) | `#7E4A86`, `#008A74`, `#2F5BD8`, `#6A8A10` | `#BB84C4`, `#219881`, `#4B7CFB`, `#799A29` |
 | `--brand` (sign-in panel) | `#233A56` | `#1F344E` |
 | `--brand-foreground`, `--brand-muted` | `#E5E8DB`, `#B4C0CF` | Same |
 | `--radius` | `0.625rem` | Same |

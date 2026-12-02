@@ -1,0 +1,50 @@
+/**
+ * The Dashboards' words on screen (PLAN-V30 "Words on screen"), so every dashboard says them the
+ * same way. Sentence case, plain words, no em dash. A page may pass its own words where a piece
+ * takes them as a prop.
+ */
+
+export const ANSWERS = 'This dashboard answers'
+export const TARGET = 'Target'
+/** The pace line: where a number should be today, when time matters. */
+export const PACE = 'Where we should be today'
+export const NOT_KNOWN = 'Not known yet'
+export const THIS_WEEK = 'This week'
+
+export const FUNNEL_BARS = 'Each bar is how many reached the step.'
+export const FUNNEL_CLICK = 'Click a step to see who stopped there.'
+export const FUNNEL_HOW_TO_READ = `${FUNNEL_BARS} ${FUNNEL_CLICK}`
+export const BIGGEST_DROP = 'Biggest drop'
+export const SHOW_ALL = 'Show all'
+/** A chart with no rows, in the serif voice of an empty state. */
+export const NOTHING_YET = 'Nothing to show yet.'
+/** The key of a chart: what each colour and mark means. */
+export const KEY = 'Key'
+
+export const DO_NEXT = 'Do next'
+export const DO_NEXT_HINT =
+  'Drafts go to the Assistant for you to check. Nothing is sent on its own.'
+export const DO_NEXT_EMPTY = 'Nothing needs a next step right now.'
+
+export const SCOPE = 'Whose numbers'
+export const WHOLE_TEAM = 'Whole team'
+export const JUST_ME = 'Just me'
+/** Why "Just me" can't be picked, for an account with no HubSpot user (PLAN-V23). */
+export const NO_HUBSPOT_USER =
+  'Just me needs your account linked to a HubSpot user. Ask your Platform admin.'
+
+export const DASHBOARDS = 'Dashboards'
+export const OPENS_FIRST = 'opens first'
+export const OPEN_FIRST_HINT = 'Open this dashboard first'
+export const OPENS_FIRST_HINT = 'This dashboard opens first. Click again for Overview.'
+
+/** "2 need a look", for a dashboard's amber count. */
+export function amberWords(count: number): string {
+  return `${count.toString()} ${count === 1 ? 'needs' : 'need'} a look`
+}
+
+/** "Not yet" becomes "Not yet.", and "Yes!" stays as it is. */
+export function verdictWords(verdict: string): string {
+  const text = verdict.trim()
+  return /[.!?]$/.test(text) ? text : `${text}.`
+}

@@ -56,6 +56,16 @@ const FAINT_GLASS_HOSTS = new Set([
   'shell/home.tsx',
 ])
 
+// PLAN-V30 T3-3 (Decided in chat 6): the frosted glass is for the Dashboards tab only: its shared
+// pieces and its pages.
+function isDashboardGlassHost(path: string): boolean {
+  return (
+    path === 'styles/index.css' ||
+    path.startsWith('components/dashboards/') ||
+    path.startsWith('apps/dashboards/')
+  )
+}
+
 const COLOUR_FAMILIES =
   'red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone|black|white'
 
@@ -141,6 +151,15 @@ export const DESIGN_RULES: DesignRule[] = [
     skip: (path) => FAINT_GLASS_HOSTS.has(path),
     bad: ['glass-band', 'glass-cards'],
     good: ['bg-card', '--glass-band', '--glass-card'],
+  },
+  {
+    id: 'glass-dash-only',
+    message:
+      'The frosted glass is for the Dashboards tab only (components/dashboards, apps/dashboards).',
+    pattern: /(?<![\w-])glass-dash\b/,
+    skip: isDashboardGlassHost,
+    bad: ['glass-dash', 'className="glass-dash rounded-lg"'],
+    good: ['bg-card', '--glass-dash', 'glass-dashed'],
   },
   {
     id: 'gradients',
