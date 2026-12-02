@@ -7,7 +7,7 @@ This plan builds two things. **Core Signal** goes live: first as a trigger that 
 - **Status:** drafted on 2 Dec 2026 at the laptop, from Al-khair's chat of 2 Dec and the design canvas of the same day, and checked against the code on `master` (`ecb7675d`). Being built in a cloud session since 2 Dec 2026.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**. The manager who built the three tools confirms what is marked **TBC with her**.
 - **Last updated:** 2 Dec 2026.
-- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 0 of 25. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 1 of 25 (T2-1). M1 to M4: 0 of 4.
 - **Sources:**
   - Al-khair's chat of 2 Dec 2026: Levi's ask for BD and Sales dashboards, the manager's message about her three tools, and every design choice (see "Decided in chat").
   - The design canvas, page 3 ("Draft 3: each dashboard answers one question"): https://claude.ai/artifact/V9P3hGZSqe3ve4z4gLJjH9. It is private. Al-khair can open it; a cloud session can't, so this plan writes down everything the build needs from it.
@@ -330,8 +330,9 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v30` f
 
 ## Part 2: Core Signal as a trigger and a tracker
 
-- [ ] **T2-1. Search and read by id.** (`core/coresignal/client.py`: a free company search, a free jobs search, Collect by id with the Growth Signals bundle, reading 1 job ad; the fake.)
+- [x] **T2-1. Search and read by id.** (`core/coresignal/client.py`: a free company search, a free jobs search, Collect by id with the Growth Signals bundle, reading 1 job ad; the fake.)
   - **Done when:** tests pass for each call, its credits, its errors, and the 5-a-second limit (a 429 waits and tries once).
+  - **Done on 2 Dec 2026** (`ab73eeb`), in the cloud. See the Log.
 - [ ] **T2-2. The trigger.** (A new discovery source `core_signal` in the run, `steps/choose.py`, the caps, the run's feed.) Choice 14.
   - **Done when:** tests pass: a run in Sydney finds growing companies through the fake search, reads only the top 10, drops those already in HubSpot before research, marks each "Found by Core Signal" with its sign, and counts them in the feed. A run with the source off is unchanged.
 - [ ] **T2-3. Tracking and snapshots.** (A monthly schedule in `core/schedules`, `core.company_growth`, "Jump on this now" in My accounts, a line in Today.) Choice 15.
@@ -443,3 +444,12 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v30` f
   - **Keys:** no Contour key (Claude, HubSpot, Signal Hire, Core Signal, Google) is in the environment. The cloud computer's own tokens weren't used or printed.
   - **Lanes:** Parts 1 and 2 (Core Signal) are built here on `plan-v30`. The Dashboards' backend (Parts 3 and 4) is built in `../contour-v30-b` on `plan-v30-b`, and its screens in `../contour-v30-c` on `plan-v30-c`. They join `plan-v30` after Part 2. Lane B's migration starts after `0035` and is moved after `0036` at the join. Lane B has its own test database (`LEADFINDER_TEST_DB_SUFFIX=_b`).
   - **Parts 5 and 6 wait for S2** (her three tools), as the plan says. They are not started.
+- 2 Dec 2026, **T2-1 done, T1-2's backend and the snapshot store built** (`ab73eeb`, `ecd5ff2`, `29323fa`, `379d1e8`), by the backend-agent. Core Signal was never called; no key was used.
+  - **The client** (`core/coresignal/`: `client.py`, `record.py`, `ledger.py`, `calls.py`, `usage.py`, `growth.py`, `models.py`, `errors.py`): a free company search, collect by id (14 credits), a free jobs search and reading one job ad (1 credit), at most 5 requests a second. Only a 429 or a 503 is tried again, once, after `Retry-After`. A 500, 502 or 504 is no longer retried (this settles PLAN-V29's review note 3).
+  - **Migration `0036_v30_growth`:** `core.coresignal_calls` (one row per call, with its purpose, kind, status, credits and the balance Core Signal said), `core.company_growth` (one snapshot per website per month) and `core.coresignal_changes` (T2-5's table; its code comes later). All three are in the test lists and Admin's Data tab.
+  - **The month's budget:** `CORESIGNAL_MONTHLY_CREDITS`, 2,000 by default (TBC, A2), on the server only, so a change needs a restart. Months are Melbourne months. A paid call books its credits before it is sent, under a database lock, so two calls can't both take the last room.
+  - **The snapshot store:** every paid read keeps a snapshot, the research's included.
+  - **T1-2's backend:** the Health row (`check_coresignal`) and `GET /api/v1/coresignal/usage` for the Platform admin. Core Signal is off with no key, or while no project lists it (a new hook, `AppSpec.uses_coresignal`, which the Lead Finder fills from `growth_sources`). The free check is one search for Hobart.
+  - **Checks:** fast tests 4,397 passed; 182 Core Signal tests pass, database ones included; contract gate 3 passed; one migration head.
+  - **Guesses about Core Signal's real answers, for T1-4:** the new field names (`id`, `hq_city`, counts by country and region, `active_job_postings_count_by_month`, `key_executive_arrivals` and `_departures`, `company_locations_full`, `funding_rounds`), the keys inside each part, the search answer's shape (a list of ids), the job ad read path, and whether a 500, 502 or 504 is charged. If Core Signal refuses the field list (400 or 422, not charged), the read asks once more with PLAN-V29's fields. The job ads trend is now against 3 months before (TBC with Levi).
+  - **Older, not from this plan:** the other Health rows name settings and commands on screen (like Signal Hire's key), against PLAN-V15's words. The words scan doesn't read Health rows.
