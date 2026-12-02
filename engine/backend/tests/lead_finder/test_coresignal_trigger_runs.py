@@ -27,20 +27,22 @@ from apps.lead_finder.steps import graph
 from apps.lead_finder.steps.choose import IN_HUBSPOT_REASON
 from apps.lead_finder.tables import Lead
 from core.config import Settings
-from core.coresignal.models import CompanyGrowth
+from core.coresignal.models import CompanyGrowth, CoreSignalCall
 from core.hubspot.models import HubSpotCompany
 from tests.core.coresignal_fake import (
     FLAT,
     GROWING,
+    KEY,
     FakeCoreSignal,
     company_answer,
+    rules_with_coresignal,
     rules_with_trigger,
     site_of,
 )
 from tests.core.runs_fakes import run_row, stored_json, wait_until_idle
 from tests.lead_finder.conftest import APP, MakeLeadFinderManager, lf_settings
 from tests.lead_finder.factories import FakeEmbedder, add_all, make_lead
-from tests.lead_finder.samples import FakeClaude
+from tests.lead_finder.samples import FakeClaude, candidate
 
 pytestmark = pytest.mark.integration
 
@@ -303,3 +305,86 @@ async def test_the_runs_core_signal_credits_stop_the_reads(
         "2 companies." in problems(events)
     )
     assert "Found by Core Signal: 2" in problems(events)
+
+
+# --- The live app has the key (PLAN-V30 S1): the rules alone switch Core Signal on ---------------
+
+
+def shape(events: list[dict[str, Any]]) -> list[tuple[str, Any]]:
+    """What a run's feed said, with no names and no timing: each event's type, and the words of
+    each line that isn't about one company."""
+    said: list[tuple[str, Any]] = []
+    for event in events:
+        kind, data = event["type"], event["data"]
+        if kind in ("progress", "run_started", "run_finished"):
+            continue
+        said.append((kind, data.get("message") or data.get("reason") or data.get("count")))
+    return said
+
+
+async def test_a_key_alone_changes_no_run(
+    make_lf_manager: MakeLeadFinderManager,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The live app already has Core Signal's key (the plan's Log, S1). While the rules list Core
+    Signal nowhere (as shipped), a run with the key is a run without it: no client is made,
+    nothing is asked, logged, paid for or kept, and its feed says the same."""
+    made: list[Settings] = []
+    fake = fake_core_signal()
+
+    def a_client(settings: Settings) -> FakeCoreSignal:
+        made.append(settings)
+        return fake
+
+    monkeypatch.setattr(graph, "get_coresignal", a_client)
+    monkeypatch.setattr(research_module, "get_coresignal", a_client)
+    use_rules(monkeypatch, load_rules())  # as shipped: Core Signal listed nowhere
+    assert load_rules().criteria.trigger_sources == []
+    assert load_rules().criteria.size.growth_sources == []
+
+    def web(name: str) -> FakeClaude:
+        found = candidate(name, "fast_growth", city="Sydney")
+        return FakeClaude(scenario={("fast_growth", "Sydney"): [found]})
+
+    keyed = make_lf_manager(
+        web("Sample Web Alpha"), settings=lf_settings(coresignal_api_key=KEY),
+        embedder=FakeEmbedder(),
+    )  # fmt: skip
+    with_key = await run(keyed, session_factory)
+    plain = make_lf_manager(web("Sample Web Beta"), embedder=FakeEmbedder())
+    without = await run(plain, session_factory)
+
+    assert (with_key.status, without.status) == ("done", "done")
+    assert made == [] and fake.asked == [] and fake.credits_used == 0
+    keyed_feed = shape(await stored_json(session_factory, with_key.id))
+    plain_feed = shape(await stored_json(session_factory, without.id))
+    assert keyed_feed == plain_feed
+    assert not any("Core Signal" in str(words) for _, words in keyed_feed)
+    assert with_key.counts["by_source"] == without.counts["by_source"]
+    (lead,) = await leads_of(session_factory, with_key.id)
+    assert lead.card["growth"] is None
+    assert not [s for s in lead.card["facts"]["triggers"] if s["source_url"] == SOURCE_URL]
+    async with session_factory() as db:
+        assert list(await db.scalars(select(CompanyGrowth))) == []
+        assert list(await db.scalars(select(CoreSignalCall))) == []
+
+
+async def test_with_the_research_listed_but_not_the_trigger_no_search_is_made(
+    make_lf_manager: MakeLeadFinderManager,
+    session_factory: async_sessionmaker[AsyncSession],
+    core_signal: FakeCoreSignal,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`size.growth_sources` lists Core Signal and `trigger_sources` doesn't: the research reads
+    each company's numbers, as before, and the run never searches or reads for the trigger."""
+    use_rules(monkeypatch, rules_with_coresignal(load_rules()))
+    claude = FakeClaude(
+        scenario={("fast_growth", "Sydney"): [candidate("Sample Web Gamma", "fast_growth")]}
+    )
+    row = await run(make_lf_manager(claude, embedder=FakeEmbedder()), session_factory)
+
+    assert row.status == "done"
+    assert [call.purpose for call in core_signal.asked] == ["research"]  # the company's read
+    events = await stored_json(session_factory, row.id)
+    assert not any("Found by Core Signal" in message for message in problems(events))

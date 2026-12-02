@@ -189,3 +189,38 @@ async def test_a_rejudge_keeps_what_one_snapshot_cant_show_again(session: AsyncS
     }
     assert kept == {"office_roles_hiring", "new_location"}
     assert "can_pay" not in {booster["id"] for booster in saved.card["facts"]["boosters"]}
+
+
+async def test_with_core_signal_listed_nowhere_no_sign_pays_or_shows(session: AsyncSession) -> None:
+    """The live app already has Core Signal's key (the plan's Log, S1). With the rules as shipped,
+    a research that has a client asks Core Signal nothing: no read, no job ad search and no ad
+    read, so nothing is paid. None of Core Signal's signs, its "can pay" or its numbers for the
+    shrinking dampener reach the card, even with two months of snapshots saved."""
+    shipped = load_rules()
+    assert shipped.criteria.size.growth_sources == [] and shipped.criteria.trigger_sources == []
+    await an_october_read(session)
+    await save_snapshot(
+        session,
+        domain=NORTHWIND,
+        record=read_record(answer_for(NORTHWIND)),
+        purpose="tracking",
+        read_at=datetime.now(UTC) - timedelta(days=2),
+    )
+    await session.commit()
+    fake = FakeCoreSignal()
+    card = await research_company(
+        session,
+        FakeEmbedder(),
+        FakeClaude(facts=make_facts(name=COMPANY, website=fact(None))),
+        shipped,
+        get_settings(),
+        ResearchRequest(company=COMPANY, city="Melbourne", website=NORTHWIND),
+        coresignal=fake,
+    )
+
+    assert fake.asked == [] and fake.credits_used == 0
+    assert card.growth is None
+    assert ours(card.facts.triggers) == {}
+    assert [booster.id for booster in card.facts.boosters] == ["buys_strategy"]
+    shrinking = next(item for item in card.dampeners if item.id == "shrinking")
+    assert shrinking.state == "not_checked"
