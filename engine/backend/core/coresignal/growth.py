@@ -433,7 +433,8 @@ class GrowthPart(OutModel):
     state: GrowthState = Field(
         description="numbers: Core Signal's numbers are saved, in `numbers`. none: none are saved "
         "(Core Signal wasn't asked, or doesn't know the company). failed: the newest try to read "
-        "them gave none, and `problem` says why, like a timeout or another company's record"
+        "them gave none, and `problem` says why, like a timeout or another company's record, or "
+        "that a HubSpot company waits for Levi's OK before it goes to Core Signal"
     )
     numbers: GrowthSummary | None = Field(description="With numbers: the newest saved ones")
     problem: str | None = Field(

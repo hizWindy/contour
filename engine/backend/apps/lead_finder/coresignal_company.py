@@ -4,9 +4,14 @@ jobs (PLAN-V29 T2-3, choice 14). Built, but off.
 It is asked only while `core_signal` is listed in `size.growth_sources` (criteria.yaml) and the
 Core Signal key is set. With either missing, nothing is asked and nothing is said. The research
 asks in step 5, once it knows the website: Core Signal finds a company by its website, so a company
-with no known website isn't asked. Only the website goes to Core Signal, never a name. A company
-that came from HubSpot is never sent: no switch lets HubSpot's companies go to Core Signal yet
-(TBC), as HUBSPOT_NAMES_TO_SIGNALHIRE_OK does for Signal Hire.
+with no known website isn't asked. Only the website goes to Core Signal, never a name.
+
+**A HubSpot company's website never goes** while `coresignal_hubspot_ok` is off (PLAN-V29's L5,
+open with Levi): the one rule every caller asks, core/coresignal/privacy.py. The research asks it
+after its HubSpot match (`kept_from_core_signal`): a company is a HubSpot company when it came
+from HubSpot, the match gave it a HubSpot id (a sure match or not), or its website's domain is a
+HubSpot company's in our copy. Then nothing is paid for and no job ad is searched: its saved
+numbers are shown, free, and with none the card says why (`HUBSPOT_WAITING`).
 
 The same company is paid for once a month: the answer is saved (`CoreSignalDetails`, by website)
 and used again until it is older than `coresignal_details_fresh_days`. A run spends at most
@@ -103,6 +108,7 @@ from core.coresignal.growth import (
     snapshots_of,
 )
 from core.coresignal.growth import same_company as same_company
+from core.coresignal.privacy import held_back
 from core.coresignal.record import GrowthRecord
 
 log = logging.getLogger(__name__)
@@ -116,6 +122,16 @@ MAX_SIGN_CHARS = 240
 # days: an older one changes no sign and no number on a card. The same as My accounts' growth
 # reason (`GROWTH_DAYS`). TBC with Levi (L5).
 REGROW_DAYS: Final = 92
+# The card's words while the privacy rule keeps a HubSpot company from Core Signal (PLAN-V29's L5):
+# with no saved numbers, and beside saved numbers, for the job ads that weren't searched
+HUBSPOT_WAITING: Final = (
+    f"{PROBLEM}: the company is in HubSpot, so they were not read. HubSpot companies go to Core "
+    "Signal only after Levi's OK."
+)
+JOBS_HUBSPOT_WAITING: Final = (
+    f"{JOBS_PROBLEM}: the company is in HubSpot, so they weren't searched. HubSpot companies go to "
+    "Core Signal only after Levi's OK."
+)
 
 
 class GrowthFacts(GrowthSummary):
@@ -200,11 +216,40 @@ def growth_marks() -> GrowthMarks:
     return marks_of(load_rules())
 
 
-def wants_growth(rules: LeadFinderRules, *, origin: Origin) -> bool:
-    """Whether the research may ask Core Signal about this company: `core_signal` is listed in
-    `size.growth_sources`, and the company didn't come from HubSpot. The key is not checked here:
-    the caller makes a client only when this is true, and does nothing without a key."""
-    return SOURCE in rules.criteria.size.growth_sources and origin != "hubspot"
+def wants_growth(rules: LeadFinderRules) -> bool:
+    """Whether the Lead Finder uses Core Signal's growth numbers at all: `core_signal` is listed
+    in `size.growth_sources`. Whether one company's website may go to Core Signal is the privacy
+    rule's (`kept_from_core_signal`); its saved numbers are free to show either way. The key is
+    not checked here: the caller makes a client only when this is true, and does nothing without
+    a key."""
+    return SOURCE in rules.criteria.size.growth_sources
+
+
+async def kept_from_core_signal(
+    session: AsyncSession,
+    settings: Settings,
+    *,
+    origin: Origin,
+    hubspot_id: str | None,
+    website: str | None,
+) -> bool:
+    """Whether the one rule (core/coresignal/privacy.py) keeps this company from Core Signal: it
+    came from HubSpot, has a HubSpot id (`hubspot_id`: the research's match, sure or not), or its
+    website's domain is a HubSpot company's in our copy, while HubSpot companies may not go
+    (PLAN-V29's L5, open with Levi). Free: one query. When it can't be checked, the company is
+    kept back: the rule fails closed, and the lead is still saved."""
+    try:
+        return await held_back(
+            session,
+            settings,
+            from_hubspot=origin == "hubspot",
+            hubspot_id=hubspot_id,
+            domain=domain_of(website),
+        )
+    except Exception as error:  # never sends a HubSpot company on a bug, and never loses the lead
+        log.warning("coresignal_privacy_unchecked", extra={"reason": type(error).__name__})
+        await session.rollback()
+        return True
 
 
 def domain_of(website: str | None) -> str | None:
@@ -604,8 +649,9 @@ class Regrown:
 
 def regrown_problems(problems: Sequence[str], regrown: Regrown) -> list[str]:
     """The card's problems with the newest snapshot's outcome: the lines about the card's older
-    Core Signal read (a timeout, a run's credits, another company's record) are taken out, since
-    the snapshot replaced that read, and the snapshot's own line is added.
+    Core Signal read (a timeout, a run's credits, another company's record, a HubSpot company that
+    waits for Levi's OK) are taken out, since the snapshot replaced that read, and the snapshot's
+    own line is added.
     So `growth_problem` says why the newest numbers aren't used, and a card that now has numbers
     keeps no old reason for having none. The job ad lines stay: `regrow` keeps the office roles."""
     start = f"{PROBLEM}: "

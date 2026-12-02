@@ -250,6 +250,25 @@ def test_only_the_top_few_are_paid_for_and_fresh_snapshots_are_free() -> None:
     ]
 
 
+def test_an_older_snapshot_whose_website_is_in_our_hubspot_copy_is_never_read() -> None:
+    """The privacy rule's own test (core/coresignal/privacy.py): a snapshot with no HubSpot id,
+    but a website our HubSpot copy has, is a HubSpot company, so it is skipped unread, whatever
+    the switch: the trigger looks for new companies (PLAN-V30's review)."""
+    old = NOW - timedelta(days=45)
+    snapshots = {
+        3: snapshot("hubspotted.com.au", read_at=old, company_id=3),
+        4: snapshot("new.com.au", read_at=old, company_id=4),
+    }
+    in_copy = {"hubspotted.com.au": "77"}
+    planned = plan_reads([3, 4], snapshots, {}, now=NOW, fresh_days=30, reads=10, hubspot=in_copy)
+    assert planned == [(3, "in_hubspot"), (4, "read")]
+    # A fresh snapshot is read again from what is saved, for free: nothing is sent
+    fresh = {3: snapshot("hubspotted.com.au", read_at=NOW - timedelta(days=2), company_id=3)}
+    assert plan_reads([3], fresh, {}, now=NOW, fresh_days=30, reads=10, hubspot=in_copy) == [
+        (3, "reuse")
+    ]
+
+
 def test_a_snapshot_from_this_month_is_free_even_when_older_than_the_fresh_days() -> None:
     later = datetime(2026, 12, 20, tzinfo=UTC)
     first_of_december = datetime(2026, 11, 30, 14, 0, tzinfo=UTC)  # 1 Dec, 1 am in Melbourne

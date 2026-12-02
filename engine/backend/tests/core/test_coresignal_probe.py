@@ -4,7 +4,8 @@ the laptop.
 What it proves (with the fake server, the real client and an in-memory call log): the output has
 counts and shapes only, never a company's name, website or numbers; nothing is spent without
 `--yes`; the check stops at the month's budget; and each guess about Core Signal's real answers
-gets a yes or a no. Fast: no database and no network. Made-up companies only.
+gets a yes or a no. Fast: no database and no network, but for the HubSpot check (integration): a
+HubSpot company's website is refused before anything is sent. Made-up companies only.
 """
 
 import logging
@@ -14,8 +15,11 @@ from typing import Any
 
 import httpx2
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.lead_finder import cli
+from core.config import Settings
+from core.coresignal import client as coresignal_client
 from core.coresignal.client import REQUESTS_PER_SECOND, Heard, HttpCoreSignal, Pace
 from core.coresignal.ledger import MemoryLedger
 from core.coresignal.probe import (
@@ -25,15 +29,19 @@ from core.coresignal.probe import (
     clean_websites,
     keys_of,
     most_credits,
+    refuse_hubspot,
     run_check,
     shape_of,
 )
+from core.db import engine as db_engine
+from core.hubspot.models import HubSpotCompany
 from core.logs import QUIET
 from tests.core.coresignal_fake import (
     KEY,
     NORTHWIND,
     PERSON_WORDS,
     SAMPLE_LOGISTICS,
+    FakeCoreSignal,
     FakeCoreSignalServer,
     Ticks,
 )
@@ -342,3 +350,62 @@ def test_without_a_key_the_command_says_so(capsys: pytest.CaptureFixture[str]) -
 
     assert asyncio.run(cli._coresignal_check([], False)) == 1
     assert "CORESIGNAL_API_KEY is not set" in capsys.readouterr().err
+
+
+# --- No HubSpot company's website (PLAN-V29's L5, core/coresignal/privacy.py), integration ------
+
+
+async def northwind_in_our_copy(session: AsyncSession) -> None:
+    session.add(
+        HubSpotCompany(
+            hubspot_id="901", name="Northwind Pty Ltd", domain=NORTHWIND, source="export"
+        )
+    )
+    await session.commit()
+
+
+@pytest.mark.integration
+async def test_a_hubspot_companys_website_is_refused_by_its_place_only(
+    session: AsyncSession,
+) -> None:
+    await northwind_in_our_copy(session)
+    off = Settings(_env_file=None)
+    with pytest.raises(CheckRefused) as refused:
+        await refuse_hubspot(session, [SAMPLE_LOGISTICS, NORTHWIND], off)
+    said = str(refused.value)
+    assert said.startswith("Website 2 is a company in our HubSpot copy.")
+    assert "northwind" not in said.casefold()
+    await refuse_hubspot(session, [SAMPLE_LOGISTICS], off)  # not in our copy: it may go
+    await refuse_hubspot(
+        session, [NORTHWIND], off.model_copy(update={"coresignal_hubspot_ok": True})
+    )
+
+
+class NoDispose:
+    """The command disposes the backend's engine when it ends; the test's engine stays open."""
+
+    async def dispose(self) -> None:
+        return None
+
+
+@pytest.mark.integration
+async def test_with_yes_a_hubspot_companys_website_stops_the_check_before_any_call(
+    session: AsyncSession,
+    session_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The check script asks the one rule before it sends anything: no read, no search, not even
+    the free check, and the month's budget isn't read."""
+    await northwind_in_our_copy(session)
+    fake = FakeCoreSignal()
+    monkeypatch.setattr(coresignal_client, "get_coresignal", lambda *args, **kwargs: fake)
+    monkeypatch.setattr(db_engine, "get_sessionmaker", lambda: session_factory)
+    monkeypatch.setattr(db_engine, "get_engine", NoDispose)
+
+    assert await cli._coresignal_check([SAMPLE_LOGISTICS, NORTHWIND], True) == 1
+
+    assert fake.asked == [] and fake.closed
+    said = capsys.readouterr()
+    assert "Website 2 is a company in our HubSpot copy" in said.err
+    assert "budget" not in said.out and "northwind" not in (said.out + said.err).casefold()

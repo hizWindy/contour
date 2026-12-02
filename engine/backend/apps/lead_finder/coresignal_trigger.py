@@ -15,8 +15,10 @@ For one discovery run, before its web searches (`steps/graph.plan`):
    finds out whether a search can filter on growth).
 2. **The top few are read**, in the search's order (`plan_reads`). Free first: a company read in
    the last `coresignal_details_fresh_days`, or this month, is read again from its snapshot; one an
-   older snapshot shows is a HubSpot company (a tracking read keeps its HubSpot id), a lead from
-   the last `memory_fresh_days` or a lead seen past the lead stage is skipped, unread. The others
+   older snapshot shows is a HubSpot company (the privacy rule's test, core/coresignal/privacy.py:
+   the snapshot keeps a HubSpot id, as a tracking read does, or its website is in our HubSpot
+   copy), a lead from the last `memory_fresh_days` or a lead seen past the lead stage is skipped,
+   unread. A company with no older snapshot can't be known before its read. The others
    are paid for: Collect by Core Signal's own id (14 credits), purpose `trigger`, with the run's id,
    at most `coresignal_trigger_reads_per_run` (10, TBC, A2), from the run's Core Signal credits
    (`coresignal_max_credits_per_run`) and the month's budget (the client's own check). Each paid
@@ -77,6 +79,7 @@ from core.coresignal.errors import CoreSignalError, CoreSignalTimeout
 from core.coresignal.growth import GrowthSnapshot, save_snapshot
 from core.coresignal.ledger import month_of
 from core.coresignal.models import CompanyGrowth
+from core.coresignal.privacy import hubspot_domains, is_hubspot_company
 from core.coresignal.record import GrowthRecord
 from core.runs.schemas import CompanySkippedData, RunProblemData
 
@@ -212,10 +215,17 @@ def plan_reads(
     now: datetime,
     fresh_days: int,
     reads: int,
+    hubspot: Mapping[str, str] | None = None,
 ) -> list[tuple[int, Action]]:
     """What to do with each id the search found, in its order: `reuse` a fresh snapshot (free),
     skip one an older snapshot shows is in HubSpot or a known lead (free), or `read` it (paid),
-    at most `reads` times. After the last paid read only free snapshots are used."""
+    at most `reads` times. After the last paid read only free snapshots are used.
+
+    In HubSpot is the privacy rule's test (core/coresignal/privacy.py): the snapshot keeps a
+    HubSpot id, or its website is in `hubspot` (domain -> HubSpot id, from our copy). Such a
+    company is never read, whatever `coresignal_hubspot_ok` says: the trigger looks for new
+    companies, so it never sends one it knows HubSpot has."""
+    in_copy = hubspot or {}
     planned: list[tuple[int, Action]] = []
     paid = 0
     for company_id in dict.fromkeys(ids):
@@ -225,7 +235,10 @@ def plan_reads(
             continue
         if paid >= reads:
             continue
-        if snapshot is not None and snapshot.hubspot_company_id:
+        if snapshot is not None and is_hubspot_company(
+            from_hubspot=False,
+            hubspot_id=snapshot.hubspot_company_id or in_copy.get(snapshot.domain),
+        ):
             planned.append((company_id, "in_hubspot"))
             continue
         reason = leads.get(snapshot.domain) if snapshot is not None else None
@@ -473,9 +486,9 @@ async def _search_and_read(
     result.searched = True
     async with factory() as session:
         snapshots = await snapshots_by_id(session, ids)
-        leads = await lead_reasons(
-            session, {snapshot.domain for snapshot in snapshots.values()}, now, settings, rules
-        )
+        domains = {snapshot.domain for snapshot in snapshots.values()}
+        leads = await lead_reasons(session, domains, now, settings, rules)
+        in_copy = await hubspot_domains(session, domains)  # the privacy rule's own test
     plan = plan_reads(
         ids,
         snapshots,
@@ -483,6 +496,7 @@ async def _search_and_read(
         now=now,
         fresh_days=settings.coresignal_details_fresh_days,
         reads=settings.coresignal_trigger_reads_per_run,
+        hubspot=in_copy,
     )
     paying = True
     for company_id, action in plan:

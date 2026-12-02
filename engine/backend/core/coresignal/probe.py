@@ -15,6 +15,10 @@ by its shape (a list of 1,000 whole numbers; a list of objects with the keys dat
 employees_count), never by a value. A key that doesn't look like a field name, like a country's
 name, is counted, not shown.
 
+**No HubSpot company** (`refuse_hubspot`, the one rule in core/coresignal/privacy.py): with
+`--yes`, a website that is a HubSpot company's in our copy stops the check before anything is
+sent, while HubSpot companies may not go to Core Signal (PLAN-V29's L5, open with Levi).
+
 **What it says:** a yes or no for each guess the foundation made about Core Signal's real answers
 (the field names, the keys inside each part, the search answer's shape, the job ad read path, the
 free check's speed), whether the Growth Signals bundle answers on this plan, whether a search can
@@ -28,6 +32,9 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.config import Settings
 from core.coresignal.client import (
     CHECK_SECONDS,
     CREDITS_PER_COMPANY,
@@ -38,6 +45,7 @@ from core.coresignal.client import (
 )
 from core.coresignal.errors import CoreSignalError, CoreSignalMonthSpent, CoreSignalTimeout
 from core.coresignal.growth import domain_key
+from core.coresignal.privacy import held_back
 from core.coresignal.record import (
     AMOUNT_KEYS,
     ANNOUNCED_KEYS,
@@ -199,6 +207,24 @@ def clean_websites(websites: Sequence[str]) -> list[str]:
             raise CheckRefused(f"Website {place} isn't a website, like northwind.com.au.")
         cleaned.append(key)
     return cleaned
+
+
+HUBSPOT_REFUSED: Final = (
+    "Website {place} is a company in our HubSpot copy. HubSpot companies go to Core Signal only "
+    "after Levi's OK (CORESIGNAL_HUBSPOT_OK=true in engine/.env), so nothing was read."
+)
+
+
+async def refuse_hubspot(
+    session: AsyncSession, websites: Sequence[str], settings: Settings
+) -> None:
+    """The one rule (core/coresignal/privacy.py) for the websites given with `--yes`: one that is
+    a HubSpot company's in our copy is refused while HubSpot companies may not go to Core Signal,
+    before anything is sent. Raises `CheckRefused`, which names the website by its place only.
+    Free: one query a website, and none while HubSpot companies may go."""
+    for place, website in enumerate(websites, start=1):
+        if await held_back(session, settings, domain=website):
+            raise CheckRefused(HUBSPOT_REFUSED.format(place=place))
 
 
 def most_credits(websites: int) -> int:

@@ -210,7 +210,6 @@ async def _rejudge() -> list[Rejudged]:
                         Lead.result,
                         Lead.score,
                         Lead.card,
-                        Lead.origin,
                         Lead.domain,
                     )
                     .where(Lead.is_test.is_(False))
@@ -219,7 +218,7 @@ async def _rejudge() -> list[Rejudged]:
             ).all()
             # Core Signal's newest numbers, read free (PLAN-V30 choice 13)
             snapshots = await newest_snapshots(
-                session, [(row.id, row.origin, row.domain, row.card) for row in rows], rules
+                session, [(row.id, row.domain, row.card) for row in rows], rules
             )
             return [
                 rejudge(
@@ -526,9 +525,11 @@ def _why_now_command(args: argparse.Namespace) -> int:
 
 async def _coresignal_check(websites: list[str], pay: bool) -> int:
     """Core Signal's check (PLAN-V30 T1-4), with the month's use before and after. Every call is
-    in the call log with the purpose `check`, within the month's budget."""
+    in the call log with the purpose `check`, within the month's budget. With `pay`, a website
+    that is a HubSpot company's in our copy stops it first, while HubSpot companies may not go to
+    Core Signal (core/coresignal/privacy.py): nothing is sent."""
     from core.coresignal.client import Heard, get_coresignal
-    from core.coresignal.probe import run_check
+    from core.coresignal.probe import CheckRefused, refuse_hubspot, run_check
     from core.coresignal.usage import usage_of
     from core.db.engine import get_engine, get_sessionmaker
 
@@ -550,6 +551,14 @@ async def _coresignal_check(websites: list[str], pay: bool) -> int:
         return f"This month's Core Signal budget: {usage.words}"
 
     try:
+        if pay and websites:
+            try:
+                async with get_sessionmaker()() as session:
+                    await refuse_hubspot(session, websites, settings)
+            except CheckRefused as refused:
+                await client.aclose()
+                print(str(refused), file=sys.stderr)
+                return 1
         print(await month_words(), flush=True)
         async with client:
             report = await run_check(client, heard, websites, pay=pay)

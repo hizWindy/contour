@@ -3,13 +3,23 @@
 A company in our HubSpot copy never goes to Core Signal while `coresignal_hubspot_ok` is off (the
 default; PLAN-V29's L5, "May a HubSpot company's website go to Core Signal?", is still open with
 Levi). It is a HubSpot company when:
-- it came from our copy (a My accounts pick, a company with an active deal, a watchlist lead), or
-  has a HubSpot id; or
+- it came from our copy (a watchlist lead, a My accounts pick, a company with an active deal, a
+  company picked from our copy for a run), or has a HubSpot id (the research's own match gives
+  one, a sure one or not); or
 - its website's domain is a HubSpot company's in our copy.
 
-The monthly tracking (core/coresignal/tracking.py) and the check script (`lead-finder
-coresignal-check`, core/coresignal/probe.py) both ask here. The research's own read keeps its
-older rule: never for a company that came from HubSpot (PLAN-V29 T2-3).
+Every caller that sends a company's website, or Core Signal's own id for it, asks here first:
+- the Lead Finder's research (apps/lead_finder/coresignal_company.py, `kept_from_core_signal`):
+  after its HubSpot match, before the paid read and the job ad search. Its saved numbers are
+  still shown, free, and the card says why nothing was read;
+- the Lead Finder's trigger (apps/lead_finder/coresignal_trigger.py): a company an older
+  snapshot shows is a HubSpot company is never read, whatever the switch, since the trigger looks
+  for new companies. Its free search is built from the rules only;
+- the monthly tracking (core/coresignal/tracking.py), for its whole list at once;
+- the check script (`lead-finder coresignal-check`, core/coresignal/probe.py `refuse_hubspot`):
+  a website typed at the laptop that is a HubSpot company's is refused before anything is sent.
+
+Reading what is saved (a snapshot, a saved copy) sends nothing, so it is never held back.
 """
 
 from collections.abc import Iterable
@@ -51,3 +61,23 @@ def may_send(settings: Settings, *, hubspot_company: bool) -> bool:
     """Whether a company may go to Core Signal: any that isn't in our HubSpot copy, and a HubSpot
     company only while `coresignal_hubspot_ok` is on."""
     return settings.coresignal_hubspot_ok or not hubspot_company
+
+
+async def held_back(
+    session: AsyncSession,
+    settings: Settings,
+    *,
+    from_hubspot: bool = False,
+    hubspot_id: str | None = None,
+    domain: str | None = None,
+) -> bool:
+    """Whether the rule keeps one company from Core Signal: it is a HubSpot company (it came from
+    our copy, has a HubSpot id, or its bare `domain` is a HubSpot company's in our copy) while
+    HubSpot companies may not go. Free: one query, and none while every company may go."""
+    if may_send(settings, hubspot_company=True):
+        return False  # HubSpot companies may go too: nothing to look up
+    in_copy = await hubspot_domains(session, [domain]) if domain else {}
+    hubspot_company = is_hubspot_company(
+        from_hubspot=from_hubspot, hubspot_id=hubspot_id or in_copy.get(domain or "")
+    )
+    return not may_send(settings, hubspot_company=hubspot_company)

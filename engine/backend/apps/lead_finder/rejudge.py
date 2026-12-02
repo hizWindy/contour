@@ -11,9 +11,10 @@ whose website has a snapshot newer than its card's own read, and read in the las
 (`regrow`): the card's growth numbers become the newest, and Core Signal's sign goes when the
 newest numbers no longer meet the marks, or comes when they now do. An older snapshot changes
 nothing: the card keeps the numbers, words and signs it shows. The snapshots are read
-free, a few queries for every lead, and nothing asks Core Signal. A lead from HubSpot, which Core
-Signal is never asked about, is left as it is, and so is every lead while the rules don't list
-Core Signal. `rejudge --save` saves the new numbers and sign with the verdict. A snapshot whose
+free, a few queries for every lead, and nothing asks Core Signal, so a lead from HubSpot is
+judged with its snapshot too (its research shows its saved numbers, PLAN-V29's L5 only stops a
+paid read). Every lead is left as it is while the rules don't list Core Signal. `rejudge --save`
+saves the new numbers and sign with the verdict. A snapshot whose
 record is another company's leaves the card with no numbers, and `--save` keeps the line that says
 so in its problems, as a research's card would (`regrown_problems`), so `growth_problem` says it.
 """
@@ -22,15 +23,13 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, cast
+from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.lead_finder.context import Origin
 from apps.lead_finder.coresignal_company import (
-    SOURCE,
     GrowthFacts,
     Regrown,
     growth_headcount,
@@ -139,18 +138,20 @@ def growth_domain(card: dict[str, Any], domain: str | None) -> str | None:
 
 async def newest_snapshots(
     session: AsyncSession,
-    leads: Sequence[tuple[Any, str, str | None, dict[str, Any]]],
+    leads: Sequence[tuple[Any, str | None, dict[str, Any]]],
     rules: LeadFinderRules,
 ) -> dict[Any, GrowthSnapshot]:
-    """The newest snapshot of each lead's website, by the lead's key, for the leads Core Signal
-    may be read for: `leads` is (key, origin, domain, card). Empty while the rules don't list
-    Core Signal, or on a database without the snapshots' table yet. Free."""
-    if SOURCE not in rules.criteria.size.growth_sources or not await table_ready(session):
+    """The newest snapshot of each lead's website, by the lead's key: `leads` is (key, domain,
+    card). Every lead's, a lead from HubSpot's too: reading a snapshot sends nothing to Core
+    Signal, and the research shows a HubSpot company's saved numbers too, so its sign must be
+    able to go. Empty while the rules don't list Core Signal, or on a database without the
+    snapshots' table yet. Free."""
+    if not wants_growth(rules) or not await table_ready(session):
         return {}
     wanted: dict[Any, str] = {}
-    for key, origin, domain, card in leads:
+    for key, domain, card in leads:
         found = growth_domain(card, domain)
-        if found is not None and wants_growth(rules, origin=cast(Origin, origin)):
+        if found is not None:
             wanted[key] = found
     snapshots = await newest_by_domains(session, wanted.values())
     return {key: snapshots[domain] for key, domain in wanted.items() if domain in snapshots}
@@ -207,7 +208,7 @@ async def save_rejudged(
         await session.scalars(select(Lead).where(Lead.is_test.is_(False)).order_by(Lead.created_at))
     ).all()
     snapshots = await newest_snapshots(
-        session, [(lead.id, lead.origin, lead.domain, lead.card) for lead in leads], rules
+        session, [(lead.id, lead.domain, lead.card) for lead in leads], rules
     )
     done: list[Rejudged] = []
     for lead in leads:

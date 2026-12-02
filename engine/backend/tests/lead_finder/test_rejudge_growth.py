@@ -365,18 +365,22 @@ async def test_rejudge_save_never_adds_fast_growth_from_a_year_old_snapshot(
 
 
 @pytest.mark.integration
-async def test_the_snapshots_are_read_only_while_core_signal_is_on_and_never_for_hubspot(
+async def test_the_snapshots_are_read_only_while_core_signal_is_on_for_every_lead(
     session: AsyncSession,
 ) -> None:
+    """A snapshot is read free and sends nothing, so a lead from HubSpot is judged with it too:
+    its research showed the same saved numbers (PLAN-V29's L5 only stops a paid read)."""
     typed = await research_northwind(session, RULES)
     from_hubspot = await research_northwind(session, RULES, origin="hubspot")
     await session.commit()
+    # The watchlist lead paid for nothing: it shows the typed one's snapshot, read minutes ago
+    assert typed.growth is not None and from_hubspot.growth is not None
+    assert from_hubspot.growth.read_at == typed.growth.read_at
     leads = [
-        (lead.id, lead.origin, lead.domain, lead.card)
-        for lead in (await session.scalars(select(Lead))).all()
+        (lead.id, lead.domain, lead.card) for lead in (await session.scalars(select(Lead))).all()
     ]
     assert {lead.id for lead in [typed, from_hubspot]} == {key for key, *_ in leads}
 
     found = await newest_snapshots(session, leads, RULES)
-    assert set(found) == {typed.id}  # a lead from HubSpot is never read for
+    assert set(found) == {typed.id, from_hubspot.id}
     assert await newest_snapshots(session, leads, OFF) == {}  # Core Signal off: none

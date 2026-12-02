@@ -492,9 +492,10 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "coresignal_hubspot_ok": (
         "HubSpot companies may go to Core Signal",
-        "Levi's approval, still open. While it is off, Core Signal's monthly tracking reads no "
-        "company that is in our HubSpot copy: no My accounts pick, no company with an active deal "
-        "and no lead whose website is a HubSpot company's. " + ENV_ONLY_NOTE,
+        "Levi's approval, still open. While it is off, no company in our HubSpot copy goes to Core "
+        "Signal. The monthly tracking reads no My accounts pick, no company with an active deal "
+        "and no lead whose website is a HubSpot company's. The Lead Finder shows a HubSpot "
+        "company's saved numbers only, and reads nothing new for it. " + ENV_ONLY_NOTE,
     ),
     "sign_in_records_ok": (
         "Old sign-in records are deleted",
