@@ -15,7 +15,10 @@ at most the month's budget (`coresignal_monthly_credits`, the client's check, PL
 slow answer is never asked again, and its credits stay counted, since it may have been charged.
 Any other failure wasn't charged, so its credits go back. A re-fill uses saved copies only.
 
-The call is written in Core Signal's call log with the purpose `research` and the run's id.
+Each paid read also keeps the whole record as the company's growth snapshot for the month
+(`core.company_growth`, purpose `research`, PLAN-V30), so the company page, call prep, My accounts
+and `rejudge` can read it later for free. The call is written in Core Signal's call log with the
+same purpose and the run's id.
 
 The card gets the numbers with Core Signal as their source (`GrowthFacts`), and `with_growth_sign`
 adds the `fast_growth` sign when the headcount grew 20% or more in 12 months, or the company has 10
@@ -30,7 +33,6 @@ import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
@@ -47,6 +49,7 @@ from core.config import Settings
 from core.coresignal.client import CREDITS_PER_COMPANY, CoreSignal
 from core.coresignal.details import CoreSignalCompany
 from core.coresignal.errors import CoreSignalError, CoreSignalTimeout
+from core.coresignal.growth import change_pct, save_snapshot
 from core.coresignal.record import GrowthRecord
 from core.hubspot.matching import core_tokens, names_are_close
 
@@ -169,8 +172,8 @@ async def look_up_growth(
     """Core Signal's numbers for the company with this website.
 
     The saved copy comes first and costs nothing. Without one, Core Signal is asked (14 credits,
-    taken from `credits` first) and the answer is saved for next time. With no `client` only the
-    saved copy is used. The session's transaction is ended
+    taken from `credits` first) and the answer is saved for next time, with the month's growth
+    snapshot. With no `client` only the saved copy is used. The session's transaction is ended
     before Core Signal is asked, so no database connection is held while it answers. `run_id` is
     the run that asked, for Core Signal's call log."""
     domain = domain_of(website)
@@ -224,8 +227,23 @@ async def _read(
         return GrowthLookup()
     details = build_details(record, domain, now)
     await save_details(session, details)
+    await keep_snapshot(session, domain, record, now)
     await session.commit()
     return GrowthLookup(details, credits_used=CREDITS_PER_COMPANY)
+
+
+async def keep_snapshot(
+    session: AsyncSession, domain: str, record: GrowthRecord, now: datetime
+) -> None:
+    """The month's growth snapshot of a paid read (PLAN-V30), in a savepoint: if keeping it
+    fails, the read's saved copy and the card still have the numbers that were paid for."""
+    try:
+        async with session.begin_nested():
+            await save_snapshot(
+                session, domain=domain, record=record, purpose="research", read_at=now
+            )
+    except Exception as error:
+        log.warning("coresignal_snapshot_failed", extra={"reason": type(error).__name__})
 
 
 # --- On the card (pure code) ------------------------------------------------------------------
@@ -249,11 +267,8 @@ def same_company(asked: str, found: str | None) -> bool:
 
 def change_in_12_months(now: int | None, before: int | None) -> float | None:
     """The change in per cent, to one decimal place: 250 to 310 gives 24.0. None when a count
-    isn't known, or the count 12 months before was 0."""
-    if now is None or before is None or before <= 0:
-        return None
-    change = Decimal(now - before) * 100 / Decimal(before)
-    return float(round(change, 1))
+    isn't known, or the count 12 months before was 0. The same sum as the growth summary's."""
+    return change_pct(now, before)
 
 
 def _grew(now: int | None, before: int | None, rules: LeadFinderRules) -> bool:

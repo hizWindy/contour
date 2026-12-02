@@ -54,7 +54,9 @@ from core.coresignal.errors import (
     CoreSignalTimeout,
     CoreSignalUnavailable,
 )
+from core.coresignal.growth import newest_by_domain
 from core.coresignal.ledger import Purpose
+from core.coresignal.models import CompanyGrowth
 from core.coresignal.record import GrowthRecord
 from core.hubspot.matching import HubSpotMatch
 from tests.conftest import alembic_config, server_conninfo
@@ -620,7 +622,54 @@ async def test_a_runs_companies_share_one_meter(session: AsyncSession) -> None:
     assert any("this run has used its 14 Core Signal credits" in line for line in second.problems)
 
 
-# --- The month's budget (PLAN-V30) ----------------------------------------------------------------
+# --- The month's snapshot and the call's purpose (PLAN-V30) ---------------------------------------
+
+
+@db
+async def test_a_paid_read_keeps_the_months_growth_snapshot_too(session: AsyncSession) -> None:
+    """The research's read is kept whole as the company's snapshot for the month (purpose
+    research), so later screens and `rejudge` can read it for free. The call says its purpose
+    and the run that asked."""
+    fake, run = FakeCoreSignal(), uuid.uuid4()
+    found = await lookup(session, fake, run_id=run)
+
+    assert found.details == details() and found.credits_used == 14
+    assert [(item.kind, item.purpose, item.run_id) for item in fake.asked] == [
+        ("enrich", "research", run)
+    ]
+    snapshot = await newest_by_domain(session, NORTHWIND)
+    assert snapshot is not None
+    assert (snapshot.purpose, snapshot.read_at, snapshot.month) == (
+        "research",
+        READ_ON,
+        date(2026, 11, 1),
+    )
+    assert snapshot.record.headcount_now == 310 and snapshot.record.headcount_au == 280
+    assert snapshot.record.leaders_joined[0].title == "Chief Operating Officer"
+    assert "Jo Sample" not in str(snapshot.record.model_dump())
+
+
+@db
+async def test_a_saved_copy_reads_no_snapshot_and_pays_nothing(session: AsyncSession) -> None:
+    await lookup(session, FakeCoreSignal())
+    again = await lookup(session, FakeCoreSignal(), now=READ_ON + timedelta(days=3))
+    assert again.from_saved
+    rows = list((await session.scalars(select(CompanyGrowth))).all())
+    assert len(rows) == 1  # only the paid read made one
+
+
+@db
+async def test_a_snapshot_that_cant_be_kept_never_loses_the_paid_numbers(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("a bug")
+
+    monkeypatch.setattr("apps.lead_finder.coresignal_company.save_snapshot", broken)
+    found = await lookup(session, FakeCoreSignal())
+    assert found.details == details() and found.problems == []
+    assert (await saved_rows(session))[0].domain == NORTHWIND  # the saved copy is still kept
+    assert await newest_by_domain(session, NORTHWIND) is None
 
 
 @db
