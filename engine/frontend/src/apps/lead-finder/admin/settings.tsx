@@ -56,6 +56,7 @@ import {
   groupOf,
   GROUPS,
   isShown,
+  switchWords,
   type GroupId,
 } from './settings-groups'
 
@@ -81,9 +82,9 @@ function LiveVoiceMonth() {
   )
 }
 
-function shown(value: SettingValue): string {
+function shown(value: SettingValue, key = ''): string {
   if (value === null) return 'The main model'
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  if (typeof value === 'boolean') return switchWords(key, value)
   return String(value)
 }
 
@@ -199,7 +200,7 @@ function SettingRow({
         {field.overridden ? (
           <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
             <Badge variant="outline">Changed</Badge>
-            <span>Default {shown(field.default)}</span>
+            <span>Default {shown(field.default, field.key)}</span>
             <Button type="button" variant="ghost" size="xs" disabled={resetting} onClick={onReset}>
               <RotateCcw aria-hidden="true" />
               Use the default
@@ -374,7 +375,7 @@ export default function AdminSettingsTab() {
               <div key={field.key} className="contents">
                 <dt className="font-semibold">{field.label}</dt>
                 <dd className="text-muted-foreground">
-                  {shown(field.value)}. {firstSentence(field.description)}
+                  {shown(field.value, field.key)}. {firstSentence(field.description)}
                 </dd>
               </div>
             ))}

@@ -2,10 +2,12 @@
  * The rules behind Today's rows (PLAN-V22 T2-2, choices 6 and 8), in plain code with no screen, so
  * each can be tested on its own:
  *
- * - **The parts,** the most urgent first: tasks, meetings, the pre-reads sent to me (PLAN-V23
- *   T2-4), calls, deals. A person sees only the parts the server lists for them (`parts`). Then the
- *   website's own part, "Worth a call this month" (PLAN-V29 T4-2): my top 5 picks from My accounts,
- *   for the Research tick, read apart from Today's answer, so it is never one of its `parts`.
+ * - **The parts,** the most urgent first: tasks, then "Jump on this now" (PLAN-V30 T2-3: the big
+ *   moves Core Signal saw at my companies, sent with Today's answer but never one of its `parts`,
+ *   shown while there is one), meetings, the pre-reads sent to me (PLAN-V23 T2-4), calls, deals. A
+ *   person sees only the parts the server lists for them (`parts`). Then the website's own part,
+ *   "Worth a call this month" (PLAN-V29 T4-2): my top 5 picks from My accounts, for the Research
+ *   tick, read apart from Today's answer, so it is never one of its `parts`.
  * - **The Deals part** (PLAN-V29 T5-6, choice 37): each deal's top check and one action first,
  *   red first (`deal_steps`), then the deals that need a nudge. A deal with a line of its own
  *   isn't nudged as well (TBC): a deal whose close date passed is both.
@@ -17,6 +19,8 @@
  */
 import type {
   AccountPick,
+  AccountReason,
+  AccountReasonKind,
   AssistantOnPage,
   Schemas,
   Today,
@@ -24,9 +28,11 @@ import type {
   TodayDeal,
   TodayDealStep,
   TodayMeeting,
+  TodayMove,
   TodayPart,
   TodayTask,
 } from '@/api/types'
+import { melbourneDate } from '@/lib/format'
 
 /** A pre-read sent to me (PLAN-V23 T2-3), with or without a HubSpot user. */
 export type TodayPreRead = Schemas['TodayPreRead']
@@ -41,6 +47,7 @@ export type TodayRow =
   | { kind: 'step'; id: string; step: TodayDealStep }
   | { kind: 'deal'; id: string; deal: TodayDeal }
   | { kind: 'pick'; id: string; pick: AccountPick }
+  | { kind: 'move'; id: string; move: TodayMove }
 
 export const TASK_ORDER: readonly TodayTask['group'][] = ['overdue', 'today', 'soon']
 
@@ -76,6 +83,49 @@ export function pickRowId(pick: Pick<AccountPick, 'hubspot_id'>): string {
 
 export function stepRowId(step: Pick<TodayDealStep, 'id'>): string {
   return `step:${step.id}`
+}
+
+/** One saved change can hold several moves (a new leader and a jump): its id and the move's kind. */
+export function moveRowId(move: Pick<TodayMove, 'id' | 'kind'>): string {
+  return `move:${String(move.id)}:${move.kind}`
+}
+
+/** Jump on this now (PLAN-V30 T2-3): none from a server that doesn't send them yet. */
+export function movesOf(today: Pick<Today, 'moves'>): readonly TodayMove[] {
+  return today.moves ?? []
+}
+
+/** A move's kind as My accounts shows it, so its icon is the same in both places. */
+const MOVE_REASON_KIND: Readonly<Record<TodayMove['kind'], AccountReasonKind>> = {
+  headcount_jump: 'growth',
+  new_leader: 'leader',
+  new_office: 'office',
+  capital_raise: 'growth',
+}
+
+const JUMP_PREFIX = /^jump on this now:\s*/i
+
+/**
+ * A move as a reason line, the way My accounts shows it: "A new COO", from Core Signal, on its
+ * day. The part's title already says "Jump on this now", so each line doesn't again.
+ */
+export function moveReason(move: TodayMove): AccountReason {
+  const said = move.words.replace(JUMP_PREFIX, '').trim()
+  return {
+    kind: MOVE_REASON_KIND[move.kind],
+    text: said ? `${said.charAt(0).toUpperCase()}${said.slice(1)}` : move.words,
+    day: move.on ?? melbourneDate(move.found_at),
+    source: 'Core Signal',
+    url: null,
+    jump: true,
+  }
+}
+
+/** The company's page: its HubSpot record, else its project's own page (a lead's card). */
+export function moveHref(move: Pick<TodayMove, 'hubspot_id' | 'link'>): string | null {
+  if (move.hubspot_id) return `/companies/${encodeURIComponent(move.hubspot_id)}`
+  // Only a page of this app: a path, never another site.
+  return move.link && /^\/(?!\/)/.test(move.link) ? move.link : null
 }
 
 /** My deals' top checks and one action each: none from a server that doesn't send them yet. */
@@ -130,6 +180,7 @@ export function rowsOf(
       for (const task of tasks) rows.push({ kind: 'task', id: taskRowId(task), task })
     }
   }
+  for (const move of movesOf(today)) rows.push({ kind: 'move', id: moveRowId(move), move })
   if (sees(today, 'meetings')) {
     for (const meeting of today.meetings) {
       rows.push({ kind: 'meeting', id: meetingRowId(meeting), meeting })
@@ -180,6 +231,9 @@ export function companyOf(row: TodayRow | undefined): TodayCompany | null {
       return row.deal.company
     case 'pick':
       return { key: row.pick.hubspot_id, name: row.pick.company }
+    case 'move':
+      // A lead that isn't in HubSpot has no company to log a call with.
+      return row.move.hubspot_id ? { key: row.move.hubspot_id, name: row.move.name } : null
     case 'calls':
       return null
   }

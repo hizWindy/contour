@@ -11,13 +11,16 @@
  *   colour is never the only signal.
  * - **By purpose:** research, trigger, monthly tracking, checks and change alerts, with their calls
  *   and credits, and the total. With no calls this month, one quiet line instead.
- * - **Under it:** Core Signal's own count of the account's credits, the month's last error, and the
- *   months before.
+ * - **Under it:** the monthly tracking against its share of the month (PLAN-V30 T2-3, the share
+ *   from the Settings page), Core Signal's own count of the account's credits, the month's last
+ *   error, and the months before.
  * - **While Core Signal is off** and nothing was ever used, one line says so.
  */
+import { useQuery } from '@tanstack/react-query'
 import { CircleAlert, TriangleAlert } from 'lucide-react'
 import { isMissing } from '@/api/client'
 import { useCoreSignalUsage } from '@/api/hooks/coresignal'
+import { settingsQueryOptions } from '@/api/hooks/settings'
 import type { CoreSignalUsage } from '@/api/types'
 import { useIsPlatformAdmin } from '@/auth/can'
 import { ErrorState } from '@/components/error-state'
@@ -48,6 +51,7 @@ import {
   earlierWords,
   lastErrorWords,
   levelWords,
+  trackingWords,
   usedWords,
   type UsageTone,
 } from './coresignal-words'
@@ -141,10 +145,13 @@ function ByPurpose({ usage }: { usage: CoreSignalUsage }) {
   )
 }
 
-function Notes({ usage }: { usage: CoreSignalUsage }) {
-  const lines = [balanceWords(usage), lastErrorWords(usage), earlierWords(usage)].filter(
-    (line): line is string => line !== null,
-  )
+function Notes({ usage, share }: { usage: CoreSignalUsage; share: number | null }) {
+  const lines = [
+    trackingWords(usage, share),
+    balanceWords(usage),
+    lastErrorWords(usage),
+    earlierWords(usage),
+  ].filter((line): line is string => line !== null)
   if (lines.length === 0) {
     return null
   }
@@ -196,9 +203,18 @@ export interface CoreSignalUsageCardProps {
   off: boolean
 }
 
+/** The tracking's share of the month (PLAN-V30 T2-3), from the Settings page's own answer. */
+function useTrackingShare(enabled: boolean): number | null {
+  const settings = useQuery({ ...settingsQueryOptions(), enabled })
+  const field = settings.data?.fields.find((item) => item.key === 'coresignal_tracking_share')
+  const value = field ? Number(field.value) : Number.NaN
+  return Number.isFinite(value) ? value : null
+}
+
 export function CoreSignalUsageCard({ off }: CoreSignalUsageCardProps) {
   const platformAdmin = useIsPlatformAdmin()
   const usage = useCoreSignalUsage(platformAdmin)
+  const share = useTrackingShare(platformAdmin)
   if (!platformAdmin || (usage.error && isMissing(usage.error))) {
     return null
   }
@@ -221,7 +237,7 @@ export function CoreSignalUsageCard({ off }: CoreSignalUsageCardProps) {
         <CardContent className="flex max-w-2xl flex-col gap-4">
           <Meter usage={data} />
           <ByPurpose usage={data} />
-          <Notes usage={data} />
+          <Notes usage={data} share={share} />
         </CardContent>
       )}
     </Card>

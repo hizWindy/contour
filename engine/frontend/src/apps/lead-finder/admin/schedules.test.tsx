@@ -119,6 +119,46 @@ function callsNudge(changes: Partial<Schedule> = {}): Schedule {
   }
 }
 
+/**
+ * Core Signal's monthly tracking (PLAN-V30 T2-3): no money, but Core Signal's credits, every Monday
+ * at 6:30 am, off, in the backend's words (`core/coresignal/tracking.py`).
+ */
+const TRACKING_BASIS =
+  'No Claude money. Core Signal credits: 14 a company read, within its share of 1,000 this month (0 used), so up to 71 more companies.'
+
+function tracking(changes: Partial<Schedule> = {}): Schedule {
+  return {
+    ...hubspot(),
+    id: '5d1b7c44-0000-4000-8000-000000000004',
+    project: 'core',
+    job: 'core.coresignal_tracking',
+    name: 'Core Signal: the monthly tracking',
+    enabled: false,
+    every: 1,
+    unit: 'weeks',
+    weekday: 0,
+    at: '06:30',
+    when: 'Every week on Monday at 6:30 am',
+    summary:
+      "Reads again, once a month each, the open leads (A, B and Watch), the My accounts picks and the companies with an active deal, within its share of the month's Core Signal credits. A big move becomes Jump on this now. Companies in our HubSpot copy wait for Levi's OK, so only leads that aren't in HubSpot are read for now.",
+    last_run_at: null,
+    last_status: null,
+    last_kind: null,
+    last_id: null,
+    estimate: {
+      valid: true,
+      problem: null,
+      typical_usd: '0',
+      worst_usd: '0',
+      per_month_usd: '0',
+      cap_usd: '0',
+      daily_left_usd: '0',
+      basis: TRACKING_BASIS,
+    },
+    ...changes,
+  }
+}
+
 function cityPlan(changes: Partial<RoundCity>[] = []): RoundCity[] {
   return CITIES.map((city, index) => ({
     city,
@@ -499,6 +539,56 @@ describe('the other jobs', () => {
       expect(sent(calls, 'PATCH')[0]?.body).toEqual({ enabled: true })
     })
     expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it("says Core Signal's tracking spends its credits, not Free, and asks before it goes on (PLAN-V30 T2-3)", async () => {
+    const calls = mockApi(round(), {
+      others: [hubspot(), tracking()],
+      patch: () => Response.json(tracking({ enabled: true })),
+    })
+    const { user } = renderTab()
+    const jobs = await screen.findByRole('list', { name: 'Other jobs' })
+    const row = within(jobs).getByText('Core Signal: the monthly tracking').closest('li')
+    if (!(row instanceof HTMLElement)) throw new Error('no row')
+    expect(within(row).getByText('Core Signal credits')).toBeInTheDocument()
+    expect(within(row).queryByText('Free')).toBeNull()
+    expect(within(row).getByText(TRACKING_BASIS)).toBeInTheDocument()
+    expect(row).toHaveTextContent('Every week on Monday at 6:30 am, Melbourne time. Never run.')
+    // It spends credits: switching it on asks first, in the same words.
+    await user.click(within(row).getByRole('switch', { name: 'Core Signal: the monthly tracking' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent(TRACKING_BASIS)
+    expect(dialog).toHaveTextContent(
+      'Every week on Monday at 6:30 am. You can switch it off at any time.',
+    )
+    expect(dialog).not.toHaveTextContent('US$')
+    expect(sent(calls, 'PATCH')).toHaveLength(0)
+    await user.click(within(dialog).getByRole('button', { name: 'Switch on' }))
+    await waitFor(() => {
+      expect(sent(calls, 'PATCH')[0]?.body).toEqual({ enabled: true })
+    })
+  })
+
+  it("asks before Core Signal's tracking runs now, and says why it wouldn't start", async () => {
+    mockApi(round(), {
+      others: [
+        tracking({
+          estimate: {
+            ...tracking().estimate!,
+            problem:
+              "Core Signal isn't set up yet, so the tracking waits. Ask your Platform admin.",
+          },
+        }),
+      ],
+    })
+    const { user } = renderTab()
+    const jobs = await screen.findByRole('list', { name: 'Other jobs' })
+    await user.click(within(jobs).getByRole('button', { name: 'Run now' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent(
+      "It would not start right now: Core Signal isn't set up yet, so the tracking waits. Ask your Platform admin.",
+    )
+    expect(dialog).toHaveTextContent('It does not change when it runs next.')
   })
 
   it('says nothing more for a job that would start now', async () => {

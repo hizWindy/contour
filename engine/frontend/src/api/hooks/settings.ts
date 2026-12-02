@@ -1,14 +1,24 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query'
 import { api, unwrap, type ApiProblem } from '../client'
 import { queryKeys } from '../query'
 import type { SettingsOut, SettingValue } from '../types'
 
 /** The editable settings with their limits, and what is left of today's cost limit. */
-export function useSettings() {
-  return useQuery({
+export function settingsQueryOptions() {
+  return queryOptions({
     queryKey: queryKeys.settings.all,
     queryFn: async ({ signal }) => unwrap(await api.GET('/settings', { signal })),
   })
+}
+
+export function useSettings() {
+  return useQuery(settingsQueryOptions())
 }
 
 /**

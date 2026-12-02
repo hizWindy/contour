@@ -11,6 +11,10 @@
  * Money is asked about first: switching on a job that costs money, and starting one by hand, show
  * what a run costs in a confirm. A free job needs no confirm. What the backend says about a start
  * that didn't happen is shown as it is: it is already in plain words.
+ *
+ * Core Signal's monthly tracking (PLAN-V30 T2-3) costs no money but spends Core Signal's credits:
+ * it says "Core Signal credits", never "Free", with the backend's own words for what a start
+ * spends under it, and it asks first like a job that costs money.
  */
 import { CircleCheck, CircleX, Play, TriangleAlert } from 'lucide-react'
 import { useId, useState } from 'react'
@@ -48,6 +52,13 @@ const CITY_JOB = 'lead_finder.discovery'
 function costsMoney(schedule: Schedule): boolean {
   const estimate = schedule.estimate
   return estimate !== null && estimate.valid && Number(estimate.typical_usd) > 0
+}
+
+/** Jobs that spend Core Signal's credits rather than money (PLAN-V30 T2-3). */
+const CREDIT_JOBS: ReadonlySet<string> = new Set(['core.coresignal_tracking'])
+
+function costsCredits(schedule: Schedule): boolean {
+  return CREDIT_JOBS.has(schedule.job)
 }
 
 /** How the last start went, in a few words, with a link to what it made. */
@@ -98,6 +109,9 @@ function JobRow({ schedule }: { schedule: Schedule }) {
   const [confirm, setConfirm] = useState<'on' | 'run' | null>(null)
   const estimate = schedule.estimate
   const money = costsMoney(schedule)
+  const credits = costsCredits(schedule)
+  // Money or Core Signal's credits: asked about first.
+  const asks = money || credits
   const locked = !schedule.installed
 
   function switchTo(on: boolean) {
@@ -135,12 +149,23 @@ function JobRow({ schedule }: { schedule: Schedule }) {
             <span className="text-caption text-muted-foreground">
               About <Money value={estimate?.typical_usd ?? '0'} /> a run
             </span>
+          ) : credits ? (
+            <span className="text-caption text-muted-foreground">Core Signal credits</span>
           ) : (
             <span className="text-caption text-muted-foreground">Free</span>
           )}
         </span>
         {schedule.summary ? (
           <span className="text-caption text-pretty text-muted-foreground">{schedule.summary}</span>
+        ) : null}
+        {credits && estimate?.basis ? (
+          // What a start spends, in the backend's words: no money, the credits and their share.
+          <span
+            data-slot="schedule-credits"
+            className="text-caption text-pretty text-muted-foreground"
+          >
+            {estimate.basis}
+          </span>
         ) : null}
         <span className="text-caption text-muted-foreground">
           {schedule.when}, Melbourne time. <LastStart schedule={schedule} />
@@ -162,7 +187,7 @@ function JobRow({ schedule }: { schedule: Schedule }) {
         checked={schedule.enabled}
         disabled={locked || update.isPending}
         onCheckedChange={(on) => {
-          if (on && money) setConfirm('on')
+          if (on && asks) setConfirm('on')
           else switchTo(on)
         }}
       />
@@ -200,7 +225,7 @@ function JobRow({ schedule }: { schedule: Schedule }) {
           className="ml-auto"
           disabled={locked || schedule.running || runNow.isPending}
           onClick={() => {
-            if (money) setConfirm('run')
+            if (asks) setConfirm('run')
             else start()
           }}
         >
@@ -220,7 +245,17 @@ function JobRow({ schedule }: { schedule: Schedule }) {
               {confirm === 'on' ? `Switch on ${schedule.name}?` : `Run ${schedule.name} now?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {estimate ? (
+              {estimate && credits && !money ? (
+                <>
+                  {estimate.problem ? <>It would not start right now: {estimate.problem} </> : null}
+                  {estimate.basis}
+                  {confirm === 'on' ? (
+                    <> {schedule.when}. You can switch it off at any time.</>
+                  ) : (
+                    <> It does not change when it runs next.</>
+                  )}
+                </>
+              ) : estimate ? (
                 <>
                   {estimate.problem ? <>It would not start right now: {estimate.problem} </> : null}
                   Each run costs about <Money value={estimate.typical_usd} />, and never more than{' '}

@@ -1,8 +1,9 @@
 /**
  * Today's rows (PLAN-V22 T2-2): a task, a meeting, a kind of call waiting, a deal's next step
- * (PLAN-V29 T5-6), a deal that needs a nudge, and a company worth a call this month (PLAN-V29
- * T4-2). Each row is the same shell: its words, then its buttons under them, and one main button:
- * Log a call, Draft the pre-read, Open deal, or Open.
+ * (PLAN-V29 T5-6), a deal that needs a nudge, a company worth a call this month (PLAN-V29 T4-2),
+ * and a big move Core Signal saw, "Jump on this now" (PLAN-V30 T2-3). Each row is the same shell:
+ * its words, then its buttons under them, and one main button: Log a call, Draft the pre-read,
+ * Open deal, or Open.
  *
  * - **The buttons go beside the words** only where the row's own card leaves the words room (a
  *   container query: each of Today's parts is a `@container`), and never on a phone. One short
@@ -30,7 +31,14 @@ import {
 } from 'lucide-react'
 import { useId, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import type { AccountPick, TodayDeal, TodayDealStep, TodayMeeting, TodayTask } from '@/api/types'
+import type {
+  AccountPick,
+  TodayDeal,
+  TodayDealStep,
+  TodayMeeting,
+  TodayMove,
+  TodayTask,
+} from '@/api/types'
 import { StatusLine } from '@/apps/companies/meetings/row-parts'
 import { RatingMark } from '@/apps/deals/rating'
 import { dayText } from '@/apps/companies/meetings/words'
@@ -42,7 +50,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { formatTime } from '@/lib/format'
 import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
-import type { CallsTab } from './rows'
+import { moveReason, type CallsTab } from './rows'
 import { DONE, dueWords, KIND_WORDS, MAKE_TASK, NEW_TAB, NOT_NOW, OPEN_IN_HUBSPOT } from './words'
 
 /** A row's main button: a page of the app, another site, or something done here. */
@@ -483,6 +491,35 @@ export function PickRow({ pick, ...base }: RowBase & { pick: AccountPick }) {
         </div>
       }
       buttons={base.main ? <ActButton act={base.main} context={`: ${pick.company}`} /> : null}
+    />
+  )
+}
+
+/**
+ * A big move Core Signal saw at one of my companies (PLAN-V30 T2-3): the company, then the move
+ * as My accounts says it ("A new COO", Core Signal and its day). The part's title is "Jump on this
+ * now", so the line doesn't say it again. Open goes to the company, or to the lead's card.
+ */
+export function MoveRow({ move, ...base }: RowBase & { move: TodayMove }) {
+  const labelId = useId()
+  const whatId = useId()
+  const reason = moveReason(move)
+  return (
+    <RowShell
+      {...base}
+      oneButton
+      labelledBy={`${labelId} ${whatId}`}
+      words={
+        <div className="flex min-w-0 flex-col gap-1">
+          <p id={labelId} className="font-semibold break-words text-foreground">
+            {move.name}
+          </p>
+          <div id={whatId}>
+            <ReasonLine reason={reason} />
+          </div>
+        </div>
+      }
+      buttons={base.main ? <ActButton act={base.main} context={`: ${move.name}`} /> : null}
     />
   )
 }
