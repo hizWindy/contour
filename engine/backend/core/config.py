@@ -136,6 +136,17 @@ EDITABLE_KEYS: Final[list[str]] = [
     "notify_owner_calls",
     # Live voice's monthly limit (PLAN-V28 choice 18)
     "live_voice_month_cap_usd",
+    # The Dashboards' targets (PLAN-V30 choice 5), each TBC with Levi (L2)
+    "bd_team_name",
+    "bd_target_first_meetings",
+    "bd_target_calls",
+    "bd_target_call_to_meeting_pct",
+    "sales_target_quarter_aud",
+    "sales_target_cover",
+    "sales_target_win_rate_pct",
+    "sales_weight_early_pct",
+    "sales_weight_proposal_pct",
+    "sales_weight_negotiation_pct",
 ]
 
 # Which env-only ceiling caps each editable key.
@@ -287,7 +298,8 @@ class Settings(BaseSettings):
     langgraph_schema: str = "langgraph"  # Postgres schema for the run checkpoints
 
     # Projects to load, by folder name in apps/
-    apps: list[str] = ["lead_finder", "companies"]  # companies: PLAN-V10
+    # companies: PLAN-V10. dashboards: PLAN-V30.
+    apps: list[str] = ["lead_finder", "companies", "dashboards"]
 
     # --- API (env-only) ----------------------------------------------------------------
     api_host: str = "127.0.0.1"  # must be this computer; the engine is not for a network
@@ -633,6 +645,25 @@ class Settings(BaseSettings):
     # (PLAN-V23 choice 8, T2-2): one per call, due that day, with a reminder. On to start (TBC with
     # Levi, W4: one per call, none, or one a day).
     notify_owner_calls: StrictBool = True
+
+    # --- The Dashboards' targets (PLAN-V30 T3-2, choice 5). Each is TBC with Levi (L2). A blank
+    # target (None) shows no target line and no status on its card. Money is an exact decimal.
+    # BD pipeline: the HubSpot team whose people are the BD reps (its name TBC; blank or not
+    # found: everyone who made a call or booked a meeting counts), and each rep's targets.
+    bd_team_name: str | None = Field(None, max_length=120)
+    bd_target_first_meetings: int | None = Field(4, ge=0, le=100)  # a rep a month
+    bd_target_calls: int | None = Field(14, ge=0, le=500)  # a rep a week
+    bd_target_call_to_meeting_pct: int | None = Field(40, ge=0, le=100)
+    # Sales pipeline (T4-2): the team's quarter, pipeline cover, win rate, and how much an open
+    # deal counts toward the forecast by its stage.
+    sales_target_quarter_aud: Decimal | None = Field(
+        Decimal("1500000"), ge=Decimal("0"), le=Decimal("100000000")
+    )
+    sales_target_cover: Decimal | None = Field(Decimal("1.0"), ge=Decimal("0"), le=Decimal("10"))
+    sales_target_win_rate_pct: int | None = Field(35, ge=0, le=100)
+    sales_weight_early_pct: int = Field(20, ge=0, le=100)
+    sales_weight_proposal_pct: int = Field(50, ge=0, le=100)
+    sales_weight_negotiation_pct: int = Field(80, ge=0, le=100)
 
     # --- Live voice (PLAN-V28). Off until Levi's OK and Al-khair's switch. ----------------------
     # Gemini 3.8 Live talks with the rep; our server carries the sound, so the key never leaves

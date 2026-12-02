@@ -452,3 +452,64 @@ async def test_a_change_does_not_wait_for_the_lock_a_running_backend_holds(
             await reset_setting(session, "run_max_companies")
     finally:
         await backend.release()
+
+
+# --- The Dashboards' targets (PLAN-V30 choice 5): blank, and the BD team's name ------------------
+
+
+def test_a_dashboard_target_may_be_blank_and_the_bd_team_is_one_line_of_text() -> None:
+    rows = {"bd_target_first_meetings": None, "bd_team_name": "  Sample \n  BD "}
+    fields = fields_of(build_settings_out(resolve_settings(base(), rows), D("1")))
+    target = fields["bd_target_first_meetings"]
+    assert (target.type, target.nullable, target.value, target.default) == ("int", True, None, 4)
+    assert (target.min, target.max, target.overridden) == (0, 100, True)
+    team = fields["bd_team_name"]
+    assert (team.type, team.nullable, team.value, team.default) == ("text", True, "Sample BD", None)
+    assert (team.min, team.max) == (None, 120)  # the most characters
+    money = fields["sales_target_quarter_aud"]
+    assert (money.type, money.nullable, money.value) == ("decimal", True, "1500000.00")
+    assert fields["sales_weight_proposal_pct"].nullable is False  # a weight is never blank
+    assert fields["run_cap_usd"].nullable is False
+    label, words = TEXT["bd_target_first_meetings"]
+    assert label == "BD target: first meetings a rep a month"
+    assert "Blank: no target line and no status" in words and "TBC with Levi" in words
+
+
+@pytest.mark.integration
+async def test_a_target_is_made_blank_with_null_or_an_empty_box_and_comes_back(
+    session: AsyncSession,
+) -> None:
+    await patch_settings(
+        session,
+        {"bd_target_calls": None, "bd_team_name": " Sample BD ", "sales_target_quarter_aud": ""},
+    )
+    assert await stored(session) == {
+        "bd_target_calls": None,
+        "bd_team_name": "Sample BD",
+        "sales_target_quarter_aud": None,
+    }
+    settings = await effective_settings(session)
+    assert (settings.bd_target_calls, settings.bd_team_name) == (None, "Sample BD")
+    assert settings.sales_target_quarter_aud is None
+    out = await patch_settings(session, {"bd_target_calls": 14, "bd_team_name": ""})
+    assert await stored(session) == {"sales_target_quarter_aud": None}  # the defaults again
+    assert fields_of(out)["bd_team_name"].value is None
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("values", "field", "message"),
+    [
+        ({"bd_team_name": 12}, "body.values.bd_team_name", "Send this as text."),
+        ({"bd_team_name": "x" * 121}, "body.values.bd_team_name", "Use at most 120 characters."),
+        ({"bd_target_calls": "fourteen"}, "body.values.bd_target_calls", "Send a whole number"),
+        ({"bd_target_calls": -1}, "body.values.bd_target_calls", "Must be at least 0."),
+        ({"sales_weight_early_pct": None}, "body.values.sales_weight_early_pct", "whole number"),
+    ],
+)
+async def test_a_bad_target_is_a_422_that_names_it(
+    session: AsyncSession, values: dict[str, Any], field: str, message: str
+) -> None:
+    problem = await problem_of(patch_settings(session, values))
+    assert message in errors_of(problem)[field]
+    assert await stored(session) == {}

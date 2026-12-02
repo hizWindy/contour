@@ -60,6 +60,7 @@ DELAY_SECONDS = 0.6
 WIPED_TABLES = (
     "core.audit_log",
     "core.sessions",
+    "core.user_prefs",  # PLAN-V30: each person's star
     "core.users",
     "lead_finder.leads",
     "lead_finder.signalhire_details",

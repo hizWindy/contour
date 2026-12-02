@@ -47,6 +47,10 @@ PURPOSE = {
     "core.searches": "The search log: every Claude request, with its tokens, sources and cost.",
     "core.memory": "Saved notes with a vector, for finding similar companies (pgvector).",
     "core.settings": "The settings changed on the Settings page: a key and a JSON value.",
+    "core.user_prefs": (
+        "Each person's own choices, one row a person and key, like the dashboard that opens "
+        "first for them (PLAN-V30). They go with the person."
+    ),
     "core.users": (
         "The people who may sign in: the login names, the password's argon2id hash, and the "
         "count of wrong tries and the lock. One Admin today."

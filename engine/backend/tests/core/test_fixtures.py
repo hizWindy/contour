@@ -57,7 +57,7 @@ from core.hubspot.models import (
     HubSpotWrite,
 )
 from core.memory.models import EMBEDDING_DIM, MemoryItem
-from core.prefs.models import Setting
+from core.prefs.models import Setting, UserPref
 from core.runs.models import Run, RunEvent
 from core.schedules.models import Schedule
 from core.searches.models import SearchLog
@@ -169,6 +169,7 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
                     expires_at=datetime.now(UTC),
                 ),
                 AuditEntry(event="sign_in", user_id=person.id),
+                UserPref(user_id=person.id, key="dashboards.star", value="bd"),  # PLAN-V30
                 HubSpotOffice(hubspot_company_id="1", label="Melbourne"),
                 HubSpotContact(hubspot_id="c1", hubspot_company_id="1", name="Pat Lee"),
                 HubSpotCall(hubspot_id="k1", hubspot_company_id="1", note="A call."),

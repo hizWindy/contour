@@ -59,7 +59,7 @@ async def test_signing_in_sets_the_cookie_and_answers_with_the_user_and_the_sess
         "name": "Al Khair",
         "position": None,
         "role": "admin",
-        "apps": ["lead_finder", "companies"],
+        "apps": ["lead_finder", "companies", "dashboards"],  # dashboards: PLAN-V30
         "features": list(FEATURES),
         "hubspot": "not_set",  # no HubSpot user picked yet (PLAN-V23 T3-1)
     }

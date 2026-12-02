@@ -340,6 +340,48 @@
         "title": "AccountScanOut",
         "type": "object"
       },
+      "ActionOut": {
+        "description": "One button on a row. The first is the main one.",
+        "properties": {
+          "action": {
+            "description": "draft_follow_up: an Assistant card for a follow-up. draft_pre_read: the meeting's pre-read (`meeting_id`). open_deal: the company in HubSpot, to open a deal there. call_now: call prep. set_reminder: a HubSpot task (`reminder`)",
+            "enum": [
+              "draft_follow_up",
+              "draft_pre_read",
+              "open_deal",
+              "call_now",
+              "set_reminder"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Draft a follow-up"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "reminder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReminderOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for set_reminder"
+          }
+        },
+        "required": [
+          "action",
+          "label",
+          "reminder"
+        ],
+        "title": "ActionOut",
+        "type": "object"
+      },
       "ActivityItem": {
         "properties": {
           "at": {
@@ -408,6 +450,39 @@
           "items"
         ],
         "title": "ActivityItems",
+        "type": "object"
+      },
+      "AnswerOut": {
+        "description": "Today's answer to the dashboard's question, written by code (choice 4).",
+        "properties": {
+          "line": {
+            "examples": [
+              "Not yet. 12 of 16 first meetings booked. Leads stall after the first call."
+            ],
+            "title": "Line",
+            "type": "string"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Not yet, Probably, Mostly or On track. Empty when there is no target",
+            "examples": [
+              "Not yet"
+            ],
+            "title": "Verdict"
+          }
+        },
+        "required": [
+          "verdict",
+          "line"
+        ],
+        "title": "AnswerOut",
         "type": "object"
       },
       "ApiTrafficOut": {
@@ -2497,6 +2572,142 @@
         "title": "AutomaticLookBack",
         "type": "object"
       },
+      "BarOut": {
+        "description": "One bar.",
+        "properties": {
+          "key": {
+            "description": "A HubSpot owner's id, or a week's last day",
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Jo Sample"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "on_track",
+                  "watch",
+                  "behind",
+                  "needs_you"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "value_text": {
+            "title": "Value Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value",
+          "value_text",
+          "target",
+          "status"
+        ],
+        "title": "BarOut",
+        "type": "object"
+      },
+      "BarsChart": {
+        "description": "Bars against a target line.",
+        "properties": {
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/BarOut"
+            },
+            "title": "Bars",
+            "type": "array"
+          },
+          "how_to_read": {
+            "title": "How To Read",
+            "type": "string"
+          },
+          "key": {
+            "examples": [
+              "first_meetings_by_rep"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "const": "bars",
+            "default": "bars",
+            "title": "Kind",
+            "type": "string"
+          },
+          "more": {
+            "description": "Bars left out, past the first 25",
+            "title": "More",
+            "type": "integer"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Each bar's target. Empty: no line",
+            "title": "Target"
+          },
+          "target_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Line"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "key",
+          "title",
+          "how_to_read",
+          "bars",
+          "target",
+          "target_line",
+          "more"
+        ],
+        "title": "BarsChart",
+        "type": "object"
+      },
       "BatchPreview": {
         "properties": {
           "can_write": {
@@ -2801,6 +3012,40 @@
           "source_url"
         ],
         "title": "BoosterFound",
+        "type": "object"
+      },
+      "BulkActionOut": {
+        "description": "One button for a whole list, like \"Draft all 4\".",
+        "properties": {
+          "action": {
+            "enum": [
+              "draft_follow_up",
+              "draft_pre_read",
+              "open_deal",
+              "call_now",
+              "set_reminder"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "label": {
+            "examples": [
+              "Draft all 4"
+            ],
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "label",
+          "count"
+        ],
+        "title": "BulkActionOut",
         "type": "object"
       },
       "CallNoteCall": {
@@ -5588,6 +5833,44 @@
         "title": "CompanyProperty",
         "type": "object"
       },
+      "CompanyRef": {
+        "description": "A HubSpot company, from our copy.",
+        "properties": {
+          "hubspot_id": {
+            "examples": [
+              "301"
+            ],
+            "title": "Hubspot Id",
+            "type": "string"
+          },
+          "hubspot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its page in HubSpot",
+            "title": "Hubspot Url"
+          },
+          "name": {
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hubspot_id",
+          "name",
+          "hubspot_url"
+        ],
+        "title": "CompanyRef",
+        "type": "object"
+      },
       "CompanyReport": {
         "description": "One company's research as a report (see the module text).",
         "properties": {
@@ -6697,6 +6980,243 @@
           "label"
         ],
         "title": "DampenerRule",
+        "type": "object"
+      },
+      "DashboardOut": {
+        "description": "One dashboard: the question, today's answer, the KPIs, the charts and Do next.",
+        "properties": {
+          "amber": {
+            "description": "How many KPIs are Behind or Needs you",
+            "title": "Amber",
+            "type": "integer"
+          },
+          "answer": {
+            "$ref": "#/components/schemas/AnswerOut"
+          },
+          "charts": {
+            "description": "The main chart first, then the side chart",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "bars": "#/components/schemas/BarsChart",
+                  "funnel": "#/components/schemas/FunnelChart"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/FunnelChart"
+                },
+                {
+                  "$ref": "#/components/schemas/BarsChart"
+                }
+              ]
+            },
+            "title": "Charts",
+            "type": "array"
+          },
+          "counted_at": {
+            "description": "When these numbers were counted (5 minutes at most)",
+            "format": "date-time",
+            "title": "Counted At",
+            "type": "string"
+          },
+          "do_next": {
+            "description": "At most 8 rows, the most urgent first",
+            "items": {
+              "$ref": "#/components/schemas/RowOut"
+            },
+            "title": "Do Next",
+            "type": "array"
+          },
+          "key": {
+            "enum": [
+              "overview",
+              "bd",
+              "sales"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "kpis": {
+            "items": {
+              "$ref": "#/components/schemas/KpiOut"
+            },
+            "title": "Kpis",
+            "type": "array"
+          },
+          "notices": {
+            "description": "Plain sentences about how the numbers were counted, when it matters",
+            "items": {
+              "type": "string"
+            },
+            "title": "Notices",
+            "type": "array"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "team",
+              "me"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "scopes": {
+            "description": "The scopes this module offers",
+            "items": {
+              "enum": [
+                "team",
+                "me"
+              ],
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "on_track",
+                  "watch",
+                  "behind",
+                  "needs_you"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The headline KPI's status. on_track, watch, behind or needs_you. Empty: no status, like a KPI whose target is blank. Amber only for behind and needs_you",
+            "title": "Status"
+          },
+          "status_word": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Word"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "question",
+          "scope",
+          "scopes",
+          "answer",
+          "status",
+          "status_word",
+          "amber",
+          "kpis",
+          "charts",
+          "do_next",
+          "notices",
+          "counted_at"
+        ],
+        "title": "DashboardOut",
+        "type": "object"
+      },
+      "DashboardsOut": {
+        "description": "The modules this person may see, and which opens first.",
+        "properties": {
+          "can_star": {
+            "description": "A star can be kept: someone is signed in. False while sign-in is off",
+            "title": "Can Star",
+            "type": "boolean"
+          },
+          "just_me": {
+            "description": "Just me can be used: this person's account is linked to a HubSpot user. Until Levi says who sees what (TBC, L3), anyone with a module's tick sees both scopes",
+            "title": "Just Me",
+            "type": "boolean"
+          },
+          "just_me_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why Just me can't be used, in plain words. Empty when it can",
+            "title": "Just Me Note"
+          },
+          "modules": {
+            "description": "Overview first, then BD pipeline, then Sales pipeline: only the built ones this person has the tick for. One: no switcher. Two or more: a switcher. None: nothing is open to this person yet",
+            "items": {
+              "$ref": "#/components/schemas/ModuleOut"
+            },
+            "title": "Modules",
+            "type": "array"
+          },
+          "opens": {
+            "anyOf": [
+              {
+                "enum": [
+                  "overview",
+                  "bd",
+                  "sales"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The module the tab opens on: the star if it is in the list, else the first",
+            "title": "Opens"
+          },
+          "scope": {
+            "description": "The scope the statuses above were worked out for",
+            "enum": [
+              "team",
+              "me"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "star": {
+            "anyOf": [
+              {
+                "enum": [
+                  "overview",
+                  "bd",
+                  "sales"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The module this person starred, while it is in the list. Empty: none",
+            "title": "Star"
+          }
+        },
+        "required": [
+          "modules",
+          "opens",
+          "star",
+          "can_star",
+          "scope",
+          "just_me",
+          "just_me_note"
+        ],
+        "title": "DashboardsOut",
         "type": "object"
       },
       "DataColumnOut": {
@@ -10008,6 +10528,170 @@
         "title": "FormSummary",
         "type": "object"
       },
+      "FunnelChart": {
+        "description": "A funnel: each step's count, the share that went on, and who stopped there.",
+        "properties": {
+          "biggest_drop": {
+            "anyOf": [
+              {
+                "enum": [
+                  "new",
+                  "called",
+                  "meeting",
+                  "pre_read",
+                  "deal"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Empty when nobody stopped",
+            "title": "Biggest Drop"
+          },
+          "draft_all": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BulkActionOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Draft all for the biggest drop, when its button drafts something"
+          },
+          "how_to_read": {
+            "title": "How To Read",
+            "type": "string"
+          },
+          "key": {
+            "examples": [
+              "funnel"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "const": "funnel",
+            "default": "funnel",
+            "title": "Kind",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/FunnelStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "key",
+          "title",
+          "how_to_read",
+          "steps",
+          "biggest_drop",
+          "draft_all"
+        ],
+        "title": "FunnelChart",
+        "type": "object"
+      },
+      "FunnelStep": {
+        "description": "One step of the funnel.",
+        "properties": {
+          "biggest_drop": {
+            "description": "The step where most leads stopped",
+            "title": "Biggest Drop",
+            "type": "boolean"
+          },
+          "count": {
+            "description": "How many of the new leads got this far",
+            "title": "Count",
+            "type": "integer"
+          },
+          "key": {
+            "enum": [
+              "new",
+              "called",
+              "meeting",
+              "pre_read",
+              "deal"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "Called"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "rows": {
+            "description": "Who stopped here, at most 25, the most urgent first",
+            "items": {
+              "$ref": "#/components/schemas/RowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "rows_total": {
+            "description": "How many stopped here in all",
+            "title": "Rows Total",
+            "type": "integer"
+          },
+          "stopped": {
+            "description": "How many stopped here: got this far, and no further",
+            "title": "Stopped",
+            "type": "integer"
+          },
+          "went_on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The share (0 to 100) that got to the next step. Empty for the last step",
+            "title": "Went On"
+          },
+          "went_on_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "40% went on"
+            ],
+            "title": "Went On Line"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "count",
+          "went_on",
+          "went_on_line",
+          "stopped",
+          "biggest_drop",
+          "rows",
+          "rows_total"
+        ],
+        "title": "FunnelStep",
+        "type": "object"
+      },
       "GrowthFacts": {
         "description": "A company's growth numbers on the lead card (PLAN-V29 T2-3), with their source.",
         "properties": {
@@ -11055,6 +11739,241 @@
           "label"
         ],
         "title": "Item",
+        "type": "object"
+      },
+      "KpiOut": {
+        "description": "One KPI card (choice 4).",
+        "properties": {
+          "amber": {
+            "description": "Behind or Needs you",
+            "title": "Amber",
+            "type": "boolean"
+          },
+          "change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The change since the period before. Empty: nothing to compare with",
+            "title": "Change"
+          },
+          "change_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Up 2 on the 30 days before"
+            ],
+            "title": "Change Line"
+          },
+          "headline": {
+            "description": "The KPI the answer line rests on",
+            "title": "Headline",
+            "type": "boolean"
+          },
+          "key": {
+            "examples": [
+              "first_meetings"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "meaning": {
+            "description": "The one line under the name",
+            "examples": [
+              "First meetings with new leads"
+            ],
+            "title": "Meaning",
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "First meetings booked"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One more line when it matters, like where the calls were counted from",
+            "title": "Note"
+          },
+          "pace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where it should be today, when time matters (like a quarter)",
+            "title": "Pace"
+          },
+          "pace_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Where we should be today: 10"
+            ],
+            "title": "Pace Line"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The period it counts, in words. Empty: it is how things stand now",
+            "examples": [
+              "Last 30 days"
+            ],
+            "title": "Period"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "on_track",
+                  "watch",
+                  "behind",
+                  "needs_you"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "on_track, watch, behind or needs_you. Empty: no status, like a KPI whose target is blank. Amber only for behind and needs_you",
+            "title": "Status"
+          },
+          "status_word": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Behind"
+            ],
+            "title": "Status Word"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where it should be by the period's end",
+            "title": "Target"
+          },
+          "target_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The target in words. Empty: no target, so no line",
+            "examples": [
+              "Target 16: 4 a rep, 4 reps"
+            ],
+            "title": "Target Line"
+          },
+          "trend": {
+            "description": "8 weeks, oldest first: the last is today's",
+            "items": {
+              "$ref": "#/components/schemas/TrendPoint"
+            },
+            "title": "Trend",
+            "type": "array"
+          },
+          "unit": {
+            "description": "count, percent (0 to 100) or aud (Australian dollars)",
+            "enum": [
+              "count",
+              "percent",
+              "aud"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Empty: there is nothing to count yet",
+            "title": "Value"
+          },
+          "value_text": {
+            "examples": [
+              "12"
+            ],
+            "title": "Value Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "meaning",
+          "period",
+          "unit",
+          "value",
+          "value_text",
+          "target",
+          "target_line",
+          "pace",
+          "pace_line",
+          "change",
+          "change_line",
+          "trend",
+          "status",
+          "status_word",
+          "amber",
+          "note",
+          "headline"
+        ],
+        "title": "KpiOut",
         "type": "object"
       },
       "LeadCard": {
@@ -15060,6 +15979,91 @@
         "title": "ModeOption",
         "type": "object"
       },
+      "ModuleOut": {
+        "description": "One module on the switcher.",
+        "properties": {
+          "amber": {
+            "description": "How many of its KPIs are Behind or Needs you",
+            "examples": [
+              2
+            ],
+            "title": "Amber",
+            "type": "integer"
+          },
+          "key": {
+            "enum": [
+              "overview",
+              "bd",
+              "sales"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "question": {
+            "examples": [
+              "Are we booking enough first meetings, and where do leads stall?"
+            ],
+            "title": "Question",
+            "type": "string"
+          },
+          "starred": {
+            "description": "This person starred it, so it opens first",
+            "title": "Starred",
+            "type": "boolean"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "on_track",
+                  "watch",
+                  "behind",
+                  "needs_you"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The module's headline KPI's status. on_track, watch, behind or needs_you. Empty: no status, like a KPI whose target is blank. Amber only for behind and needs_you",
+            "title": "Status"
+          },
+          "status_word": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The status in words: On track, Watch, Behind or Needs you",
+            "examples": [
+              "Behind"
+            ],
+            "title": "Status Word"
+          },
+          "title": {
+            "examples": [
+              "BD pipeline"
+            ],
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "question",
+          "status",
+          "status_word",
+          "amber",
+          "starred"
+        ],
+        "title": "ModuleOut",
+        "type": "object"
+      },
       "MoveStageRules": {
         "additionalProperties": false,
         "description": "Past the lead stage (PLAN-V29 T1-1, Levi 23 Nov: \"probably beyond a lead\"). The research's\n`expected_move` has a stage (`fields.MoveStage`). The code is `scoring.past_stage`.\n\n- `past_stage`: what a company that has picked its next office (committed or under_way) is.\n  `drop`: left out like an exclusion, with its reason and source, and a person can override\n  it. `watch`: a Watch. TBC with Levi (L1).\n- `label`: the reason's words on the card.\n- `in_market_sign`: the supporting sign a company looking for space gets. Never a main sign.",
@@ -15901,7 +16905,10 @@
                     "companies.meetings",
                     "companies.call_prep",
                     "companies.research",
-                    "companies.deals"
+                    "companies.deals",
+                    "dashboards.overview",
+                    "dashboards.bd",
+                    "dashboards.sales"
                   ],
                   "type": "string"
                 },
@@ -16162,7 +17169,10 @@
                     "companies.meetings",
                     "companies.call_prep",
                     "companies.research",
-                    "companies.deals"
+                    "companies.deals",
+                    "dashboards.overview",
+                    "dashboards.bd",
+                    "dashboards.sales"
                   ],
                   "type": "string"
                 },
@@ -17787,6 +18797,40 @@
           "source"
         ],
         "title": "Relationship",
+        "type": "object"
+      },
+      "ReminderOut": {
+        "description": "What a reminder (a HubSpot task) would say, for the task card to start from. Nothing is\nsent until the person confirms it there.",
+        "properties": {
+          "due": {
+            "description": "The next working day, in Melbourne",
+            "format": "date",
+            "title": "Due",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "call",
+              "email",
+              "todo"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "subject": {
+            "examples": [
+              "Follow up with Northwind"
+            ],
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "due",
+          "kind"
+        ],
+        "title": "ReminderOut",
         "type": "object"
       },
       "ReportFact": {
@@ -19987,6 +21031,153 @@
           "left_usd"
         ],
         "title": "RoundSoFarOut",
+        "type": "object"
+      },
+      "RowOut": {
+        "description": "One company on a list (a step's click list or Do next), with its buttons.",
+        "properties": {
+          "actions": {
+            "description": "Its buttons, the main one first. Only the ones this person may use",
+            "items": {
+              "$ref": "#/components/schemas/ActionOut"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The moment the line is about: the call, the meeting, or when it came in",
+            "title": "At"
+          },
+          "company": {
+            "$ref": "#/components/schemas/CompanyRef"
+          },
+          "contact_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HubSpot's contact last called, when known",
+            "title": "Contact Id"
+          },
+          "deal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HubSpot's deal, when the row is about one",
+            "title": "Deal Id"
+          },
+          "form_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The meeting's pre-read draft, when there is one",
+            "title": "Form Id"
+          },
+          "key": {
+            "description": "Unique on the page",
+            "examples": [
+              "follow_up:301"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "description": "call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet",
+            "enum": [
+              "call",
+              "follow_up",
+              "pre_read",
+              "meeting",
+              "open_deal"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "line": {
+            "examples": [
+              "Called 9 days ago. No meeting since."
+            ],
+            "title": "Line",
+            "type": "string"
+          },
+          "meeting_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HubSpot's meeting, for a pre-read",
+            "title": "Meeting Id"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its HubSpot owner's name",
+            "examples": [
+              "Jo Sample"
+            ],
+            "title": "Owner"
+          },
+          "owner_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its HubSpot owner's id",
+            "title": "Owner Id"
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "company",
+          "owner_id",
+          "owner",
+          "line",
+          "at",
+          "meeting_id",
+          "contact_id",
+          "deal_id",
+          "form_id",
+          "actions"
+        ],
+        "title": "RowOut",
         "type": "object"
       },
       "RuleCheck": {
@@ -22652,11 +23843,17 @@
           },
           "max": {
             "$ref": "#/components/schemas/SettingValue",
-            "description": "The highest allowed value, for numbers (a string for a decimal)"
+            "description": "The highest allowed value, for numbers (a string for a decimal). For text: the most characters"
           },
           "min": {
             "$ref": "#/components/schemas/SettingValue",
             "description": "The lowest allowed value, for numbers (a string for a decimal)"
+          },
+          "nullable": {
+            "default": false,
+            "description": "True when the setting may be blank (null), like a dashboard target nobody set: send null or an empty string to make it blank. Then `value` may be null",
+            "title": "Nullable",
+            "type": "boolean"
           },
           "overridden": {
             "description": "True when a person changed it from the default",
@@ -22664,13 +23861,14 @@
             "type": "boolean"
           },
           "type": {
-            "description": "int: `value` is a JSON number. decimal (money and shares): `value` is ALWAYS a string like \"2.50\", never a number. bool: true or false. choice and choice_or_null: a string from `choices`, or null for the default.",
+            "description": "int: `value` is a JSON number. decimal (money and shares): `value` is ALWAYS a string like \"2.50\", never a number. bool: true or false. choice and choice_or_null: a string from `choices`, or null for the default. text: a string on one line. Any of them may be null when `nullable` is true.",
             "enum": [
               "int",
               "decimal",
               "bool",
               "choice",
-              "choice_or_null"
+              "choice_or_null",
+              "text"
             ],
             "title": "Type",
             "type": "string"
@@ -23851,6 +25049,79 @@
           "points"
         ],
         "title": "StaffStep",
+        "type": "object"
+      },
+      "StarIn": {
+        "additionalProperties": false,
+        "description": "The module that opens first for me.",
+        "properties": {
+          "module": {
+            "anyOf": [
+              {
+                "enum": [
+                  "overview",
+                  "bd",
+                  "sales"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Empty: no star, so the first module opens",
+            "examples": [
+              "bd"
+            ],
+            "title": "Module"
+          }
+        },
+        "required": [
+          "module"
+        ],
+        "title": "StarIn",
+        "type": "object"
+      },
+      "StarOut": {
+        "properties": {
+          "opens": {
+            "anyOf": [
+              {
+                "enum": [
+                  "overview",
+                  "bd",
+                  "sales"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opens"
+          },
+          "star": {
+            "anyOf": [
+              {
+                "enum": [
+                  "overview",
+                  "bd",
+                  "sales"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Star"
+          }
+        },
+        "required": [
+          "star",
+          "opens"
+        ],
+        "title": "StarOut",
         "type": "object"
       },
       "StepResult": {
@@ -26030,6 +27301,35 @@
           "data"
         ],
         "title": "ToppedUpEvent",
+        "type": "object"
+      },
+      "TrendPoint": {
+        "description": "One week of a KPI's 8-week trend: its value as it stood at the end of that day.",
+        "properties": {
+          "day": {
+            "description": "The week's last day, in Melbourne",
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Empty: it couldn't be worked out then",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "day",
+          "value"
+        ],
+        "title": "TrendPoint",
         "type": "object"
       },
       "TriggerFacet": {
@@ -41668,6 +42968,480 @@
         "summary": "What we know, before any Claude request",
         "tags": [
           "Companies"
+        ]
+      }
+    },
+    "/dashboards": {
+      "get": {
+        "description": "The built modules I have the tick for, Overview first, then BD pipeline, then Sales pipeline, each with its status word and how many of its KPIs are Behind or Needs you, for the scope asked. One module: no switcher. Two or more: a switcher. `opens` is the module the tab opens on: my star while it is listed, else the first. `just_me` says whether Just me can be used (my account needs a HubSpot user). Free: counted from our copies, kept for 5 minutes. 403 `feature_not_allowed` without any Dashboards tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user.",
+        "operationId": "list_dashboards",
+        "parameters": [
+          {
+            "description": "team: the whole team (the BD reps in HubSpot's BD team, or everyone while it isn't found). me: just my own numbers, through my account's HubSpot user (409 `no_hubspot_link` without one)",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "team",
+              "description": "team: the whole team (the BD reps in HubSpot's BD team, or everyone while it isn't found). me: just my own numbers, through my account's HubSpot user (409 `no_hubspot_link` without one)",
+              "enum": [
+                "team",
+                "me"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The dashboards open to me",
+        "tags": [
+          "Dashboards"
+        ]
+      }
+    },
+    "/dashboards/star": {
+      "put": {
+        "description": "Keeps which module opens first for me (`module`), or none (null): then the first module opens. It changes only my own view, so a Viewer may star too. 404 `dashboard_not_found` for a module not built yet. 403 `feature_not_allowed` without its tick. 409 `no_account` while sign-in is off: a star is kept for each person.",
+        "operationId": "star_dashboard",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StarIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Pick the dashboard that opens first",
+        "tags": [
+          "Dashboards"
+        ]
+      }
+    },
+    "/dashboards/{module}": {
+      "get": {
+        "description": "The module's question, today's answer (written by code, never Claude), its KPI cards (each with its target line, change, 8-week trend and status), its charts with the lists behind them (25 rows a group at most, with the full count, so one request is enough), and Do next (8 rows at most, each with the buttons I may use: nothing is sent on its own). Free: counted from our copies, never a live HubSpot call, and kept for 5 minutes for each module, scope and person. 404 `dashboard_not_found` for a module that doesn't exist or isn't built yet. 403 `feature_not_allowed` without its tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user, and `scope_not_offered` for a scope the module doesn't have.",
+        "operationId": "read_dashboard",
+        "parameters": [
+          {
+            "description": "The module: bd now; overview and sales once they are built",
+            "in": "path",
+            "name": "module",
+            "required": true,
+            "schema": {
+              "description": "The module: bd now; overview and sales once they are built",
+              "examples": [
+                "bd"
+              ],
+              "maxLength": 32,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "title": "Module",
+              "type": "string"
+            }
+          },
+          {
+            "description": "team: the whole team (the BD reps in HubSpot's BD team, or everyone while it isn't found). me: just my own numbers, through my account's HubSpot user (409 `no_hubspot_link` without one)",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "team",
+              "description": "team: the whole team (the BD reps in HubSpot's BD team, or everyone while it isn't found). me: just my own numbers, through my account's HubSpot user (409 `no_hubspot_link` without one)",
+              "enum": [
+                "team",
+                "me"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "One dashboard",
+        "tags": [
+          "Dashboards"
         ]
       }
     },
