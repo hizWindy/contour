@@ -1,13 +1,14 @@
 /**
- * Each built module's view, by its key (PLAN-V30 T3-1). A module drops in as one more entry here,
- * and its key in `BUILT_MODULES` (`params.ts`, read by the prefetch without this file's code):
+ * Each built module's view, by its key (PLAN-V30 T3-1, T4-1, T4-2), in the switcher's order. A
+ * module drops in as one more entry here, and its key in `BUILT_MODULES` (`params.ts`, read by the
+ * prefetch without this file's code):
  *
- *   sales: { draw: (props) => <SalesView {...props} />, scoped: true },       // T4-2
- *   overview: { draw: (props) => <OverviewView {...props} />, scoped: false }, // T4-3
+ *   overview: { draw: (props) => <OverviewView {...props} />, scoped: true }, // T4-3
  *
  * A key with no view here shows "This dashboard isn't built yet", and is never asked for.
  */
 import type { ReactNode } from 'react'
+import { SalesView } from './sales-view'
 import { StandardView, type ViewProps } from './standard-view'
 
 export interface ModuleView {
@@ -22,6 +23,7 @@ export interface ModuleView {
 
 export const VIEWS: Readonly<Record<string, ModuleView>> = {
   bd: { draw: (props) => <StandardView {...props} />, scoped: true },
+  sales: { draw: (props) => <SalesView {...props} />, scoped: true },
 }
 
 /** The module's view, or null when this website hasn't built it. */

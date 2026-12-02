@@ -91,6 +91,11 @@ export interface Kpi {
   name: string
   /** Today's number. Null while it isn't known. */
   value: DashValue | null
+  /**
+   * What the card says where there is no number, in the server's words: "None yet", "No target",
+   * "Target reached". Left out: "Not known yet".
+   */
+  blank?: string | null
   /** Null when the target is blank: then no target line, no pace line and no status. */
   target: KpiTarget | null
   /** Where the number should be today, when time matters (a quarter's money). */

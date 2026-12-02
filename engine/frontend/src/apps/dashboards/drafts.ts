@@ -1,13 +1,19 @@
 /**
- * What a dashboard row's "Draft a follow-up" and "Set a reminder" put in the Assistant's review card
- * (PLAN-V30 choices 5 and 24): a HubSpot task, drafted here with no AI, for the rep to check and
- * send. The card does the rest as it always does: the server's preview, the 5 second hold with
- * Undo, then the send (`apps/assistant/card/`). Nothing is sent on its own.
+ * What a dashboard row's buttons put in the Assistant's review card (PLAN-V30 choices 5, 24 and
+ * 25): a HubSpot task, drafted here with no AI, for the rep to check and send. The card does the
+ * rest as it always does: the server's preview, the 5 second hold with Undo, then the send
+ * (`apps/assistant/card/`). Nothing is sent on its own.
  *
  * - **A follow-up** is the Assistant's own kind (PLAN-V25 T3-2): a call task, "Follow up with
  *   Northwind", due the next working day, with the row's line as its words ("Called 9 days ago. No
  *   meeting since.").
- * - **A reminder** is the task the server worked out (`ReminderOut`): its subject, day and kind.
+ * - **A nudge** (a deal gone quiet, or past its close date) is a call task too: "Nudge Northwind".
+ * - **The proposal** the client asked for is an email task: "Send the proposal to Northwind".
+ * - **A reminder**, and **Hand over to Ops** for a deal just won, are the task the server worked out
+ *   (`ReminderOut`): its subject, day and kind.
+ * - **A deal's task** names the deal first in its words ("Northwind - Fitout: No contact for 21
+ *   days."), since a company can have more than one deal. The task is on the company: the card
+ *   has no box for a deal yet (TBC).
  * - **For whom:** the rep, as an empty card starts. The card's "For whom" changes it.
  *
  * Pure code: tested without a screen (`drafts.test.ts`).
@@ -18,6 +24,7 @@ import { NO_COMPANY, type TaskDraft } from '@/apps/assistant/card/draft'
 import { followUpWithWords } from '@/apps/assistant/card/words'
 import { dueDateText } from '@/lib/due-date'
 import { melbourneDate } from '@/lib/format'
+import { nudgeWith, proposalTo } from './words'
 
 /** The next Monday to Friday after `today` (YYYY-MM-DD). Public holidays aren't known (TBC). */
 export function nextWorkingDay(today: string): string {
@@ -54,8 +61,13 @@ function taskDraft(row: DashboardRow, parts: TaskParts, by: string | null, now: 
     due: parts.due,
     kind: parts.kind,
     forWhom: null,
-    body: row.line,
+    body: row.deal ? `${row.deal.name}: ${row.line}` : row.line,
   }
+}
+
+/** A task due the next working day after today, in Melbourne. */
+function nextDay(now: Date): string {
+  return nextWorkingDay(melbourneDate(now))
 }
 
 /** "Draft a follow-up": a call task, due the next working day. */
@@ -66,17 +78,41 @@ export function followUpDraft(
 ): TaskDraft {
   return taskDraft(
     row,
-    {
-      subject: followUpWithWords(row.company.name),
-      due: nextWorkingDay(melbourneDate(now)),
-      kind: 'call',
-    },
+    { subject: followUpWithWords(row.company.name), due: nextDay(now), kind: 'call' },
     by,
     now,
   )
 }
 
-/** "Set a reminder": the task the server worked out, for the rep to check. */
+/** "Draft a nudge": a call task about a deal gone quiet or past its date, due the next working day. */
+export function nudgeDraft(
+  row: DashboardRow,
+  by: string | null,
+  now: Date = new Date(),
+): TaskDraft {
+  return taskDraft(
+    row,
+    { subject: nudgeWith(row.company.name), due: nextDay(now), kind: 'call' },
+    by,
+    now,
+  )
+}
+
+/** "Send the proposal": an email task, due the next working day. */
+export function proposalDraft(
+  row: DashboardRow,
+  by: string | null,
+  now: Date = new Date(),
+): TaskDraft {
+  return taskDraft(
+    row,
+    { subject: proposalTo(row.company.name), due: nextDay(now), kind: 'email' },
+    by,
+    now,
+  )
+}
+
+/** "Set a reminder" and "Hand over to Ops": the task the server worked out, for the rep to check. */
 export function reminderDraft(
   row: DashboardRow,
   reminder: DashboardReminder,

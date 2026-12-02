@@ -7,14 +7,12 @@
  * Nothing is sent on its own. Made-up names only.
  */
 import { act, screen, waitFor, within } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
 import { keepCardDraft } from '@/apps/assistant/card/drafts'
 import { closeCard, openedCard, type CardRequest } from '@/apps/assistant/card/store'
-import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import { stopDrafts } from './draft-queue'
-import { asked, dashboardServer, meAs, problem, WORDS, type ServerOptions } from './fake-server'
+import { asked, meAs, problem, WORDS } from './fake-server'
 import {
   BD,
   BD_MODULE,
@@ -26,37 +24,11 @@ import {
   PRE_READ_ROW,
   SALES_MODULE,
 } from './fixtures'
-import DashboardsPage from './index'
-
-const LAZY = 5000
-const ADMIN = meAs('admin', [])
-
-function renderAt(path: string, options: ServerOptions = {}) {
-  const server = dashboardServer(options)
-  const router = createMemoryRouter(
-    [
-      { path: '/dashboards', element: <DashboardsPage /> },
-      { path: '/dashboards/:module', element: <DashboardsPage /> },
-      { path: '/assistant/meetings', element: <h1>Meetings</h1> },
-      { path: '/assistant/meetings/:formId', element: <h1>Pre-read</h1> },
-      { path: '*', element: <h1>Elsewhere</h1> },
-    ],
-    { initialEntries: [path] },
-  )
-  const result = renderWithProviders(<RouterProvider router={router} />, {
-    withRouter: false,
-    queryClient: createTestQueryClient(),
-  })
-  return { ...result, router, server }
-}
+import { ADMIN, LAZY, renderAt, shown } from './test-page'
 
 /** The BD pipeline, drawn: its question card is there. */
 async function bdShown() {
-  return screen.findByRole(
-    'region',
-    { name: 'Are we booking enough first meetings, and where do leads stall?' },
-    { timeout: LAZY },
-  )
+  return shown(BD.question)
 }
 
 function openDraft(): CardRequest | null {
@@ -113,7 +85,7 @@ describe.each([
 })
 
 describe('a module this website hasn’t built', () => {
-  it.each([['/dashboards/sales'], ['/dashboards/nothing-here']])(
+  it.each([['/dashboards/claims'], ['/dashboards/nothing-here']])(
     'says so plainly at %s, and is never asked for',
     async (path) => {
       const { server } = renderAt(path, { list: listOf([BD_MODULE, SALES_MODULE]) })

@@ -17,7 +17,9 @@ import { KEY } from './words'
 /**
  * The marks a key can show: a bar in the muted ink, a bar in the accent (the one lit), an outlined
  * bar (a whole whose part is solid), the accent's outline (a forecast), a tick (a target or a
- * pace), and the four series of a chart of kinds.
+ * pace), the four series of a chart of kinds, and a line chart's lines: the accent's (the money
+ * won), the accent's dashes (a forecast) and the muted ink's dashes (a target's pace). A key's
+ * mark mirrors the chart's: a bar for a bar, a line for a line.
  */
 export type KeyMark =
   | 'bar'
@@ -29,6 +31,9 @@ export type KeyMark =
   | 'series-2'
   | 'series-3'
   | 'series-4'
+  | 'line-accent'
+  | 'line-accent-dashed'
+  | 'line-dashed'
 
 export interface KeyItem {
   key: string
@@ -46,6 +51,9 @@ const MARKS: Readonly<Record<KeyMark, string>> = {
   'series-2': 'h-2.5 w-3 rounded-xs bg-series-2',
   'series-3': 'h-2.5 w-3 rounded-xs bg-series-3',
   'series-4': 'h-2.5 w-3 rounded-xs bg-series-4',
+  'line-accent': 'h-0.5 w-4 rounded-xs bg-chart-1',
+  'line-accent-dashed': 'w-4 border-t-2 border-dashed border-chart-1',
+  'line-dashed': 'w-4 border-t-2 border-dashed border-muted-foreground',
 }
 
 export function ChartKey({ items, className }: { items: readonly KeyItem[]; className?: string }) {

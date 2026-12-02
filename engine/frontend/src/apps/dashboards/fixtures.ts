@@ -1,17 +1,21 @@
 /**
  * Made-up dashboards for the tests, in the server's shape (`DashboardsOut`, `DashboardOut`): the BD
- * pipeline with its four KPIs, its funnel with a list for each step, its side chart and Do next.
- * Made-up names only: "Northwind", "Sample Logistics Pty Ltd", "Jo Sample".
+ * pipeline with its four KPIs, its funnel with a list for each step, its side chart and Do next;
+ * and the Sales pipeline with its four KPIs, the money won against the pace, the stages and its
+ * deals. Made-up names only: "Northwind", "Sample Logistics Pty Ltd", "Jo Sample".
  */
 import type {
   DashboardAction,
   DashboardBars,
+  DashboardDeal,
   DashboardFunnel,
   DashboardKpi,
   DashboardModule,
   DashboardOut,
+  DashboardPace,
   DashboardRow,
   DashboardsOut,
+  DashboardStages,
 } from '@/api/types'
 
 export const COUNTED_AT = '2026-12-02T20:02:00Z' // 7:02 am on 3 Dec in Melbourne
@@ -397,4 +401,432 @@ export function listOf(
     just_me_note: null,
     ...extra,
   }
+}
+
+// --- The Sales pipeline ----------------------------------------------------------------------------
+
+export const WON_QUARTER: DashboardKpi = {
+  key: 'won_quarter',
+  name: 'Won this quarter',
+  meaning: 'Deals won since the quarter started',
+  period: 'This quarter',
+  unit: 'aud',
+  value: '900000.00',
+  value_text: '$900k',
+  target: '1500000.00',
+  target_line: 'Target $1.5M',
+  pace: '1027173.91',
+  pace_line: 'Where we should be today: $1.03M',
+  change: '150000.00',
+  change_line: 'Up $150k on the same day last quarter',
+  trend: trend([
+    '0.00',
+    '550000.00',
+    '550000.00',
+    '550000.00',
+    '550000.00',
+    '550000.00',
+    '550000.00',
+    '900000.00',
+  ]),
+  status: 'watch',
+  status_word: 'Watch',
+  amber: false,
+  note: null,
+  headline: true,
+}
+
+export const PIPELINE_COVER: DashboardKpi = {
+  ...WON_QUARTER,
+  key: 'pipeline_cover',
+  name: 'Pipeline cover',
+  meaning: 'Open deals weighted by stage, divided by what is left to reach the target',
+  unit: 'ratio',
+  value: '1.05',
+  value_text: '1.1x',
+  target: '1.0',
+  target_line: 'Target 1.0x',
+  pace: null,
+  pace_line: null,
+  change: '0.10',
+  change_line: 'Up 0.1x on a week ago',
+  trend: trend([null, null, null, null, null, null, null, '1.05']),
+  status: 'on_track',
+  status_word: 'On track',
+  note: '$630k weighted, from the open deals due by 31 Dec, against $600k left to win.',
+  headline: false,
+}
+
+export const WIN_RATE: DashboardKpi = {
+  ...WON_QUARTER,
+  key: 'win_rate',
+  name: 'Win rate',
+  meaning: 'Won, divided by won or lost',
+  period: 'Last 90 days',
+  unit: 'percent',
+  value: '30.0',
+  value_text: '30%',
+  target: '35',
+  target_line: 'Target 35%',
+  pace: null,
+  pace_line: null,
+  change: '-5.0',
+  change_line: 'Down 5 points on the 90 days before',
+  trend: trend(['40.0', '40.0', '37.5', '33.3', '33.3', '30.0', '30.0', '30.0']),
+  status: 'watch',
+  status_word: 'Watch',
+  note: '6 of 20 deals won or lost were won.',
+  headline: false,
+}
+
+export const QUIET_DEALS: DashboardKpi = {
+  ...WON_QUARTER,
+  key: 'quiet_deals',
+  name: 'Deals gone quiet',
+  meaning: 'Open deals with no contact for 14 days or more',
+  period: null,
+  unit: 'count',
+  value: '1',
+  value_text: '1',
+  target: '0',
+  target_line: 'Target: none',
+  pace: null,
+  pace_line: null,
+  change: '1',
+  change_line: 'Up 1 on a week ago',
+  trend: trend([null, null, null, null, null, null, null, '1']),
+  status: 'needs_you',
+  status_word: 'Needs you',
+  amber: true,
+  note: 'Worth $600k in all.',
+  headline: false,
+}
+
+/** Just me: the quarter's target is the team's, so no target line, pace, cover or status. */
+export const WON_QUARTER_ME: DashboardKpi = {
+  ...WON_QUARTER,
+  target: null,
+  target_line: null,
+  pace: null,
+  pace_line: null,
+  status: null,
+  status_word: null,
+  note: "The quarter's target is the team's, so Just me has no target line.",
+}
+
+export const PIPELINE_COVER_ME: DashboardKpi = {
+  ...PIPELINE_COVER,
+  value: null,
+  value_text: 'No target',
+  target: null,
+  target_line: null,
+  change: null,
+  change_line: null,
+  trend: trend([]),
+  status: null,
+  status_word: null,
+  note: "Cover needs a target, and the quarter's target is the team's. Your open deals due by 31 Dec count $630k toward the forecast.",
+}
+
+const DEALS = 'https://app.hubspot.com/contacts/12345/deal/'
+
+function deal(id: string, name: string, stage: string, amount: string): DashboardDeal {
+  return {
+    hubspot_deal_id: id,
+    name,
+    pipeline: 'Sales Pipeline',
+    stage,
+    amount,
+    amount_text: null,
+    close_date: '2026-12-20',
+    counts: '0.00',
+    hubspot_url: `${DEALS}${id}`,
+  }
+}
+
+function dealRow(
+  kind: DashboardRow['kind'],
+  dealRef: DashboardDeal,
+  company: { id: string; name: string },
+  line: string,
+  actions: DashboardAction[],
+): DashboardRow {
+  return {
+    ...row(kind, company.id, company.name, line, actions),
+    key: `${kind}:${dealRef.hubspot_deal_id}`,
+    deal_id: dealRef.hubspot_deal_id,
+    deal: dealRef,
+  }
+}
+
+export const LATE_ROW = dealRow(
+  'late_deal',
+  deal('d-901', 'Northwind - Fitout', 'Qualified Deal', '450000.00'),
+  { id: '301', name: 'Northwind' },
+  'Close date passed 5 days ago. Qualified Deal, $450k.',
+  [action('move_date', 'Move the date'), action('draft_nudge', 'Draft a nudge')],
+)
+
+export const QUIET_ROW = dealRow(
+  'quiet_deal',
+  deal('d-902', 'Harbour Sample Co - Relocation', 'Proposal Submitted', '600000.00'),
+  { id: '303', name: 'Harbour Sample Co' },
+  'No contact for 21 days. Proposal Submitted, $600k.',
+  [
+    action('draft_nudge', 'Draft a nudge'),
+    action('set_reminder', 'Set a reminder', {
+      subject: 'Nudge Harbour Sample Co',
+      due: DUE,
+      kind: 'todo',
+    }),
+  ],
+)
+
+export const PROPOSAL_ROW = dealRow(
+  'proposal',
+  deal('d-903', 'Level 12 refit', 'Proposal Requested', '300000.00'),
+  { id: '306', name: 'Sample Systems' },
+  'Proposal asked for 3 days ago. Proposal Requested, $300k.',
+  [
+    action('send_proposal', 'Send the proposal'),
+    action('set_reminder', 'Set a reminder', {
+      subject: 'Send the proposal to Sample Systems',
+      due: DUE,
+      kind: 'todo',
+    }),
+  ],
+)
+
+export const DEAL_FOLLOW_UP_ROW = dealRow(
+  'deal_follow_up',
+  deal('d-904', 'Bluegum Sample - Office', 'Proposal Submitted', '250000.00'),
+  { id: '304', name: 'Bluegum Sample' },
+  'Proposal in, no contact for 9 days. Proposal Submitted, $250k.',
+  [
+    action('draft_follow_up', 'Draft a follow-up'),
+    action('set_reminder', 'Set a reminder', {
+      subject: 'Follow up with Bluegum Sample',
+      due: DUE,
+      kind: 'todo',
+    }),
+  ],
+)
+
+export const WON_ROW = dealRow(
+  'won_deal',
+  deal('d-905', 'Sample Freight - Fitout', 'Closed Won', '350000.00'),
+  { id: '305', name: 'Sample Freight' },
+  'Won 2 days ago. $350k.',
+  [
+    action('hand_over', 'Hand over to Ops', {
+      subject: 'Hand over Sample Freight - Fitout to Ops',
+      due: DUE,
+      kind: 'todo',
+    }),
+  ],
+)
+
+export const OLD_WON_ROW = dealRow(
+  'won_deal',
+  deal('d-906', 'Sample Logistics - Stage 1', 'Closed Won', '550000.00'),
+  { id: '302', name: 'Sample Logistics Pty Ltd' },
+  'Won 40 days ago. $550k.',
+  [],
+)
+
+export const OPEN_ROW = dealRow(
+  'deal',
+  deal('d-907', 'Northwind - Stage 2', 'Qualified Deal', '200000.00'),
+  { id: '301', name: 'Northwind' },
+  'Qualified Deal, $200k. Last contact 3 days ago.',
+  [],
+)
+
+/** Each day's money won, from the quarter's first day to today: $550k on 24 Oct, $350k on 1 Dec. */
+function wonByDay(): DashboardPace['points'] {
+  const points: DashboardPace['points'] = []
+  const day = new Date('2026-10-01T00:00:00Z')
+  let won = 0
+  while (day.toISOString().slice(0, 10) <= '2026-12-03') {
+    const date = day.toISOString().slice(0, 10)
+    if (date === '2026-10-24') won += 550_000
+    if (date === '2026-12-01') won += 350_000
+    points.push({ day: date, won: won.toFixed(2) })
+    day.setUTCDate(day.getUTCDate() + 1)
+  }
+  return points
+}
+
+export const PACE: DashboardPace = {
+  kind: 'pace',
+  key: 'won_against_pace',
+  title: "Won this quarter against the target's pace",
+  how_to_read:
+    "The rising line is the money won so far. The straight line is where we should be each day to reach the target. After Today, the forecast: won plus the weighted open deals due by the quarter's end. Click to see the deals won.",
+  starts: '2026-10-01',
+  ends: '2026-12-31',
+  today: '2026-12-03',
+  days_gone: 63,
+  days: 92,
+  points: wonByDay(),
+  won: '900000.00',
+  won_text: '$900k',
+  target: '1500000.00',
+  target_line: 'Target $1.5M by 31 Dec',
+  pace: '1027173.91',
+  pace_line: 'Where we should be today: $1.03M',
+  forecast: '1530000.00',
+  forecast_text: '$1.53M',
+  forecast_line: 'Forecast by 31 Dec: $1.53M, won plus the weighted open deals due by then',
+  rows: [WON_ROW, OLD_WON_ROW],
+  rows_total: 2,
+}
+
+/** Just me: no target, so no pace line. */
+export const PACE_ME: DashboardPace = {
+  ...PACE,
+  target: null,
+  target_line: null,
+  pace: null,
+  pace_line: null,
+}
+
+export const STAGES: DashboardStages = {
+  kind: 'stages',
+  key: 'open_by_stage',
+  title: 'Open deals by stage',
+  how_to_read:
+    "Each bar is the open deals at those stages, in dollars. The darker part is what they count in this quarter's forecast: their stage's share of the deals due by 31 Dec. Click a bar to see its deals, the quiet ones first.",
+  bars: [
+    {
+      key: 'early',
+      label: 'Early stages',
+      weight: '20',
+      weight_line: 'Counts 20% of a deal due by 31 Dec',
+      deals: 2,
+      value: '650000.00',
+      value_text: '$650k',
+      counts: '130000.00',
+      counts_text: '$130k',
+      quiet: 0,
+      stages: [
+        {
+          pipeline: 'Sales Pipeline',
+          stage: 'Qualified Deal',
+          deals: 2,
+          value: '650000.00',
+          value_text: '$650k',
+        },
+      ],
+      rows: [LATE_ROW, OPEN_ROW],
+      rows_total: 2,
+    },
+    {
+      key: 'proposal',
+      label: 'Proposal',
+      weight: '50',
+      weight_line: 'Counts 50% of a deal due by 31 Dec',
+      deals: 3,
+      value: '1150000.00',
+      value_text: '$1.15M',
+      counts: '500000.00',
+      counts_text: '$500k',
+      quiet: 1,
+      stages: [
+        {
+          pipeline: 'Sales Pipeline',
+          stage: 'Proposal Requested',
+          deals: 1,
+          value: '300000.00',
+          value_text: '$300k',
+        },
+        {
+          pipeline: 'Whales Pipeline',
+          stage: 'Proposal Submitted',
+          deals: 2,
+          value: '850000.00',
+          value_text: '$850k',
+        },
+      ],
+      rows: [QUIET_ROW, PROPOSAL_ROW, DEAL_FOLLOW_UP_ROW],
+      rows_total: 30,
+    },
+    {
+      key: 'negotiation',
+      label: 'Negotiation',
+      weight: '80',
+      weight_line: 'Counts 80% of a deal due by 31 Dec',
+      deals: 0,
+      value: '0.00',
+      value_text: '$0',
+      counts: '0.00',
+      counts_text: '$0',
+      quiet: 0,
+      stages: [],
+      rows: [],
+      rows_total: 0,
+    },
+    {
+      key: 'on_hold',
+      label: 'On hold',
+      weight: '0',
+      weight_line: "Counts nothing: a deal on hold isn't expected to close",
+      deals: 1,
+      value: '400000.00',
+      value_text: '$400k',
+      counts: '0.00',
+      counts_text: '$0',
+      quiet: 0,
+      stages: [
+        {
+          pipeline: 'Sales Pipeline',
+          stage: 'On Hold',
+          deals: 1,
+          value: '400000.00',
+          value_text: '$400k',
+        },
+      ],
+      rows: [],
+      rows_total: 1,
+    },
+  ],
+  value: '2200000.00',
+  value_text: '$2.2M',
+  counts: '630000.00',
+  counts_text: '$630k',
+}
+
+export const SALES: DashboardOut = {
+  key: 'sales',
+  title: 'Sales pipeline',
+  question: "Will we hit this quarter's sales target, and which deals need a push?",
+  scope: 'team',
+  scopes: ['team', 'me'],
+  answer: {
+    verdict: 'Probably',
+    line: 'Probably. $900k won of $1.5M this quarter. Forecast $1.53M by 31 Dec. 1 deal has gone quiet.',
+  },
+  status: 'watch',
+  status_word: 'Watch',
+  amber: 1,
+  kpis: [WON_QUARTER, PIPELINE_COVER, WIN_RATE, QUIET_DEALS],
+  charts: [PACE, STAGES],
+  do_next: [LATE_ROW, QUIET_ROW, PROPOSAL_ROW, DEAL_FOLLOW_UP_ROW, WON_ROW],
+  notices: [],
+  counted_at: COUNTED_AT,
+}
+
+/** The Sales pipeline for Just me: my own deals, with no target of their own. */
+export const SALES_ME: DashboardOut = {
+  ...SALES,
+  scope: 'me',
+  answer: {
+    verdict: null,
+    line: '$900k won this quarter. Forecast $1.53M by 31 Dec. 1 deal has gone quiet.',
+  },
+  status: null,
+  status_word: null,
+  amber: 1,
+  kpis: [WON_QUARTER_ME, PIPELINE_COVER_ME, WIN_RATE, QUIET_DEALS],
+  charts: [PACE_ME, STAGES],
 }

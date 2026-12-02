@@ -1,8 +1,9 @@
 /**
  * Horizontal bars, one row each (PLAN-V30 choices 24 and 25): first meetings by rep against their
  * target, a rep's own weeks, or open deals by stage in dollars with how much of each counts in the
- * forecast. Each row: its name and number, its bar, then a line of words if the server sends one
- * ("3 of 4", "2 gone quiet").
+ * forecast. Each row: its name and number, its bar, then a line of words: the part's number, if
+ * the row has one ("Counts in the forecast A$600K."), and the page's words ("3 deals, 1 gone
+ * quiet.").
  *
  * - **Marks:** a bar is the muted ink, or the accent where the row is lit (`highlight`, you in a
  *   team's chart). With `part`, the whole is an outline and the part inside it solid. A `marker`
@@ -139,11 +140,14 @@ export function BarRows({
               <span className="relative block h-2.5 w-full">
                 {row.part ? (
                   <>
-                    <GrowBar
-                      index={index}
-                      share={whole}
-                      className="border border-input bg-transparent"
-                    />
+                    {/* An empty whole draws nothing: its outline would be a stray line. */}
+                    {whole > 0 ? (
+                      <GrowBar
+                        index={index}
+                        share={whole}
+                        className="border border-input bg-transparent"
+                      />
+                    ) : null}
                     <GrowBar
                       index={index}
                       share={shareOf(amountOf(row.part), max)}
@@ -164,8 +168,17 @@ export function BarRows({
                   />
                 ) : null}
               </span>
-              {row.detail ? (
-                <span className="text-caption text-muted-foreground">{row.detail}</span>
+              {row.part || row.detail ? (
+                <span className="text-caption text-pretty text-muted-foreground">
+                  {row.part ? (
+                    <>
+                      {keyWords.part ?? WORDS.part}{' '}
+                      <DashNumber value={row.part} className="font-semibold text-foreground" />.
+                      {row.detail ? ' ' : null}
+                    </>
+                  ) : null}
+                  {row.detail}
+                </span>
               ) : null}
             </ChartRow>
           )

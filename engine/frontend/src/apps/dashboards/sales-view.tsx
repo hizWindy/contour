@@ -1,0 +1,186 @@
+/**
+ * The Sales pipeline (PLAN-V30 T4-2, choices 25 and 27): "Will we hit this quarter's sales target,
+ * and which deals need a push?" For Sales reps every day, and Levi on Mondays. Built, waiting for a
+ * look (TBC).
+ *
+ * 1. **The question** and today's answer, when it was counted, and how (the server's notices).
+ * 2. **Four KPI cards:** won this quarter (with its pace), pipeline cover, win rate and deals gone
+ *    quiet. On Just me the quarter's target is the team's, so there is no target line, pace or
+ *    cover, and the cards say why in the server's words.
+ * 3. **The charts:** the money won against the target's pace, with the forecast (`pace-chart.tsx`),
+ *    and the open deals by stage in dollars, each an outline with the part that counts in the
+ *    forecast solid. A click on the first lists the deals won this quarter; on a stage, its deals,
+ *    the quiet ones first, with the stage's weight and its HubSpot stages. Again, or "Show all",
+ *    goes back.
+ * 4. **Do next:** at most 8 deals, grouped by what each needs: close date passed, gone quiet, a
+ *    proposal asked for, a proposal to follow up, or won lately (hand over to Ops).
+ *
+ * Each button goes to a flow the website already has (`actions.ts`), and nothing is sent on its own.
+ */
+import type {
+  DashboardChart,
+  DashboardPace,
+  DashboardRow,
+  DashboardStageBar,
+  DashboardStages,
+} from '@/api/types'
+import {
+  BarRows,
+  DoNextList,
+  KpiCard,
+  KpiGrid,
+  QuestionCard,
+  type DoNextGroup,
+} from '@/components/dashboards'
+import { doNextGroups, listGroup } from './actions'
+import { answerOf, kpiOf, stageBarsOf } from './map'
+import { PaceChart } from './pace-chart'
+import type { ViewProps } from './standard-view'
+import { useRowActions } from './use-row-actions'
+import { usePick, useRowAccess } from './use-view'
+import {
+  countedWords,
+  newestOf,
+  NO_STAGE_DEALS,
+  NO_WON,
+  STAGE_COUNTS,
+  STAGE_OPEN,
+  stagePickedWords,
+  stagesWords,
+  WON_TITLE,
+  wonPickedWords,
+} from './words'
+
+/** The part of a chart that is picked: the money won, or a stage. */
+type Picked = { chart: 'won' } | { chart: 'stage'; key: string }
+
+function isPace(chart: DashboardChart): chart is DashboardPace {
+  return chart.kind === 'pace'
+}
+
+function isStages(chart: DashboardChart): chart is DashboardStages {
+  return chart.kind === 'stages'
+}
+
+/**
+ * A stage's line over its deals: how much of a deal counts, and its HubSpot stages, each named
+ * with its pipeline when the stages come from more than one.
+ */
+function stageNote(bar: DashboardStageBar): string {
+  const pipelines = new Set(bar.stages.map((stage) => stage.pipeline ?? ''))
+  const stages = stagesWords(
+    bar.stages.map((stage) => ({
+      name:
+        pipelines.size > 1 && stage.pipeline ? `${stage.pipeline}: ${stage.stage}` : stage.stage,
+      deals: stage.deals,
+    })),
+  )
+  return [`${bar.weight_line}.`, stages].filter(Boolean).join(' ')
+}
+
+export function SalesView({ dashboard, scope }: ViewProps) {
+  const access = useRowAccess()
+  const actions = useRowActions(null)
+  const { picked, pick, list } = usePick<Picked>()
+  const pace = dashboard.charts.find(isPace) ?? null
+  const stages = dashboard.charts.find(isStages) ?? null
+  const stage =
+    stages && picked?.chart === 'stage'
+      ? (stages.bars.find((bar) => bar.key === picked.key) ?? null)
+      : null
+
+  // The list under the charts: the deals won, a stage's deals, or Do next.
+  let rows: readonly DashboardRow[] = dashboard.do_next
+  let groups: DoNextGroup[]
+  let empty: string | undefined
+  let said = ''
+  if (pace && picked?.chart === 'won') {
+    rows = pace.rows
+    groups = [
+      listGroup(
+        { key: 'won', title: WON_TITLE, rows, total: pace.rows_total, cut: newestOf },
+        access,
+        scope,
+        actions.busy,
+      ),
+    ]
+    empty = NO_WON
+    said = wonPickedWords(pace.rows_total)
+  } else if (stage) {
+    rows = stage.rows
+    groups = [
+      listGroup(
+        {
+          key: `stage:${stage.key}`,
+          title: stage.label,
+          rows,
+          total: stage.rows_total,
+          note: stageNote(stage),
+        },
+        access,
+        scope,
+        actions.busy,
+      ),
+    ]
+    empty = NO_STAGE_DEALS
+    said = stagePickedWords(stage.rows_total, stage.label)
+  } else {
+    groups = doNextGroups(rows, access, scope, actions.busy)
+  }
+
+  return (
+    <>
+      <QuestionCard
+        question={dashboard.question}
+        answer={answerOf(dashboard.answer)}
+        asOf={countedWords(dashboard.counted_at)}
+        notes={dashboard.notices}
+      />
+      <KpiGrid>
+        {dashboard.kpis.map((kpi) => (
+          <KpiCard key={kpi.key} kpi={kpiOf(kpi)} />
+        ))}
+      </KpiGrid>
+      {pace || stages ? (
+        <div data-slot="dashboard-charts" className="@container">
+          <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            {pace ? (
+              <PaceChart
+                chart={pace}
+                picked={picked?.chart === 'won'}
+                onPick={(on) => {
+                  pick(on ? { chart: 'won' } : null)
+                }}
+              />
+            ) : null}
+            {stages ? (
+              <BarRows
+                title={stages.title}
+                howToRead={stages.how_to_read}
+                rows={stageBarsOf(stages)}
+                keyWords={{ value: STAGE_OPEN, part: STAGE_COUNTS }}
+                selected={picked?.chart === 'stage' ? picked.key : null}
+                onSelect={(key) => {
+                  pick(key === null ? null : { chart: 'stage', key })
+                }}
+              />
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+      <div ref={list} className="flex flex-col">
+        <DoNextList
+          groups={groups}
+          emptyText={empty}
+          onAction={(item, action) => {
+            const row = rows.find((one) => one.key === item.key)
+            if (row) actions.onRow(row, action.key)
+          }}
+        />
+        <p className="sr-only" aria-live="polite" aria-atomic="true">
+          {said}
+        </p>
+      </div>
+    </>
+  )
+}

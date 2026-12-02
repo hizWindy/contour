@@ -6,6 +6,7 @@ import { fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test/render'
 import { BarRows } from './bar-rows'
+import { ChartKey } from './chart-card'
 import { DashCard } from './dash-card'
 import { DoNextList } from './do-next'
 import { FunnelChart } from './funnel'
@@ -256,6 +257,14 @@ describe('KpiCard', () => {
     expect(screen.getByText('Not known yet')).toBeInTheDocument()
   })
 
+  it('says why there is no number in the server’s words, when it sends some', () => {
+    renderWithProviders(
+      <KpiCard kpi={{ ...FIRST_MEETINGS, value: null, blank: 'Target reached' }} />,
+    )
+    expect(screen.getByText('Target reached')).toBeInTheDocument()
+    expect(screen.queryByText('Not known yet')).not.toBeInTheDocument()
+  })
+
   it('shows the server’s own target line as it is, when it sends one', () => {
     renderWithProviders(
       <KpiCard
@@ -465,6 +474,51 @@ describe('BarRows', () => {
     expect(screen.queryByRole('list', { name: 'Key' })).not.toBeInTheDocument()
   })
 
+  it('draws no outline for a whole of nothing, so no stray line shows', () => {
+    const { container } = renderWithProviders(
+      <BarRows
+        title="Open deals by stage"
+        howToRead="Each bar is a stage's open deals."
+        rows={[
+          {
+            key: 'negotiation',
+            label: 'Negotiation',
+            value: { kind: 'money', value: '0' },
+            part: { kind: 'money', value: '0' },
+          },
+        ]}
+      />,
+    )
+    expect(container.querySelectorAll('[data-slot=bar-rows] .border-input')).toHaveLength(0)
+  })
+
+  it('says a part’s number under its bar, with the page’s words', () => {
+    renderWithProviders(
+      <BarRows
+        title="Open deals by stage"
+        howToRead="The outline is a stage's open deals. The solid part counts in the forecast."
+        rows={[
+          {
+            key: 'proposal',
+            label: 'Proposal',
+            value: { kind: 'money', value: '400000' },
+            part: { kind: 'money', value: '200000' },
+            detail: '3 deals, 1 gone quiet.',
+          },
+        ]}
+        keyWords={{ part: 'Counts in the forecast', value: 'Open deals' }}
+      />,
+    )
+    expect(
+      screen.getByText((_, element) => {
+        return (
+          element?.tagName === 'SPAN' &&
+          element.textContent === 'Counts in the forecast A$200K. 3 deals, 1 gone quiet.'
+        )
+      }),
+    ).toBeInTheDocument()
+  })
+
   it('shows a part inside its whole, in money, with both in the key', () => {
     renderWithProviders(
       <BarRows
@@ -514,6 +568,28 @@ describe('BarRows', () => {
     screen.getByRole('button', { name: /^Jo Sample/ }).focus()
     await user.keyboard(' ')
     expect(onSelect).toHaveBeenLastCalledWith(null)
+  })
+})
+
+describe('ChartKey', () => {
+  it('mirrors a line chart’s marks: a line for a line, dashes for a forecast or a pace', () => {
+    renderWithProviders(
+      <ChartKey
+        items={[
+          { key: 'won', label: 'Won so far', mark: 'line-accent' },
+          { key: 'forecast', label: 'Forecast', mark: 'line-accent-dashed' },
+          { key: 'pace', label: 'Where we should be today', mark: 'line-dashed' },
+        ]}
+      />,
+    )
+    const marks = within(screen.getByRole('list', { name: 'Key' }))
+      .getAllByRole('listitem')
+      .map((item) => item.querySelector('[aria-hidden=true]')?.className ?? '')
+    expect(marks[0]).toContain('bg-chart-1')
+    expect(marks[1]).toContain('border-dashed')
+    expect(marks[1]).toContain('border-chart-1')
+    expect(marks[2]).toContain('border-dashed')
+    expect(marks[2]).toContain('border-muted-foreground')
   })
 })
 
@@ -694,7 +770,7 @@ describe('DoNextList', () => {
   it('says a group’s full count when only its first rows are listed, with one line', () => {
     renderWithProviders(
       <DoNextList
-        groups={[{ ...(GROUPS[0]), total: 28, note: 'The 2 most urgent of 28.' }]}
+        groups={[{ ...GROUPS[0], total: 28, note: 'The 2 most urgent of 28.' }]}
         onAction={() => undefined}
       />,
     )

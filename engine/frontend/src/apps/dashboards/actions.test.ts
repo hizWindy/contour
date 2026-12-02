@@ -1,8 +1,9 @@
 /**
  * A dashboard row's buttons, each mapped to a flow the website already has (`actions.ts`, PLAN-V30
- * T4-1, choice 24): Call now opens call prep, Open a deal opens the deal or the company in HubSpot,
- * Draft the pre-read opens a draft that exists, and the drafts are the page's to open. A button
- * this person can't use is left out. Made-up names only.
+ * T4-1 to T4-3, choices 24 and 25): Call now opens call prep, Open a deal opens the deal or the
+ * company in HubSpot, Move the date opens the deal on the Deals tab, Draft the pre-read opens a
+ * draft that exists, and the drafts are the page's to open. A button this person can't use is left
+ * out. A deal's row is named by its deal. Made-up names only.
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -12,10 +13,23 @@ import {
   DRAFT_ALL,
   draftRowsOf,
   itemOf,
+  listGroup,
   stepGroup,
   type RowAccess,
 } from './actions'
-import { BD, CALL_ROW, FOLLOW_UP_ROW, FUNNEL, OPEN_DEAL_ROW, PRE_READ_ROW } from './fixtures'
+import {
+  BD,
+  CALL_ROW,
+  FOLLOW_UP_ROW,
+  FUNNEL,
+  LATE_ROW,
+  OPEN_DEAL_ROW,
+  PRE_READ_ROW,
+  PROPOSAL_ROW,
+  QUIET_ROW,
+  WON_ROW,
+} from './fixtures'
+import { newestOf } from './words'
 
 const ALL: RowAccess = { companies: true, deals: true, hubspot: true }
 
@@ -153,5 +167,88 @@ describe('who stopped at a step', () => {
     const called = FUNNEL.steps[1]
     if (!called) throw new Error('no step')
     expect(stepGroup({ ...FUNNEL, draft_all: null }, called, ALL, 'team').bulk).toBeNull()
+  })
+})
+
+describe('a deal’s buttons (Sales)', () => {
+  it('Move the date opens the deal on the Deals tab, and is left out without the Deals tick', () => {
+    const [move, nudge] = actionsOf(LATE_ROW, ALL)
+    expect(move).toMatchObject({
+      key: 'move_date',
+      label: 'Move the date',
+      kind: 'open',
+      href: '/deals/d-901',
+      external: false,
+    })
+    expect(nudge).toMatchObject({ key: 'draft_nudge', kind: 'draft', href: null })
+    expect(actionsOf(LATE_ROW, { ...ALL, deals: false }).map((one) => one.key)).toEqual([
+      'draft_nudge',
+    ])
+  })
+
+  it('Send the proposal and Hand over to Ops are the page’s to open, in the Assistant', () => {
+    expect(actionsOf(PROPOSAL_ROW, ALL)[0]).toMatchObject({
+      key: 'send_proposal',
+      kind: 'draft',
+      href: null,
+    })
+    expect(actionsOf(WON_ROW, ALL)).toEqual([
+      {
+        key: 'hand_over',
+        label: 'Hand over to Ops',
+        kind: 'remind',
+        busy: false,
+        href: null,
+        external: false,
+      },
+    ])
+    // A hand-over the server didn't word can't be drafted.
+    const unworded = {
+      ...WON_ROW,
+      actions: WON_ROW.actions.map((one) => ({ ...one, reminder: null })),
+    }
+    expect(actionsOf(unworded, ALL)).toEqual([])
+  })
+
+  it('names a deal’s row by its deal, says the company when the deal’s name doesn’t, and opens the deal', () => {
+    const late = itemOf(LATE_ROW, ALL, 'team')
+    expect(late).toMatchObject({ name: 'Northwind - Fitout', href: '/deals/d-901' })
+    expect(late.facts).toEqual(['Jo Sample'])
+    expect(itemOf(PROPOSAL_ROW, ALL, 'team').facts).toEqual(['Sample Systems', 'Jo Sample'])
+    expect(itemOf(PROPOSAL_ROW, ALL, 'me').facts).toEqual(['Sample Systems'])
+    // Without the Deals tick, the company's page; a deal won is closed, so its company too.
+    expect(itemOf(QUIET_ROW, { ...ALL, deals: false }, 'team').href).toBe('/companies/303')
+    expect(itemOf(WON_ROW, ALL, 'team').href).toBe('/companies/305')
+    expect(itemOf(QUIET_ROW, { ...ALL, deals: false, companies: false }, 'team').href).toBeNull()
+  })
+})
+
+describe('a chart’s click list', () => {
+  it('is one group with its full count, and says when it is cut, in its own words', () => {
+    const group = listGroup(
+      { key: 'won', title: 'Won this quarter', rows: [WON_ROW], total: 12, cut: newestOf },
+      ALL,
+      'team',
+    )
+    expect(group).toMatchObject({
+      key: 'won',
+      title: 'Won this quarter',
+      total: 12,
+      note: 'The 1 newest of 12.',
+    })
+    const stage = listGroup(
+      {
+        key: 'stage:proposal',
+        title: 'Proposal',
+        rows: [QUIET_ROW],
+        total: 1,
+        note: 'Counts 50%.',
+      },
+      ALL,
+      'team',
+    )
+    expect(stage.note).toBe('Counts 50%.')
+    expect(stage.items[0]?.facts).toEqual(['Jo Sample'])
+    expect(listGroup({ key: 'x', title: 'X', rows: [], total: 0 }, ALL, 'team').note).toBeNull()
   })
 })

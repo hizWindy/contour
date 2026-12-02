@@ -63,8 +63,15 @@ const PAGES: PageCase[] = [
     asks: ['GET /dashboards?scope=me', 'GET /dashboards/bd?scope=me'],
   },
   {
-    name: 'A module not built yet: the list only',
+    name: 'Sales pipeline',
     address: '/dashboards/sales',
+    pattern: '/dashboards/:module',
+    page: () => import('./index'),
+    asks: ['GET /dashboards?scope=team', 'GET /dashboards/sales?scope=team'],
+  },
+  {
+    name: 'A module not built yet: the list only',
+    address: '/dashboards/claims',
     pattern: '/dashboards/:module',
     page: () => import('./index'),
     asks: ['GET /dashboards?scope=team'],

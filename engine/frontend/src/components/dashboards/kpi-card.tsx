@@ -12,6 +12,7 @@
  *
  * A blank target shows no target line, no pace line and no status, whatever the server sends. A
  * screen reader hears the name, the value, then the status, though the status sits top right.
+ * With no number, the card says the server's words for why ("None yet", "Target reached").
  */
 import { ArrowDown, ArrowUp, Info, Minus, type LucideIcon } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
@@ -68,7 +69,9 @@ export function KpiCard({ kpi, footer, headingLevel = 3, className }: KpiCardPro
           {kpi.value ? (
             <DashNumber value={kpi.value} />
           ) : (
-            <span className="text-ui font-normal text-muted-foreground">{NOT_KNOWN}</span>
+            <span className="text-ui font-normal text-muted-foreground">
+              {kpi.blank?.trim() || NOT_KNOWN}
+            </span>
           )}
         </p>
         {status ? (

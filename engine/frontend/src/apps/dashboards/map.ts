@@ -12,8 +12,16 @@
  * - **The trend:** each week is named by its first day ("3 Nov"), since the server dates a week by
  *   its last. A week the server couldn't count is left out, and the words say how many weeks show.
  * - **The funnel's last step** has nobody "stopped" there: it is where the leads got to.
+ * - **The bars:** this week's is lit on your own weeks. A stage's bar is its open deals as an
+ *   outline, with the part that counts in the forecast solid.
  */
-import type { DashboardAnswer, DashboardBars, DashboardFunnel, DashboardKpi } from '@/api/types'
+import type {
+  DashboardAnswer,
+  DashboardBars,
+  DashboardFunnel,
+  DashboardKpi,
+  DashboardStages,
+} from '@/api/types'
 import type {
   BarRow,
   DashAnswer,
@@ -24,6 +32,7 @@ import type {
   TrendPoint,
 } from '@/components/dashboards'
 import { formatNumber } from '@/lib/format'
+import { stageDetail } from './words'
 
 type Unit = DashboardKpi['unit']
 
@@ -43,6 +52,11 @@ function countWords(value: number): string {
   return formatNumber(Math.round(value * 10) / 10)
 }
 
+/** A ratio as the server writes it: one place and an x, "1.2x". */
+function ratioWords(value: number): string {
+  return `${(Math.round(value * 10) / 10).toFixed(1)}x`
+}
+
 /** A value in a unit, with its words: the server's when it sent some, else the same rules. */
 export function valueOf(unit: Unit, value: string | null, words?: string | null): DashValue | null {
   if (value === null) return null
@@ -50,7 +64,16 @@ export function valueOf(unit: Unit, value: string | null, words?: string | null)
   const number = numberOf(value)
   if (unit === 'percent')
     return { kind: 'percent', value: number, display: words ?? percentWords(number) }
+  if (unit === 'ratio')
+    return { kind: 'ratio', value: number, display: words ?? ratioWords(number) }
   return { kind: 'count', value: number, display: words ?? countWords(number) }
+}
+
+/** A number's words in a unit, for a trend's week. Money is written by `Money` instead. */
+function unitWords(unit: Unit, value: number): string {
+  if (unit === 'percent') return percentWords(value)
+  if (unit === 'ratio') return ratioWords(value)
+  return countWords(value)
 }
 
 /** "First meetings with new leads, last 30 days." */
@@ -77,6 +100,12 @@ const DAY_WORDS = new Intl.DateTimeFormat('en-AU', {
   timeZone: 'UTC',
 })
 
+/** A calendar day (YYYY-MM-DD) in words: "3 Nov". */
+export function dayLabel(day: string): string {
+  const date = new Date(`${day}T12:00:00Z`)
+  return Number.isNaN(date.getTime()) ? day : DAY_WORDS.format(date)
+}
+
 /** A week named by its first day, from its last (a calendar day, YYYY-MM-DD): "3 Nov". */
 export function weekLabel(lastDay: string): string {
   const day = new Date(`${lastDay}T12:00:00Z`)
@@ -91,13 +120,18 @@ export function trendOf(kpi: Pick<DashboardKpi, 'trend' | 'unit'>): TrendPoint[]
     if (point.value === null) return []
     if (kpi.unit === 'aud') return [{ label: weekLabel(point.day), value: point.value }]
     const number = numberOf(point.value)
-    const display = kpi.unit === 'percent' ? percentWords(number) : countWords(number)
-    return [{ label: weekLabel(point.day), value: number, display }]
+    return [{ label: weekLabel(point.day), value: number, display: unitWords(kpi.unit, number) }]
   })
 }
 
-/** One KPI card. A blank target (no target line) shows no target, no pace and no status. */
+/**
+ * One KPI card. A blank target (no target line) shows no target, no pace and no status. With no
+ * number, the card says the server's words ("None yet", "No target", "Target reached"). A trend of
+ * one week says nothing the number doesn't, so it is left out (Sales' cover and quiet deals: only
+ * today's is known).
+ */
 export function kpiOf(kpi: DashboardKpi): Kpi {
+  const weeks = trendOf(kpi)
   const target = kpi.target_line
     ? {
         value: valueOf(kpi.unit, kpi.target ?? '0') ?? {
@@ -113,10 +147,11 @@ export function kpiOf(kpi: DashboardKpi): Kpi {
     key: kpi.key,
     name: kpi.name,
     value: valueOf(kpi.unit, kpi.value, kpi.value_text),
+    blank: kpi.value === null ? kpi.value_text : null,
     target,
     pace: target ? valueOf(kpi.unit, kpi.pace) : null,
     change: changeOf(kpi),
-    trend: trendOf(kpi),
+    trend: weeks.length > 1 ? weeks : [],
     meaning: meaningOf(kpi),
     status: target ? kpi.status : null,
     note: kpi.note,
@@ -169,5 +204,20 @@ export function barsOf(chart: DashboardBars): BarRow[] {
         ? null
         : { kind: 'count', value: numberOf(bar.target), display: countWords(numberOf(bar.target)) },
     highlight: weekly && index === last,
+  }))
+}
+
+/**
+ * Each stage's open deals, in dollars, as an outline, with the part that counts in this quarter's
+ * forecast solid, and how many deals and how many have gone quiet in words. A stage with no deals
+ * says so, with no part.
+ */
+export function stageBarsOf(chart: DashboardStages): BarRow[] {
+  return chart.bars.map((bar) => ({
+    key: bar.key,
+    label: bar.label,
+    value: { kind: 'money', value: bar.value },
+    part: bar.deals > 0 ? { kind: 'money', value: bar.counts } : null,
+    detail: stageDetail(bar.deals, bar.quiet),
   }))
 }
