@@ -11,7 +11,9 @@ numbers (`regrow`): the card's growth numbers become the newest, and Core Signal
 the newest numbers no longer meet the marks, or comes when they now do. The snapshots are read
 free, a few queries for every lead, and nothing asks Core Signal. A lead from HubSpot, which Core
 Signal is never asked about, is left as it is, and so is every lead while the rules don't list
-Core Signal. `rejudge --save` saves the new numbers and sign with the verdict.
+Core Signal. `rejudge --save` saves the new numbers and sign with the verdict. A snapshot whose
+record is another company's leaves the card with no numbers, and `--save` keeps the line that says
+so in its problems, as a research's card would (`regrown_problems`), so `growth_problem` says it.
 """
 
 from collections import Counter
@@ -31,6 +33,7 @@ from apps.lead_finder.coresignal_company import (
     Regrown,
     growth_headcount,
     regrow,
+    regrown_problems,
     wants_growth,
 )
 from apps.lead_finder.fields import CompanyFacts
@@ -217,7 +220,12 @@ async def save_rejudged(
         card = LeadCard.model_validate(lead.card)
         if item.regrown is not None:
             card = card.model_copy(
-                update={"facts": item.regrown.facts, "growth": item.regrown.growth}
+                update={
+                    "facts": item.regrown.facts,
+                    "growth": item.regrown.growth,
+                    # Another company's record says so, as a research's card would
+                    "problems": regrown_problems(card.problems, item.regrown),
+                }
             )
         card = apply_verdict(card, item.now)
         card = card.model_copy(update={"rules_version": rules.version})

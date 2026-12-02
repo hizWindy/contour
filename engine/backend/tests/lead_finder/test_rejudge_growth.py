@@ -15,11 +15,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder.coresignal_company import (
+    PROBLEM,
     SOURCE_URL,
     build_details,
     growth_for_card,
+    growth_problem_in,
+    growth_problem_of,
+    regrown_problems,
     with_growth_sign,
 )
+from apps.lead_finder.coresignal_signs import JOBS_PROBLEM
 from apps.lead_finder.rejudge import (
     SIGN_CAME,
     SIGN_GONE,
@@ -167,6 +172,45 @@ def test_another_companys_snapshot_leaves_no_numbers_and_no_sign() -> None:
     assert item.regrown is not None and item.regrown.growth is None
     assert ours(item.regrown.facts.triggers) == []
     assert SIGN_GONE in item.changes
+    # The card says why it has no numbers, as a research's card would (PLAN-V30's review)
+    assert item.regrown.problem == ANOTHER_COMPANY
+
+
+ANOTHER_COMPANY = (
+    f"{PROBLEM}: Core Signal's record for {NORTHWIND} is Southwind Holdings, another company, so "
+    "its numbers aren't used."
+)
+TIMED_OUT = f"{PROBLEM}: Core Signal took too long. It didn't answer in time."
+JOB_ADS = f"{JOBS_PROBLEM}: Core Signal took too long."
+
+
+def test_the_cards_problems_say_the_newest_snapshots_outcome() -> None:
+    """The line about the card's older read goes, and another company's record says so; the job
+    ad lines stay, since rejudge keeps the office roles."""
+    card = card_with(None)
+    other = rejudge(
+        COMPANY,
+        "pass",
+        60,
+        card,
+        RULES,
+        TODAY,
+        snapshot=snapshot(flat_record("Southwind Holdings")),
+    ).regrown
+    assert other is not None
+    assert regrown_problems(["Search failed.", TIMED_OUT, JOB_ADS], other) == [
+        "Search failed.",
+        JOB_ADS,
+        ANOTHER_COMPANY,
+    ]
+    assert growth_problem_of(regrown_problems([TIMED_OUT], other)) == ANOTHER_COMPANY.removeprefix(
+        f"{PROBLEM}: "
+    )
+    numbers = rejudge(
+        COMPANY, "pass", 60, card, RULES, TODAY, snapshot=snapshot(flat_record())
+    ).regrown
+    assert numbers is not None and numbers.problem is None
+    assert regrown_problems(["Search failed.", TIMED_OUT], numbers) == ["Search failed."]
 
 
 # --- Saved (integration) ------------------------------------------------------------------------
@@ -217,6 +261,35 @@ async def test_rejudge_save_drops_fast_growth_when_the_newest_snapshot_no_longer
     assert not [s for s in saved.card["facts"]["triggers"] if s["source_url"] == SOURCE_URL]
     assert not [s for s in saved.card["triggers"] if s["trigger"]["source_url"] == SOURCE_URL]
     assert saved.score == saved.card["score"] and "fast_growth" not in (saved.trigger_ids or [])
+
+
+@pytest.mark.integration
+async def test_rejudge_save_keeps_the_line_when_the_newest_record_is_another_companys(
+    session: AsyncSession,
+) -> None:
+    """The newest snapshot of Northwind's website is Southwind's record (a website our copy has
+    wrong): the saved card has no numbers, and its growth_problem says why, for the Growth part
+    of the lead card and of the company page (PLAN-V30's review)."""
+    card = await research_northwind(session, RULES)
+    assert card.growth is not None and card.growth_problem is None
+    await save_snapshot(
+        session,
+        domain=NORTHWIND,
+        record=flat_record(name="Southwind Holdings"),
+        purpose="tracking",
+        read_at=datetime.now(UTC) + timedelta(hours=1),
+    )
+    await session.commit()
+
+    (item,) = await save_rejudged(session, RULES, TODAY)
+
+    assert item.regrown is not None and item.regrown.growth is None
+    saved = await session.scalar(select(Lead).where(Lead.id == card.id))
+    assert saved is not None and saved.card["growth"] is None
+    words = ANOTHER_COMPANY.removeprefix(f"{PROBLEM}: ")
+    assert saved.card["growth_problem"] == words
+    assert growth_problem_in(saved.card) == words  # the company page's hook reads the same
+    assert ANOTHER_COMPANY in saved.card["problems"]
 
 
 @pytest.mark.integration

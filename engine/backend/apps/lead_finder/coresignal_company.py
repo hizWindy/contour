@@ -591,6 +591,20 @@ class Regrown:
     growth: GrowthFacts | None
     sign_was: bool  # the card had Core Signal's sign before
     sign_now: bool  # and has it now
+    # The card's line when the snapshot gave no numbers: its record is another company's. None
+    # with numbers. `regrown_problems` puts it on the card, so `growth_problem` says it.
+    problem: str | None = None
+
+
+def regrown_problems(problems: Sequence[str], regrown: Regrown) -> list[str]:
+    """The card's problems with the newest snapshot's outcome: the lines about the card's older
+    Core Signal read (a timeout, a run's credits, another company's record) are taken out, since
+    the snapshot replaced that read, and the snapshot's own line is added.
+    So `growth_problem` says why the newest numbers aren't used, and a card that now has numbers
+    keeps no old reason for having none. The job ad lines stay: `regrow` keeps the office roles."""
+    start = f"{PROBLEM}: "
+    kept = [line for line in problems if not line.startswith(start)]
+    return kept if regrown.problem is None else [*kept, regrown.problem]
 
 
 def is_our_sign(sign: TriggerFound) -> bool:
@@ -635,8 +649,8 @@ def regrow(
     newer than the card's own read. Core Signal's signs from the older numbers are taken out
     first, then the newest numbers' signs are added when they meet their rules, so a sign can go
     as well as come: fast growth, a capital raise and a new leader (PLAN-V30 T2-4), and its "can
-    pay". A snapshot of another company leaves the card with none, as a research would. Pure code:
-    the caller reads the snapshot, for free."""
+    pay". A snapshot of another company leaves the card with none and says so in `problem`, as a
+    research's card does. Pure code: the caller reads the snapshot, for free."""
     if growth is not None and snapshot.read_at < growth.read_at:
         return None
     growth_sign_id = rules.criteria.size.growth_numbers.sign
@@ -653,10 +667,10 @@ def regrow(
         }
     )
     details = build_details(snapshot.record, snapshot.domain, snapshot.read_at)
-    new_growth, _ = growth_for_card(details, company, rules, record=snapshot.record)
+    new_growth, other_company = growth_for_card(details, company, rules, record=snapshot.record)
     new_facts = with_growth_sign(kept, new_growth, rules)
     if new_growth is not None:
         new_facts = with_signs(new_facts, record_signs(snapshot.record, rules, today))
         new_facts = with_boosters(new_facts, record_boosters(snapshot.record, rules, today))
     sign_now = any(is_our_sign(sign) and sign.id == growth_sign_id for sign in new_facts.triggers)
-    return Regrown(new_facts, new_growth, sign_was, sign_now)
+    return Regrown(new_facts, new_growth, sign_was, sign_now, problem=other_company)
