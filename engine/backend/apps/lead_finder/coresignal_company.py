@@ -12,7 +12,8 @@ after its HubSpot match (`kept_from_core_signal`): a company is a HubSpot compan
 from HubSpot, the match gave it a HubSpot id, or its website's domain is a HubSpot company's in
 our copy. A maybe (`possible_match`) names no company, so it has no HubSpot id. Then nothing is
 paid for and no job ad is searched: its saved numbers are shown, free, and with none the card
-says why (`HUBSPOT_WAITING`).
+says why (`HUBSPOT_WAITING`), calmly: its Growth part is none, not failed (`growth_state_of`),
+since nothing failed.
 
 The same company is paid for once a month: the answer is saved (`CoreSignalDetails`, by website)
 and used again until it is older than `coresignal_details_fresh_days`. A run spends at most
@@ -38,8 +39,9 @@ in a line. `with_growth_sign` adds the `fast_growth` sign when the headcount gre
 months, or the company has 10 or more job ads open (`size.growth_numbers`, TBC with Levi). The
 scoring judges that sign like any other. Everything after the read is pure code, so the same
 numbers always give the same card. A read that gave no numbers leaves a line in the card's problems,
-and the card says it apart (`LeadCard.growth_problem`, from `growth_problem_of`), so a company with
-numbers, one without and one whose read failed are told apart.
+and the card says it apart (`LeadCard.growth_problem`, from `growth_problem_of`, and
+`LeadCard.growth_state`, from `growth_state_of`), so a company with numbers, one without and one
+whose read failed are told apart.
 
 `regrow` is `rejudge`'s part (PLAN-V30 choice 13): the card's numbers and Core Signal's sign as the
 newest snapshot has them, so the sign can go as well as come, when that snapshot was read in the
@@ -101,6 +103,7 @@ from core.coresignal.errors import CoreSignalError
 from core.coresignal.growth import (
     GrowthMarks,
     GrowthSnapshot,
+    GrowthState,
     GrowthSummary,
     change_pct,
     growth_summary,
@@ -125,10 +128,11 @@ MAX_SIGN_CHARS = 240
 # reason (`GROWTH_DAYS`). TBC with Levi (L5).
 REGROW_DAYS: Final = 92
 # The card's words while the privacy rule keeps a HubSpot company from Core Signal (PLAN-V29's L5):
-# with no saved numbers, and beside saved numbers, for the job ads that weren't searched
+# with no saved numbers, and beside saved numbers, for the job ads that weren't searched. Without
+# its start, the first is the Growth part's calm reason (`growth_problem_of`), with state none.
 HUBSPOT_WAITING: Final = (
-    f"{PROBLEM}: the company is in HubSpot, so they were not read. HubSpot companies go to Core "
-    "Signal only after Levi's OK."
+    f"{PROBLEM}: the company is in HubSpot, so its numbers were not read. HubSpot companies go to "
+    "Core Signal only after Levi's OK."
 )
 JOBS_HUBSPOT_WAITING: Final = (
     f"{JOBS_PROBLEM}: the company is in HubSpot, so they weren't searched. HubSpot companies go to "
@@ -613,17 +617,36 @@ async def more_signs(
 # --- A read that gave no numbers (PLAN-V30 T1-1) ------------------------------------------------
 
 
+def _growth_line(problems: Sequence[str]) -> str | None:
+    """The first line this step added to the card's problems that says something, or None."""
+    start = f"{PROBLEM}: "
+    for line in problems:
+        if isinstance(line, str) and line.startswith(start) and line.removeprefix(start).strip():
+            return line
+    return None
+
+
 def growth_problem_of(problems: Sequence[str]) -> str | None:
     """Why the card has no growth numbers, from its problems: the first line this step added,
     without its start, like "Core Signal took too long. It didn't answer in time." None when no
     line says one (Core Signal is off, wasn't asked, or doesn't know the company)."""
-    start = f"{PROBLEM}: "
-    for line in problems:
-        if isinstance(line, str) and line.startswith(start):
-            words = line.removeprefix(start).strip()
-            if words:
-                return words[:1].upper() + words[1:]
-    return None
+    line = _growth_line(problems)
+    if line is None:
+        return None
+    words = line.removeprefix(f"{PROBLEM}: ").strip()
+    return words[:1].upper() + words[1:]
+
+
+def growth_state_of(has_numbers: bool, problems: Sequence[str]) -> GrowthState:
+    """The card's Growth part, as the company page's says it (`GrowthPart.state`): numbers, when
+    the card has them; failed, when the newest try gave none and a line says why (a timeout, a
+    run's credits used up, another company's record); none otherwise. A HubSpot company the
+    privacy rule kept from Core Signal is none too: it waits for Levi's OK, and nothing failed,
+    so its reason (`growth_problem_of`) is said calmly."""
+    if has_numbers:
+        return "numbers"
+    line = _growth_line(problems)
+    return "none" if line is None or line == HUBSPOT_WAITING else "failed"
 
 
 def growth_problem_in(card: Mapping[str, Any]) -> str | None:
@@ -632,6 +655,14 @@ def growth_problem_in(card: Mapping[str, Any]) -> str | None:
         return None
     problems = card.get("problems")
     return growth_problem_of(problems) if isinstance(problems, list) else None
+
+
+def growth_state_in(card: Mapping[str, Any]) -> GrowthState:
+    """`growth_state_of` for a saved card's JSON."""
+    problems = card.get("problems")
+    return growth_state_of(
+        card.get("growth") is not None, problems if isinstance(problems, list) else []
+    )
 
 
 # --- The newest snapshot, for rejudge (PLAN-V30 choice 13) --------------------------------------

@@ -14,7 +14,9 @@ A hook gives three things:
   columns in `BY_HUBSPOT_COLUMNS`. The Companies page joins it on `hubspot_id`.
 - `detail(session, hubspot_id, lead_id)`: the project's section on one company's panel, or None.
   Since PLAN-V30 it also says when its newest card tried Core Signal's growth numbers and got
-  none (`growth_problem`), so the company page's Growth part can say the read failed.
+  none (`growth_problem`), so the company page's Growth part can say the read failed, and its
+  state (`growth_state`): failed only for a read that failed, none for a HubSpot company that
+  waits for Levi's OK.
 - `research` (optional, PLAN-V27 Part 4): how the Assistant researches one company with this
   project. `recent(session, hubspot_id, name, lead_id, since)` gives its newest card of the company
   since a time (free), and `mode` and `params(name, city, from_hubspot=...)` say which run of one
@@ -44,6 +46,8 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.coresignal.growth import GrowthState
 
 # A SELECT of any columns (SQLAlchemy 2.1 types a Select by its columns).
 type AnySelect = Select[*tuple[Any, ...]]
@@ -90,6 +94,10 @@ class CompanyLeadInfo:
     # or wasn't asked because the company is in HubSpot (PLAN-V29's L5), in plain words, so the
     # company page and call prep can say why. None otherwise.
     growth_problem: str | None = None
+    # The card's Growth part state, as `GrowthPart.state` says it: failed only when a read was
+    # tried and gave none; none for a HubSpot company that waits for Levi's OK, so the company
+    # page says its `growth_problem` calmly; numbers when the card has them.
+    growth_state: GrowthState = "none"
 
 
 @dataclass(frozen=True)

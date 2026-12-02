@@ -8194,13 +8194,14 @@ export interface components {
             numbers: components["schemas"]["GrowthSummary"] | null;
             /**
              * Problem
-             * @description With failed: why, in plain words
+             * @description Why there are no numbers, in plain words. Always with failed. With none, only when there is a reason to say, like a HubSpot company that waits for Levi's OK: calm words, not an error. Empty otherwise
              * @example Core Signal took too long. It didn't answer in time.
+             * @example The company is in HubSpot, so its numbers were not read. HubSpot companies go to Core Signal only after Levi's OK.
              */
             problem: string | null;
             /**
              * State
-             * @description numbers: Core Signal's numbers are saved, in `numbers`. none: none are saved (Core Signal wasn't asked, or doesn't know the company). failed: the newest try to read them gave none, and `problem` says why, like a timeout or another company's record, or that a HubSpot company waits for Levi's OK before it goes to Core Signal
+             * @description numbers: Core Signal's numbers are saved, in `numbers`. none: none are saved, and nothing failed: Core Signal wasn't asked, or doesn't know the company. A HubSpot company that waits for Levi's OK before it goes to Core Signal is none too, and `problem` says so. failed: the newest try to read them gave none, and `problem` says why, like a timeout, a run's Core Signal credits used up, or another company's record
              * @enum {string}
              */
             state: "numbers" | "none" | "failed";
@@ -8864,13 +8865,19 @@ export interface components {
              * @description Numbers taken from Signal Hire, because neither the web research nor HubSpot found a staff number. Empty unless Signal Hire is switched on.
              */
             from_signalhire: string[];
-            /** @description Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 months before, the change in per cent and the job ads open, with their source and when it was read, and the sign they added; and since PLAN-V30 the headcount in Australia, the 36-month line and the job ads' trend. Empty unless Core Signal is switched on and knows the company's website: `growth_problem` then says why, when a read failed or a HubSpot company waits for Levi's OK. */
+            /** @description Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 months before, the change in per cent and the job ads open, with their source and when it was read, and the sign they added; and since PLAN-V30 the headcount in Australia, the 36-month line and the job ads' trend. Empty unless Core Signal is switched on and knows the company's website: `growth_state` and `growth_problem` then say why, when a read failed or a HubSpot company waits for Levi's OK. */
             growth?: components["schemas"]["GrowthFacts"] | null;
             /**
              * Growth Problem
-             * @description Why the card has no growth numbers when Core Signal was tried and gave none (PLAN-V30 T1-1), in plain words, like 'Core Signal took too long. It didn't answer in time.' or that a run's credits were used, or why it wasn't asked: the company is in HubSpot, and HubSpot companies go to Core Signal only after Levi's OK. Its line in `problems` says the same. Empty with numbers (`growth`), and when Core Signal is off, doesn't know the company, or wasn't asked for another reason (no website, a re-fill). Worked out from the card, never saved apart.
+             * @description Why the card has no growth numbers (PLAN-V30 T1-1), in plain words. With `growth_state` failed: why Core Signal was tried and gave none, like 'Core Signal took too long. It didn't answer in time.' or that a run's credits were used. With none: why it wasn't asked, calmly: 'The company is in HubSpot, so its numbers were not read. HubSpot companies go to Core Signal only after Levi's OK.' Its line in `problems` says the same. Empty with numbers (`growth`), and when Core Signal is off, doesn't know the company, or wasn't asked for another reason (no website, a re-fill). Worked out from the card, never saved apart.
              */
             readonly growth_problem?: string | null;
+            /**
+             * Growth State
+             * @description The card's Growth part, as the company page's `state` says it (PLAN-V30 T1-1). numbers: Core Signal's numbers, in `growth`. none: no numbers, and nothing failed: Core Signal is off, wasn't asked, or doesn't know the company. A HubSpot company that waits for Levi's OK is none too, and `growth_problem` says so. failed: the newest try gave none, and `growth_problem` says why. Worked out from the card, never saved apart.
+             * @enum {string}
+             */
+            readonly growth_state?: "numbers" | "none" | "failed";
             /** @description Local staff now and projected, each confirmed or estimated. Empty when neither is known. */
             headcount: components["schemas"]["Headcount"] | null;
             hubspot: components["schemas"]["HubSpotOut"];
@@ -9049,13 +9056,19 @@ export interface components {
              * @description Numbers taken from Signal Hire, because neither the web research nor HubSpot found a staff number. Empty unless Signal Hire is switched on.
              */
             from_signalhire: string[];
-            /** @description Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 months before, the change in per cent and the job ads open, with their source and when it was read, and the sign they added; and since PLAN-V30 the headcount in Australia, the 36-month line and the job ads' trend. Empty unless Core Signal is switched on and knows the company's website: `growth_problem` then says why, when a read failed or a HubSpot company waits for Levi's OK. */
+            /** @description Growth numbers from Core Signal (PLAN-V29 T2-3): the headcount now and 12 months before, the change in per cent and the job ads open, with their source and when it was read, and the sign they added; and since PLAN-V30 the headcount in Australia, the 36-month line and the job ads' trend. Empty unless Core Signal is switched on and knows the company's website: `growth_state` and `growth_problem` then say why, when a read failed or a HubSpot company waits for Levi's OK. */
             growth?: components["schemas"]["GrowthFacts"] | null;
             /**
              * Growth Problem
-             * @description Why the card has no growth numbers when Core Signal was tried and gave none (PLAN-V30 T1-1), in plain words, like 'Core Signal took too long. It didn't answer in time.' or that a run's credits were used, or why it wasn't asked: the company is in HubSpot, and HubSpot companies go to Core Signal only after Levi's OK. Its line in `problems` says the same. Empty with numbers (`growth`), and when Core Signal is off, doesn't know the company, or wasn't asked for another reason (no website, a re-fill). Worked out from the card, never saved apart.
+             * @description Why the card has no growth numbers (PLAN-V30 T1-1), in plain words. With `growth_state` failed: why Core Signal was tried and gave none, like 'Core Signal took too long. It didn't answer in time.' or that a run's credits were used. With none: why it wasn't asked, calmly: 'The company is in HubSpot, so its numbers were not read. HubSpot companies go to Core Signal only after Levi's OK.' Its line in `problems` says the same. Empty with numbers (`growth`), and when Core Signal is off, doesn't know the company, or wasn't asked for another reason (no website, a re-fill). Worked out from the card, never saved apart.
              */
             readonly growth_problem?: string | null;
+            /**
+             * Growth State
+             * @description The card's Growth part, as the company page's `state` says it (PLAN-V30 T1-1). numbers: Core Signal's numbers, in `growth`. none: no numbers, and nothing failed: Core Signal is off, wasn't asked, or doesn't know the company. A HubSpot company that waits for Levi's OK is none too, and `growth_problem` says so. failed: the newest try gave none, and `growth_problem` says why. Worked out from the card, never saved apart.
+             * @enum {string}
+             */
+            readonly growth_state?: "numbers" | "none" | "failed";
             /** @description Local staff now and projected, each confirmed or estimated. Empty when neither is known. */
             headcount: components["schemas"]["Headcount"] | null;
             hubspot: components["schemas"]["HubSpotOut"];

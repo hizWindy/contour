@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from apps.lead_finder.coresignal_company import HUBSPOT_WAITING
 from core.coresignal import client as coresignal_client
 from core.coresignal.growth import save_snapshot
 from core.coresignal.record import read_record
@@ -142,6 +143,43 @@ async def test_a_failed_read_is_the_lead_finders_and_only_its_tick_sees_it(world
         numbers = (await client.get(f"{API}/301")).json()["growth"]
     assert page["state"] == prep["state"] == "none"
     assert numbers["state"] == "numbers"  # Core Signal's numbers are the company's, for everyone
+
+
+async def test_a_hubspot_company_that_waits_for_levis_ok_is_none_with_calm_words(
+    world: World,
+) -> None:
+    """The Lead Finder's card held Sample Freight back from Core Signal (it is in HubSpot, and
+    HubSpot companies go only after Levi's OK): nothing was read and nothing failed, so the part
+    is none, with the card's words. Only the Lead Finder tick sees them, as for a failed read."""
+    card = make_card(make_lead("Sample Freight Pty Ltd").id, "Sample Freight Pty Ltd")
+    card["problems"] = [HUBSPOT_WAITING]
+    await add(
+        world,
+        company("303", "Sample Freight Pty Ltd", domain="samplefreight.example.com"),
+        make_lead(
+            "Sample Freight Pty Ltd",
+            hubspot_id="303",
+            domain="samplefreight.example.com",
+            card=card,
+        ),
+    )
+    async with signed_in_as(world, "lena", WITH_LEADS) as client:
+        page = (await client.get(f"{API}/303")).json()["growth"]
+        prep = (await client.get(f"{API}/303/facts")).json()["growth"]
+    async with signed_in_as(world, "mia", COMPANIES) as client:
+        without_tick = (await client.get(f"{API}/303")).json()["growth"]
+
+    assert (
+        page
+        == prep
+        == {
+            "state": "none",
+            "numbers": None,
+            "problem": "The company is in HubSpot, so its numbers were not read. HubSpot companies "
+            "go to Core Signal only after Levi's OK.",
+        }
+    )
+    assert without_tick == {"state": "none", "numbers": None, "problem": None}
 
 
 async def test_a_lead_only_company_reads_its_leads_website(world: World) -> None:

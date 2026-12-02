@@ -317,6 +317,10 @@ def test_the_growth_part_is_numbers_none_or_failed_with_why() -> None:
     assert numbers.numbers == growth_summary(snapshot.record, READ)
     none = no_growth()
     assert (none.state, none.numbers, none.problem) == ("none", None, None)
+    # A HubSpot company that waits for Levi's OK: none, with its calm reason, never failed
+    waiting = no_growth("The company is in HubSpot, so its numbers were not read.")
+    assert (waiting.state, waiting.numbers) == ("none", None)
+    assert waiting.problem == "The company is in HubSpot, so its numbers were not read."
     failed = failed_part("Core Signal took too long.")
     assert (failed.state, failed.numbers, failed.problem) == (
         "failed",

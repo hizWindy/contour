@@ -37,6 +37,8 @@ from apps.lead_finder.coresignal_company import (
     growth_for_card,
     growth_headcount,
     growth_sign,
+    growth_state_in,
+    growth_state_of,
     kept_from_core_signal,
     look_up_growth,
     same_company,
@@ -401,21 +403,22 @@ async def test_with_the_switch_off_nothing_is_asked_even_with_a_key(session: Asy
 @db
 async def test_a_company_from_hubspot_is_never_sent(session: AsyncSession) -> None:
     """A watchlist company: nothing is asked, not even the free job ad search, which sends the
-    website too, and the card says why in plain words."""
+    website too, and the card says why in plain words. Calmly: nothing failed, so its Growth part
+    is none, not failed."""
     fake = FakeCoreSignal()
     card = await research_northwind(
         session, RULES, coresignal=fake, context=ResearchContext(origin="hubspot")
     )
     assert fake.asked == [] and card.growth is None
-    assert card.growth_problem == WAITING_WORDS
+    assert (card.growth_state, card.growth_problem) == ("none", WAITING_WORDS)
     assert HUBSPOT_WAITING in card.problems
 
 
 # --- A HubSpot company's website never goes (PLAN-V29's L5, core/coresignal/privacy.py) -----------
 
 WAITING_WORDS = (
-    "The company is in HubSpot, so they were not read. HubSpot companies go to Core Signal only "
-    "after Levi's OK."
+    "The company is in HubSpot, so its numbers were not read. HubSpot companies go to Core Signal "
+    "only after Levi's OK."
 )
 
 
@@ -439,9 +442,10 @@ async def test_a_typed_company_hubspot_already_has_is_never_sent(session: AsyncS
 
     assert card.hubspot.hubspot_id == "901"
     assert fake.asked == [] and card.growth is None
-    assert card.growth_problem == WAITING_WORDS
+    assert (card.growth_state, card.growth_problem) == ("none", WAITING_WORDS)
     saved = await session.scalar(select(Lead.card).where(Lead.id == card.id))
     assert saved is not None and saved["growth_problem"] == WAITING_WORDS
+    assert growth_state_in(saved) == saved["growth_state"] == "none"  # the company page's hook
 
 
 @db
@@ -478,6 +482,7 @@ async def test_a_hubspot_companys_saved_numbers_are_shown_and_nothing_is_paid(
     assert fake.asked == [] and fake.credits_used == 0
     assert card.growth is not None and card.growth.headcount_au == 280
     assert card.growth_problem is None and HUBSPOT_WAITING not in card.problems
+    assert card.growth_state == "numbers"
     assert JOBS_HUBSPOT_WAITING in card.problems
     assert "office_roles_hiring" not in {sign.id for sign in card.facts.triggers}
 
@@ -939,6 +944,7 @@ async def test_a_card_with_numbers_has_the_whole_growth_part(session: AsyncSessi
 
     growth = card.growth
     assert growth is not None and card.growth_problem is None
+    assert card.growth_state == "numbers"
     assert (growth.source, growth.source_name) == ("core_signal", "Core Signal")
     assert (growth.headcount_au, growth.au_scope) == (280, "australia")
     assert len(growth.headcount_line) == 13  # every month the answer had, oldest first
@@ -961,6 +967,7 @@ async def test_a_card_without_numbers_says_no_problem(session: AsyncSession) -> 
 
     assert fake.calls == [NORTHWIND] and fake.credits_used == 0
     assert card.growth is None and card.growth_problem is None
+    assert card.growth_state == "none"
 
 
 @db
@@ -968,12 +975,13 @@ async def test_a_card_whose_read_failed_says_why(session: AsyncSession) -> None:
     slow = CoreSignalTimeout("Core Signal took too long", "It didn't answer in time.")
     card = await research_northwind(session, RULES, coresignal=FakeCoreSignal(failure=slow))
 
-    assert card.growth is None
+    assert card.growth is None and card.growth_state == "failed"
     assert card.growth_problem == "Core Signal took too long. It didn't answer in time."
     assert f"{PROBLEM}: Core Signal took too long. It didn't answer in time." in card.problems
     saved = await session.scalar(select(Lead.card).where(Lead.id == card.id))
     assert saved is not None
     assert saved["growth_problem"] == "Core Signal took too long. It didn't answer in time."
+    assert growth_state_in(saved) == saved["growth_state"] == "failed"
 
 
 def test_the_growth_problem_comes_from_the_cards_own_line() -> None:
@@ -984,9 +992,28 @@ def test_the_growth_problem_comes_from_the_cards_own_line() -> None:
         "This run has used its 280 Core Signal credits, so they were not read."
     )
     assert growth_problem_of(["Search failed."]) is None
+    assert growth_problem_of([HUBSPOT_WAITING]) == WAITING_WORDS
     assert growth_problem_in({"growth": None, "problems": [spent]}) is not None
     assert growth_problem_in({"growth": {"headcount_now": 10}, "problems": [spent]}) is None
     assert growth_problem_in({"problems": "not a list"}) is None
+
+
+def test_only_a_read_that_failed_is_failed_and_a_hubspot_wait_is_calm() -> None:
+    """The Growth part's state from the card's own line: a HubSpot company that waits for Levi's
+    OK is none (nothing failed); a timeout and a run's credits used up are failed. Only the growth
+    numbers' line decides it: the job ads' line never does."""
+    timeout = f"{PROBLEM}: Core Signal took too long."
+    spent = f"{PROBLEM}: this run has used its 280 Core Signal credits, so they were not read."
+    jobs_line = JOBS_HUBSPOT_WAITING  # the job ads' line never decides the growth state
+    assert growth_state_of(False, ["Search failed.", HUBSPOT_WAITING, jobs_line]) == "none"
+    assert growth_state_of(False, [timeout]) == growth_state_of(False, [spent]) == "failed"
+    assert growth_state_of(False, ["Search failed.", jobs_line]) == "none"
+    assert growth_state_of(False, [f"{PROBLEM}:  "]) == "none"  # a line that says nothing
+    assert growth_state_of(True, [timeout]) == "numbers"
+    assert growth_state_in({"growth": None, "problems": [HUBSPOT_WAITING]}) == "none"
+    assert growth_state_in({"growth": None, "problems": [timeout]}) == "failed"
+    assert growth_state_in({"growth": {"headcount_now": 10}, "problems": [timeout]}) == "numbers"
+    assert growth_state_in({"problems": "not a list"}) == "none"
 
 
 @db
