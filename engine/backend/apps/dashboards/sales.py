@@ -21,14 +21,20 @@ which deals need a push?" For Sales reps every day, and Levi on Mondays.
 - **The answer line**: the verdict from won this quarter against its pace (Probably while the
   forecast still reaches the target), then "A$900K won of A$1.5M this quarter. Forecast A$1.6M by
   31 Dec. 3 deals have gone quiet."
+- **A quarter's first day**: nothing is due yet (the pace is A$0), so won this quarter has no
+  status and the answer no verdict: "The quarter started today: A$0 won of A$1.5M so far. ..."
 - **Just me** is the person's own deals. The quarter's target is the team's, so Just me has no
-  target line, pace, cover or verdict, and the cards say so (TBC with Levi, L3).
+  target line, pace, cover or verdict, and the cards say so (TBC with Levi, L3). Its notices
+  count the person's own deals too.
+- **The notices** say what our copy can't count: no stages or no deals yet, deals at a stage it
+  doesn't know or that HubSpot closes without a win or a loss, and won deals with no close date
+  and no day they entered their stage, which fall in no quarter.
 
 Pure code: it runs in a thread, from `SalesFacts` (`facts.py`).
 """
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Final, Literal
@@ -421,14 +427,18 @@ def _deal_of(row: RowOut) -> str:
 
 def answer(cards: Sequence[Evaluated], pace: PaceChart) -> AnswerOut:
     """ "Probably. A$900K won of A$1.5M this quarter. Forecast A$1.6M by 31 Dec. 3 deals have
-    gone quiet." (see `metrics.py`)."""
+    gone quiet." (see `metrics.py`). On the quarter's first day the pace is A$0, so won this
+    quarter has no status and the answer no verdict: "The quarter started today: A$0 won of
+    A$1.5M so far. Forecast ..." """
     headline, others = cards[0], cards[1:]
     target = headline.card.target
     likely = target is not None and pace.forecast >= target
     verdict = verdict_of(
         headline.status, others_amber=any(card.card.amber for card in others), likely=likely
     )
-    if target is not None:
+    if target is not None and pace.days_gone == 0:
+        said = f"The quarter started today: {pace.won_text} won of {money_text(target)} so far."
+    elif target is not None:
         said = f"{pace.won_text} won of {money_text(target)} this quarter."
     else:
         said = f"{pace.won_text} won this quarter."
@@ -438,26 +448,43 @@ def answer(cards: Sequence[Evaluated], pace: PaceChart) -> AnswerOut:
     return answer_of(verdict, [said, forecast, push])
 
 
-def notices(index: SalesIndex) -> list[str]:
-    """How the deals were counted, when it matters: no stages or deals in our copy yet, and the
-    deals at a stage that can't be counted."""
+def undated_won(deals: Iterable[SalesDeal]) -> int:
+    """The won deals with no close date and no day they entered their stage: they fall in no
+    quarter, so no KPI counts them (`facts.SalesDeal.closed_on`)."""
+    return sum(1 for deal in deals if deal.bucket == "won" and deal.closed_on is None)
+
+
+def notices(index: SalesIndex, who: Who) -> list[str]:
+    """How the deals were counted, when it matters: no stages or deals in our copy yet, the deals
+    at a stage that can't be counted, and the won deals in no quarter. Each counts the deals of
+    someone counted here (Just me: the person's own)."""
     facts = index.facts
     if not facts.stages_known:
         return [NO_STAGES]
     if not facts.deals:
         return [NO_DEALS]
+    mine = [deal for deal in facts.deals if who.has(deal.owner_id)]
     said: list[str] = []
-    unknown = sum(1 for deal in facts.deals if deal.bucket == "unknown")
+    unknown = sum(1 for deal in mine if deal.bucket == "unknown")
     if unknown:
         said.append(
             f"{unknown} {plural(unknown, 'deal is', 'deals are')} at a stage our HubSpot copy "
             "doesn't know, so they don't count as open. A full HubSpot sync fills them in."
         )
-    closed = sum(1 for deal in facts.deals if deal.bucket == "closed")
+    closed = sum(1 for deal in mine if deal.bucket == "closed")
     if closed:
         said.append(
             f"{closed} {plural(closed, 'deal is', 'deals are')} at a stage HubSpot closes that "
             "isn't won or lost, so they don't count."
+        )
+    undated = undated_won(mine)
+    if undated:
+        deals = plural(undated, "deal has", "deals have")
+        they = plural(undated, "it isn't", "they aren't")
+        dates = plural(undated, "its close date", "their close dates")
+        said.append(
+            f"{undated} won {deals} no close date in HubSpot, so {they} counted in any quarter. "
+            f"Add {dates} in HubSpot."
         )
     return said
 
@@ -484,6 +511,6 @@ def build(facts: SalesFacts, who: Who, scope: Scope, settings: Settings) -> Dash
         kpis=[card.card for card in cards],
         charts=[pace, stages_chart(index, who)],
         do_next=do_next(index, who),
-        notices=notices(index),
+        notices=notices(index, who),
         counted_at=facts.now,
     )

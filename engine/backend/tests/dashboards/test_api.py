@@ -13,7 +13,8 @@ database.
 - the Sales pipeline counted from our deals copy: the Sales and Whales Pipelines only, HubSpot's
   own closed flag for open, the company's last contact for quiet, Just me, and the buttons;
 - the Overview: only the modules a person may see, Needs you today, and nothing to show with its
-  tick alone.
+  tick alone;
+- a won deal with no close date and no stage day, read and said in the notices.
 
 Every name is made up.
 """
@@ -29,6 +30,7 @@ import pytest
 from sqlalchemy import select
 
 from apps.companies.tables import CallNote, MeetingForm
+from apps.dashboards import store
 from core.auth import admin
 from core.auth.models import User
 from core.hubspot.models import (
@@ -709,3 +711,46 @@ async def test_the_overview_shows_only_my_modules_and_nothing_with_its_tick_alon
     assert (alone["kpis"], alone["do_next"]) == ([], [])
     assert alone["answer"]["line"].startswith("Nothing to show yet.")
     assert world.app.state.dashboard_cache.builds == 3  # Sales once, two Overviews
+
+
+# --- A won deal in no quarter (our copy has no close date, and no stage day) ------------------
+
+UNKNOWN_D8 = (
+    "1 deal is at a stage our HubSpot copy doesn't know, so they don't count as open. A full "
+    "HubSpot sync fills them in."
+)
+UNDATED = (
+    "1 won deal has no close date in HubSpot, so it isn't counted in any quarter. Add its close "
+    "date in HubSpot."
+)
+
+
+async def test_a_won_deal_with_no_day_is_read_and_said_in_the_notices(
+    world: World, boss: User
+) -> None:
+    """d10 was won (Lee's) with no close date and no day it entered its stage: no quarter counts
+    it, so the notices say so, and Just me says so to Lee only. A lost deal with no day (d11)
+    isn't read: it counts nowhere, as before."""
+    await a_sales_quarter(world)
+    await add(
+        world,
+        HubSpotCompany(hubspot_id="59", name="Sample Client 9", source="api"),
+        deal_row("d10", "59", "o4", SALES_PIPELINE, "closedwon", amount_aud=70_000),
+        deal_row("d11", "59", "o4", SALES_PIPELINE, "closedlost", amount_aud=20_000),
+    )
+    async with world.factory() as db:
+        found = {deal.id: deal for deal in await store.sales_deals(db, date(2026, 6, 1))}
+    assert (found["d10"].bucket, found["d10"].closed_on) == ("won", None)
+    assert "d11" not in found
+    await person(world, "kimsample", ["dashboards.sales"], owner="o3")
+    await person(world, "leesample", ["dashboards.sales"], owner="o4")
+    async with as_person(world, "alkhair") as browser:
+        team = (await browser.get(f"{API}/sales")).json()
+    assert team["notices"] == [UNKNOWN_D8, UNDATED]
+    assert kpi(team, "won_quarter")["value"] == "600000.00"  # d10 isn't in this quarter
+    async with as_person(world, "kimsample") as browser:
+        kims = (await browser.get(f"{API}/sales", params={"scope": "me"})).json()
+    assert kims["notices"] == [UNKNOWN_D8]  # d8 is Kim's; d10 is Lee's
+    async with as_person(world, "leesample") as browser:
+        lees = (await browser.get(f"{API}/sales", params={"scope": "me"})).json()
+    assert lees["notices"] == [UNDATED]

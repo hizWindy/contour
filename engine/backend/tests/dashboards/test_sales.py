@@ -8,6 +8,7 @@ of its 92 days are gone, so the pace for the $1.5M target is $1,010,869.57.
 """
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal as D
 
@@ -15,7 +16,7 @@ import pytest
 
 from apps.companies.deals.checks import deal_facts
 from apps.dashboards import actions, sales
-from apps.dashboards.facts import SalesIndex, Who, me_who, whole_team
+from apps.dashboards.facts import SalesFacts, SalesIndex, Who, me_who, whole_team
 from apps.dashboards.metrics import (
     PIPELINE_COVER,
     QUIET_DEALS,
@@ -683,6 +684,93 @@ def test_the_notices_say_what_couldnt_be_counted() -> None:
     assert sales.build(closed, whole_team(), "team", settings()).notices == [
         "1 deal is at a stage HubSpot closes that isn't won or lost, so they don't count."
     ]
+
+
+UNKNOWN_NOTICE = (
+    "1 deal is at a stage our HubSpot copy doesn't know, so they don't count as open. A full "
+    "HubSpot sync fills them in."
+)
+
+
+def test_a_won_deal_in_no_quarter_is_counted_in_the_notices() -> None:
+    """w8 was won with no close date and no day it entered its stage: no quarter can count it, so
+    the notices say how many. w9 has no close date but entered its stage on 2 Nov: that is its
+    day, so it counts this quarter and needs no notice."""
+    undated = sales_deal("w8", "s1", LEE, "Ordered - Contract Signed", closed=True, amount=100_000)
+    staged = sales_deal(
+        "w9", "s2", LEE, "Ordered - Contract Signed", closed=True, amount=50_000,
+        entered=date(2026, 11, 2),
+    )  # fmt: skip
+    made = sales_facts(companies=SALES.companies, deals=(*SALES.deals, undated, staged))
+    found = sales.build(made, whole_team(), "team", settings())
+    assert found.kpis[0].value == D(950_000)  # w1 + w2 + w3 and w9; never w8
+    assert sales.undated_won(made.deals) == 1
+    assert found.notices == [
+        UNKNOWN_NOTICE,
+        "1 won deal has no close date in HubSpot, so it isn't counted in any quarter. Add its "
+        "close date in HubSpot.",
+    ]
+    two = sales_facts(deals=(undated, replace(undated, id="w10")))
+    assert sales.build(two, whole_team(), "team", settings()).notices == [
+        "2 won deals have no close date in HubSpot, so they aren't counted in any quarter. Add "
+        "their close dates in HubSpot."
+    ]
+
+
+def test_just_mes_notices_count_my_own_deals_only() -> None:
+    """u1 (stage unknown) is Kim's; the undated win w8 is Lee's; Jo has neither."""
+    undated = sales_deal("w8", "s1", LEE, "Ordered - Contract Signed", closed=True, amount=100_000)
+    made = sales_facts(companies=SALES.companies, deals=(*SALES.deals, undated))
+    assert sales.build(made, me_who(KIM), "me", settings()).notices == [UNKNOWN_NOTICE]
+    assert sales.build(made, me_who(LEE), "me", settings()).notices == [
+        "1 won deal has no close date in HubSpot, so it isn't counted in any quarter. Add its "
+        "close date in HubSpot."
+    ]
+    assert sales.build(made, me_who(JO), "me", settings()).notices == []
+    # Our copy's own gaps are the copy's, whoever asks.
+    assert sales.build(sales_facts(), me_who(JO), "me", settings()).notices == [sales.NO_DEALS]
+
+
+# --- A quarter's first day ---------------------------------------------------------------------
+
+FIRST_DAY = datetime(2026, 10, 1, 0, 30, tzinfo=MELBOURNE)  # 30 minutes into the quarter
+
+
+def first_day_facts(now: datetime = FIRST_DAY) -> SalesFacts:
+    """One open deal due by 31 Dec (A$500K at 50%), in touch 2 days ago; nothing won yet."""
+    return sales_facts(
+        now=now,
+        companies={"s1": company("s1", "Northwind")},
+        deals=(
+            sales_deal("o1", "s1", KIM, "Proposal Submitted - 50%", amount=500_000,
+                       close=date(2026, 12, 15), contact=date(2026, 9, 29), order=8),
+        ),
+    )  # fmt: skip
+
+
+def test_on_a_quarters_first_day_won_this_quarter_has_no_status_and_the_answer_says_why() -> None:
+    """At 00:30 on 1 Oct the pace is A$0, so A$0 won isn't On track (and the answer isn't
+    "Mostly. A$0 won of A$1.5M this quarter.")."""
+    found = sales.build(first_day_facts(), whole_team(), "team", settings())
+    won = found.kpis[0]
+    assert (won.value, won.pace, won.pace_line) == (D(0), D(0), "Where we should be today: A$0")
+    assert (won.status, won.status_word, won.amber) == (None, None, False)
+    assert won.note == "The quarter started today, so there is no pace to judge it by yet."
+    assert (found.status, found.answer.verdict) == (None, None)
+    assert found.answer.line == (
+        "The quarter started today: A$0 won of A$1.5M so far. Forecast A$250K by 31 Dec."
+    )
+    assert pace_of(found).days_gone == 0
+    # The next day 1 of 92 days is gone: the pace is A$16.3K, so A$0 won is Behind again.
+    next_day = sales.build(
+        first_day_facts(FIRST_DAY + timedelta(days=1)), whole_team(), "team", settings()
+    )
+    assert (next_day.kpis[0].status, next_day.answer.verdict) == ("behind", "Not yet")
+    assert next_day.kpis[0].note is None
+    assert next_day.answer.line.startswith("Not yet. A$0 won of A$1.5M this quarter.")
+    # Just me has no pace on any day: its answer is as before.
+    mine = sales.build(first_day_facts(), me_who(KIM), "me", settings())
+    assert mine.answer.line == "A$0 won this quarter. Forecast A$250K by 31 Dec."
 
 
 # --- Only the buttons each person may use ----------------------------------------------------

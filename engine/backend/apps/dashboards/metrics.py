@@ -11,7 +11,8 @@ pipeline's KPIs (T4-1) and the Sales pipeline's (T4-2) are at the end.
   value is compared with the pace when time matters (a calendar period, like Sales' quarter),
   else with the target: at or above it is On track; less than 15% short (`WATCH_BAND`) is Watch;
   further short is Behind. Where lower is better, the other way round. A rate with fewer than
-  `min_sample` in it has no status: too few to judge.
+  `min_sample` in it has no status: too few to judge. Nor has a KPI whose pace is still 0 (its
+  period's first day, like 1 Oct for the quarter): nothing is due yet, so A$0 isn't On track.
 - A **problem count** (its target is none, like "Waiting for a follow-up"): none is On track, one
   or more is Needs you.
 - A **team target** (`team_target`, like Sales' quarter) is the whole team's: Just me shows no
@@ -33,7 +34,7 @@ meetings booked. Leads stall after the first call." The verdicts (`verdict_of`):
 headline is on track and no other KPI is amber; Mostly when the headline is on track with another
 KPI amber, or in the Watch band; Probably when it is short but the forecast still reaches the
 target (Sales' question, T4-2); Not yet when it is short. No verdict while the headline has no
-target.
+status: no target, or a pace still at 0.
 
 **The BD pipeline's KPIs** (T4-1, choice 24) and **the Sales pipeline's** (T4-2, choice 25) are at
 the end, with how each is counted.
@@ -55,7 +56,7 @@ from apps.dashboards.facts import (
     Who,
     amount_of,
 )
-from apps.dashboards.quarters import quarter_start, same_point_last_quarter, share_gone
+from apps.dashboards.quarters import days_gone, quarter_start, same_point_last_quarter, share_gone
 from apps.dashboards.schemas import AnswerOut, KpiOut, Status, TrendPoint, Unit
 from apps.dashboards.words import (
     count_text,
@@ -152,8 +153,8 @@ def status_of(
     sample: int | None = None,
     min_sample: int = 0,
 ) -> Status | None:
-    """The status (see the module text). None: no target, nothing counted, or too few to
-    judge."""
+    """The status (see the module text). None: no target, nothing counted, too few to judge, or
+    a pace still at 0."""
     if value is None:
         return None
     if rule == "problems":
@@ -162,6 +163,8 @@ def status_of(
         return None
     if sample is not None and sample < min_sample:
         return None
+    if pace is not None and pace <= 0:
+        return None  # the period's first day: nothing is due yet, so there is nothing to judge
     reference = pace if pace is not None else target
     if higher_is_better:
         if value >= reference:
@@ -533,6 +536,7 @@ WIN_RATE_DAYS: Final = 90
 WIN_RATE_MIN_SAMPLE: Final = 5  # deals won or lost before the rate has a status (TBC)
 RATIO_PLACES: Final = Decimal("0.01")
 TEAM_TARGET_NOTE: Final = "The quarter's target is the team's, so Just me has no target line."
+FIRST_DAY_NOTE: Final = "The quarter started today, so there is no pace to judge it by yet."
 NEVER_QUIET: Final = 1_000_000  # no contact on record sorts as the longest quiet
 
 
@@ -614,6 +618,8 @@ def _deals(index: SalesIndex, ids: Iterable[str]) -> list[SalesDeal]:
 
 def _won_note(measure: Measure, index: SalesIndex, who: Who) -> str | None:
     said = [TEAM_TARGET_NOTE] if who.basis == "me" else []
+    if who.basis != "me" and index.target is not None and days_gone(index.today) == 0:
+        said.append(FIRST_DAY_NOTE)
     missing = sum(1 for deal in _deals(index, measure.items) if deal.amount is None)
     if missing:
         said.append(

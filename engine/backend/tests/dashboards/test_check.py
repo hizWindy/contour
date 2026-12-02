@@ -10,6 +10,7 @@
 import asyncio
 import os
 import sys
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
@@ -29,7 +30,7 @@ from apps.dashboards.store import CopyCounts, StageCount
 from core.cli import main
 from core.config import BACKEND_DIR
 from tests.core.auth_world import World
-from tests.dashboards.samples import NOW, settings
+from tests.dashboards.samples import NOW, sales_deal, settings
 from tests.dashboards.test_api import a_bd_week, a_sales_quarter, boss  # noqa: F401
 from tests.dashboards.test_bd import COMPANIES, PIPELINE
 from tests.dashboards.test_sales import SALES
@@ -103,6 +104,7 @@ def report() -> list[str]:
     )
     assert (found.open_deals, found.open_no_close, found.open_no_contact) == (9, 1, 1)
     assert found.won_quarter_no_amount == 1  # w4
+    assert found.won_undated == 0  # every won deal has a close date or a stage day
     return describe(found)
 
 
@@ -135,12 +137,28 @@ def test_the_weeks_numbers_are_counted_as_the_dashboards_count_them() -> None:
         "  Meetings: 412, from 3 Sep 2026 to 31 Jan 2027; cancelled: 12; with no company: 30.",
         "  Deals in the Sales and Whales Pipelines whose stage our copy doesn't know: 10.",
         "  Open deals: 9; with no amount: 0; with no close date: 1; with no contact on record: 1.",
+        "  Won deals with no close date and no day they entered their stage, so in no quarter: 0.",
         "  Deals in other pipelines, not counted: Leads: 120.",
         "  Accounts linked to a HubSpot user (for Just me): 5.",
     ):
         assert said in lines, said
     week_end = next(line for line in lines if line.startswith("    Won this quarter"))
     assert "Where we should have been then:" in week_end  # never "today", at the week's end
+
+
+def test_a_won_deal_in_no_quarter_is_a_thin_spot() -> None:
+    """A won deal with no close date and no stage day counts in no quarter (`sales.py`): the
+    thin spots say how many, as the dashboard's notices do."""
+    undated = sales_deal("w8", "s1", "o4", "Ordered - Contract Signed", closed=True)
+    now = replace(SALES, deals=(*SALES.deals, undated))
+    found = report_of(
+        WEEK, settings(), bd_end=PIPELINE, bd_now=PIPELINE, sales_end=now, sales_now=now, copy=COPY
+    )
+    assert found.won_undated == 1
+    assert (
+        "  Won deals with no close date and no day they entered their stage, so in no quarter: 1."
+        in describe(found)
+    )
 
 
 def test_the_report_names_no_company_or_person() -> None:

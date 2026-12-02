@@ -23,7 +23,8 @@ differences.
 - **Today**, as the dashboards show them now: each KPI, and the open deals by stage.
 - **How each number is counted**, in plain words, and how each Sales and Whales stage counts.
 - **The thin spots in our copy**: how many HubSpot calls, meetings, companies and deals it holds,
-  and what they lack, and how many accounts are linked to a HubSpot user.
+  and what they lack (like won deals with no close date and no stage day, which fall in no
+  quarter), and how many accounts are linked to a HubSpot user.
 
 The counting is the Dashboards' own (`bd.py`, `sales.py`, `metrics.py`), from the same reads.
 """
@@ -165,6 +166,7 @@ class Report:
     open_no_close: int
     open_no_contact: int
     won_quarter_no_amount: int
+    won_undated: int  # won with no close date and no stage day: in no quarter
     copy: store.CopyCounts
 
 
@@ -254,6 +256,7 @@ def report_of(
         open_no_close=sum(1 for deal in open_deals if deal.close_date is None),
         open_no_contact=sum(1 for deal in open_deals if deal.last_contact is None),
         won_quarter_no_amount=sum(1 for deal in quarter_won if deal.amount is None),
+        won_undated=sales.undated_won(sales_now.deals),
         copy=copy,
     )
 
@@ -407,6 +410,8 @@ def describe(report: Report) -> list[str]:
         f"with no close date: {_n(report.open_no_close)}; with no contact on record: "
         f"{_n(report.open_no_contact)}.",
         f"  Deals won this quarter with no amount: {_n(report.won_quarter_no_amount)}.",
+        f"  Won deals with no close date and no day they entered their stage, so in no quarter: "
+        f"{_n(report.won_undated)}.",
         *(
             f"  Deals in other pipelines, not counted: {label or 'no pipeline'}: {_n(count)}."
             for label, count in sorted(others.items())

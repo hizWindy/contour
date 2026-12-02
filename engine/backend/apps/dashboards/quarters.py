@@ -3,7 +3,7 @@
 - **A quarter** starts on the first day of January, April, July or October.
 - **Days gone** are the whole days before today: on 2 Dec, 62 of the quarter's 92 days are gone,
   so the pace for a $1.5M target is $1.01M (the plan's example). On the quarter's first day
-  nothing is gone and the pace is $0.
+  nothing is gone and the pace is $0, so won this quarter has no status that day (`metrics.py`).
 - **The same point last quarter** is as many days after the last quarter's first day, at the same
   time of day: the change on a quarter's KPI compares like with like.
 """

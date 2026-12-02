@@ -15,13 +15,13 @@ import uuid
 from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import Final
+from typing import Any, Final
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.dashboards.facts import Company, Deal, Meeting, SalesDeal
-from apps.dashboards.stages import SALES_PIPELINES, bucket_of
+from apps.dashboards.stages import SALES_PIPELINES, WON_WORDS, bucket_of
 from apps.dashboards.words import day_start, melbourne_day
 from core.auth.models import User
 from core.hubspot.deals import same_stage
@@ -220,14 +220,25 @@ def last_contact_day(
     return max(days) if days else None
 
 
+def _words_of(column: Any) -> Any:
+    """A label in lower case with single spaces, as `stages.words_of` has it."""
+    return func.lower(func.btrim(func.regexp_replace(column, r"\s+", " ", "g")))
+
+
+def _won_stage(column: Any) -> Any:
+    """The stage's words say it is won (`stages.WON_WORDS`), as `stages.bucket_of` reads them."""
+    words = _words_of(column)
+    return or_(*(words.contains(found, autoescape=True) for found in WON_WORDS))
+
+
 async def sales_deals(session: AsyncSession, since: date) -> list[SalesDeal]:
     """The Sales and Whales Pipelines' deals the Sales pipeline may count: each one in a stage
-    HubSpot doesn't mark closed, and each other one whose close date (or, with none, the day it
-    entered its stage) is on or after `since`. Each with its stage's place and flag, and its
+    HubSpot doesn't mark closed, each other one whose close date (or, with none, the day it
+    entered its stage) is on or after `since`, and each won one with neither day, which no
+    quarter can count, so its notice can say so. Each with its stage's place and flag, and its
     company's last contact (see the module text)."""
     deal, stage, company = HubSpotDeal, HubSpotDealStage, HubSpotCompany
-    # The pipeline's label in lower case with single spaces, as `stages.words_of` has it.
-    pipeline = func.lower(func.btrim(func.regexp_replace(deal.pipeline, r"\s+", " ", "g")))
+    pipeline = _words_of(deal.pipeline)
     rows = await session.execute(
         select(
             deal.hubspot_deal_id,
@@ -256,6 +267,11 @@ async def sales_deals(session: AsyncSession, since: date) -> list[SalesDeal]:
                 stage.closed.is_(False),
                 deal.close_date >= since,
                 and_(deal.close_date.is_(None), deal.stage_entered_at >= day_start(since)),
+                and_(
+                    deal.close_date.is_(None),
+                    deal.stage_entered_at.is_(None),
+                    _won_stage(deal.stage),
+                ),
             ),
         )
         .order_by(deal.hubspot_deal_id)
@@ -366,7 +382,7 @@ async def copy_counts(session: AsyncSession, now: datetime) -> CopyCounts:
         select(func.coalesce(deal.pipeline, ""), func.count()).group_by(deal.pipeline)
     )
     stage = HubSpotDealStage
-    pipeline = func.lower(func.btrim(func.regexp_replace(stage.pipeline, r"\s+", " ", "g")))
+    pipeline = _words_of(stage.pipeline)
     stages = await session.execute(
         select(
             stage.pipeline,
@@ -380,7 +396,7 @@ async def copy_counts(session: AsyncSession, now: datetime) -> CopyCounts:
         .group_by(stage.pipeline, stage.label, stage.display_order, stage.closed, stage.stage_id)
         .order_by(stage.pipeline, stage.display_order, stage.label)
     )
-    deal_pipeline = func.lower(func.btrim(func.regexp_replace(deal.pipeline, r"\s+", " ", "g")))
+    deal_pipeline = _words_of(deal.pipeline)
     unknown = await session.scalar(
         select(func.count())
         .select_from(deal)

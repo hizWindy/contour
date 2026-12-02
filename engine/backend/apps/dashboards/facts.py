@@ -24,7 +24,8 @@ the same numbers, and the tests give fixed sample facts.
 - **Its whole team** is every owner's deals: HubSpot has no Sales team set for it (TBC with Levi,
   L3). "Just me" is the person's own deals.
 - **The day a deal was won or lost** is its close date, as HubSpot's own reports count it, else
-  the day it entered its stage (TBC, T4-4).
+  the day it entered its stage (TBC, T4-4). A won deal with neither falls in no quarter: the
+  facts keep it, so the notices and the laptop's check can count it.
 - **Due this quarter**: an open deal whose close date is by the quarter's last day, a passed one
   too. Only those count toward the quarter's forecast and its pipeline cover; one with no close
   date doesn't (TBC with Levi, L2).
