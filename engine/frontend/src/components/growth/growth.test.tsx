@@ -75,6 +75,11 @@ const UNREAD: GrowthView = {
   state: 'failed',
   problem: "Core Signal took too long. It didn't answer in time.",
 }
+/** Why a HubSpot company has no numbers, in the backend's words: it waits for Levi's OK. */
+const HELD_WHY =
+  "The company is in HubSpot, so its numbers were not read. HubSpot companies go to Core Signal only after Levi's OK."
+/** So it has none, on purpose: a calm none with its reason, not a failed read. */
+const HELD: GrowthView = { state: 'none', problem: HELD_WHY }
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -95,6 +100,13 @@ describe('the Growth part, in words', () => {
     expect(growthOfPart(undefined)).toBeNull()
   })
 
+  it('keeps why there are none, when the backend says, like a hold until Levi’s OK', () => {
+    expect(growthOfPart({ state: 'none', numbers: null, problem: HELD_WHY })).toEqual(HELD)
+    expect(growthOfPart({ state: 'none', numbers: null, problem: `  ${HELD_WHY} ` })).toEqual(HELD)
+    // A blank reason is no reason: none, as before.
+    expect(growthOfPart({ state: 'none', numbers: null, problem: '  ' })).toEqual(STEADY)
+  })
+
   it('reads the lead card: its numbers, why a read gave none, or none', () => {
     const card: GrowthFacts = {
       ...numbers(),
@@ -111,6 +123,23 @@ describe('the Growth part, in words', () => {
     expect(growthOfLead({ growth: null, growth_problem: null })).toEqual(STEADY)
     // A card with neither field was made by hand, before PLAN-V30: no part.
     expect(growthOfLead({})).toBeNull()
+  })
+
+  it('reads the lead card by its state, as the company page: a hold for Levi’s OK is a calm none', () => {
+    expect(growthOfLead({ growth: null, growth_problem: HELD_WHY, growth_state: 'none' })).toEqual(
+      HELD,
+    )
+    expect(
+      growthOfLead({ growth: null, growth_problem: UNREAD.problem, growth_state: 'failed' }),
+    ).toEqual(UNREAD)
+    expect(growthOfLead({ growth: null, growth_problem: null, growth_state: 'none' })).toEqual(
+      STEADY,
+    )
+    // A failed read always says why; if it ever didn't, the part still does.
+    expect(growthOfLead({ growth: null, growth_problem: null, growth_state: 'failed' })).toEqual({
+      state: 'failed',
+      problem: 'The last try to read them failed.',
+    })
   })
 
   it("uses the backend's line, and makes the same one for a card made before it had one", () => {
@@ -324,6 +353,16 @@ describe('the full Growth part (the lead card and the company page)', () => {
     expect(screen.queryByRole('group')).toBeNull()
   })
 
+  it('says calmly why there are none, when the backend says, in muted text with no icon', () => {
+    const { container } = renderWithProviders(<GrowthPart growth={HELD} />)
+    const line = screen.getByText(GROWTH_NONE, { exact: false })
+    expect(line).toHaveTextContent(
+      "No growth numbers from Core Signal for this company. The company is in HubSpot, so its numbers were not read. HubSpot companies go to Core Signal only after Levi's OK.",
+    )
+    expect(line).toHaveClass('text-muted-foreground')
+    expect(container.querySelector('svg')).toBeNull()
+  })
+
   it('says why a read gave none, in plain words, after an icon', () => {
     const { container } = renderWithProviders(<GrowthPart growth={UNREAD} />)
     const line = screen.getByText(GROWTH_FAILED, { exact: false })
@@ -354,6 +393,16 @@ describe("call prep's short Growth part", () => {
   it('says there are no numbers in a few words, like its other facts', () => {
     renderWithProviders(<GrowthBrief growth={STEADY} />)
     expect(screen.getByText(GROWTH_NONE_SHORT)).toBeInTheDocument()
+  })
+
+  it('says calmly why there are none, when the backend says, with no icon', () => {
+    const { container } = renderWithProviders(<GrowthBrief growth={HELD} />)
+    const line = screen.getByText(/^No numbers from Core Signal\./)
+    expect(line).toHaveTextContent(
+      "No numbers from Core Signal. The company is in HubSpot, so its numbers were not read. HubSpot companies go to Core Signal only after Levi's OK.",
+    )
+    expect(line).toHaveClass('text-muted-foreground')
+    expect(container.querySelector('svg')).toBeNull()
   })
 
   it('says why a read failed', () => {

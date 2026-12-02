@@ -7,7 +7,9 @@
  * - **numbers:** the newest saved numbers, with the line the backend wrote for them, like "240
  *   staff, up 22% in 12 months (Core Signal, 3 Dec)".
  * - **none:** no numbers. Core Signal is off, wasn't asked, or doesn't know the company. Nothing
- *   to do, so the words stay calm.
+ *   to do, so the words stay calm. The backend may say why it wasn't asked (`problem`, and the lead
+ *   card's `growth_problem` with `growth_state` none), like a HubSpot company held back from Core
+ *   Signal until Levi's OK: the reason follows, as calm.
  * - **failed:** the newest read gave none, and the backend says why in plain words, like "Core
  *   Signal took too long. It didn't answer in time."
  *
@@ -25,7 +27,11 @@ export type GrowthNumbers = GrowthSummary & { headcount_au_12m_ago?: number | nu
 
 export type GrowthView =
   | { state: 'numbers'; numbers: GrowthNumbers }
-  | { state: 'none' }
+  | {
+      state: 'none'
+      /** Why none were read, when the backend says: a HubSpot company held until Levi's OK. */
+      problem?: string
+    }
   | { state: 'failed'; problem: string }
 
 export const GROWTH_TITLE = 'Growth'
@@ -65,26 +71,36 @@ export function growthOfPart(part: GrowthPart | undefined): GrowthView | null {
   if (part.state === 'failed') {
     return { state: 'failed', problem: part.problem?.trim() || FAILED_WHY }
   }
-  return { state: 'none' }
+  const why = part.state === 'none' ? part.problem?.trim() : ''
+  return why ? { state: 'none', problem: why } : { state: 'none' }
 }
 
 /**
- * The lead card's numbers, or why its read gave none. The API always sends both fields (null when
- * empty); a card with neither field is one made by hand in a test, and shows no part.
+ * The lead card's growth fields. `growth_state` is the company page's `state`, for the card (new
+ * in PLAN-V30's polish). It is named here from the Growth part's own states until the website's
+ * types are made again from the API contract, which adds it to `LeadDetail`.
  */
-export function growthOfLead(
-  lead: Pick<LeadDetail, 'growth' | 'growth_problem'>,
-): GrowthView | null {
+type LeadGrowth = Pick<LeadDetail, 'growth' | 'growth_problem'> & {
+  readonly growth_state?: GrowthPart['state']
+}
+
+/**
+ * The lead card's numbers, or why it has none, read as the company page's part is: a HubSpot
+ * company held back until Levi's OK is a calm none with its reason, and only a read that failed
+ * is failed. A card from a server before `growth_state` reads a reason as a failed read, as
+ * before. The API always sends `growth` and `growth_problem` (null when empty); a card with
+ * neither is one made by hand in a test, and shows no part.
+ */
+export function growthOfLead(lead: LeadGrowth): GrowthView | null {
   if (lead.growth === undefined && lead.growth_problem === undefined) {
     return null
   }
   if (lead.growth) {
     return { state: 'numbers', numbers: lead.growth }
   }
-  if (lead.growth_problem?.trim()) {
-    return { state: 'failed', problem: lead.growth_problem.trim() }
-  }
-  return { state: 'none' }
+  const problem = lead.growth_problem?.trim() || null
+  const state = lead.growth_state ?? (problem ? 'failed' : 'none')
+  return growthOfPart({ state, numbers: null, problem })
 }
 
 interface MonthParts {

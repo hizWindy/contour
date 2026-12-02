@@ -15,15 +15,19 @@ import {
   itemOf,
   listGroup,
   moduleGroups,
+  moveReasonOf,
   stepGroup,
   type RowAccess,
 } from './actions'
 import {
   BD,
+  BIG_MOVE_ROW,
   CALL_ROW,
   FOLLOW_UP_ROW,
   FUNNEL,
   LATE_ROW,
+  LEAD_LINK,
+  LEAD_MOVE_ROW,
   OPEN_DEAL_ROW,
   OVERVIEW,
   PRE_READ_ROW,
@@ -121,6 +125,34 @@ describe('a row', () => {
       href: null,
       facts: [],
     })
+  })
+
+  it('opens a company not in HubSpot yet at its own page here, never the Companies list', () => {
+    // A lead the Lead Finder found: no HubSpot id, and its card is its page (choice 15).
+    expect(itemOf(LEAD_MOVE_ROW, ALL, 'team')).toMatchObject({
+      name: 'Sample Raising',
+      href: LEAD_LINK,
+      facts: [],
+      actions: [],
+    })
+    // Its own page isn't a Companies page, so the Companies tick doesn't decide it.
+    expect(itemOf(LEAD_MOVE_ROW, { ...ALL, companies: false }, 'team').href).toBe(LEAD_LINK)
+    // A link that isn't a page of this app is never drawn, and there is no Companies page.
+    for (const link of ['https://example.com/leads/1', '//example.com/leads/1', null]) {
+      const odd = { ...LEAD_MOVE_ROW, company: { ...LEAD_MOVE_ROW.company, link } }
+      expect(itemOf(odd, ALL, 'team').href, String(link)).toBeNull()
+    }
+    // A HubSpot company's big move opens its page, with Call now.
+    expect(itemOf(BIG_MOVE_ROW, ALL, 'team')).toMatchObject({
+      href: '/companies/305',
+      facts: ['Jo Sample'],
+      actions: [{ key: 'call_now', href: '/companies/305?prep=1' }],
+    })
+  })
+
+  it('has no Call now without a HubSpot company: call prep needs one', () => {
+    const asked = { ...LEAD_MOVE_ROW, actions: BIG_MOVE_ROW.actions }
+    expect(actionsOf(asked, ALL)).toEqual([])
   })
 })
 
@@ -275,10 +307,61 @@ describe('the Overview’s Needs you today', () => {
     expect(groups.map((group) => [group.key, group.title, group.count])).toEqual([
       ['module:bd', 'BD pipeline', false],
       ['module:sales', 'Sales pipeline', false],
+      // Core Signal's big move ends it, in Today's and My accounts' words (choice 15).
+      ['module:big_move', 'Jump on this now', false],
     ])
     expect(groups[1]?.items[0]).toMatchObject({
       key: 'sales:late_deal:d-901',
       name: 'Northwind - Fitout',
     })
+    expect(groups[2]?.items[0]).toMatchObject({ key: 'big_move:41', name: 'Sample Freight' })
+  })
+})
+
+describe('a big move, as Today and My accounts say a move', () => {
+  const said = (line: string) => moveReasonOf({ ...BIG_MOVE_ROW, line })
+
+  it('says the move once, with its icon, then Core Signal and the day it was found', () => {
+    expect(moveReasonOf(BIG_MOVE_ROW)).toEqual({
+      kind: 'leader',
+      text: 'A new COO',
+      // 12 pm on 27 Nov in Melbourne.
+      day: '2026-11-27',
+      source: 'Core Signal',
+      url: null,
+      jump: true,
+    })
+    expect(moveReasonOf(LEAD_MOVE_ROW)).toMatchObject({
+      kind: 'growth',
+      text: 'A capital raise (Series B, A$12M)',
+      day: '2026-11-26',
+    })
+  })
+
+  it('gives each kind of move the icon My accounts gives it', () => {
+    expect(
+      said('Jump on this now: a new office in Perth. Found by Core Signal on 27 Nov.'),
+    ).toMatchObject({
+      kind: 'office',
+      text: 'A new office in Perth',
+    })
+    expect(
+      said(
+        'Jump on this now: staff in Australia up 18% since 3 Nov (220 to 260). Found by Core Signal on 27 Nov.',
+      ),
+    ).toMatchObject({ kind: 'growth', text: 'Staff in Australia up 18% since 3 Nov (220 to 260)' })
+    expect(
+      said('Jump on this now: a new managing director. Found by Core Signal on 1 Dec.'),
+    ).toMatchObject({
+      kind: 'leader',
+    })
+  })
+
+  it('leaves the line as it is when it is in other words, or not a big move', () => {
+    expect(said('A new COO at Sample Freight.')).toBeNull()
+    expect(said('Jump on this now. Found by Core Signal on 27 Nov.')).toBeNull()
+    expect(moveReasonOf(FOLLOW_UP_ROW)).toBeNull()
+    // No day known: Core Signal alone.
+    expect(moveReasonOf({ ...BIG_MOVE_ROW, at: null })?.day).toBeNull()
   })
 })

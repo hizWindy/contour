@@ -44,7 +44,7 @@ describe.each([
     renderAt('/dashboards/sales', { me: ADMIN, list: listOf([SALES_MODULE]) })
     const question = await salesShown()
     expect(question).toHaveTextContent(
-      'Probably. $900k won of $1.5M this quarter. Forecast $1.53M by 31 Dec. 1 deal has gone quiet.',
+      'Probably. A$900K won of A$1.5M this quarter. Forecast A$1.53M by 31 Dec. 1 deal has gone quiet.',
     )
     expect(within(question).getByText('Probably.')).toHaveClass('font-semibold')
     const [won, cover, rate, quiet] = cardsOf()
@@ -139,7 +139,7 @@ describe('the money won against the pace', () => {
     expect(cover).toHaveTextContent('No target')
     expect(cover).toHaveTextContent('Cover needs a target')
     expect(screen.getByRole('region', { name: SALES.question })).toHaveTextContent(
-      '$900k won this quarter.',
+      'A$900K won this quarter.',
     )
   })
 })
@@ -222,7 +222,7 @@ describe('Do next and its buttons', () => {
     expect(task()).toMatchObject({
       subject: 'Nudge Northwind',
       kind: 'call',
-      body: 'Northwind - Fitout: Close date passed 5 days ago. Qualified Deal, $450k.',
+      body: 'Northwind - Fitout: Close date passed 5 days ago. Qualified Deal, A$450K.',
       company: { found: { key: '301', name: 'Northwind' } },
     })
     closeCard()
@@ -239,7 +239,7 @@ describe('Do next and its buttons', () => {
     expect(task()).toMatchObject({
       subject: 'Hand over Sample Freight - Fitout to Ops',
       kind: 'todo',
-      body: 'Sample Freight - Fitout: Won 2 days ago. $350k.',
+      body: 'Sample Freight - Fitout: Won 2 days ago. A$350K.',
     })
     expect(server.sent.filter((one) => one.method !== 'GET')).toEqual([])
   })

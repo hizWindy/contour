@@ -17,6 +17,8 @@
  * - **A group shows its full count** beside its title when only its first rows are listed
  *   (`total`), with one line under it (`note`): "The 25 most urgent of 40." A group that always
  *   holds one row can leave its count out (`count: false`).
+ * - **The page may draw a row's why** (`renderWhy`) where another page already says the same
+ *   thing its own way: the Overview's big move is said as Today says a move.
  */
 import {
   AlarmClockPlus,
@@ -27,7 +29,7 @@ import {
   Phone,
   type LucideIcon,
 } from 'lucide-react'
-import { useId } from 'react'
+import { useId, type ReactElement } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -49,6 +51,8 @@ export interface DoNextListProps {
   onAction: (item: DoNextItem, action: DoNextAction) => void
   /** A group's button ("Draft all 4") was clicked. */
   onGroupAction?: (group: DoNextGroup, action: DoNextAction) => void
+  /** A row's why as the page draws it. Nothing (null): the row's `why` line, as it is. */
+  renderWhy?: (item: DoNextItem) => ReactElement | null
   /** Default "Do next". */
   title?: string
   /** Default: "Drafts go to the Assistant for you to check. Nothing is sent on its own." */
@@ -123,8 +127,17 @@ function ActionButton({
   )
 }
 
-function Row({ item, onAction }: { item: DoNextItem; onAction: DoNextListProps['onAction'] }) {
+function Row({
+  item,
+  onAction,
+  renderWhy,
+}: {
+  item: DoNextItem
+  onAction: DoNextListProps['onAction']
+  renderWhy?: DoNextListProps['renderWhy']
+}) {
   const facts = item.facts ?? []
+  const drawn = renderWhy?.(item) ?? null
   return (
     <li
       data-item={item.key}
@@ -140,7 +153,11 @@ function Row({ item, onAction }: { item: DoNextItem; onAction: DoNextListProps['
             item.name
           )}
         </p>
-        <p className="text-ui text-pretty text-foreground">{item.why}</p>
+        {drawn === null ? (
+          <p className="text-ui text-pretty text-foreground">{item.why}</p>
+        ) : (
+          <div className="text-ui">{drawn}</div>
+        )}
         {facts.length > 0 ? (
           <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-caption text-muted-foreground">
             {facts.map((fact, index) => (
@@ -171,6 +188,7 @@ export function DoNextList({
   groups,
   onAction,
   onGroupAction,
+  renderWhy,
   title = DO_NEXT,
   hint = DO_NEXT_HINT,
   emptyText = DO_NEXT_EMPTY,
@@ -233,7 +251,7 @@ export function DoNextList({
             </div>
             <ul className="divide-y">
               {group.items.map((item) => (
-                <Row key={item.key} item={item} onAction={onAction} />
+                <Row key={item.key} item={item} onAction={onAction} renderWhy={renderWhy} />
               ))}
             </ul>
           </div>

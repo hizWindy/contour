@@ -20,10 +20,16 @@
  * name already says it. The name opens the deal on the Deals tab while it is open, else its
  * company.
  *
+ * **A company not in HubSpot yet** (a lead the Lead Finder found, on the Overview's big move) has
+ * no HubSpot id: its name opens its own page here (`company.link`, like `/leads/<id>`), and it has
+ * no Call now, since call prep needs a HubSpot company.
+ *
  * Nothing is sent on its own: each card or page has its own check and send. Pure code, tested
  * without a page (`actions.test.ts`); the clicks themselves are `use-row-actions.ts`.
  */
 import type {
+  AccountReason,
+  AccountReasonKind,
   DashboardFunnel,
   DashboardFunnelStep,
   DashboardRow,
@@ -31,8 +37,9 @@ import type {
 } from '@/api/types'
 import { preReadHref } from '@/apps/companies/meetings/params'
 import type { DoNextAction, DoNextGroup, DoNextItem, DoNextKind } from '@/components/dashboards'
-import { safeHref } from '@/lib/safe-href'
-import { firstOf, kindTitle, stoppedTitle } from './words'
+import { melbourneDate } from '@/lib/format'
+import { appPath, safeHref } from '@/lib/safe-href'
+import { CORE_SIGNAL, firstOf, kindTitle, stoppedTitle } from './words'
 
 export type RowActionKey = DashboardRow['actions'][number]['action']
 
@@ -90,7 +97,8 @@ function placeOf(
 ): { href: string; external: boolean } | null | 'left out' {
   switch (action) {
     case 'call_now':
-      return access.companies
+      // Call prep is a HubSpot company's: a company not in HubSpot yet has none.
+      return access.companies && row.company.hubspot_id
         ? { href: prepHref(row.company.hubspot_id), external: false }
         : 'left out'
     case 'open_deal': {
@@ -141,13 +149,19 @@ export function actionsOf(
   })
 }
 
-/** Where a row's name goes: an open deal on the Deals tab, else the company's page, if allowed. */
+/**
+ * Where a row's name goes: an open deal on the Deals tab; a company's own page here when the
+ * server names one (`link`: a lead not in HubSpot yet); else the company's page, if allowed. A
+ * company with neither goes nowhere, never to the Companies list.
+ */
 function nameHref(row: DashboardRow, access: RowAccess): string | null {
   // A won deal is closed in HubSpot, so the Deals tab doesn't open it: its company does.
   if (row.deal && row.deal_id && row.kind !== 'won_deal' && access.deals) {
     return dealHref(row.deal_id)
   }
-  return access.companies ? companyHref(row.company.hubspot_id) : null
+  const own = appPath(row.company.link)
+  if (own !== null) return own
+  return row.company.hubspot_id && access.companies ? companyHref(row.company.hubspot_id) : null
 }
 
 /**
@@ -162,6 +176,41 @@ function factsOf(row: DashboardRow, owners: boolean): string[] {
   }
   if (owners && row.owner) facts.push(row.owner)
   return facts
+}
+
+/** "Jump on this now: " before a big move's words. Its group's title says it once. */
+const JUMP_START = /^jump on this now(?::\s*|$)/i
+/** ". Found by Core Signal on 27 Nov." after them: the source and the day go under the words. */
+const FOUND_END = /\.\s*found by core signal on [^.]*\.?$/i
+/** A move's icon, as My accounts and Today give it; a jump in headcount or a raise is growth. */
+const MOVE_KINDS: readonly (readonly [RegExp, AccountReasonKind])[] = [
+  [/^a new office\b/i, 'office'],
+  [/^a new\b/i, 'leader'],
+]
+
+/**
+ * The Overview's big move (`big_move`, choice 15) as Today and My accounts say a move: "A new COO",
+ * with its icon, then "Core Signal" and the day it was found. The server sends one line, "Jump on
+ * this now: a new COO. Found by Core Signal on 27 Nov.", so the words and the icon come from it
+ * (the server's own patterns, `core/coresignal/moves.py`). Null for another row, or for a line in
+ * other words: the row then shows the server's line as it is.
+ */
+export function moveReasonOf(
+  row: Pick<DashboardRow, 'kind' | 'line' | 'at'>,
+): AccountReason | null {
+  if (row.kind !== 'big_move') return null
+  const line = row.line.trim()
+  if (!FOUND_END.test(line)) return null
+  const said = line.replace(FOUND_END, '').replace(JUMP_START, '').trim()
+  if (!said) return null
+  return {
+    kind: MOVE_KINDS.find(([words]) => words.test(said))?.[1] ?? 'growth',
+    text: `${said.charAt(0).toUpperCase()}${said.slice(1)}`,
+    day: (row.at && melbourneDate(row.at)) || null,
+    source: CORE_SIGNAL,
+    url: null,
+    jump: true,
+  }
 }
 
 /** One row of the list: the company or the deal, why it is here, whose it is, and its buttons. */

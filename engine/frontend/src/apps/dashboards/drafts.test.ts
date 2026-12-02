@@ -84,7 +84,7 @@ describe('a deal’s tasks (Sales)', () => {
       subject: 'Nudge Northwind',
       kind: 'call',
       due: '2026-12-04',
-      body: 'Northwind - Fitout: Close date passed 5 days ago. Qualified Deal, $450k.',
+      body: 'Northwind - Fitout: Close date passed 5 days ago. Qualified Deal, A$450K.',
       company: { found: { key: '301', name: 'Northwind' } },
     })
   })
@@ -94,21 +94,21 @@ describe('a deal’s tasks (Sales)', () => {
       subject: 'Send the proposal to Sample Systems',
       kind: 'email',
       due: '2026-12-04',
-      body: 'Level 12 refit: Proposal asked for 3 days ago. Proposal Requested, $300k.',
+      body: 'Level 12 refit: Proposal asked for 3 days ago. Proposal Requested, A$300K.',
     })
   })
 
   it('a deal’s follow-up and its hand-over to Ops name the deal in their words', () => {
     expect(followUpDraft(DEAL_FOLLOW_UP_ROW, 'u-1', THURSDAY)).toMatchObject({
       subject: 'Follow up with Bluegum Sample',
-      body: 'Bluegum Sample - Office: Proposal in, no contact for 9 days. Proposal Submitted, $250k.',
+      body: 'Bluegum Sample - Office: Proposal in, no contact for 9 days. Proposal Submitted, A$250K.',
     })
     const handOver = WON_ROW.actions[0]?.reminder
     if (!handOver) throw new Error('no hand-over')
     expect(reminderDraft(WON_ROW, handOver, 'u-1', THURSDAY)).toMatchObject({
       subject: 'Hand over Sample Freight - Fitout to Ops',
       kind: 'todo',
-      body: 'Sample Freight - Fitout: Won 2 days ago. $350k.',
+      body: 'Sample Freight - Fitout: Won 2 days ago. A$350K.',
     })
   })
 })

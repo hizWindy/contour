@@ -796,6 +796,25 @@ describe('DoNextList', () => {
     )
     expect(screen.getByText('The 2 most urgent of 28.')).toBeInTheDocument()
   })
+
+  it('lets the page draw a row’s why, and keeps the plain line where it draws nothing', () => {
+    renderWithProviders(
+      <DoNextList
+        groups={GROUPS}
+        onAction={() => undefined}
+        renderWhy={(item) =>
+          item.key === 'northwind' ? <span data-testid="drawn">A new COO</span> : null
+        }
+      />,
+    )
+    const list = screen.getByRole('region', { name: 'Do next' })
+    expect(within(list).getByTestId('drawn')).toHaveTextContent('A new COO')
+    expect(within(list).queryByText('Called 9 days ago, no meeting since.')).toBeNull()
+    expect(within(list).getByText('Called twice.')).toBeInTheDocument()
+    // The rest of the row stays: its name, its facts and its buttons.
+    expect(within(list).getByRole('link', { name: 'Northwind' })).toBeInTheDocument()
+    expect(within(list).getByText('120 staff')).toBeInTheDocument()
+  })
 })
 
 describe('ScopeSwitch', () => {

@@ -8,15 +8,18 @@
  *    headline number as that dashboard shows it (status, target, trend), named by the dashboard
  *    over it, its answer line as its one line of why, and a link that opens it in the same scope.
  * 3. **Needs you today:** the most urgent row of each dashboard, under the dashboard's name, with
- *    its buttons, which work as they do on the dashboard itself.
+ *    its buttons, which work as they do on the dashboard itself. Then Core Signal's newest big move
+ *    (choice 15) under "Jump on this now", said as Today and My accounts say a move: the move with
+ *    its icon, then "Core Signal" and its day, never a link to Core Signal (`moveReasonOf`).
  *
  * No charts. With no other dashboard open to this person, the answer and the notices say so, and
  * nothing else shows.
  */
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router'
+import { ReasonLine } from '@/apps/research/reason'
 import { DoNextList, KpiCard, KpiGrid, QuestionCard } from '@/components/dashboards'
-import { moduleGroups } from './actions'
+import { moduleGroups, moveReasonOf } from './actions'
 import { answerOf, kpiOf } from './map'
 import { dashboardHref } from './params'
 import type { ViewProps } from './standard-view'
@@ -94,6 +97,11 @@ export function OverviewView({ dashboard, scope }: ViewProps) {
           onAction={(item, action) => {
             const row = rows.find((one) => one.key === item.key)
             if (row) actions.onRow(row, action.key)
+          }}
+          renderWhy={(item) => {
+            const row = rows.find((one) => one.key === item.key)
+            const reason = row ? moveReasonOf(row) : null
+            return reason ? <ReasonLine reason={reason} /> : null
           }}
         />
       ) : null}

@@ -62,6 +62,22 @@ export function hostOf(value: unknown): string | null {
   return new URL(href).hostname.replace(/^www\./, '')
 }
 
+/**
+ * A page of this app that the backend names, like a lead's `/leads/<id>` (PLAN-V30 choice 15): a
+ * path from the site's root, or `null`. `//host` and `/\host` are other sites to a browser, so a
+ * second `/` at the start and any backslash give `null`, as do spaces, control characters and more
+ * than 500 characters. Safe for a `Link`'s `to`.
+ */
+export function appPath(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > MAX_URL_LENGTH || hasBlankOrControl(value)) {
+    return null
+  }
+  if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) {
+    return null
+  }
+  return value
+}
+
 const DOMAIN_PATTERN =
   /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i
 

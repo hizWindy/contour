@@ -89,6 +89,24 @@ describe("the lead card's Growth part", () => {
     expect(growthSection()).toHaveTextContent(
       "No growth numbers from Core Signal. Core Signal took too long. It didn't answer in time.",
     )
+    expect(growthSection().querySelector('svg.lucide-circle-alert')).not.toBeNull()
+  })
+
+  it('says calmly why a HubSpot company has none: it waits for Levi’s OK, so no icon', () => {
+    const why =
+      "The company is in HubSpot, so its numbers were not read. HubSpot companies go to Core Signal only after Levi's OK."
+    // `growth_state` is the API's since PLAN-V30's polish: added here as the server sends it.
+    const lead = {
+      ...makeLead({ company: 'Sample Held Pty Ltd', growth: null, growth_problem: why }),
+      growth_state: 'none' as const,
+    }
+    renderWithProviders(<OverviewTab lead={lead} />)
+    const growth = within(growthSection())
+    const line = growth.getByText(/^No growth numbers from Core Signal for this company\./)
+    expect(line).toHaveTextContent(`No growth numbers from Core Signal for this company. ${why}`)
+    expect(line).toHaveClass('text-muted-foreground')
+    // No warning icon: a failed read has one, a hold has nothing to fix.
+    expect(growthSection().querySelector('svg.lucide-circle-alert')).toBeNull()
   })
 
   it('has no Growth part on a card made before PLAN-V30, which has neither field', () => {

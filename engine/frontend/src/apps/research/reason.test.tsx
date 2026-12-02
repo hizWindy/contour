@@ -9,10 +9,13 @@ import type { AccountReason } from '@/api/types'
 import { renderWithProviders } from '@/test/render'
 import { JumpBadge, ReasonLine } from './reason'
 
-/** A move as My accounts' scan sends it (`rank.move_reason`): no link, Core Signal's words. */
+/**
+ * A move as My accounts' scan sends it (`rank.move_reason`): no link, and the move's words alone,
+ * since the source under them names Core Signal.
+ */
 const MOVE: AccountReason = {
   kind: 'leader',
-  text: 'Core Signal: a new COO.',
+  text: 'A new COO.',
   day: '2026-11-12',
   source: 'Core Signal',
   url: null,
@@ -29,7 +32,9 @@ describe("a Core Signal move in My accounts' reasons", () => {
     )
     const pick = within(screen.getByTestId('pick'))
     expect(pick.getByText('Jump on this now')).toBeInTheDocument()
-    expect(pick.getByText('Core Signal: a new COO.')).toBeInTheDocument()
+    expect(pick.getByText('A new COO.')).toBeInTheDocument()
+    // Core Signal once: the source under the words.
+    expect(pick.getAllByText(/Core Signal/)).toHaveLength(1)
     expect(pick.getByText('Core Signal')).toBeInTheDocument()
     expect(pick.getByText('12 Nov 2026')).toBeInTheDocument()
     expect(pick.queryByRole('link')).toBeNull()

@@ -10,8 +10,10 @@
  * - `GrowthBrief`, for call prep's quick look: the same line, the headcounts and job ads in one
  *   short line under it, and a small line chart beside them.
  *
- * With no numbers, one calm line says so. A read that failed says why, in the backend's plain
- * words, after an icon, so it never rests on colour.
+ * With no numbers, one calm line says so, and why when the backend says (a HubSpot company held
+ * back from Core Signal until Levi's OK), all in muted text with no icon: there is nothing to fix.
+ * A read that failed says why, in the backend's plain words, after an icon, so it never rests on
+ * colour.
  */
 import { CircleAlert } from 'lucide-react'
 import type { MonthCount } from '@/api/types'
@@ -105,8 +107,11 @@ export interface GrowthPartProps {
 export function GrowthPart({ growth, className }: GrowthPartProps) {
   if (growth.state === 'none') {
     return (
-      <p data-slot="growth" className={cn('text-ui text-pretty text-muted-foreground', className)}>
-        {GROWTH_NONE}
+      <p
+        data-slot="growth"
+        className={cn('max-w-prose text-ui text-pretty text-muted-foreground', className)}
+      >
+        {growth.problem ? `${GROWTH_NONE} ${growth.problem}` : GROWTH_NONE}
       </p>
     )
   }
@@ -144,7 +149,11 @@ export function GrowthPart({ growth, className }: GrowthPartProps) {
 /** The short part: call prep's quick look, where every fact is one or two lines. */
 export function GrowthBrief({ growth }: { growth: GrowthView }) {
   if (growth.state === 'none') {
-    return <span className="text-muted-foreground">{GROWTH_NONE_SHORT}</span>
+    return (
+      <span className="text-muted-foreground">
+        {growth.problem ? `${GROWTH_NONE_SHORT}. ${growth.problem}` : GROWTH_NONE_SHORT}
+      </span>
+    )
   }
   if (growth.state === 'failed') {
     return <Failed problem={growth.problem} short />

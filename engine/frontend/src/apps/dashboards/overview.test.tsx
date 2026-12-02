@@ -14,6 +14,9 @@ import { asked, meAs } from './fake-server'
 import {
   BD,
   BD_MODULE,
+  BIG_MOVE_ROW,
+  LEAD_LINK,
+  LEAD_MOVE_ROW,
   listOf,
   OVERVIEW,
   OVERVIEW_MODULE,
@@ -87,10 +90,65 @@ describe('needs you today', () => {
       within(list)
         .getAllByRole('heading', { level: 3 })
         .map((one) => one.textContent),
-    ).toEqual(['BD pipeline', 'Sales pipeline'])
+    ).toEqual(['BD pipeline', 'Sales pipeline', 'Jump on this now'])
     expect(
       [...list.querySelectorAll<HTMLElement>('[data-item]')].map((item) => item.dataset.item),
-    ).toEqual(['bd:pre_read:304', 'sales:late_deal:d-901'])
+    ).toEqual(['bd:pre_read:304', 'sales:late_deal:d-901', 'big_move:41'])
+  })
+
+  it('ends with Core Signal’s big move, said as Today says a move, with Call now', async () => {
+    renderAt('/dashboards/overview', { me: ADMIN, list: ALL })
+    await overviewShown()
+    const list = screen.getByRole('region', { name: 'Needs you today' })
+    const move = within(list.querySelector<HTMLElement>('[data-item="big_move:41"]') ?? list)
+    expect(move.getByRole('link', { name: 'Sample Freight' })).toHaveAttribute(
+      'href',
+      '/companies/305',
+    )
+    // The move once (the group's title says "Jump on this now"), its icon, then where and when.
+    expect(move.getByText('A new COO')).toBeInTheDocument()
+    expect(move.queryByText(/Jump on this now/)).toBeNull()
+    expect(move.getByText('Core Signal')).toBeInTheDocument()
+    expect(move.getByText('27 Nov 2026')).toBeInTheDocument()
+    expect(list.querySelector('[data-item="big_move:41"] svg.lucide-user-check')).not.toBeNull()
+    // Core Signal has no page for each company: its name, never a link to it.
+    expect(move.queryByRole('link', { name: /Core Signal/ })).toBeNull()
+    expect(move.getByText('Jo Sample')).toBeInTheDocument()
+    expect(move.getByRole('link', { name: 'Call now, Sample Freight' })).toHaveAttribute(
+      'href',
+      '/companies/305?prep=1',
+    )
+  })
+
+  it('opens a lead’s own page from its name, with no Call now: it isn’t in HubSpot yet', async () => {
+    const { user, router } = renderAt('/dashboards/overview', {
+      me: ADMIN,
+      list: ALL,
+      modules: {
+        overview: { ...OVERVIEW, do_next: [...OVERVIEW.do_next.slice(0, 2), LEAD_MOVE_ROW] },
+      },
+    })
+    await overviewShown()
+    const list = screen.getByRole('region', { name: 'Needs you today' })
+    const move = within(list.querySelector<HTMLElement>('[data-item="big_move:42"]') ?? list)
+    expect(move.getByText('A capital raise (Series B, A$12M)')).toBeInTheDocument()
+    expect(move.queryByRole('button')).toBeNull()
+    expect(move.queryAllByRole('link').map((one) => one.getAttribute('href'))).toEqual([LEAD_LINK])
+    await user.click(move.getByRole('link', { name: 'Sample Raising' }))
+    expect(router.state.location.pathname).toBe(LEAD_LINK)
+  })
+
+  it('shows the server’s line as it is when it can’t be said the way Today says it', async () => {
+    const odd = { ...BIG_MOVE_ROW, line: 'A new COO at Sample Freight.' }
+    renderAt('/dashboards/overview', {
+      me: ADMIN,
+      list: ALL,
+      modules: { overview: { ...OVERVIEW, do_next: [odd] } },
+    })
+    await overviewShown()
+    const list = screen.getByRole('region', { name: 'Needs you today' })
+    expect(within(list).getByRole('heading', { level: 3 })).toHaveTextContent('Jump on this now')
+    expect(within(list).getByText('A new COO at Sample Freight.')).toBeInTheDocument()
   })
 
   it('has buttons that work as on the dashboard itself, and send nothing on their own', async () => {
