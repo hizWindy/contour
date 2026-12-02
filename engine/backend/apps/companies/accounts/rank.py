@@ -14,6 +14,8 @@ elsewhere (a report sign's words) loses any email address or phone number (`scru
   - a big move Core Signal saw (PLAN-V30 T2-3: the monthly tracking's comparison of two reads, or
     a change alert, core/coresignal/moves.py) in the last 31 days: a headcount jump, a new senior
     leader, a new office or a capital raise. 30 points, and always "Jump on this now".
+  Core Signal's two say their change only, like "A new COO.", as Today does: the source under
+  the words names Core Signal, so the words don't say it again.
 - **The score** is the best reason's points, 5 more for each of the next two, and the last
   activity's: worked in the last 30 days, 10 fewer (someone is on it); quiet for 6 months to 2
   years, 10 more; quiet for longer, or never worked, 5 more.
@@ -177,10 +179,11 @@ def sign_reason(
 
 
 def growth_reason(words: str, *, read_on: date, today: date) -> Reason | None:
-    """Core Signal's saved numbers that met the rules' growth marks (PLAN-V30 T1-3), in the
-    sign's words, like "Core Signal: its headcount grew 24% in 12 months (250 to 310).". Dated the
-    day Core Signal was read. None when that was more than `GROWTH_DAYS` ago: older numbers are
-    no change this month. Core Signal has no page for each company, so there is no link."""
+    """Core Signal's saved numbers that met the rules' growth marks (PLAN-V30 T1-3), in words
+    that leave Core Signal out, since the source under them names it, like "Its headcount grew
+    24% in 12 months (250 to 310).". Dated the day Core Signal was read. None when that was more
+    than `GROWTH_DAYS` ago: older numbers are no change this month. Core Signal has no page for
+    each company, so there is no link."""
     if read_on > today or (today - read_on).days > GROWTH_DAYS:
         return None
     return Reason(
@@ -193,17 +196,24 @@ def growth_reason(words: str, *, read_on: date, today: date) -> Reason | None:
     )
 
 
+def sentence(words: str) -> str:
+    """Words as a sentence: a capital first letter and one full stop, the rest as it is, so "a
+    new COO" gives "A new COO." (never "A new coo.")."""
+    said = words.strip().rstrip(" .")
+    return f"{said[:1].upper()}{said[1:]}."
+
+
 def move_reason(move: Move, *, found_on: date, today: date) -> Reason | None:
-    """A big move Core Signal saw (PLAN-V30 T2-3), in its words without "Jump on this now", like
-    "Core Signal: a new COO.". Always Jump on this now, while it was found in the last
-    `MOVE_DAYS`; dated the move's own day when known, else the day it was found. No link: Core
-    Signal has no page for each company."""
+    """A big move Core Signal saw (PLAN-V30 T2-3), in its words without "Jump on this now" and
+    without Core Signal, which the source under them names, like "A new COO.": Today's words for
+    the same move. Always Jump on this now, while it was found in the last `MOVE_DAYS`; dated the
+    move's own day when known, else the day it was found. No link: Core Signal has no page for
+    each company."""
     if found_on > today or (today - found_on).days > MOVE_DAYS:
         return None
-    what = move.words.removeprefix(f"{JUMP_WORDS}: ").rstrip(" .")
     return Reason(
         kind=MOVE_KINDS[move.kind],
-        text=f"{GROWTH_SOURCE}: {what}.",
+        text=sentence(move.words.removeprefix(f"{JUMP_WORDS}: ")),
         day=move.on or found_on,
         source=GROWTH_SOURCE,
         url=None,

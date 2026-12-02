@@ -80,6 +80,7 @@ from apps.lead_finder.coresignal_company import (
     growth_for_card,
     growth_headcount,
     growth_problem_of,
+    growth_state_of,
     is_core_signal_link,
     kept_from_core_signal,
     kept_office_roles,
@@ -183,6 +184,7 @@ from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import Claude, ClaudeError, ClaudeUnavailable, Reply, WebTools
 from core.config import Settings
 from core.coresignal.client import CoreSignal, get_coresignal
+from core.coresignal.growth import GrowthState
 from core.hubspot.matching import (
     HubSpotMatch,
     MatchCandidate,
@@ -328,12 +330,12 @@ class ResearchCost(BaseModel):
 
 
 class LeadCard(BaseModel):
-    # PLAN-V29 T2-3's growth numbers, and PLAN-V30's growth_problem, are left out of `required`
-    # in the website's types, so its test cards, written before them, still type-check. The API
-    # always sends them.
+    # PLAN-V29 T2-3's growth numbers, and PLAN-V30's growth_problem and growth_state, are left
+    # out of `required` in the website's types, so its test cards, written before them, still
+    # type-check. The API always sends them.
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
-        json_schema_extra=optional_in_types("growth", "growth_problem"),
+        json_schema_extra=optional_in_types("growth", "growth_problem", "growth_state"),
     )
 
     id: uuid.UUID
@@ -420,8 +422,8 @@ class LeadCard(BaseModel):
         "months before, the change in per cent and the job ads open, with their source and when "
         "it was read, and the sign they added; and since PLAN-V30 the headcount in Australia, the "
         "36-month line and the job ads' trend. Empty unless Core Signal is switched on and knows "
-        "the company's website: `growth_problem` then says why, when a read failed or a HubSpot "
-        "company waits for Levi's OK.",
+        "the company's website: `growth_state` and `growth_problem` then say why, when a read "
+        "failed or a HubSpot company waits for Levi's OK.",
     )
     fact_sources: list[FactSource] = Field(
         default_factory=list,
@@ -505,17 +507,30 @@ class LeadCard(BaseModel):
     )
 
     @computed_field(  # type: ignore[prop-decorator]
-        description="Why the card has no growth numbers when Core Signal was tried and gave none "
-        "(PLAN-V30 T1-1), in plain words, like 'Core Signal took too long. It didn't answer in "
-        "time.' or that a run's credits were used, or why it wasn't asked: the company is in "
-        "HubSpot, and HubSpot companies go to Core Signal only after Levi's OK. Its line in "
-        "`problems` says the same. Empty with numbers (`growth`), and when Core Signal is off, "
-        "doesn't know the company, or wasn't asked for another reason (no website, a re-fill). "
-        "Worked out from the card, never saved apart."
+        description="Why the card has no growth numbers (PLAN-V30 T1-1), in plain words. With "
+        "`growth_state` failed: why Core Signal was tried and gave none, like 'Core Signal took "
+        "too long. It didn't answer in time.' or that a run's credits were used. With none: why "
+        "it wasn't asked, calmly: 'The company is in HubSpot, so its numbers were not read. "
+        "HubSpot companies go to Core Signal only after Levi's OK.' Its line in `problems` says "
+        "the same. Empty with numbers (`growth`), and when Core Signal is off, doesn't know the "
+        "company, or wasn't asked for another reason (no website, a re-fill). Worked out from "
+        "the card, never saved apart."
     )
     @builtins.property  # the card has a field named `property`
     def growth_problem(self) -> str | None:
         return None if self.growth is not None else growth_problem_of(self.problems)
+
+    @computed_field(  # type: ignore[prop-decorator]
+        description="The card's Growth part, as the company page's `state` says it (PLAN-V30 "
+        "T1-1). numbers: Core Signal's numbers, in `growth`. none: no numbers, and nothing "
+        "failed: Core Signal is off, wasn't asked, or doesn't know the company. A HubSpot "
+        "company that waits for Levi's OK is none too, and `growth_problem` says so. failed: "
+        "the newest try gave none, and `growth_problem` says why. Worked out from the card, "
+        "never saved apart."
+    )
+    @builtins.property  # the card has a field named `property`
+    def growth_state(self) -> GrowthState:
+        return growth_state_of(self.growth is not None, self.problems)
 
 
 @dataclass

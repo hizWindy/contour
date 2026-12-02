@@ -317,6 +317,10 @@ def test_the_growth_part_is_numbers_none_or_failed_with_why() -> None:
     assert numbers.numbers == growth_summary(snapshot.record, READ)
     none = no_growth()
     assert (none.state, none.numbers, none.problem) == ("none", None, None)
+    # A HubSpot company that waits for Levi's OK: none, with its calm reason, never failed
+    waiting = no_growth("The company is in HubSpot, so its numbers were not read.")
+    assert (waiting.state, waiting.numbers) == ("none", None)
+    assert waiting.problem == "The company is in HubSpot, so its numbers were not read."
     failed = failed_part("Core Signal took too long.")
     assert (failed.state, failed.numbers, failed.problem) == (
         "failed",
@@ -334,10 +338,11 @@ def test_the_marks_count_in_whole_numbers_and_the_sign_says_only_what_met_them()
     assert not grew(None, 100, MARKS) and not grew(120, 0, MARKS)
     assert hiring(10, MARKS) and not hiring(9, MARKS) and not hiring(None, MARKS)
     assert meets_marks(100, 100, 12, MARKS) and not meets_marks(105, 100, 3, MARKS)
+    # No "Core Signal:" first: the line that shows them names Core Signal as their source
     assert growth_words(310, 250, 14, MARKS) == (
-        "Core Signal: its headcount grew 24% in 12 months (250 to 310), and it has 14 job ads open."
+        "Its headcount grew 24% in 12 months (250 to 310), and it has 14 job ads open."
     )
-    assert growth_words(120, 120, 1, GrowthMarks(20, 1)) == "Core Signal: it has 1 job ad open."
+    assert growth_words(120, 120, 1, GrowthMarks(20, 1)) == "It has 1 job ad open."
 
 
 @pytest.mark.parametrize(

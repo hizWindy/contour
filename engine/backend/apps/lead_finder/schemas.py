@@ -387,11 +387,13 @@ class LeadDetail(LeadCard):
     """The full lead card, and what a person has done with the lead."""
 
     # PLAN-V29 T1-4's reason, T2-3's growth numbers from the card and PLAN-V30's growth_problem
-    # are left out of `required` in the website's types, so the website's own cards, written
-    # before them, still type-check. The API always sends them. (This replaces the card's own
-    # `json_schema_extra`.)
+    # and growth_state are left out of `required` in the website's types, so the website's own
+    # cards, written before them, still type-check. The API always sends them. (This replaces
+    # the card's own `json_schema_extra`.)
     model_config = ConfigDict(
-        json_schema_extra=optional_in_types("useful_reason", "growth", "growth_problem")
+        json_schema_extra=optional_in_types(
+            "useful_reason", "growth", "growth_problem", "growth_state"
+        )
     )
 
     status: LeadStatus

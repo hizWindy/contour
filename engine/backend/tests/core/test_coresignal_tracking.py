@@ -301,12 +301,14 @@ def test_a_move_is_saved_once_whether_an_alert_or_the_tracking_saw_it_first() ->
 
 
 def test_a_move_is_a_jump_on_this_now_reason_for_31_days() -> None:
+    """Its words are Today's for the same move: no "Jump on this now", and no Core Signal, which
+    the source under them names."""
     today = date(2026, 12, 7)
     reason = rank.move_reason(coo(), found_on=date(2026, 12, 7), today=today)
     assert reason is not None
     assert (reason.kind, reason.text, reason.source, reason.jump) == (
         "leader",
-        "Core Signal: a new COO.",
+        "A new COO.",
         "Core Signal",
         True,
     )
@@ -314,6 +316,26 @@ def test_a_move_is_a_jump_on_this_now_reason_for_31_days() -> None:
     assert reason.points == rank.MOVE_POINTS
     assert rank.move_reason(coo(), found_on=today - timedelta(days=31), today=today) is not None
     assert rank.move_reason(coo(), found_on=today - timedelta(days=32), today=today) is None
+
+
+def test_every_kind_of_move_reads_as_its_change_only() -> None:
+    today = date(2026, 12, 7)
+    moves = [
+        Move(
+            kind="headcount_jump",
+            words="Jump on this now: staff in Australia up 18% since 3 Nov (220 to 260)",
+            on=None,
+        ),
+        Move(kind="new_office", words="Jump on this now: a new office in Perth", on=None),
+        Move(kind="capital_raise", words="Jump on this now: a capital raise (Series B)", on=None),
+    ]
+    reasons = [rank.move_reason(move, found_on=today, today=today) for move in moves]
+    assert [reason.text for reason in reasons if reason is not None] == [
+        "Staff in Australia up 18% since 3 Nov (220 to 260).",
+        "A new office in Perth.",
+        "A capital raise (Series B).",
+    ]
+    assert rank.sentence("a new CFO.") == "A new CFO."  # one full stop, and CFO kept
 
 
 # --- Which companies, in which order, inside the share ----------------------------------------
@@ -593,7 +615,7 @@ async def test_a_big_move_makes_jump_on_this_now_and_a_today_line(
         )
     first = listed.ranked[0]
     assert first.candidate.hubspot_id == "301" and first.jump
-    assert "Core Signal: a new COO." in [reason.text for reason in first.reasons]
+    assert "A new COO." in [reason.text for reason in first.reasons]
 
     # The next month's read finds nothing new: the COO and the office aren't saved twice.
     again = await tracker(session_factory, FakeCoreSignal({}, companies={FREIGHT_ID: grown})).run(

@@ -19,7 +19,8 @@ A saved record that no longer fits the code's shape is skipped, never an error.
 headcount now and 12 months before with the change in per cent, the headcount in Australia, the
 3-year line, the job ads open now and their trend, and the source and the day it was read. The
 lead card's `GrowthFacts` is this summary with the card's own fields. `GrowthPart` is the company
-page's and call prep's: the numbers, none, or why the newest try to read them failed.
+page's and call prep's: the numbers; none, with why when there is a calm reason to say, like a
+HubSpot company that waits for Levi's OK; or why the newest try to read them failed.
 
 **The marks** (`GrowthMarks`) say when numbers count as growth: the Lead Finder's
 `size.growth_numbers` (TBC with Levi), which other projects get through `AppSpec.growth_marks`.
@@ -446,21 +447,29 @@ class GrowthPart(OutModel):
     newest saved Core Signal numbers, read free. Never a reason to ask Core Signal."""
 
     state: GrowthState = Field(
-        description="numbers: Core Signal's numbers are saved, in `numbers`. none: none are saved "
-        "(Core Signal wasn't asked, or doesn't know the company). failed: the newest try to read "
-        "them gave none, and `problem` says why, like a timeout or another company's record, or "
-        "that a HubSpot company waits for Levi's OK before it goes to Core Signal"
+        description="numbers: Core Signal's numbers are saved, in `numbers`. none: none are "
+        "saved, and nothing failed: Core Signal wasn't asked, or doesn't know the company. A "
+        "HubSpot company that waits for Levi's OK before it goes to Core Signal is none too, and "
+        "`problem` says so. failed: the newest try to read them gave none, and `problem` says "
+        "why, like a timeout, a run's Core Signal credits used up, or another company's record"
     )
     numbers: GrowthSummary | None = Field(description="With numbers: the newest saved ones")
     problem: str | None = Field(
-        description="With failed: why, in plain words",
-        examples=["Core Signal took too long. It didn't answer in time."],
+        description="Why there are no numbers, in plain words. Always with failed. With none, "
+        "only when there is a reason to say, like a HubSpot company that waits for Levi's OK: "
+        "calm words, not an error. Empty otherwise",
+        examples=[
+            "Core Signal took too long. It didn't answer in time.",
+            "The company is in HubSpot, so its numbers were not read. HubSpot companies go to "
+            "Core Signal only after Levi's OK.",
+        ],
     )
 
 
-def no_growth() -> GrowthPart:
-    """No numbers saved, and no failed read to say."""
-    return GrowthPart(state="none", numbers=None, problem=None)
+def no_growth(problem: str | None = None) -> GrowthPart:
+    """No numbers saved, and no failed read to say. `problem` is a calm reason why Core Signal
+    wasn't asked, when there is one to say: a HubSpot company that waits for Levi's OK."""
+    return GrowthPart(state="none", numbers=None, problem=problem)
 
 
 def numbers_part(snapshot: GrowthSnapshot) -> GrowthPart:
@@ -538,8 +547,10 @@ def per_cent_words(value: float) -> str:
 def growth_words(
     now: int | None, before: int | None, open_jobs: int | None, marks: GrowthMarks
 ) -> str:
-    """The growth sign's sentence, with only the numbers that met their mark, like "Core Signal:
-    its headcount grew 24% in 12 months (250 to 310), and it has 14 job ads open." """
+    """The growth numbers in a sentence, with only the numbers that met their mark, like "Its
+    headcount grew 24% in 12 months (250 to 310), and it has 14 job ads open." For a line that
+    names Core Signal as its source beside it, like My accounts' reason, so the words don't say
+    it again."""
     parts: list[str] = []
     change = change_pct(now, before)
     if now is not None and before is not None and change is not None and grew(now, before, marks):
@@ -549,4 +560,4 @@ def growth_words(
     if open_jobs is not None and hiring(open_jobs, marks):
         parts.append(f"it has {open_jobs:,} job {'ad' if open_jobs == 1 else 'ads'} open")
     said = ", and ".join(parts) or "its growth numbers met the rules' marks"
-    return f"{SOURCE_NAME}: {said}."
+    return f"{said[:1].upper()}{said[1:]}."
