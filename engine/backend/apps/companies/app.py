@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from apps.companies.accounts.job import stop_account_scan
 from apps.companies.activity import ACTIVITY, SPEND_KINDS
 from apps.companies.api import router
+from apps.companies.dashboard_facts import DASHBOARD_FACTS
 from apps.companies.data_tables import DATA_TABLES
 from apps.companies.deals.checks import load_rules as load_deal_rules
 from apps.companies.deals.fills import check_fills
@@ -148,4 +149,6 @@ APP = AppSpec(
     schemas=LIVE_VOICE_MESSAGES,  # live voice's socket messages, for the website (PLAN-V28)
     # A research's report is filled when its run ends, with nobody watching (PLAN-V29 T3-1)
     run_finished=fill_research_reports,
+    # The calls logged in Contour and the pre-reads, for the Dashboards (PLAN-V30 T3-1)
+    dashboard_facts=DASHBOARD_FACTS,
 )

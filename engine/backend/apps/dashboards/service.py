@@ -1,0 +1,283 @@
+"""The Dashboards' routes' logic (PLAN-V30 T3-1, choices 18 to 23). The routes are in `api.py`.
+
+- **Which modules** (`visible`): the built ones this person has the tick for, Overview first.
+  While sign-in is off, every built module (as every route is open then).
+- **The list** (`list_dashboards`): each module's status word and amber count, from its own
+  answer for the scope asked (the whole team unless said); the person's star; the module the
+  tab opens on (the star while it is in the list, else the first); and whether Just me can be
+  used. A module whose count fails still shows, with no status, and the failure is logged.
+- **One dashboard** (`read_dashboard`): 404 for a module that doesn't exist or isn't built yet,
+  403 without its tick, then its answer from the 5-minute memory (`cache.py`), with only the
+  buttons this person may use (`actions.for_person`).
+- **Just me** (choice 23) is the person's own HubSpot owner (PLAN-V23's link): without one, a 409
+  says why, and the whole team still works. Who may see the whole team is TBC with Levi (L3):
+  until then anyone with a module's tick sees both scopes.
+- **The star** (`save_star`): which module opens first, kept for each person in
+  `core.user_prefs` (`dashboards.star`). A Viewer may star too: it changes only their own view.
+  It needs someone signed in (409 while sign-in is off), and the module's tick.
+"""
+
+import logging
+from collections.abc import Hashable, Sequence
+from datetime import datetime
+from typing import Final, cast, get_args
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from apps.dashboards import actions
+from apps.dashboards.cache import DashboardCache
+from apps.dashboards.modules import (
+    MODULES,
+    BuildContext,
+    ModuleSpec,
+    find,
+    ordered,
+)
+from apps.dashboards.schemas import (
+    DashboardOut,
+    DashboardsOut,
+    ModuleKey,
+    ModuleOut,
+    Scope,
+    StarOut,
+)
+from core.api.access import AppAccess, can_feature
+from core.api.errors import Problem
+from core.apps import AppSpec
+from core.auth.sessions import AuthContext
+from core.config import Settings
+from core.hubspot.owners import hubspot_user
+from core.prefs.personal import read_pref, save_pref
+
+log = logging.getLogger(__name__)
+
+STAR_KEY: Final = "dashboards.star"
+MODULE_KEYS: Final[frozenset[str]] = frozenset(get_args(ModuleKey))
+
+# The words (PLAN-V15 "Words for errors": what happened, then what to do).
+NOT_FOUND_TITLE: Final = "We can't find that dashboard"
+NOT_FOUND_DETAIL: Final = "It may not be built yet. Go back to Dashboards and pick one there."
+JUST_ME_TITLE: Final = "Just me needs your HubSpot user"
+NO_ACCOUNT_WORDS: Final = (
+    "Nobody is signed in, so there are no numbers of your own. Whole team shows everyone's."
+)
+NO_HUBSPOT_USER_WORDS: Final = (
+    "Your account has no HubSpot user, so there are no numbers of your own. Whole team still shows."
+)
+SCOPE_TITLE: Final = "This dashboard has no Just me"
+SCOPE_DETAIL: Final = "It shows the whole team only. Pick Whole team."
+STAR_TITLE: Final = "Nobody is signed in"
+STAR_DETAIL: Final = (
+    "A star is kept for each person, so it needs sign-in. The first dashboard opens for now."
+)
+
+
+def not_linked_words(asker: str) -> str:
+    return (
+        "Your account isn't linked to a HubSpot user yet, so Just me can't pick out your "
+        f"numbers. Ask {asker} to link it in People. Whole team still shows."
+    )
+
+
+def dashboard_not_found() -> Problem:
+    return Problem(404, NOT_FOUND_TITLE, NOT_FOUND_DETAIL, code="dashboard_not_found")
+
+
+def scope_not_offered() -> Problem:
+    return Problem(409, SCOPE_TITLE, SCOPE_DETAIL, code="scope_not_offered")
+
+
+def star_needs_sign_in() -> Problem:
+    return Problem(409, STAR_TITLE, STAR_DETAIL, code="no_account")
+
+
+# --- Who and what ------------------------------------------------------------------------------
+
+
+def visible(auth: AuthContext | None, modules: Sequence[ModuleSpec] = MODULES) -> list[ModuleSpec]:
+    """The built modules this person may see, Overview first (see the module text)."""
+    return [module for module in ordered(modules) if can_feature(auth, module.feature)]
+
+
+def just_me_note(access: AppAccess) -> str | None:
+    """Why Just me can't be used, in plain words; None when it can."""
+    auth = access.auth
+    if auth is None:
+        return NO_ACCOUNT_WORDS
+    state = hubspot_user(auth.user)
+    if state == "linked":
+        return None
+    if state == "none":
+        return NO_HUBSPOT_USER_WORDS
+    return not_linked_words(access.platform_admin_name or "the Platform admin")
+
+
+def owner_for(scope: Scope, access: AppAccess) -> str | None:
+    """The person's HubSpot owner for Just me (409 without one), or None for the whole team."""
+    if scope == "team":
+        return None
+    note = just_me_note(access)
+    if note is not None or access.auth is None:
+        raise Problem(409, JUST_ME_TITLE, note or NO_ACCOUNT_WORDS, code="no_hubspot_link")
+    return access.auth.user.hubspot_owner_id
+
+
+def opens_of(shown: Sequence[ModuleSpec], star: ModuleKey | None) -> ModuleKey | None:
+    """The module the tab opens on: the star while it is shown, else the first."""
+    keys = [module.key for module in shown]
+    if star is not None and star in keys:
+        return star
+    return keys[0] if keys else None
+
+
+async def read_star(session: AsyncSession, auth: AuthContext | None) -> ModuleKey | None:
+    """The person's star, or None (none, nobody signed in, or a key no longer known)."""
+    if auth is None:
+        return None
+    value = await read_pref(session, auth.user.id, STAR_KEY)
+    return cast(ModuleKey, value) if isinstance(value, str) and value in MODULE_KEYS else None
+
+
+# --- Counting, through the 5-minute memory ---------------------------------------------------
+
+
+async def counted(
+    module: ModuleSpec,
+    *,
+    cache: DashboardCache,
+    session: AsyncSession,
+    specs: Sequence[AppSpec],
+    settings: Settings,
+    now: datetime,
+    scope: Scope,
+    owner_id: str | None,
+) -> DashboardOut:
+    """The module's answer for this scope, counted at most once in 5 minutes."""
+    key: tuple[Hashable, ...] = (
+        module.key,
+        scope,
+        owner_id or "",
+        tuple(getattr(settings, name) for name in module.settings_used),
+    )
+    context = BuildContext(
+        session=session,
+        specs=specs,
+        settings=settings,
+        now=now,
+        scope=scope,
+        owner_id=owner_id,
+    )
+    return await cache.get(key, now, lambda: module.build(context))
+
+
+# --- The routes' work ------------------------------------------------------------------------
+
+
+async def list_dashboards(
+    *,
+    access: AppAccess,
+    session: AsyncSession,
+    specs: Sequence[AppSpec],
+    settings: Settings,
+    now: datetime,
+    scope: Scope,
+    cache: DashboardCache,
+    modules: Sequence[ModuleSpec] = MODULES,
+) -> DashboardsOut:
+    """The modules open to this person (see the module text)."""
+    owner_id = owner_for(scope, access)
+    shown = visible(access.auth, modules)
+    star = await read_star(session, access.auth)
+    listed: list[ModuleOut] = []
+    for module in shown:
+        dashboard: DashboardOut | None = None
+        if scope in module.scopes:
+            try:
+                dashboard = await counted(
+                    module,
+                    cache=cache,
+                    session=session,
+                    specs=specs,
+                    settings=settings,
+                    now=now,
+                    scope=scope,
+                    owner_id=owner_id,
+                )
+            except Exception:  # one module's failure leaves the list, and the others, working
+                log.exception("dashboard_count_failed", extra={"module": module.key})
+                await session.rollback()
+        listed.append(
+            ModuleOut(
+                key=module.key,
+                title=module.title,
+                question=module.question,
+                status=dashboard.status if dashboard else None,
+                status_word=dashboard.status_word if dashboard else None,
+                amber=dashboard.amber if dashboard else 0,
+                starred=module.key == star,
+            )
+        )
+    kept_star = star if star in {module.key for module in shown} else None
+    note = just_me_note(access)
+    return DashboardsOut(
+        modules=listed,
+        opens=opens_of(shown, kept_star),
+        star=kept_star,
+        can_star=access.auth is not None,
+        scope=scope,
+        just_me=note is None,
+        just_me_note=note,
+    )
+
+
+async def read_dashboard(
+    key: str,
+    *,
+    access: AppAccess,
+    session: AsyncSession,
+    specs: Sequence[AppSpec],
+    settings: Settings,
+    now: datetime,
+    scope: Scope,
+    cache: DashboardCache,
+    modules: Sequence[ModuleSpec] = MODULES,
+) -> DashboardOut:
+    """One dashboard (see the module text)."""
+    module = find(key, modules)
+    if module is None:
+        raise dashboard_not_found()
+    access.check_feature(module.feature)
+    if scope not in module.scopes:
+        raise scope_not_offered()
+    owner_id = owner_for(scope, access)
+    dashboard = await counted(
+        module,
+        cache=cache,
+        session=session,
+        specs=specs,
+        settings=settings,
+        now=now,
+        scope=scope,
+        owner_id=owner_id,
+    )
+    return actions.for_person(dashboard, access.auth)
+
+
+async def save_star(
+    module_key: ModuleKey | None,
+    *,
+    access: AppAccess,
+    session: AsyncSession,
+    modules: Sequence[ModuleSpec] = MODULES,
+) -> StarOut:
+    """Keeps which module opens first for this person; None takes the star away."""
+    if access.auth is None:
+        raise star_needs_sign_in()
+    if module_key is not None:
+        module = find(module_key, modules)
+        if module is None:
+            raise dashboard_not_found()
+        access.check_feature(module.feature)
+    await save_pref(session, access.auth.user.id, STAR_KEY, module_key)
+    shown = visible(access.auth, modules)
+    return StarOut(star=module_key, opens=opens_of(shown, module_key))

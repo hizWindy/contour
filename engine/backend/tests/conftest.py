@@ -107,6 +107,7 @@ TEST_TABLES = (
     "core.schedules",
     "core.audit_log",
     "core.sessions",
+    "core.user_prefs",  # PLAN-V30 T3-1
     "core.users",
     "lead_finder.rivals",
     "lead_finder.leads",

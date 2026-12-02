@@ -1541,6 +1541,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dashboards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The dashboards open to me
+         * @description The built modules I have the tick for, Overview first, then BD pipeline, then Sales pipeline, each with its status word and how many of its KPIs are Behind or Needs you, for the scope asked. One module: no switcher. Two or more: a switcher. `opens` is the module the tab opens on: my star while it is listed, else the first. `just_me` says whether Just me can be used (my account needs a HubSpot user). Free: counted from our copies, kept for 5 minutes. 403 `feature_not_allowed` without any Dashboards tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user.
+         */
+        get: operations["list_dashboards"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboards/star": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pick the dashboard that opens first
+         * @description Keeps which module opens first for me (`module`), or none (null): then the first module opens. It changes only my own view, so a Viewer may star too. 404 `dashboard_not_found` for a module not built yet. 403 `feature_not_allowed` without its tick. 409 `no_account` while sign-in is off: a star is kept for each person.
+         */
+        put: operations["star_dashboard"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dashboards/{module}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One dashboard
+         * @description The module's question, today's answer (written by code, never Claude), its KPI cards (each with its target line, change, 8-week trend and status), its charts with the lists behind them (25 rows a group at most, with the full count, so one request is enough), and Do next (8 rows at most, each with the buttons I may use: nothing is sent on its own). Free: counted from our copies, never a live HubSpot call, and kept for 5 minutes for each module, scope and person. 404 `dashboard_not_found` for a module that doesn't exist or isn't built yet. 403 `feature_not_allowed` without its tick. 409 `no_hubspot_link` for `scope=me` without a HubSpot user, and `scope_not_offered` for a scope the module doesn't have.
+         */
+        get: operations["read_dashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/data/edits": {
         parameters: {
             query?: never;
@@ -3219,6 +3279,25 @@ export interface components {
              */
             words: string | null;
         };
+        /**
+         * ActionOut
+         * @description One button on a row. The first is the main one.
+         */
+        ActionOut: {
+            /**
+             * Action
+             * @description draft_follow_up: an Assistant card for a follow-up. draft_pre_read: the meeting's pre-read (`meeting_id`). open_deal: the company in HubSpot, to open a deal there. call_now: call prep. set_reminder: a HubSpot task (`reminder`)
+             * @enum {string}
+             */
+            action: "draft_follow_up" | "draft_pre_read" | "open_deal" | "call_now" | "set_reminder";
+            /**
+             * Label
+             * @example Draft a follow-up
+             */
+            label: string;
+            /** @description Only for set_reminder */
+            reminder: components["schemas"]["ReminderOut"] | null;
+        };
         /** ActivityItem */
         ActivityItem: {
             /**
@@ -3244,6 +3323,23 @@ export interface components {
             items: components["schemas"]["ActivityItem"][];
             /** Total */
             total: number;
+        };
+        /**
+         * AnswerOut
+         * @description Today's answer to the dashboard's question, written by code (choice 4).
+         */
+        AnswerOut: {
+            /**
+             * Line
+             * @example Not yet. 12 of 16 first meetings booked. Leads stall after the first call.
+             */
+            line: string;
+            /**
+             * Verdict
+             * @description Not yet, Probably, Mostly or On track. Empty when there is no target
+             * @example Not yet
+             */
+            verdict: string | null;
         };
         /** ApiTrafficOut */
         ApiTrafficOut: {
@@ -4178,6 +4274,64 @@ export interface components {
              */
             then_days: 7 | 14 | 30 | 90 | 180;
         };
+        /**
+         * BarOut
+         * @description One bar.
+         */
+        BarOut: {
+            /**
+             * Key
+             * @description A HubSpot owner's id, or a week's last day
+             */
+            key: string;
+            /**
+             * Label
+             * @example Jo Sample
+             */
+            label: string;
+            /** Status */
+            status: ("on_track" | "watch" | "behind" | "needs_you") | null;
+            /** Target */
+            target: string | null;
+            /** Value */
+            value: string;
+            /** Value Text */
+            value_text: string;
+        };
+        /**
+         * BarsChart
+         * @description Bars against a target line.
+         */
+        BarsChart: {
+            /** Bars */
+            bars: components["schemas"]["BarOut"][];
+            /** How To Read */
+            how_to_read: string;
+            /**
+             * Key
+             * @example first_meetings_by_rep
+             */
+            key: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "bars";
+            /**
+             * More
+             * @description Bars left out, past the first 25
+             */
+            more: number;
+            /**
+             * Target
+             * @description Each bar's target. Empty: no line
+             */
+            target: string | null;
+            /** Target Line */
+            target_line: string | null;
+            /** Title */
+            title: string;
+        };
         /** BatchPreview */
         BatchPreview: {
             /**
@@ -4313,6 +4467,24 @@ export interface components {
             id: string;
             /** Source Url */
             source_url: string;
+        };
+        /**
+         * BulkActionOut
+         * @description One button for a whole list, like "Draft all 4".
+         */
+        BulkActionOut: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "draft_follow_up" | "draft_pre_read" | "open_deal" | "call_now" | "set_reminder";
+            /** Count */
+            count: number;
+            /**
+             * Label
+             * @example Draft all 4
+             */
+            label: string;
         };
         /** CallNoteCall */
         CallNoteCall: {
@@ -5458,6 +5630,27 @@ export interface components {
             records: components["schemas"]["PropertyRecord"][];
         };
         /**
+         * CompanyRef
+         * @description A HubSpot company, from our copy.
+         */
+        CompanyRef: {
+            /**
+             * Hubspot Id
+             * @example 301
+             */
+            hubspot_id: string;
+            /**
+             * Hubspot Url
+             * @description Its page in HubSpot
+             */
+            hubspot_url: string | null;
+            /**
+             * Name
+             * @example Northwind
+             */
+            name: string;
+        };
+        /**
          * CompanyReport
          * @description One company's research as a report (see the module text).
          */
@@ -5926,6 +6119,109 @@ export interface components {
             strong_years?: number | null;
             /** Waived By */
             waived_by?: string[];
+        };
+        /**
+         * DashboardOut
+         * @description One dashboard: the question, today's answer, the KPIs, the charts and Do next.
+         */
+        DashboardOut: {
+            /**
+             * Amber
+             * @description How many KPIs are Behind or Needs you
+             */
+            amber: number;
+            answer: components["schemas"]["AnswerOut"];
+            /**
+             * Charts
+             * @description The main chart first, then the side chart
+             */
+            charts: (components["schemas"]["FunnelChart"] | components["schemas"]["BarsChart"])[];
+            /**
+             * Counted At
+             * Format: date-time
+             * @description When these numbers were counted (5 minutes at most)
+             */
+            counted_at: string;
+            /**
+             * Do Next
+             * @description At most 8 rows, the most urgent first
+             */
+            do_next: components["schemas"]["RowOut"][];
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "overview" | "bd" | "sales";
+            /** Kpis */
+            kpis: components["schemas"]["KpiOut"][];
+            /**
+             * Notices
+             * @description Plain sentences about how the numbers were counted, when it matters
+             */
+            notices: string[];
+            /** Question */
+            question: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "team" | "me";
+            /**
+             * Scopes
+             * @description The scopes this module offers
+             */
+            scopes: ("team" | "me")[];
+            /**
+             * Status
+             * @description The headline KPI's status. on_track, watch, behind or needs_you. Empty: no status, like a KPI whose target is blank. Amber only for behind and needs_you
+             */
+            status: ("on_track" | "watch" | "behind" | "needs_you") | null;
+            /** Status Word */
+            status_word: string | null;
+            /** Title */
+            title: string;
+        };
+        /**
+         * DashboardsOut
+         * @description The modules this person may see, and which opens first.
+         */
+        DashboardsOut: {
+            /**
+             * Can Star
+             * @description A star can be kept: someone is signed in. False while sign-in is off
+             */
+            can_star: boolean;
+            /**
+             * Just Me
+             * @description Just me can be used: this person's account is linked to a HubSpot user. Until Levi says who sees what (TBC, L3), anyone with a module's tick sees both scopes
+             */
+            just_me: boolean;
+            /**
+             * Just Me Note
+             * @description Why Just me can't be used, in plain words. Empty when it can
+             */
+            just_me_note: string | null;
+            /**
+             * Modules
+             * @description Overview first, then BD pipeline, then Sales pipeline: only the built ones this person has the tick for. One: no switcher. Two or more: a switcher. None: nothing is open to this person yet
+             */
+            modules: components["schemas"]["ModuleOut"][];
+            /**
+             * Opens
+             * @description The module the tab opens on: the star if it is in the list, else the first
+             */
+            opens: ("overview" | "bd" | "sales") | null;
+            /**
+             * Scope
+             * @description The scope the statuses above were worked out for
+             * @enum {string}
+             */
+            scope: "team" | "me";
+            /**
+             * Star
+             * @description The module this person starred, while it is in the list. Empty: none
+             */
+            star: ("overview" | "bd" | "sales") | null;
         };
         /** DataColumnOut */
         DataColumnOut: {
@@ -7410,6 +7706,86 @@ export interface components {
             text: string;
         };
         /**
+         * FunnelChart
+         * @description A funnel: each step's count, the share that went on, and who stopped there.
+         */
+        FunnelChart: {
+            /**
+             * Biggest Drop
+             * @description Empty when nobody stopped
+             */
+            biggest_drop: ("new" | "called" | "meeting" | "pre_read" | "deal") | null;
+            /** @description Draft all for the biggest drop, when its button drafts something */
+            draft_all: components["schemas"]["BulkActionOut"] | null;
+            /** How To Read */
+            how_to_read: string;
+            /**
+             * Key
+             * @example funnel
+             */
+            key: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "funnel";
+            /** Steps */
+            steps: components["schemas"]["FunnelStep"][];
+            /** Title */
+            title: string;
+        };
+        /**
+         * FunnelStep
+         * @description One step of the funnel.
+         */
+        FunnelStep: {
+            /**
+             * Biggest Drop
+             * @description The step where most leads stopped
+             */
+            biggest_drop: boolean;
+            /**
+             * Count
+             * @description How many of the new leads got this far
+             */
+            count: number;
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "new" | "called" | "meeting" | "pre_read" | "deal";
+            /**
+             * Label
+             * @example Called
+             */
+            label: string;
+            /**
+             * Rows
+             * @description Who stopped here, at most 25, the most urgent first
+             */
+            rows: components["schemas"]["RowOut"][];
+            /**
+             * Rows Total
+             * @description How many stopped here in all
+             */
+            rows_total: number;
+            /**
+             * Stopped
+             * @description How many stopped here: got this far, and no further
+             */
+            stopped: number;
+            /**
+             * Went On
+             * @description The share (0 to 100) that got to the next step. Empty for the last step
+             */
+            went_on: string | null;
+            /**
+             * Went On Line
+             * @example 40% went on
+             */
+            went_on_line: string | null;
+        };
+        /**
          * GrowthFacts
          * @description A company's growth numbers on the lead card (PLAN-V29 T2-3), with their source.
          */
@@ -7868,6 +8244,111 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+        };
+        /**
+         * KpiOut
+         * @description One KPI card (choice 4).
+         */
+        KpiOut: {
+            /**
+             * Amber
+             * @description Behind or Needs you
+             */
+            amber: boolean;
+            /**
+             * Change
+             * @description The change since the period before. Empty: nothing to compare with
+             */
+            change: string | null;
+            /**
+             * Change Line
+             * @example Up 2 on the 30 days before
+             */
+            change_line: string | null;
+            /**
+             * Headline
+             * @description The KPI the answer line rests on
+             */
+            headline: boolean;
+            /**
+             * Key
+             * @example first_meetings
+             */
+            key: string;
+            /**
+             * Meaning
+             * @description The one line under the name
+             * @example First meetings with new leads
+             */
+            meaning: string;
+            /**
+             * Name
+             * @example First meetings booked
+             */
+            name: string;
+            /**
+             * Note
+             * @description One more line when it matters, like where the calls were counted from
+             */
+            note: string | null;
+            /**
+             * Pace
+             * @description Where it should be today, when time matters (like a quarter)
+             */
+            pace: string | null;
+            /**
+             * Pace Line
+             * @example Where we should be today: 10
+             */
+            pace_line: string | null;
+            /**
+             * Period
+             * @description The period it counts, in words. Empty: it is how things stand now
+             * @example Last 30 days
+             */
+            period: string | null;
+            /**
+             * Status
+             * @description on_track, watch, behind or needs_you. Empty: no status, like a KPI whose target is blank. Amber only for behind and needs_you
+             */
+            status: ("on_track" | "watch" | "behind" | "needs_you") | null;
+            /**
+             * Status Word
+             * @example Behind
+             */
+            status_word: string | null;
+            /**
+             * Target
+             * @description Where it should be by the period's end
+             */
+            target: string | null;
+            /**
+             * Target Line
+             * @description The target in words. Empty: no target, so no line
+             * @example Target 16: 4 a rep, 4 reps
+             */
+            target_line: string | null;
+            /**
+             * Trend
+             * @description 8 weeks, oldest first: the last is today's
+             */
+            trend: components["schemas"]["TrendPoint"][];
+            /**
+             * Unit
+             * @description count, percent (0 to 100) or aud (Australian dollars)
+             * @enum {string}
+             */
+            unit: "count" | "percent" | "aud";
+            /**
+             * Value
+             * @description Empty: there is nothing to count yet
+             */
+            value: string | null;
+            /**
+             * Value Text
+             * @example 12
+             */
+            value_text: string;
         };
         /** LeadCard */
         LeadCard: {
@@ -9516,6 +9997,49 @@ export interface components {
             title: string;
         };
         /**
+         * ModuleOut
+         * @description One module on the switcher.
+         */
+        ModuleOut: {
+            /**
+             * Amber
+             * @description How many of its KPIs are Behind or Needs you
+             * @example 2
+             */
+            amber: number;
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "overview" | "bd" | "sales";
+            /**
+             * Question
+             * @example Are we booking enough first meetings, and where do leads stall?
+             */
+            question: string;
+            /**
+             * Starred
+             * @description This person starred it, so it opens first
+             */
+            starred: boolean;
+            /**
+             * Status
+             * @description The module's headline KPI's status. on_track, watch, behind or needs_you. Empty: no status, like a KPI whose target is blank. Amber only for behind and needs_you
+             */
+            status: ("on_track" | "watch" | "behind" | "needs_you") | null;
+            /**
+             * Status Word
+             * @description The status in words: On track, Watch, Behind or Needs you
+             * @example Behind
+             */
+            status_word: string | null;
+            /**
+             * Title
+             * @example BD pipeline
+             */
+            title: string;
+        };
+        /**
          * MoveStageRules
          * @description Past the lead stage (PLAN-V29 T1-1, Levi 23 Nov: "probably beyond a lead"). The research's
          *     `expected_move` has a stage (`fields.MoveStage`). The code is `scoring.past_stage`.
@@ -9862,7 +10386,7 @@ export interface components {
              * Features
              * @description Ticks for this account. Left out: the role's starting ticks, or the Call logs tick only for No HubSpot user.
              */
-            features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep" | "companies.research" | "companies.deals")[] | null;
+            features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep" | "companies.research" | "companies.deals" | "dashboards.overview" | "dashboards.bd" | "dashboards.sales")[] | null;
             /**
              * Hubspot Owner Id
              * @description Their HubSpot user: an active owner's id from GET /hubspot/owners. A new person needs this or `no_hubspot_user` (422 `hubspot_choice_missing` for neither)
@@ -9960,7 +10484,7 @@ export interface components {
             /** Active */
             active?: boolean | null;
             /** Features */
-            features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep" | "companies.research" | "companies.deals")[] | null;
+            features?: ("lead_finder.start_run" | "lead_finder.results" | "lead_finder.rules" | "lead_finder.send_to_hubspot" | "companies.companies" | "companies.call_logs" | "companies.meetings" | "companies.call_prep" | "companies.research" | "companies.deals" | "dashboards.overview" | "dashboards.bd" | "dashboards.sales")[] | null;
             /**
              * Live Voice
              * @description Live voice (paid by the minute) for this person (PLAN-V28 choice 16): true or false. It works only while the server has live voice on, and with the Call logs or the Meetings tick. A change applies to their next talk
@@ -10628,6 +11152,29 @@ export interface components {
              * @enum {string}
              */
             stage: "open_deal" | "customer" | "past_customer" | "lost_deal" | "contacted" | "cold";
+        };
+        /**
+         * ReminderOut
+         * @description What a reminder (a HubSpot task) would say, for the task card to start from. Nothing is
+         *     sent until the person confirms it there.
+         */
+        ReminderOut: {
+            /**
+             * Due
+             * Format: date
+             * @description The next working day, in Melbourne
+             */
+            due: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "call" | "email" | "todo";
+            /**
+             * Subject
+             * @example Follow up with Northwind
+             */
+            subject: string;
         };
         /**
          * ReportFact
@@ -11640,6 +12187,71 @@ export interface components {
              * @description When this round began
              */
             started_at: string | null;
+        };
+        /**
+         * RowOut
+         * @description One company on a list (a step's click list or Do next), with its buttons.
+         */
+        RowOut: {
+            /**
+             * Actions
+             * @description Its buttons, the main one first. Only the ones this person may use
+             */
+            actions: components["schemas"]["ActionOut"][];
+            /**
+             * At
+             * @description The moment the line is about: the call, the meeting, or when it came in
+             */
+            at: string | null;
+            company: components["schemas"]["CompanyRef"];
+            /**
+             * Contact Id
+             * @description HubSpot's contact last called, when known
+             */
+            contact_id: string | null;
+            /**
+             * Deal Id
+             * @description HubSpot's deal, when the row is about one
+             */
+            deal_id: string | null;
+            /**
+             * Form Id
+             * @description The meeting's pre-read draft, when there is one
+             */
+            form_id: string | null;
+            /**
+             * Key
+             * @description Unique on the page
+             * @example follow_up:301
+             */
+            key: string;
+            /**
+             * Kind
+             * @description call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet
+             * @enum {string}
+             */
+            kind: "call" | "follow_up" | "pre_read" | "meeting" | "open_deal";
+            /**
+             * Line
+             * @example Called 9 days ago. No meeting since.
+             */
+            line: string;
+            /**
+             * Meeting Id
+             * @description HubSpot's meeting, for a pre-read
+             */
+            meeting_id: string | null;
+            /**
+             * Owner
+             * @description Its HubSpot owner's name
+             * @example Jo Sample
+             */
+            owner: string | null;
+            /**
+             * Owner Id
+             * @description Its HubSpot owner's id
+             */
+            owner_id: string | null;
         };
         /** RuleCheck */
         RuleCheck: {
@@ -12908,10 +13520,16 @@ export interface components {
              * @example Cap for one run (US$)
              */
             label: string;
-            /** @description The highest allowed value, for numbers (a string for a decimal) */
+            /** @description The highest allowed value, for numbers (a string for a decimal). For text: the most characters */
             max: components["schemas"]["SettingValue"];
             /** @description The lowest allowed value, for numbers (a string for a decimal) */
             min: components["schemas"]["SettingValue"];
+            /**
+             * Nullable
+             * @description True when the setting may be blank (null), like a dashboard target nobody set: send null or an empty string to make it blank. Then `value` may be null
+             * @default false
+             */
+            nullable: boolean;
             /**
              * Overridden
              * @description True when a person changed it from the default
@@ -12919,10 +13537,10 @@ export interface components {
             overridden: boolean;
             /**
              * Type
-             * @description int: `value` is a JSON number. decimal (money and shares): `value` is ALWAYS a string like "2.50", never a number. bool: true or false. choice and choice_or_null: a string from `choices`, or null for the default.
+             * @description int: `value` is a JSON number. decimal (money and shares): `value` is ALWAYS a string like "2.50", never a number. bool: true or false. choice and choice_or_null: a string from `choices`, or null for the default. text: a string on one line. Any of them may be null when `nullable` is true.
              * @enum {string}
              */
-            type: "int" | "decimal" | "bool" | "choice" | "choice_or_null";
+            type: "int" | "decimal" | "bool" | "choice" | "choice_or_null" | "text";
             /** @description The value in use now (a string for a decimal, a number for an int) */
             value: components["schemas"]["SettingValue"];
         };
@@ -13423,6 +14041,25 @@ export interface components {
             from_staff: number;
             /** Points */
             points: number;
+        };
+        /**
+         * StarIn
+         * @description The module that opens first for me.
+         */
+        StarIn: {
+            /**
+             * Module
+             * @description Empty: no star, so the first module opens
+             * @example bd
+             */
+            module: ("overview" | "bd" | "sales") | null;
+        };
+        /** StarOut */
+        StarOut: {
+            /** Opens */
+            opens: ("overview" | "bd" | "sales") | null;
+            /** Star */
+            star: ("overview" | "bd" | "sales") | null;
         };
         /** StepResult */
         StepResult: {
@@ -14490,6 +15127,23 @@ export interface components {
              * @enum {string}
              */
             type: "topped_up";
+        };
+        /**
+         * TrendPoint
+         * @description One week of a KPI's 8-week trend: its value as it stood at the end of that day.
+         */
+        TrendPoint: {
+            /**
+             * Day
+             * Format: date
+             * @description The week's last day, in Melbourne
+             */
+            day: string;
+            /**
+             * Value
+             * @description Empty: it couldn't be worked out then
+             */
+            value: string | null;
         };
         /** TriggerFacet */
         TriggerFacet: {
@@ -25903,6 +26557,376 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrepFacts"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_dashboards: {
+        parameters: {
+            query?: {
+                /** @description team: the whole team (the BD reps in HubSpot's BD team, or everyone while it isn't found). me: just my own numbers, through my account's HubSpot user (409 `no_hubspot_link` without one) */
+                scope?: "team" | "me";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardsOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    star_dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StarIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    read_dashboard: {
+        parameters: {
+            query?: {
+                /** @description team: the whole team (the BD reps in HubSpot's BD team, or everyone while it isn't found). me: just my own numbers, through my account's HubSpot user (409 `no_hubspot_link` without one) */
+                scope?: "team" | "me";
+            };
+            header?: never;
+            path: {
+                /** @description The module: bd now; overview and sales once they are built */
+                module: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardOut"];
                 };
             };
             /** @description The request can't be understood */

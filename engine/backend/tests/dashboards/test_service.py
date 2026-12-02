@@ -1,0 +1,254 @@
+"""PLAN-V30 T3-1: which modules each person sees, Overview first, the module that opens first, Just
+me, the module checks, and the 5-minute memory. Fast: no database (the routes are in
+test_api.py).
+
+Only BD pipeline is built now, so Overview and Sales are stand-ins here: `stand_in` makes a module
+the way T4-2 and T4-3 will.
+"""
+
+import asyncio
+import uuid
+from datetime import timedelta
+from typing import Any
+
+import pytest
+
+from apps.dashboards import service
+from apps.dashboards.cache import DashboardCache
+from apps.dashboards.modules import BD, MODULES, BuildContext, ModuleSpec, check_modules, ordered
+from apps.dashboards.schemas import AnswerOut, DashboardOut, ModuleKey
+from core.api.access import AppAccess
+from core.api.errors import Problem
+from core.auth.features import DASHBOARD_FEATURES, OPT_IN_FEATURES, default_features
+from core.auth.models import User, UserSession
+from core.auth.sessions import AuthContext
+from tests.dashboards.samples import NOW
+
+
+def stand_in(key: ModuleKey, *, scopes: Any = ("team", "me")) -> ModuleSpec:
+    async def build(context: BuildContext) -> DashboardOut:
+        return dashboard(key)
+
+    return ModuleSpec(
+        key=key,
+        title=key.title(),
+        question="A question?",
+        feature=f"dashboards.{key}",  # type: ignore[arg-type]
+        scopes=scopes,
+        settings_used=(),
+        build=build,
+    )
+
+
+def dashboard(key: ModuleKey = "bd") -> DashboardOut:
+    return DashboardOut(
+        key=key,
+        title="BD pipeline",
+        question="A question?",
+        scope="team",
+        scopes=["team", "me"],
+        answer=AnswerOut(verdict=None, line="Nothing yet."),
+        status=None,
+        status_word=None,
+        amber=0,
+        kpis=[],
+        charts=[],
+        do_next=[],
+        notices=[],
+        counted_at=NOW,
+    )
+
+
+ALL_THREE = (stand_in("sales"), BD, stand_in("overview"))
+
+
+def person(role: str, features: list[str], **more: Any) -> AuthContext:
+    user = User(
+        id=uuid.uuid4(),
+        email="pat@example.test",
+        name="Pat Sample",
+        role=role,
+        features=features,
+        password_hash="$argon2id$not-a-real-hash",
+        no_hubspot_user=False,
+        **more,
+    )
+    return AuthContext(user=user, session=UserSession(user_id=user.id))
+
+
+def access(auth: AuthContext | None) -> AppAccess:
+    return AppAccess(auth=auth, every=("dashboards",), platform_admin_name="Jo Sample")
+
+
+def keys(modules: list[ModuleSpec]) -> list[str]:
+    return [module.key for module in modules]
+
+
+# --- Which modules, in which order ----------------------------------------------------------------
+
+
+def test_each_tick_shows_only_its_own_module() -> None:
+    for feature in DASHBOARD_FEATURES:
+        key = feature.removeprefix("dashboards.")
+        assert keys(service.visible(person("staff", [feature]), ALL_THREE)) == [key]
+
+
+def test_a_person_with_no_dashboards_tick_sees_no_module() -> None:
+    staff = person("staff", default_features("staff"))
+    assert service.visible(staff, ALL_THREE) == []
+    assert service.visible(person("viewer", default_features("viewer")), ALL_THREE) == []
+
+
+def test_overview_comes_first_then_bd_then_sales() -> None:
+    both = person("staff", ["dashboards.sales", "dashboards.overview"])
+    assert keys(service.visible(both, ALL_THREE)) == ["overview", "sales"]
+    assert keys(service.visible(person("admin", []), ALL_THREE)) == ["overview", "bd", "sales"]
+    assert keys(ordered(ALL_THREE)) == ["overview", "bd", "sales"]
+    assert keys(service.visible(None, ALL_THREE)) == ["overview", "bd", "sales"]  # sign-in off
+
+
+def test_only_built_modules_show_bd_pipeline_now() -> None:
+    assert keys(list(MODULES)) == ["bd"]
+    assert keys(service.visible(person("admin", []))) == ["bd"]
+    assert service.visible(person("staff", ["dashboards.overview", "dashboards.sales"])) == []
+
+
+def test_the_dashboards_ticks_are_opt_in() -> None:
+    assert set(DASHBOARD_FEATURES) <= set(OPT_IN_FEATURES)
+    for role in ("staff", "viewer"):
+        assert not set(DASHBOARD_FEATURES) & set(default_features(role))
+    assert set(DASHBOARD_FEATURES) <= set(default_features("admin"))
+
+
+# --- The module that opens first ---------------------------------------------------------------
+
+
+def test_the_star_opens_first_while_it_is_shown_else_the_first_module() -> None:
+    shown = ordered(ALL_THREE)
+    assert service.opens_of(shown, "sales") == "sales"
+    assert service.opens_of(shown, None) == "overview"
+    assert service.opens_of(shown[1:], "overview") == "bd"  # a star taken away: the first
+    assert service.opens_of([], "bd") is None
+
+
+# --- Just me --------------------------------------------------------------------------------------
+
+
+def test_just_me_needs_a_hubspot_user_and_says_why_not() -> None:
+    linked = access(person("staff", ["dashboards.bd"], hubspot_owner_id="o1"))
+    assert service.just_me_note(linked) is None
+    assert service.owner_for("me", linked) == "o1"
+    assert service.owner_for("team", linked) is None
+    unlinked = access(person("staff", ["dashboards.bd"]))
+    assert service.just_me_note(unlinked) == (
+        "Your account isn't linked to a HubSpot user yet, so Just me can't pick out your "
+        "numbers. Ask Jo Sample to link it in People. Whole team still shows."
+    )
+    with pytest.raises(Problem) as refused:
+        service.owner_for("me", unlinked)
+    assert (refused.value.status, refused.value.code) == (409, "no_hubspot_link")
+    marked = access(person("staff", ["dashboards.bd"]))
+    assert marked.auth is not None
+    marked.auth.user.no_hubspot_user = True
+    assert service.just_me_note(marked) == service.NO_HUBSPOT_USER_WORDS
+    assert service.just_me_note(access(None)) == service.NO_ACCOUNT_WORDS
+    with pytest.raises(Problem):
+        service.owner_for("me", access(None))
+
+
+# --- The checks at start-up ----------------------------------------------------------------------
+
+
+def test_the_modules_are_checked_when_the_backend_starts() -> None:
+    check_modules()
+    check_modules(ALL_THREE)
+    with pytest.raises(RuntimeError, match="share a key"):
+        check_modules((BD, BD))
+    wrong = ModuleSpec(**{**BD.__dict__, "feature": "companies.deals"})
+    with pytest.raises(RuntimeError, match="Dashboards tick"):
+        check_modules((wrong,))
+    unknown = ModuleSpec(**{**BD.__dict__, "settings_used": ("no_such_setting",)})
+    with pytest.raises(RuntimeError, match="unknown settings"):
+        check_modules((unknown,))
+
+
+# --- The 5-minute memory ------------------------------------------------------------------------
+
+
+async def test_a_dashboard_is_counted_once_in_5_minutes() -> None:
+    cache = DashboardCache()
+    made: list[int] = []
+
+    async def build() -> DashboardOut:
+        made.append(1)
+        await asyncio.sleep(0)
+        return dashboard()
+
+    first, second = await asyncio.gather(
+        cache.get(("bd", "team"), NOW, build), cache.get(("bd", "team"), NOW, build)
+    )
+    assert first is second and len(made) == 1  # two asks at once count once
+    await cache.get(("bd", "team"), NOW + timedelta(minutes=4, seconds=59), build)
+    assert len(made) == 1
+    await cache.get(("bd", "me", "o1"), NOW, build)  # another key counts on its own
+    assert len(made) == 2
+    await cache.get(("bd", "team"), NOW + timedelta(minutes=5), build)
+    assert len(made) == 3 and cache.builds == 3
+
+
+async def test_the_memory_keeps_the_newest_answers_only() -> None:
+    cache = DashboardCache(size=2)
+
+    async def build() -> DashboardOut:
+        return dashboard()
+
+    for minute in range(3):
+        await cache.get(("bd", minute), NOW + timedelta(seconds=minute), build)
+    assert cache.builds == 3
+    await cache.get(("bd", 0), NOW + timedelta(seconds=3), build)  # the oldest was dropped
+    assert cache.builds == 4
+
+
+# --- Every route has its access guard ----------------------------------------------------------
+
+
+def test_every_dashboards_route_has_its_access_guard() -> None:
+    """The project's guard (at least one Dashboards tick) on all three, and the person's own
+    access, checked inside: each module's tick, and the star's (`app_access`, a write guard that
+    lets a Viewer star)."""
+    from core.api.app import create_app
+    from tests.core.test_v19_access_passwords import api_route_guards
+
+    found = {
+        (method, path): guards
+        for path, methods, guards in api_route_guards(create_app())
+        for method in methods - {"HEAD"}
+        if path.startswith("/api/v1/dashboards")
+    }
+    assert set(found) == {
+        ("GET", "/api/v1/dashboards"),
+        ("GET", "/api/v1/dashboards/{module}"),
+        ("PUT", "/api/v1/dashboards/star"),
+    }
+    for guards in found.values():
+        assert ("app", "dashboards") in guards
+        assert ("app_access",) in guards
+
+
+async def test_a_scope_a_module_doesnt_offer_is_refused_before_anything_is_counted() -> None:
+    """Overview may show the whole team only (T4-3): Just me then says so, and nothing is read."""
+    team_only = stand_in("overview", scopes=("team",))
+    nowhere: Any = None  # no database: the refusal comes first
+    with pytest.raises(Problem) as refused:
+        await service.read_dashboard(
+            "overview",
+            access=access(person("admin", [], hubspot_owner_id="o1")),
+            session=nowhere,
+            specs=(),
+            settings=nowhere,
+            now=NOW,
+            scope="me",
+            cache=DashboardCache(),
+            modules=(team_only,),
+        )
+    assert (refused.value.status, refused.value.code) == (409, "scope_not_offered")

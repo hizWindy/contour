@@ -86,7 +86,8 @@ BOOL_KEYS = {  # a switch has no min or max
     "tool_feeds_find_companies",  # PLAN-V27 choice 8
     "deal_review_enabled",  # PLAN-V29 T5-3
 }
-NOT_NUMBERS = CHOICE_KEYS | BOOL_KEYS
+TEXT_KEYS = {"bd_team_name"}  # PLAN-V30 choice 5: a HubSpot team's name, or blank
+NOT_NUMBERS = CHOICE_KEYS | BOOL_KEYS | TEXT_KEYS
 
 
 @pytest.fixture(autouse=True)
@@ -183,7 +184,8 @@ def test_every_editable_number_has_a_min_and_a_max_and_the_default_sits_inside()
             continue
         low, high = field_bounds(key)
         assert low is not None and high is not None, key
-        assert low <= getattr(defaults, key) <= high, key
+        default = getattr(defaults, key)
+        assert default is None or low <= default <= high, key  # a blank target is allowed
 
 
 def test_the_max_of_a_capped_setting_is_at_or_below_its_ceiling() -> None:

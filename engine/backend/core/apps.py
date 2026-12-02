@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from core.activity import ActivityPart
     from core.company_leads import CompanyLeads
     from core.config import Settings
+    from core.dashboard_facts import DashboardFacts
     from core.data.edits import Editable
     from core.data.spec import DataTable
     from core.runs.schemas import RunOut
@@ -74,6 +75,9 @@ class AppSpec:
     run_finished: "Callable[[FastAPI, RunOut, AsyncSession, Settings], Awaitable[None]] | None" = (
         None
     )
+    # PLAN-V30 T3-1: what the Dashboards may count from its own tables (core/dashboard_facts.py),
+    # like the calls logged in Contour and the pre-reads, so the Dashboards never import it.
+    dashboard_facts: "DashboardFacts | None" = None
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:
