@@ -42,7 +42,7 @@ const HELD: GrowthPart = {
   state: 'none',
   numbers: null,
   problem:
-    "The company is in HubSpot, so they were not read. HubSpot companies go to Core Signal only after Levi's OK.",
+    "The company is in HubSpot, so its numbers were not read. HubSpot companies go to Core Signal only after Levi's OK.",
 }
 const FAILED: GrowthPart = {
   state: 'failed',
