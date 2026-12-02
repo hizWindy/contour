@@ -121,6 +121,15 @@ export type HealthState = SystemCheck['state']
 export type EndpointTraffic = Schemas['EndpointTrafficOut']
 export type ApiTraffic = Schemas['ApiTrafficOut']
 
+// Core Signal (PLAN-V30): the Growth part every screen shows, and the month's use for Admin.
+export type GrowthPart = Schemas['GrowthPart']
+export type GrowthSummary = Schemas['GrowthSummary']
+export type GrowthFacts = Schemas['GrowthFacts']
+export type MonthCount = Schemas['MonthCount']
+export type CoreSignalUsage = Schemas['CoreSignalUsage']
+export type CoreSignalMonth = Schemas['MonthUse']
+export type CoreSignalPurpose = Schemas['PurposeUse']['purpose']
+
 // Companies (PLAN-V10)
 export type CompanyRow = Schemas['CompanyRow']
 export type CompanyPage = Schemas['CompanyPage']

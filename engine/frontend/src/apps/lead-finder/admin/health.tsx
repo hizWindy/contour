@@ -1,8 +1,10 @@
 /**
  * Admin, Health (PLAN-V13 T1-6): is everything working? One row for each system the platform leans
- * on (the database, Claude, HubSpot, Signal Hire, email, the runs, the schedules and the API),
- * problems first, each with what to do next. Below, the API's last hour as a small table: failed
- * first, then "not ready" (503, said on purpose and not a failure), then the slowest endpoints.
+ * on (the database, Claude, HubSpot, Signal Hire, Core Signal, email, the runs, the schedules and
+ * the API), problems first, then what to look at soon (amber, PLAN-V30 T1-2), each with what to do
+ * next. Then Core Signal's credits this month, for the Platform admin (`coresignal-usage.tsx`),
+ * right under its row. Below, the API's last hour as a small table: failed first, then "not ready"
+ * (503, said on purpose and not a failure), then the slowest endpoints.
  *
  * Every check is free (the backend asks Claude for its model list, never for an answer), and the
  * backend keeps the answer for a minute, so opening the tab again doesn't check again. "Check
@@ -11,7 +13,9 @@
 import { RefreshCw, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { useCheckHealthAgain, useHealth } from '@/api/hooks'
+import { useCoreSignalUsage } from '@/api/hooks/coresignal'
 import type { EndpointTraffic, HealthDetails, HealthState, SystemCheck } from '@/api/types'
+import { useIsPlatformAdmin } from '@/auth/can'
 import { ErrorState } from '@/components/error-state'
 import { Reveal } from '@/components/motion'
 import { PendingCards } from '@/components/skeletons'
@@ -33,10 +37,11 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { formatNumber, formatTime, pluralise } from '@/lib/format'
+import { formatNumber, formatTime } from '@/lib/format'
 import { toastProblem } from '@/lib/problems'
 import { cn } from '@/lib/utils'
-import { API_ROWS, STATES, apiSummary, sortChecks } from './health-states'
+import { CoreSignalUsageCard } from './coresignal-usage'
+import { API_ROWS, STATES, apiSummary, sortChecks, systemsSummary } from './health-states'
 
 function StateBadge({ state }: { state: HealthState }) {
   const { label, icon: Icon, variant } = STATES[state]
@@ -91,16 +96,12 @@ function SystemRow({ check, index }: { check: SystemCheck; index: number }) {
 function SystemsCard({ details }: { details: HealthDetails }) {
   const again = useCheckHealthAgain()
   const checks = sortChecks(details.checks)
-  const problems = checks.filter((check) => check.state === 'problem').length
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-section font-semibold">Systems</CardTitle>
         <CardDescription aria-live="polite">
-          Checked at {formatTime(details.checked_at)}.{' '}
-          {problems === 0
-            ? 'Nothing needs you.'
-            : `${pluralise(problems, 'system needs', 'systems need')} you.`}
+          Checked at {formatTime(details.checked_at)}. {systemsSummary(checks)}
         </CardDescription>
         <CardAction>
           <Button
@@ -227,6 +228,9 @@ function ApiCard({ details }: { details: HealthDetails }) {
 
 export default function AdminHealthTab() {
   const health = useHealth()
+  // Core Signal's credits are asked for with the checks, not after them: a fresh check of every
+  // system can take a few seconds, and the credits are only read from our own log.
+  useCoreSignalUsage(useIsPlatformAdmin())
   const details = health.data
   if (health.error && !details) {
     return <ErrorState error={health.error} context="The health checks couldn't be loaded." />
@@ -234,9 +238,12 @@ export default function AdminHealthTab() {
   if (!details) {
     return <PendingCards label="Checking every system" cards={2} lines={6} />
   }
+  // Core Signal's own row: its credits sit right under the Systems card.
+  const coresignal = details.checks.find((check) => check.id === 'coresignal')
   return (
     <div className="flex flex-col gap-6">
       <SystemsCard details={details} />
+      {coresignal ? <CoreSignalUsageCard off={coresignal.state === 'off'} /> : null}
       <ApiCard details={details} />
     </div>
   )

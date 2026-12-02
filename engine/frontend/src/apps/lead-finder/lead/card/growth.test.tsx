@@ -1,0 +1,98 @@
+/**
+ * The lead card's Growth part (PLAN-V30 T1-1): in the Overview, after Size, for a company with
+ * growth numbers, one without, and one whose read failed. Made-up names only, like the e2e fake
+ * backend's Sample Scaling, Sample Steady and Sample Unread.
+ */
+import { screen, within } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import type { GrowthFacts } from '@/api/types'
+import { renderWithProviders } from '@/test/render'
+import { makeLead } from '../test-lead'
+import { OverviewTab } from './tab-overview'
+
+const GROWTH: GrowthFacts = {
+  source: 'core_signal',
+  source_name: 'Core Signal',
+  read_at: '2026-11-27T01:00:00Z',
+  read_on: '2026-11-27',
+  headcount_now: 270,
+  headcount_12m_ago: 240,
+  headcount_change_12m: 12.5,
+  headcount_au: 235,
+  au_scope: 'australia',
+  headcount_line: [
+    { month: '2026-09-01', count: 262 },
+    { month: '2026-10-01', count: 267 },
+    { month: '2026-11-01', count: 270 },
+  ],
+  open_jobs: 16,
+  open_jobs_trend: 'up',
+  open_jobs_line: [],
+  words: '270 staff, up 12% in 12 months (Core Signal, 27 Nov)',
+  added_sign: 'fast_growth',
+  company: 'Sample Scaling Pty Ltd',
+  url: 'https://coresignal.com/',
+  website: 'samplescaling.example.com',
+}
+
+function growthSection(): HTMLElement {
+  const title = screen.getByText('Growth', { selector: '[data-slot=card-title]' })
+  const card = title.closest<HTMLElement>('[data-slot=card]')
+  if (!card) throw new Error('No Growth card')
+  return card
+}
+
+describe("the lead card's Growth part", () => {
+  it('shows the numbers, the line and the source, right after Size', () => {
+    renderWithProviders(
+      <OverviewTab lead={makeLead({ company: 'Sample Scaling Pty Ltd', growth: GROWTH })} />,
+    )
+    const titles = screen
+      .getAllByText(/./, { selector: '[data-slot=card-title]' })
+      .map((title) => title.textContent)
+    expect(titles.indexOf('Growth')).toBe(titles.indexOf('Size') + 1)
+    const growth = within(growthSection())
+    expect(
+      growth.getByText('270 staff, up 12% in 12 months (Core Signal, 27 Nov)'),
+    ).toBeInTheDocument()
+    expect(
+      growth.getByRole('group', { name: /^Headcount each month, Sep 2026 to Nov 2026/ }),
+    ).toBeInTheDocument()
+    expect(growth.getByText('16, up on 3 months ago')).toBeInTheDocument()
+    expect(growth.getByRole('link', { name: /About Core Signal/ })).toHaveAttribute(
+      'href',
+      'https://coresignal.com/',
+    )
+  })
+
+  it('says calmly when Core Signal has no numbers for the company', () => {
+    renderWithProviders(
+      <OverviewTab
+        lead={makeLead({ company: 'Sample Steady Pty Ltd', growth: null, growth_problem: null })}
+      />,
+    )
+    expect(
+      within(growthSection()).getByText('No growth numbers from Core Signal for this company.'),
+    ).toBeInTheDocument()
+  })
+
+  it('says why the read gave none', () => {
+    renderWithProviders(
+      <OverviewTab
+        lead={makeLead({
+          company: 'Sample Unread Pty Ltd',
+          growth: null,
+          growth_problem: "Core Signal took too long. It didn't answer in time.",
+        })}
+      />,
+    )
+    expect(growthSection()).toHaveTextContent(
+      "No growth numbers from Core Signal. Core Signal took too long. It didn't answer in time.",
+    )
+  })
+
+  it('has no Growth part on a card made before PLAN-V30, which has neither field', () => {
+    renderWithProviders(<OverviewTab lead={makeLead()} />)
+    expect(screen.queryByText('Growth', { selector: '[data-slot=card-title]' })).toBeNull()
+  })
+})

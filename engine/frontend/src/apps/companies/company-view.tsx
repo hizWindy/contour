@@ -1,6 +1,7 @@
 /**
  * What we know about one company (PLAN-V10 B5), the same in the side panel and on its full page:
- * four boxes (the next lease end, the last talk, the deal and the owner), then About, Offices,
+ * four boxes (the next lease end, the last talk, the deal and the owner), then About, Growth (Core
+ * Signal's saved numbers, PLAN-V30 T1-1, the same part as the lead card's), Offices,
  * Deals, Meetings (PLAN-V17 T3-11: its next and last three, while it has any), People, Call
  * history, News and research, Connections and, for people with the Lead Finder tick, the Lead
  * Finder.
@@ -22,6 +23,7 @@ import {
   Phone,
   PhoneCall,
   Target,
+  TrendingUp,
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -35,6 +37,7 @@ import type {
   CompanyPerson,
 } from '@/api/types'
 import { useOpensHubSpot } from '@/auth/hubspot-user'
+import { GROWTH_TITLE, GrowthPart, growthOfPart } from '@/components/growth'
 import { ResultBadge } from '@/components/result-badge'
 import { SourceLink } from '@/components/source-link'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -145,6 +148,19 @@ function About({ company }: { company: CompanyDetail }) {
         <Fact label="Lifecycle stage">{company.lifecycle_stage ?? 'Unknown'}</Fact>
         <Fact label="State">{company.state ?? 'Unknown'}</Fact>
       </dl>
+    </Section>
+  )
+}
+
+/** Core Signal's newest saved numbers, read free (PLAN-V30 T1-1): numbers, none, or why not. */
+function Growth({ company }: { company: CompanyDetail }) {
+  const growth = growthOfPart(company.growth)
+  if (!growth) {
+    return null
+  }
+  return (
+    <Section id="company-growth" title={GROWTH_TITLE} icon={TrendingUp}>
+      <GrowthPart growth={growth} />
     </Section>
   )
 }
@@ -350,6 +366,7 @@ export function CompanyView({
         </div>
       ) : null}
       <About company={company} />
+      <Growth company={company} />
       <Section id="company-offices" title="Offices" icon={MapPin}>
         {company.offices.length > 0 ? (
           <ul className="flex flex-col gap-2">
