@@ -55,7 +55,8 @@ log = logging.getLogger(__name__)
 # 7_244_001 the checkpoint setup, 7_244_002 the one-backend lock that a running backend holds
 # for its whole life (so sharing it would make every settings change wait for ever). Call prep
 # (PLAN-V15 Track 3, apps/companies): 7_244_501 the team style notes' count, and 7_244_502 in
-# the two-key form with hashtext(company_key), one call prep web check per company.
+# the two-key form with hashtext(company_key), one call prep web check per company. Core Signal
+# (PLAN-V30): 7_244_601, one check of the month's credit budget at a time.
 SETTINGS_LOCK = 7_244_003
 
 # Shown as read-only rows. They change only in engine/.env, then a restart.
