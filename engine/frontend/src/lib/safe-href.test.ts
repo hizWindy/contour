@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hostOf, namedSource, safeHref, websiteHref } from './safe-href'
+import { appPath, hostOf, namedSource, safeHref, websiteHref } from './safe-href'
 
 describe('safeHref', () => {
   it('lets a plain http or https address through', () => {
@@ -114,6 +114,39 @@ describe('websiteHref', () => {
   it('refuses a value that is not text', () => {
     expect(websiteHref(null)).toBeNull()
     expect(websiteHref(12)).toBeNull()
+  })
+})
+
+describe('appPath (PLAN-V30 choice 15)', () => {
+  it("lets a page of this app through, like a lead's card", () => {
+    const lead = '/leads/3f2b9c1d-0000-4000-8000-000000000000'
+    expect(appPath(lead)).toBe(lead)
+    expect(appPath('/companies?q=Northwind#people')).toBe('/companies?q=Northwind#people')
+  })
+
+  it.each([
+    '//example.com/leads/1',
+    '/\\example.com/leads/1',
+    '/leads\\1',
+    'https://example.com/leads/1',
+    'javascript:alert(1)',
+    'leads/1',
+    '',
+    ' /leads/1',
+    '/leads/1\n',
+    '/leads/a b',
+  ])('refuses %s, which is another site or not a path', (value) => {
+    expect(appPath(value)).toBeNull()
+  })
+
+  it('refuses more than 500 characters, and a value that is not text', () => {
+    const long = `/leads/${'a'.repeat(493)}`
+    expect(long.length).toBe(500)
+    expect(appPath(long)).toBe(long)
+    expect(appPath(`${long}a`)).toBeNull()
+    expect(appPath(null)).toBeNull()
+    expect(appPath(undefined)).toBeNull()
+    expect(appPath(42)).toBeNull()
   })
 })
 

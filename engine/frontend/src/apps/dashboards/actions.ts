@@ -20,6 +20,10 @@
  * name already says it. The name opens the deal on the Deals tab while it is open, else its
  * company.
  *
+ * **A company not in HubSpot yet** (a lead the Lead Finder found, on the Overview's big move) has
+ * no HubSpot id: its name opens its own page here (`company.link`, like `/leads/<id>`), and it has
+ * no Call now, since call prep needs a HubSpot company.
+ *
  * Nothing is sent on its own: each card or page has its own check and send. Pure code, tested
  * without a page (`actions.test.ts`); the clicks themselves are `use-row-actions.ts`.
  */
@@ -31,7 +35,7 @@ import type {
 } from '@/api/types'
 import { preReadHref } from '@/apps/companies/meetings/params'
 import type { DoNextAction, DoNextGroup, DoNextItem, DoNextKind } from '@/components/dashboards'
-import { safeHref } from '@/lib/safe-href'
+import { appPath, safeHref } from '@/lib/safe-href'
 import { firstOf, kindTitle, stoppedTitle } from './words'
 
 export type RowActionKey = DashboardRow['actions'][number]['action']
@@ -90,7 +94,8 @@ function placeOf(
 ): { href: string; external: boolean } | null | 'left out' {
   switch (action) {
     case 'call_now':
-      return access.companies
+      // Call prep is a HubSpot company's: a company not in HubSpot yet has none.
+      return access.companies && row.company.hubspot_id
         ? { href: prepHref(row.company.hubspot_id), external: false }
         : 'left out'
     case 'open_deal': {
@@ -141,13 +146,19 @@ export function actionsOf(
   })
 }
 
-/** Where a row's name goes: an open deal on the Deals tab, else the company's page, if allowed. */
+/**
+ * Where a row's name goes: an open deal on the Deals tab; a company's own page here when the
+ * server names one (`link`: a lead not in HubSpot yet); else the company's page, if allowed. A
+ * company with neither goes nowhere, never to the Companies list.
+ */
 function nameHref(row: DashboardRow, access: RowAccess): string | null {
   // A won deal is closed in HubSpot, so the Deals tab doesn't open it: its company does.
   if (row.deal && row.deal_id && row.kind !== 'won_deal' && access.deals) {
     return dealHref(row.deal_id)
   }
-  return access.companies ? companyHref(row.company.hubspot_id) : null
+  const own = appPath(row.company.link)
+  if (own !== null) return own
+  return row.company.hubspot_id && access.companies ? companyHref(row.company.hubspot_id) : null
 }
 
 /**

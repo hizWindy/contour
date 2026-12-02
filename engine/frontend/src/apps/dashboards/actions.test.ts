@@ -20,10 +20,13 @@ import {
 } from './actions'
 import {
   BD,
+  BIG_MOVE_ROW,
   CALL_ROW,
   FOLLOW_UP_ROW,
   FUNNEL,
   LATE_ROW,
+  LEAD_LINK,
+  LEAD_MOVE_ROW,
   OPEN_DEAL_ROW,
   OVERVIEW,
   PRE_READ_ROW,
@@ -121,6 +124,34 @@ describe('a row', () => {
       href: null,
       facts: [],
     })
+  })
+
+  it('opens a company not in HubSpot yet at its own page here, never the Companies list', () => {
+    // A lead the Lead Finder found: no HubSpot id, and its card is its page (choice 15).
+    expect(itemOf(LEAD_MOVE_ROW, ALL, 'team')).toMatchObject({
+      name: 'Sample Raising',
+      href: LEAD_LINK,
+      facts: [],
+      actions: [],
+    })
+    // Its own page isn't a Companies page, so the Companies tick doesn't decide it.
+    expect(itemOf(LEAD_MOVE_ROW, { ...ALL, companies: false }, 'team').href).toBe(LEAD_LINK)
+    // A link that isn't a page of this app is never drawn, and there is no Companies page.
+    for (const link of ['https://example.com/leads/1', '//example.com/leads/1', null]) {
+      const odd = { ...LEAD_MOVE_ROW, company: { ...LEAD_MOVE_ROW.company, link } }
+      expect(itemOf(odd, ALL, 'team').href, String(link)).toBeNull()
+    }
+    // A HubSpot company's big move opens its page, with Call now.
+    expect(itemOf(BIG_MOVE_ROW, ALL, 'team')).toMatchObject({
+      href: '/companies/305',
+      facts: ['Jo Sample'],
+      actions: [{ key: 'call_now', href: '/companies/305?prep=1' }],
+    })
+  })
+
+  it('has no Call now without a HubSpot company: call prep needs one', () => {
+    const asked = { ...LEAD_MOVE_ROW, actions: BIG_MOVE_ROW.actions }
+    expect(actionsOf(asked, ALL)).toEqual([])
   })
 })
 

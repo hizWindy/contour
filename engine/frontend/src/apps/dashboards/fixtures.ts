@@ -860,6 +860,38 @@ export const SALES_ME: DashboardOut = {
 
 // --- The Overview ----------------------------------------------------------------------------------
 
+/** A lead the Lead Finder found, not in HubSpot yet: its card is its own page here. */
+export const LEAD_LINK = '/leads/3f2b9c1d-0000-4000-8000-000000000000'
+
+/**
+ * Core Signal's newest big move, as the server ends Needs you today with it (choice 15): no module,
+ * and Call now at a HubSpot company.
+ */
+export const BIG_MOVE_ROW: DashboardRow = row(
+  'big_move',
+  '305',
+  'Sample Freight',
+  'Jump on this now: a new COO. Found by Core Signal on 27 Nov.',
+  [action('call_now', 'Call now')],
+  { key: 'big_move:41', at: '2026-11-27T01:00:00Z' },
+)
+
+/** The same at a lead not in HubSpot yet: no HubSpot id, its own page, no owner and no button. */
+export const LEAD_MOVE_ROW: DashboardRow = row(
+  'big_move',
+  '',
+  'Sample Raising',
+  'Jump on this now: a capital raise (Series B, A$12M). Found by Core Signal on 26 Nov.',
+  [],
+  {
+    key: 'big_move:42',
+    company: { hubspot_id: '', name: 'Sample Raising', hubspot_url: null, link: LEAD_LINK },
+    owner_id: null,
+    owner: null,
+    at: '2026-11-26T01:00:00Z',
+  },
+)
+
 export const OVERVIEW: DashboardOut = {
   key: 'overview',
   title: 'Overview',
