@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from core.company_leads import CompanyLeads
     from core.config import Settings
     from core.coresignal.growth import GrowthMarks
+    from core.coresignal.tracked import TrackedSource
     from core.data.edits import Editable
     from core.data.spec import DataTable
     from core.runs.schemas import RunOut
@@ -83,6 +84,10 @@ class AppSpec:
     # `size.growth_numbers`, so another project can use its rules without importing it. My
     # accounts' free pass asks it once a scan. Quick and free.
     growth_marks: "Callable[[], GrowthMarks] | None" = None
+    # PLAN-V30 T2-3: the companies it wants Core Signal's monthly tracking to read again, like the
+    # Lead Finder's open leads and Companies' My accounts picks (core/coresignal/tracked.py). An
+    # async function of a session, read free from its own tables when a tracking start begins.
+    coresignal_tracked: "TrackedSource | None" = None
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

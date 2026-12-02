@@ -9,8 +9,10 @@
   card), a fresh research report's checked signs, this month's saved news, Core Signal's newest
   saved numbers when they meet the rules' growth marks (PLAN-V30 T1-3: read free from our
   snapshots, by the company's website or HubSpot id; the marks come from the project that has
-  them, `AppSpec.growth_marks`), and the last activity. The picks are saved at once, so there is
-  a list even if the news pass is cut short.
+  them, `AppSpec.growth_marks`), the big moves Core Signal saw in the last 31 days (PLAN-V30 T2-3:
+  the monthly tracking's and the change alerts', read free from `core.coresignal_changes`, by the
+  company's HubSpot id or website; each is "Jump on this now"), and the last activity. The picks
+  are saved at once, so there is a list even if the news pass is cut short.
 - **The news pass** (choice 25): the best `account_news_per_owner` of each owner after the free
   pass, in turns (each owner's best, then each owner's second ...), each company once a month.
   One request each (`news.py`), one at a time, in the Jobs lane. It runs only while HubSpot names
@@ -51,6 +53,7 @@ from core.claude.client import Claude, ClaudeError, ClaudeUnavailable, Reply, ge
 from core.claude.daily import DailyLimitReached
 from core.company_leads import CompanyReport
 from core.config import Settings
+from core.coresignal.changes import MovesFound, moves_for_companies
 from core.coresignal.growth import (
     GrowthMarks,
     GrowthSnapshot,
@@ -59,6 +62,7 @@ from core.coresignal.growth import (
     newest_for_companies,
     same_company,
 )
+from core.coresignal.moves import MOVE_DAYS
 from core.hubspot.matching import clean_name
 from core.schedules.jobs import JobSkipped
 from core.searches.service import log_reply
@@ -171,6 +175,21 @@ def growth_reason_of(
     return rank.growth_reason(growth_words(now, before, jobs, marks), read_on=read_on, today=today)
 
 
+def move_reasons(found: Sequence[MovesFound], today: date) -> list[rank.Reason]:
+    """Each big move Core Signal saw at the company in the last 31 days, as a "Jump on this now"
+    reason (PLAN-V30 T2-3), each move once."""
+    reasons: list[rank.Reason] = []
+    seen: set[str] = set()
+    for item in found:
+        found_on = item.found_at.astimezone(MELBOURNE).date()
+        for move in item.moves:
+            reason = rank.move_reason(move, found_on=found_on, today=today)
+            if reason is not None and reason.text not in seen:
+                seen.add(reason.text)
+                reasons.append(reason)
+    return reasons
+
+
 def candidate_of(
     company: Owned,
     *,
@@ -179,6 +198,7 @@ def candidate_of(
     news_items: Sequence[Mapping[str, Any]],
     today: date,
     growth: rank.Reason | None = None,
+    moves: Sequence[rank.Reason] = (),
 ) -> rank.Candidate:
     reasons: list[rank.Reason] = []
     lease = _soonest_lease(leases, company)
@@ -198,6 +218,7 @@ def candidate_of(
     ]
     if growth is not None:
         reasons.append(growth)
+    reasons += moves
     return rank.Candidate(
         hubspot_id=company.hubspot_id,
         name=company.name,
@@ -224,8 +245,9 @@ async def free_pass(
     settings: Settings,
     marks: GrowthMarks | None = None,
 ) -> OwnerList:
-    """Every company of the owner, ranked from our own data, this month's saved news and, with
-    `marks`, Core Signal's newest saved numbers (read free, never asked)."""
+    """Every company of the owner, ranked from our own data, this month's saved news, Core
+    Signal's big moves of the last 31 days and, with `marks`, its newest saved numbers (all read
+    free: Core Signal is never asked)."""
     owned = await store.owned_companies(session, owner.owner_id)
     by_id = {company.hubspot_id: company for company in owned}
     leases: list[Lease] = []
@@ -236,9 +258,10 @@ async def free_pass(
     reports = await research_store.fresh_for_hubspot(session, by_id, since)
     saved = await store.news_of(session, month.first, by_id)
     snapshots: dict[str, GrowthSnapshot] = {}
+    pairs = [(company.hubspot_id, domain_of(company.domain)) for company in owned]
     if marks is not None and owned:
-        pairs = [(company.hubspot_id, domain_of(company.domain)) for company in owned]
         snapshots = await newest_for_companies(session, pairs)
+    moves = await moves_for_companies(session, pairs, now - timedelta(days=MOVE_DAYS))
     candidates = [
         candidate_of(
             company,
@@ -247,6 +270,7 @@ async def free_pass(
             news_items=saved.get(company.hubspot_id, []),
             today=today,
             growth=growth_reason_of(company, snapshots.get(company.hubspot_id), marks, today),
+            moves=move_reasons(moves.get(company.hubspot_id, []), today),
         )
         for company in owned
     ]

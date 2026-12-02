@@ -52,8 +52,16 @@ def usage(used: int = 660, budget: int = 2000, **changes: Any) -> CoreSignalUsag
     return base.model_copy(update=changes)
 
 
-def facts(error: Exception | None = None, **changes: Any) -> CoreSignalFacts:
-    return CoreSignalFacts(key_set=True, listed=True, error=error, usage=usage(**changes))
+def facts(
+    error: Exception | None = None, *, out_of_credits: bool = False, **changes: Any
+) -> CoreSignalFacts:
+    return CoreSignalFacts(
+        key_set=True,
+        listed=True,
+        error=error,
+        usage=usage(**changes),
+        out_of_credits=out_of_credits,
+    )
 
 
 # --- The month's budget -----------------------------------------------------------------------
@@ -329,16 +337,25 @@ class _Sessions:
         return session()
 
 
+OUT_OF_CREDITS: list[bool] = [False]  # what the patched `out_of_credits` answers
+
+
 @pytest.fixture
 def month_use(monkeypatch: pytest.MonkeyPatch) -> list[CoreSignalUsage]:
-    """What the patched `usage_of` answers: the first of this list."""
+    """What the patched `usage_of` answers: the first of this list. `out_of_credits` answers
+    `OUT_OF_CREDITS[0]` (False unless a test says)."""
     given = [usage()]
+    OUT_OF_CREDITS[0] = False
 
     async def made_up(session: object, *, budget: int, now: datetime, months: int) -> Any:
         assert (months, now) == (1, NOW)
         return replace_budget(given[0], budget)
 
+    async def said(session: object, month: object) -> bool:
+        return OUT_OF_CREDITS[0]
+
     monkeypatch.setattr(checks, "usage_of", made_up)
+    monkeypatch.setattr(checks, "out_of_credits", said)
     return given
 
 
@@ -390,6 +407,27 @@ async def test_the_check_turns_amber_at_80_per_cent_of_the_settings_budget(
     found = await checks.check_coresignal(context_with(FakeCoreSignal(), budget=1000))
     assert found.state == "watch"  # amber, never a problem (PLAN-V30)
     assert "800 used of 1,000 this month: 80% of the month's budget" in found.sentence
+
+
+def test_a_paid_reads_402_is_a_problem_though_the_free_check_works() -> None:
+    """PLAN-V30's review: the free check is a search, which never says the plan's credits are
+    used up. A paid read that got a 402 (or a balance of 0) makes the row a problem until a paid
+    read works again."""
+    found = coresignal_finding(facts(out_of_credits=True), NOW)
+    sentence, next_step = checks.CORESIGNAL_PROBLEMS[402]
+    assert (found.state, found.next_step) == ("problem", next_step)
+    assert found.sentence == f"{sentence} 1,840 credits left. 660 used of 2,000 this month."
+
+
+async def test_the_check_reads_whether_a_paid_read_was_refused(
+    month_use: list[CoreSignalUsage],
+) -> None:
+    OUT_OF_CREDITS[0] = True
+    fake = FakeCoreSignal()
+    found = await checks.check_coresignal(context_with(fake))
+    assert found.state == "problem"
+    assert found.sentence.startswith(checks.CORESIGNAL_PROBLEMS[402][0])
+    assert [(item.kind, item.purpose) for item in fake.asked] == [("search", "check")]
 
 
 def test_the_rows_place_on_the_tab_is_after_signal_hire() -> None:

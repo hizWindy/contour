@@ -180,15 +180,30 @@ def server_fault_detail(request_id: str | None) -> str:
     return f"Try again. If it happens again, send this code to an admin: {request_id}."
 
 
+_ROUTES: Any = None  # core.api.routes.RoutePaths, made on first use (it imports this module)
+
+
+def _route_of(request: Request) -> str:
+    """The route as written in the code, like `/api/v1/companies/{key}`: never the real path,
+    which can hold a company name or a secret (PLAN-V30 T2-5: Core Signal's alert route)."""
+    global _ROUTES
+    if _ROUTES is None:
+        from core.api.routes import RoutePaths
+
+        _ROUTES = RoutePaths()
+    found: str | None = _ROUTES.of(request.scope)
+    return found or "(no route)"
+
+
 async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
-    log.exception("Unexpected error", extra={"path": request.url.path})
+    log.exception("Unexpected error", extra={"path": _route_of(request)})
     return problem(500, SERVER_FAULT, server_fault_detail(current_request_id()))
 
 
 async def _pool_timeout(request: Request, exc: Exception) -> JSONResponse:
     """Every database connection was busy for `db_pool_timeout` seconds: the backend is busy, not
     broken. A 503 `busy`, so the website waits and tries again (PLAN-V15 T1-6)."""
-    log.warning("database_pool_busy", extra={"path": request.url.path})
+    log.warning("database_pool_busy", extra={"path": _route_of(request)})
     return problem(
         503,
         "Contour is busy",

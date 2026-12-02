@@ -27,6 +27,12 @@ urgent first. It makes no Claude request, so it is free. The route is in api_ass
   CFO: not contacted for 3 months", for Make it a task (the task route, with the deal), Open deal
   and Not now (`deals/not_now.py`: hidden for 7 days, for me). At most 10. Only with the Deals
   tick, never for a Viewer (TBC with Levi, L7: which rule the nudges should use).
+- **Jump on this now** (PLAN-V30 T2-3, `moves`): the big moves Core Signal saw in the last 31
+  days (core/coresignal/changes.py: the monthly tracking's and the change alerts'), at my HubSpot
+  companies (I own the company, or an active deal on it) and, with a project's tick, at that
+  project's companies that aren't in HubSpot (the Lead Finder's leads). One line a move, newest
+  first, at most 10. Read free: Core Signal is never asked. It has no part in `parts` (the
+  website's words for each part stay as they are): the website shows it when it isn't empty.
 - **Pre-reads sent to me** (PLAN-V23 T2-3, choice 9): sent pre-reads for meetings from today on
   (Melbourne), soonest first, at most 20, each with the meeting, its company and who sent it.
   Found in each pre-read's list of who got it (`sent_to`): by my HubSpot user, and by my own
@@ -60,6 +66,7 @@ from apps.companies.assistant_schemas import (
     TodayDeal,
     TodayDealStep,
     TodayMeeting,
+    TodayMove,
     TodayPart,
     TodayPreRead,
     TodayTask,
@@ -87,6 +94,8 @@ from core.auth.models import User
 from core.auth.sessions import AuthContext
 from core.company_leads import CompanyLeads
 from core.config import Settings
+from core.coresignal.changes import moves_for_person
+from core.coresignal.moves import MOVE_DAYS
 from core.hubspot.client import HubSpotError, HubSpotMissingScope, HubSpotUnavailable
 from core.hubspot.connection import hubspot_set_up, open_hubspot
 from core.hubspot.meetings import Meeting
@@ -106,6 +115,7 @@ DEALS_FEATURE: Final = "companies.deals"
 # The checks whose one action is a call to make: Make it a task makes a call task for them.
 CALL_CHECKS: Final = frozenset({"no_contact", "senior_not_contacted"})
 PRE_READS_CAP: Final = 20  # the most pre-reads sent to me that Today lists
+MOVES_CAP: Final = 10  # the most "Jump on this now" lines (PLAN-V30 T2-3)
 MEETING_DAYS_READ: Final = 3  # read ahead, then only today and tomorrow (Melbourne) are kept
 BEFORE_CAP: Final = 200  # the most tasks a person's copy remembers as they were before
 MONTHS: Final = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -555,6 +565,45 @@ async def my_deal_steps(
     return steps
 
 
+async def my_moves(
+    session: AsyncSession,
+    auth: AuthContext | None,
+    *,
+    me: str | None,
+    leads: Sequence[CompanyLeads],
+    now: datetime,
+) -> list[TodayMove]:
+    """Jump on this now (PLAN-V30 T2-3): one line for each big move Core Signal saw in the last
+    31 days at my HubSpot companies and, with a project's tick, at its companies that aren't in
+    HubSpot. With sign-in off, every HubSpot company's. Free."""
+    found = await moves_for_person(
+        session,
+        owner_id=me,
+        apps=[hook.app for hook in leads],
+        since=now - timedelta(days=MOVE_DAYS),
+        everyone=auth is None,
+        limit=MOVES_CAP,
+    )
+    names = await company_names(session, (item.hubspot_id for item in found))
+    lines: list[TodayMove] = []
+    for item in found:
+        name = names.get(item.hubspot_id or "") or item.name or item.domain or "A company"
+        for move in item.moves:
+            lines.append(
+                TodayMove(
+                    id=item.id,
+                    name=name,
+                    hubspot_id=item.hubspot_id,
+                    link=None if item.hubspot_id else item.link,
+                    kind=move.kind,
+                    words=move.words,
+                    on=move.on,
+                    found_at=item.found_at,
+                )
+            )
+    return lines[:MOVES_CAP]
+
+
 async def tasks_sentence(
     session: AsyncSession, kept: KeptTasks, auth: AuthContext | None, now: datetime
 ) -> str | None:
@@ -614,6 +663,8 @@ async def build_today(
         if none or "deals" not in parts
         else await my_deal_steps(session, auth, settings=settings, now=now)
     )
+    # Jump on this now has no part of its own: everyone gets theirs (PLAN-V30 T2-3).
+    moves = await my_moves(session, auth, me=me, leads=leads, now=now)
     if session.in_transaction():
         await session.rollback()  # it only read: no connection waits on HubSpot
     kept = (
@@ -636,6 +687,7 @@ async def build_today(
             "pre_reads": len(pre_reads),
             "deals": len(deals),
             "deal_steps": len(deal_steps),
+            "moves": len(moves),
         },
     )
     return Today(
@@ -650,6 +702,7 @@ async def build_today(
         deals=deals,
         deals_more=deals_more,
         deal_steps=deal_steps,
+        moves=moves,
         quiet_days=settings.today_quiet_days,
         checked_at=kept.read_at or now,
     )

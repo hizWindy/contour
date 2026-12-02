@@ -9,10 +9,11 @@ answers from the headers alone:
 - **Nothing is learned.** A path that doesn't exist answers 401 too, like one that does, so a
   person without a session can't map the routes. A route with a bad body and no session gets 401,
   not the 422 that would say what the body should hold.
-- **Deny by default.** Only what `PUBLIC` lists (and the Swagger pages, which hold no data and
-  only exist where the app has them) is open. A route a project adds later is covered with no
-  change here. The sign-in settings can't be reached from a request, so there is nothing to talk
-  it into leaving a route open.
+- **Deny by default.** Only what `PUBLIC` lists, the one route whose last part is its own secret
+  (`PUBLIC_WITH_SECRET`: Core Signal's change alerts, PLAN-V30 T2-5), and the Swagger pages (which
+  hold no data and only exist where the app has them) are open. A route a project adds later is
+  covered with no change here. The sign-in settings can't be reached from a request, so there is
+  nothing to talk it into leaving a route open.
 
 The live run events (SSE) are checked as the stream opens, like any other request: the browser
 sends the cookie with it. A stream that is already open when its session ends keeps going until it
@@ -52,6 +53,14 @@ PUBLIC = frozenset(
         ("POST", f"{API_PREFIX}/auth/login"),
     }
 )
+# Routes whose last part is a secret, as written in the code: the secret is their check, since
+# the caller can't sign in. Core Signal's change alerts (PLAN-V30 T2-5): a server posts them, and
+# the route answers 404 to everyone while the alerts are off or the secret is wrong. Only the
+# method and the one last part match: `/changes/x/y` or `/changes/` is refused as before.
+PUBLIC_WITH_SECRET = frozenset({("POST", f"{API_PREFIX}/coresignal/changes/{{secret}}")})
+_SECRET_PREFIXES = frozenset(
+    (method, path.removesuffix("{secret}")) for method, path in PUBLIC_WITH_SECRET
+)
 DATABASE_DOWN = (
     "Contour can't reach its database",
     "Try again in a minute. If it keeps happening, tell an admin.",
@@ -71,9 +80,22 @@ def _docs_paths(app: FastAPI) -> frozenset[str]:
     return frozenset(path for path in found if path)
 
 
+def _with_secret(method: str, path: str) -> bool:
+    """A route whose last part is its secret: the prefix, then one part with no slash."""
+    for public_method, prefix in _SECRET_PREFIXES:
+        if method == public_method and path.startswith(prefix):
+            rest = path[len(prefix) :]
+            return bool(rest) and "/" not in rest
+    return False
+
+
 def is_public(scope: Scope, app: FastAPI) -> bool:
     method, path = scope.get("method", "GET"), scope["path"]
-    return (method, path) in PUBLIC or (method == "GET" and path in _docs_paths(app))
+    return (
+        (method, path) in PUBLIC
+        or _with_secret(method, path)
+        or (method == "GET" and path in _docs_paths(app))
+    )
 
 
 class SessionGuard:
@@ -173,5 +195,8 @@ def document_sign_in(schema: dict[str, Any]) -> None:
             if (method.upper(), path) in PUBLIC:
                 if path.endswith("/health"):
                     operation.get("responses", {}).pop("401", None)
+                continue
+            if (method.upper(), path) in PUBLIC_WITH_SECRET:
+                operation.get("responses", {}).pop("401", None)  # its check is the secret
                 continue
             operation["security"] = [{"sessionCookie": []}]

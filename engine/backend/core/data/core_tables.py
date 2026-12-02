@@ -488,17 +488,20 @@ CORE_TABLES: Final = (
     ),
     DataTable(
         "core.coresignal_changes",
-        "Core Signal alerts",
+        "Core Signal changes and big moves",
         SOURCES,
         (
             C("received_at", "Received"),
-            C("coresignal_id", "Core Signal id"),
+            C("source", "From"),  # alerts or tracking (PLAN-V30 T2-3)
+            C("name", "Company"),
             C("domain", "Website"),
+            C("hubspot_company_id", "HubSpot id"),
+            C("coresignal_id", "Core Signal id"),
             C("changed", "What changed"),
+            C("note", "Big move"),
             C("handled_at", "Handled"),
-            C("note", "Note"),
         ),
-        search=("domain", "note"),
+        search=("domain", "name", "note"),
         newest="received_at",
     ),
 )

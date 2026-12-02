@@ -697,14 +697,72 @@ async def test_a_timeout_is_never_asked_again_and_its_credits_stay_counted() -> 
     assert rows_of(ledger) == [("enrich", "research", None, 14, "Core Signal took too long")]
 
 
-async def test_no_connection_is_unavailable_and_not_charged() -> None:
+@pytest.mark.parametrize("never", [httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.PoolTimeout])
+async def test_no_connection_is_unavailable_and_not_charged(never: type[Exception]) -> None:
+    """The request never left this computer: nothing was charged, and nothing is counted."""
+
     def handler(request: httpx2.Request) -> httpx2.Response:
-        raise httpx2.ConnectError("down", request=request)
+        raise never("down", request=request)  # type: ignore[call-arg]
 
     ledger = MemoryLedger(clock=lambda: NOW)
-    with pytest.raises(CoreSignalUnavailable, match="can't be reached"):
+    with pytest.raises(CoreSignalUnavailable, match="can't be reached") as caught:
         await make(handler, ledger=ledger).company_by_website(NORTHWIND, purpose="research")
+    assert not caught.value.maybe_charged
     assert rows_of(ledger) == [("enrich", "research", None, 0, "Core Signal can't be reached")]
+
+
+@pytest.mark.parametrize("lost", [httpx2.ReadError, httpx2.RemoteProtocolError, httpx2.WriteError])
+async def test_a_connection_lost_after_sending_keeps_its_credits_counted(
+    lost: type[Exception],
+) -> None:
+    """PLAN-V30's review: the request reached Core Signal, so it may have been charged. Its
+    credits stay counted until T1-4 shows what Core Signal really charges."""
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        raise lost("dropped", request=request)  # type: ignore[call-arg]
+
+    ledger = MemoryLedger(clock=lambda: NOW)
+    with pytest.raises(CoreSignalUnavailable, match="can't be reached") as caught:
+        await make(handler, ledger=ledger).company_by_website(NORTHWIND, purpose="research")
+    assert caught.value.maybe_charged
+    assert "lost after the request was sent" in caught.value.detail
+    assert rows_of(ledger) == [("enrich", "research", None, 14, "Core Signal can't be reached")]
+
+
+@pytest.mark.parametrize("status", [500, 502, 504])
+async def test_a_server_error_keeps_its_credits_counted(status: int) -> None:
+    """The docs say only a 200 is charged; until T1-4 shows it, a 5xx is counted as charged."""
+    ledger = MemoryLedger(clock=lambda: NOW)
+    server = FakeCoreSignalServer(fail=[(status, {})])
+    with pytest.raises(CoreSignalError) as caught:
+        await served(server, [], ledger=ledger).company_by_website(NORTHWIND, purpose="research")
+    assert caught.value.maybe_charged
+    assert [row[3] for row in rows_of(ledger)] == [14]
+
+
+async def test_a_busy_answer_counts_each_try_and_a_refusal_counts_nothing() -> None:
+    ledger = MemoryLedger(clock=lambda: NOW)
+    busy = FakeCoreSignalServer(fail=[(503, {}), (503, {})])
+    with pytest.raises(CoreSignalError, match="busy") as caught:
+        await served(busy, [], ledger=ledger).company_by_id(NORTHWIND_ID, purpose="tracking")
+    assert caught.value.maybe_charged
+    assert [row[3] for row in rows_of(ledger)] == [14, 14]  # each try may have been charged
+
+    for status in (400, 403, 422):
+        refused = MemoryLedger(clock=lambda: NOW)
+        server = FakeCoreSignalServer(fail=[(status, {}), (status, {})])
+        with pytest.raises(CoreSignalError) as caught:
+            await served(server, [], ledger=refused).company_by_id(NORTHWIND_ID, purpose="research")
+        assert not caught.value.maybe_charged
+        assert {row[3] for row in rows_of(refused)} == {0}
+    unknown = MemoryLedger(clock=lambda: NOW)
+    assert (
+        await served(FakeCoreSignalServer(), [], ledger=unknown).company_by_website(
+            "nobody.example.com", purpose="research"
+        )
+        is None
+    )
+    assert [row[3] for row in rows_of(unknown)] == [0]  # a 404 found nothing: not charged
 
 
 @pytest.mark.parametrize(
@@ -945,9 +1003,10 @@ def test_the_key_is_taken_out_of_every_log_line(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_the_settings_are_off_and_only_in_the_environment() -> None:
-    """No key, 280 credits a run (20 companies at 14), a month's saved copy, a 30-second wait and
-    2,000 credits a month (the trial's, TBC). None of them is on the Settings page: only the
-    server's environment changes them."""
+    """No key, 280 credits a run (20 companies at 14), a month's saved copy, a 30-second wait,
+    2,000 credits a month (the trial's, TBC) and HubSpot companies kept from Core Signal. Only
+    the server's environment changes them. The one on the Settings page is the monthly
+    tracking's share of the month (half, TBC, A2; PLAN-V30 T2-3)."""
     assert Settings.model_fields["coresignal_api_key"].default is None
     settings = Settings(_env_file=None)  # the tests' environment blanks the key
     assert get_coresignal(settings) is None
@@ -955,4 +1014,8 @@ def test_the_settings_are_off_and_only_in_the_environment() -> None:
     assert settings.coresignal_details_fresh_days == 30
     assert settings.coresignal_timeout_seconds == 30
     assert settings.coresignal_monthly_credits == 2000
-    assert not {key for key in EDITABLE_KEYS if key.startswith("coresignal")}
+    assert settings.coresignal_hubspot_ok is False
+    assert settings.coresignal_tracking_share == 0.5
+    assert {key for key in EDITABLE_KEYS if key.startswith("coresignal")} == {
+        "coresignal_tracking_share"
+    }

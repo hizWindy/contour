@@ -17,6 +17,10 @@ in the address, and is never logged (core.logs removes it from any line).
   es_dsl`). Free.
 - `job_by_id`: one job ad. 1 credit. Its address isn't in the docs read (TBC, `JOB_READ_PATH`).
 - `check`: the free check for Admin's Health row: one narrow company search, never tried again.
+- `subscribe` (PLAN-V30 T2-5): daily change alerts for some companies, posted to our address
+  (`POST /subscriptions/company_multi_source/ids`). Whether it costs credits isn't in the docs
+  (TBC, L1): it is booked at 0 until then. A subscription lasts 91 days (TBC). Only the alerts
+  module calls it, and only while the alerts are switched on.
 
 `fields` names only what is read (core/coresignal/record.py), so no phone, email or person is
 kept. A field outside the bundles asked for makes Core Signal answer 400, so a company read
@@ -24,9 +28,14 @@ that gets a 400 or a 422 asks once more with the PLAN-V29 fields alone (a refusa
 
 **Pace.** At most 5 requests a second for this whole backend, every client together (`PACE`):
 Core Signal's limit on the trial, Mini and Starter plans. A 429 (too many requests) or a 503
-(busy) waits for the `Retry-After` Core Signal asks for (at most 10 seconds) and tries once more:
-neither was charged. Nothing else is tried again. A 500, 502 or 504 may have been done and
-charged, and a slow answer is never asked again either, because it may have been charged.
+(busy) waits for the `Retry-After` Core Signal asks for (at most 10 seconds) and tries once more.
+Nothing else is tried again. A 500, 502 or 504 may have been done and charged, and a slow answer
+is never asked again either, because it may have been charged.
+
+**What is counted** (PLAN-V30's review): the docs say only a 200 is charged, but until T1-4 shows
+it, a paid call's price stays counted for a 200, any 5xx (a 503 too), a timeout and a connection
+lost after the request was sent (`CoreSignalError.maybe_charged`). A 404, a 4xx, and a failure
+before the request left (`NEVER_SENT`: no connection, our own pool full) count nothing.
 
 **The log and the month's budget** (core/coresignal/ledger.py). Every request is written down
 with its purpose, which the caller gives. A paid one is sent only when this month's budget has
@@ -47,7 +56,7 @@ import logging
 import threading
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Final, Literal, Protocol, Self
@@ -89,7 +98,21 @@ JOB_SEARCH_PATH: Final = "/job_multi_source/search/es_dsl"
 # TBC: the docs read on 2 Dec 2026 give a job ad's price (1 credit) but not its address. This is
 # Collect's address for companies, in the jobs API. T1-4 checks it; it is kept in this one place.
 JOB_READ_PATH: Final = "/job_multi_source/collect/{job_id}"
+SUBSCRIBE_PATH: Final = "/subscriptions/company_multi_source/ids"  # PLAN-V30 T2-5
 BUNDLE: Final = "growth_signals"
+# TBC: the docs read on 2 Dec say a subscription takes our address, the ids and the fields to
+# watch, but don't show the keys' own names. Kept here, in one place, for the first real try.
+SUBSCRIBE_KEYS: Final = {"url": "webhook_url", "ids": "ids", "fields": "fields"}
+# The fields an alert can watch (the docs): not the change per cent fields.
+WATCHED_FIELDS: Final = (
+    "employees_count",
+    "active_job_postings",
+    "key_executive_arrivals",
+    "company_locations_full",
+    "hq_city",
+    "funding_rounds",
+)
+MAX_SUBSCRIBE_IDS: Final = 1000  # the most ids one subscribe call sends (TBC)
 
 # What one answer with status 200 costs (the docs, 2 Dec 2026). A company read is the core record
 # (10) and one bundle (4). Whether a subscription for change alerts costs credits isn't in the docs
@@ -202,6 +225,13 @@ class CoreSignal(Protocol):
         `CoreSignalError` when Core Signal didn't answer well."""
         ...
 
+    async def subscribe(
+        self, company_ids: Sequence[int], *, url: str, fields: Sequence[str] = WATCHED_FIELDS
+    ) -> int:
+        """Asks for daily change alerts for these companies at `url` (PLAN-V30 T2-5), watching
+        `fields`; how many ids were sent. Raises a `CoreSignalError` when refused."""
+        ...
+
 
 # --- The pace, for the whole backend ---------------------------------------------------------
 
@@ -272,14 +302,29 @@ def _problem(status: int) -> CoreSignalError:
             "Core Signal is busy",
             "It couldn't answer just now. Try again in a few minutes.",
             status=status,
+            maybe_charged=True,
         )
     return CoreSignalError(
-        "Core Signal had a problem", f"It answered with error {status}.", status=status
+        "Core Signal had a problem",
+        f"It answered with error {status}.",
+        status=status,
+        maybe_charged=status >= 500,  # a 5xx may still have been charged (TBC with T1-4)
     )
 
 
 TIMEOUT_TITLE: Final = "Core Signal took too long"
 UNREACHABLE_TITLE: Final = "Core Signal can't be reached"
+# Failures before the request left this computer: no connection made, our own pool full, or a
+# request we couldn't write. Nothing was charged. Any other transport failure came after it was
+# sent, so it may have been.
+NEVER_SENT: Final = (
+    httpx2.ConnectError,
+    httpx2.ConnectTimeout,
+    httpx2.PoolTimeout,
+    httpx2.UnsupportedProtocol,
+    httpx2.LocalProtocolError,
+    httpx2.ProxyError,
+)
 NOT_SENT_TITLE: Final = "Stopped before it was sent"
 
 
@@ -306,6 +351,9 @@ class Heard:
     status: int
     content_type: str | None
     body: Any
+    # The account's credits after it (`x-credits-remaining`), when the answer says (PLAN-V30's
+    # review: the check proves the free part is free by the balance before and after).
+    credits_left: int | None = None
 
 
 type Listener = Callable[[Heard], None]
@@ -468,6 +516,25 @@ class HttpCoreSignal:
             return 0
         return len(read_ids(self._decoded(response), 1))
 
+    # --- Change alerts (PLAN-V30 T2-5) -------------------------------------------------------
+
+    async def subscribe(
+        self, company_ids: Sequence[int], *, url: str, fields: Sequence[str] = WATCHED_FIELDS
+    ) -> int:
+        ids = sorted({company_id for company_id in company_ids if company_id > 0})
+        keys = SUBSCRIBE_KEYS
+        for start in range(0, len(ids), MAX_SUBSCRIBE_IDS):
+            body = {
+                keys["url"]: url,
+                keys["ids"]: ids[start : start + MAX_SUBSCRIBE_IDS],
+                keys["fields"]: list(fields),
+            }
+            ask = _Ask("POST", SUBSCRIBE_PATH, "subscribe", "alerts", None, body=body)
+            response = await self._call(ask)
+            if not 200 <= response.status_code < 300:
+                raise _problem(response.status_code)
+        return len(ids)
+
     # --- One request -----------------------------------------------------------------------
 
     async def _ids(self, ask: _Ask, limit: int) -> list[int]:
@@ -510,6 +577,12 @@ class HttpCoreSignal:
                 headers={"apikey": self._key, "accept": "application/json"},
                 timeout=httpx2.USE_CLIENT_DEFAULT if ask.timeout is None else ask.timeout,
             )
+        except NEVER_SENT as error:
+            # The request never left: nothing was charged.
+            await self._note(ask, ticket, at, started, None, 0, None, UNREACHABLE_TITLE)
+            raise CoreSignalUnavailable(
+                UNREACHABLE_TITLE, "Check the connection, then try again."
+            ) from error
         except httpx2.TimeoutException as error:
             # Not asked again: the answer may have been charged, so its credits stay counted.
             await self._note(ask, ticket, at, started, None, price, None, TIMEOUT_TITLE)
@@ -518,14 +591,20 @@ class HttpCoreSignal:
                 "It didn't answer in time, and it wasn't asked again in case it had charged.",
             ) from error
         except httpx2.HTTPError as error:
-            await self._note(ask, ticket, at, started, None, 0, None, UNREACHABLE_TITLE)
+            # Lost after it was sent (like a dropped connection): it may have been charged, so
+            # its credits stay counted until T1-4 shows what Core Signal charges.
+            await self._note(ask, ticket, at, started, None, price, None, UNREACHABLE_TITLE)
             raise CoreSignalUnavailable(
-                UNREACHABLE_TITLE, "Check the connection, then try again."
+                UNREACHABLE_TITLE,
+                "The connection was lost after the request was sent. Try again later.",
+                maybe_charged=True,
             ) from error
         status = response.status_code
         left = _credits_left(response)
-        charged = price if status == 200 else 0  # only a 200 is charged
-        failed = None if status in (200, 404) else _problem(status).title
+        # Only a 200 is charged (the docs). A 5xx may have been too: until T1-4 shows what Core
+        # Signal charges, its credits stay counted (PLAN-V30 review).
+        charged = price if status == 200 or status >= 500 else 0
+        failed = None if 200 <= status < 300 or status == 404 else _problem(status).title
         await self._note(ask, ticket, at, started, status, charged, left, failed)
         log.info(
             "coresignal_call",
@@ -552,7 +631,15 @@ class HttpCoreSignal:
             body = None
         content_type = response.headers.get("content-type")
         try:
-            listen(Heard(kind, response.status_code, str(content_type or "") or None, body))
+            listen(
+                Heard(
+                    kind,
+                    response.status_code,
+                    str(content_type or "") or None,
+                    body,
+                    _credits_left(response),
+                )
+            )
         except Exception as error:
             log.warning("coresignal_listener_failed", extra={"reason": type(error).__name__})
 

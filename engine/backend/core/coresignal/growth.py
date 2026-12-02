@@ -11,7 +11,8 @@ one. A HubSpot company id or a Core Signal id, once known, is kept when a later 
 (`newest_by_domain`), by HubSpot company (`newest_by_hubspot_id`), or by either, whichever is newer
 (`newest_for`), for the company page and call prep (T1-1); the same for many companies in a few
 queries (`newest_by_domains`, `newest_for_companies`), for My accounts' free pass and `rejudge`
-(T1-3); and a company's snapshots, newest first (`snapshots_of`), for the tracking's comparisons.
+(T1-3); a company's snapshots, newest first (`snapshots_of`), for the tracking's comparisons; and
+by Core Signal's own id (`newest_by_coresignal_id`), for a change alert (T2-5).
 A saved record that no longer fits the code's shape is skipped, never an error.
 
 **The summary** (`growth_summary`, pure code) is what every Growth part shows (choice 10): the
@@ -180,6 +181,20 @@ async def newest_by_hubspot_id(
     row = await session.scalar(
         select(CompanyGrowth)
         .where(CompanyGrowth.hubspot_company_id == hubspot_company_id)
+        .order_by(CompanyGrowth.month.desc(), CompanyGrowth.read_at.desc())
+        .limit(1)
+    )
+    return None if row is None else _snapshot(row)
+
+
+async def newest_by_coresignal_id(
+    session: AsyncSession, coresignal_id: int
+) -> GrowthSnapshot | None:
+    """The newest snapshot of the company with Core Signal's id, as a change alert names it
+    (PLAN-V30 T2-5). None when no snapshot has it."""
+    row = await session.scalar(
+        select(CompanyGrowth)
+        .where(CompanyGrowth.coresignal_id == coresignal_id)
         .order_by(CompanyGrowth.month.desc(), CompanyGrowth.read_at.desc())
         .limit(1)
     )
