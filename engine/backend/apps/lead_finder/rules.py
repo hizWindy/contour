@@ -526,7 +526,22 @@ class SourceDomains(Strict):
     arealytics: list[str]
     asx_or_official_news: list[str]
     job_ads: list[str]
+    # Sites only our code links to (PLAN-V30's review): Core Signal's page is the link of every
+    # sign its numbers give. Each is on the blocked list too, so Claude's web tool never reads it
+    # and a link of Claude's there is dropped. The code's own link keeps its kind, other news.
+    code_only: list[str]
     blocked: list[str]
+
+    @model_validator(mode="after")
+    def check_code_only(self) -> Self:
+        """A site only our code links to must be blocked, or a web page could make Claude cite it
+        and pass a made-up sign off as the code's."""
+        open_sites = sorted(set(self.code_only) - set(self.blocked))
+        if open_sites:
+            raise ValueError(
+                f"source_domains.code_only lists sites that aren't blocked: {', '.join(open_sites)}"
+            )
+        return self
 
 
 class Recency(Strict):
@@ -985,6 +1000,14 @@ class Criteria(Strict):
         (`made_by_code`)."""
         made_elsewhere = self.made_by_code
         return [trigger for trigger in self.triggers.every if trigger.id not in made_elsewhere]
+
+    @property
+    def search_signs(self) -> set[str]:
+        """The signs a company may bring from the search that found it (`research.add_search_signs`,
+        PLAN-V30's review): the ones a discovery search looks for (`searchable_triggers`), and the
+        rivals' own, which the rivals search gives. Never one only the code adds from data, like
+        Core Signal's own, the old office's or the move stage's, so a web page can't fake one."""
+        return {trigger.id for trigger in self.searchable_triggers} | {self.rivals.sign}
 
     @property
     def claude_triggers(self) -> list[Item]:

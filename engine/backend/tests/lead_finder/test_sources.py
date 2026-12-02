@@ -307,6 +307,63 @@ def test_property_daily_is_a_blocked_site() -> None:
     assert CRITERIA.source_domains.property_daily == ["propertydaily.com.au", "spatialgroup.com.au"]
 
 
+CORE_SIGNAL = "https://coresignal.com/"  # the link of every sign Core Signal's numbers give
+
+
+def test_core_signal_is_blocked_but_the_codes_own_link_keeps_its_kind() -> None:
+    """PLAN-V30's review: Claude's web tool never reads Core Signal's site, and a link of Claude's
+    there is dropped. Only the code links there (`code_only`), and its own link keeps the kind it
+    had, other news, so Core Signal's signs rank as before."""
+    domains = CRITERIA.source_domains
+    assert domains.code_only == ["coresignal.com"]
+    assert set(domains.code_only) <= set(domains.blocked)
+    for link in (
+        CORE_SIGNAL,
+        "https://www.coresignal.com/blog/sample",
+        "https://api.coresignal.com/x",
+    ):
+        assert is_blocked(link, CRITERIA), link
+        assert source_kind(link, CRITERIA) == "other_news", link
+    assert source_kind("https://www.zoominfo.com/c/acme", CRITERIA) == "blocked"
+
+
+def test_a_sign_claude_cites_from_core_signals_page_is_removed_even_if_it_was_read() -> None:
+    sign = TriggerFound(
+        id="fast_growth",
+        what_happened="Core Signal: its headcount grew 40% in 12 months.",
+        date="2026-11-20",
+        source_url=CORE_SIGNAL,
+        label="confirmed",
+    )
+    checked = check_sources(make_facts(triggers=[sign]), [*SEEN, CORE_SIGNAL], CRITERIA)
+    assert checked.facts.triggers == []
+    assert checked.dropped == ["trigger fast_growth: blocked site (coresignal.com). Removed."]
+
+
+@pytest.mark.parametrize(
+    "sign", ["office_roles_hiring", "new_leader", "new_location", "long_tenure", "in_market"]
+)
+def test_a_sign_only_the_code_adds_is_removed_from_claudes_answer(sign: str) -> None:
+    """PLAN-V30's review: Claude's instructions never list these, but a page can make Claude
+    report one, with a real page it read as the link. It is removed whatever its link, so a
+    page can't fake Core Signal's hiring for the office (high) or another sign only the code
+    adds."""
+    assert sign not in {item.id for item in CRITERIA.claude_triggers}
+    faked = TriggerFound(
+        id=sign,
+        what_happened="Hiring an office manager.",
+        date="2026-11-20",
+        source_url=NEWS,
+        label="confirmed",
+    )
+    facts = make_facts()
+    checked = check_sources(
+        facts.model_copy(update={"triggers": [*facts.triggers, faked]}), SEEN, CRITERIA
+    )
+    assert [item.id for item in checked.facts.triggers] == [t.id for t in facts.triggers]
+    assert checked.dropped == [f"trigger {sign}: a sign only the code adds. Removed."]
+
+
 def test_arealytics_ranks_with_property_daily_above_news() -> None:
     """Levi (PLAN-V16 T1-7): both property tools rank first. Claude never reads either."""
     assert CRITERIA.sources_rank[:2] == ["property_daily", "arealytics"]

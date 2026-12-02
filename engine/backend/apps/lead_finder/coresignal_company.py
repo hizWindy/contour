@@ -511,7 +511,9 @@ def with_signs(facts: CompanyFacts, signs: Sequence[TriggerFound]) -> CompanyFac
 
 def is_core_signal_link(url: str | None) -> bool:
     """A link to Core Signal's own page, which only this code makes: the link of every sign and
-    company Core Signal's numbers give (it has no public page for each company)."""
+    company Core Signal's numbers give (it has no public page for each company). Core Signal's
+    site is on the blocked list (`source_domains.code_only`, PLAN-V30's review), so no link of
+    Claude's there passes discovery's, the rivals' or the research's checks."""
     return bool(url) and url_key(url or "") == url_key(SOURCE_URL)
 
 
@@ -521,8 +523,12 @@ def with_trigger_signs(
     """The facts with the sign each company Core Signal found came with (the trigger, PLAN-V30
     T2-2): confirmed, since its numbers are Core Signal's own read, and never "from the search".
     It sits beside a sign Claude found, like the growth numbers' own (`with_growth_sign`), which
-    is the same sign when the research reads the same snapshot, so it isn't added twice."""
-    known = {item.id for item in rules.criteria.triggers.every}
+    is the same sign when the research reads the same snapshot, so it isn't added twice.
+
+    Only the trigger's own sign counts: the growth numbers' sign (`size.growth_numbers.sign`)
+    with Core Signal's page as its link, which only the trigger's code makes (`found_of`). Any
+    other sign with that link is left out, whatever made it (PLAN-V30's review)."""
+    own = rules.criteria.size.growth_numbers.sign
     signs = [
         TriggerFound(
             id=signal.trigger_id,
@@ -532,7 +538,7 @@ def with_trigger_signs(
             label="confirmed",
         )
         for signal in signals
-        if is_core_signal_link(signal.url) and signal.trigger_id in known
+        if is_core_signal_link(signal.url) and signal.trigger_id == own
     ]
     return with_signs(facts, signs)
 
@@ -695,7 +701,7 @@ def regrown_problems(problems: Sequence[str], regrown: Regrown) -> list[str]:
 
 def is_our_sign(sign: TriggerFound) -> bool:
     """A sign Core Signal's numbers added: its link is Core Signal's own page, which no web page
-    Claude reads has."""
+    Claude reads has, and no link of Claude's passes the checks (the site is blocked)."""
     return is_core_signal_link(sign.source_url)
 
 

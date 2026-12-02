@@ -4,7 +4,9 @@ Every fact needs a link to a page the engine actually read. A fact whose link is
 not a plain web address, unseen or on a blocked site becomes unknown, and its link is removed
 too. Each kept link gets a source kind, which feeds the score. The website is kept as a bare
 domain, and only if a page on that site was read. Otherwise it becomes unknown. A decision maker
-(a leader's name and job title) needs a read page too, and never one behind a login.
+(a leader's name and job title) needs a read page too, and never one behind a login. A sign
+Claude's instructions don't list, like one only the code adds from Core Signal's numbers, is
+removed whatever its link (PLAN-V30's review).
 """
 
 import re
@@ -38,6 +40,8 @@ FACT_FIELDS = (
     "open_roles",  # PLAN-V29 T2-2
 )
 BLOCKED = "blocked"
+# Why a sign Claude reported is dropped when only the code may add it (PLAN-V30's review)
+CODE_SIGN = "a sign only the code adds"
 ID_MAX_CHARS = 40  # a trigger or booster id, when it is echoed in a message
 # People's pages on these sites need a login, so they are never a decision maker's source.
 LOGIN_SITES = ("linkedin.com",)
@@ -101,7 +105,8 @@ TOOL_KINDS = ("property_daily", "arealytics")
 
 def is_blocked(url: str, criteria: Criteria) -> bool:
     """True for a link on a site Claude's web tool never reads (`source_domains.blocked`): the
-    contact-data sellers and the two property tools. Claude's own links there are dropped."""
+    contact-data sellers, the two property tools and Core Signal (PLAN-V30's review). Claude's own
+    links there are dropped."""
     return on_site(host_of(url), criteria.source_domains.blocked)
 
 
@@ -120,13 +125,16 @@ def source_kind(url: str, criteria: Criteria, company_domain: str | None = None)
     A link on one of the two property tools' sites is that tool's kind, although both sites are on
     the blocked list: only our connector makes such a link (a sign or a fact from a record,
     PLAN-V16 T1-8), so it ranks first. Claude's links are checked with `is_blocked` first, so a
-    link of Claude's on those sites is still dropped."""
+    link of Claude's on those sites is still dropped. A site only our code links to (`code_only`:
+    Core Signal's page, the link of its numbers' signs) is blocked too, for the same reason, but
+    the code's own link keeps the kind it had before (PLAN-V30's review), other news, so its signs
+    rank as they did."""
     host = host_of(url)
     domains = criteria.source_domains
     tool = tool_of(url, criteria)
     if tool is not None:
         return tool
-    if on_site(host, domains.blocked):
+    if on_site(host, domains.blocked) and not on_site(host, domains.code_only):
         return BLOCKED
     if company_domain and on_site(host, [company_domain]):
         return "asx_or_official_news"  # the company's own website or announcements
@@ -240,12 +248,19 @@ def check_sources(
         dropped.append(f"expected_move: about its office in {elsewhere}. Marked unknown.")
         update["expected_move"] = ExpectedMove.unknown()
 
+    # A sign Claude may report is one its instructions list (`claude_triggers`). One only the code
+    # adds, like Core Signal's own, is dropped whatever its link, so a web page can't fake it
+    # (PLAN-V30's review).
     trigger_ids = {t.id for t in criteria.triggers.every}
+    claude_ids = {t.id for t in criteria.claude_triggers}
     triggers = []
     for trigger in facts.triggers:
-        issue = (
-            "unknown trigger id" if trigger.id not in trigger_ids else problem(trigger.source_url)
-        )
+        if trigger.id not in trigger_ids:
+            issue = "unknown trigger id"
+        elif trigger.id not in claude_ids:
+            issue = CODE_SIGN
+        else:
+            issue = problem(trigger.source_url)
         if issue:
             dropped.append(f"trigger {one_line(trigger.id, ID_MAX_CHARS)}: {issue}. Removed.")
         else:

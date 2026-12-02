@@ -1874,9 +1874,11 @@ def add_search_signs(
     check. A sign the facts already have (the same id) isn't added again. News that the company has
     already picked its next office (`Signal.office_news_only`, PLAN-V29 T1-1) is no sign: a signed
     lease must never come back as a lease ending. A company Core Signal found has its sign from
-    `with_trigger_signs`, confirmed, so it is never one of these (PLAN-V30 T2-2). Returns the facts
-    and the (sign, link) of each sign added, for `mark_search_signs`."""
-    known = {item.id for item in rules.criteria.triggers.every}
+    `with_trigger_signs`, confirmed, so it is never one of these (PLAN-V30 T2-2). Only a sign a
+    search may report counts (`search_signs`: the searchable ones and the rivals' own), never one
+    only the code adds, like Core Signal's own, so a web page can't fake one (PLAN-V30's review).
+    Returns the facts and the (sign, link) of each sign added, for `mark_search_signs`."""
+    known = rules.criteria.search_signs
     have = {sign.id for sign in facts.triggers}
     added: list[TriggerFound] = []
     keys: set[tuple[str, str]] = set()

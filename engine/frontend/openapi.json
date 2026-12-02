@@ -26049,6 +26049,13 @@
             "title": "Blocked",
             "type": "array"
           },
+          "code_only": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Code Only",
+            "type": "array"
+          },
           "job_ads": {
             "items": {
               "type": "string"
@@ -26069,6 +26076,7 @@
           "arealytics",
           "asx_or_official_news",
           "job_ads",
+          "code_only",
           "blocked"
         ],
         "title": "SourceDomains",

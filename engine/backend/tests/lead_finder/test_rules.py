@@ -896,6 +896,15 @@ def test_every_source_kind_needs_a_score(tmp_path: Path) -> None:
         read_rules(rules_dir)
 
 
+def test_a_site_only_the_code_links_to_must_be_blocked(tmp_path: Path) -> None:
+    """PLAN-V30's review: Core Signal's page is the link of its numbers' signs. Unblocked, a web
+    page could make Claude cite it and pass a made-up sign off as Core Signal's."""
+    rules_dir = copy_rules(tmp_path)
+    edit(rules_dir / "criteria.yaml", "    - coresignal.com #", "    # - coresignal.com #")
+    with pytest.raises(ValidationError, match="code_only lists sites that aren't blocked"):
+        read_rules(rules_dir)
+
+
 # --- The two new signs (PLAN-V9 B3, B4) ---------------------------------------------------------
 
 

@@ -430,6 +430,10 @@ async def test_a_long_dropped_name_is_shown_cut_to_one_short_line() -> None:
         ("https://www.PropertyDaily.com.au/story", "link is on a blocked site"),
         ("https://news.propertydaily.com.au/story", "link is on a blocked site"),
         ("https://www.zoominfo.com/c/acme", "link is on a blocked site"),
+        # Only the code links to Core Signal's page, the link of its numbers' signs (PLAN-V30's
+        # review): a page that makes Claude cite it can't pass a made-up sign off as Core Signal's
+        ("https://coresignal.com/", "link is on a blocked site"),
+        ("https://www.coresignal.com/blog/sample", "link is on a blocked site"),
         ("https://propertydaily.com.au./story", "link is not a plain web address"),
         ("https://propertydaily.com.au%2e/story", "link is not a plain web address"),
     ],
@@ -479,6 +483,28 @@ async def test_an_unknown_trigger_is_dropped_but_another_known_trigger_is_kept()
         ("Moon Base Pty Ltd", "unknown trigger"),
         ("Empty Trigger Pty Ltd", "unknown trigger"),
     ]
+
+
+@pytest.mark.parametrize(
+    "sign",
+    [
+        "office_roles_hiring",
+        "new_leader",
+        "new_location",
+        "long_tenure",
+        "in_market",
+        "rival_growth",
+    ],
+)
+async def test_a_sign_only_the_code_adds_is_dropped(sign: str) -> None:
+    """PLAN-V30's review: a page can make Claude report a sign only the code adds, like Core
+    Signal's hiring for the office (high, 18 points as the strongest sign). Discovery takes only
+    the signs a search may report (`searchable_triggers`), so that company is dropped."""
+    assert sign not in {item.id for item in RULES.criteria.searchable_triggers}
+    claude = finds(candidate("Boxhill Software"), candidate("Faked Sign Pty Ltd", sign))
+    result = await discover(claude)
+    assert [c.name for c in result.candidates] == ["Boxhill Software"]
+    assert result.skipped == [("Faked Sign Pty Ltd", "sign only the code adds")]
 
 
 # --- Dates ----------------------------------------------------------------------------------

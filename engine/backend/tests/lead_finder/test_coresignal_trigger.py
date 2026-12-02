@@ -441,6 +441,45 @@ def test_a_trigger_sign_the_rules_dont_know_is_dropped() -> None:
     assert with_trigger_signs(facts, [a_signal(trigger="made_up")], RULES).triggers == []
 
 
+@pytest.mark.parametrize("sign", ["office_roles_hiring", "new_leader", "capital_raise"])
+def test_only_the_triggers_own_sign_is_found_by_core_signal(sign: str) -> None:
+    """PLAN-V30's review: the trigger makes only the growth numbers' sign, so a Core Signal link
+    on any other sign is left out, whatever made it. Only the code's own makes \"Found by Core
+    Signal\" on the card."""
+    assert sign != RULES.criteria.size.growth_numbers.sign
+    facts = make_facts(triggers=[])
+    assert with_trigger_signs(facts, [a_signal(trigger=sign)], RULES).triggers == []
+    signed = with_trigger_signs(facts, [a_signal(trigger=sign), a_signal()], RULES)
+    assert [(item.id, item.label) for item in signed.triggers] == [("fast_growth", "confirmed")]
+
+
+@pytest.mark.parametrize(
+    "sign", ["office_roles_hiring", "new_leader", "new_location", "long_tenure", "in_market"]
+)
+def test_a_search_sign_only_the_code_adds_is_never_added(sign: str) -> None:
+    """PLAN-V30's review: a page could make discovery report Core Signal's hiring for the office
+    (high, 18 points as the strongest sign). The research adds only the signs a search may report
+    (`search_signs`), so it never scores one."""
+    assert sign not in RULES.criteria.search_signs
+    web = a_signal("https://www.smh.com.au/business/sample", trigger=sign)
+    facts = make_facts(triggers=[])
+    searched, keys = add_search_signs(facts, [web], RULES)
+    assert (searched.triggers, keys) == ([], set())
+
+
+def test_a_rival_keeps_the_sign_the_rivals_search_gave_it() -> None:
+    """The rivals' sign is the code's too, but the rivals search found the company with it
+    (PLAN-V9 B5), so it still reaches the card as a search sign."""
+    rival = a_signal("https://www.smh.com.au/business/rival", trigger="rival_growth")
+    searched, keys = add_search_signs(make_facts(triggers=[]), [rival], RULES)
+    assert [(item.id, item.label) for item in searched.triggers] == [("rival_growth", "estimated")]
+    assert keys == {("rival_growth", "smh.com.au/business/rival")}
+    assert RULES.criteria.search_signs == {
+        *(item.id for item in RULES.criteria.searchable_triggers),
+        "rival_growth",
+    }
+
+
 def test_the_found_sign_and_the_cards_own_sign_of_one_read_have_the_same_day() -> None:
     """Both are dated the Melbourne day of the read, the day the card shows ("Core Signal, 3
     Dec"), never its UTC day (PLAN-V30's review)."""

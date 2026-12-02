@@ -11,10 +11,11 @@ companies, then each company is checked. A company that fails a check is dropped
 reason (a person sees it in the run feed). The checks are pure code (`check_candidates`):
 
 - the name passes `clean_company_name` (rejected, never repaired);
-- the trigger is one the rules know;
+- the trigger is one a search may report (`searchable_triggers`): never a sign only the code
+  adds, like Core Signal's own, so a web page can't fake one (PLAN-V30's review);
 - the sentence of what happened is cut to one line of at most 240 characters;
-- the link is a plain web address, is not on a blocked site, and is one of the pages the web
-  tools returned;
+- the link is a plain web address, is not on a blocked site (Core Signal's is one: only the
+  code links there), and is one of the pages the web tools returned;
 - the date (or the page's date when there is none) is not older than `since_days`. A company with
   no date at all is kept, and one summary line says so;
 - the city is one of the run's cities, else it is left empty;
@@ -80,6 +81,7 @@ _DATE = re.compile(r"(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?(?![\d-])")
 # The reasons a company is dropped. Short, plain, and the same every time.
 NAME_NOT_USABLE = "name not usable"
 UNKNOWN_TRIGGER = "unknown trigger"
+CODE_SIGN = "sign only the code adds"  # a sign no search may report (PLAN-V30's review)
 NOTHING_HAPPENED = "no description of what happened"
 LINK_NOT_PLAIN = "link is not a plain web address"
 LINK_BLOCKED = "link is on a blocked site"
@@ -318,7 +320,8 @@ def check_candidates(
     urls = list(source_urls)
     seen_keys = {url_key(url) for url in urls}
     seen_hosts = {host for host in (host_of(url) for url in urls) if host}
-    triggers = {item.id for item in criteria.triggers.every}
+    known_triggers = {item.id for item in criteria.triggers.every}
+    triggers = {item.id for item in criteria.searchable_triggers}
     cutoff = today - timedelta(days=since_days)
 
     for company in companies:
@@ -334,7 +337,7 @@ def check_candidates(
         known = when or published
         reason: str | None = None
         if company.trigger_id not in triggers:
-            reason = UNKNOWN_TRIGGER
+            reason = CODE_SIGN if company.trigger_id in known_triggers else UNKNOWN_TRIGGER
         elif not what_happened:
             reason = NOTHING_HAPPENED
         elif not safe_http_url(company.url):

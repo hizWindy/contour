@@ -14626,6 +14626,8 @@ export interface components {
             asx_or_official_news: string[];
             /** Blocked */
             blocked: string[];
+            /** Code Only */
+            code_only: string[];
             /** Job Ads */
             job_ads: string[];
             /** Property Daily */
