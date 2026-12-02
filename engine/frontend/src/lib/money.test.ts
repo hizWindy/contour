@@ -165,3 +165,42 @@ describe('chartNumber', () => {
     expect(chartNumber('x')).toBe(0)
   })
 })
+
+describe('formatMoney, compact (PLAN-V30 T3-3: a dashboard)', () => {
+  const aud = (value: string, decimals = 0) =>
+    formatMoney(value, { currency: 'AUD', decimals, compact: true })
+
+  it('writes an amount under 10,000 in full', () => {
+    expect(aud('9800')).toBe('A$9,800')
+    expect(aud('9999.4')).toBe('A$9,999')
+    expect(aud('0')).toBe('A$0')
+    expect(aud('12.5', 2)).toBe('A$12.50')
+  })
+
+  it('writes 10,000 and up as three figures and a letter', () => {
+    expect(aud('10000')).toBe('A$10K')
+    expect(aud('12345')).toBe('A$12.3K')
+    expect(aud('45500')).toBe('A$45.5K')
+    expect(aud('850000')).toBe('A$850K')
+    expect(aud('1010000')).toBe('A$1.01M')
+    expect(aud('1500000.00')).toBe('A$1.5M')
+    expect(aud('12345678')).toBe('A$12.3M')
+    expect(aud('150000000')).toBe('A$150M')
+    expect(aud('2400000000')).toBe('A$2.4B')
+  })
+
+  it('rounds half up on the exact decimal, and carries into the next letter', () => {
+    expect(aud('1005000')).toBe('A$1.01M')
+    expect(aud('1004999.99')).toBe('A$1M')
+    expect(aud('99950')).toBe('A$100K')
+    expect(aud('999600')).toBe('A$1M')
+    expect(aud('999499')).toBe('A$999K')
+  })
+
+  it('keeps the sign, the currency and the missing word', () => {
+    expect(aud('-1500000')).toBe('-A$1.5M')
+    expect(formatMoney('25000', { compact: true, decimals: 0 })).toBe('US$25K')
+    expect(formatMoney('25000', { compact: true, bare: true })).toBe('25K')
+    expect(formatMoney(null, { compact: true })).toBe(MONEY_UNKNOWN)
+  })
+})

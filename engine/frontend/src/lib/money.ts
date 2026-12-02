@@ -140,6 +140,51 @@ export interface FormatMoneyOptions {
   decimals?: number
   /** Leaves the currency prefix off. Use it only where a column heading already says it. */
   bare?: boolean
+  /**
+   * Short, for a dashboard: from 10,000 up, three figures and K, M or B (`A$12.3K`, `A$1.01M`,
+   * `A$150M`). Under 10,000 it is written in full, with `decimals`.
+   */
+  compact?: boolean
+}
+
+/** Compact amounts start here: 10,000 in millionths. */
+const COMPACT_FROM = 10_000n * MICROS_PER_UNIT
+
+/** The steps of a compact amount, the biggest first. */
+const COMPACT_STEPS: ReadonlyArray<readonly [bigint, string]> = [
+  [1_000_000_000n, 'B'],
+  [1_000_000n, 'M'],
+  [1_000n, 'K'],
+]
+
+/**
+ * A magnitude of 10,000 or more (in millionths) as three significant figures and a letter:
+ * `1010000` gives `1.01M`, `1500000` gives `1.5M`, `999600` gives `1M`. Rounds half up on the
+ * exact decimal, and drops zeros at the end. `null` under 10,000.
+ */
+function compactDigits(magnitude: bigint): string | null {
+  if (magnitude < COMPACT_FROM) {
+    return null
+  }
+  for (const [index, [size, letter]] of COMPACT_STEPS.entries()) {
+    const unit = size * MICROS_PER_UNIT
+    if (magnitude < unit) {
+      continue
+    }
+    const whole = magnitude / unit
+    const decimals = whole >= 100n ? 0 : whole >= 10n ? 1 : 2
+    const scale = pow10(decimals)
+    const step = unit / scale
+    const rounded = (magnitude + step / 2n) / step
+    const bigger = COMPACT_STEPS[index - 1]
+    if (rounded >= 1000n * scale && bigger) {
+      // 999.6K rounds to 1,000K: that is 1M.
+      return `1${bigger[1]}`
+    }
+    const fraction = (rounded % scale).toString().padStart(decimals, '0').replace(/0+$/, '')
+    return `${(rounded / scale).toString()}${fraction ? `.${fraction}` : ''}${letter}`
+  }
+  return null
 }
 
 /**
@@ -158,6 +203,11 @@ export function formatMoney(
   const decimals = Math.min(SCALE, Math.max(0, Math.trunc(options.decimals ?? 2)))
   const negative = micros < 0n
   const magnitude = negative ? -micros : micros
+  const short = options.compact ? compactDigits(magnitude) : null
+  if (short !== null) {
+    const prefix = options.bare ? '' : PREFIX[options.currency ?? 'USD']
+    return `${negative ? '-' : ''}${prefix}${short}`
+  }
   const step = pow10(SCALE - decimals)
   const rounded = (magnitude / step + ((magnitude % step) * 2n) / step) * step
   const whole = rounded / MICROS_PER_UNIT
