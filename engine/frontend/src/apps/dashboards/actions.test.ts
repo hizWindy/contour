@@ -35,7 +35,8 @@ import {
   QUIET_ROW,
   WON_ROW,
 } from './fixtures'
-import { newestOf } from './words'
+import { DRAFT_IT_NOTE } from '@/apps/companies/meetings/words'
+import { newestOf, PRE_READS_NOTE, preReadsOnMeetings } from './words'
 
 const ALL: RowAccess = { companies: true, deals: true, hubspot: true }
 
@@ -81,6 +82,14 @@ describe('each button', () => {
     expect(actionsOf({ ...PRE_READ_ROW, form_id: 'f-9' }, ALL)[0]).toMatchObject({
       href: '/assistant/meetings/f-9',
     })
+  })
+
+  it('Draft the pre-read says AI drafts it when it starts one, in Meetings’ own words', () => {
+    expect(actionsOf(PRE_READ_ROW, ALL)[0]?.note).toBe(DRAFT_IT_NOTE)
+    // Opening a draft there already starts nothing: no note.
+    expect(actionsOf({ ...PRE_READ_ROW, form_id: 'f-9' }, ALL)[0]?.note).toBeUndefined()
+    // No other button says it: a follow-up's card is drafted with no AI.
+    expect(actionsOf(FOLLOW_UP_ROW, ALL).map((one) => one.note)).toEqual([undefined, undefined])
   })
 
   it('is left out when it would open what this person can’t', () => {
@@ -201,6 +210,42 @@ describe('who stopped at a step', () => {
     const called = FUNNEL.steps[1]
     if (!called) throw new Error('no step')
     expect(stepGroup({ ...FUNNEL, draft_all: null }, called, ALL, 'team').bulk).toBeNull()
+  })
+
+  it('says that AI drafts each pre-read before Draft all, and keeps the plan’s "Draft all 4"', () => {
+    const meeting = FUNNEL.steps[2]
+    if (!meeting) throw new Error('no step')
+    const funnel = {
+      ...FUNNEL,
+      draft_all: { action: 'draft_pre_read' as const, label: 'Draft all 4', count: 4 },
+    }
+    expect(stepGroup(funnel, { ...meeting, biggest_drop: true }, ALL, 'team').bulk).toMatchObject({
+      label: 'Draft all 4',
+      note: PRE_READS_NOTE,
+    })
+    // Follow-ups are drafted with no AI: no note.
+    const called = FUNNEL.steps[1]
+    if (!called) throw new Error('no step')
+    expect(stepGroup(FUNNEL, called, ALL, 'team').bulk?.note).toBeUndefined()
+  })
+
+  it('says after Draft all that AI is drafting the new ones, and where to check them', () => {
+    expect(preReadsOnMeetings(4)).toBe(
+      'AI is drafting 4 pre-reads. Check each one on Meetings, then send it.',
+    )
+    expect(preReadsOnMeetings(1)).toBe(
+      'AI is drafting 1 pre-read. Check it on Meetings, then send it.',
+    )
+    expect(preReadsOnMeetings(3, 2)).toBe(
+      'AI is drafting 3 pre-reads, and 2 drafts are ready already. Check each one on Meetings, then send it.',
+    )
+    // Nothing new to draft: those already drafted wait on Meetings.
+    expect(preReadsOnMeetings(0, 1)).toBe(
+      '1 pre-read is ready on Meetings. Check it, then send it.',
+    )
+    expect(preReadsOnMeetings(0, 2)).toBe(
+      '2 pre-reads are ready on Meetings. Check each one, then send it.',
+    )
   })
 })
 

@@ -172,6 +172,11 @@ export interface DoNextAction {
   href?: string | null
   /** The link leaves Contour (HubSpot): it opens in a new tab, and says so. */
   external?: boolean
+  /**
+   * What it does beyond its name, as Meetings' "Draft it" says it: "AI drafts it. You check it
+   * before it's sent." A tooltip for the pointer, and words a screen reader hears after its name.
+   */
+  note?: string | null
 }
 
 /** One row of "Do next". */
