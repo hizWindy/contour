@@ -24,6 +24,7 @@ from decimal import Decimal
 from typing import Any
 
 from apps.lead_finder.context import OnFinding, ResearchContext, StepModels
+from apps.lead_finder.coresignal_company import is_core_signal_link
 from apps.lead_finder.params import CompanyParams
 from apps.lead_finder.research import (
     APP,
@@ -89,7 +90,8 @@ async def save_signals(run: RunCtx, task: CompanyTask) -> int:
     researched, so research reads them first. A link already noted is not saved again. A signal
     from a property tool's feed is never a note (PLAN-V16 T1-8): notes go to Claude, and the tools'
     facts reach Claude only as hints, while their switch allows it. The research adds its sign
-    itself (`property.record_signs`)."""
+    itself (`property.record_signs`). Nor is one from Core Signal's numbers (PLAN-V30 T2-2): the
+    research adds its sign too (`with_trigger_signs`)."""
     signals = signals_of(task)
     if not signals:
         return 0
@@ -100,6 +102,8 @@ async def save_signals(run: RunCtx, task: CompanyTask) -> int:
             if signal.url in known or not safe_http_url(signal.url):
                 continue
             if tool_of(signal.url, run.rules.criteria) is not None:
+                continue
+            if is_core_signal_link(signal.url):
                 continue
             known.add(signal.url)
             notes.append(

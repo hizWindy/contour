@@ -447,6 +447,11 @@ class Settings(BaseSettings):
     # a saved copy is used for this many days. Both TBC with Al-khair.
     coresignal_max_credits_per_run: int = Field(280, ge=0, le=14_000)
     coresignal_details_fresh_days: int = Field(30, ge=1, le=365)
+    # Core Signal as a trigger (PLAN-V30 T2-2, choice 14): a discovery run pays to read at most this
+    # many of the companies its free search finds (10 is 140 credits), from the run's credits above
+    # and the month's budget below. A company read in the last `coresignal_details_fresh_days` is
+    # read again from its snapshot, free, and doesn't count. 0 reads saved snapshots only. TBC, A2.
+    coresignal_trigger_reads_per_run: int = Field(10, ge=0, le=100)
     # Every Core Signal call together, in a month (PLAN-V30 choice 12, Melbourne months): a paid
     # call that would take the month past this many credits isn't sent. 0 sends no paid call.
     # Admin's Health row turns to a problem at 80%. 2,000 is the trial's credits (TBC, A2).

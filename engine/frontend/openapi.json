@@ -6467,6 +6467,69 @@
         "title": "ConnectionCheck",
         "type": "object"
       },
+      "CoreSignalSearch": {
+        "additionalProperties": false,
+        "description": "The words of Core Signal's free company search (PLAN-V30 T2-2, choice 14), for a discovery\nrun while `trigger_sources` in criteria.yaml lists `core_signal`. The code is\n`coresignal_trigger.py`. Nothing from a web page or HubSpot goes into the search: only these\nwords, the run's places and the rules' numbers.\n\n- `sectors`: Core Signal's own industry names (a professional network's list) for each of\n  Levi's priority sectors. A company found is in one of them.\n- `left_out`: Core Signal's industry names that an exclusion leaves out (law firms, government,\n  not-for-profits, big banks, competitors). A company in one is never found.\n- `growth_filter`: the search also asks for the growth marks (`size.growth_numbers`), best\n  first. Off: the paid read checks growth on its own. TBC: T1-4 finds out whether a search can\n  filter on growth.\n- `office_roles` (PLAN-V30 T2-4): the words of the office's own roles, for the free job ad\n  search of the office roles sign (`core_signal_signs.office_roles`), like \"facilities\".\n\nEvery name is TBC until T1-4 shows the names Core Signal uses. Defaults, so the website's types\ntake this part as optional.",
+        "properties": {
+          "growth_filter": {
+            "default": false,
+            "title": "Growth Filter",
+            "type": "boolean"
+          },
+          "left_out": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 2,
+              "type": "string"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "office_roles": {
+            "items": {
+              "maxLength": 80,
+              "minLength": 2,
+              "type": "string"
+            },
+            "title": "Office Roles",
+            "type": "array"
+          },
+          "sectors": {
+            "additionalProperties": {
+              "items": {
+                "maxLength": 80,
+                "minLength": 2,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Sectors",
+            "type": "object"
+          }
+        },
+        "title": "CoreSignalSearch",
+        "type": "object"
+      },
+      "CoreSignalSigns": {
+        "additionalProperties": false,
+        "description": "Signs from Core Signal's numbers, added by code while `size.growth_sources` lists it\n(PLAN-V30 T2-4, choice 16, `coresignal_signs.py`). Their strengths are in `triggers` (TBC with\nLevi, L5). Defaults, so the website's types take this part as optional.",
+        "properties": {
+          "funding": {
+            "$ref": "#/components/schemas/FundingRule"
+          },
+          "new_leader": {
+            "$ref": "#/components/schemas/LeaderRule"
+          },
+          "new_location": {
+            "$ref": "#/components/schemas/LocationRule"
+          },
+          "office_roles": {
+            "$ref": "#/components/schemas/OfficeRolesRule"
+          }
+        },
+        "title": "CoreSignalSigns",
+        "type": "object"
+      },
       "CoreSignalUsage": {
         "properties": {
           "budget": {
@@ -6617,6 +6680,9 @@
           "conflicts": {
             "$ref": "#/components/schemas/Conflicts"
           },
+          "core_signal_signs": {
+            "$ref": "#/components/schemas/CoreSignalSigns"
+          },
           "dampeners": {
             "items": {
               "$ref": "#/components/schemas/DampenerRule"
@@ -6710,6 +6776,14 @@
               "$ref": "#/components/schemas/TbcNote"
             },
             "title": "Tbc",
+            "type": "array"
+          },
+          "trigger_sources": {
+            "items": {
+              "const": "core_signal",
+              "type": "string"
+            },
+            "title": "Trigger Sources",
             "type": "array"
           },
           "triggers": {
@@ -6857,7 +6931,8 @@
               "outsourcing",
               "competitor_tie",
               "procurement",
-              "financial_stress"
+              "financial_stress",
+              "shrinking"
             ],
             "title": "Id",
             "type": "string"
@@ -7043,15 +7118,29 @@
       },
       "DampenerRule": {
         "additionalProperties": false,
-        "description": "A fact that lowers a lead's score, never removes it (Levi's section 5, PLAN-V16 T1-5).\n\nThe first four are searched for on purpose; financial stress comes from the `healthy` fact.\nThe code is `scoring._dampeners`. How much each takes off is `score.dampeners` (T1-6).\n\n- `recent_fitout`: a fitout or move in that city is strong within `strong_years` and moderate\n  from there to `moderate_years`. A fitout longer ago than that doesn't count. It takes\n  nothing off when the company's hiring would outgrow the space within `outgrow_months`\n  (his \"still list the lead\"). A date that isn't known counts as moderate.\n- `procurement`: `kinds` says which red flag is strong and which is moderate. A flag with no\n  kind gets `strength`.\n- `financial_stress`: `waived_by` are the signs that make it part of a consolidation that\n  creates a move, when it takes nothing off (his \"unless\").",
+        "description": "A fact that lowers a lead's score, never removes it (Levi's section 5, PLAN-V16 T1-5).\n\nThe first four are searched for on purpose; financial stress comes from the `healthy` fact.\nThe code is `scoring._dampeners`. How much each takes off is `score.dampeners` (T1-6).\n\n- `recent_fitout`: a fitout or move in that city is strong within `strong_years` and moderate\n  from there to `moderate_years`. A fitout longer ago than that doesn't count. It takes\n  nothing off when the company's hiring would outgrow the space within `outgrow_months`\n  (his \"still list the lead\"). A date that isn't known counts as moderate.\n- `procurement`: `kinds` says which red flag is strong and which is moderate. A flag with no\n  kind gets `strength`.\n- `financial_stress`: `waived_by` are the signs that make it part of a consolidation that\n  creates a move, when it takes nothing off (his \"unless\").\n- `shrinking` (PLAN-V30 T2-4, TBC with Levi): the headcount fell `down_pct` per cent or more\n  in 12 months, by a growth source's numbers (Core Signal's, in Australia when it has them).\n  It has `waived_by` too, like financial stress.",
         "properties": {
+          "down_pct": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Down Pct"
+          },
           "id": {
             "enum": [
               "recent_fitout",
               "outsourcing",
               "competitor_tie",
               "procurement",
-              "financial_stress"
+              "financial_stress",
+              "shrinking"
             ],
             "title": "Id",
             "type": "string"
@@ -10815,6 +10904,35 @@
         "title": "FormSummary",
         "type": "object"
       },
+      "FundingRule": {
+        "additionalProperties": false,
+        "description": "A capital raise (PLAN-V30 T2-4): a funding round of one of these kinds (whole words, like\n\"series b\" or \"private equity\"), announced in the last `triggers.recent_months`, adds `sign`\n(a growth sign the searches also look for) and the card's `booster` (can pay).",
+        "properties": {
+          "booster": {
+            "default": "can_pay",
+            "pattern": "^[a-z][a-z_]*$",
+            "title": "Booster",
+            "type": "string"
+          },
+          "rounds": {
+            "items": {
+              "maxLength": 40,
+              "minLength": 2,
+              "type": "string"
+            },
+            "title": "Rounds",
+            "type": "array"
+          },
+          "sign": {
+            "default": "capital_raise",
+            "pattern": "^[a-z][a-z_]*$",
+            "title": "Sign",
+            "type": "string"
+          }
+        },
+        "title": "FundingRule",
+        "type": "object"
+      },
       "FunnelChart": {
         "description": "A funnel: each step's count, the share that went on, and who stopped there.",
         "properties": {
@@ -10991,7 +11109,7 @@
                 "type": "null"
               }
             ],
-            "description": "The sign these numbers added, fast_growth, when the count grew 20% or more in 12 months or there are 10 or more job ads open (TBC with Levi). Empty when they added none.",
+            "description": "The sign these numbers added, fast_growth, when the count grew 20% or more in 12 months or there are 10 or more job ads open (TBC with Levi). The count is the one in Australia when Core Signal has it (PLAN-V30 T2-4). Empty when they added none.",
             "title": "Added Sign"
           },
           "au_scope": {
@@ -11045,6 +11163,18 @@
             ],
             "description": "The same count in Australia, when Core Signal has it",
             "title": "Headcount Au"
+          },
+          "headcount_au_12m_ago": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The headcount in Australia 12 months before, when Core Signal has it (PLAN-V30 T2-4). With `headcount_au`, the fast growth sign and the shrinking dampener count Australia first",
+            "title": "Headcount Au 12M Ago"
           },
           "headcount_change_12m": {
             "anyOf": [
@@ -14949,6 +15079,27 @@
         "title": "LeadRow",
         "type": "object"
       },
+      "LeaderRule": {
+        "additionalProperties": false,
+        "description": "A new senior leader (PLAN-V30 T2-4): a key executive with a senior title (the tracking's own\nmatcher, `core.coresignal.moves.leader_role`) who joined in the last `within_days`. 180 is the\ntracking's own number (`moves.RECENT_DAYS`), so a new leader means the same everywhere.",
+        "properties": {
+          "sign": {
+            "default": "new_leader",
+            "pattern": "^[a-z][a-z_]*$",
+            "title": "Sign",
+            "type": "string"
+          },
+          "within_days": {
+            "default": 180,
+            "maximum": 730.0,
+            "minimum": 1.0,
+            "title": "Within Days",
+            "type": "integer"
+          }
+        },
+        "title": "LeaderRule",
+        "type": "object"
+      },
       "LearnedNameIn": {
         "additionalProperties": false,
         "description": "A name the rep fixed on the card: the words as heard, and the company they picked.",
@@ -15053,6 +15204,20 @@
           "items"
         ],
         "title": "LearnedNamePage",
+        "type": "object"
+      },
+      "LocationRule": {
+        "additionalProperties": false,
+        "description": "A new office or city (PLAN-V30 T2-4): one the newest snapshot has and the one before\ndidn't.",
+        "properties": {
+          "sign": {
+            "default": "new_location",
+            "pattern": "^[a-z][a-z_]*$",
+            "title": "Sign",
+            "type": "string"
+          }
+        },
+        "title": "LocationRule",
         "type": "object"
       },
       "LockOut": {
@@ -17263,6 +17428,34 @@
           "lease_guess_years"
         ],
         "title": "OfficeAge",
+        "type": "object"
+      },
+      "OfficeRolesRule": {
+        "additionalProperties": false,
+        "description": "Hiring for the office itself (PLAN-V30 T2-4): Core Signal's job ads for the office's own\nroles (`office_roles` in queries.yaml), posted in Australia in the last `within_days`. The\nsearch is free; each ad read is 1 credit, at most `ads_read` a company (the plan's 5). 0 turns\nthe check off.",
+        "properties": {
+          "ads_read": {
+            "default": 5,
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Ads Read",
+            "type": "integer"
+          },
+          "sign": {
+            "default": "office_roles_hiring",
+            "pattern": "^[a-z][a-z_]*$",
+            "title": "Sign",
+            "type": "string"
+          },
+          "within_days": {
+            "default": 90,
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Within Days",
+            "type": "integer"
+          }
+        },
+        "title": "OfficeRolesRule",
         "type": "object"
       },
       "OptionCaps": {
@@ -19578,6 +19771,9 @@
             },
             "title": "Company",
             "type": "object"
+          },
+          "core_signal": {
+            "$ref": "#/components/schemas/CoreSignalSearch"
           },
           "discovery": {
             "additionalProperties": {

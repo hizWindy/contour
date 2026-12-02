@@ -20,6 +20,7 @@ from typing import Literal
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.lead_finder.coresignal_company import growth_headcount
 from apps.lead_finder.quiet import quiet_status
 from apps.lead_finder.rejudge import overrides_of
 from apps.lead_finder.research import HubSpotOut, LeadCard, apply_verdict, verdict_columns
@@ -98,7 +99,14 @@ async def pick_match(
     else:
         match = HubSpotMatch(status="new")
         hubspot = HubSpotOut(**asdict(match), confirmed_by=by)
-    verdict = judge(card.facts, match, rules, today, overrides=overrides_of(lead.card))
+    verdict = judge(
+        card.facts,
+        match,
+        rules,
+        today,
+        overrides=overrides_of(lead.card),
+        headcount=growth_headcount(card.growth),  # the shrinking dampener (PLAN-V30 T2-4)
+    )
     changed = apply_verdict(card.model_copy(update={"hubspot": hubspot}), verdict)
     await session.execute(
         update(Lead)
