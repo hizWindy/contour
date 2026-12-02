@@ -1488,9 +1488,10 @@ async def _growth_step(
 
     A HubSpot company's website is never sent while that waits for Levi's OK (PLAN-V29's L5, the
     one rule in core/coresignal/privacy.py): one that came from HubSpot, has a HubSpot id
-    (`hubspot_id`, from the HubSpot match just made, sure or not), or whose website's domain is a
-    HubSpot company's in our copy. Its saved numbers are still used, free, but nothing is paid for
-    and no job ad is searched, and the card says why."""
+    (`hubspot_id`, from the HubSpot match just made: it can be sure where the run's choice saw
+    only a maybe, and a quiet company a Find new leads run keeps has one), or whose website's
+    domain is a HubSpot company's in our copy. Its saved numbers are still used, free, but
+    nothing is paid for and no job ad is searched, and the card says why."""
     if job.no_signalhire or job.too_small is not None:
         return GrowthStep()
     if not wants_growth(job.rules):

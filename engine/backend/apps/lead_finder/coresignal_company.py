@@ -9,9 +9,10 @@ with no known website isn't asked. Only the website goes to Core Signal, never a
 **A HubSpot company's website never goes** while `coresignal_hubspot_ok` is off (PLAN-V29's L5,
 open with Levi): the one rule every caller asks, core/coresignal/privacy.py. The research asks it
 after its HubSpot match (`kept_from_core_signal`): a company is a HubSpot company when it came
-from HubSpot, the match gave it a HubSpot id (a sure match or not), or its website's domain is a
-HubSpot company's in our copy. Then nothing is paid for and no job ad is searched: its saved
-numbers are shown, free, and with none the card says why (`HUBSPOT_WAITING`).
+from HubSpot, the match gave it a HubSpot id, or its website's domain is a HubSpot company's in
+our copy. A maybe (`possible_match`) names no company, so it has no HubSpot id. Then nothing is
+paid for and no job ad is searched: its saved numbers are shown, free, and with none the card
+says why (`HUBSPOT_WAITING`).
 
 The same company is paid for once a month: the answer is saved (`CoreSignalDetails`, by website)
 and used again until it is older than `coresignal_details_fresh_days`. A run spends at most
@@ -234,10 +235,11 @@ async def kept_from_core_signal(
     website: str | None,
 ) -> bool:
     """Whether the one rule (core/coresignal/privacy.py) keeps this company from Core Signal: it
-    came from HubSpot, has a HubSpot id (`hubspot_id`: the research's match, sure or not), or its
-    website's domain is a HubSpot company's in our copy, while HubSpot companies may not go
-    (PLAN-V29's L5, open with Levi). Free: one query. When it can't be checked, the company is
-    kept back: the rule fails closed, and the lead is still saved."""
+    came from HubSpot, has a HubSpot id (`hubspot_id`: the research's own match, which can be
+    sure where the run's choice saw only a maybe), or its website's domain is a HubSpot company's
+    in our copy, while HubSpot companies may not go (PLAN-V29's L5, open with Levi). Free: one
+    query. When it can't be checked, the company is kept back: the rule fails closed, and the
+    lead is still saved."""
     try:
         return await held_back(
             session,

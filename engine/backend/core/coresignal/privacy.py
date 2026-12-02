@@ -5,7 +5,7 @@ default; PLAN-V29's L5, "May a HubSpot company's website go to Core Signal?", is
 Levi). It is a HubSpot company when:
 - it came from our copy (a watchlist lead, a My accounts pick, a company with an active deal, a
   company picked from our copy for a run), or has a HubSpot id (the research's own match gives
-  one, a sure one or not); or
+  one when it is sure; a maybe names no company); or
 - its website's domain is a HubSpot company's in our copy.
 
 Every caller that sends a company's website, or Core Signal's own id for it, asks here first:

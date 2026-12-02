@@ -445,8 +445,8 @@ async def test_a_typed_company_hubspot_already_has_is_never_sent(session: AsyncS
 
 @db
 async def test_a_company_the_match_gives_a_hubspot_id_is_never_sent(session: AsyncSession) -> None:
-    """Our copy has Northwind under another website: the match finds it by its name, a match a
-    Find new leads run may keep, and its HubSpot id is enough."""
+    """Our copy has Northwind under another website: the match finds it by its name, and its
+    HubSpot id is enough. Nobody worked it lately, so a Find new leads run keeps it (quiet)."""
     await in_our_copy(session, domain="northwind-group.com.au")
     fake = FakeCoreSignal()
     card = await research_northwind(session, RULES, coresignal=fake)
