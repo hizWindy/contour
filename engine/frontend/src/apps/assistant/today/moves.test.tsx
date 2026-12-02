@@ -133,6 +133,8 @@ describe('a move, in plain code', () => {
     expect(moveHref(RAISE)).toBe(`/leads/${LEAD_ID}`)
     expect(moveHref({ hubspot_id: null, link: 'https://example.com/leads/1' })).toBeNull()
     expect(moveHref({ hubspot_id: null, link: '//example.com/leads/1' })).toBeNull()
+    // A browser reads `/\host` as `//host`, another site.
+    expect(moveHref({ hubspot_id: null, link: '/\\example.com/leads/1' })).toBeNull()
     expect(moveHref({ hubspot_id: null, link: null })).toBeNull()
   })
 

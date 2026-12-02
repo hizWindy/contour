@@ -33,6 +33,7 @@ import type {
   TodayTask,
 } from '@/api/types'
 import { melbourneDate } from '@/lib/format'
+import { appPath } from '@/lib/safe-href'
 
 /** A pre-read sent to me (PLAN-V23 T2-3), with or without a HubSpot user. */
 export type TodayPreRead = Schemas['TodayPreRead']
@@ -124,8 +125,8 @@ export function moveReason(move: TodayMove): AccountReason {
 /** The company's page: its HubSpot record, else its project's own page (a lead's card). */
 export function moveHref(move: Pick<TodayMove, 'hubspot_id' | 'link'>): string | null {
   if (move.hubspot_id) return `/companies/${encodeURIComponent(move.hubspot_id)}`
-  // Only a page of this app: a path, never another site.
-  return move.link && /^\/(?!\/)/.test(move.link) ? move.link : null
+  // Only a page of this app: a path, never another site (`//host` or `/\host` too).
+  return appPath(move.link)
 }
 
 /** My deals' top checks and one action each: none from a server that doesn't send them yet. */
