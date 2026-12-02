@@ -547,8 +547,10 @@ def per_cent_words(value: float) -> str:
 def growth_words(
     now: int | None, before: int | None, open_jobs: int | None, marks: GrowthMarks
 ) -> str:
-    """The growth sign's sentence, with only the numbers that met their mark, like "Core Signal:
-    its headcount grew 24% in 12 months (250 to 310), and it has 14 job ads open." """
+    """The growth numbers in a sentence, with only the numbers that met their mark, like "Its
+    headcount grew 24% in 12 months (250 to 310), and it has 14 job ads open." For a line that
+    names Core Signal as its source beside it, like My accounts' reason, so the words don't say
+    it again."""
     parts: list[str] = []
     change = change_pct(now, before)
     if now is not None and before is not None and change is not None and grew(now, before, marks):
@@ -558,4 +560,4 @@ def growth_words(
     if open_jobs is not None and hiring(open_jobs, marks):
         parts.append(f"it has {open_jobs:,} job {'ad' if open_jobs == 1 else 'ads'} open")
     said = ", and ".join(parts) or "its growth numbers met the rules' marks"
-    return f"{SOURCE_NAME}: {said}."
+    return f"{said[:1].upper()}{said[1:]}."

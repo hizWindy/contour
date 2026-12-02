@@ -42,7 +42,8 @@ from tests.core.coresignal_fake import (
 MARKS = GrowthMarks(headcount_change_pct=20, open_jobs=10)  # the rules' (TBC with Levi)
 NOW = datetime.now(UTC)
 TODAY = NOW.astimezone(MELBOURNE).date()
-WORDS = "Core Signal: its headcount grew 24% in 12 months (250 to 310), and it has 14 job ads open."
+# The source under the words names Core Signal, so the words don't say it again
+WORDS = "Its headcount grew 24% in 12 months (250 to 310), and it has 14 job ads open."
 
 
 # --- The reason (pure code) -----------------------------------------------------------------------
@@ -58,6 +59,7 @@ def test_the_growth_reason_is_core_signals_words_with_its_points_and_day() -> No
         rank.GROWTH_POINTS,
     )
     assert reason.text == WORDS and reason.day == TODAY - timedelta(days=3)
+    assert "Core Signal" not in reason.text  # once, as its source
     assert not reason.jump  # a big move between two snapshots is the tracking's (T2-3)
     assert rank.growth_reason(WORDS, read_on=TODAY - timedelta(days=92), today=TODAY) is not None
     assert rank.growth_reason(WORDS, read_on=TODAY - timedelta(days=93), today=TODAY) is None
