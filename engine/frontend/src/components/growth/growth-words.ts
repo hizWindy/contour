@@ -76,22 +76,16 @@ export function growthOfPart(part: GrowthPart | undefined): GrowthView | null {
 }
 
 /**
- * The lead card's growth fields. `growth_state` is the company page's `state`, for the card (new
- * in PLAN-V30's polish). It is named here from the Growth part's own states until the website's
- * types are made again from the API contract, which adds it to `LeadDetail`.
+ * The lead card's numbers, or why it has none, read as the company page's part is: its
+ * `growth_state` is the part's `state`, so a HubSpot company held back until Levi's OK is a calm
+ * none with its reason, and only a read that failed is failed. A card from a server before
+ * `growth_state` reads a reason as a failed read, as before. The API always sends `growth` and
+ * `growth_problem` (null when empty); a card with neither is one made by hand in a test, and shows
+ * no part.
  */
-type LeadGrowth = Pick<LeadDetail, 'growth' | 'growth_problem'> & {
-  readonly growth_state?: GrowthPart['state']
-}
-
-/**
- * The lead card's numbers, or why it has none, read as the company page's part is: a HubSpot
- * company held back until Levi's OK is a calm none with its reason, and only a read that failed
- * is failed. A card from a server before `growth_state` reads a reason as a failed read, as
- * before. The API always sends `growth` and `growth_problem` (null when empty); a card with
- * neither is one made by hand in a test, and shows no part.
- */
-export function growthOfLead(lead: LeadGrowth): GrowthView | null {
+export function growthOfLead(
+  lead: Pick<LeadDetail, 'growth' | 'growth_problem' | 'growth_state'>,
+): GrowthView | null {
   if (lead.growth === undefined && lead.growth_problem === undefined) {
     return null
   }

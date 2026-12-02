@@ -24,6 +24,9 @@
  * no HubSpot id: its name opens its own page here (`company.link`, like `/leads/<id>`), and it has
  * no Call now, since call prep needs a HubSpot company.
  *
+ * **AI drafts a pre-read**, so a button that starts one says so, as Meetings' "Draft it" does:
+ * "Draft the pre-read" with Meetings' own words, and "Draft all 4" with `PRE_READS_NOTE`.
+ *
  * Nothing is sent on its own: each card or page has its own check and send. Pure code, tested
  * without a page (`actions.test.ts`); the clicks themselves are `use-row-actions.ts`.
  */
@@ -36,10 +39,11 @@ import type {
   DashboardScope,
 } from '@/api/types'
 import { preReadHref } from '@/apps/companies/meetings/params'
+import { DRAFT_IT_NOTE } from '@/apps/companies/meetings/words'
 import type { DoNextAction, DoNextGroup, DoNextItem, DoNextKind } from '@/components/dashboards'
 import { melbourneDate } from '@/lib/format'
 import { appPath, safeHref } from '@/lib/safe-href'
-import { CORE_SIGNAL, firstOf, kindTitle, stoppedTitle } from './words'
+import { CORE_SIGNAL, firstOf, kindTitle, PRE_READS_NOTE, stoppedTitle } from './words'
 
 export type RowActionKey = DashboardRow['actions'][number]['action']
 
@@ -136,6 +140,8 @@ export function actionsOf(
     if (task && action.reminder === null) return []
     const place = placeOf(row, action.action, access)
     if (place === 'left out') return []
+    // One that starts a pre-read says AI drafts it; one that opens a draft is a plain link.
+    const drafts = action.action === 'draft_pre_read' && place === null
     return [
       {
         key: action.action,
@@ -144,6 +150,7 @@ export function actionsOf(
         busy: busy === busyKey(row, action.action),
         href: place?.href ?? null,
         external: place?.external ?? false,
+        ...(drafts ? { note: DRAFT_IT_NOTE } : {}),
       },
     ]
   })
@@ -319,7 +326,8 @@ export function draftRowsOf(step: DashboardFunnelStep, action: RowActionKey): Da
 
 /**
  * Who stopped at a funnel step, as one group: its full count, a line when only the first are
- * listed, and "Draft all" when it is the biggest drop and its rows draft something.
+ * listed, and "Draft all" when it is the biggest drop and its rows draft something. For pre-reads
+ * it says that AI drafts each one (`PRE_READS_NOTE`); follow-ups are drafted with no AI.
  */
 export function stepGroup(
   funnel: DashboardFunnel,
@@ -343,7 +351,13 @@ export function stepGroup(
     ),
     bulk:
       draftAll && draftRowsOf(step, draftAll.action).length > 0
-        ? { key: DRAFT_ALL, label: draftAll.label, kind: 'draft', busy: busy === DRAFT_ALL }
+        ? {
+            key: DRAFT_ALL,
+            label: draftAll.label,
+            kind: 'draft',
+            busy: busy === DRAFT_ALL,
+            ...(draftAll.action === 'draft_pre_read' ? { note: PRE_READS_NOTE } : {}),
+          }
         : null,
   }
 }

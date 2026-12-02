@@ -10,7 +10,8 @@
  *   its page to check and send. A meeting typed in (no HubSpot id) opens New pre-read on Meetings
  *   with the company filled in.
  * - **Draft all** for the biggest drop: follow-ups take turns in the Assistant's card
- *   (`draft-queue.ts`); pre-reads start one after another, then a toast points to Meetings.
+ *   (`draft-queue.ts`); pre-reads start one after another, then a toast says AI is drafting them
+ *   and points to Meetings: "AI is drafting 4 pre-reads. Check each one on Meetings, then send it."
  *
  * Nothing is sent on its own. A refusal shows in a toast, in the server's words.
  */
@@ -124,6 +125,8 @@ export function useRowActions(funnel: DashboardFunnel | null): RowActions {
 
   const draftPreReads = async (rows: readonly DashboardRow[]): Promise<void> => {
     setBusy(DRAFT_ALL)
+    // AI drafts each one started here; one drafted already waits on Meetings as it is.
+    let drafting = 0
     let ready = 0
     const failed: unknown[] = []
     for (const row of rows) {
@@ -135,14 +138,14 @@ export function useRowActions(funnel: DashboardFunnel | null): RowActions {
       if (!row.meeting_id) continue
       try {
         await start.mutateAsync({ meeting_id: row.meeting_id, where: 'unknown' })
-        ready += 1
+        drafting += 1
       } catch (error) {
         failed.push(error)
       }
     }
     setBusy(null)
-    if (ready > 0) {
-      toast(preReadsOnMeetings(ready), {
+    if (drafting + ready > 0) {
+      toast(preReadsOnMeetings(drafting, ready), {
         action: {
           label: OPEN_MEETINGS,
           onClick: () => {

@@ -661,12 +661,17 @@ describe('each button of a row', () => {
     })
     await bdShown()
     await user.click(screen.getByRole('button', { name: /^Meeting booked: 3 leads/ }))
-    await user.click(
-      screen.getByRole('button', { name: 'Draft all 2, Meeting booked, no pre-read yet' }),
+    const draftAll = screen.getByRole('button', {
+      name: 'Draft all 2, Meeting booked, no pre-read yet',
+    })
+    // Before the click, it says AI drafts them, as Meetings' "Draft it" does.
+    expect(draftAll).toHaveAccessibleDescription(
+      "AI drafts each pre-read. You check each one on Meetings before it's sent.",
     )
+    await user.click(draftAll)
     expect(
       await screen.findByText(
-        '2 pre-reads are drafting or ready on Meetings. Check each one, then send it.',
+        'AI is drafting 1 pre-read, and 1 draft is ready already. Check each one on Meetings, then send it.',
       ),
     ).toBeInTheDocument()
     // Only the one not drafted yet is started; the other is already on Meetings.

@@ -797,6 +797,30 @@ describe('DoNextList', () => {
     expect(screen.getByText('The 2 most urgent of 28.')).toBeInTheDocument()
   })
 
+  it('says what a button does beyond its name, as a tooltip and to a screen reader', async () => {
+    const note = "AI drafts it. You check it before it's sent."
+    const { user } = renderWithProviders(
+      <DoNextList
+        groups={[
+          {
+            ...GROUPS[0],
+            bulk: { key: 'draft_all', label: 'Draft all 2', kind: 'draft', note },
+          },
+        ]}
+        onAction={() => undefined}
+        onGroupAction={() => undefined}
+      />,
+    )
+    const bulk = screen.getByRole('button', { name: 'Draft all 2, Called, no meeting yet' })
+    expect(bulk).toHaveAccessibleDescription(note)
+    await user.hover(bulk)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(note)
+    // A button with no note has no description.
+    expect(screen.getByRole('button', { name: 'Call now, Northwind' })).not.toHaveAttribute(
+      'aria-describedby',
+    )
+  })
+
   it('lets the page draw a row’s why, and keeps the plain line where it draws nothing', () => {
     renderWithProviders(
       <DoNextList

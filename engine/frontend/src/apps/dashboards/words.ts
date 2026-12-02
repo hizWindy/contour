@@ -8,7 +8,7 @@
  * `names.ts`, which the first visit holds.
  */
 import { JUMP_NOW } from '@/apps/research/account-words'
-import { formatDateTime, formatTime, melbourneDate } from '@/lib/format'
+import { formatDateTime, formatTime, melbourneDate, pluralise } from '@/lib/format'
 
 /** What a screen reader hears while a dashboard is counted. */
 export const LOADING = 'Counting the dashboard.'
@@ -238,11 +238,29 @@ export function followUpsStopped(at: number, total: number): string {
   return `Stopped at follow-up ${at.toString()} of ${total.toString()}. The rest are still on the list.`
 }
 
-/** "Draft all" for pre-reads: they draft on the server, and wait on Meetings to be checked. */
-export function preReadsOnMeetings(count: number): string {
-  return count === 1
-    ? '1 pre-read is drafting or ready on Meetings. Check it, then send it.'
-    : `${count.toString()} pre-reads are drafting or ready on Meetings. Check each one, then send it.`
+/**
+ * "Draft all" for pre-reads, before a click: AI drafts each one, as Meetings' "Draft it" says (a
+ * tooltip, and words a screen reader hears after the button's name). The plan's "Draft all 4"
+ * stays the button's name.
+ */
+export const PRE_READS_NOTE =
+  "AI drafts each pre-read. You check each one on Meetings before it's sent."
+
+/**
+ * "Draft all" for pre-reads, after it: AI drafts the new ones on the server (`drafting`), and each
+ * waits on Meetings with any drafted before (`ready`), to be checked and sent. "AI is drafting 4
+ * pre-reads. Check each one on Meetings, then send it."
+ */
+export function preReadsOnMeetings(drafting: number, ready = 0): string {
+  const check = drafting + ready === 1 ? 'Check it' : 'Check each one'
+  if (drafting === 0) {
+    const are = ready === 1 ? 'pre-read is' : 'pre-reads are'
+    return `${ready.toString()} ${are} ready on Meetings. ${check}, then send it.`
+  }
+  const what = `AI is drafting ${pluralise(drafting, 'pre-read')}`
+  const also =
+    ready === 0 ? '' : `, and ${pluralise(ready, 'draft is', 'drafts are')} ready already`
+  return `${what}${also}. ${check} on Meetings, then send it.`
 }
 
 export function preReadsFailed(count: number): string {

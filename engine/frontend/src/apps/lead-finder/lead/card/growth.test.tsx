@@ -95,11 +95,12 @@ describe("the lead card's Growth part", () => {
   it('says calmly why a HubSpot company has none: it waits for Levi’s OK, so no icon', () => {
     const why =
       "The company is in HubSpot, so its numbers were not read. HubSpot companies go to Core Signal only after Levi's OK."
-    // `growth_state` is the API's since PLAN-V30's polish: added here as the server sends it.
-    const lead = {
-      ...makeLead({ company: 'Sample Held Pty Ltd', growth: null, growth_problem: why }),
-      growth_state: 'none' as const,
-    }
+    const lead = makeLead({
+      company: 'Sample Held Pty Ltd',
+      growth: null,
+      growth_problem: why,
+      growth_state: 'none',
+    })
     renderWithProviders(<OverviewTab lead={lead} />)
     const growth = within(growthSection())
     const line = growth.getByText(/^No growth numbers from Core Signal for this company\./)
