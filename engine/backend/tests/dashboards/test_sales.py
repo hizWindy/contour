@@ -688,7 +688,7 @@ def test_the_notices_say_what_couldnt_be_counted() -> None:
 # --- Only the buttons each person may use ----------------------------------------------------
 
 
-def person(role: str, features: list[str]) -> AuthContext:
+def person(role: str, features: list[str], *, no_hubspot_user: bool = False) -> AuthContext:
     user = User(
         id=uuid.uuid4(),
         email="pat@example.test",
@@ -696,6 +696,7 @@ def person(role: str, features: list[str]) -> AuthContext:
         role=role,
         features=features,
         password_hash="$argon2id$not-a-real-hash",
+        no_hubspot_user=no_hubspot_user,
     )
     return AuthContext(user=user, session=UserSession(user_id=user.id))
 
@@ -722,7 +723,8 @@ def actions_on(dashboard: DashboardOut) -> set[str]:
             ["dashboards.sales", "companies.call_logs"],
             {"draft_nudge", "set_reminder", "send_proposal", "draft_follow_up", "hand_over"},
         ),
-        ("viewer", ["dashboards.sales", "companies.deals", "companies.call_logs"], {"move_date"}),
+        # Moving the date is a write in HubSpot (the Deals tab refuses a Viewer): no button.
+        ("viewer", ["dashboards.sales", "companies.deals", "companies.call_logs"], set()),
     ],
 )
 def test_each_person_gets_only_the_sales_buttons_they_may_use(
@@ -742,6 +744,20 @@ def test_each_person_gets_only_the_sales_buttons_they_may_use(
     narrowed = actions.for_person(dashboard, person(role, features))
     assert actions_on(narrowed) == kept
     assert keys(narrowed.do_next) == keys(dashboard.do_next)  # every row keeps its place
+
+
+def test_no_hubspot_user_gets_no_reminder_but_keeps_the_cards_that_ask_for_a_teammate() -> None:
+    """A reminder for itself is refused (409 `no_hubspot_user`); a nudge, the proposal, a
+    follow-up and the hand-over open the Assistant's card, which asks it for a teammate."""
+    every_tick = ["dashboards.sales", "companies.deals", "companies.call_logs"]
+    marked = actions.for_person(team(), person("staff", every_tick, no_hubspot_user=True))
+    assert actions_on(marked) == {
+        "move_date",
+        "draft_nudge",
+        "send_proposal",
+        "draft_follow_up",
+        "hand_over",
+    }
 
 
 def test_a_deal_closed_long_ago_is_left_out_of_the_windows() -> None:

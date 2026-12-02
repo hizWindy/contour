@@ -380,7 +380,9 @@ def test_new_leads_are_hubspots_from_the_day_and_the_lead_finders_from_the_send(
 # --- Only the buttons each person may use ------------------------------------------------------
 
 
-def person(role: str, features: list[str]) -> AuthContext:
+def person(
+    role: str, features: list[str], *, owner: str | None = None, no_hubspot_user: bool = False
+) -> AuthContext:
     user = User(
         id=uuid.uuid4(),
         email="pat@example.test",
@@ -388,8 +390,19 @@ def person(role: str, features: list[str]) -> AuthContext:
         role=role,
         features=features,
         password_hash="$argon2id$not-a-real-hash",
+        hubspot_owner_id=owner,
+        no_hubspot_user=no_hubspot_user,
     )
     return AuthContext(user=user, session=UserSession(user_id=user.id))
+
+
+EVERY_TICK = [
+    "dashboards.bd",
+    "companies.call_logs",
+    "companies.call_prep",
+    "companies.meetings",
+    "companies.deals",
+]
 
 
 def actions_on(dashboard: DashboardOut) -> set[str]:
@@ -409,15 +422,42 @@ def test_each_person_gets_only_the_buttons_they_may_use() -> None:
     assert actions_on(prep_only) == {"call_now", "open_deal"}
     assert funnel_of(prep_only).draft_all is None  # its follow-ups can't be drafted
     assert keys(prep_only.do_next) == keys(dashboard.do_next)  # every row keeps its place
-    viewer = actions.for_person(
-        dashboard, person("viewer", ["dashboards.bd", "companies.call_logs"])
-    )
-    assert actions_on(viewer) == {"open_deal"}  # a Viewer drafts and sends nothing
     caller = actions.for_person(
         dashboard, person("staff", ["dashboards.bd", "companies.call_logs"])
     )
     assert actions_on(caller) == {"draft_follow_up", "set_reminder", "open_deal"}
     assert funnel_of(caller).draft_all is not None
+
+
+def test_a_viewer_gets_no_button_since_each_leads_to_a_write() -> None:
+    """Call now starts a prep, Open a deal opens one in HubSpot, the rest draft or set a task: a
+    Viewer is refused each of those, so gets none of the buttons, whatever their ticks."""
+    dashboard = team()
+    viewer = actions.for_person(dashboard, person("viewer", EVERY_TICK, owner="o1"))
+    assert actions_on(viewer) == set()
+    assert funnel_of(viewer).draft_all is None
+    assert keys(viewer.do_next) == keys(dashboard.do_next)  # the rows still show, to read
+    assert not any(actions.may_use(person("viewer", EVERY_TICK), key) for key in actions.NEEDS)
+
+
+def test_no_hubspot_user_gets_no_open_a_deal_and_no_reminder_as_today_hides_them() -> None:
+    """An account marked "No HubSpot user" can't open a deal in HubSpot, and a reminder for
+    itself is refused (409 `no_hubspot_user`), so Today hides both parts for it. A draft's card
+    asks it for a teammate instead. Linked, or not linked yet, keeps both, as Today does."""
+    dashboard = team()
+    marked = actions.for_person(dashboard, person("staff", EVERY_TICK, no_hubspot_user=True))
+    assert actions_on(marked) == {"call_now", "draft_follow_up", "draft_pre_read"}
+    assert funnel_of(marked).draft_all is not None  # its follow-ups still draft
+    for kept in (person("staff", EVERY_TICK, owner="o1"), person("staff", EVERY_TICK)):
+        assert actions_on(actions.for_person(dashboard, kept)) == {
+            "call_now",
+            "set_reminder",
+            "draft_follow_up",
+            "draft_pre_read",
+            "open_deal",
+        }
+    admin = person("admin", [], no_hubspot_user=True)
+    assert not actions.may_use(admin, "open_deal") and actions.may_use(admin, "call_now")
 
 
 def test_an_index_finds_a_companys_last_call_and_first_meeting() -> None:
@@ -489,5 +529,10 @@ def test_each_person_sees_their_own_bar_marked() -> None:
     assert service.marked_for(dashboard, KIM) is dashboard  # not a rep on this chart
     mine = bd.build(PIPELINE, me_who(SAM), "me", settings())
     assert service.marked_for(mine, SAM) is mine  # Just me's weeks have no rep's bar
+    # A bar's click list keeps only the buttons each person may use, as Do next does.
+    rep = actions.for_person(dashboard, person("staff", ["dashboards.bd"]))
+    assert [item.action for item in side_of(rep).bars[0].rows[0].actions] == ["open_deal"]
     viewer = actions.for_person(dashboard, person("viewer", ["dashboards.bd"]))
-    assert [item.action for item in side_of(viewer).bars[0].rows[0].actions] == ["open_deal"]
+    assert side_of(viewer).bars[0].rows[0].actions == []
+    marked = person("staff", ["dashboards.bd"], no_hubspot_user=True)
+    assert side_of(actions.for_person(dashboard, marked)).bars[0].rows[0].actions == []

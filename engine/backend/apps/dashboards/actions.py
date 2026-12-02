@@ -6,23 +6,34 @@ sent on its own: a draft opens in the Assistant or the pre-read form, and a remi
 task card, for the person to check and confirm.
 
 - `draft_follow_up`: an Assistant card for a follow-up (a company's, or a deal's on the Sales
-  pipeline). The Assistant's tick: Call logs or Meetings, never a Viewer.
-- `set_reminder`: a HubSpot task, through the Assistant's task card (`reminder` says what it
-  would be). Call logs or Meetings, never a Viewer, as the task route.
-- `draft_pre_read`: the meeting's pre-read. Meetings, never a Viewer, as the pre-read route.
-- `call_now`: call prep. The Call prep tick.
+  pipeline). The Assistant's tick: Call logs or Meetings.
+- `set_reminder`: a HubSpot task for the person themselves, through the Assistant's task card
+  (`reminder` says what it would be). Call logs or Meetings, as the task route.
+- `draft_pre_read`: the meeting's pre-read. Meetings, as the pre-read route.
+- `call_now`: call prep, which starts a prep. The Call prep tick.
 - `open_deal`: the company in HubSpot, where a deal is opened. No tick: it is HubSpot's own page.
 - `draft_nudge` and `send_proposal` (Sales): an Assistant card for a nudge about a deal, or for
-  the proposal the client asked for. As a follow-up: Call logs or Meetings, never a Viewer.
+  the proposal the client asked for. As a follow-up: Call logs or Meetings.
 - `move_date` (Sales): the deal's page on the Deals tab, where its close date is moved in
-  HubSpot. The Deals tick; a Viewer may open the page.
+  HubSpot. The Deals tick.
 - `hand_over` (Sales): a HubSpot task to hand a won deal over to Ops, through the task card
-  (`reminder`). As a reminder: Call logs or Meetings, never a Viewer.
+  (`reminder`), for the person to pick who in Ops. As a reminder: Call logs or Meetings.
+
+**A Viewer gets no button.** Each one leads to a write: a task, a pre-read, a prep, a deal or a
+date in HubSpot. The routes behind them refuse a Viewer (`viewer_read_only`), so a button would
+only lead to a refusal, and the project gives Viewers no start buttons elsewhere either (deal
+lines are never for a Viewer; Research has no start button for one).
+
+**An account marked "No HubSpot user"** (PLAN-V23) gets no "Open a deal" and no "Set a reminder",
+as Today hides its tasks and deals for it: it has no HubSpot user to open a deal as, and a
+reminder for itself is refused (409 `no_hubspot_user`). The other task cards (a follow-up, a
+nudge, the proposal, the hand-over) ask it for a teammate, as the Assistant's card does.
 
 A dashboard is counted once for everyone in a scope (the 5-minute memory), then each person gets
 only the buttons they may use (`for_person`): a row keeps its place with fewer buttons.
 """
 
+from dataclasses import dataclass
 from typing import Final
 
 from apps.dashboards.schemas import (
@@ -40,6 +51,7 @@ from apps.dashboards.schemas import (
 from core.api.access import can_feature
 from core.auth.features import Feature, is_viewer
 from core.auth.sessions import AuthContext
+from core.hubspot.owners import hubspot_user
 
 LABELS: Final[dict[ActionKey, str]] = {
     "draft_follow_up": "Draft a follow-up",
@@ -55,17 +67,28 @@ LABELS: Final[dict[ActionKey, str]] = {
 
 ASSISTANT: Final[tuple[Feature, ...]] = ("companies.call_logs", "companies.meetings")
 
-# (any of these ticks, and never a Viewer). No tick: anyone with the dashboard.
-NEEDS: Final[dict[ActionKey, tuple[tuple[Feature, ...], bool]]] = {
-    "draft_follow_up": (ASSISTANT, True),
-    "set_reminder": (ASSISTANT, True),
-    "draft_pre_read": (("companies.meetings",), True),
-    "call_now": (("companies.call_prep",), False),
-    "open_deal": ((), False),
-    "draft_nudge": (ASSISTANT, True),
-    "send_proposal": (ASSISTANT, True),
-    "move_date": (("companies.deals",), False),
-    "hand_over": (ASSISTANT, True),
+
+@dataclass(frozen=True)
+class Need:
+    """What a button needs (see the module text): any of `ticks` (none: anyone with the
+    dashboard), never a Viewer while it leads to a write (`write`), and the person's own HubSpot
+    user (`own_hubspot`: not for an account marked "No HubSpot user")."""
+
+    ticks: tuple[Feature, ...] = ()
+    write: bool = True
+    own_hubspot: bool = False
+
+
+NEEDS: Final[dict[ActionKey, Need]] = {
+    "draft_follow_up": Need(ASSISTANT),
+    "set_reminder": Need(ASSISTANT, own_hubspot=True),
+    "draft_pre_read": Need(("companies.meetings",)),
+    "call_now": Need(("companies.call_prep",)),
+    "open_deal": Need(own_hubspot=True),
+    "draft_nudge": Need(ASSISTANT),
+    "send_proposal": Need(ASSISTANT),
+    "move_date": Need(("companies.deals",)),
+    "hand_over": Need(ASSISTANT),
 }
 
 
@@ -77,10 +100,12 @@ def may_use(auth: AuthContext | None, key: ActionKey) -> bool:
     """This person may use the button. Everyone may while sign-in is off."""
     if auth is None:
         return True
-    features, write = NEEDS[key]
-    if write and is_viewer(auth.user.role):
+    need = NEEDS[key]
+    if need.write and is_viewer(auth.user.role):
         return False
-    return not features or any(can_feature(auth, feature) for feature in features)
+    if need.own_hubspot and hubspot_user(auth.user) == "none":
+        return False
+    return not need.ticks or any(can_feature(auth, feature) for feature in need.ticks)
 
 
 def _kept(row: RowOut, allowed: frozenset[ActionKey]) -> RowOut:
