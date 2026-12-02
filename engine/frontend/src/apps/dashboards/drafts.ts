@@ -1,0 +1,90 @@
+/**
+ * What a dashboard row's "Draft a follow-up" and "Set a reminder" put in the Assistant's review card
+ * (PLAN-V30 choices 5 and 24): a HubSpot task, drafted here with no AI, for the rep to check and
+ * send. The card does the rest as it always does: the server's preview, the 5 second hold with
+ * Undo, then the send (`apps/assistant/card/`). Nothing is sent on its own.
+ *
+ * - **A follow-up** is the Assistant's own kind (PLAN-V25 T3-2): a call task, "Follow up with
+ *   Northwind", due the next working day, with the row's line as its words ("Called 9 days ago. No
+ *   meeting since.").
+ * - **A reminder** is the task the server worked out (`ReminderOut`): its subject, day and kind.
+ * - **For whom:** the rep, as an empty card starts. The card's "For whom" changes it.
+ *
+ * Pure code: tested without a screen (`drafts.test.ts`).
+ */
+import { newIdempotencyKey } from '@/api/client'
+import type { DashboardReminder, DashboardRow } from '@/api/types'
+import { NO_COMPANY, type TaskDraft } from '@/apps/assistant/card/draft'
+import { followUpWithWords } from '@/apps/assistant/card/words'
+import { dueDateText } from '@/lib/due-date'
+import { melbourneDate } from '@/lib/format'
+
+/** The next Monday to Friday after `today` (YYYY-MM-DD). Public holidays aren't known (TBC). */
+export function nextWorkingDay(today: string): string {
+  const day = new Date(`${today}T12:00:00Z`)
+  do {
+    day.setUTCDate(day.getUTCDate() + 1)
+  } while (day.getUTCDay() === 0 || day.getUTCDay() === 6)
+  return day.toISOString().slice(0, 10)
+}
+
+interface TaskParts {
+  subject: string
+  due: string
+  kind: TaskDraft['kind']
+}
+
+/** A task card's draft for the row's company, as an empty card is, with its boxes filled in. */
+function taskDraft(row: DashboardRow, parts: TaskParts, by: string | null, now: Date): TaskDraft {
+  const when = dueDateText(parts.due)
+  return {
+    key: newIdempotencyKey(),
+    by,
+    readBack: '',
+    unsure: null,
+    spoken: false,
+    // No AI read anything: the card says its read-back from the boxes from the start.
+    edited: true,
+    startedAt: now.toISOString(),
+    action: 'task',
+    company: { ...NO_COMPANY, found: { key: row.company.hubspot_id, name: row.company.name } },
+    subject: parts.subject,
+    when,
+    whenStart: when,
+    due: parts.due,
+    kind: parts.kind,
+    forWhom: null,
+    body: row.line,
+  }
+}
+
+/** "Draft a follow-up": a call task, due the next working day. */
+export function followUpDraft(
+  row: DashboardRow,
+  by: string | null,
+  now: Date = new Date(),
+): TaskDraft {
+  return taskDraft(
+    row,
+    {
+      subject: followUpWithWords(row.company.name),
+      due: nextWorkingDay(melbourneDate(now)),
+      kind: 'call',
+    },
+    by,
+    now,
+  )
+}
+
+/** "Set a reminder": the task the server worked out, for the rep to check. */
+export function reminderDraft(
+  row: DashboardRow,
+  reminder: DashboardReminder,
+  by: string | null,
+  now: Date = new Date(),
+): TaskDraft {
+  // A day that has gone while the page stayed open becomes the next working day.
+  const today = melbourneDate(now)
+  const due = reminder.due < today ? nextWorkingDay(today) : reminder.due
+  return taskDraft(row, { subject: reminder.subject, due, kind: reminder.kind }, by, now)
+}

@@ -18,16 +18,35 @@ export const ALL_FEATURES = [
   'companies.call_prep',
   'companies.research',
   'companies.deals',
+  'dashboards.overview',
+  'dashboards.bd',
+  'dashboards.sales',
 ] as const
 
 export type Feature = (typeof ALL_FEATURES)[number]
 
 /**
- * Research (with My accounts) and Deals (PLAN-V29 choice 2): a Platform admin ticks them one
- * person at a time. No role starts with them and an old `apps` list never brings them, as on the
- * server (`OPT_IN_FEATURES` in `core/auth/features.py`). An Admin has them, as every tick.
+ * The Dashboards' ticks (PLAN-V30 choice 2): one for each module, in the server's order. Any of
+ * them shows the Dashboards tab; each opens its own module. Claims, Card coding and Ops get theirs
+ * with their modules.
  */
-export const OPT_IN_FEATURES: readonly Feature[] = ['companies.research', 'companies.deals']
+export const DASHBOARD_FEATURES = [
+  'dashboards.overview',
+  'dashboards.bd',
+  'dashboards.sales',
+] as const satisfies readonly Feature[]
+
+/**
+ * Research (with My accounts), Deals (PLAN-V29 choice 2) and the three dashboards (PLAN-V30
+ * choice 2): a Platform admin ticks them one person at a time. No role starts with them and an old
+ * `apps` list never brings them, as on the server (`OPT_IN_FEATURES` in `core/auth/features.py`).
+ * An Admin has them, as every tick. Who gets which dashboard is TBC with Levi (L3).
+ */
+export const OPT_IN_FEATURES: readonly Feature[] = [
+  'companies.research',
+  'companies.deals',
+  ...DASHBOARD_FEATURES,
+]
 
 function isOptIn(feature: Feature): boolean {
   return OPT_IN_FEATURES.includes(feature)
@@ -38,23 +57,37 @@ export interface FeatureItem {
   label: string
 }
 
+/** The backend's projects that have ticks. */
+export type FeatureApp = 'lead_finder' | 'companies' | 'dashboards'
+
 export interface FeatureGroup {
   /** A short name for code and tests, like "assistant". */
-  id: 'companies' | 'research' | 'deals' | 'assistant' | 'lead_finder'
+  id: 'dashboards' | 'companies' | 'research' | 'deals' | 'assistant' | 'lead_finder'
   /** The backend's project the ticks belong to: the Assistant's are still Companies'. */
-  app: 'lead_finder' | 'companies'
+  app: FeatureApp
   label: string
   features: readonly FeatureItem[]
 }
 
 /**
- * The ticks on the People tab, grouped as the menu shows the projects: Companies, Research, Deals,
- * the Assistant, then the Lead Finder (PLAN-V29's menu, TBC with Levi). Call logs and Meetings are
- * the Assistant's pages, so their ticks sit under "Assistant", though they keep their names
- * (`companies.*`) and need no change on the server (PLAN-V22 choice 4). Research and Deals are
- * Companies' ticks on the server too.
+ * The ticks on the People tab, grouped as the menu shows the projects: Dashboards (first, above
+ * Home, PLAN-V30 choice 18), Companies, Research, Deals, the Assistant, then the Lead Finder
+ * (PLAN-V29's menu, TBC with Levi). Call logs and Meetings are the Assistant's pages, so their
+ * ticks sit under "Assistant", though they keep their names (`companies.*`) and need no change on
+ * the server (PLAN-V22 choice 4). Research and Deals are Companies' ticks on the server too.
  */
 export const FEATURE_GROUPS: readonly FeatureGroup[] = [
+  {
+    id: 'dashboards',
+    app: 'dashboards',
+    label: 'Dashboards',
+    // One for each module (PLAN-V30 choice 2), in the server's words.
+    features: [
+      { key: 'dashboards.overview', label: 'Overview' },
+      { key: 'dashboards.bd', label: 'BD pipeline' },
+      { key: 'dashboards.sales', label: 'Sales pipeline' },
+    ],
+  },
   {
     id: 'companies',
     app: 'companies',
@@ -175,8 +208,9 @@ export function canWrite(signIn: SignIn | undefined, ...features: Feature[]): bo
   return canUse(signIn, ...features)
 }
 
-export function appOf(feature: Feature): 'lead_finder' | 'companies' {
-  return feature.startsWith('lead_finder.') ? 'lead_finder' : 'companies'
+export function appOf(feature: Feature): FeatureApp {
+  if (feature.startsWith('lead_finder.')) return 'lead_finder'
+  return feature.startsWith('dashboards.') ? 'dashboards' : 'companies'
 }
 
 export function canSeeModule(signIn: SignIn | undefined, app: string | undefined): boolean {

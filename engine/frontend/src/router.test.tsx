@@ -70,6 +70,10 @@ describe('the router', () => {
     // here, so the deal's page keeps its plain title.
     ['/deals', 'Deals', ['Deals']],
     ['/deals/501', 'Deal', ['Deals', 'Deal']],
+    // Dashboards (PLAN-V30 T3-1): the tab, and a module under it. Every call answers 404 here, so
+    // the tab can't list its modules (it says so under its title) and the module isn't built.
+    ['/dashboards', 'Dashboards', ['Dashboards']],
+    ['/dashboards/bd', 'BD pipeline', ['Dashboards', 'BD pipeline']],
     // A pre-read's own page sits under Meetings (T3-10). Every call answers 404 here, so it
     // says, under its own title, that it can't find the pre-read.
     [
@@ -219,7 +223,8 @@ describe('the router', () => {
     }
     // PLAN-V22 choice 1 and PLAN-V29's menu ("Decided in chat", 5): Home, Companies, Research and
     // Deals (one page each, so plain links), the Assistant's group (Today, Meetings, Call logs),
-    // then the Lead Finder's. "Relationships" is gone.
+    // then the Lead Finder's. "Relationships" is gone. PLAN-V30 choice 18: Dashboards is first,
+    // above Home.
     expect(COMPANIES.pages).toHaveLength(1)
     expect(menu.queryByRole('group', { name: 'Relationships' })).toBeNull()
     const assistant = within(menu.getByRole('group', { name: ASSISTANT.name }))
@@ -229,7 +234,14 @@ describe('the router', () => {
       '/assistant/call-logs',
     ])
     const links = menu.getAllByRole('link').map((link) => link.getAttribute('href'))
-    expect(links.slice(0, 5)).toEqual(['/', '/companies', '/research', '/deals', '/assistant'])
+    expect(links.slice(0, 6)).toEqual([
+      '/dashboards',
+      '/',
+      '/companies',
+      '/research',
+      '/deals',
+      '/assistant',
+    ])
     expect(links.indexOf('/assistant/call-logs')).toBeLessThan(links.indexOf('/start'))
     expect(menu.getByRole('link', { name: ADMIN.label })).toHaveAttribute('href', '/admin')
     // Rules and the Test set are the Lead Finder's own, not shared Admin tabs.

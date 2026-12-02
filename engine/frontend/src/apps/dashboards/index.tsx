@@ -1,0 +1,229 @@
+/**
+ * The Dashboards tab (PLAN-V30 T3-1 and T4-1; "Decided in chat" 1 to 6; choices 2 and 18 to 24).
+ * Built, waiting for Al-khair's look against the design canvas's page 3 (TBC).
+ *
+ * - **Which dashboards:** the ones the server lists for my ticks (`GET /dashboards`), Overview
+ *   first. One means no switcher: the page opens straight on it, with its own name as the title.
+ *   Two or more get the switcher (tabs, with their status), and the star at its end makes the open
+ *   one open first (`PUT /dashboards/star`; hidden while nobody can be signed in).
+ * - **`/dashboards`** opens my star, else the server's first, and moves on to its own address.
+ * - **Whose numbers:** "Whole team" or "Just me", for a module that offers both, kept in the
+ *   address (`?scope=me`). Without a HubSpot user, "Just me" is greyed out with the server's reason.
+ * - **One request for each dashboard** (`GET /dashboards/{module}`), started with the page's code
+ *   (`prefetch.ts`). Each module's view is in `views.ts`: a module this website hasn't built says
+ *   so plainly, and is never asked for.
+ * - **Every state:** a still skeleton while it is counted, the errors in plain words (not built,
+ *   not yours, Just me refused, the rest with PLAN-V15's error box), and empty states in the serif
+ *   voice.
+ *
+ * Everything sits on the tab's own ground, soft colour fields and contour lines under frosted cards
+ * (`DashboardSurface`, DESIGN.md "Dashboards").
+ */
+import { LayoutDashboard } from 'lucide-react'
+import { Fragment, type ReactNode } from 'react'
+import { Navigate, useParams, useSearchParams } from 'react-router'
+import { toast } from 'sonner'
+import { useDashboard, useDashboards, useStarDashboard } from '@/api/hooks/dashboards'
+import type { DashboardKey, DashboardScope, DashboardsOut } from '@/api/types'
+import { DASHBOARD_FEATURES } from '@/auth/can'
+import { FeatureGuard } from '@/auth/guard'
+import {
+  DashboardSurface,
+  dashboardWords,
+  ModuleSwitcher,
+  ScopeSwitch,
+  type DashModule,
+} from '@/components/dashboards'
+import { PageHeader } from '@/components/page-header'
+import { toastProblem } from '@/lib/problems'
+import { cn } from '@/lib/utils'
+import { dashboardHref, isBuilt, moduleName, openingOf, readScope, writeScope } from './params'
+import { DashboardSkeleton, ListProblem, ModuleProblem, NoneOpen, NotBuilt } from './states'
+import { viewOf } from './views'
+import { DASHBOARDS_NAME, opensFirstWords, UNDO } from './words'
+
+/** The page's frame: the tab's ground, its title, then what the page shows. */
+function Frame({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <DashboardSurface>
+      <PageHeader icon={LayoutDashboard} title={title} />
+      {children}
+    </DashboardSurface>
+  )
+}
+
+/**
+ * `/dashboards`: my star, else the server's first (a built one, `openingOf`), at its own address,
+ * keeping whose numbers.
+ */
+function OpensFirst({ scope }: { scope: DashboardScope }) {
+  const [search, setSearch] = useSearchParams()
+  const list = useDashboards(scope)
+  const opening = list.data ? openingOf(list.data) : null
+  if (opening !== null) {
+    return <Navigate to={dashboardHref(opening, scope)} replace />
+  }
+  const wholeTeam = (): void => {
+    setSearch(writeScope(search, 'team'), { replace: true, preventScrollReset: true })
+  }
+  return (
+    <Frame title={DASHBOARDS_NAME}>
+      {list.data ? (
+        <NoneOpen />
+      ) : list.error ? (
+        <ListProblem error={list.error} onWholeTeam={wholeTeam} />
+      ) : (
+        <DashboardSkeleton />
+      )}
+    </Frame>
+  )
+}
+
+/** The switcher's tabs, from the server's list. */
+function tabsOf(list: DashboardsOut | undefined): DashModule[] {
+  return (list?.modules ?? []).map((module) => ({
+    key: module.key,
+    label: module.title,
+    status: module.status,
+    amber: module.amber,
+  }))
+}
+
+/** The star: at once, with Undo; a refusal puts the old one back and says why. */
+function useStar(list: DashboardsOut | undefined): ((key: string | null) => void) | null {
+  const star = useStarDashboard()
+  if (!list?.can_star) return null
+  const titleOf = (key: DashboardKey | null): string | null =>
+    list.modules.find((module) => module.key === key)?.title ?? null
+  const save = (module: DashboardKey | null, undo: DashboardKey | null | undefined): void => {
+    star.mutate(
+      { module },
+      {
+        onSuccess: (saved) => {
+          const title = titleOf(saved.opens)
+          if (!title || undo === undefined) return
+          toast(opensFirstWords(title), {
+            action: {
+              label: UNDO,
+              onClick: () => {
+                save(undo, undefined)
+              },
+            },
+          })
+        },
+        onError: toastProblem,
+      },
+    )
+  }
+  return (key) => {
+    // Only a module on the list can be starred: its key, as the server types it.
+    const module = key === null ? null : (list.modules.find((one) => one.key === key)?.key ?? null)
+    if (key !== null && module === null) return
+    save(module, list.star)
+  }
+}
+
+/** `/dashboards/{module}`: one dashboard, with the switcher when there are two or more. */
+function ModulePage({ moduleKey, scope }: { moduleKey: string; scope: DashboardScope }) {
+  const [search, setSearch] = useSearchParams()
+  const list = useDashboards(scope)
+  const view = viewOf(moduleKey)
+  const built = view !== null && isBuilt(moduleKey)
+  const dashboard = useDashboard(built ? moduleKey : null, scope)
+  const onStar = useStar(list.data)
+
+  const tabs = tabsOf(list.data)
+  const listed = list.data?.modules.find((module) => module.key === moduleKey)
+  const name = dashboard.data?.title ?? listed?.title ?? moduleName(moduleKey)
+  // With the switcher, the tabs name the open dashboard, as Admin's do.
+  const title = tabs.length >= 2 ? DASHBOARDS_NAME : name
+  const setScope = (next: DashboardScope): void => {
+    setSearch(writeScope(search, next), { replace: true, preventScrollReset: true })
+  }
+  const justMeReason =
+    list.data && !list.data.just_me
+      ? (list.data.just_me_note ?? dashboardWords.NO_HUBSPOT_USER)
+      : null
+
+  let body: ReactNode
+  if (!built) {
+    body = <NotBuilt />
+  } else if (dashboard.error) {
+    body = (
+      <ModuleProblem
+        error={dashboard.error}
+        name={name}
+        onWholeTeam={() => {
+          setScope('team')
+        }}
+      />
+    )
+  } else if (dashboard.data) {
+    const waiting = dashboard.isPlaceholderData
+    body = (
+      <>
+        {dashboard.data.scopes.length > 1 ? (
+          <ScopeSwitch value={scope} onChange={setScope} justMeReason={justMeReason} />
+        ) : null}
+        <div
+          aria-busy={waiting || undefined}
+          data-slot="dashboard-body"
+          className={cn(
+            'flex flex-col gap-6 transition-opacity duration-150',
+            waiting && 'opacity-60',
+          )}
+        >
+          {/* A new module or scope starts the view afresh: no step stays picked. */}
+          <Fragment key={`${moduleKey}:${scope}`}>
+            {view?.draw({ dashboard: dashboard.data, scope })}
+          </Fragment>
+        </div>
+      </>
+    )
+  } else {
+    body = <DashboardSkeleton scoped={view?.scoped} />
+  }
+
+  return (
+    <Frame title={title}>
+      {tabs.length >= 2 ? (
+        <ModuleSwitcher
+          modules={tabs}
+          value={moduleKey}
+          hrefFor={(key) => dashboardHref(key, scope)}
+          starred={list.data?.star ?? null}
+          onStar={onStar}
+        />
+      ) : null}
+      {/* The list's failure, unless the dashboard already says the same thing. */}
+      {list.error && !dashboard.error ? (
+        <ListProblem
+          error={list.error}
+          onWholeTeam={() => {
+            setScope('team')
+          }}
+        />
+      ) : null}
+      {body}
+    </Frame>
+  )
+}
+
+function Dashboards() {
+  const { module } = useParams()
+  const [search] = useSearchParams()
+  const scope = readScope(search)
+  return module === undefined ? (
+    <OpensFirst scope={scope} />
+  ) : (
+    <ModulePage moduleKey={module} scope={scope} />
+  )
+}
+
+export default function DashboardsPage() {
+  return (
+    <FeatureGuard feature={DASHBOARD_FEATURES} page={DASHBOARDS_NAME}>
+      <Dashboards />
+    </FeatureGuard>
+  )
+}

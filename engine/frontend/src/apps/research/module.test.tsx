@@ -77,7 +77,7 @@ describe.each([
   ['a laptop (1440px)', asLaptop],
   ['a phone (390px)', asPhone],
 ])('the menu on %s', (_, width) => {
-  it('reads Home, Companies, Research, Deals, the Assistant, then the Lead Finder', async () => {
+  it('reads Dashboards, Home, Companies, Research, Deals, the Assistant, then the Lead Finder', async () => {
     width()
     stubBackend(meAnswer('admin', EVERY_TICK))
     const { user } = renderAt('/')
@@ -96,7 +96,15 @@ describe.each([
         })
       : screen.getByRole('navigation', { name: 'Main menu' })
     const links = menuLinks(box)
-    expect(links.slice(0, 5)).toEqual(['/', '/companies', '/research', '/deals', '/assistant'])
+    // PLAN-V30 choice 18: Dashboards is first, above Home.
+    expect(links.slice(0, 6)).toEqual([
+      '/dashboards',
+      '/',
+      '/companies',
+      '/research',
+      '/deals',
+      '/assistant',
+    ])
     expect(links.indexOf('/assistant/call-logs')).toBeLessThan(links.indexOf('/start'))
     // One page, so a plain link, with the project's colour on its icon, and no group of its own.
     const menu = within(box)

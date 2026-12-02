@@ -85,6 +85,12 @@ export interface AppModule {
   icon: LucideIcon
   /** Its quiet colour (DESIGN.md "Project colour"), for its icon tiles, menu icon and Home card. */
   tone?: ProjectTone
+  /**
+   * Drawn above Home, in the menu and in Ctrl+K while nothing is typed: Dashboards, first in the
+   * menu (PLAN-V30 choice 18). Only for a project with one page, which the menu draws as a plain
+   * link. Optional, off by default.
+   */
+  aboveHome?: boolean
   /** What the project does, in one sentence, for its card on Home. */
   description: string
   /**

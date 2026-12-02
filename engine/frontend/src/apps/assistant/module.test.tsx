@@ -387,14 +387,24 @@ describe('the People tab (choice 4)', () => {
     const legends = [...sheet.querySelectorAll('fieldset > legend')].map(
       (legend) => legend.textContent,
     )
-    expect(legends).toEqual(['Companies', 'Research', 'Deals', 'Assistant', 'Lead Finder'])
+    // PLAN-V30: the Dashboards' ticks come first, as Dashboards does in the menu.
+    expect(legends).toEqual([
+      'Dashboards',
+      'Companies',
+      'Research',
+      'Deals',
+      'Assistant',
+      'Lead Finder',
+    ])
     const ticks = (name: string) =>
       within(dialog.getByRole('group', { name }))
         .getAllByRole('checkbox')
         .map((box) => box.closest('label')?.textContent)
     expect(ticks('Companies')).toEqual(['Companies', 'Call prep'])
     expect(ticks('Assistant')).toEqual(['Call logs', 'Meetings'])
+    expect(ticks('Dashboards')).toEqual(['Overview', 'BD pipeline', 'Sales pipeline'])
     expect(FEATURE_GROUPS.map((group) => group.app)).toEqual([
+      'dashboards',
       'companies',
       'companies',
       'companies',
@@ -439,9 +449,11 @@ describe('Home (T2-3 gives the Assistant its own card)', () => {
 })
 
 describe('the rest of the app', () => {
-  it('lists the projects as the menu reads: Companies, Research, Deals, the Assistant, then the Lead Finder', () => {
+  it('lists the projects as the menu reads: Dashboards, Companies, Research, Deals, the Assistant, then the Lead Finder', () => {
     // PLAN-V29 put Research right after Companies (T3-3), then Deals (T5-5) ("Decided in chat", 5).
+    // PLAN-V30 choice 18 put Dashboards first, above Home.
     expect(MODULES.map((module) => module.name)).toEqual([
+      'Dashboards',
       'Companies',
       'Research',
       'Deals',
