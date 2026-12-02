@@ -7,7 +7,10 @@ The rules this follows:
 - An override is stored only when it differs from the default (the value from .env, or the code's
   own). Saving a value equal to the default removes its row, so `overridden` is False again.
 - A decimal setting (money, and shares like 0.40) is stored, read and sent as TEXT, like "2.50".
-  An int is a number. A choice is text, or null for "use the default".
+  An int is a number. A choice is text, or null for "use the default". A text setting (PLAN-V30,
+  like the BD team's name) is one line of text, its spaces squeezed.
+- A setting that may be blank (its type allows None, like a dashboard target nobody set, PLAN-V30
+  choice 5) takes null, or an empty string, as blank, and is stored as null.
 - A change is checked as a whole: the result must be a valid `Settings` (so the rules between two
   settings apply, like "the reserve can't be more than its cap"), and no value may be above its
   ceiling from .env. Then everything is saved in one step, or nothing is.
@@ -30,6 +33,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal, get_args, get_origin
 
+from annotated_types import MaxLen
 from pydantic import ValidationError
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -347,6 +351,68 @@ TEXT: dict[str, tuple[str, str]] = {
         "that day, with an alert 2 minutes after the send. One per call. On to start, TBC with "
         "Levi.",
     ),
+    # PLAN-V30 choice 5: the Dashboards' targets, each TBC with Levi (L2).
+    "bd_team_name": (
+        "BD team in HubSpot",
+        "The HubSpot team whose people are the BD reps on the BD pipeline dashboard: their calls "
+        "and meetings count, and each rep's targets add up for the team. Blank, or a team HubSpot "
+        "doesn't have: the dashboard counts everyone who made a call or booked a meeting in the "
+        "last 30 days, and says so. The team's name is TBC.",
+    ),
+    "bd_target_first_meetings": (
+        "BD target: first meetings a rep a month",
+        "How many first meetings with new leads each BD rep should book in 30 days. The team's "
+        "target is this times the reps. Blank: no target line and no status on the card. 4 to "
+        "start, TBC with Levi.",
+    ),
+    "bd_target_calls": (
+        "BD target: calls a rep a week",
+        "How many calls each BD rep should make in 7 days, in HubSpot and Contour. The team's "
+        "target is this times the reps. Blank: no target line and no status. 14 to start, TBC "
+        "with Levi.",
+    ),
+    "bd_target_call_to_meeting_pct": (
+        "BD target: call to meeting rate (%)",
+        "Of the leads called in the last 30 days, the share that should book a meeting. Blank: "
+        "no target line and no status. 40% to start, TBC with Levi.",
+    ),
+    "sales_target_quarter_aud": (
+        "Sales target: won a quarter (A$)",
+        "The money the Sales team should win in a quarter, for the whole team (Just me shows no "
+        "target). A deal is won at Ordered - Contract Signed, or a whale's Contract Signed - "
+        "transfer to main pipeline, on its close date. Blank: no target line and no status. "
+        "A$1,500,000 to start, TBC with Levi.",
+    ),
+    "sales_target_cover": (
+        "Sales target: pipeline cover",
+        "Open deals due to close by the quarter's end, weighted by stage, divided by what is left "
+        "to reach the quarter's target: 1.0 means the weighted pipeline just covers it. Blank: no "
+        "target line and no status. 1.0 to start, TBC with Levi.",
+    ),
+    "sales_target_win_rate_pct": (
+        "Sales target: win rate (%)",
+        "Deals won, out of deals won or lost in the last 90 days. Blank: no target line and no "
+        "status. 35% to start, TBC with Levi.",
+    ),
+    "sales_weight_early_pct": (
+        "Forecast: how much an early deal counts (%)",
+        "An open deal at an early stage, before its proposal is in (like Qualified Deal, Strategy "
+        "Proposal Request or Handed Over to Client Relations), counts this share of its amount "
+        "toward the quarter's forecast, when it is due to close by the quarter's end. 20% to "
+        "start, TBC with Levi.",
+    ),
+    "sales_weight_proposal_pct": (
+        "Forecast: how much a deal at proposal counts (%)",
+        "An open deal at a Proposal Submitted stage counts this share of its amount toward the "
+        "quarter's forecast, when it is due to close by the quarter's end. 50% to start, TBC with "
+        "Levi.",
+    ),
+    "sales_weight_negotiation_pct": (
+        "Forecast: how much a deal in negotiation counts (%)",
+        "An open deal at Design Engagement or LOI counts this share of its amount toward the "
+        "quarter's forecast, when it is due to close by the quarter's end. A deal On Hold counts "
+        "nothing. 80% to start, TBC with Levi.",
+    ),
     "live_voice_month_cap_usd": (
         "Live voice: monthly limit (US$)",
         "The most every live voice talk together may cost in a month (Melbourne months). At the "
@@ -490,7 +556,22 @@ def setting_type(key: str) -> SettingType:
         return "int"
     if annotation in (Decimal, float):
         return "decimal"
+    if annotation is str:
+        return "text"
     raise TypeError(f"{key} has a type the Settings page does not know: {annotation!r}")
+
+
+def setting_nullable(key: str) -> bool:
+    """Whether a setting may be blank (None): its type in `Settings` allows it."""
+    return type(None) in get_args(Settings.model_fields[key].annotation)
+
+
+def text_max(key: str) -> int | None:
+    """The most characters a text setting holds, from its field definition."""
+    for item in Settings.model_fields[key].metadata:
+        if isinstance(item, MaxLen):
+            return int(item.max_length)
+    return None
 
 
 def setting_choices(key: str) -> list[str] | None:
@@ -522,7 +603,9 @@ def decimal_text(value: Decimal | float) -> str:
 
 
 def to_json(key: str, value: Any) -> SettingValue:
-    """A setting's value as the plain JSON value the page and the table use."""
+    """A setting's value as the plain JSON value the page and the table use. Blank is null."""
+    if value is None:
+        return None
     kind = setting_type(key)
     if kind == "decimal":
         return decimal_text(value)
@@ -535,8 +618,21 @@ def to_json(key: str, value: Any) -> SettingValue:
 def _read(key: str, raw: Any, *, strict: bool, choices: list[str] | None = None) -> Any:
     """A value from a request (strict) or from a stored row (lenient), as a Python value for
     `Settings`. Raises ValueError with a plain message when it can't be used. It does not check
-    bounds: `Settings` does. `choices` narrows a choice setting's values (`offered_choices`)."""
+    bounds: `Settings` does. `choices` narrows a choice setting's values (`offered_choices`).
+    A setting that may be blank takes null, or text with nothing but spaces, as blank."""
     kind = setting_type(key)
+    blank = raw is None or (isinstance(raw, str) and not raw.strip())
+    if blank and kind != "choice_or_null" and setting_nullable(key):
+        return None
+    if kind == "text":
+        if not isinstance(raw, str):
+            raise ValueError("Send this as text.")
+        text = " ".join(raw.split())  # one line, its spaces squeezed
+        if not text:
+            raise ValueError("Write something here.")
+        if "\x00" in text:
+            raise ValueError("This text has a character that can't be saved.")
+        return text
     if kind == "int":
         if isinstance(raw, bool) or not isinstance(raw, int):
             raise ValueError("Send a whole number, like 12.")
@@ -641,7 +737,9 @@ def _editable_field(key: str, resolved: Resolved) -> SettingField:
     value = getattr(resolved.settings, key)
     low: SettingValue = None
     high: SettingValue = None
-    if kind in ("int", "decimal"):
+    if kind == "text":
+        high = text_max(key)  # the most characters, for the page's box
+    elif kind in ("int", "decimal"):
         raw_low, raw_high = field_bounds(key)
         if key in CEILINGS:  # the page shows the real top: the lower of the field's and the ceiling
             raw_high = min(raw_high, getattr(resolved.base, CEILINGS[key]))
@@ -658,6 +756,7 @@ def _editable_field(key: str, resolved: Resolved) -> SettingField:
         value=to_json(key, value),
         overridden=key in resolved.used and value != default,
         editable=True,
+        nullable=setting_nullable(key),
     )
 
 
@@ -676,6 +775,7 @@ def _env_only_field(key: str, base: Settings) -> SettingField:
         value=to_json(key, getattr(base, key)),
         overridden=False,  # a person can't override these here
         editable=False,
+        nullable=setting_nullable(key),
     )
 
 
@@ -755,6 +855,8 @@ def _message(key: str, item: Mapping[str, Any]) -> str:
             return f"{words} {_shown(key, context[name])}."
     if kind == "literal_error":
         return f"Send one of: {', '.join(setting_choices(key) or [])}."
+    if kind == "string_too_long" and "max_length" in context:
+        return f"Use at most {context['max_length']} characters."
     if kind.endswith(("_parsing", "_type", "_from_float")) or kind == "finite_number":
         return "This isn't a valid number."
     return str(item["msg"])

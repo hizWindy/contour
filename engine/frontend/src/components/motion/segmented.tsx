@@ -34,6 +34,8 @@ export interface SegmentedProps<T extends string = string> {
   /** One of these names the group for a screen reader. */
   'aria-label'?: string
   'aria-labelledby'?: string
+  /** A line that says more, like why a choice is greyed out. */
+  'aria-describedby'?: string
   /** `sm` for a toolbar; the default is the control height (36px, 44px on touch). */
   size?: 'default' | 'sm'
   /** The row scrolls sideways when it is too wide for the screen, instead of wrapping. */
@@ -85,6 +87,7 @@ export function Segmented<T extends string = string>({
       role="radiogroup"
       aria-label={labels['aria-label']}
       aria-labelledby={labels['aria-labelledby']}
+      aria-describedby={labels['aria-describedby']}
       data-slot="segmented"
       className={cn(
         'inline-flex max-w-full gap-0.5 rounded-lg border bg-card p-0.5',

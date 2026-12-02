@@ -1,0 +1,205 @@
+/**
+ * A fake backend for the Dashboards tests (PLAN-V30 T3-1, T4-1). It answers as the routes do
+ * (`apps/dashboards/api.py`, `service.py`), in their own words, keeps the star between requests,
+ * and records every request, so a test can check what was asked and how often. Made-up names only
+ * (`fixtures.ts`).
+ *
+ *     const server = dashboardServer({ list: listOf([BD_MODULE]) })
+ *     ... asked(server, 'GET', '/dashboards/bd') counts the reads of BD.
+ */
+import { vi } from 'vitest'
+import type {
+  DashboardKey,
+  DashboardOut,
+  DashboardScope,
+  DashboardsOut,
+  MeetingFormOut,
+} from '@/api/types'
+import type { Feature } from '@/auth/can'
+import { BD, BD_ME } from './fixtures'
+
+const API = '/api/v1'
+
+/** The backend's words (`service.py`), for the tests to check against. */
+export const WORDS = {
+  notFound: {
+    title: "We can't find that dashboard",
+    detail: 'It may not be built yet. Go back to Dashboards and pick one there.',
+  },
+  noLink: {
+    title: 'Just me needs your HubSpot user',
+    detail:
+      'Your account has no HubSpot user, so there are no numbers of your own. Whole team still shows.',
+  },
+  noScope: {
+    title: 'This dashboard has no Just me',
+    detail: 'It shows the whole team only. Pick Whole team.',
+  },
+  noAccount: {
+    title: 'Nobody is signed in',
+    detail:
+      'A star is kept for each person, so it needs sign-in. The first dashboard opens for now.',
+  },
+  forbidden: { title: 'Not allowed', detail: "You don't have access to BD pipeline." },
+} as const
+
+export interface Sent {
+  method: string
+  path: string
+  search: string
+  body: unknown
+}
+
+export interface DashboardServer {
+  sent: Sent[]
+  /** The star as the server keeps it. */
+  star: DashboardKey | null
+}
+
+type Answer = DashboardOut | Response | ((scope: DashboardScope) => DashboardOut | Response)
+
+export interface ServerOptions {
+  /** Who is signed in: `GET /auth/me`'s answer. Left out: sign-in is off. */
+  me?: unknown
+  /** The list of modules; its star is kept as the server keeps it. */
+  list?: DashboardsOut | Response
+  /** Each module by its key. Left out: BD answers with its sample, for each scope. */
+  modules?: Partial<Record<string, Answer>>
+  /** `PUT /dashboards/star`'s answer instead of saving it. */
+  star?: Response
+  /** Reads that never answer, to see the page while they are counted: "bd", or "bd:me". */
+  stall?: string[]
+}
+
+export function problem(status: number, title: string, detail: string, code?: string): Response {
+  return Response.json(
+    { title, status, detail, code: code ?? null, request_id: 'R2D2C3PO' },
+    { status },
+  )
+}
+
+const EMPTY_SUMMARY = { text: '', by: 'ai' as const, sources: [] }
+
+/** A pre-read just started, drafting, as `POST /companies/meetings/forms` answers. */
+export function formStarted(meetingId: string): MeetingFormOut {
+  return {
+    id: `form-${meetingId}`,
+    meeting: {
+      meeting_id: meetingId,
+      company_key: '304',
+      company_name: 'Bluegum Sample',
+      title: 'First meeting',
+      starts_at: '2026-12-07T23:00:00Z',
+      ends_at: '2026-12-08T00:00:00Z',
+      where: 'online',
+    },
+    status: 'drafting',
+    facts: [],
+    summaries: {
+      what_they_do: EMPTY_SUMMARY,
+      what_we_know: EMPTY_SUMMARY,
+      talks_so_far: EMPTY_SUMMARY,
+    },
+    next_step: null,
+    going: null,
+    sent_to: [],
+    sent_at: null,
+    sent_by: null,
+    hubspot_copy: null,
+    cost_usd: '0',
+    error: null,
+  }
+}
+
+/** Sign-in on, with this person and these ticks. */
+export function meAs(
+  role: 'platform_admin' | 'admin' | 'staff' | 'viewer',
+  features: Feature[],
+  hubspot: 'linked' | 'none' | 'not_set' = 'linked',
+) {
+  return {
+    auth_required: true,
+    user: {
+      id: '11111111-2222-3333-4444-555555555555',
+      email: 'jo@example.test',
+      username: 'jo',
+      name: 'Jo Sample',
+      position: null,
+      role,
+      apps: [...new Set(features.map((feature) => feature.split('.')[0] ?? ''))],
+      features,
+      hubspot,
+    },
+    session: null,
+    platform_admin_name: 'Al Sample',
+  }
+}
+
+export const SIGN_IN_OFF = { auth_required: false, user: null, session: null }
+
+export function dashboardServer(options: ServerOptions = {}): DashboardServer {
+  const server: DashboardServer = { sent: [], star: null }
+  const listOf = (scope: DashboardScope): DashboardsOut | Response => {
+    const list = options.list
+    if (!list || list instanceof Response) return list ?? Response.json({})
+    const keys = list.modules.map((module) => module.key)
+    const star = server.star !== null && keys.includes(server.star) ? server.star : list.star
+    return {
+      ...list,
+      scope,
+      star,
+      opens: star ?? list.opens,
+      modules: list.modules.map((module) => ({ ...module, starred: module.key === star })),
+    }
+  }
+  server.star = options.list instanceof Response ? null : (options.list?.star ?? null)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) => {
+      const url = new URL(request.url)
+      const path = url.pathname.startsWith(API) ? url.pathname.slice(API.length) : url.pathname
+      const text = request.method === 'GET' ? '' : await request.text()
+      const body: unknown = text ? JSON.parse(text) : null
+      server.sent.push({ method: request.method, path, search: url.search, body })
+      const scope: DashboardScope = url.searchParams.get('scope') === 'me' ? 'me' : 'team'
+      if (path === '/auth/me') return Response.json(options.me ?? SIGN_IN_OFF)
+      if (path === '/dashboards') {
+        const list = listOf(scope)
+        return list instanceof Response ? list : Response.json(list)
+      }
+      if (path === '/dashboards/star' && request.method === 'PUT') {
+        if (options.star) return options.star
+        const module = (body as { module: DashboardKey | null }).module
+        server.star = module
+        const list = listOf('team')
+        const opens = list instanceof Response ? module : list.opens
+        return Response.json({ star: module, opens })
+      }
+      if (path.startsWith('/dashboards/')) {
+        const key = decodeURIComponent(path.slice('/dashboards/'.length))
+        const stalled = options.stall ?? []
+        if (stalled.includes(key) || stalled.includes(`${key}:${scope}`)) {
+          return new Promise<Response>(() => undefined)
+        }
+        const answer =
+          options.modules?.[key] ?? (key === 'bd' ? (scope === 'me' ? BD_ME : BD) : undefined)
+        if (answer === undefined) {
+          return problem(404, WORDS.notFound.title, WORDS.notFound.detail, 'dashboard_not_found')
+        }
+        const out = typeof answer === 'function' ? answer(scope) : answer
+        return out instanceof Response ? out : Response.json(out)
+      }
+      if (path === '/companies/meetings/forms' && request.method === 'POST') {
+        const meetingId = (body as { meeting_id: string }).meeting_id
+        return Response.json(formStarted(meetingId), { status: 201 })
+      }
+      return Response.json({ title: 'Not found', status: 404 }, { status: 404 })
+    }),
+  )
+  return server
+}
+
+/** The requests of a method to a path (any search), like reads of `/dashboards/bd`. */
+export function asked(server: DashboardServer, method: string, path: string): Sent[] {
+  return server.sent.filter((one) => one.method === method && one.path === path)
+}

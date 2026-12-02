@@ -21,7 +21,7 @@ import { PLANNED } from '@/modules'
 import { install, INSTALL_STEPS, useInstallWay } from '@/pwa/install'
 import { byBestMatch, pageValue } from './command-order'
 import { useVisibleModules, visiblePages } from './visible-modules'
-import { ADMIN_TABS, HOME, type CommandsProps, type NavItem } from './nav'
+import { ADMIN_TABS, HOME, type AppModule, type CommandsProps, type NavItem } from './nav'
 import { applyTheme, type ThemeChoice } from './theme'
 
 /** True for Ctrl+K, or Cmd+K on a Mac. */
@@ -58,15 +58,19 @@ function PageItem({ item, onSelect }: { item: NavItem; onSelect: (to: string) =>
 }
 
 /**
- * Each project's pages and its own actions, a group each, in the menu's order, or the best match
- * first while something is typed (`command-order.ts`). It reads what is typed from the menu itself,
- * so it is drawn inside the `Command`.
+ * Home, then each project's pages and its own actions, a group each, in the menu's order: a project
+ * drawn above Home in the menu (Dashboards, `aboveHome`) comes before Home here too. While something
+ * is typed, Home comes first and the projects go best match first (`command-order.ts`), since
+ * Enter takes the first entry that matches at all. It reads what is typed from the menu itself, so
+ * it is drawn inside the `Command`.
  */
 function ProjectGroups({ go, run }: CommandsProps) {
   const me = useMe().data
   const modules = useVisibleModules()
   const search = useCommandState((state) => state.search)
-  return byBestMatch(modules, me, search).map((app) => {
+  const ordered = byBestMatch(modules, me, search)
+  const typing = search.trim() !== ''
+  const group = (app: AppModule) => {
     const Commands = app.commands
     return (
       <CommandGroup key={app.id} heading={app.name}>
@@ -81,14 +85,26 @@ function ProjectGroups({ go, run }: CommandsProps) {
         ) : null}
       </CommandGroup>
     )
-  })
+  }
+  const above = typing ? [] : ordered.filter((app) => app.aboveHome === true)
+  const rest = typing ? ordered : ordered.filter((app) => app.aboveHome !== true)
+  return (
+    <>
+      {above.map(group)}
+      <CommandGroup heading="Pages">
+        <PageItem item={HOME} onSelect={go} />
+      </CommandGroup>
+      {rest.map(group)}
+    </>
+  )
 }
 
 /**
  * Jump to any page, or run an action, from the keyboard: Ctrl+K (Cmd+K on a Mac) opens it from
- * anywhere, also while typing in a field. It lists Home, each project's pages and its own actions
- * (the Assistant's "Log a call", PLAN-V17 T3-7, PLAN-V22 T2-1), the projects still to be developed,
- * the Admin tabs, and a few actions. Only the projects this person may use are listed.
+ * anywhere, also while typing in a field. It lists Dashboards (above Home, as the menu does,
+ * PLAN-V30 choice 18), Home, each project's pages and its own actions (the Assistant's "Log a call",
+ * PLAN-V17 T3-7, PLAN-V22 T2-1), the projects still to be developed, the Admin tabs, and a few
+ * actions. Only the projects this person may use are listed.
  */
 export function CommandMenu(): ReactNode {
   const [open, setOpen] = useState(false)
@@ -156,9 +172,6 @@ export function CommandMenu(): ReactNode {
           <CommandInput placeholder="Type a page or an action" />
           <CommandList>
             <CommandEmpty>Nothing matches. Try another word.</CommandEmpty>
-            <CommandGroup heading="Pages">
-              <PageItem item={HOME} onSelect={go} />
-            </CommandGroup>
             <ProjectGroups go={go} run={run} />
             <CommandGroup heading="To be developed">
               {PLANNED.map(({ to, name, icon }) => (

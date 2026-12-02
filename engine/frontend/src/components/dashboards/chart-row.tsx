@@ -1,0 +1,79 @@
+/**
+ * A row of a dashboard chart (a funnel's step, a rep, a stage) and its bar (PLAN-V30 "Decided in
+ * chat" 5: charts are clickable).
+ *
+ * - **Picking:** with `onToggle`, the row is a button. A click, Enter or Space picks it, and again
+ *   lets it go. It says so with `aria-pressed`, and a picked row has the selected rows' look: the
+ *   Navy tint and the Navy edge (DESIGN.md "The accent": a selected row stays Navy). The page
+ *   filters its list by the picked row.
+ * - **The bar** grows once from its start when the chart first shows (a transform), and is simply
+ *   there with reduced motion. Its end is rounded, its start square on the baseline.
+ */
+import { m } from 'motion/react'
+import type { CSSProperties, ReactNode } from 'react'
+import { springs } from '@/components/motion/springs'
+import { useStill } from '@/components/motion/use-still'
+import { cn } from '@/lib/utils'
+
+export interface ChartRowProps {
+  /** What a screen reader hears for a row that can be picked: its words and numbers. */
+  label: string
+  /** Picks or lets go of the row. Left out: the row is plain text. */
+  onToggle?: (() => void) | null
+  picked?: boolean
+  children: ReactNode
+}
+
+export function ChartRow({ label, onToggle, picked = false, children }: ChartRowProps) {
+  const look = 'flex w-full flex-col gap-1.5 rounded-md px-2 py-2 text-left'
+  if (!onToggle) {
+    return (
+      <li>
+        <div className={look}>{children}</div>
+      </li>
+    )
+  }
+  return (
+    <li>
+      <button
+        type="button"
+        aria-pressed={picked}
+        aria-label={label}
+        onClick={onToggle}
+        className={cn(
+          look,
+          'cursor-pointer transition-colors duration-150 focus-visible:-outline-offset-2 touch:min-h-11',
+          picked
+            ? 'bg-selected text-selected-foreground shadow-[inset_3px_0_0_var(--primary)]'
+            : 'hover:bg-muted/60',
+        )}
+      >
+        {children}
+      </button>
+    </li>
+  )
+}
+
+export interface GrowBarProps {
+  /** The bar's share of the row, 0 to 100. */
+  share: number
+  /** Its place in the chart, for the one-after-another growth. */
+  index?: number
+  className?: string
+  style?: CSSProperties
+}
+
+/** A bar from the row's start, `share` per cent long, that grows once. */
+export function GrowBar({ share, index = 0, className, style }: GrowBarProps) {
+  const still = useStill()
+  return (
+    <m.span
+      aria-hidden="true"
+      className={cn('absolute inset-y-0 left-0 block rounded-r-xs', className)}
+      style={{ width: `${share.toString()}%`, transformOrigin: 'left', ...style }}
+      initial={still ? false : { scaleX: 0 }}
+      animate={{ scaleX: 1 }}
+      transition={{ ...springs.smooth, delay: Math.min(index, 8) * 0.04 }}
+    />
+  )
+}

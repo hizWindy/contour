@@ -116,6 +116,9 @@ const TRANSLUCENT = new Set([
   'glass-band',
   'glass-card',
   'glass-edge',
+  // The frosted glass of Dashboards (PLAN-V30 T3-3). dashboard-glass.test.ts checks the contrast
+  // on the colour it makes over the page and over each colour field.
+  'glass-dash',
 ])
 
 describe('tokens.css structure', () => {

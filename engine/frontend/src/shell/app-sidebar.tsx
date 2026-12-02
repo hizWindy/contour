@@ -245,21 +245,37 @@ function PlannedGroup({ pathname }: { pathname: string }) {
   )
 }
 
+/** A project with one page: a plain link, with its colour on its icon. */
+function SingleLink({ app, pathname }: { app: AppModule; pathname: string }) {
+  const [only] = app.pages
+  return only ? (
+    <MenuLink
+      item={only}
+      pathname={pathname}
+      iconClassName={app.tone ? TONE_CLASSES[app.tone].icon : undefined}
+    />
+  ) : null
+}
+
 /**
- * The left menu: Home, then one dropdown per project with its own pages (from src/modules.ts), the
- * projects still to be developed (one row that starts closed), and the shared Admin at the bottom, with the signed-in person's
- * name and role under it (PLAN-V13 T1-6). It folds to icons, and each icon keeps a tooltip with
- * the page name. A page shows as selected while you are on it or inside
- * it. A page may show a count at the end of its row, like Call logs' calls to confirm (PLAN-V17
- * T3-7, `NavItem.count`). Only the projects this person may use are drawn, so a count is asked
- * for only by someone who sees its project.
+ * The left menu: Dashboards above Home (PLAN-V30 choice 18, `aboveHome`), Home, then one dropdown
+ * per project with its own pages (from src/modules.ts), the projects still to be developed (one row
+ * that starts closed), and the shared Admin at the bottom, with the signed-in person's name and
+ * role under it (PLAN-V13 T1-6). It folds to icons, and each icon keeps a tooltip with the page
+ * name. A page shows as selected while you are on it or inside it. A page may show a count at the
+ * end of its row, like Call logs' calls to confirm (PLAN-V17 T3-7, `NavItem.count`). Only the
+ * projects this person may use are drawn, so a count is asked for only by someone who sees its
+ * project.
  */
 export function AppSidebar() {
   const { pathname } = useLocation()
   const modules = useVisibleModules()
   const showAdmin = useIsPlatformAdmin()
-  // A project with one page is a plain link under Home, not a dropdown (PLAN-V10 B1).
+  // A project with one page is a plain link beside Home, not a dropdown (PLAN-V10 B1): above it
+  // when it asks to be (Dashboards), else under it.
   const single = modules.filter((app) => app.pages.length === 1)
+  const above = single.filter((app) => app.aboveHome === true)
+  const below = single.filter((app) => app.aboveHome !== true)
   const grouped = modules.filter((app) => app.pages.length !== 1)
   return (
     <Sidebar collapsible="icon">
@@ -274,17 +290,13 @@ export function AppSidebar() {
           <SidebarGroup>
             <SidebarGroupContent>
               <SidebarMenu>
+                {above.map((app) => (
+                  <SingleLink key={app.id} app={app} pathname={pathname} />
+                ))}
                 <MenuLink item={HOME} pathname={pathname} />
-                {single.map((app) =>
-                  app.pages[0] ? (
-                    <MenuLink
-                      key={app.id}
-                      item={app.pages[0]}
-                      pathname={pathname}
-                      iconClassName={app.tone ? TONE_CLASSES[app.tone].icon : undefined}
-                    />
-                  ) : null,
-                )}
+                {below.map((app) => (
+                  <SingleLink key={app.id} app={app} pathname={pathname} />
+                ))}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>

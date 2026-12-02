@@ -23,12 +23,14 @@ const names = (signIn: SignIn): string[] => visibleModules(signIn).map((module) 
 
 describe('Deals in the menu', () => {
   it('is one page, a plain link right after Research', () => {
-    expect(MODULES.map((module) => module.name).slice(0, 3)).toEqual([
+    // Dashboards comes first, above Home (PLAN-V30 choice 18), then Companies and Research.
+    expect(MODULES.map((module) => module.name).slice(0, 4)).toEqual([
+      'Dashboards',
       'Companies',
       'Research',
       'Deals',
     ])
-    expect(MODULES.indexOf(DEALS_MODULE)).toBe(2)
+    expect(MODULES.indexOf(DEALS_MODULE)).toBe(3)
     expect(DEALS_MODULE.pages.map((page) => [page.to, page.label, page.features])).toEqual([
       ['/deals', 'Deals', ['companies.deals']],
     ])

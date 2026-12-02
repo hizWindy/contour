@@ -7,8 +7,11 @@ plain JSON value, and its JSON type follows the setting's `type`, always:
 - `decimal` (money and shares): ALWAYS a string, like "2.50" or "0.40". Never a number, so no
   cent is lost on the way. The website turns it into a number only to show it.
 - `bool`: true or false. `choice` and `choice_or_null`: a string, or null for "use the default".
-`min`, `max`, `default` and `value` follow the same rule. A change (`SettingsPatch`) is sent the
-same way, and its errors come back as `body.values.<key>`.
+- `text` (PLAN-V30, like the BD team's name): a string on one line, or null.
+`min`, `max`, `default` and `value` follow the same rule. A setting with `nullable` true may also
+be null: blank, like a dashboard target nobody set (PLAN-V30 choice 5). A change (`SettingsPatch`)
+is sent the same way (null, or an empty string, makes it blank), and its errors come back as
+`body.values.<key>`.
 """
 
 from decimal import Decimal
@@ -16,16 +19,19 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from core.api.models import OutModel
+from core.api.models import OutModel, optional_in_types
 
-SettingType = Literal["int", "decimal", "bool", "choice", "choice_or_null"]
-# An int is a number, a decimal is a string, a bool is true or false, a choice is a string or null.
-# Money and shares (like 0.40) are "decimal", so they are always strings.
+SettingType = Literal["int", "decimal", "bool", "choice", "choice_or_null", "text"]
+# An int is a number, a decimal is a string, a bool is true or false, a choice is a string or null,
+# a text is a string. Money and shares (like 0.40) are "decimal", so they are always strings.
 type SettingValue = int | float | str | bool | None
 
 
 class SettingField(OutModel):
     """One row on the Settings page."""
+
+    # `nullable` came with PLAN-V30: the website's test data from before it still type-checks.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("nullable"))
 
     key: str = Field(examples=["run_cap_usd"])
     label: str = Field(examples=["Cap for one run (US$)"])
@@ -34,8 +40,16 @@ class SettingField(OutModel):
         description=(
             "int: `value` is a JSON number. decimal (money and shares): `value` is ALWAYS a "
             'string like "2.50", never a number. bool: true or false. choice and '
-            "choice_or_null: a string from `choices`, or null for the default."
+            "choice_or_null: a string from `choices`, or null for the default. text: a string "
+            "on one line. Any of them may be null when `nullable` is true."
         )
+    )
+    nullable: bool = Field(
+        False,
+        description=(
+            "True when the setting may be blank (null), like a dashboard target nobody set: "
+            "send null or an empty string to make it blank. Then `value` may be null"
+        ),
     )
     min: SettingValue = Field(
         None,
@@ -43,7 +57,10 @@ class SettingField(OutModel):
     )
     max: SettingValue = Field(
         None,
-        description="The highest allowed value, for numbers (a string for a decimal)",
+        description=(
+            "The highest allowed value, for numbers (a string for a decimal). For text: the most "
+            "characters"
+        ),
     )
     choices: list[str] | None = Field(None, description="The allowed values, for choices")
     default: SettingValue = Field(

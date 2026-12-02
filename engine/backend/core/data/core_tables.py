@@ -47,6 +47,19 @@ CORE_TABLES: Final = (
         search=("user_agent", "ip"),
         newest="last_seen_at",
     ),
+    DataTable(  # PLAN-V30 T3-1: each person's own choices, like the dashboard that opens first
+        "core.user_prefs",
+        "Own choices",
+        PEOPLE,
+        (
+            C("user_id", "Person id"),
+            C("key", "Choice"),
+            C("value", "Value"),
+            C("updated_at", "Changed"),
+        ),
+        search=("key",),
+        newest="updated_at",
+    ),
     DataTable(
         "core.audit_log",
         "Sign-in log",

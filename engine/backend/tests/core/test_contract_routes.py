@@ -137,6 +137,10 @@ ROUTES = [
     # Not now on a deal's line in Today (PLAN-V29 T5-6)
     ("POST", f"{API}/companies/assistant/today/deals/{{deal_id}}/not-now"),
     ("DELETE", f"{API}/companies/assistant/today/deals/{{deal_id}}/not-now"),
+    # The Dashboards (PLAN-V30 T3-1): the modules open to me, one dashboard, and my star.
+    ("GET", f"{API}/dashboards"),
+    ("GET", f"{API}/dashboards/{{module}}"),
+    ("PUT", f"{API}/dashboards/star"),
     ("POST", f"{API}/auth/login"),
     ("POST", f"{API}/auth/logout"),
     ("POST", f"{API}/auth/logout-everywhere"),
@@ -400,6 +404,7 @@ def test_a_field_with_a_default_is_still_required_in_an_answer(schema: dict[str,
         "RunCounts": {"past_stage_before", "past_stage_after"},
         "LeadFinderRunParams": {"industries"},
         "LeadCard": {"growth", "growth_problem"},
+        "SettingField": {"nullable"},  # PLAN-V30 choice 5: a target that may be blank
     }
     for name in ("RunOut", "RunCaps", "RunCounts", "RunEstimate", "SettingField", "ImportResult"):
         properties = set(components[name]["properties"]) - later.get(name, set())

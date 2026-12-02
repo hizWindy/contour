@@ -10,13 +10,16 @@ import { byBestMatch } from './command-order'
 
 const OFF: SignIn = { state: 'off' }
 
+/** The menu's order: Dashboards first, above Home (PLAN-V30 choice 18), then PLAN-V29's. */
+const MENU = ['Dashboards', 'Companies', 'Research', 'Deals', 'Assistant', 'Lead Finder']
+
 const names = (search: string, signIn: SignIn = OFF): string[] =>
   byBestMatch(MODULES, signIn, search).map((module) => module.name)
 
 describe("Ctrl+K's projects, while something is typed", () => {
   it('keep the menu order while nothing is typed', () => {
-    expect(names('')).toEqual(['Companies', 'Research', 'Deals', 'Assistant', 'Lead Finder'])
-    expect(names('   ')).toEqual(['Companies', 'Research', 'Deals', 'Assistant', 'Lead Finder'])
+    expect(names('')).toEqual(MENU)
+    expect(names('   ')).toEqual(MENU)
   })
 
   it('put the project with the best page first', () => {
@@ -30,7 +33,29 @@ describe("Ctrl+K's projects, while something is typed", () => {
 
   it('keep the menu order for a tie', () => {
     // Nothing matches anywhere: every project scores 0.
-    expect(names('zzzz')).toEqual(['Companies', 'Research', 'Deals', 'Assistant', 'Lead Finder'])
+    expect(names('zzzz')).toEqual(MENU)
+  })
+
+  it('find Dashboards by its words, and never by the words other pages are found by', () => {
+    // PLAN-V30 choice 18: Dashboards comes first, so a word that only brushed past its letters
+    // would open it instead of the page asked for (Enter takes the first entry that matches).
+    for (const word of ['dashboards', 'dash', 'kpi', 'targets', 'bd', 'funnel', 'first meetings']) {
+      expect(names(word)[0], word).toBe('Dashboards')
+    }
+    const theirs: [string, string][] = [
+      ['csv', 'Lead Finder'],
+      ['call logs', 'Assistant'],
+      ['activity', 'Assistant'],
+      ['prep', 'Companies'],
+      ['pipeline', 'Deals'],
+      ['meetings', 'Assistant'],
+      ['results', 'Lead Finder'],
+      ['research', 'Research'],
+      ['deals', 'Deals'],
+    ]
+    for (const [word, project] of theirs) {
+      expect(names(word)[0], word).toBe(project)
+    }
   })
 
   it('count only the pages this person may see', () => {
@@ -49,12 +74,6 @@ describe("Ctrl+K's projects, while something is typed", () => {
     }
     // "activity" is Call logs' word, and Call logs isn't theirs: Meetings scores nothing for it.
     const order = byBestMatch(MODULES, meetingsOnly, 'activity')
-    expect(order.map((module) => module.name)).toEqual([
-      'Companies',
-      'Research',
-      'Deals',
-      'Assistant',
-      'Lead Finder',
-    ])
+    expect(order.map((module) => module.name)).toEqual(MENU)
   })
 })

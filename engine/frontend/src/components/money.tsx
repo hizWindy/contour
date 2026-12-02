@@ -14,6 +14,8 @@ export interface MoneyProps extends Omit<ComponentProps<'span'>, 'children' | 'a
   atLeast?: boolean
   /** Puts "about" in front. For an estimate: an estimate has to look like one. */
   about?: boolean
+  /** Short, for a dashboard: `A$1.01M`, `A$12.3K` (from 10,000 up; see `formatMoney`). */
+  compact?: boolean
 }
 
 /**
@@ -27,10 +29,11 @@ export function Money({
   decimals = 2,
   atLeast = false,
   about = false,
+  compact = false,
   className,
   ...rest
 }: MoneyProps) {
-  const amount = formatMoney(value, { currency, decimals })
+  const amount = formatMoney(value, { currency, decimals, compact })
   const prefix = atLeast ? 'at least ' : about ? 'about ' : ''
   return (
     <span className={cn('whitespace-nowrap tabular-nums', className)} {...rest}>

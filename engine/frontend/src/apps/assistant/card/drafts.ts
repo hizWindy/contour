@@ -133,3 +133,12 @@ export function dropCardDraft(by: string | null, key: string): void {
 export function cardDrafts(by: string | null): KeptDraft[] {
   return readAll(by).sort((a, b) => b.startedAt.localeCompare(a.startedAt))
 }
+
+/**
+ * The draft's 5 second hold is running: its card was sent, and it hasn't gone yet. A card closed
+ * without sending keeps its draft too, but not holding. The Dashboards' "Draft all" opens its next
+ * card only after a send (PLAN-V30 T4-1).
+ */
+export function isHolding(by: string | null, key: string): boolean {
+  return readAll(by).some((one) => one.key === key && one.holding === true)
+}

@@ -4,7 +4,7 @@ The core finds projects by name only, so it never imports from `apps` directly.
 """
 
 import importlib
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -13,6 +13,8 @@ from fastapi import APIRouter, FastAPI
 from core.hubspot.needs import HubSpotNeeds
 
 if TYPE_CHECKING:
+    import argparse
+
     from pydantic.json_schema import JsonSchemaMode
     from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,11 +23,26 @@ if TYPE_CHECKING:
     from core.company_leads import CompanyLeads
     from core.config import Settings
     from core.coresignal.growth import GrowthMarks
+    from core.dashboard_facts import DashboardFacts
     from core.data.edits import Editable
     from core.data.spec import DataTable
     from core.runs.schemas import RunOut
     from core.runs.types import RunKind
     from core.schedules.jobs import JobSpec
+
+
+@dataclass(frozen=True)
+class AppCommand:
+    """A command of a project's own in the `engine` command (PLAN-V30 T4-4): `engine <project>
+    <name>`, like `engine dashboards check`. `arguments` adds its options to its parser; `run`
+    takes them and gives back what to print and whether it went well. It runs once, with no
+    backend running, so it opens and closes its own database connection. The core loads the
+    project only when its name is the command's first word, so no other command imports it."""
+
+    name: str  # like "check"
+    help: str  # one line for `engine <project> --help`
+    run: "Callable[[argparse.Namespace], Coroutine[Any, Any, tuple[str, bool]]]"
+    arguments: "Callable[[argparse.ArgumentParser], None] | None" = None
 
 
 @dataclass(frozen=True)
@@ -83,6 +100,11 @@ class AppSpec:
     # `size.growth_numbers`, so another project can use its rules without importing it. My
     # accounts' free pass asks it once a scan. Quick and free.
     growth_marks: "Callable[[], GrowthMarks] | None" = None
+    # PLAN-V30 T3-1: what the Dashboards may count from its own tables (core/dashboard_facts.py),
+    # like the calls logged in Contour and the pre-reads, so the Dashboards never import it.
+    dashboard_facts: "DashboardFacts | None" = None
+    # PLAN-V30 T4-4: its own commands, run as `engine <project> <command>` (`AppCommand`).
+    commands: tuple[AppCommand, ...] = ()
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

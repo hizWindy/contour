@@ -1,0 +1,166 @@
+/**
+ * What a click on a dashboard row's button does (PLAN-V30 T4-1, choice 24). Which button goes where
+ * is `actions.ts`; the buttons that only open a page are links there, so they never come here.
+ *
+ * - **Draft a follow-up** and **Set a reminder** open the Assistant's review card with the task
+ *   drafted (`drafts.ts`). The rep checks it and sends it, with its 5 second hold and Undo.
+ * - **Draft the pre-read** starts the meeting's pre-read, as Meetings' "Draft it" does, then opens
+ *   its page to check and send. A meeting typed in (no HubSpot id) opens New pre-read on Meetings
+ *   with the company filled in.
+ * - **Draft all** for the biggest drop: follow-ups take turns in the Assistant's card
+ *   (`draft-queue.ts`); pre-reads start one after another, then a toast points to Meetings.
+ *
+ * Nothing is sent on its own. A refusal shows in a toast, in the server's words.
+ */
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { toast } from 'sonner'
+import { toApiProblem } from '@/api/client'
+import type { SignIn } from '@/api/hooks/auth'
+import { useStartMeetingForm } from '@/api/hooks/meetings'
+import { queryKeys } from '@/api/query'
+import type { DashboardFunnel, DashboardFunnelStep, DashboardRow } from '@/api/types'
+import { openCard, useOpenCard } from '@/apps/assistant/card/store'
+import { MEETINGS_PATH, type NewPreReadState } from '@/apps/assistant/paths'
+import { preReadHref } from '@/apps/companies/meetings/params'
+import { changeDetail, toastProblem } from '@/lib/problems'
+import { busyKey, DRAFT_ALL, draftRowsOf } from './actions'
+import { cardChanged, startDrafts, stopDrafts, useDraftsRunning } from './draft-queue'
+import { followUpDraft, reminderDraft } from './drafts'
+import { followUpsStart, OPEN_MEETINGS, preReadsFailed, preReadsOnMeetings } from './words'
+
+export interface RowActions {
+  /** The button under way (`busyKey`), or `DRAFT_ALL` while "Draft all" runs. */
+  busy: string | null
+  /** A row's button, by its action. */
+  onRow: (row: DashboardRow, action: string) => void
+  /** "Draft all" for a step: the biggest drop. */
+  draftAll: (step: DashboardFunnelStep) => void
+}
+
+/** Whose drafts they are: the person signed in, or nobody while sign-in is off. */
+function signedInAs(signIn: SignIn | undefined): string | null {
+  return signIn?.state === 'signed_in' ? signIn.user.id : null
+}
+
+export function useRowActions(funnel: DashboardFunnel | null): RowActions {
+  const navigate = useNavigate()
+  const client = useQueryClient()
+  const start = useStartMeetingForm()
+  const [busy, setBusy] = useState<string | null>(null)
+  const running = useDraftsRunning()
+  const request = useOpenCard()
+
+  // Each change of the Assistant's card moves the follow-ups' turns on, or ends them.
+  useEffect(() => {
+    const said = cardChanged(request)
+    if (said) toast(said)
+  }, [request])
+  // Leaving the page ends the turns: the card open stays as it is.
+  useEffect(() => stopDrafts, [])
+
+  const by = (): string | null => signedInAs(client.getQueryData<SignIn>(queryKeys.auth.me()))
+
+  const preRead = (row: DashboardRow): void => {
+    if (row.form_id) {
+      void navigate(preReadHref(row.form_id))
+      return
+    }
+    if (!row.meeting_id) {
+      const state: NewPreReadState = {
+        newPreRead: { key: row.company.hubspot_id, name: row.company.name },
+      }
+      void navigate(MEETINGS_PATH, { state })
+      return
+    }
+    setBusy(busyKey(row, 'draft_pre_read'))
+    // The server reads a HubSpot meeting's own place; `where` must still be sent.
+    start.mutate(
+      { meeting_id: row.meeting_id, where: 'unknown' },
+      {
+        onSuccess: (form) => {
+          void navigate(preReadHref(form.id))
+        },
+        onError: toastProblem,
+        onSettled: () => {
+          setBusy(null)
+        },
+      },
+    )
+  }
+
+  const onRow = (row: DashboardRow, key: string): void => {
+    const action = row.actions.find((one) => one.action === key)
+    if (!action || busy !== null) return
+    switch (action.action) {
+      case 'draft_follow_up':
+        openCard({ kind: 'draft', draft: followUpDraft(row, by()) })
+        return
+      case 'set_reminder':
+        if (action.reminder) {
+          openCard({ kind: 'draft', draft: reminderDraft(row, action.reminder, by()) })
+        }
+        return
+      case 'draft_pre_read':
+        preRead(row)
+        return
+      case 'call_now':
+      case 'open_deal':
+        // Links: the list opens them itself.
+        return
+    }
+  }
+
+  const draftPreReads = async (rows: readonly DashboardRow[]): Promise<void> => {
+    setBusy(DRAFT_ALL)
+    let ready = 0
+    const failed: unknown[] = []
+    for (const row of rows) {
+      // One drafted already is on Meetings; a meeting typed in has its own pre-read.
+      if (row.form_id) {
+        ready += 1
+        continue
+      }
+      if (!row.meeting_id) continue
+      try {
+        await start.mutateAsync({ meeting_id: row.meeting_id, where: 'unknown' })
+        ready += 1
+      } catch (error) {
+        failed.push(error)
+      }
+    }
+    setBusy(null)
+    if (ready > 0) {
+      toast(preReadsOnMeetings(ready), {
+        action: {
+          label: OPEN_MEETINGS,
+          onClick: () => {
+            void navigate(MEETINGS_PATH)
+          },
+        },
+      })
+    }
+    if (failed.length > 0) {
+      toast.error(preReadsFailed(failed.length), {
+        description: changeDetail(toApiProblem(failed[0])) ?? undefined,
+      })
+    }
+  }
+
+  const draftAll = (step: DashboardFunnelStep): void => {
+    const kind = step.biggest_drop ? funnel?.draft_all?.action : undefined
+    if (!kind || running || busy !== null) return
+    const rows = draftRowsOf(step, kind)
+    if (rows.length === 0) return
+    if (kind === 'draft_follow_up') {
+      const who = by()
+      if (rows.length > 1) toast(followUpsStart(rows.length))
+      startDrafts(rows.map((row) => followUpDraft(row, who)))
+      return
+    }
+    if (kind === 'draft_pre_read') void draftPreReads(rows)
+  }
+
+  return { busy: running ? DRAFT_ALL : busy, onRow, draftAll }
+}

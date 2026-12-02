@@ -12,7 +12,10 @@
   Companies route: `need("companies.research")` to read a report and
   `need("companies.research", write=True)` to start one, so a Viewer reads but never starts.
 - `AppAccessDep`: for core routes shared across projects (`/runs`, `/searches`). Its basic tick
-  for Companies stays `companies.companies`: Research or Deals alone don't open those lists.
+  for Companies stays `companies.companies`: Research or Deals alone don't open those lists. The
+  Dashboards (PLAN-V30) have no runs and no searches, so their ticks never open those lists.
+- A project whose ticks are each one of its parts, like the Dashboards' modules, is refused by its
+  own name ("You don't have access to Dashboards."), never by its first part's.
 """
 
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
@@ -38,13 +41,23 @@ from core.auth.features import (
 )
 from core.auth.sessions import AuthContext
 
-APP_TITLES = {"lead_finder": "Lead Finder", "companies": "Relationships"}
+APP_TITLES = {
+    "lead_finder": "Lead Finder",
+    "companies": "Relationships",
+    "dashboards": "Dashboards",
+}
 
-# Which tick grants basic project access via `AppAccessDep` (`run` / `search`).
+# Which tick grants basic project access via `AppAccessDep` (`run` / `search`). The Dashboards
+# have no runs or searches: none of their ticks opens those lists (PLAN-V30).
 APP_DEFAULT_FEATURES: dict[str, tuple[Feature, ...]] = {
     "lead_finder": ("lead_finder.results",),
     "companies": ("companies.companies",),
+    "dashboards": (),
 }
+
+# Projects refused by their own name: each tick opens one part, so naming the first part would
+# send someone to ask for the wrong one (PLAN-V30: the Dashboards' modules).
+REFUSED_BY_NAME: frozenset[str] = frozenset({"dashboards"})
 
 
 def feature_not_allowed(feature: str, platform_admin_name: str | None = None) -> Problem:
@@ -79,7 +92,7 @@ def platform_admin_only() -> Problem:
 
 def not_allowed(app: str, platform_admin_name: str | None = None) -> Problem:
     default = APP_FEATURES.get(app)
-    if default:
+    if default and app not in REFUSED_BY_NAME:
         return feature_not_allowed(default[0], platform_admin_name)
     asker = platform_admin_name or "the Platform admin"
     title = APP_TITLES.get(app, app.replace("_", " "))

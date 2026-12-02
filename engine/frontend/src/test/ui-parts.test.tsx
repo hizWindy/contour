@@ -520,6 +520,11 @@ describe('Sonner toasts', () => {
     expect(await screen.findByText('Lead rejected')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     expect(onUndo).toHaveBeenCalledTimes(1)
+    // The click closes the toast, and sonner removes it 200 ms later on a timer it never clears:
+    // wait for that here, so it can't fire after this file's page is gone (a busy full run).
+    await waitFor(() => {
+      expect(screen.queryByText('Lead rejected')).not.toBeInTheDocument()
+    })
   })
 
   it('makes its buttons 44px tall on a touch screen, as every other button (PLAN-V23 T4-5)', async () => {

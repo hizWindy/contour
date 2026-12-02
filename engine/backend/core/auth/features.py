@@ -1,11 +1,18 @@
-"""Roles and feature ticks (`features`): the four roles, the role ladder, and the ten ticks
-across Lead Finder and Relationships: eight from PLAN-V19 (T1-3 and T1-4), and Research and Deals
-from PLAN-V29 (choice 2).
+"""Roles and feature ticks (`features`): the four roles, the role ladder, and the thirteen
+ticks across Lead Finder, Relationships and Dashboards: eight from PLAN-V19 (T1-3 and T1-4),
+Research and Deals from PLAN-V29 (choice 2), and the three dashboards from PLAN-V30 (choice 2).
 
 Research (`companies.research`, which also opens My accounts) and Deals (`companies.deals`) are
 ticked by hand: no role starts with them, and an old `apps` list never brings them. An Admin has
 them, as every tick. Staff and Viewers get them only when a Platform admin ticks them (TBC with
 Levi). A Viewer with Research may read reports, never start one (the routes' `write` guard).
+
+The Dashboards' ticks (PLAN-V30 T3-1) are one for each module: Overview (`dashboards.overview`),
+BD pipeline (`dashboards.bd`) and Sales pipeline (`dashboards.sales`), in their own group,
+`dashboards`. They are ticked by hand too (`OPT_IN_FEATURES`): Admins have them, Staff and Viewers
+only once a Platform admin ticks them (TBC with Levi, L3). Overview and Sales pipeline open
+nothing until their modules are built (T4-2, T4-3); Claims, Card coding and Ops get their ticks
+with their modules (Parts 5 and 6).
 
 Everything here is pure data and helpers with zero imports from any app module.
 """
@@ -38,6 +45,9 @@ Feature = Literal[
     "companies.call_prep",
     "companies.research",
     "companies.deals",
+    "dashboards.overview",
+    "dashboards.bd",
+    "dashboards.sales",
 ]
 
 FEATURES: tuple[Feature, ...] = (
@@ -51,6 +61,9 @@ FEATURES: tuple[Feature, ...] = (
     "companies.call_prep",
     "companies.research",
     "companies.deals",
+    "dashboards.overview",
+    "dashboards.bd",
+    "dashboards.sales",
 )
 
 FEATURE_SET: frozenset[str] = frozenset(FEATURES)
@@ -66,9 +79,19 @@ FEATURE_LABELS: dict[str, str] = {
     "companies.call_prep": "Call prep",
     "companies.research": "Research",
     "companies.deals": "Deals",
+    "dashboards.overview": "Overview",
+    "dashboards.bd": "BD pipeline",
+    "dashboards.sales": "Sales pipeline",
 }
 
-APPS_ORDER: tuple[str, ...] = ("lead_finder", "companies")
+APPS_ORDER: tuple[str, ...] = ("lead_finder", "companies", "dashboards")
+
+# The Dashboards' modules, each behind its own tick (PLAN-V30 T3-1).
+DASHBOARD_FEATURES: tuple[Feature, ...] = (
+    "dashboards.overview",
+    "dashboards.bd",
+    "dashboards.sales",
+)
 
 APP_FEATURES: dict[str, tuple[Feature, ...]] = {
     "lead_finder": (
@@ -85,14 +108,20 @@ APP_FEATURES: dict[str, tuple[Feature, ...]] = {
         "companies.research",
         "companies.deals",
     ),
+    "dashboards": DASHBOARD_FEATURES,
 }
 
 # PLAN-V29 choice 2: the ticks a Platform admin gives one person at a time. No role starts with
 # them (`ROLE_DEFAULT_FEATURES`), and an old `apps` list never brings them (`features_from_apps`).
-OPT_IN_FEATURES: tuple[Feature, ...] = ("companies.research", "companies.deals")
+# PLAN-V30 choice 2 adds the three dashboards (TBC with Levi, L3).
+OPT_IN_FEATURES: tuple[Feature, ...] = (
+    "companies.research",
+    "companies.deals",
+    *DASHBOARD_FEATURES,
+)
 
 # Starting ticks for each role (PLAN-V19 Question 2 and Contract 1). Staff and Viewers keep the
-# same starting ticks after PLAN-V29: never Research or Deals.
+# same starting ticks after PLAN-V29 and PLAN-V30: never Research, Deals or a dashboard.
 ROLE_DEFAULT_FEATURES: dict[str, tuple[Feature, ...]] = {
     "platform_admin": FEATURES,
     "admin": FEATURES,

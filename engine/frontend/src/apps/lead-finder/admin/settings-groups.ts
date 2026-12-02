@@ -1,8 +1,8 @@
 /**
  * Which group each setting is in, on Admin's Settings (PLAN-V13 T1-9): Money, Claude, Runs, Why now,
  * Call prep, Research (PLAN-V29 T3-3), Sources (PLAN-V16 T3-6: Property Daily and Arealytics), Call
- * notes and Deals (PLAN-V29 T5-5). A setting the backend adds later and nobody placed yet goes under
- * Runs, so it is never hidden.
+ * notes, Deals (PLAN-V29 T5-5) and Dashboards targets (PLAN-V30). A setting the backend adds later
+ * and nobody placed yet goes under Runs, so it is never hidden.
  *
  * Call notes (PLAN-V17 T3-7) holds the switches: call notes on, Claude sorts them, and pre-meeting
  * forms on (shown again with Meetings, T3-9). Research holds how long a report opens at once and the
@@ -10,10 +10,21 @@
  * at Al-khair's look), and how many companies My accounts' monthly scan keeps and checks the news
  * of for each person (T4-2). The scan's monthly limit is with the other US$ limits, in Money.
  * Deals (PLAN-V29 T5-5) holds the deal review's three: on or off, its day cap and how long a review
- * is reused.
+ * is reused. Dashboards targets (PLAN-V30 choice 5) holds the BD and Sales targets, the BD team's
+ * name in HubSpot and the forecast's stage weights, each TBC with Levi (L2). A target may be blank:
+ * then that number has no target line and no status.
  */
 export type GroupId =
-  'money' | 'claude' | 'runs' | 'why' | 'prep' | 'research' | 'sources' | 'notes' | 'deals'
+  | 'money'
+  | 'claude'
+  | 'runs'
+  | 'why'
+  | 'prep'
+  | 'research'
+  | 'sources'
+  | 'notes'
+  | 'deals'
+  | 'dashboards'
 
 export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'money', label: 'Money' },
@@ -25,6 +36,7 @@ export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'sources', label: 'Sources' },
   { value: 'notes', label: 'Call notes' },
   { value: 'deals', label: 'Deals' },
+  { value: 'dashboards', label: 'Dashboards targets' },
 ]
 
 const GROUP_OF: Record<string, GroupId> = {
@@ -101,6 +113,18 @@ const GROUP_OF: Record<string, GroupId> = {
   deal_review_enabled: 'deals',
   deal_review_cap_usd: 'money',
   deal_review_reuse_days: 'deals',
+  // PLAN-V30 choice 5: the Dashboards' targets, each TBC with Levi (L2). The BD team's name is the
+  // first text setting: a normal text box.
+  bd_team_name: 'dashboards',
+  bd_target_first_meetings: 'dashboards',
+  bd_target_calls: 'dashboards',
+  bd_target_call_to_meeting_pct: 'dashboards',
+  sales_target_quarter_aud: 'dashboards',
+  sales_target_cover: 'dashboards',
+  sales_target_win_rate_pct: 'dashboards',
+  sales_weight_early_pct: 'dashboards',
+  sales_weight_proposal_pct: 'dashboards',
+  sales_weight_negotiation_pct: 'dashboards',
 }
 
 /**

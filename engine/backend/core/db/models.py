@@ -5,7 +5,7 @@ from core.coresignal.models import CompanyGrowth, CoreSignalCall, CoreSignalChan
 from core.data.models import AdminEdit
 from core.hubspot.models import HubSpotCompany, HubSpotDeal, HubSpotOffice
 from core.memory.models import MemoryItem
-from core.prefs.models import Setting
+from core.prefs.models import Setting, UserPref
 from core.runs.models import Run, RunEvent
 from core.schedules.models import Schedule
 from core.searches.models import SearchLog
@@ -31,5 +31,6 @@ __all__ = [
     "SourceRead",
     "SourceState",
     "User",
+    "UserPref",
     "UserSession",
 ]

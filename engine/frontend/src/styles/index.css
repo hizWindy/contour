@@ -137,6 +137,15 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
 
+  /* Dashboards (PLAN-V30 T3-3): the soft colour fields, and the series of a chart of kinds. */
+  --color-dash-field-1: var(--dash-field-1);
+  --color-dash-field-2: var(--dash-field-2);
+  --color-dash-field-3: var(--dash-field-3);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-4: var(--series-4);
+
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-muted: var(--brand-muted);
@@ -489,7 +498,35 @@
   background-color: var(--glass-card);
 }
 
+/*
+  Frosted glass on Dashboards (PLAN-V30 T3-3, Decided in chat 6): white frosted cards over the soft
+  colour fields and contour lines that DashboardSurface draws (components/dashboards/surface.tsx).
+  Unlike the faint glass, something is behind them, so they blur it: a static 16px blur that never
+  animates. The card keeps its 1px border and gets the bright top edge. Where the browser can't
+  blur, and with reduced transparency, the card is solid. Only the Dashboards tab uses it
+  (design-rules.ts, `glass-dash-only`), and text on it keeps 4.5:1 (dashboard-glass.test.ts).
+*/
+.glass-dash {
+  background-color: var(--card);
+  box-shadow: inset 0 1px 0 var(--glass-edge);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-dash {
+    background-color: var(--glass-dash);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+}
+
 @media (prefers-reduced-transparency: reduce) {
+  .glass-dash {
+    background-color: var(--card);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
   .glass-band {
     background-color: var(--background);
     box-shadow: none;
