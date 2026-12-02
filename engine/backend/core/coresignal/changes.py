@@ -13,11 +13,13 @@ and the next month's tracking never make "Jump on this now" twice for one move. 
 comparison left with no new move saves nothing; an alert is always saved, as the event it was.
 
 **Reading** is free and asks Core Signal nothing:
-- `recent_moves(session, since)`: the newest big moves of every company, for the Overview's
-  "Needs you today" (one query, newest first). Each says the company's HubSpot id, or the project
-  whose tick opens it, so the Overview shows each person only what they may see.
-- `moves_for_person(...)`: Today's: the big moves of my HubSpot companies (I own the company, or
-  an active deal on it) and, with a project's tick, that project's companies.
+- `recent_moves(session, since)`: the newest big moves of every company (one query, newest
+  first), with no check of who may see them. Each says the company's HubSpot id, or the project
+  whose tick opens it.
+- `moves_for_person(...)`: Today's and the Overview's "Needs you today" (`apps/dashboards`): the
+  big moves of my HubSpot companies (I own the company, or an active deal on it; with
+  `everyone`, every HubSpot company's, for the Overview's whole team and while sign-in is off)
+  and, with a project's tick, that project's companies.
 - `moves_for_companies(...)`: My accounts': each HubSpot company's moves, by its id or its
   website's domain.
 

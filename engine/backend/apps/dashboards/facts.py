@@ -366,6 +366,23 @@ class SalesFacts:
     stages_known: bool = True
 
 
+@dataclass(frozen=True)
+class BigMove:
+    """The newest big move Core Signal saw at a company this person may see (PLAN-V30 choice 15):
+    "Jump on this now", for the Overview's Needs you today. Read free from our own table
+    (`core/coresignal/changes.py`), never from Core Signal."""
+
+    id: int  # the change's own id
+    found_at: datetime  # when the tracking read it, or the change alert came
+    words: str  # its most telling move, like "Jump on this now: a new COO"
+    name: str  # the company's name: our HubSpot copy's, else its project's
+    hubspot_id: str | None = None  # None: a company not in HubSpot yet, like a lead
+    hubspot_url: str | None = None
+    owner_id: str | None = None  # its HubSpot owner
+    owner: str | None = None
+    link: str | None = None  # its page in Contour when it isn't in HubSpot, like /leads/<id>
+
+
 def amount_of(deals: Iterable[SalesDeal]) -> Decimal:
     """Their amounts added up; a deal with no amount adds nothing."""
     return sum((deal.amount for deal in deals if deal.amount is not None), Decimal(0))

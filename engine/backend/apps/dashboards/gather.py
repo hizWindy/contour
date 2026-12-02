@@ -21,6 +21,12 @@ The Sales pipeline's facts (T4-2, `sales_facts`) are our copy's alone: the deals
 Whales Pipelines (`store.sales_deals`), every open one and those won or lost in the last 200 days
 (`SALES_LOOK_BACK`: the win rate's 8-week trend, and the same point last quarter), with their
 companies and owners for the rows.
+
+**The Overview's big move** (`big_move`, choice 15): the newest "Jump on this now" from the last
+31 days at a company this person may see, as Today reads them (`core/coresignal/changes.py`,
+`moves_for_person`). Whole team: every HubSpot company's. Just me: those of my HubSpot companies
+(I own the company, or an active deal on it). In both, a company not in HubSpot yet (a lead) only
+with its project's tick (`projects`). Free: one query on our own table, never Core Signal.
 """
 
 import uuid
@@ -35,19 +41,26 @@ from apps.dashboards.facts import (
     ACTIVE_DAYS,
     BOOKED_AHEAD,
     BdFacts,
+    BigMove,
     Call,
     NewLead,
     PreReadFact,
     SalesFacts,
 )
 from apps.dashboards.metrics import WINDOW_DAYS
+from apps.dashboards.schemas import Scope
 from apps.dashboards.words import day_start, melbourne_day
 from core.apps import AppSpec
 from core.config import Settings
+from core.coresignal.changes import moves_for_person
+from core.coresignal.moves import MOVE_DAYS
 from core.dashboard_facts import DashboardFacts, FactsReader, LoggedCall, PreRead, SentLead
 
 LOOK_BACK: Final = timedelta(weeks=12)
 SALES_LOOK_BACK: Final = timedelta(days=200)
+# The Overview shows one big move, the newest; a few are read, so a saved row whose moves no
+# longer read (`changes._read_moves` leaves it out) never hides an older one.
+MOVES_READ: Final = 5
 
 
 async def _read_all[T](
@@ -176,4 +189,45 @@ async def sales_facts(session: AsyncSession, now: datetime) -> SalesFacts:
         companies=await store.companies(session, {deal.company_id for deal in deals}),
         owner_names=await store.owner_names(session),
         stages_known=await store.stages_known(session),
+    )
+
+
+async def big_move(
+    session: AsyncSession,
+    *,
+    scope: Scope,
+    owner_id: str | None,
+    projects: Sequence[str],
+    now: datetime,
+) -> BigMove | None:
+    """The newest big move this person may see, with its company from our copy (see the module
+    text). None: none in the last 31 days."""
+    found = await moves_for_person(
+        session,
+        owner_id=owner_id if scope == "me" else None,
+        apps=projects,
+        since=now - timedelta(days=MOVE_DAYS),
+        everyone=scope == "team",
+        limit=MOVES_READ,
+    )
+    if not found:
+        return None
+    item = found[0]  # the newest, with its moves the most telling first
+    company = (
+        (await store.companies(session, [item.hubspot_id])).get(item.hubspot_id)
+        if item.hubspot_id
+        else None
+    )
+    its_owner = company.owner_id if company is not None else None
+    owners = await store.owner_names(session) if its_owner else {}
+    return BigMove(
+        id=item.id,
+        found_at=item.found_at,
+        words=item.moves[0].words,
+        name=(company.name if company else None) or item.name or item.domain or "A company",
+        hubspot_id=item.hubspot_id,
+        hubspot_url=company.hubspot_url if company is not None else None,
+        owner_id=its_owner,
+        owner=owners.get(its_owner) if its_owner else None,
+        link=None if item.hubspot_id else item.link,
     )

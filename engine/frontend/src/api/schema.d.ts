@@ -5668,11 +5668,13 @@ export interface components {
         };
         /**
          * CompanyRef
-         * @description A HubSpot company, from our copy.
+         * @description A HubSpot company, from our copy. On a big move (the Overview's `big_move` row), it may be
+         *     a company not in HubSpot yet, like a lead the Lead Finder found: then `link` opens it.
          */
         CompanyRef: {
             /**
              * Hubspot Id
+             * @description Its HubSpot id. Empty for a company not in HubSpot yet (then `link` is set)
              * @example 301
              */
             hubspot_id: string;
@@ -5681,6 +5683,12 @@ export interface components {
              * @description Its page in HubSpot
              */
             hubspot_url: string | null;
+            /**
+             * Link
+             * @description Its own page in Contour when it isn't in HubSpot yet, like /leads/<id> for a lead the Lead Finder found: the row's name opens it. Empty for a HubSpot company
+             * @example /leads/3f2b9c1d-0000-4000-8000-000000000000
+             */
+            link?: string | null;
             /**
              * Name
              * @example Northwind
@@ -6297,12 +6305,12 @@ export interface components {
             /**
              * Counted At
              * Format: date-time
-             * @description When these numbers were counted (5 minutes at most)
+             * @description When these numbers were counted. A module is kept for 5 minutes. The Overview's is the oldest of the modules it gathers, which may each have been kept for 5 minutes already, so it can be up to 10 minutes back
              */
             counted_at: string;
             /**
              * Do Next
-             * @description At most 8 rows, the most urgent first. On the Overview it is Needs you today: the most urgent row of each module, with its `module`
+             * @description At most 8 rows, the most urgent first. On the Overview it is Needs you today: the most urgent row of each module, with its `module`, then the newest big move Core Signal saw at a company I may see (`big_move`, no `module`), when there is one
              */
             do_next: components["schemas"]["RowOut"][];
             /**
@@ -12868,10 +12876,10 @@ export interface components {
             key: string;
             /**
              * Kind
-             * @description call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet. met: a first meeting held, a deal opened since (a bar's click list on BD; nothing to do)
+             * @description call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet. met: a first meeting held, a deal opened since (a bar's click list on BD; nothing to do). big_move: on the Overview's Needs you today, the newest big move Core Signal saw at a company I may see in the last 31 days (a headcount jump, a new senior leader, a new office or a capital raise): Jump on this now. Call now on a HubSpot company; a company not in HubSpot opens its own page (`link`)
              * @enum {string}
              */
-            kind: "call" | "follow_up" | "pre_read" | "meeting" | "open_deal" | "late_deal" | "quiet_deal" | "proposal" | "deal_follow_up" | "won_deal" | "deal" | "met";
+            kind: "call" | "follow_up" | "pre_read" | "meeting" | "open_deal" | "late_deal" | "quiet_deal" | "proposal" | "deal_follow_up" | "won_deal" | "deal" | "met" | "big_move";
             /**
              * Line
              * @example Called 9 days ago. No meeting since.

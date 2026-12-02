@@ -13,7 +13,7 @@ database.
 - the Sales pipeline counted from our deals copy: the Sales and Whales Pipelines only, HubSpot's
   own closed flag for open, the company's last contact for quiet, Just me, and the buttons;
 - the Overview: only the modules a person may see, Needs you today, and nothing to show with its
-  tick alone;
+  tick alone; Core Signal's newest big move a person may see, by scope and ticks (choice 15);
 - a won deal with no close date and no stage day, read and said in the notices.
 
 Every name is made up.
@@ -33,6 +33,8 @@ from apps.companies.tables import CallNote, MeetingForm
 from apps.dashboards import store
 from core.auth import admin
 from core.auth.models import User
+from core.coresignal.changes import ChangeCompany, save_change
+from core.coresignal.moves import Move
 from core.hubspot.models import (
     HubSpotCall,
     HubSpotCompany,
@@ -754,3 +756,156 @@ async def test_a_won_deal_with_no_day_is_read_and_said_in_the_notices(
     async with as_person(world, "leesample") as browser:
         lees = (await browser.get(f"{API}/sales", params={"scope": "me"})).json()
     assert lees["notices"] == [UNDATED]
+
+
+# --- The Overview's big move from Core Signal (choice 15) -----------------------------------
+
+LEAD_LINK = "/leads/3f2b9c1d-0000-4000-8000-000000000000"
+
+
+async def some_big_moves(world: World) -> int:
+    """Three saved moves: a new COO at Sample Client 3 (Kim's open deal d4) 3 days ago, a jump at
+    a lead the Lead Finder found (not in HubSpot) a day ago, and one at Lee's own company 40
+    days ago (too old to show). Returns the COO's change id."""
+    jump = Move(
+        kind="headcount_jump",
+        words="Jump on this now: staff up 18% since 2 Nov (229 to 270)",
+        on=(NOW - timedelta(days=1)).date(),
+        before=229,
+        after=270,
+        change_pct=17.9,
+        scope="all",
+    )
+    await add(
+        world, HubSpotCompany(hubspot_id="59", name="Sample Client 9", owner_id="o4", source="api")
+    )
+    async with world.factory() as db:
+        coo = await save_change(
+            db,
+            source="tracking",
+            at=NOW - timedelta(days=3),
+            company=ChangeCompany(domain="client3.example", hubspot_id="53", name="Old name"),
+            moves=[
+                Move(
+                    kind="new_leader",
+                    words="Jump on this now: a new COO",
+                    on=(NOW - timedelta(days=20)).date(),
+                    role="COO",
+                    title="Chief Operating Officer",
+                )
+            ],
+        )
+        await save_change(
+            db,
+            source="tracking",
+            at=NOW - timedelta(days=1),
+            company=ChangeCompany(
+                domain="scaling.example",
+                app="lead_finder",
+                name="Sample Scaling Pty Ltd",
+                link=LEAD_LINK,
+            ),
+            moves=[jump],
+        )
+        await save_change(
+            db,
+            source="tracking",
+            at=NOW - timedelta(days=40),
+            company=ChangeCompany(
+                domain="client9.example", hubspot_id="59", name="Sample Client 9"
+            ),
+            moves=[jump],
+        )
+        await db.commit()
+    assert coo is not None
+    return coo.id
+
+
+def big_move_of(body: dict[str, Any]) -> dict[str, Any] | None:
+    found = [row for row in body["do_next"] if row["kind"] == "big_move"]
+    assert len(found) <= 1  # one item at most: the newest
+    return found[0] if found else None
+
+
+async def test_the_overview_shows_the_newest_big_move_each_person_may_see(
+    world: World, boss: User
+) -> None:
+    await a_sales_quarter(world)
+    coo = await some_big_moves(world)
+    sales_tick = ["dashboards.overview", "dashboards.sales"]
+    await person(world, "seller", sales_tick)
+    await person(world, "finder", [*sales_tick, "lead_finder.results"])
+    await person(world, "kimsample", [*sales_tick, "companies.call_prep"], owner="o3")
+    await person(world, "leesample", [*sales_tick, "lead_finder.results"], owner="o4")
+    await person(world, "watcher", [*sales_tick, "companies.call_prep"], role="viewer")
+
+    async def overview(login: str, scope: str = "team") -> dict[str, Any]:
+        async with as_person(world, login) as browser:
+            answer = await browser.get(f"{API}/overview", params={"scope": scope})
+        assert answer.status_code == 200, answer.text
+        body: dict[str, Any] = answer.json()
+        return body
+
+    # Whole team, no Lead Finder tick: every HubSpot company's, so the COO (the lead's is newer).
+    seller = await overview("seller")
+    move = big_move_of(seller)
+    assert move is not None
+    assert seller["do_next"][-1] == move  # after each module's most urgent row
+    assert (move["key"], move["module"], move["owner"]) == (f"big_move:{coo}", None, None)
+    assert move["company"] == {
+        "hubspot_id": "53",
+        "name": "Sample Client 3",  # our HubSpot copy's name, not the one saved with the move
+        "hubspot_url": None,
+        "link": None,
+    }
+    assert move["line"] == "Jump on this now: a new COO. Found by Core Signal on 29 Nov."
+    assert move["actions"] == []  # no Call prep tick
+    assert [row["module"] for row in seller["do_next"][:-1]] == ["sales"]
+    # With the Lead Finder's tick: the lead's, the newest, which opens its own page.
+    lead = big_move_of(await overview("finder"))
+    assert lead is not None
+    assert (lead["company"]["hubspot_id"], lead["company"]["name"], lead["company"]["link"]) == (
+        "",
+        "Sample Scaling Pty Ltd",
+        LEAD_LINK,
+    )
+    assert lead["actions"] == []
+    # Just me: Kim has an open deal at Sample Client 3, so its COO, with Call now.
+    kims = big_move_of(await overview("kimsample", "me"))
+    assert kims is not None
+    assert (kims["key"], [item["action"] for item in kims["actions"]]) == (
+        f"big_move:{coo}",
+        ["call_now"],
+    )
+    # Lee: their own company's move is 40 days old, but the lead is a project's, as in Today.
+    lees = big_move_of(await overview("leesample", "me"))
+    assert lees is not None and lees["company"]["link"] == LEAD_LINK
+    # A Viewer sees it, with no button: Call now starts a prep.
+    watched = big_move_of(await overview("watcher"))
+    assert watched is not None and watched["actions"] == []
+    # Kept 5 minutes: Sales for the team, Kim and Lee (3), and an Overview for each scope, owner
+    # and set of projects (4: the watcher's is the seller's, its buttons taken off after).
+    assert world.app.state.dashboard_cache.builds == 7
+
+
+async def test_with_no_big_move_in_31_days_the_overview_lists_none(
+    world: World, boss: User
+) -> None:
+    await a_sales_quarter(world)
+    async with world.factory() as db:
+        await save_change(
+            db,
+            source="tracking",
+            at=NOW - timedelta(days=32),
+            company=ChangeCompany(
+                domain="client3.example", hubspot_id="53", name="Sample Client 3"
+            ),
+            moves=[
+                Move(kind="new_office", words="Jump on this now: a new office in Perth", on=None)
+            ],
+        )
+        await db.commit()
+    async with as_person(world, "alkhair") as browser:
+        body = (await browser.get(f"{API}/overview")).json()
+    assert big_move_of(body) is None
+    assert body["notices"] == []

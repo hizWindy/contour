@@ -437,9 +437,18 @@ async def test_the_dashboards_show_real_looking_numbers(session: AsyncSession) -
     # Early: four of these and the Deals tab's three; Proposal: 524, 525 and the whale 529.
     assert [bar.deals for bar in stages.bars] == [7, 3, 1, 1]
 
+    # As the fake backend starts: Sample Freight's big moves (the Core Signal sample) too.
+    await add_hubspot_growth(session, DASH_NOW)
     overview = await read("overview")
     assert [card.module for card in overview.kpis] == ["bd", "sales"]
-    assert [row.module for row in overview.do_next] == ["bd", "sales"]
+    assert [(row.module, row.kind) for row in overview.do_next] == [
+        ("bd", "pre_read"),
+        ("sales", "late_deal"),
+        (None, "big_move"),  # PLAN-V30 choice 15: Jump on this now, with sign-in off
+    ]
+    move = overview.do_next[-1]
+    assert (move.company.name, move.company.link) == ("Sample Freight Pty Ltd", None)
+    assert move.line == f"{SAMPLE_MOVES[0][1]}. Found by Core Signal on 27 Nov."
     assert overview.answer.line.startswith("Not yet. Look first at BD pipeline:")
 
 

@@ -7,9 +7,10 @@ to show (`value_text`, `target_line`, `change_line` ...), so the website formats
 
 The Sales pipeline (T4-2) and the Overview (T4-3) only added: two chart kinds (`pace` and
 `stages`), four buttons, six row kinds, the `ratio` unit, a row's `deal` and `module`, and a KPI's
-`module` and `why`. The fields added to a model the website already had (`RowOut`, `KpiOut`) are
-always sent, and the website's types leave them optional (`optional_in_types`), so its test data
-written before still type-checks.
+`module` and `why`. Core Signal's big moves on the Overview (choice 15) only added the row kind
+`big_move` and a company's `link`. The fields added to a model the website already had (`RowOut`,
+`KpiOut`, `CompanyRef`) are always sent, and the website's types leave them optional
+(`optional_in_types`), so its test data written before still type-checks.
 """
 
 from datetime import date, datetime
@@ -44,7 +45,8 @@ ActionKey = Literal[
     "move_date",
     "hand_over",
 ]
-# Why a row is on a list. BD's are about companies; Sales' (from late_deal on) about deals.
+# Why a row is on a list. BD's are about companies; Sales' (from late_deal on) about deals;
+# big_move is Core Signal's "Jump on this now" on the Overview (choice 15).
 RowKind = Literal[
     "call",
     "follow_up",
@@ -58,6 +60,7 @@ RowKind = Literal[
     "won_deal",
     "deal",
     "met",
+    "big_move",
 ]
 TaskKind = Literal["call", "email", "todo"]
 # The Sales pipeline's open deals, by how far on their stage is (T4-2, `stages.py`).
@@ -212,11 +215,30 @@ class ActionOut(OutModel):
 
 
 class CompanyRef(OutModel):
-    """A HubSpot company, from our copy."""
+    """A HubSpot company, from our copy. On a big move (the Overview's `big_move` row), it may be
+    a company not in HubSpot yet, like a lead the Lead Finder found: then `link` opens it."""
 
-    hubspot_id: str = Field(examples=["301"])
+    # Added in PLAN-V30 (choice 15): the API always sends it, and the website's types leave it
+    # optional.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("link"),
+    )
+
+    hubspot_id: str = Field(
+        examples=["301"],
+        description="Its HubSpot id. Empty for a company not in HubSpot yet (then `link` is set)",
+    )
     name: str = Field(examples=["Northwind"])
     hubspot_url: str | None = Field(description="Its page in HubSpot")
+    link: str | None = Field(
+        default=None,
+        description=(
+            "Its own page in Contour when it isn't in HubSpot yet, like /leads/<id> for a lead the "
+            "Lead Finder found: the row's name opens it. Empty for a HubSpot company"
+        ),
+        examples=["/leads/3f2b9c1d-0000-4000-8000-000000000000"],
+    )
 
 
 class DealRef(OutModel):
@@ -261,7 +283,10 @@ class RowOut(OutModel):
             "deal_follow_up: a proposal is in, no contact for a week. won_deal: won this "
             "quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with "
             "nothing to do yet. met: a first meeting held, a deal opened since (a bar's click "
-            "list on BD; nothing to do)"
+            "list on BD; nothing to do). big_move: on the Overview's Needs you today, the newest "
+            "big move Core Signal saw at a company I may see in the last 31 days (a headcount "
+            "jump, a new senior leader, a new office or a capital raise): Jump on this now. Call "
+            "now on a HubSpot company; a company not in HubSpot opens its own page (`link`)"
         )
     )
     company: CompanyRef
@@ -510,13 +535,20 @@ class DashboardOut(OutModel):
     do_next: list[RowOut] = Field(
         description=(
             "At most 8 rows, the most urgent first. On the Overview it is Needs you today: the "
-            "most urgent row of each module, with its `module`"
+            "most urgent row of each module, with its `module`, then the newest big move Core "
+            "Signal saw at a company I may see (`big_move`, no `module`), when there is one"
         )
     )
     notices: list[str] = Field(
         description="Plain sentences about how the numbers were counted, when it matters"
     )
-    counted_at: datetime = Field(description="When these numbers were counted (5 minutes at most)")
+    counted_at: datetime = Field(
+        description=(
+            "When these numbers were counted. A module is kept for 5 minutes. The Overview's is "
+            "the oldest of the modules it gathers, which may each have been kept for 5 minutes "
+            "already, so it can be up to 10 minutes back"
+        )
+    )
 
 
 class StarIn(BaseModel):

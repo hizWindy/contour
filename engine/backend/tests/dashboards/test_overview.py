@@ -8,6 +8,7 @@ The modules here are stand-ins with fixed answers (`answer_of`), so each test sa
 the last test gathers the real BD and Sales pipelines from their own sample facts.
 """
 
+from datetime import datetime, timedelta
 from decimal import Decimal as D
 from typing import Any
 
@@ -15,7 +16,7 @@ import pytest
 
 from apps.dashboards import bd, overview, sales, service
 from apps.dashboards.cache import DashboardCache
-from apps.dashboards.facts import team_who, whole_team
+from apps.dashboards.facts import BigMove, team_who, whole_team
 from apps.dashboards.modules import OVERVIEW, BuildContext, ModuleSpec
 from apps.dashboards.schemas import (
     ActionOut,
@@ -144,10 +145,20 @@ def stand_in(key: ModuleKey, made: DashboardOut | None, counts: list[str]) -> Mo
 
 
 class NoSession:
-    """The Overview never reads the database itself; a failing module's read is rolled back."""
+    """The Overview reads only Core Signal's big moves itself (none here, or a failure with
+    `fails`); each read, a failing module's too, is rolled back. The big moves' own reading is
+    tested on the database (test_api.py)."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, fails: bool = False) -> None:
         self.rollbacks = 0
+        self.reads = 0
+        self.fails = fails
+
+    async def scalars(self, query: Any) -> list[Any]:
+        self.reads += 1
+        if self.fails:
+            raise RuntimeError("a made-up failure")
+        return []  # no big move saved
 
     async def rollback(self) -> None:
         self.rollbacks += 1
@@ -161,6 +172,8 @@ async def gathered(
     cache: DashboardCache | None = None,
     counts: list[str] | None = None,
     session: Any = None,
+    projects: tuple[str, ...] = (),
+    now: datetime = NOW,
     **values: Any,
 ) -> DashboardOut:
     counts = counts if counts is not None else []
@@ -176,11 +189,12 @@ async def gathered(
         session=found_session,
         specs=(),
         settings=settings(**values),
-        now=NOW,
+        now=now,
         scope="team",
         owner_id=None,
         visible=visible,
         modules=modules,
+        projects=projects,
     )
 
 
@@ -307,7 +321,7 @@ async def test_a_module_that_fails_leaves_the_others_and_says_so() -> None:
     assert found.notices == [
         "BD pipeline couldn't be counted just now. Try again in a few minutes."
     ]
-    assert session.rollbacks == 1
+    assert session.rollbacks == 2  # BD's failed read, then the big moves' read
     nothing = await gathered(["overview", "bd", "sales"], None, None)
     assert nothing.answer.line == (
         "Nothing to show just now: the dashboards couldn't be counted. Try again in a few minutes."
@@ -369,3 +383,122 @@ def test_the_overview_gathers_the_real_bd_and_sales_answers() -> None:
     ]
     assert found.kpis[1].why == sales_answer.answer.line
     assert len(found.kpis[1].trend) == 8
+
+
+# --- When it was counted ------------------------------------------------------------------------
+
+
+async def test_the_overview_is_as_old_as_the_oldest_module_it_gathers() -> None:
+    """Each module is kept for 5 minutes, then the Overview for 5 more: its time is the oldest
+    module's, never its own, so the page never says "just now" over 9-minute-old numbers."""
+    older = BD_BEHIND.model_copy(update={"counted_at": NOW - timedelta(minutes=4)})
+    found = await gathered(["overview", "bd", "sales"], older)
+    assert found.counted_at == NOW - timedelta(minutes=4)
+    assert (await gathered(["overview", "sales"])).counted_at == NOW  # just counted
+    assert (await gathered(["overview"])).counted_at == NOW  # nothing gathered: its own
+    # Through the memory: BD and Sales counted at NOW, the Overview for Sales alone 4 minutes on.
+    cache = DashboardCache()
+    await gathered(["overview", "bd", "sales"], cache=cache)
+    later = await gathered(["overview", "sales"], cache=cache, now=NOW + timedelta(minutes=4))
+    assert later.counted_at == NOW  # Sales came from the memory, as it was at NOW
+
+
+# --- Needs you today's big move (choice 15) ------------------------------------------------------
+
+MOVE = BigMove(
+    id=7,
+    found_at=NOW - timedelta(days=5),  # 27 Nov in Melbourne
+    words="Jump on this now: a new COO",
+    name="Northwind",
+    hubspot_id="301",
+    hubspot_url="https://app.hubspot.com/contacts/1/company/301",
+    owner_id="o1",
+    owner="Jo Sample",
+)
+LEAD_MOVE = BigMove(
+    id=8,
+    found_at=NOW - timedelta(days=2),
+    words="Jump on this now: staff up 18% since 2 Nov (229 to 270)",
+    name="Sample Scaling Pty Ltd",
+    link="/leads/3f2b9c1d-0000-4000-8000-000000000000",
+)
+PARTS = [
+    overview.Part("bd", bd.TITLE, BD_BEHIND),
+    overview.Part("sales", sales.TITLE, SALES_PROBABLY),
+]
+
+
+def test_needs_you_today_ends_with_the_newest_big_move() -> None:
+    found = overview.build(PARTS, "team", NOW, move=MOVE)
+    assert [(row.module, row.kind) for row in found.do_next] == [
+        ("bd", "follow_up"),
+        ("sales", "follow_up"),
+        (None, "big_move"),
+    ]
+    move = found.do_next[-1]
+    assert (move.key, move.company.hubspot_id, move.company.name, move.company.link) == (
+        "big_move:7",
+        "301",
+        "Northwind",
+        None,
+    )
+    assert move.line == "Jump on this now: a new COO. Found by Core Signal on 27 Nov."
+    assert (move.owner_id, move.owner, move.at) == ("o1", "Jo Sample", NOW - timedelta(days=5))
+    assert [item.action for item in move.actions] == ["call_now"]  # call prep, for a HubSpot one
+    # A thing to do, not a number: the cards, status and answer are as without it.
+    plain = overview.build(PARTS, "team", NOW)
+    assert (found.kpis, found.status, found.amber, found.answer) == (
+        plain.kpis,
+        plain.status,
+        plain.amber,
+        plain.answer,
+    )
+    assert plain.do_next == found.do_next[:2]
+
+
+def test_a_big_move_at_a_lead_not_in_hubspot_opens_its_own_page() -> None:
+    (row,) = overview.build([], "team", NOW, move=LEAD_MOVE).do_next
+    assert (row.company.hubspot_id, row.company.hubspot_url, row.company.link) == (
+        "",
+        None,
+        "/leads/3f2b9c1d-0000-4000-8000-000000000000",
+    )
+    assert row.actions == []  # no call prep or HubSpot task for a company HubSpot doesn't have
+    assert row.line == (
+        "Jump on this now: staff up 18% since 2 Nov (229 to 270). Found by Core Signal on 30 Nov."
+    )
+
+
+async def test_big_moves_that_cant_be_read_leave_the_modules_and_say_so() -> None:
+    session = NoSession(fails=True)
+    found = await gathered(["overview", "bd", "sales"], session=session)
+    assert [card.module for card in found.kpis] == ["bd", "sales"]
+    assert [row.module for row in found.do_next] == ["bd", "sales"]
+    assert found.notices == [
+        "Core Signal's big moves couldn't be read just now. Try again in a few minutes."
+    ]
+    assert session.rollbacks == 1  # the failed read let go
+
+
+async def test_the_overview_is_kept_for_each_set_of_projects_whose_leads_i_may_see() -> None:
+    """A big move at a lead needs its project's tick, so two people who see the same modules
+    but not the same projects get an Overview each. The modules are counted once."""
+    cache, counts, session = DashboardCache(), list[str](), NoSession()
+    await gathered(["overview", "bd", "sales"], cache=cache, counts=counts, session=session)
+    await gathered(
+        ["overview", "bd", "sales"],
+        cache=cache,
+        counts=counts,
+        session=session,
+        projects=("lead_finder",),
+    )
+    assert counts == ["bd", "sales"]  # the modules came from the memory the second time
+    assert (cache.builds, session.reads) == (4, 2)  # an Overview each, each read its big move
+    await gathered(
+        ["overview", "bd", "sales"],
+        cache=cache,
+        counts=counts,
+        session=session,
+        projects=("lead_finder",),
+    )
+    assert (cache.builds, session.reads) == (4, 2)  # the same projects: from the memory

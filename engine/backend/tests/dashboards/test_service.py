@@ -321,3 +321,19 @@ def test_a_lists_refusal_never_names_a_project_with_no_list_tick() -> None:
         refused.value.detail == "You don't have access to Dashboards. Ask Jo Sample to turn it on."
     )
     assert AppAccess(auth=None, every=("dashboards", "lead_finder")).allowed() is None  # all open
+
+
+# --- Whose leads the Overview's big move may show ------------------------------------------
+
+
+def test_the_overviews_big_move_shows_a_lead_only_with_its_projects_tick() -> None:
+    """As Today has them: the projects that list their own companies on the Companies page, whose
+    tick the person has. A HubSpot company's move needs no project tick."""
+    from core.apps import load_apps
+
+    specs = load_apps(["lead_finder", "companies", "dashboards"])
+    assert service.projects_of(person("staff", ["dashboards.overview"]), specs) == ()
+    finder = person("staff", ["dashboards.overview", "lead_finder.results"])
+    assert service.projects_of(finder, specs) == ("lead_finder",)
+    assert service.projects_of(person("admin", []), specs) == ("lead_finder",)
+    assert service.projects_of(None, specs) == ("lead_finder",)  # sign-in off: every one

@@ -7,16 +7,23 @@ first?" For Levi, every morning.
   Needs you, then Watch, then On track, then no status; on a tie, the one with more KPIs amber,
   then the menu's order. Its card is the headline.
 - **Needs you today** (`do_next`): the most urgent row of each module (the first of its Do next),
-  in the cards' order, each with its `module`.
+  in the cards' order, each with its `module`; then the newest big move Core Signal saw in the
+  last 31 days at a company the person may see (choice 15, `big_move`, read in `gather.py`):
+  "Jump on this now: a new COO. Found by Core Signal on 27 Nov." Call now opens call prep for a
+  HubSpot company; a lead not in HubSpot yet opens its own page (`CompanyRef.link`). It changes
+  no status and no answer: it is a thing to do, not a number.
 - **The answer**: On track when every module with a status is On track and none has a KPI
   amber; Not yet when one is Behind or Needs you; else Mostly. Then "Look first at BD pipeline:"
   with that module's own sentences, and each other module's verdict.
 - **Its status** is the first card's; its amber count is the cards' that are amber.
 - **Nothing to show yet**: with the Overview tick alone, it says so in plain words.
-- A module that can't be counted just now has no card, and a notice says so.
+- A module that can't be counted just now has no card, and a notice says so; so do big moves
+  that can't be read.
+- **When it was counted** (`counted_at`): the oldest of the modules it gathers, not its own time:
+  each may have been kept for 5 minutes already, so its numbers can be up to 10 minutes old.
 
 Pure code over the other modules' answers, which come through the 5-minute memory
-(`BuildContext.dashboard`, in `modules.py`).
+(`BuildContext.dashboard`, in `modules.py`), and the big move `modules.py` read for it.
 """
 
 from collections.abc import Sequence
@@ -24,9 +31,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Final
 
+from apps.dashboards.actions import action
+from apps.dashboards.facts import BigMove
 from apps.dashboards.metrics import AMBER, STATUS_WORDS, answer_of
 from apps.dashboards.schemas import (
     AnswerOut,
+    CompanyRef,
     DashboardOut,
     KpiOut,
     ModuleKey,
@@ -34,6 +44,7 @@ from apps.dashboards.schemas import (
     Scope,
     Status,
 )
+from apps.dashboards.words import melbourne_day, short_day
 
 TITLE: Final = "Overview"
 QUESTION: Final = "Is the business on track, and where should I look first?"
@@ -46,6 +57,9 @@ NOTHING_LINE: Final = (
 NOTHING_NOTICE: Final = "A Platform admin can tick BD pipeline or Sales pipeline for you in People."
 NONE_COUNTED_LINE: Final = (
     "Nothing to show just now: the dashboards couldn't be counted. Try again in a few minutes."
+)
+MOVES_FAILED: Final = (
+    "Core Signal's big moves couldn't be read just now. Try again in a few minutes."
 )
 SEVERITY: Final[dict[Status | None, int]] = {
     "behind": 0,
@@ -107,6 +121,35 @@ def needs_you(dashboards: Sequence[DashboardOut]) -> list[RowOut]:
     ]
 
 
+def move_row(move: BigMove) -> RowOut:
+    """Needs you today's big move (see the module text)."""
+    in_hubspot = move.hubspot_id is not None
+    return RowOut(
+        key=f"big_move:{move.id}",
+        kind="big_move",
+        company=CompanyRef(
+            hubspot_id=move.hubspot_id or "",
+            name=move.name,
+            hubspot_url=move.hubspot_url,
+            link=None if in_hubspot else move.link,
+        ),
+        owner_id=move.owner_id,
+        owner=move.owner,
+        line=f"{move.words}. Found by Core Signal on {short_day(melbourne_day(move.found_at))}.",
+        at=move.found_at,
+        meeting_id=None,
+        contact_id=None,
+        deal_id=None,
+        form_id=None,
+        actions=[action("call_now")] if in_hubspot else [],
+    )
+
+
+def counted_at(parts: Sequence[Part], now: datetime) -> datetime:
+    """The oldest of the gathered modules' counts: the Overview's numbers are as old as that."""
+    return min([now, *(part.dashboard.counted_at for part in parts if part.dashboard)])
+
+
 def _titles(titles: Sequence[str]) -> str:
     """ "A", "A and B" or "A, B and C"."""
     if len(titles) <= 1:
@@ -152,8 +195,16 @@ def answer(ordered: Sequence[DashboardOut], *, any_open: bool = True) -> AnswerO
     return answer_of(verdict, said)
 
 
-def build(parts: Sequence[Part], scope: Scope, now: datetime) -> DashboardOut:
-    """The Overview from the other modules' answers (see the module text). Pure."""
+def build(
+    parts: Sequence[Part],
+    scope: Scope,
+    now: datetime,
+    *,
+    move: BigMove | None = None,
+    moves_failed: bool = False,
+) -> DashboardOut:
+    """The Overview from the other modules' answers and the newest big move (see the module
+    text). Pure."""
     ordered = look_first(parts)
     cards = [
         card
@@ -161,6 +212,8 @@ def build(parts: Sequence[Part], scope: Scope, now: datetime) -> DashboardOut:
         if (card := card_of(dashboard, first=number == 0)) is not None
     ]
     notices = [failed_notice(part.title) for part in parts if part.dashboard is None]
+    if moves_failed:
+        notices.append(MOVES_FAILED)
     if not parts:
         notices.append(NOTHING_NOTICE)
     status = ordered[0].status if ordered else None
@@ -176,7 +229,7 @@ def build(parts: Sequence[Part], scope: Scope, now: datetime) -> DashboardOut:
         amber=sum(1 for card in cards if card.amber),
         kpis=cards,
         charts=[],
-        do_next=needs_you(ordered),
+        do_next=[*needs_you(ordered), *([move_row(move)] if move is not None else [])],
         notices=notices,
-        counted_at=now,
+        counted_at=counted_at(parts, now),
     )

@@ -13,7 +13,9 @@ place, scopes, and how it is counted.
   and its first Do next row) through `BuildContext.dashboard`, which goes through the same
   5-minute memory, so it shows only the modules the person may see (`BuildContext.visible`).
   Its memory is kept for each set of those modules, and holds their settings (`service.counted`).
-  One that fails leaves the others, and the Overview says so.
+  One that fails leaves the others, and the Overview says so. It also reads the newest big move
+  Core Signal saw at a company the person may see (`gather.big_move`, choice 15), so its memory is
+  kept for each set of projects whose companies the person may see too (`BuildContext.projects`).
 """
 
 import asyncio
@@ -26,7 +28,7 @@ from typing import Final
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.dashboards import bd, gather, overview, sales
-from apps.dashboards.facts import Who, me_who, team_who, whole_team
+from apps.dashboards.facts import BigMove, Who, me_who, team_who, whole_team
 from apps.dashboards.schemas import DashboardOut, ModuleKey, Scope
 from core.apps import AppSpec
 from core.auth.features import Feature
@@ -48,6 +50,9 @@ class BuildContext:
     scope: Scope
     owner_id: str | None  # the person's HubSpot owner, for Just me
     visible: tuple[ModuleKey, ...] = ()  # the modules this person may see (for Overview)
+    # The projects whose own companies (not in HubSpot) this person may see, by their ticks, as
+    # Today has them: the Overview's big moves at a lead need its project's tick (choice 15).
+    projects: tuple[str, ...] = ()
     # Another module's answer, through the 5-minute memory (for Overview, T4-3).
     dashboard: Callable[[ModuleKey], Awaitable[DashboardOut]] | None = field(
         default=None, compare=False
@@ -107,7 +112,21 @@ async def build_overview(context: BuildContext) -> DashboardOut:
             log.exception("overview_module_failed", extra={"dashboard": key})
             await context.session.rollback()
             parts.append(overview.Part(key, title, None))
-    return overview.build(parts, context.scope, context.now)
+    move: BigMove | None = None
+    moves_failed = False
+    try:
+        move = await gather.big_move(
+            context.session,
+            scope=context.scope,
+            owner_id=context.owner_id,
+            projects=context.projects,
+            now=context.now,
+        )
+    except Exception:  # the Overview still shows the modules
+        log.exception("overview_moves_failed")
+        moves_failed = True
+    await context.session.rollback()  # the read is over: no connection is held
+    return overview.build(parts, context.scope, context.now, move=move, moves_failed=moves_failed)
 
 
 BD: Final = ModuleSpec(
