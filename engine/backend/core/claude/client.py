@@ -253,7 +253,10 @@ class AnthropicClaude:
         The request waits for a place in its lane, then the daily limit is checked and money is
         held (`DailyLimitReached` if it would pass the cap, before anything is sent). A paused
         turn is sent again at most `max_continues` times, and each time with the searches and
-        page reads left (the paused turn's own use is taken off).
+        page reads left (the paused turn's own use is taken off). Once the request has started,
+        its paused turns finish even if the daily limit fills meanwhile, and what they cost is
+        counted after (PLAN-V31 choice 8): a limit refuses a request before it starts, and never
+        stops one half-way, which would throw away what was already paid for.
 
         `max_tokens` is the output limit (1 to 128,000), and None follows the effort. `thinking`
         between_tools is sent only where the API takes it (see `Thinking`).
@@ -312,17 +315,13 @@ class AnthropicClaude:
             started = time.monotonic()  # the wait for a lane place is not the request's time
             try:
                 for attempt in range(continues + 1):
-                    if attempt > 0:
-                        if self._daily is not None and not await self._daily.has_room():
-                            log.warning("claude_continue_stopped", extra={"why": "daily limit"})
-                            break
-                        if web is not None:
-                            # The turn's earlier searches count against the request's limits.
-                            # The API wants at least 1, so the last round may search once more.
-                            used = sum((_usage(r) for r in responses), Usage())
-                            search["max_uses"] = max(1, web.max_searches - used.web_searches)
-                            if web.max_fetches > 0:
-                                fetch["max_uses"] = max(1, web.max_fetches - used.web_fetches)
+                    if attempt > 0 and web is not None:
+                        # The turn's earlier searches count against the request's limits.
+                        # The API wants at least 1, so the last round may search once more.
+                        used = sum((_usage(r) for r in responses), Usage())
+                        search["max_uses"] = max(1, web.max_searches - used.web_searches)
+                        if web.max_fetches > 0:
+                            fetch["max_uses"] = max(1, web.max_fetches - used.web_fetches)
                     response, request_id = await self._send(messages=messages, **params)
                     responses.append(response)
                     if response.stop_reason != "pause_turn":
