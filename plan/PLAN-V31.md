@@ -437,7 +437,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
 ## Before the build starts
 
 - [ ] **S0. The branch and the computer.**
-  - Make `plan-v31` from `master` and push it.
+  - `plan-v31` is already on GitHub with this plan (pushed on 4 Dec): `git fetch origin`, `git switch plan-v31`, `git pull`.
   - Set up the computer, as in PLAN-V29.
   - Run the baseline and write the counts in the Log.
   - Check that the newest migration is still `0038_v30_tracking`. If not, shift this plan's number.
@@ -633,3 +633,4 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
   - **GitHub was checked first:** `master` and `origin/master` were both `c99b5ad1`, so there was nothing to pull.
   - **The code** was read the same day by four read-only agents. Spot checks: `client.py:220-240`, `deals/review.py:1085-1100` and `core/config.py`.
   - **The two mockups** are private claude.ai pages this session couldn't open. This plan copies what the AI Brain notes say about them.
+- 4 Dec 2026, **pushed to GitHub as the branch `plan-v31` only**, on Al-khair's word, for a cloud session (`implement v31`). `origin/master` stays `c99b5ad1`, so nothing deployed. The laptop's `master` holds the plan commit, ahead of `origin/master`.
