@@ -487,7 +487,7 @@ describe('the prep box and the call prep', () => {
     expect(
       await within(modal).findByText('Written from our HubSpot copy until the new one is ready.'),
     ).toBeInTheDocument()
-    expect(within(modal).getByRole('button', { name: 'Researching...' })).toBeDisabled()
+    expect(within(modal).getByRole('button', { name: 'Researching…' })).toBeDisabled()
   })
 
   it('says a failed prep in plain words, and "Try again" makes a new one', async () => {

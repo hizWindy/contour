@@ -165,7 +165,7 @@ export function ScriptHeader(props: ScriptHeaderProps) {
               onClick={onResearch}
             >
               <RefreshCw aria-hidden="true" />
-              {running ? 'Researching...' : failed ? 'Try again' : 'Research again'}
+              {running ? 'Researching…' : failed ? 'Try again' : 'Research again'}
             </Button>
             <p id={hint} className="text-caption text-muted-foreground">
               {hintWords(props)}

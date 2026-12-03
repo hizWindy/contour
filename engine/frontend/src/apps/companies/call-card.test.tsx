@@ -500,9 +500,9 @@ describe('"Research again" in the script header', () => {
     )
   })
 
-  it('shows "Researching..." with the 3-step bar while it runs', () => {
+  it('shows "Researching…" with the 3-step bar while it runs', () => {
     renderHeader({ madeFrom: 'hubspot', prep: undefined, running: true, stage: 1 })
-    expect(screen.getByRole('button', { name: 'Researching...' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Researching…' })).toBeDisabled()
     expect(screen.getByRole('progressbar', { name: 'Call prep: Web check' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent(
       'Written from our HubSpot copy until the new one is ready.',
