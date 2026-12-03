@@ -1,0 +1,154 @@
+/**
+ * The words of AI work (PLAN-V31 T2-1, choices 14 to 17), in one file, as the run's feed keeps its
+ * own in `describeEvent`. Every line the "AI is working" piece says comes from here: the title,
+ * the usual time, whether you can leave, the wait for Claude, and each task's steps.
+ *
+ * - **Five verbs:** Researching, Reviewing, Writing, Checking and Reading. AI work never says
+ *   "Loading", which stays for plain data (choice 15). `AiVerb` holds a page to them.
+ * - **The title follows the state,** with one rule for every verb: "Waiting to start reviewing
+ *   Northwind's deal", "Reviewing Northwind's deal", "Finished reviewing Northwind's deal" and
+ *   "Couldn't finish reviewing Northwind's deal".
+ * - **The server sends a stage and its numbers;** a page turns the numbers into "what AI is doing
+ *   now" with `doingCount` ("Reading 12 news items").
+ *
+ * Plain, sentence case and no em dash; the screen-words test reads them. The wording is
+ * Al-khair's to change.
+ */
+import { serverWords } from '@/api/words'
+import { pluralise } from '@/lib/format'
+
+/** What AI does, as a page says it (choice 15). Never "Loading". */
+export const AI_VERBS = ['Researching', 'Reviewing', 'Writing', 'Checking', 'Reading'] as const
+export type AiVerb = (typeof AI_VERBS)[number]
+
+/**
+ * Where the work stands. `waiting`: asked for, not started (often waiting for a place at Claude).
+ * `working`: under way. `done`: finished. `failed`: stopped, with why.
+ */
+export const AI_WORK_STATES = ['waiting', 'working', 'done', 'failed'] as const
+export type AiWorkState = (typeof AI_WORK_STATES)[number]
+
+/** "reviewing Northwind's deal": the verb and the subject, inside a sentence. */
+function doing(verb: AiVerb, subject: string): string {
+  return [verb.toLowerCase(), subject.trim()].filter(Boolean).join(' ')
+}
+
+/** The top line, for each state: "Reviewing Northwind's deal". */
+export function aiTitle(state: AiWorkState, verb: AiVerb, subject: string): string {
+  switch (state) {
+    case 'waiting':
+      return `Waiting to start ${doing(verb, subject)}`
+    case 'working':
+      return [verb, subject.trim()].filter(Boolean).join(' ')
+    case 'done':
+      return `Finished ${doing(verb, subject)}`
+    case 'failed':
+      return `Couldn't finish ${doing(verb, subject)}`
+  }
+}
+
+/** Names the list of steps for a screen reader: "How reviewing Northwind's deal is going". */
+export function stepsLabel(verb: AiVerb, subject: string): string {
+  return `How ${doing(verb, subject)} is going`
+}
+
+/**
+ * "Usually about 20 seconds.", from the median time of past requests (choice 12). The server
+ * sends none until it has 5 of them, and then nothing is said about time.
+ */
+export function usualTime(seconds: number | null | undefined): string | null {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds <= 0) {
+    return null
+  }
+  if (seconds < 10) return 'Usually a few seconds.'
+  const fives = Math.round(seconds / 5) * 5
+  if (fives < 60) return `Usually about ${String(fives)} seconds.`
+  const minutes = Math.round(seconds / 60)
+  return minutes <= 1 ? 'Usually about a minute.' : `Usually about ${String(minutes)} minutes.`
+}
+
+/** Said when the work carries on without the page (choice 14). */
+export const CAN_LEAVE = "You can leave this page. We'll tell you when it's done."
+
+/** "Waiting for Claude: 1 ahead of you." (PLAN-V26 T1-2), while it waits for a place. */
+export function waitWords(ahead: number): string {
+  return `Waiting for Claude: ${String(ahead)} ahead of you.`
+}
+
+/**
+ * The one line a screen reader hears as work starts to wait: "Waiting to start reviewing
+ * Northwind's deal, with 2 ahead of you."
+ */
+export function waitingLine(title: string, ahead: number | null): string {
+  return ahead === null
+    ? asSentence(title)
+    : asSentence(`${title}, with ${String(ahead)} ahead of you`)
+}
+
+/** Why it stopped, when the server gave no words of its own. */
+export const FAILED_FALLBACK = `${serverWords(null).title}. ${serverWords(null).detail}`
+
+/** What AI is doing now, from a count the server sends: "Reading 12 news items". */
+export function doingCount(verb: AiVerb, count: number, one: string, many?: string): string {
+  return `${verb} ${pluralise(count, one, many)}`
+}
+
+/** Ends a line as a sentence, for the one line a screen reader hears. */
+export function asSentence(text: string): string {
+  const trimmed = text.trim()
+  return trimmed === '' || /[.!?…]$/.test(trimmed) ? trimmed : `${trimmed}.`
+}
+
+/** One kind of AI work: its verb, its steps in order, and how it names what it works on. */
+export interface AiTask {
+  verb: AiVerb
+  /** The steps, in the order the server's `stage` counts them. */
+  steps: readonly string[]
+  /** What it works on, after the verb: "Northwind's deal". */
+  subject: (name: string) => string
+}
+
+/**
+ * Each task's verb and steps (choice 17). The server's `stage` counts the steps done, as call
+ * prep's does. The pages wire them in T2-3, so the subjects are a first draft (**TBC**).
+ */
+export const AI_TASKS = {
+  /** "Reviewing Northwind's deal". */
+  deal_review: {
+    verb: 'Reviewing',
+    steps: ['Reading the deal', 'Checking HubSpot', 'Writing the review'],
+    subject: (name: string) => `${name}'s deal`,
+  },
+  /** "Researching Northwind": the facts, the web check and the script, in the five verbs. */
+  call_prep: {
+    verb: 'Researching',
+    steps: ['Reading HubSpot', 'Checking the web', 'Writing the script'],
+    subject: (name: string) => name,
+  },
+  /** "Writing the pre-read for Northwind", with the steps it has today. */
+  pre_read: {
+    verb: 'Writing',
+    steps: ['Reading HubSpot', 'Writing the summaries', 'Ready for you to check'],
+    subject: (name: string) => `the pre-read for ${name}`,
+  },
+  /** "Reading your note on Northwind". */
+  call_notes: {
+    verb: 'Reading',
+    steps: ['Reading the note', 'Sorting it'],
+    subject: (name: string) => `your note on ${name}`,
+  },
+} as const satisfies Record<string, AiTask>
+
+export type AiTaskKind = keyof typeof AI_TASKS
+
+/**
+ * A task's verb, subject and steps, to spread on the piece:
+ * `<AiWorking {...aiTask('deal_review', 'Northwind')} state="working" stage={review.stage} />`.
+ */
+export function aiTask(
+  kind: AiTaskKind,
+  name: string,
+): { verb: AiVerb; subject: string; steps: readonly string[] } {
+  const task: AiTask = AI_TASKS[kind]
+  return { verb: task.verb, subject: task.subject(name), steps: task.steps }
+}

@@ -189,3 +189,50 @@ describe('StepTrail', () => {
     expect(fillsOfLines[1]).toHaveClass('scale-x-0')
   })
 })
+
+// PLAN-V31 T2-1: the "AI is working" piece keeps the last step in progress until the work is done,
+// and says its own one line, so the trail keeps quiet inside it.
+describe('StepTrail inside a part that says its own line', () => {
+  const work = ['Reading the deal', 'Checking HubSpot', 'Writing the review'] as const
+
+  function statesFor(reached: number, finished: boolean) {
+    const { unmount } = render(
+      <MotionRoot>
+        <StepTrail steps={work} reached={reached} finished={finished} aria-label={LABEL} />
+      </MotionRoot>,
+    )
+    const states = steps().map((item) => item.dataset.state)
+    unmount()
+    return states
+  }
+
+  it('keeps the newest step in progress, even the last, until it finished', () => {
+    expect(statesFor(3, false)).toEqual(['done', 'done', 'now'])
+    expect(statesFor(1, false)).toEqual(['now', 'waiting', 'waiting'])
+  })
+
+  it('marks every step that arrived done once it finished, with none in progress', () => {
+    expect(statesFor(2, true)).toEqual(['done', 'done', 'waiting'])
+    expect(statesFor(3, true)).toEqual(['done', 'done', 'done'])
+    expect(statesFor(0, true)).toEqual(['waiting', 'waiting', 'waiting'])
+  })
+
+  it('still stops at a failure', () => {
+    render(
+      <MotionRoot>
+        <StepTrail steps={work} reached={2} failed finished={false} aria-label={LABEL} />
+      </MotionRoot>,
+    )
+    expect(steps().map((item) => item.dataset.state)).toEqual(['done', 'stopped', 'waiting'])
+  })
+
+  it('says nothing of its own when told not to, and still reads each step with its state', () => {
+    render(
+      <MotionRoot>
+        <StepTrail steps={work} reached={2} announce={false} aria-label={LABEL} />
+      </MotionRoot>,
+    )
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(steps()[1]).toHaveTextContent(`Checking HubSpot, ${WORDS.now}`)
+  })
+})

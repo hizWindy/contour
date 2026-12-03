@@ -1,0 +1,24 @@
+/**
+ * The "AI is working" piece and its words (PLAN-V31 T2-1). See ./ai-working.tsx for what it shows
+ * and how to feed it, and ./words.ts for every line it says.
+ *
+ *   AiWorking   the piece: the title, what AI is doing now, the steps, the usual time, whether you
+ *               can leave, and the wait for Claude; with done and failed
+ *   aiTask      a task's verb, subject and steps (`AI_TASKS`), to spread on the piece
+ *   doingCount  "Reading 12 news items", from a count the server sends
+ */
+export { AiWorking, type AiWorkingProps } from './ai-working'
+export {
+  AI_TASKS,
+  AI_VERBS,
+  AI_WORK_STATES,
+  aiTask,
+  aiTitle,
+  CAN_LEAVE,
+  doingCount,
+  usualTime,
+  type AiTask,
+  type AiTaskKind,
+  type AiVerb,
+  type AiWorkState,
+} from './words'
