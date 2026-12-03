@@ -337,13 +337,11 @@ def busy(status: int = 529, retry_after: str | None = None) -> httpx2.Response:
 
 
 def answered(stop_reason: str = "end_turn") -> httpx2.Response:
-    from tests.core.test_claude import SEARCH, message
+    from tests.core.test_claude import SEARCH, message, streamed
 
     text = [{"type": "text", "text": '{"city": "Perth"}'}]
     content = SEARCH if stop_reason == "pause_turn" else text
-    return httpx2.Response(
-        200, json=message(content, stop_reason=stop_reason).model_dump(mode="json")
-    )
+    return streamed(message(content, stop_reason=stop_reason))
 
 
 async def test_a_busy_answer_is_tried_twice_more_then_said_plainly(

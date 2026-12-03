@@ -60,7 +60,7 @@ from apps.companies.notes import (
 )
 from apps.companies.schemas import CompanyPerson
 from apps.companies.tables import CallNote
-from core.claude.client import ClaudeError, Reply, WebTools
+from core.claude.client import ClaudeError, Reply, Thinking, WebTools
 from core.claude.daily import DailyLimitReached
 from core.claude.forms import form_size
 from core.claude.pricing import Usage
@@ -582,6 +582,8 @@ class FakeClaude:
         model: str | None = None,
         effort: str | None = None,
         max_continues: int | None = None,
+        max_tokens: int | None = None,
+        thinking: Thinking | None = None,
     ) -> Reply[T]:
         self.asked.append(
             {

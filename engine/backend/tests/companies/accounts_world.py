@@ -20,7 +20,7 @@ from apps.companies.accounts.models import AccountPick, AccountScan
 from apps.companies.accounts.news import NewsAnswer, NewsItem
 from apps.companies.accounts.scan import AccountScanner
 from core.auth.models import User
-from core.claude.client import Reply, Source, WebTools
+from core.claude.client import Reply, Source, Thinking, WebTools
 from core.claude.pricing import Usage
 from core.config import Settings
 from core.coresignal.growth import GrowthMarks
@@ -71,6 +71,8 @@ class NewsClaude:
         model: str | None = None,
         effort: str | None = None,
         max_continues: int | None = None,
+        max_tokens: int | None = None,
+        thinking: Thinking | None = None,
     ) -> Reply[T]:
         name = prompt.split("\n", 1)[0].removeprefix("Company: ")
         self.asked.append(name)

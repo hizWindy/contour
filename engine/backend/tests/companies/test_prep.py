@@ -36,7 +36,7 @@ from apps.companies.prep import (
 from apps.companies.tables import Prep, ScriptStyle
 from core.api.deps import settings_dependency
 from core.auth.models import User
-from core.claude.client import Reply, Source, WebTools
+from core.claude.client import Reply, Source, Thinking, WebTools
 from core.claude.pricing import Usage
 from core.config import Settings
 from core.hubspot.models import HubSpotCall, HubSpotCompany, HubSpotContact
@@ -129,6 +129,8 @@ class FakeClaude:
         model: str | None = None,
         effort: str | None = None,
         max_continues: int | None = None,
+        max_tokens: int | None = None,
+        thinking: Thinking | None = None,
     ) -> Reply[T]:
         self.asked.append({"system": system, "prompt": prompt, "web": web, "model": model})
         answer, cost, urls = self.replies.pop(0) if self.replies else (an_answer(), "0.08", [])

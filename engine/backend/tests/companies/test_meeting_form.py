@@ -43,7 +43,7 @@ from apps.companies.meeting_store import MeetingSource
 from apps.companies.tables import MeetingForm
 from core.api.deps import settings_dependency
 from core.auth.models import User
-from core.claude.client import ClaudeError, Reply, WebTools
+from core.claude.client import ClaudeError, Reply, Thinking, WebTools
 from core.claude.pricing import Usage
 from core.config import Settings
 from core.hubspot.meetings import Meeting, MeetingsStatus
@@ -155,6 +155,8 @@ class FormClaude:
         model: str | None = None,
         effort: str | None = None,
         max_continues: int | None = None,
+        max_tokens: int | None = None,
+        thinking: Thinking | None = None,
     ) -> Reply[T]:
         self.asked.append(
             {

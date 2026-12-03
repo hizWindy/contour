@@ -66,7 +66,7 @@ from apps.lead_finder.rivals import RivalCandidate, RivalCandidates
 from apps.lead_finder.rules import LeadFinderRules
 from apps.lead_finder.signalhire_company import build_details
 from apps.lead_finder.why import WhyNowAnswer
-from core.claude.client import ClaudeError, ClaudeUnavailable, Reply, Source, WebTools
+from core.claude.client import ClaudeError, ClaudeUnavailable, Reply, Source, Thinking, WebTools
 from core.claude.pricing import Usage
 from core.signalhire.client import (
     CompanyInfo,
@@ -553,6 +553,8 @@ class FakeClaude:
         model: str | None = None,
         effort: str | None = None,
         max_continues: int | None = None,
+        max_tokens: int | None = None,
+        thinking: Thinking | None = None,
     ) -> Reply[T]:
         company = company_of(prompt)
         step = self._step(form, prompt)
