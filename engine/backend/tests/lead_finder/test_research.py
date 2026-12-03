@@ -200,6 +200,7 @@ async def test_the_card_lists_every_dampener_and_what_the_answer_found(
         "competitor_tie": "not_found",
         "procurement": "not_found",
         "financial_stress": "not_found",
+        "shrinking": "not_checked",  # Core Signal is listed since 4 Dec 2026; no numbers here
     }
     outsourcing = card.dampeners[1]
     assert (outsourcing.strength, outsourcing.evidence, outsourcing.url) == (

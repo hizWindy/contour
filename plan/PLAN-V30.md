@@ -7,7 +7,7 @@ This plan builds two things. **Core Signal** goes live: first as a trigger that 
 - **Status:** drafted on 2 Dec 2026 at the laptop, from Al-khair's chat of 2 Dec and the design canvas of the same day, and checked against the code on `master` (`ecb7675d`). Parts 1 to 4 built in a cloud session on 2 Dec 2026, on `plan-v30`, then joined into `master` and pushed the same day on Al-khair's word (a push to `master` deploys; the deploy check waits for the laptop). Parts 5 and 6 wait for S2.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**. The manager who built the three tools confirms what is marked **TBC with her**.
 - **Last updated:** 2 Dec 2026.
-- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 8 of 25 done (T1-3, T2-1 to T2-5, T3-1, T3-2); 6 more built and waiting for a look (T1-1, T1-2, T3-3, T4-1 to T4-3); 3 wait for the laptop (T1-4, T2-6, T4-4); 8 wait for S2 (Parts 5 and 6). M1 to M4: 2 of 4 (M1, M4), and M2 in part (pushed; its deploy check waits for the laptop).
+- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 8 of 25 done (T1-3, T2-1 to T2-5, T3-1, T3-2); 6 more built and waiting for a look (T1-1, T1-2, T3-3, T4-1 to T4-3); 3 wait for the laptop (T1-4, T4-4, and T2-6's Sydney run: Core Signal is on since 4 Dec); 8 wait for S2 (Parts 5 and 6). M1 to M4: 2 of 4 (M1, M4), and M2 in part (pushed; its deploy check waits for the laptop).
 - **Sources:**
   - Al-khair's chat of 2 Dec 2026: Levi's ask for BD and Sales dashboards, the manager's message about her three tools, and every design choice (see "Decided in chat").
   - The design canvas, page 3 ("Draft 3: each dashboard answers one question"): https://claude.ai/artifact/V9P3hGZSqe3ve4z4gLJjH9. It is private. Al-khair can open it; a cloud session can't, so this plan writes down everything the build needs from it.
@@ -351,7 +351,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v30` f
   - **Done on 2 Dec 2026** (`5097810`), in the cloud. Off until `CORESIGNAL_ALERTS_ENABLED` and a secret are set, on Levi's word (L1). See the Log.
 - [ ] **T2-6. One paid run (at the laptop).** One Sydney run with the trigger on: about US$20 of Claude at most (its cap) and about 140 credits.
   - **Done when:** the Log has how many companies Core Signal found, how many were left after HubSpot and the exclusions, and how many Levi or Al-khair marked "Would call".
-  - **Waiting for the laptop**, after S1, L1 and A2: list `core_signal` in `growth_sources` and `trigger_sources`, then one Sydney run.
+  - **In part on 4 Dec 2026**, on Al-khair's word, before L1 and A2: `core_signal` is listed in `growth_sources` and `trigger_sources` (see the Log). Still to do: the Sydney run.
 
 ## Part 3: the Dashboards tab
 
@@ -601,3 +601,9 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v30` f
     - The Dashboards tab shows to Admins, and to Staff and Viewers only once a Platform admin ticks it (L3).
   - `master` moved from `ecb7675` to the commit that adds this entry, by fast-forward, and was pushed with `plan-v30`. A push to `master` deploys, and a deploy restarts the backend, so a run in progress at that moment is marked interrupted.
   - **Still to do at the laptop:** M2's deploy check (the deploy is active, and the migrations ran), then steps 1 to 5 of the list above, then M3. This entry replaces that list's step 6.
+- 4 Dec 2026, **Core Signal on** (T2-6 in part), on Al-khair's word ("TURN IT ON": his key is enough, and Levi's OK isn't needed), before L1 and A2.
+  - `criteria.yaml` lists `core_signal` in `size.growth_sources` and `trigger_sources`. The research reads a company's growth numbers (14 credits, once a month), and each discovery run reads up to 10 companies for the trigger (140 credits). The month's budget stays at its default, 2,000 credits (`CORESIGNAL_MONTHLY_CREDITS`, TBC, A2).
+  - Still off, each with its own switch: the monthly tracking (Admin, Schedules), the change alerts, and `CORESIGNAL_HUBSPOT_OK` (no company in our HubSpot copy goes to Core Signal).
+  - Not run first: the free check (T1-4), because the laptop's `engine/.env` has no key. So Core Signal's real answers are untested until the first runs. Every card now lists the shrinking dampener, "not checked" when Core Signal has no numbers.
+  - Tests: the ones that read the shipped rules as "off" now build that state (`rules_without_coresignal`), and `rules_with_coresignal` lists the research only. 538 Core Signal and research tests ran with the database (5 failed on the old "off" and were fixed after). The full suite was stopped on Al-khair's word, so the commit hook's fast tests are the last check. The Rules page's label drops "off" (its 13 website tests pass).
+  - Made on `coresignal-on` in `../contour-coresignal`. `master` moved by fast-forward and was pushed, which deploys.

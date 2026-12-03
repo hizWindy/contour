@@ -28,6 +28,7 @@ from tests.core.coresignal_fake import (
     answer_for,
     growing_answer,
     rules_with_coresignal,
+    rules_without_coresignal,
 )
 from tests.lead_finder.factories import FakeEmbedder
 from tests.lead_finder.samples import FakeClaude, fact, make_facts
@@ -192,12 +193,12 @@ async def test_a_rejudge_keeps_what_one_snapshot_cant_show_again(session: AsyncS
 
 
 async def test_with_core_signal_listed_nowhere_no_sign_pays_or_shows(session: AsyncSession) -> None:
-    """The live app already has Core Signal's key (the plan's Log, S1). With the rules as shipped,
-    a research that has a client asks Core Signal nothing: no read, no job ad search and no ad
-    read, so nothing is paid. None of Core Signal's signs, its "can pay" or its numbers for the
-    shrinking dampener reach the card, even with two months of snapshots saved."""
-    shipped = load_rules()
-    assert shipped.criteria.size.growth_sources == [] and shipped.criteria.trigger_sources == []
+    """The live app has Core Signal's key (the plan's Log, S1). With the rules listing Core Signal
+    nowhere (as shipped until 4 Dec 2026), a research that has a client asks Core Signal nothing:
+    no read, no job ad search and no ad read, so nothing is paid. None of Core Signal's signs, its
+    "can pay" or its numbers for the shrinking dampener reach the card, even with two months of
+    snapshots saved."""
+    off = rules_without_coresignal(load_rules())
     await an_october_read(session)
     await save_snapshot(
         session,
@@ -212,7 +213,7 @@ async def test_with_core_signal_listed_nowhere_no_sign_pays_or_shows(session: As
         session,
         FakeEmbedder(),
         FakeClaude(facts=make_facts(name=COMPANY, website=fact(None))),
-        shipped,
+        off,
         get_settings(),
         ResearchRequest(company=COMPANY, city="Melbourne", website=NORTHWIND),
         coresignal=fake,

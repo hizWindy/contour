@@ -26,7 +26,7 @@ from core.coresignal.usage import CoreSignalUsage, MonthUse, level_of, per_cent,
 from core.health import checks
 from core.health.checks import CoreSignalFacts, Probes, coresignal_finding, coresignal_listed
 from core.health.run import Finding
-from tests.core.coresignal_fake import KEY, FakeCoreSignal
+from tests.core.coresignal_fake import KEY, FakeCoreSignal, rules_without_coresignal
 
 # Wednesday 2 Dec 2026, 9:00 am in Melbourne (UTC+11).
 NOW = datetime(2026, 12, 1, 22, 0, tzinfo=UTC)
@@ -142,12 +142,19 @@ def test_a_project_lists_core_signal_through_its_hook() -> None:
     assert coresignal_listed(app)
 
 
-def test_the_lead_finder_lists_core_signal_only_when_its_rules_do() -> None:
+def test_the_lead_finder_lists_core_signal_only_when_its_rules_do(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from apps.lead_finder import coresignal_company
     from apps.lead_finder.app import APP
     from apps.lead_finder.coresignal_company import uses_core_signal
+    from apps.lead_finder.rules import load_rules
 
     assert APP.uses_coresignal is uses_core_signal
-    assert uses_core_signal() is False  # criteria.yaml's growth_sources is empty (L1)
+    assert uses_core_signal() is True  # criteria.yaml lists it since 4 Dec 2026
+    off = rules_without_coresignal(load_rules())
+    monkeypatch.setattr(coresignal_company, "load_rules", lambda: off)
+    assert uses_core_signal() is False
 
 
 # --- OK -------------------------------------------------------------------------------------------

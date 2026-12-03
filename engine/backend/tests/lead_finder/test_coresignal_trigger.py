@@ -53,7 +53,12 @@ from core.coresignal.growth import GrowthSnapshot
 from core.coresignal.ledger import month_of
 from core.coresignal.record import GrowthRecord, Office, read_record
 from core.runs.schemas import CompanySkippedData, RunProblemData
-from tests.core.coresignal_fake import GROWING, company_answer, rules_with_trigger
+from tests.core.coresignal_fake import (
+    GROWING,
+    company_answer,
+    rules_with_trigger,
+    rules_without_coresignal,
+)
 from tests.lead_finder.samples import make_facts
 
 NOW = datetime(2026, 12, 2, 1, 0, tzinfo=UTC)  # 2 Dec, Melbourne
@@ -98,15 +103,16 @@ def strings_in(value: Any) -> set[str]:
 # --- The switch -----------------------------------------------------------------------------------
 
 
-def test_the_trigger_is_off_in_the_rules_in_use() -> None:
+def test_the_trigger_is_on_in_the_rules_in_use() -> None:
     rules = load_rules()
-    assert rules.criteria.trigger_sources == []
-    assert not trigger_on(rules)
-    assert trigger_on(RULES)
+    assert rules.criteria.trigger_sources == ["core_signal"]  # on since 4 Dec 2026
+    assert trigger_on(rules) and trigger_on(RULES)
+    assert not trigger_on(rules_without_coresignal(rules))
 
 
 def test_the_rules_refuse_the_trigger_without_the_research_reading_the_numbers() -> None:
     data = load_rules().model_dump()
+    data["criteria"]["size"]["growth_sources"] = []
     data["criteria"]["trigger_sources"] = ["core_signal"]
     with pytest.raises(ValidationError, match=r"size\.growth_sources must list it too"):
         LeadFinderRules.model_validate(data)
@@ -153,6 +159,8 @@ def test_the_search_words_are_checked(change: dict[str, Any], words: str) -> Non
 def test_health_counts_core_signal_on_while_it_is_only_a_trigger(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    off = rules_without_coresignal(load_rules())
+    monkeypatch.setattr(coresignal_company, "load_rules", lambda: off)
     assert not uses_core_signal()
     monkeypatch.setattr(coresignal_company, "load_rules", lambda: RULES)
     assert uses_core_signal()

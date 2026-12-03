@@ -52,6 +52,7 @@ from tests.core.coresignal_fake import (
     company_answer,
     rules_with_coresignal,
     rules_with_trigger,
+    rules_without_coresignal,
     site_of,
 )
 from tests.core.runs_fakes import run_row, stored_json, wait_until_idle
@@ -299,7 +300,7 @@ async def test_a_run_with_the_trigger_off_is_unchanged(
     core_signal: FakeCoreSignal,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    use_rules(monkeypatch, load_rules())  # the rules in use: Core Signal isn't listed
+    use_rules(monkeypatch, rules_without_coresignal(load_rules()))  # Core Signal isn't listed
     manager = make_lf_manager(FakeClaude(), embedder=FakeEmbedder())
     row = await run(manager, session_factory)
 
@@ -411,9 +412,9 @@ async def test_a_key_alone_changes_no_run(
     session_factory: async_sessionmaker[AsyncSession],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The live app already has Core Signal's key (the plan's Log, S1). While the rules list Core
-    Signal nowhere (as shipped), a run with the key is a run without it: no client is made,
-    nothing is asked, logged, paid for or kept, and its feed says the same."""
+    """The live app has Core Signal's key (the plan's Log, S1). While the rules list Core Signal
+    nowhere (as shipped until 4 Dec 2026), a run with the key is a run without it: no client is
+    made, nothing is asked, logged, paid for or kept, and its feed says the same."""
     made: list[Settings] = []
     fake = fake_core_signal()
 
@@ -423,9 +424,7 @@ async def test_a_key_alone_changes_no_run(
 
     monkeypatch.setattr(graph, "get_coresignal", a_client)
     monkeypatch.setattr(research_module, "get_coresignal", a_client)
-    use_rules(monkeypatch, load_rules())  # as shipped: Core Signal listed nowhere
-    assert load_rules().criteria.trigger_sources == []
-    assert load_rules().criteria.size.growth_sources == []
+    use_rules(monkeypatch, rules_without_coresignal(load_rules()))  # Core Signal listed nowhere
 
     def web(name: str) -> FakeClaude:
         found = candidate(name, "fast_growth", city="Sydney")

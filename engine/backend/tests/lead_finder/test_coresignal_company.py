@@ -78,13 +78,14 @@ from tests.core.coresignal_fake import (
     SAMPLE_LOGISTICS,
     FakeCoreSignal,
     rules_with_coresignal,
+    rules_without_coresignal,
 )
 from tests.lead_finder.factories import FakeEmbedder
 from tests.lead_finder.samples import NEWS, FakeClaude, fact, make_facts
 
 db = pytest.mark.integration
 RULES = rules_with_coresignal(load_rules())  # Core Signal listed in size.growth_sources
-OFF = load_rules()  # as criteria.yaml has it: not listed
+OFF = rules_without_coresignal(load_rules())  # Core Signal listed nowhere
 SETTINGS = Settings(_env_file=None)
 READ_ON = datetime(2026, 11, 2, 9, 0, tzinfo=UTC)
 TODAY = date(2026, 11, 2)
@@ -128,13 +129,13 @@ async def saved_rows(session: AsyncSession) -> list[CoreSignalDetails]:
     return list((await session.scalars(select(CoreSignalDetails))).all())
 
 
-# --- Off by default -----------------------------------------------------------------------------
+# --- On in the rules file (since 4 Dec 2026) ----------------------------------------------------
 
 
-def test_core_signal_is_off_in_the_rules_file_and_its_numbers_are_the_plans() -> None:
-    size = OFF.criteria.size
-    assert size.growth_sources == []  # not listed: off until Levi agrees to its cost (L5)
-    assert not wants_growth(OFF)
+def test_core_signal_is_on_in_the_rules_file_and_its_numbers_are_the_plans() -> None:
+    size = load_rules().criteria.size
+    assert size.growth_sources == ["core_signal"]  # on since 4 Dec 2026, on Al-khair's word
+    assert wants_growth(load_rules()) and not wants_growth(OFF)
     numbers = size.growth_numbers
     assert (numbers.sign, numbers.headcount_change_pct, numbers.open_jobs) == (
         "fast_growth",
@@ -168,11 +169,11 @@ def edit(path: Path, old: str, new: str) -> None:
     ("old", "new", "words"),
     [
         (
-            "growth_sources: []",
+            "growth_sources: [core_signal]",
             "growth_sources: [core_signal, core_signal]",
             "lists a source twice",
         ),
-        ("growth_sources: []", "growth_sources: [signal_hire]", "growth_sources"),
+        ("growth_sources: [core_signal]", "growth_sources: [signal_hire]", "growth_sources"),
         ("    sign: fast_growth", "    sign: long_tenure", "must be one of score.growth_signs"),
         ("    headcount_change_pct: 20", "    headcount_change_pct: 0", "headcount_change_pct"),
         ("    open_jobs: 10", "    open_jobs: -1", "open_jobs"),
@@ -185,10 +186,12 @@ def test_a_wrong_growth_rule_stops_start_up(tmp_path: Path, old: str, new: str, 
         read_rules(rules_dir)
 
 
-def test_listing_core_signal_is_all_it_takes_in_the_rules(tmp_path: Path) -> None:
+def test_the_rules_file_alone_switches_it_on_and_off(tmp_path: Path) -> None:
     rules_dir = copy_rules(tmp_path)
-    edit(rules_dir / "criteria.yaml", "growth_sources: []", "growth_sources: [core_signal]")
-    assert wants_growth(read_rules(rules_dir))
+    assert wants_growth(read_rules(rules_dir))  # as shipped since 4 Dec 2026
+    edit(rules_dir / "criteria.yaml", "growth_sources: [core_signal]", "growth_sources: []")
+    edit(rules_dir / "criteria.yaml", "trigger_sources: [core_signal]", "trigger_sources: []")
+    assert not wants_growth(read_rules(rules_dir))
 
 
 # --- When fast growth follows the numbers (pure code) ---------------------------------------------

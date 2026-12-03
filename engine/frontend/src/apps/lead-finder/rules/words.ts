@@ -99,7 +99,7 @@ export const KEY_WORDS: Record<string, string> = {
   'move_stage.in_market_sign': 'In the market for space: a supporting sign',
   'score.growth_signs': 'Growth first: the growth signs',
   automatic_look_back: 'How far back an automatic run looks',
-  'size.growth_sources': 'Where growth numbers come from (Core Signal, off)',
+  'size.growth_sources': 'Where growth numbers come from (Core Signal)',
   'size.growth_numbers': 'When growth numbers add fast growth',
 }
 

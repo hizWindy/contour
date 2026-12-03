@@ -531,14 +531,13 @@ async def add_call(
 
 
 def rules_with_coresignal(rules: LeadFinderRules, **number_changes: Any) -> LeadFinderRules:
-    """The rules with `core_signal` listed in `size.growth_sources`, and any change to
-    `size.growth_numbers`, like `open_jobs=20`."""
+    """The rules with `core_signal` listed in `size.growth_sources` but not in `trigger_sources`,
+    and any change to `size.growth_numbers`, like `open_jobs=20`."""
     size = rules.criteria.size
     numbers = size.growth_numbers.model_copy(update=number_changes)
     changed = size.model_copy(update={"growth_sources": ["core_signal"], "growth_numbers": numbers})
-    return rules.model_copy(
-        update={"criteria": rules.criteria.model_copy(update={"size": changed})}
-    )
+    criteria = rules.criteria.model_copy(update={"size": changed, "trigger_sources": []})
+    return rules.model_copy(update={"criteria": criteria})
 
 
 def rules_with_trigger(rules: LeadFinderRules, **search_changes: Any) -> LeadFinderRules:
@@ -549,6 +548,14 @@ def rules_with_trigger(rules: LeadFinderRules, **search_changes: Any) -> LeadFin
     words = base.queries.core_signal.model_copy(update=search_changes)
     queries = base.queries.model_copy(update={"core_signal": words})
     return base.model_copy(update={"criteria": criteria, "queries": queries})
+
+
+def rules_without_coresignal(rules: LeadFinderRules) -> LeadFinderRules:
+    """The rules with Core Signal listed nowhere: `size.growth_sources` and `trigger_sources`
+    empty, as criteria.yaml had them until Al-khair switched Core Signal on (4 Dec 2026)."""
+    size = rules.criteria.size.model_copy(update={"growth_sources": []})
+    criteria = rules.criteria.model_copy(update={"size": size, "trigger_sources": []})
+    return rules.model_copy(update={"criteria": criteria})
 
 
 GROWING: Final = (130, 128, 125, 123, 120, 118, 115, 113, 110, 108, 105, 103, 100)  # up 30%

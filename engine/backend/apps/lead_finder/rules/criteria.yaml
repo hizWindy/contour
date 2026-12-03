@@ -79,11 +79,12 @@ size:
   headcount_tool_name_check: auto
   # PLAN-V29 T2-3 (choice 14): where a company's growth numbers come from: its headcount now and 12
   # months ago, and its open jobs. A source that isn't listed isn't asked. core_signal (Core Signal:
-  # core/coresignal, apps/lead_finder/coresignal_company.py) is OFF: it isn't listed, and it also
-  # needs CORESIGNAL_API_KEY in engine/.env. Its cost goes to Levi first (L5). To turn it on, list it
-  # here: [core_signal]. It is asked only for a company with a known website, never for one that came
-  # from HubSpot, and a company is paid for once a month (14 credits).
-  growth_sources: []
+  # core/coresignal, apps/lead_finder/coresignal_company.py) is ON since 4 Dec 2026, on Al-khair's
+  # word, before Levi's answer on its cost (L5). It also needs CORESIGNAL_API_KEY (engine/.env on the
+  # laptop, the app's settings live). To turn it off, empty this list and trigger_sources below. It
+  # is asked only for a company with a known website, never for one that came from HubSpot, and a
+  # company is paid for once a month (14 credits).
+  growth_sources: [core_signal]
   # When those numbers add a sign, by code (TBC with Levi): the headcount grew this many per cent or
   # more in 12 months, or the company advertises this many open jobs or more. The sign must be one
   # of score.growth_signs.
@@ -97,10 +98,10 @@ size:
 # range above, in a priority sector and not in an industry the exclusions leave out (the words are
 # core_signal in queries.yaml). The run pays to read the top few (CORESIGNAL_TRIGGER_READS_PER_RUN,
 # 10, 140 credits), and a read whose numbers meet size.growth_numbers becomes a company found with
-# that sign, "Found by Core Signal". OFF: core_signal isn't listed. To turn it on, list it here and
-# in size.growth_sources (the research shows the numbers), with CORESIGNAL_API_KEY set. Levi agrees
-# to Core Signal's cost first (L1).
-trigger_sources: []
+# that sign, "Found by Core Signal". ON since 4 Dec 2026, on Al-khair's word, before Levi's answer
+# on its cost (L1). It needs size.growth_sources to list core_signal too, and CORESIGNAL_API_KEY
+# set. To turn it off, empty this list.
+trigger_sources: [core_signal]
 
 # Which source is main for which data (PLAN-V4 C2). In each list the first source with a value is
 # the one the rules use, and the sources after it are the backup: they fill in only when the ones
@@ -587,13 +588,13 @@ tbc:
   - key: size.headcount_tool_name_check
     note: A short or common name can match other companies' people. required uses a Signal Hire count only when its Company API has matched the company name. optional also uses the name as typed, and the lead card says the name was not checked. auto is required while the Company API answers, and optional while it is off. Our account's Company API is off (checked 2 Nov), so auto works like optional for now, and turns strict by itself once support switches it on. Levi confirms, after the test shows whether the two give the same counts.
   - key: size.growth_sources
-    note: PLAN-V29 choice 14. Core Signal is built but off, until Levi agrees to its cost (L5). Its public pages (30 Nov) put its company data on every plan, from US$49 a month for 2,500 credits. Reading one company costs 14 credits, so that plan covers about 178 companies a month. A run reads at most 20 new ones, and a company is paid for once a month. Only a company with a known website is asked, and never one that came from HubSpot, since no switch lets HubSpot's companies go to Core Signal yet.
+    note: PLAN-V29 choice 14. Core Signal is on since 4 Dec 2026, on Al-khair's word, before Levi's answer on its cost (L5). Its public pages (30 Nov) put its company data on every plan, from US$49 a month for 2,500 credits. Reading one company costs 14 credits, so that plan covers about 178 companies a month. A run reads at most 20 new ones, and a company is paid for once a month. Only a company with a known website is asked, and never one that came from HubSpot, since no switch lets HubSpot's companies go to Core Signal yet.
   - key: size.growth_numbers
     note: PLAN-V29 choice 14, our numbers. Fast growth when the headcount grew 20% or more in 12 months, or the company advertises 10 or more open jobs. Levi's hiring surge was open roles of 25% or more of the local staff, which a flat 10 jobs doesn't follow for a big company. The headcount is the people a professional network lists at the company, not its real staff, and a small count moves a lot (8 to 10 people is 25%).
   - key: core_signal_signs
     note: PLAN-V30 choice 16 (Al-khair, 2 Dec, data that helps the team), our readings, TBC with Levi (L5). (1) The strengths are the plan's. Hiring for the office itself is high (18 as the strongest sign), a new leader and a new office or city are medium (10). Each earns 8 as another sign. None is a growth sign, so on its own none makes a lead Tier A or B. (2) Office roles are job ads in Australia posted in the last 90 days with a title holding workplace, facilities, office manager or property, read 5 at most (1 credit each). The code checks each title again, since a search can be loose. (3) A new leader is a CEO or managing director, COO, CFO, or a head of people, HR, property, workplace or facilities, never a deputy or an assistant, who joined in the last 180 days. The titles and the 180 days are the monthly tracking's own (core/coresignal/moves.py), so a new leader means the same everywhere. The person is never kept, only the title and the day. (4) A new office or city is one in Australia (or with no country given) that the newest snapshot has and the month before didn't, the tracking's own rule, so it needs two months of reads. An older read with no office list says nothing. (5) A capital raise from Core Signal is a Series B or later, private equity, an IPO or a debt raise, announced in the last 18 months (triggers.recent_months), as Levi's section 4 says. An amount isn't checked, and nor are growth plans. It also shows "can pay" on the card, which earns no points. (6) The fast growth sign counts the headcount in Australia (or Australia and New Zealand) when Core Signal has it now and 12 months before, else the whole company's. Growth overseas doesn't need an office here.
   - key: trigger_sources
-    note: PLAN-V30 choice 14, our readings, TBC. (1) Off until Levi agrees to Core Signal's plan (L1), and it needs size.growth_sources to list core_signal too. (2) Core Signal's headcount is the people a professional network lists at the company, worldwide, about half its real staff (size.linkedin_staff_multiplier, 2). So the search looks for 25 to 300 people, the size range of 50 to 600 staff halved. A big company with a mid-size office in the city is left out, and so is a company under 25 people that is growing into the range. (3) Its industry names are Core Signal's, not Claude's groups, and every name is a guess until T1-4 runs with the trial key. (4) Whether a search can filter on growth is not known yet (core_signal.growth_filter in queries.yaml, off), so every paid read checks the growth marks itself. (5) A run reads at most 10 companies (Al-khair, A2), each 14 credits, and a company read in the last 30 days is read again from its snapshot, free. (6) A company read that is already a lead from the last 30 days, or that a lead from the last 18 months (triggers.recent_months) showed past the lead stage, is left out before research, and so is one our HubSpot copy has (by its website, as in every Find new leads run).
+    note: PLAN-V30 choice 14, our readings, TBC. (1) On since 4 Dec 2026, on Al-khair's word, before Levi chooses Core Signal's plan (L1). It needs size.growth_sources to list core_signal too. (2) Core Signal's headcount is the people a professional network lists at the company, worldwide, about half its real staff (size.linkedin_staff_multiplier, 2). So the search looks for 25 to 300 people, the size range of 50 to 600 staff halved. A big company with a mid-size office in the city is left out, and so is a company under 25 people that is growing into the range. (3) Its industry names are Core Signal's, not Claude's groups, and every name is a guess until T1-4 runs with the trial key. (4) Whether a search can filter on growth is not known yet (core_signal.growth_filter in queries.yaml, off), so every paid read checks the growth marks itself. (5) A run reads at most 10 companies (Al-khair, A2), each 14 credits, and a company read in the last 30 days is read again from its snapshot, free. (6) A company read that is already a lead from the last 30 days, or that a lead from the last 18 months (triggers.recent_months) showed past the lead stage, is left out before research, and so is one our HubSpot copy has (by its website, as in every Find new leads run).
   - key: size.grow_into_range_months
     note: Levi's 29 Oct email says a small company that will soon grow into the range counts (Southern Launch, 30 to 40 staff, funding for 150). He didn't say how soon. 24 months is our guess.
   - key: size.director_band_m2
