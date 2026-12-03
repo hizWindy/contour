@@ -1,8 +1,10 @@
 """The Deals tab's routes (PLAN-V29 T5-5, choice 36), through the app, with the fake Claude.
 
-- the list: active deals only, red first, then amber, then green, with each row's facts; one
-  owner's, everyone's, a rating or words, and paged;
-- Next deal: a deal's page says where it sits in the same list (J and K);
+- the list: active deals only, newest first by HubSpot's created date (none last), or by rating
+  (red, then amber, then green, newest first inside each; PLAN-V31 T5-1), with each row's facts,
+  flags and next-step button; one owner's, everyone's, a rating, words or a flag (T4-2), and
+  paged, with each rating group's count and open value for the whole list;
+- Next deal: a deal's page says where it sits in the same list (J and K), in either order;
 - the owner picker: Me first, then each owner with active deals, then everyone; an account not
   linked to a HubSpot owner is told why Me is empty;
 - one deal: its facts, its checks, the stage's missing fields and next steps, and its review;
@@ -96,7 +98,8 @@ def deal(deal_id: str, company_id: str, owner_id: str | None, **more: Any) -> Hu
 
 
 async def a_copy(world: World) -> None:
-    """Four active deals (one red, two amber, one green), a closed one and an export row."""
+    """Four active deals (one red, two amber, one green), a closed one and an export row. Created
+    in HubSpot: 502 on 2 Nov (the newest), 503 on 20 Oct, 501 on 1 Jun, 506 not known."""
     await add(
         world,
         company("101", "Northwind"),
@@ -137,6 +140,7 @@ async def a_copy(world: World) -> None:
             stage_entered_at=at(day(9, 1)),
             contacts_count=1,
             hubspot_url="https://app.hubspot.com/deals/501",
+            created_in_hubspot=day(6, 1),
         ),
         deal(  # amber: a strong incumbent
             "502",
@@ -147,6 +151,7 @@ async def a_copy(world: World) -> None:
             close_date=day(1, 31, 2027),
             last_contacted=day(11, 1),
             stage_entered_at=at(day(10, 25)),
+            created_in_hubspot=day(11, 2),
             **clear
             | {"custom_fields": {"decision_maker_tagged": "Yes", "strong_incumbent": "Yes"}},
         ),
@@ -160,9 +165,10 @@ async def a_copy(world: World) -> None:
             close_date=day(2, 28, 2027),
             last_contacted=day(11, 2),
             stage_entered_at=at(day(10, 30)),
+            created_in_hubspot=day(10, 20),
             **clear,
         ),
-        deal(  # amber: no decision maker, a more important flag than the incumbent
+        deal(  # amber: no decision maker, a more important flag than the incumbent; no created date
             "506",
             "103",
             "o2",
@@ -192,25 +198,29 @@ async def got(client: httpx.AsyncClient, path: str, **params: Any) -> dict[str, 
 # --- The list and Next deal ----------------------------------------------------------------------
 
 
-async def test_the_list_is_red_then_amber_then_green_and_next_deal_follows_it(
+async def test_the_list_is_newest_first_and_next_deal_follows_it(
     world: World, settings: dict[str, Any]
 ) -> None:
     await a_copy(world)
     async with signed_in(world, "mia", owner="o1", features=TICK) as (client, _):
-        everyone = await got(client, DEALS, owner="everyone")
+        everyone = await got(client, DEALS, owner="everyone")  # newest is the default
+        newest = await got(client, DEALS, owner="everyone", sort="newest")
         mine = await got(client, DEALS)  # Me is the default
         lees = await got(client, DEALS, owner="o2")
         ambers = await got(client, DEALS, owner="everyone", rating="amber")
         words = await got(client, DEALS, owner="everyone", q="logistics")
         second = await got(client, DEALS, owner="everyone", limit=1, offset=1)
-        middle = await got(client, f"{DEALS}/502", owner="everyone")
-        first = await got(client, f"{DEALS}/501", owner="everyone")
+        middle = await got(client, f"{DEALS}/503", owner="everyone")
+        first = await got(client, f"{DEALS}/502", owner="everyone")
+        last = await got(client, f"{DEALS}/506", owner="everyone")
         elsewhere = await got(client, f"{DEALS}/503")  # not in Mia's own list
-    assert ids(everyone) == ["501", "506", "502", "503"]  # the closed and export deals are out
+    # 502 (2 Nov), 503 (20 Oct), 501 (1 Jun), then 506 with no created date; the closed and
+    # export deals are out.
+    assert ids(everyone) == ids(newest) == ["502", "503", "501", "506"]
     assert everyone["counts"] == {"red": 1, "amber": 2, "green": 1}
     assert (everyone["total"], everyone["owner_name"], everyone["sentence"]) == (4, None, None)
     assert everyone["checked_on"] == "2026-11-04"
-    red = everyone["items"][0]
+    red = everyone["items"][2]
     assert red == {
         "deal_id": "501",
         "name": "Northwind - Fitout",
@@ -232,18 +242,112 @@ async def test_the_list_is_red_then_amber_then_green_and_next_deal_follows_it(
         "owner_id": "o1",
         "owner": "Mia Sample",
         "hubspot_url": "https://app.hubspot.com/deals/501",
+        "created_in_hubspot": "2026-06-01",
+        "next_step": "fix_close_date",
+        "flag_ids": [
+            "close_date_passed",
+            "no_next_step",
+            "no_contact",
+            "stuck_in_stage",
+            "no_decision_maker",
+            "few_contacts",
+        ],
+        "stage_entered": "2026-09-01",
     }
-    assert (ids(mine), mine["owner_name"]) == (["501", "502"], "Mia Sample")
-    assert (ids(lees), lees["owner_name"]) == (["506", "503"], "Lee Sample")
-    assert ids(ambers) == ["506", "502"] and ambers["counts"] == everyone["counts"]
+    buttons = {row["deal_id"]: row["next_step"] for row in everyone["items"]}
+    assert buttons == {"501": "fix_close_date", "502": "open", "503": "open", "506": "add_contact"}
+    assert everyone["items"][3]["created_in_hubspot"] is None  # 506: none, so last
+    assert (ids(mine), mine["owner_name"]) == (["502", "501"], "Mia Sample")
+    assert (ids(lees), lees["owner_name"]) == (["503", "506"], "Lee Sample")
+    assert ids(ambers) == ["502", "506"] and ambers["counts"] == everyone["counts"]
     assert ids(words) == ["502"] and words["total"] == 1
-    assert (ids(second), second["total"], second["limit"]) == (["506"], 4, 1)
-    assert (middle["position"], middle["total"]) == (3, 4)
-    assert middle["previous"] == {"deal_id": "506", "name": "Sample Freight - Level 2"}
-    assert middle["next"] == {"deal_id": "503", "name": "Sample Freight - New office"}
-    assert (first["previous"], first["next"]["deal_id"]) == (None, "506")
+    assert (ids(second), second["total"], second["limit"]) == (["503"], 4, 1)
+    assert (middle["position"], middle["total"]) == (2, 4)
+    assert middle["previous"] == {"deal_id": "502", "name": "Sample Logistics - Level 3"}
+    assert middle["next"] == {"deal_id": "501", "name": "Northwind - Fitout"}
+    assert (first["previous"], first["next"]["deal_id"]) == (None, "503")
+    assert (last["position"], last["previous"]["deal_id"], last["next"]) == (4, "501", None)
     assert (elsewhere["position"], elsewhere["previous"], elsewhere["next"]) == (None, None, None)
     assert elsewhere["deal"]["rating"] == "green" and elsewhere["total"] == 2
+
+
+async def test_by_rating_is_red_then_amber_then_green_newest_first_inside_each(
+    world: World, settings: dict[str, Any]
+) -> None:
+    await a_copy(world)
+    async with signed_in(world, "mia", owner="o1", features=TICK) as (client, _):
+        everyone = await got(client, DEALS, owner="everyone", sort="rating")
+        page = await got(client, DEALS, owner="everyone", sort="rating", limit=2, offset=2)
+        middle = await got(client, f"{DEALS}/502", owner="everyone", sort="rating")
+        wrong = await client.get(DEALS, params={"owner": "everyone", "sort": "oldest"})
+    # Red 501; amber 502 (2 Nov) before 506 (no created date); green 503.
+    assert ids(everyone) == ["501", "502", "506", "503"]
+    assert (ids(page), page["total"]) == (["506", "503"], 4)
+    assert (middle["position"], middle["total"]) == (2, 4)
+    assert (middle["previous"]["deal_id"], middle["next"]["deal_id"]) == ("501", "506")
+    assert (wrong.status_code, wrong.json()["title"]) == (422, "Some fields need a fix")
+
+
+async def test_each_rating_groups_count_and_value_are_the_whole_lists_on_every_page(
+    world: World, settings: dict[str, Any]
+) -> None:
+    await a_copy(world)
+    async with signed_in(world, "mia", owner="o1", features=TICK) as (client, _):
+        pages = [
+            await got(client, DEALS, owner="everyone", limit=1, offset=offset)
+            for offset in range(4)
+        ]
+        ambers = await got(client, DEALS, owner="everyone", rating="amber", limit=1)
+        words = await got(client, DEALS, owner="everyone", q="sample freight")
+        mine = await got(client, DEALS)
+    whole = {
+        "all": {"count": 4, "value_aud": "720000.00"},  # 503 has no amount: it adds nothing
+        "red": {"count": 1, "value_aud": "450000.00"},
+        "amber": {"count": 2, "value_aud": "270000.00"},
+        "green": {"count": 1, "value_aud": "0.00"},
+    }
+    assert [ids(page) for page in pages] == [["502"], ["503"], ["501"], ["506"]]
+    assert all(page["groups"] == whole for page in pages)
+    assert all(page["total"] == 4 for page in pages)
+    # The rating switch picks a group, so its counts stay the whole list's.
+    assert ids(ambers) == ["502"] and ambers["total"] == 2 and ambers["groups"] == whole
+    assert words["groups"] == {  # words narrow the groups too
+        "all": {"count": 2, "value_aud": "90000.00"},
+        "red": {"count": 0, "value_aud": "0.00"},
+        "amber": {"count": 1, "value_aud": "90000.00"},
+        "green": {"count": 1, "value_aud": "0.00"},
+    }
+    assert mine["groups"]["all"] == {"count": 2, "value_aud": "630000.00"}
+
+
+async def test_a_flag_keeps_only_the_deals_it_flags_and_an_unknown_one_is_refused(
+    world: World, settings: dict[str, Any]
+) -> None:
+    await a_copy(world)
+    async with signed_in(world, "mia", owner="o1", features=TICK) as (client, _):
+        late = await got(client, DEALS, owner="everyone", flag="close_date_passed")
+        no_maker = await got(client, DEALS, owner="everyone", flag="no_decision_maker")
+        amber = await got(client, DEALS, owner="everyone", flag="no_decision_maker", rating="amber")
+        blank = await got(client, DEALS, owner="everyone", flag="")
+        page = await got(client, f"{DEALS}/506", owner="everyone", flag="no_decision_maker")
+        unknown = await client.get(DEALS, params={"owner": "everyone", "flag": "too_quiet"})
+        one = await client.get(f"{DEALS}/501", params={"flag": "Close date passed"})
+        long = await client.get(DEALS, params={"flag": "x" * 41})
+    assert (ids(late), late["total"]) == (["501"], 1)  # Reporting's Fix close dates
+    assert ids(no_maker) == ["501", "506"]  # its top flag or not
+    assert no_maker["counts"] == {"red": 1, "amber": 2, "green": 1}  # the owner's, before it
+    assert no_maker["groups"]["all"] == {"count": 2, "value_aud": "540000.00"}
+    assert no_maker["groups"]["green"] == {"count": 0, "value_aud": "0.00"}
+    assert ids(amber) == ["506"] and amber["groups"]["red"]["count"] == 1
+    assert ids(blank) == ["502", "503", "501", "506"]  # a blank flag filters nothing
+    assert (page["position"], page["total"], page["previous"]["deal_id"]) == (2, 2, "501")
+    for answer in (unknown, one):
+        assert answer.status_code == 422, answer.text
+        body = answer.json()
+        assert (body["code"], body["detail"]) == ("unknown_flag", service.UNKNOWN_FLAG_DETAIL)
+        assert body["errors"] == [{"field": "query.flag", "message": service.UNKNOWN_FLAG_DETAIL}]
+        assert answer.headers["content-type"].startswith("application/problem+json")
+    assert long.status_code == 422
 
 
 async def test_the_owner_picker_puts_me_first_and_says_why_me_is_empty(
@@ -519,7 +623,7 @@ async def test_whose_deals_a_person_sees_is_one_check(
         page = await client.get(f"{DEALS}/503")
         start = await client.post(f"{DEALS}/503/review", json={})
         fills = await client.get(f"{DEALS}/503/fills", params={"review_id": str(uuid.uuid4())})
-    assert ids(everyone) == ["501", "502"] and ids(lees) == []
+    assert ids(everyone) == ["502", "501"] and ids(lees) == []  # newest first
     assert [item["owner_id"] for item in owners["owners"]] == ["o1"] and owners["everyone"] == 2
     for answer in (page, start, fills):
         assert (answer.status_code, answer.json()["code"]) == (404, "deal_not_found")

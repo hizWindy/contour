@@ -136,24 +136,27 @@ async def test_the_deals_tab_has_a_red_an_amber_and_a_green_made_up_deal(
 ) -> None:
     deals = await add_sample_deals(session, TODAY)
     again = await add_sample_deals(session, TODAY)  # each start writes them afresh
-    page = await service.deal_list(
-        session,
-        DealAccess.of(None),  # sign-in is off in the fake backend
-        owner="me",
-        rating=None,
-        q=None,
-        limit=50,
-        offset=0,
-        settings=Settings(_env_file=None),
-        now=datetime.combine(TODAY, time(9, 0), tzinfo=MELBOURNE),
-    )
+
+    async def listed(**sort: Any) -> list[tuple[str, str]]:
+        page = await service.deal_list(
+            session,
+            DealAccess.of(None),  # sign-in is off in the fake backend
+            owner="me",
+            rating=None,
+            q=None,
+            limit=50,
+            offset=0,
+            settings=Settings(_env_file=None),
+            now=datetime.combine(TODAY, time(9, 0), tzinfo=MELBOURNE),
+            **sort,
+        )
+        assert {row.company_name for row in page.items} == {name for _, name in SAMPLE_COMPANIES}
+        return [(row.deal_id, row.rating) for row in page.items]
+
     assert deals == again == list(SAMPLE_DEALS)
-    assert [(row.deal_id, row.rating) for row in page.items] == [
-        (SAMPLE_DEALS[0], "red"),
-        (SAMPLE_DEALS[1], "amber"),
-        (SAMPLE_DEALS[2], "green"),
-    ]
-    assert {row.company_name for row in page.items} == {name for _, name in SAMPLE_COMPANIES}
+    red, amber, green = zip(SAMPLE_DEALS, ("red", "amber", "green"), strict=True)
+    assert await listed() == [amber, green, red]  # newest first: 3, 30 and 120 days ago
+    assert await listed(sort="rating") == [red, amber, green]
     reviews = (await session.scalars(select(DealReview))).all()
     assert {review.hubspot_deal_id for review in reviews} == {SAMPLE_DEALS[1]}
     assert {review.status for review in reviews} == {"ready"}
