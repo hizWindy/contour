@@ -14,7 +14,7 @@ Part 1 fixes a live failure, so it ships first, on its own. One Claude Code sess
 - **Status:** drafted on 4 Dec 2026 at the laptop. It comes from the five AI Brain notes of 4 Dec (Al-khair's chat) and was checked against the code on `master` (`c99b5ad1`). Nothing is built.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V30 (A1). **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 4 Dec 2026.
-- **Progress:** Before the build: 0 of 2. Parts 1 to 5: 0 of 23. M1 to M6: 0 of 6.
+- **Progress:** Before the build: 1 of 2 (S0; S1 waits for Al-khair). Parts 1 to 5: 0 of 23. M1 to M6: 0 of 6.
 - **Sources:**
   - The AI Brain's notes of 4 Dec 2026, in `ideas/`. One note for each change:
     - `ai-never-a-bottleneck-fast-answers-never-empty`
@@ -436,16 +436,18 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
 
 ## Before the build starts
 
-- [ ] **S0. The branch and the computer.**
+- [x] **S0. The branch and the computer.**
   - `plan-v31` is already on GitHub with this plan (pushed on 4 Dec): `git fetch origin`, `git switch plan-v31`, `git pull`.
   - Set up the computer, as in PLAN-V29.
   - Run the baseline and write the counts in the Log.
   - Check that the newest migration is still `0038_v30_tracking`. If not, shift this plan's number.
   - **Done when:** `plan-v31` is on GitHub, the fast backend tests and the website tests pass, and the Log has the baseline.
+  - **Done on 4 Dec 2026**, in the cloud session. The baseline is in the Log.
 - [ ] **S1. Two live settings (Al-khair, at the laptop, about 2 minutes).** Neither waits for the build.
   - Admin → Settings → Claude → "Claude effort". If it is High, Extra high or Max, set it to Medium. The deal review and call prep both use it.
   - Note whether call prep's search ahead (`companies.search_ahead`) is on, under Admin → Schedules.
   - **Done when:** both answers are in the Log.
+  - Waits for Al-khair at the laptop. The build doesn't wait for it.
 
 ## Part 1: AI is never a bottleneck (ships first)
 
@@ -634,3 +636,10 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
   - **The code** was read the same day by four read-only agents. Spot checks: `client.py:220-240`, `deals/review.py:1085-1100` and `core/config.py`.
   - **The two mockups** are private claude.ai pages this session couldn't open. This plan copies what the AI Brain notes say about them.
 - 4 Dec 2026, **pushed to GitHub as the branch `plan-v31` only**, on Al-khair's word, for a cloud session (`implement v31`). `origin/master` stays `c99b5ad1`, so nothing deployed. The laptop's `master` holds the plan commit, ahead of `origin/master`.
+- 4 Dec 2026, **S0, the cloud session** (Al-khair's `implement v31`, with "merge it with main branch and push it to the github" in the same message; see the Log's last entry for what that meant here).
+  - `plan-v31` was on GitHub (`1ff4729`). The session's own branch, `claude/determined-maxwell-akgwik`, is kept at the same commits as `plan-v31`.
+  - **The computer:** uv's Python 3.12.13 (the system's 3.12.3 can't load the tests, as in PLAN-V29). The database is the computer's PostgreSQL 16 with pgvector, on port 5433. `engine/.env` holds the `POSTGRES_*` lines only.
+  - **Baseline:** backend ruff and the format check clean (706 files), mypy clean (657 files), fast tests 4,814 passed and 45 skipped (2 min 46 s). Website lint and types clean, 4,405 tests passed in 273 files (3 min).
+  - The newest migration is still `0038_v30_tracking`, so this plan's is `0039_v31_ai_tasks`.
+  - **Keys:** no Contour key (Claude, HubSpot, Signal Hire, Core Signal, Google) is in the environment. The cloud computer's own tokens weren't used or printed.
+  - **S1** waits for Al-khair at the laptop.
