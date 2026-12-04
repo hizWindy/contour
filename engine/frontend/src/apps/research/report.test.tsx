@@ -10,6 +10,7 @@ import { Route, Routes } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
+import { CAN_LEAVE } from '@/components/ai-working'
 import { FakeEventSource } from '@/test/fake-event-source'
 import { mockApi } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
@@ -80,11 +81,17 @@ describe.each([
       mockApi({ '/api/v1/auth/me': SIGN_IN_OFF, [REPORT]: () => Response.json(answer) })
       renderReport()
 
+      // The shared "AI is working" piece (PLAN-V31 T2-3) is the card's heading, and it says
+      // nothing of its own to a screen reader: the page's one line does.
       expect(
         await screen.findByRole('heading', { level: 2, name: 'Researching Northwind' }),
-      ).toBeInTheDocument()
+      ).toHaveAttribute('data-slot', 'ai-working-title')
+      const card = screen.getByRole('region', { name: 'Researching Northwind' })
+      expect(within(card).getByText(CAN_LEAVE)).toBeInTheDocument()
+      expect(card.querySelectorAll('[aria-live], [role=status], [role=alert]')).toHaveLength(0)
+      expect(card.textContent).not.toMatch(/loading/i)
       expect(
-        screen.getByText('Searching the web. The first finding shows here as it arrives.'),
+        screen.getByText('Checking the web. The first finding shows here as it arrives.'),
       ).toBeInTheDocument()
       await waitFor(() => {
         expect(FakeEventSource.instances).toHaveLength(1)
@@ -149,6 +156,27 @@ describe.each([
       expect(screen.getByText('The report on Northwind is ready.')).toHaveClass('sr-only')
       expect(stream.closedByClient).toBe(true)
       expect(FakeEventSource.instances).toHaveLength(1)
+    })
+
+    it('says the research finished while its report is filled (PLAN-V31 T2-3)', async () => {
+      width()
+      mockApi({ '/api/v1/auth/me': SIGN_IN_OFF, [REPORT]: () => Response.json(running()) })
+      renderReport()
+      await screen.findByRole('heading', { level: 2, name: 'Researching Northwind' })
+      await waitFor(() => {
+        expect(FakeEventSource.instances).toHaveLength(1)
+      })
+      const stream = FakeEventSource.last()
+      act(() => {
+        stream.emitOpen()
+        stream.emitMessage(runEvent(1, 'run_finished', { status: 'done', cost_usd: '0.41' }))
+      })
+      expect(
+        await screen.findByRole('heading', { level: 2, name: 'Finished researching Northwind' }),
+      ).toBeInTheDocument()
+      expect(screen.getByText('The research is done. Its report is on its way.')).toBeVisible()
+      // Only true while it ran: that you can leave.
+      expect(screen.queryByText(CAN_LEAVE)).toBeNull()
     })
 
     it('says so when it couldn’t research the company, then shows why it didn’t finish', async () => {
