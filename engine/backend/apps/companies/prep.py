@@ -624,23 +624,38 @@ async def web_check_fresh(
     return found is not None
 
 
-async def web_check_running(session: AsyncSession, prep: Prep, now: datetime) -> bool:
-    """True when another prep for this company is doing its web check right now."""
-    found = await session.scalar(
-        select(Prep.id)
-        .where(
+async def web_check_running(
+    session: AsyncSession,
+    prep: Prep,
+    now: datetime,
+    running: Callable[[uuid.UUID], bool] | None = None,
+) -> bool:
+    """True when another prep for this company is doing its web check right now: started in the
+    last STUCK_MINUTES, or still running in this backend (`running`, the runner's), however long.
+    A web check at high effort may take up to 7.5 minutes, and 10 at xhigh and max (PLAN-V31
+    choice 7), and the one backend knows every prep it runs."""
+    since = now - timedelta(minutes=STUCK_MINUTES)
+    others = await session.execute(
+        select(Prep.id, Prep.created_at).where(
             Prep.company_key == prep.company_key,
             Prep.id != prep.id,
             Prep.status == "searching",
             Prep.facts["web"].astext == "true",
-            Prep.created_at >= now - timedelta(minutes=STUCK_MINUTES),
         )
-        .limit(1)
     )
-    return found is not None
+    return any(
+        created_at >= since or (running is not None and running(other_id))
+        for other_id, created_at in others.all()
+    )
 
 
-async def take_web_check(session: AsyncSession, prep: Prep, *, days: int) -> bool:
+async def take_web_check(
+    session: AsyncSession,
+    prep: Prep,
+    *,
+    days: int,
+    running: Callable[[uuid.UUID], bool] | None = None,
+) -> bool:
     """True when this prep may search the web: no fresh check for the company, and no other prep
     doing one now. If another is, it waits for it (up to WEB_WAIT_SECONDS) and then writes from
     its notes. The choice is saved on the prep (`facts.web`) under a lock, so two preps that start
@@ -653,7 +668,7 @@ async def take_web_check(session: AsyncSession, prep: Prep, *, days: int) -> boo
         if await web_check_fresh(session, prep.company_key, days=days, now=now):
             await session.commit()  # lets the lock go
             return False
-        if not await web_check_running(session, prep, now):
+        if not await web_check_running(session, prep, now, running):
             prep.facts = {**(prep.facts or {}), "web": True}
             await session.commit()
             return True
@@ -825,7 +840,9 @@ class PrepRunner:
                 return
             # First, whether this prep searches the web: it may wait for another prep's check of
             # the same company, so the facts are read after it, with that check's notes in them.
-            web = context.names_ok and await take_web_check(session, prep, days=context.reuse_days)
+            web = context.names_ok and await take_web_check(
+                session, prep, days=context.reuse_days, running=self.running
+            )
             now = datetime.now(UTC)
             pack = await build_facts(
                 session,

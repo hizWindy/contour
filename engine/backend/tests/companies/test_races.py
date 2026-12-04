@@ -232,6 +232,32 @@ async def test_a_prep_waits_for_another_web_check_only_so_long(
         assert await prep_module.take_web_check(db, mine, days=7) is False
 
 
+async def test_a_long_web_check_still_counts_while_the_runner_runs_it(world: World) -> None:
+    """At high effort a web check may take up to 10 minutes (PLAN-V31 choice 7): one started 6
+    minutes ago still counts while the runner runs it, so a second prep never pays for its own."""
+    other = Prep(
+        company_key="101",
+        company_name="ABC",
+        contact_id="c1",
+        status="searching",
+        facts={"web": True},
+        created_at=datetime.now(UTC) - timedelta(minutes=6),
+    )
+    mine = Prep(company_key="101", company_name="ABC", status="searching", facts={})
+    async with world.factory() as db:
+        db.add_all([other, mine])
+        await db.commit()
+        now = datetime.now(UTC)
+
+        def runs_it(prep_id: uuid.UUID) -> bool:
+            return prep_id == other.id
+
+        assert await prep_module.web_check_running(db, mine, now, runs_it) is True
+        # With no runner to ask, or once it has let the prep go, a check this old is over.
+        assert await prep_module.web_check_running(db, mine, now) is False
+        assert await prep_module.web_check_running(db, mine, now, lambda _: False) is False
+
+
 # --- First saves --------------------------------------------------------------------------------
 
 
