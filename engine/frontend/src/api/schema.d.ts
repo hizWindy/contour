@@ -11486,9 +11486,11 @@ export interface components {
             sources: components["schemas"]["PrepSource"][];
             /**
              * Stage
-             * @description 0 to 3: facts, web check, script. For the progress bar
+             * @description How many of its 3 steps are done: reading HubSpot, checking the web, writing the script. The step after them is under way: 1 while the web is checked, 2 while the script is written without the web. A failed prep stops at the step it failed at
              */
             stage: number;
+            /** @description While it runs, from the web check on: the saved news it reads, for 'Reading 12 news items' (PLAN-V31). None otherwise, or with no saved news */
+            stage_count?: components["schemas"]["StageCount"] | null;
             /**
              * Stage Used
              * @description The relationship stage it was written for. None before 12 Nov
@@ -11511,6 +11513,11 @@ export interface components {
              * @enum {string}
              */
             trigger: "person" | "search_ahead";
+            /**
+             * Usual Seconds
+             * @description While it runs: how long a prep usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed preps, and once it ends
+             */
+            usual_seconds?: number | null;
             /**
              * Waiting Ahead
              * @description While it waits over a second for Claude: how many requests are ahead of it in its lane (PLAN-V26). None when it isn't waiting

@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from apps.companies.deals.stages import DealState, StageKind
+from core.ai_work import StageCount
 from core.api.models import SafeText, no_default_in_types, optional_in_types
 from core.config import VoiceTool
 from core.coresignal.growth import GrowthPart, no_growth
@@ -403,7 +404,13 @@ class PrepOut(Out):
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
         json_schema_extra=optional_in_types(
-            "style_used", "tone_used", "stage_used", "waiting_ahead", "report_used"
+            "style_used",
+            "tone_used",
+            "stage_used",
+            "waiting_ahead",
+            "report_used",
+            "stage_count",
+            "usual_seconds",
         ),
     )
 
@@ -414,7 +421,11 @@ class PrepOut(Out):
     kind: PrepKind
     trigger: PrepTrigger
     status: PrepStatus
-    stage: int = Field(description="0 to 3: facts, web check, script. For the progress bar")
+    stage: int = Field(
+        description="How many of its 3 steps are done: reading HubSpot, checking the web, writing "
+        "the script. The step after them is under way: 1 while the web is checked, 2 while the "
+        "script is written without the web. A failed prep stops at the step it failed at"
+    )
     error: str | None = Field(description="Why it failed, in plain words")
     script: PrepScript | None
     sources: list[PrepSource]
@@ -446,6 +457,18 @@ class PrepOut(Out):
         False,
         description="It was written with the company's research report (R1, R2 ...). Shown only "
         "to people with the Research tick (PLAN-V29). False for a prep before 30 Nov",
+        json_schema_extra=no_default_in_types,
+    )
+    stage_count: StageCount | None = Field(
+        None,
+        description="While it runs, from the web check on: the saved news it reads, for 'Reading "
+        "12 news items' (PLAN-V31). None otherwise, or with no saved news",
+        json_schema_extra=no_default_in_types,
+    )
+    usual_seconds: int | None = Field(
+        None,
+        description="While it runs: how long a prep usually takes, in seconds (the median of the "
+        "last 30 days). None with fewer than 5 timed preps, and once it ends",
         json_schema_extra=no_default_in_types,
     )
 

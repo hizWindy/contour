@@ -30,6 +30,7 @@ from apps.companies.prep import (
     fail_stuck,
     is_stuck,
     prep_out,
+    usual_step,
 )
 from apps.companies.schemas import PrepAsk, PrepChip, PrepFacts, PrepOut
 from apps.companies.tables import Prep
@@ -43,6 +44,7 @@ from core.company_leads import CompanyLeads
 from core.config import Settings
 from core.db.engine import get_sessionmaker
 from core.memory.embedder import get_embedder
+from core.searches.usual import usual_seconds
 
 router = APIRouter()
 MELBOURNE = ZoneInfo("Australia/Melbourne")
@@ -120,7 +122,9 @@ async def _out(session: SessionDep, prep: Prep, *, reused: bool = False) -> Prep
     name = None
     if prep.made_by is not None:
         name = await session.scalar(select(User.name).where(User.id == prep.made_by))
-    return prep_out(prep, made_by=name, reused=reused)
+    # While it runs: how long a prep usually takes (PLAN-V31 T2-2), kept for a minute.
+    usual = await usual_seconds(session, usual_step(prep)) if prep.status == "searching" else None
+    return prep_out(prep, made_by=name, reused=reused, usual_seconds=usual)
 
 
 def context_for(settings: Settings, leads: list[CompanyLeads], research: bool) -> PrepContext:

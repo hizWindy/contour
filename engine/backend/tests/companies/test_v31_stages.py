@@ -16,7 +16,10 @@ own test, in test_v31_stages_table.py.
 """
 
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -36,10 +39,25 @@ from apps.companies.deals.review import (
     start_review,
 )
 from apps.companies.deals.service import review_now
+from apps.companies.prep import PrepRunner
+from apps.companies.tables import Prep
 from core.ai_work import StageCount
+from core.api.deps import settings_dependency
 from core.claude.client import Claude, Reply, Thinking, WebTools
+from core.hubspot.models import HubSpotCompany
+from core.memory.models import EMBEDDING_DIM, MemoryItem
+from tests.companies.helpers import add, signed_in_as
 from tests.companies.test_deal_review import ON, northwind
+from tests.companies.test_prep import (
+    NEWS_URL,
+    PREPS,
+    people_and_calls,
+    prep_settings,
+)
+from tests.companies.test_prep import FakeClaude as PrepClaude
+from tests.core.auth_world import World
 from tests.core.test_v31_ai_tasks import logged
+from tests.lead_finder.factories import FakeEmbedder
 from tests.lead_finder.samples import FakeClaude
 
 
@@ -219,3 +237,115 @@ async def test_a_review_whose_deal_is_gone_stops_at_reading_the_deal(
     row = await run_review(session_factory, FakeClaude(), before=the_deal_goes)
     assert (row.status, row.stage) == ("failed", 0)
     assert row.error == review.DEAL_GONE
+
+
+# --- Call prep -----------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def prep_choices(world: World) -> Iterator[dict[str, Any]]:
+    """The settings the prep routes see. A test changes them with `prep_choices.update(...)`."""
+    chosen: dict[str, Any] = {}
+    world.app.dependency_overrides[settings_dependency] = lambda: prep_settings(**chosen)
+    yield chosen
+
+
+def saved_news(company: str, count: int) -> list[MemoryItem]:
+    """Pages an earlier search saved about the company: the news call prep reads."""
+    return [
+        MemoryItem(
+            app="lead_finder",
+            kind="source_note",
+            subject=company,
+            content=f"{company} news item {number}.",
+            url=f"https://example.com/news/{number}",
+            embedding=[0.0] * EMBEDDING_DIM,
+            created_at=datetime.now(UTC) - timedelta(days=number + 1),
+        )
+        for number in range(count)
+    ]
+
+
+@dataclass
+class PrepRun:
+    started: dict[str, Any]  # the start's answer
+    seen: list[dict[str, Any]]  # the prep's answer at each request to Claude
+    done: dict[str, Any]  # its answer at the end
+
+
+async def prep_of(world: World, fake: PrepClaude, **body: Any) -> PrepRun:
+    """Mia asks for a prep of company 101's contact c1 (`people_and_calls`), and it runs to the
+    end. At each request to Claude, the prep's own answer is read, as the page reads it every 2
+    seconds."""
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+
+        async def the_answer_now() -> dict[str, Any]:
+            async with world.factory() as db:
+                prep_id = (await db.scalars(select(Prep.id))).one()
+            found: dict[str, Any] = (await client.get(f"{PREPS}/{prep_id}")).json()
+            return found
+
+        claude = Watched(fake, the_answer_now)
+        runner = PrepRunner(sessions=world.factory, claude=lambda: claude, embedder=FakeEmbedder)
+        world.app.state.prep_runner = runner
+        response = await client.post(PREPS, json={"company_key": "101", "contact_id": "c1"})
+        assert response.status_code in (200, 202), response.text
+        await runner.wait()
+        done = (await client.get(f"{PREPS}/{response.json()['id']}")).json()
+    return PrepRun(response.json(), claude.seen, done)
+
+
+@pytest.mark.integration
+async def test_call_prep_saves_each_step_as_it_starts_with_its_news_and_usual_time(
+    world: World, prep_choices: dict[str, Any]
+) -> None:
+    await people_and_calls(world)
+    async with world.factory() as db:
+        company = await db.get(HubSpotCompany, "101")
+    assert company is not None
+    await add(world, *saved_news(company.name, 2))
+    await add(world, *(logged("prep:web", ms) for ms in (15_000, 18_000, 20_000, 24_000, 40_000)))
+    fake = PrepClaude()
+    fake.cut_offs = 1  # the web check comes back cut off: the second try writes the script
+
+    run = await prep_of(world, fake)
+
+    assert (run.started["status"], run.started["stage"]) == ("searching", 0)  # reading HubSpot
+    checking, writing = run.seen
+    assert (checking["status"], checking["stage"]) == ("searching", 1)  # checking the web
+    assert (writing["status"], writing["stage"]) == ("searching", 2)  # writing the script
+    for running in (checking, writing):
+        assert running["stage_count"] == {"what": "news_items", "count": 2}
+        assert running["usual_seconds"] == 20
+    done = run.done
+    assert (done["status"], done["stage"], done["stage_count"], done["usual_seconds"]) == (
+        "ready",
+        3,
+        None,
+        None,
+    )
+
+
+@pytest.mark.integration
+async def test_call_prep_without_the_web_goes_straight_to_the_script(
+    world: World, prep_choices: dict[str, Any]
+) -> None:
+    await people_and_calls(world)
+    prep_choices.update(hubspot_names_to_claude_ok=False)  # no names: no web check
+    run = await prep_of(world, PrepClaude())
+    assert [(seen["stage"], seen["stage_count"]) for seen in run.seen] == [(2, None)]  # no news
+    assert (run.done["status"], run.done["stage"]) == ("ready", 3)
+
+
+@pytest.mark.integration
+async def test_a_prep_stopped_by_its_cap_stops_at_the_web_check_with_its_words(
+    world: World, prep_choices: dict[str, Any]
+) -> None:
+    await people_and_calls(world)
+    prep_choices.update(prep_cap_usd=Decimal("0.10"))
+    # The answer doesn't fit the form, and it already cost more than the cap: no second try.
+    run = await prep_of(world, PrepClaude((None, "0.12", [NEWS_URL])))
+    assert [seen["stage"] for seen in run.seen] == [1]
+    done = run.done
+    assert (done["status"], done["stage"], done["usual_seconds"]) == ("failed", 1, None)
+    assert "US$0.10 cap" in done["error"]
