@@ -12,6 +12,10 @@
  * modules is a report (PLAN-V31 choice 22). So "Dashboard" is caught anywhere, and "dashboard" in
  * any text with a space: words a person reads. A lone lowercase word is code: the API's paths and
  * the ticks keep `dashboards`, and so do Ctrl+K's keywords, so "dashboard" still finds Reporting.
+ *
+ * It also checks that AI work never says "Loading" (PLAN-V31 T2-3, choice 15): AI's work has its
+ * five verbs (Researching, Reviewing, Writing, Checking, Reading), and "Loading" stays for plain
+ * data, like "Loading the deals.". Each page's own test checks its piece while AI works.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
@@ -164,6 +168,56 @@ describe('the name of the Reporting tab (PLAN-V31 choice 22)', () => {
     const hits = files
       .flatMap(textsOf)
       .filter(({ text }) => saysOldName(text))
+      .map(({ file, line, text }) => `${file}:${String(line)} ${JSON.stringify(text.trim())}`)
+    expect(hits).toEqual([])
+  })
+})
+
+describe('AI work never says "Loading" (PLAN-V31 T2-3, choice 15)', () => {
+  const LOADING = /\bloading\b/i
+  /** Words that name AI, or what it does on a page. */
+  const AI_WORK = /\b(AI|Claude)\b|\b(research|review|draft|sort|summar|script|writ)\w*/i
+
+  function saysLoadingForAi(text: string): boolean {
+    return LOADING.test(text) && AI_WORK.test(text)
+  }
+
+  it('catches "Loading" said for AI work, and leaves plain data alone', () => {
+    for (const said of [
+      'Loading the AI review.',
+      'Claude is loading',
+      'Loading the script…',
+      'Loading research',
+      'Loading the summaries.',
+    ]) {
+      expect(saysLoadingForAi(said), said).toBe(true)
+    }
+    for (const plain of ['Loading the deals.', 'Loading the pre-read.', 'Reloading…']) {
+      expect(saysLoadingForAi(plain), plain).toBe(false)
+    }
+  })
+
+  it('the shared piece and the AI-made mark never say it', () => {
+    const pieceFiles = files.filter((file) => file.startsWith('components/ai-working/'))
+    expect(pieceFiles).toEqual(
+      expect.arrayContaining([
+        'components/ai-working/words.ts',
+        'components/ai-working/ai-made.tsx',
+      ]),
+    )
+    const hits = pieceFiles
+      .flatMap(textsOf)
+      .filter(({ text }) => LOADING.test(text))
+      .map(({ file, line, text }) => `${file}:${String(line)} ${JSON.stringify(text.trim())}`)
+    expect(hits).toEqual([])
+  })
+
+  it('no page says "Loading" for AI or its work', () => {
+    const loading = files.flatMap(textsOf).filter(({ text }) => LOADING.test(text))
+    // It reads the pages' plain data words, so it would see the others.
+    expect(loading.map(({ text }) => text)).toContain('Loading the deals.')
+    const hits = loading
+      .filter(({ text }) => saysLoadingForAi(text))
       .map(({ file, line, text }) => `${file}:${String(line)} ${JSON.stringify(text.trim())}`)
     expect(hits).toEqual([])
   })
