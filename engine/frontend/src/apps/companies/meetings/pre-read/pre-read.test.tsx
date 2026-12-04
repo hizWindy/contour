@@ -29,6 +29,7 @@ import { MotionRoot } from '@/components/motion'
 import { REDUCED_MOTION } from '@/lib/use-media-query'
 import { routes } from '@/router'
 import { prefetchPage } from '@/shell/prefetch'
+import { followAiWork } from '@/test/ai-work'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asPhone } from '@/test/screen'
 import { FadeSwap } from './fade-swap'
@@ -288,7 +289,8 @@ function patches(server: Server): unknown[] {
   return server.calls.filter((call) => call.method === 'PATCH').map((call) => call.body)
 }
 
-function renderPreRead(path = `/assistant/meetings/${FORM_ID}`) {
+/** The pre-read's page. `followed`: the top bar follows its draft, one the person asked for. */
+function renderPreRead(path = `/assistant/meetings/${FORM_ID}`, followed = true) {
   const router = createMemoryRouter(
     [
       { path: '/assistant/meetings', element: <h1>Client meetings</h1> },
@@ -299,6 +301,7 @@ function renderPreRead(path = `/assistant/meetings/${FORM_ID}`) {
   )
   const queryClient = createTestQueryClient()
   queryClient.setQueryData(queryKeys.auth.me(), { state: 'off' })
+  if (followed) followAiWork(queryClient, { kind: 'pre_read', id: FORM_ID })
   const result = renderWithProviders(<RouterProvider router={router} />, {
     withRouter: false,
     queryClient,
@@ -848,6 +851,14 @@ describe('a save that fails after the rep has left the page', () => {
 })
 
 describe('while it drafts', () => {
+  it("promises no notice for a draft the top bar doesn't follow, like the morning job's (PLAN-V31 choice 20)", async () => {
+    mockServer({ form: drafting({ stage: 0, usual_seconds: 20 }) })
+    renderPreRead(undefined, false)
+    const progress = await screen.findByRole('region', { name: DRAFTING })
+    expect(within(progress).getByText('Usually about 20 seconds.')).toBeInTheDocument()
+    expect(within(progress).queryByText(CAN_LEAVE)).toBeNull()
+  })
+
   it('fills each step as its real state arrives, asks every 2 seconds, and stops once it is ready', async () => {
     const server = mockServer({
       form: form(),

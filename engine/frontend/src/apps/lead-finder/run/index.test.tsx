@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Run, RunEvent } from '@/api/types'
 import { CAN_LEAVE } from '@/components/ai-working'
 import { FakeEventSource } from '@/test/fake-event-source'
-import { renderWithProviders } from '@/test/render'
+import { followAiWork } from '@/test/ai-work'
+import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import RunPage from './index'
 import RunsPage from './list'
 
@@ -111,13 +112,16 @@ function mockApi(
   return seen
 }
 
-function renderRun() {
+/** The run's page. `followed`: the top bar follows the run, the person's own (not a schedule's). */
+function renderRun(followed = true) {
+  const queryClient = createTestQueryClient()
+  if (followed) followAiWork(queryClient, { kind: 'lead_finder_run', id: RUN_ID })
   return renderWithProviders(
     <Routes>
       <Route path="/runs/:runId" element={<RunPage />} />
       <Route path="/leads/:leadId" element={<p>The lead card</p>} />
     </Routes>,
-    { route: `/runs/${RUN_ID}` },
+    { route: `/runs/${RUN_ID}`, queryClient },
   )
 }
 
@@ -288,6 +292,13 @@ describe('the run page', () => {
     // No steps of its own: the run keeps its bar and its feed.
     expect(piece?.querySelector('[data-slot=step-trail]')).toBeNull()
     expect(piece?.textContent).not.toMatch(/loading/i)
+  })
+
+  it("promises no notice for a run the top bar doesn't follow, like a schedule's (PLAN-V31 choice 20)", async () => {
+    mockApi(() => run({ mode: 'discovery', params: { cities: ['Perth'] } }))
+    renderRun(false)
+    expect(await screen.findByText('Researching new leads in Perth')).toBeInTheDocument()
+    expect(screen.queryByText(CAN_LEAVE)).toBeNull()
   })
 
   it('waits to start while the run is queued', async () => {

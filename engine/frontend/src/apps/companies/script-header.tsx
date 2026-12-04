@@ -22,6 +22,7 @@
 import { RefreshCw } from 'lucide-react'
 import { useId } from 'react'
 import type { ToneKey } from '@/api/hooks/script'
+import { useAiWorkFollows } from '@/api/hooks/ai-work'
 import type { PrepOut, StyleUsed } from '@/api/types'
 import { AiMadeMark, AiWorking, aiTask, readingNow } from '@/components/ai-working'
 import { Button } from '@/components/ui/button'
@@ -129,6 +130,8 @@ function statusWords({ madeFrom, prep, running }: ScriptHeaderProps): string {
 export function ScriptHeader(props: ScriptHeaderProps) {
   const { enabled, running, stage, failed, canResearch = true, onResearch } = props
   const hint = useId()
+  // "We'll tell you when it's done" only when the top bar follows it: the person's own prep.
+  const followed = useAiWorkFollows('call_prep', running ? props.prep?.id : null)
   const work = prepSteps(props.company, props.namesOk, stage)
   const tone = props.madeFrom === 'claude' ? toneHint(props.prep?.tone_used, props.toneNow) : null
   const copy = copyWords(props.copyAt)
@@ -180,7 +183,7 @@ export function ScriptHeader(props: ScriptHeaderProps) {
           now={readingNow(props.prep?.stage_count)}
           usualSeconds={props.prep?.usual_seconds}
           ahead={props.prep?.waiting_ahead}
-          canLeave
+          canLeave={followed}
         />
       ) : null}
     </div>

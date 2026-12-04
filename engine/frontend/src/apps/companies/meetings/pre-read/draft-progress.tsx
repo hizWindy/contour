@@ -17,6 +17,7 @@
  */
 import { RefreshCw } from 'lucide-react'
 import { useId } from 'react'
+import { useAiWorkFollows } from '@/api/hooks/ai-work'
 import { isStillDrafting, useRedraftMeetingForm } from '@/api/hooks/meetings'
 import type { MeetingFormOut } from '@/api/types'
 import { useCanWrite } from '@/auth/can'
@@ -34,6 +35,9 @@ export function DraftProgress({ form, className }: { form: MeetingFormOut; class
   const state: AiWorkState =
     form.status === 'failed' ? 'failed' : form.status === 'drafting' ? 'working' : 'done'
   const task = aiTask('pre_read', form.meeting.company_name)
+  // "We'll tell you when it's done" only when the top bar follows it: a pre-read the person asked
+  // for, not the morning job's.
+  const followed = useAiWorkFollows('pre_read', form.id)
 
   // Try again is the redraft, with what one costs and what the drafts have cost so far.
   const retry = canWrite ? (
@@ -73,7 +77,7 @@ export function DraftProgress({ form, className }: { form: MeetingFormOut; class
         state={state}
         stage={draftStage(form)}
         usualSeconds={form.usual_seconds}
-        canLeave
+        canLeave={followed}
         reason={state === 'failed' ? failedReason(form.error) : null}
         retry={retry}
       />

@@ -25,6 +25,7 @@
  */
 import { RefreshCw, RotateCcw } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useAiWorkFollows } from '@/api/hooks/ai-work'
 import type { DealOut, DealReviewOut, ReviewLine } from '@/api/types'
 import { AiMadeMark, AiWorking, aiTask, readingNow } from '@/components/ai-working'
 import { Button } from '@/components/ui/button'
@@ -234,6 +235,8 @@ export function ReviewSection({
   const task = company ? named : { ...named, subject: THIS_DEAL }
   // The review on its way, as the server counts it; a start still on its way is at its first step.
   const under = review?.status === 'reviewing' ? review : undefined
+  // "We'll tell you when it's done" only when the top bar follows it: the person's own review.
+  const followed = useAiWorkFollows('deal_review', under?.id)
 
   // The piece under the review: Claude's review on its way, or why it didn't finish.
   let work: ReactNode = null
@@ -268,7 +271,7 @@ export function ReviewSection({
           now={readingNow(under?.stage_count)}
           usualSeconds={under?.usual_seconds}
           ahead={under?.waiting_ahead}
-          canLeave
+          canLeave={followed}
         />
       )
     } else if (waiting) {

@@ -14,6 +14,7 @@
  */
 import { CircleAlert } from 'lucide-react'
 import { useId } from 'react'
+import { useAiWorkFollows } from '@/api/hooks/ai-work'
 import type { ReportRow } from '@/api/types'
 import { AiWorking, aiTask } from '@/components/ai-working'
 import { SourceLink } from '@/components/source-link'
@@ -83,13 +84,15 @@ export function ResearchRunning({
   const titleId = useId()
   const { state, lost } = useFindings(row.id, { enabled: true, check })
   const lines = state.feed.filter((item) => SHOWN.has(item.type))
+  // "We'll tell you when it's done" only when the top bar follows it: the person's own research.
+  const followed = useAiWorkFollows('research', row.id)
   return (
     <Card role="region" aria-labelledby={titleId} className="gap-4 px-6">
       <div className="flex flex-col gap-1">
         <AiWorking
           {...aiTask('research', row.company)}
           state={state.finished ? 'done' : 'working'}
-          canLeave
+          canLeave={followed}
           announce={false}
           titleAs="h2"
           titleId={titleId}

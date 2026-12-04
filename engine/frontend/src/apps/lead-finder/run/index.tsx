@@ -29,6 +29,7 @@ import { Link, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiProblem } from '@/api/client'
 import { refreshLeads, useCancelRun, useResumeRun, useRun } from '@/api/hooks'
+import { useAiWorkFollows } from '@/api/hooks/ai-work'
 import { queryKeys } from '@/api/query'
 import type { Run } from '@/api/types'
 import { useCan, useCanWrite, useIsPlatformAdmin } from '@/auth/can'
@@ -143,6 +144,9 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
   // Resume goes on with a run whose stream had closed at its end, so the stream opens again.
   const [streamKey, setStreamKey] = useState(0)
   const events = useRunEvents(runId, { restartKey: streamKey })
+  // "We'll tell you when it's done" only when the top bar follows it: the person's own run, not a
+  // schedule's or a teammate's.
+  const followed = useAiWorkFollows('lead_finder_run', runId)
   // Research again on a lead: someone waits for it, so its wait at Claude shows (PLAN-V26 T1-2).
   // The stream doesn't carry the wait, so only such a run is read again while it goes.
   const watched =
@@ -277,7 +281,7 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
                 <AiWorking
                   {...aiTask('lead_finder_run', runSubject(final))}
                   state={work}
-                  canLeave
+                  canLeave={followed}
                   // The stream doesn't carry the wait: only a Research again is read for it.
                   ahead={watched ? run.waiting_ahead : null}
                 />

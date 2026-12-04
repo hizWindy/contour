@@ -21,6 +21,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { todayKey } from '@/api/hooks/assistant'
 import { queryKeys } from '@/api/query'
 import { AI_MADE, CAN_LEAVE } from '@/components/ai-working'
+import { followAiWork } from '@/test/ai-work'
 import { renderWithProviders, startManualClock } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import DealPage from './deal-page'
@@ -287,7 +288,9 @@ describe.each([
     size()
     exactClock()
     dealServer({ reads: 2, ahead: null, calls: 8, usual: 20 })
-    renderDeal()
+    const { queryClient } = renderDeal()
+    // The top bar follows the review this person starts, so the piece says they can leave.
+    followAiWork(queryClient, { kind: 'deal_review', id: STARTED_ID })
     await opened()
     const part = reviewPart()
     await wait(2100)
@@ -324,6 +327,21 @@ describe.each([
       await within(part).findByText('Call the CFO before the board meets on Friday.'),
     ).toBeInTheDocument()
     expect(working(part)).toBeNull()
+    expect(within(part).queryByText(CAN_LEAVE)).toBeNull()
+  })
+
+  it("promises no notice for a review the top bar doesn't follow, like a teammate's (PLAN-V31 choice 20)", async () => {
+    size()
+    exactClock()
+    dealServer({ reads: 2, ahead: null, calls: 8, usual: 20 })
+    const { queryClient } = renderDeal()
+    // The top bar holds only another review: this one is someone else's, or the morning job's.
+    followAiWork(queryClient, { kind: 'deal_review', id: REVIEW_ID })
+    await opened()
+    const part = reviewPart()
+    await wait(2100)
+    expect(await within(part).findByText(REVIEWING)).toBeInTheDocument()
+    expect(within(part).getByText('Usually about 20 seconds.')).toBeInTheDocument()
     expect(within(part).queryByText(CAN_LEAVE)).toBeNull()
   })
 

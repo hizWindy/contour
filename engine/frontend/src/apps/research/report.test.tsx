@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
 import { AI_MADE, CAN_LEAVE } from '@/components/ai-working'
+import { followAiWork } from '@/test/ai-work'
 import { FakeEventSource } from '@/test/fake-event-source'
 import { mockApi } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
@@ -29,9 +30,11 @@ import {
 
 const REPORT = `/api/v1/companies/research/reports/${REPORT_ID}`
 
-function renderReport(me: SignIn = { state: 'off' }) {
+/** The report's page. `followed`: the top bar follows its research, the person's own. */
+function renderReport(me: SignIn = { state: 'off' }, followed = true) {
   const queryClient = createTestQueryClient()
   queryClient.setQueryData(queryKeys.auth.me(), me)
+  if (followed) followAiWork(queryClient, { kind: 'research', id: REPORT_ID })
   return renderWithProviders(
     <Routes>
       <Route path="/research/:reportId" element={<ReportPage />} />
@@ -69,6 +72,15 @@ function navy(): string[] {
     (button) => button.textContent,
   )
 }
+
+describe('the AI working piece', () => {
+  it("promises no notice for a research the top bar doesn't follow, like a teammate's (PLAN-V31 choice 20)", async () => {
+    mockApi({ '/api/v1/auth/me': SIGN_IN_OFF, [REPORT]: () => Response.json(running()) })
+    renderReport(undefined, false)
+    const card = await screen.findByRole('region', { name: 'Researching Northwind' })
+    expect(within(card).queryByText(CAN_LEAVE)).toBeNull()
+  })
+})
 
 describe.each([
   ['a laptop (1440px)', asLaptop],

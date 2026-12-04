@@ -14,7 +14,8 @@ import type {
   MyLastNote,
 } from '@/api/types'
 import { AI_MADE, CAN_LEAVE, EDITED_BY_YOU } from '@/components/ai-working'
-import { renderWithProviders } from '@/test/render'
+import { followAiWork } from '@/test/ai-work'
+import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { BeforeYouDial, type BeforeYouDialProps } from './before-you-dial'
 import { SourcesContext } from './guide-sources'
 import { ScriptHeader, type ScriptHeaderProps } from './script-header'
@@ -492,7 +493,8 @@ function made(changes: Partial<PrepOut> = {}): PrepOut {
   }
 }
 
-function renderHeader(changes: Partial<ScriptHeaderProps> = {}) {
+/** Call prep's header. `followed`: the top bar follows its prep, the person's own. */
+function renderHeader(changes: Partial<ScriptHeaderProps> = {}, followed = false) {
   const onResearch = vi.fn()
   const props: ScriptHeaderProps = {
     madeFrom: 'claude',
@@ -507,7 +509,9 @@ function renderHeader(changes: Partial<ScriptHeaderProps> = {}) {
     onResearch,
     ...changes,
   }
-  return { ...renderWithProviders(<ScriptHeader {...props} />), onResearch }
+  const queryClient = createTestQueryClient()
+  if (followed && props.prep) followAiWork(queryClient, { kind: 'call_prep', id: props.prep.id })
+  return { ...renderWithProviders(<ScriptHeader {...props} />, { queryClient }), onResearch }
 }
 
 /** The AI working piece's steps for Northwind's call prep, as a screen reader reads them. */
@@ -609,23 +613,37 @@ describe('"Research again" in the script header', () => {
   })
 
   it('says what call prep reads, how long it usually takes, the wait and that you can leave', () => {
-    renderHeader({
-      madeFrom: 'hubspot',
-      prep: made({
-        status: 'searching',
+    renderHeader(
+      {
+        madeFrom: 'hubspot',
+        prep: made({
+          status: 'searching',
+          stage: 1,
+          stage_count: { what: 'news_items', count: 12 },
+          usual_seconds: 40,
+          waiting_ahead: 1,
+        }),
+        running: true,
         stage: 1,
-        stage_count: { what: 'news_items', count: 12 },
-        usual_seconds: 40,
-        waiting_ahead: 1,
-      }),
-      running: true,
-      stage: 1,
-    })
+      },
+      true,
+    )
     expect(screen.getByText('Reading 12 news items')).toBeInTheDocument()
     expect(screen.getByText('Usually about 40 seconds.')).toBeInTheDocument()
     expect(screen.getByText(CAN_LEAVE)).toBeInTheDocument()
     expect(screen.getByText('Waiting for Claude: 1 ahead of you.')).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/loading/i)
+  })
+
+  it("promises no notice for a prep the top bar doesn't follow, like the morning search ahead's (PLAN-V31 choice 20)", () => {
+    renderHeader({
+      madeFrom: 'hubspot',
+      prep: made({ status: 'searching', stage: 1, usual_seconds: 40 }),
+      running: true,
+      stage: 1,
+    })
+    expect(screen.getByText('Usually about 40 seconds.')).toBeInTheDocument()
+    expect(screen.queryByText(CAN_LEAVE)).toBeNull()
   })
 
   it('leaves out the web check while names stay off: the stage counts past it', () => {

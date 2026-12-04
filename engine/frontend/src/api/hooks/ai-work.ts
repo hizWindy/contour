@@ -62,6 +62,21 @@ export interface AiWorkOptions {
   keepAsking?: (answer: AiWorkOut) => boolean
 }
 
+/**
+ * Whether the top bar follows this task, so its page may say "You can leave this page. We'll tell
+ * you when it's done." (choices 14 and 20): it is in the person's own list, running. A schedule's
+ * run, a teammate's task and the morning job's never are. It asks the server nothing: it reads the
+ * sign's last answer, which a start brings up to date (`onWriteDone`), so the line shows a moment
+ * after the work starts, and never while the sign doesn't ask (signed out).
+ */
+export function useAiWorkFollows(kind: AiWorkItem['kind'], id: string | null | undefined): boolean {
+  const { data } = useQuery({ ...aiWorkQueryOptions(), enabled: false })
+  if (!id || data === undefined) return false
+  return data.items.some(
+    (item) => item.kind === kind && item.id === id && item.status === 'running',
+  )
+}
+
 export function useAiWork({ enabled, keepAsking }: AiWorkOptions) {
   const client = useQueryClient()
   const work = useQuery({
