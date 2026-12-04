@@ -347,6 +347,7 @@ def evaluate[F](
     if current.met and target is not None:
         status = "on_track"
     risk = spec.risk(facts, who, settings) if spec.risk is not None else None
+    at_risk_words = risk_line(risk) if risk is not None else None
     if current.words is not None:
         value_text = current.words
     elif current.value is not None:
@@ -378,10 +379,16 @@ def evaluate[F](
         status=status,
         status_word=STATUS_WORDS[status] if status is not None else None,
         amber=status in AMBER,
-        note=spec.note(current, facts, who) if spec.note is not None else None,
+        # A card's own note gives way to its risk line: "Worth A$600K in all." beside "A$1.05M at
+        # risk in 2 quiet or overdue deals" would be two sums of money on one card.
+        note=(
+            spec.note(current, facts, who)
+            if spec.note is not None and at_risk_words is None
+            else None
+        ),
         headline=headline,
         risk_value=risk.value if risk is not None else None,
-        risk_line=risk_line(risk) if risk is not None else None,
+        risk_line=at_risk_words,
         to_go_line=to_go_line(spec, current.value, target),
         target_hit=target_hit(spec, status, current.value, target),
     )

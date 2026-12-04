@@ -402,7 +402,9 @@ def test_deals_gone_quiet_are_open_deals_with_no_contact_for_14_days_the_biggest
     )
     assert (found.card.target, found.card.target_line) == (D(0), "Target: none")
     assert found.card.meaning == "Open deals with no contact for 14 days or more"
-    assert found.card.note == "Worth A$3.6M in all."
+    # The money is the risk line's (T4-3), so the card's own sum gives way (one sum a card).
+    assert found.card.note is None
+    assert found.card.risk_line == "A$3.85M at risk in 4 quiet or overdue deals"
     assert trend(found.card) == [None] * 7 + [D(3)]
     assert card(QUIET_DEALS, today_quiet_days=8).value == D(4)  # o3, 9 days, joins
     assert card(QUIET_DEALS, today_quiet_days=8).meaning == (
@@ -474,7 +476,7 @@ def test_the_value_at_risk_for_just_me_and_its_words() -> None:
 def test_the_value_at_risk_hides_when_its_setting_is_off() -> None:
     off = card(QUIET_DEALS, sales_show_value_at_risk=False)
     assert (off.value, off.risk_value, off.risk_line) == (D(3), None, None)
-    assert off.note == "Worth A$3.6M in all."  # the card is as it was
+    assert off.note == "Worth A$3.6M in all."  # the card is as it was, with its own sum
     assert QUIET_DEALS.risk is not None
     assert "sales_show_value_at_risk" in SALES_MODULE.settings_used  # a change counts again
 
