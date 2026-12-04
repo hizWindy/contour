@@ -11,8 +11,10 @@ from pydantic import TypeAdapter
 from pydantic.json_schema import JsonSchemaMode
 from starlette.types import ASGIApp
 
+from core.ai_tasks import tasks_of
 from core.api import (
     activity,
+    ai_tasks,
     coresignal,
     data,
     data_edits,
@@ -199,6 +201,7 @@ def create_app() -> FastAPI:
         redoc_url="/redoc" if pages else None,
         openapi_url="/openapi.json" if pages else None,
     )
+    tasks_of(specs)  # a wrong row in Admin's AI tasks stops the start (PLAN-V31 choice 11)
     app.state.apps = specs
     app.state.client_ip_header = settings.client_ip_header  # None unless behind App Platform
     # The guard is added first, so it is inside the CORS layer (a 401 still carries its headers)
@@ -227,6 +230,7 @@ def create_app() -> FastAPI:
     api.include_router(runs_read.router)  # before runs: the estimate and summary paths come first
     api.include_router(runs.router)
     api.include_router(settings_routes.router)
+    api.include_router(ai_tasks.router)  # Admin's AI tasks (PLAN-V31 choice 11)
     for spec in specs:
         if spec.schedule_router is not None:  # a project's own schedule controls (PLAN-V13 T1-3)
             api.include_router(

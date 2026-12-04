@@ -70,6 +70,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.lead_finder.ai_tasks import EXTRACT, RESEARCH, WHY
 from apps.lead_finder.context import CreditMeter, Origin, ResearchContext, Signal
 from apps.lead_finder.coresignal_company import (
     HUBSPOT_MAYBE_WAITING,
@@ -181,6 +182,7 @@ from apps.lead_finder.sourcing import (
 )
 from apps.lead_finder.tables import LIMITS, Lead, clip, company_key
 from apps.lead_finder.why import WhyNow, WhySkipped, why_skip, write_why_now
+from core.ai_tasks import AITaskSettings, TaskClaude, ai_task_settings
 from core.api.models import optional_in_types
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import Claude, ClaudeError, ClaudeUnavailable, Reply, WebTools
@@ -592,11 +594,12 @@ class Job:
         chosen = {"search": models.search, "extract": models.extract, "why": models.why}[step]
         return chosen or self.settings.model_for(step)
 
-    @property
-    def effort(self) -> str:
-        """The effort of every request of the research: the searches, the two answer forms and
-        Why now (PLAN-V21 T1-1). Other projects keep `claude_effort`."""
-        return self.settings.claude_effort_research
+    def task(self, step: Literal["search", "extract", "why"]) -> AITaskSettings:
+        """The step's row in Admin's AI tasks (PLAN-V31 choice 11), with the model the run started
+        with. With nothing set, the searches, the two answer forms and Why now all think at
+        `claude_effort_research` (PLAN-V21 T1-1)."""
+        row = {"search": RESEARCH, "extract": EXTRACT, "why": WHY}[step]
+        return ai_task_settings(self.settings, row, model=self.model(step))
 
 
 def run_lead_id(run_id: uuid.UUID, key: str) -> uuid.UUID:
@@ -921,16 +924,17 @@ async def why_now_for_lead(
     if skipped is not None:
         return card.model_copy(update={"why_now_skipped": skipped})
     now = datetime.now(UTC)
+    task = ai_task_settings(settings, WHY)  # its row in Admin's AI tasks (PLAN-V31 choice 11)
     outcome = await write_why_now(
         card,
-        claude=claude,
+        claude=TaskClaude(claude, task),  # its Think first and output limit too
         budget=Budget(
             settings.company_cap_usd,
             settings.company_max_searches,
             request_reserve_usd=settings.request_reserve_usd,
         ),
-        model=settings.model_for("why"),
-        effort=settings.claude_effort_research,  # PLAN-V21 T1-1
+        model=task.model,
+        effort=task.effort,  # with nothing set, claude_effort_research (PLAN-V21 T1-1)
         rules=rules,
         today=today or now.date(),
         now=now,
@@ -1172,12 +1176,13 @@ async def _why_now(session: AsyncSession, job: Job, claude: Claude, card: LeadCa
     if skipped is not None:
         return card.model_copy(update={"why_now": None, "why_now_skipped": skipped})
     await session.commit()  # no connection waits on Claude
+    task = job.task("why")
     outcome = await write_why_now(
         card,
-        claude=claude,
+        claude=TaskClaude(claude, task),  # its Think first and output limit too
         budget=job.budget,
-        model=job.model("why"),
-        effort=job.effort,
+        model=task.model,
+        effort=task.effort,
         rules=job.rules,
         today=job.today,
         now=datetime.now(UTC),
@@ -1212,6 +1217,7 @@ async def _search(job: Job, claude: Claude, prompts: list[tuple[str, str]]) -> N
     (`acquire_request`) until an earlier one ends and its hold shrinks to its real cost.
     """
     settings = job.settings
+    task = job.task("search")
 
     async def one(angle: str, prompt: str) -> tuple[str, Reply[AngleNotes] | None]:
         try:
@@ -1233,8 +1239,10 @@ async def _search(job: Job, claude: Claude, prompts: list[tuple[str, str]]) -> N
                     max_fetches=settings.fetches_per_request,
                     blocked_domains=job.blocked,
                 ),
-                model=job.model("search"),
-                effort=job.effort,
+                model=task.model,
+                effort=task.effort,
+                max_tokens=task.max_tokens,
+                thinking=task.thinking,
             )
         except BaseException as error:  # the hold goes back whatever happens, even a cancel
             job.budget.release(granted)
@@ -1303,8 +1311,8 @@ async def _deep_search(job: Job, claude: Claude, covered: set[str]) -> None:
         covered=frozenset(answered),
         known=(*(note.claim for note in job.notes), *office),
         system=research_prompt().text,
-        model=job.settings.model_deep,
-        effort=job.effort,
+        # Its own model, and the research row's effort, Think first and output limit (PLAN-V31)
+        task=ai_task_settings(job.settings, RESEARCH, model=job.settings.model_deep),
         blocked=job.blocked,
         fetches=job.settings.fetches_per_request,
     )
@@ -1736,6 +1744,7 @@ async def _ask_form(
 ) -> BaseModel | None:
     """One request for one of the two forms. A failed check is retried once. None when it could
     not be filled, with the reason in the problems under `what`."""
+    task = job.task("extract")
     for attempt in range(2):
         try:
             job.budget.check()
@@ -1747,8 +1756,10 @@ async def _ask_form(
                 system=prompt.text,
                 prompt=_notes_prompt(job) + FORM_PART_LINE,
                 form=form,
-                model=job.model("extract"),
-                effort=job.effort,
+                model=task.model,
+                effort=task.effort,
+                max_tokens=task.max_tokens,
+                thinking=task.thinking,
             )
         except ClaudeUnavailable:
             raise

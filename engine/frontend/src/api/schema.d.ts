@@ -4,6 +4,46 @@
  */
 
 export interface paths {
+    "/ai/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin's AI tasks
+         * @description One row for each kind of request to Claude, each project's rows together (`group`), the projects in the server's order. A row has its model, its effort, Think first (`shown` only for Claude Sonnet 5.5) and its output limit, each with the setting that changes it through `PATCH /settings` and what Reset gives back. Then how long one request usually takes (the median of the last 30 days, null with fewer than 5 timed requests), and its requests and failures in that time. A change to a row's own settings changes no other row. Free: it asks Claude nothing.
+         */
+        get: operations["list_ai_tasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ai/tasks/{key}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put one AI task back to its defaults
+         * @description Deletes the overrides of the row's own four settings (its model, effort, Think first and output limit), so it follows its defaults again, and gives the row as it is then. A row with no override is fine. Every other setting stays as it is. An unknown `key` is a 404 `ai_task_not_found`.
+         */
+        post: operations["reset_ai_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/log": {
         parameters: {
             query?: never;
@@ -3070,7 +3110,7 @@ export interface paths {
         head?: never;
         /**
          * Change some settings
-         * @description Only the settings in `values` change. A value outside its limits is a 422 whose error field is `body.values.<key>` (like `body.values.run_cap_usd`, the same style as every other 422), and then nothing changes. Send a decimal setting (money and shares) as a string like "15.00", and an int setting as a number. A change applies to the next run and the next request. A run in progress keeps the caps it started with. The browser's own speech service (`voice_tool` `browser_service`) sends the voice to Google or Microsoft, so it waits for Levi's OK, set only on the server (`browser_speech_ok`, a read-only row). Until then, `voice_tool` `browser_service` is a 422 `browser_speech_off` (with `body.values.voice_tool`), and nothing changes.
+         * @description Only the settings in `values` change. A value outside its limits is a 422 whose error field is `body.values.<key>` (like `body.values.run_cap_usd`, the same style as every other 422), and then nothing changes. Send a decimal setting (money and shares) as a string like "15.00", and an int setting as a number. A change applies to the next run and the next request. A run in progress keeps the caps it started with. The browser's own speech service (`voice_tool` `browser_service`) sends the voice to Google or Microsoft, so it waits for Levi's OK, set only on the server (`browser_speech_ok`, a read-only row). Until then, `voice_tool` `browser_service` is a 422 `browser_speech_off` (with `body.values.voice_tool`), and nothing changes. A change that would leave one of Admin's AI tasks on Claude Sonnet 5.5 with Think first off at extra high or max effort is a 422 naming the settings it changed (PLAN-V31).
          */
         patch: operations["update_settings"];
         trace?: never;
@@ -3085,7 +3125,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Put one setting back to its default */
+        /**
+         * Put one setting back to its default
+         * @description Removes the setting's override, so it goes back to its default. A default that would leave one of Admin's AI tasks on Claude Sonnet 5.5 with Think first off at extra high or max effort is a 422, as a change is, and nothing changes (PLAN-V31).
+         */
         delete: operations["reset_setting_to_default"];
         options?: never;
         head?: never;
@@ -3156,6 +3199,78 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AITaskOut
+         * @description One row of Admin's AI tasks.
+         */
+        AITaskOut: {
+            /**
+             * About
+             * @description What it does, in one sentence
+             */
+            about: string;
+            effort: components["schemas"]["ChoicePart"];
+            /**
+             * Failures
+             * @description Of those, the answers that didn't fit the form: cut off, refused or off the form. A request that failed before Claude answered isn't counted
+             */
+            failures: number;
+            /**
+             * Group
+             * @description The project it belongs to, in words
+             * @example Companies
+             */
+            group: string;
+            /**
+             * Key
+             * @example deal_review
+             */
+            key: string;
+            model: components["schemas"]["ChoicePart"];
+            /**
+             * Name
+             * @description In words
+             * @example Deal review
+             */
+            name: string;
+            output_limit: components["schemas"]["OutputLimitPart"];
+            /**
+             * Overridden
+             * @description One of its own settings is changed, so Reset does something
+             */
+            overridden: boolean;
+            /**
+             * Requests
+             * @description Its requests in the last 30 days
+             */
+            requests: number;
+            /**
+             * Steps
+             * @description Its steps in the request log. One ending in * is every step that starts so
+             * @example [
+             *       "deal_review"
+             *     ]
+             */
+            steps: string[];
+            think_first: components["schemas"]["ThinkFirstPart"];
+            /**
+             * Usual Ms
+             * @description How long one request usually takes, in milliseconds: the median of the last 30 days. Null with fewer than 5 timed requests
+             * @example 21500
+             */
+            usual_ms: number | null;
+        };
+        /** AITasksOut */
+        AITasksOut: {
+            /**
+             * Days
+             * @description How far back the usual time and the failures look
+             * @example 30
+             */
+            days: number;
+            /** Tasks */
+            tasks: components["schemas"]["AITaskOut"][];
+        };
         /**
          * AccountPickOut
          * @description One company worth a call this month.
@@ -5139,6 +5254,34 @@ export interface components {
             current: string;
             /** New */
             new: string;
+        };
+        /**
+         * ChoicePart
+         * @description A row's model or its effort.
+         */
+        ChoicePart: {
+            /**
+             * Choices
+             * @description What it may be set to now. For the effort with Think first off on Claude Sonnet 5.5: low, medium or high only
+             */
+            choices: string[];
+            /**
+             * Default
+             * @description What Reset gives back: what a blank one follows
+             */
+            default: string;
+            /**
+             * Setting
+             * @description The setting to change with PATCH /settings
+             * @example model_deal_review
+             */
+            setting: string;
+            /**
+             * Value
+             * @description In use now
+             * @example claude-sonnet-5-5
+             */
+            value: string;
         };
         /**
          * Cities
@@ -10807,6 +10950,36 @@ export interface components {
              */
             value: string;
         };
+        /** OutputLimitPart */
+        OutputLimitPart: {
+            /**
+             * Follows Effort
+             * @description True while the setting is blank: the limit is the effort's own
+             */
+            follows_effort: boolean;
+            /**
+             * Max
+             * @example 128000
+             */
+            max: number;
+            /**
+             * Min
+             * @example 1000
+             */
+            min: number;
+            /**
+             * Setting
+             * @description Send a number to set it, or null to follow the effort again
+             * @example max_tokens_deal_review
+             */
+            setting: string;
+            /**
+             * Value
+             * @description The most Claude may write in one answer, thinking included
+             * @example 32000
+             */
+            value: number;
+        };
         /** OwnerChoice */
         OwnerChoice: {
             /**
@@ -15496,6 +15669,34 @@ export interface components {
             /** Total Cost Usd */
             total_cost_usd: string;
         };
+        /** ThinkFirstPart */
+        ThinkFirstPart: {
+            /**
+             * Efforts When Off
+             * @description The efforts allowed while it is off
+             * @example [
+             *       "low",
+             *       "medium",
+             *       "high"
+             *     ]
+             */
+            efforts_when_off: string[];
+            /**
+             * Setting
+             * @example think_first_deal_review
+             */
+            setting: string;
+            /**
+             * Shown
+             * @description Only for Claude Sonnet 5.5, the one model whose thinking can be turned off. Hidden, a value left off does nothing
+             */
+            shown: boolean;
+            /**
+             * Value
+             * @description On: Claude thinks before it answers, as much as it likes
+             */
+            value: boolean;
+        };
         /**
          * Tiers
          * @description The lowest score of each tier. Under `c` is Discard.
@@ -17006,6 +17207,246 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_ai_tasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AITasksOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    reset_ai_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AITaskOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     sign_in_log: {
         parameters: {
             query?: {

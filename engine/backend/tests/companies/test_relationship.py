@@ -29,8 +29,10 @@ from apps.companies.schemas import (
     CompanyPerson,
     Relationship,
 )
+from core.ai_tasks import AITaskSettings
 
 TODAY = date(2026, 11, 12)
+SONNET = AITaskSettings("claude-sonnet-5-5", "medium", None, None)
 
 
 def a_deal(
@@ -249,7 +251,8 @@ def test_the_prompt_says_dont_introduce_for_every_stage_but_cold(name: str) -> N
         cap_usd=Decimal("0.25"),
         max_searches=3,
         reuse_days=7,
-        model="claude-sonnet-5-5",
+        web_task=SONNET,
+        script_task=SONNET,
     )
     prompt = _prompt(pack, context, web=False)
     assert "Relationship stage:" in prompt and "(F3)" in prompt

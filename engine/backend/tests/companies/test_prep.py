@@ -523,12 +523,14 @@ async def test_a_cut_off_prep_is_tried_again_at_low_effort_and_saved(
     world: World, settings: dict[str, Any], claude: FakeClaude, runner: PrepRunner
 ) -> None:
     await people_and_calls(world)
+    settings.update(claude_effort="medium")  # the server's own settings may say another
     claude.cut_offs = 1
     async with signed_in_as(world, "mia", ["companies"]) as client:
         prep = await ask_and_finish(client, runner, contact_id="c1")
     assert prep["status"] == "ready" and prep["script"] is not None
     first, second = claude.asked
-    assert (first["effort"], first["max_tokens"]) == (None, None)  # the task's own settings
+    # Its row in Admin's AI tasks: with nothing set, claude_effort and the effort's own limit
+    assert (first["effort"], first["max_tokens"]) == ("medium", None)
     assert (second["effort"], second["max_tokens"]) == ("low", 32_000)  # medium's limit
     assert second["prompt"] == first["prompt"]  # the same question, not "answer in the form"
     assert first["web"] is not None and second["web"] is None  # the web was checked already
@@ -542,13 +544,15 @@ async def test_a_prep_that_misses_the_form_keeps_its_second_try(
     world: World, settings: dict[str, Any], claude: FakeClaude, runner: PrepRunner
 ) -> None:
     await people_and_calls(world)
+    settings.update(claude_effort="medium")  # the server's own settings may say another
     claude.replies = [(None, "0.03", [NEWS_URL])]
     async with signed_in_as(world, "mia", ["companies"]) as client:
         prep = await ask_and_finish(client, runner, contact_id="c1")
     assert prep["status"] == "ready"
     first, second = claude.asked
     assert second["prompt"] == first["prompt"] + FORM_MISS
-    assert (second["effort"], second["max_tokens"], second["web"]) == (None, None, None)
+    # The same as the first: the row's effort and the effort's own limit, now without the web
+    assert (second["effort"], second["max_tokens"], second["web"]) == ("medium", None, None)
     assert [effort for _, effort, _, _ in await logged_tries(world)] == ["medium", "medium"]
 
 

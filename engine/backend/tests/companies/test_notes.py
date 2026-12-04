@@ -34,7 +34,6 @@ from apps.companies.app import stop_background
 from apps.companies.note_dates import DATE_FORMS, Unreadable, When, read_when, task_day
 from apps.companies.note_fields import note_fields
 from apps.companies.notes import (
-    EFFORT,
     NOT_IN_HUBSPOT,
     PROMPT_VERSION,
     RETRY,
@@ -779,7 +778,7 @@ async def test_a_sort_fills_the_card_and_logs_its_cost(
     assert asked["form"] is NoteAnswer and asked["web"] is None
     assert (asked["model"], asked["effort"], asked["max_continues"]) == (
         "claude-haiku-5-5",
-        EFFORT,
+        "medium",  # effort_call_notes, as it was fixed in code before PLAN-V31
         0,
     )
     [logged] = await searches(session_factory)

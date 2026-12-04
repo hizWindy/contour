@@ -36,6 +36,7 @@ from datetime import date, timedelta
 
 from pydantic import BaseModel, ConfigDict
 
+from apps.lead_finder.ai_tasks import DISCOVER
 from apps.lead_finder.context import OnReply, Signal
 from apps.lead_finder.fields import Candidate, Candidates
 from apps.lead_finder.prompts import discover_prompt
@@ -64,6 +65,7 @@ from apps.lead_finder.steps.plan import (
     sweep_label,
     sweep_searches,
 )
+from core.ai_tasks import ai_task_settings
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import Claude, ClaudeError, ClaudeUnavailable, Reply, WebTools
 from core.config import Settings
@@ -420,6 +422,9 @@ async def discover_slice(
         reserved = budget.reserve_request(settings.slice_max_searches)
     except BudgetSpent as stop:
         return failed(f"skipped. {stop}.")
+    # Its row in Admin's AI tasks (PLAN-V31 choice 11): with nothing set, model_discover (else
+    # claude_model) at claude_effort_discover (PLAN-V21 T1-1)
+    task = ai_task_settings(settings, DISCOVER)
     try:
         reply = await claude.ask(
             system=discover_prompt().text,
@@ -430,9 +435,11 @@ async def discover_slice(
                 max_fetches=settings.fetches_per_request,
                 blocked_domains=blocked,
             ),
-            model=settings.model_for("discover"),
-            effort=settings.claude_effort_discover,  # PLAN-V21 T1-1
+            model=task.model,
+            effort=task.effort,
             max_continues=DISCOVER_MAX_CONTINUES,
+            max_tokens=task.max_tokens,
+            thinking=task.thinking,
         )
     except BaseException as error:  # the hold goes back whatever happens, even a cancel
         budget.release(reserved)

@@ -8,8 +8,9 @@ come from engine/.env and show as read-only rows. The rules and the checks are i
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path
+from fastapi import APIRouter, Path, Request
 
+from core import ai_tasks
 from core.api.deps import SessionDep
 from core.api.models import SafeText
 from core.api.signin import PlatformAdminDep
@@ -50,23 +51,33 @@ async def read_settings(session: SessionDep, admin: PlatformAdminDep) -> Setting
         'string like "15.00", and an int setting as a number. A change applies to the next '
         "run and the next request. A run in progress keeps the caps it started with. "
         f"{BROWSER_SPEECH}, `voice_tool` `browser_service` is a 422 `browser_speech_off` (with "
-        "`body.values.voice_tool`), and nothing changes."
+        "`body.values.voice_tool`), and nothing changes. A change that would leave one of "
+        "Admin's AI tasks on Claude Sonnet 5.5 with Think first off at extra high or max effort "
+        "is a 422 naming the settings it changed (PLAN-V31)."
     ),
 )
 async def update_settings(
-    body: SettingsPatch, session: SessionDep, admin: PlatformAdminDep
+    body: SettingsPatch, request: Request, session: SessionDep, admin: PlatformAdminDep
 ) -> SettingsOut:
-    return await service.patch_settings(session, body.values)
+    check = ai_tasks.settings_check(request.app.state.apps)
+    return await service.patch_settings(session, body.values, check=check)
 
 
 @router.delete(
     "/{key}",
     response_model=SettingsOut,
     summary="Put one setting back to its default",
+    description=(
+        "Removes the setting's override, so it goes back to its default. A default that would "
+        "leave one of Admin's AI tasks on Claude Sonnet 5.5 with Think first off at extra high or "
+        "max effort is a 422, as a change is, and nothing changes (PLAN-V31)."
+    ),
 )
 async def reset_setting_to_default(
     key: Annotated[SafeText, Path(max_length=64, examples=["run_cap_usd"])],
+    request: Request,
     session: SessionDep,
     admin: PlatformAdminDep,
 ) -> SettingsOut:
-    return await service.reset_setting(session, key)
+    check = ai_tasks.settings_check(request.app.state.apps)
+    return await service.reset_setting(session, key, check=check)
