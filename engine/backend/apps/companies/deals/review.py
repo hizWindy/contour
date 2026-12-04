@@ -18,10 +18,13 @@ note can fill, and one suggested email. Paid and small: about US$0.02 a deal (TB
   writes has its email addresses and phone numbers blanked before it is kept or shown (`_clean`,
   T5-7). Hidden names are written back for the person reading it. "Update HubSpot" writes a fill
   (`update.py`, T5-4).
-- **Brakes:** `deal_review_enabled` (off by default), the day cap for all deal reviews together
+- **Brakes:** `deal_review_enabled` (off by default), the day cap for the reviews people start
   (`deal_review_cap_usd`, US$5 TBC, counted from the search log since midnight in Melbourne), the
   daily limit for all Claude spending and the lanes (the shared client). A ready review is reused
   for free for `deal_review_reuse_days` (7). "Review again" makes a new one.
+- **Made ahead** (PLAN-V31 T1-4, `ahead.py`): the morning job's reviews (`ReviewContext.made_ahead`)
+  have their own day cap (`deal_reviews_ahead_cap_usd`) and the note "made ahead" in the search
+  log. Neither cap counts the other's reviews.
 - **Saving:** `companies.deal_reviews` (`models.py`), one row for each review. The request goes in
   the search log (step `deal_review`), so the daily limit and the day cap count it.
 
@@ -37,7 +40,7 @@ import hashlib
 import logging
 import uuid
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from functools import lru_cache
@@ -95,6 +98,8 @@ log = logging.getLogger(__name__)
 
 APP: Final = "companies"
 STEP: Final = "deal_review"  # in the search log, which the day cap reads
+# The search log's note on a review the morning job made (PLAN-V31 T1-4): its own cap reads it.
+AHEAD_NOTE: Final = "made ahead"
 PROMPT_FILE: Final = Path(__file__).with_name("review.md")
 # Added to the prompt of the second try after a form miss. A cut-off's second try sends
 # the same prompt at low effort instead (PLAN-V31 choice 7).
@@ -121,6 +126,10 @@ OFF_DETAIL: Final = (
     "checks still show."
 )
 DAY_CAP_TITLE: Final = "Deal reviews have reached today's limit"
+AHEAD_CAP: Final = (
+    "The morning's deal reviews reached their limit for today before this one was written. "
+    "Review it again."
+)
 DEAL_GONE_TITLE: Final = "We can't find that deal"
 DEAL_GONE: Final = (
     "This deal is no longer in our HubSpot copy. Sync with HubSpot, then open the deal again."
@@ -771,10 +780,11 @@ class ReviewContext:
     """The settings and access one review runs with."""
 
     names_ok: bool  # hubspot_names_to_claude_ok (L6)
-    day_cap_usd: Decimal  # deal_review_cap_usd
+    day_cap_usd: Decimal  # deal_review_cap_usd, or the morning job's own (`ahead`)
     model: str  # model_prep, else claude_model (choice 33)
     quiet_days: int  # today_quiet_days, for the checks
     reports: bool  # the person may see research reports (the Research tick)
+    ahead: bool = False  # made by the morning job (PLAN-V31 T1-4)
 
     @classmethod
     def of(cls, settings: Settings, *, reports: bool) -> "ReviewContext":
@@ -785,6 +795,20 @@ class ReviewContext:
             quiet_days=settings.today_quiet_days,
             reports=reports,
         )
+
+    @classmethod
+    def made_ahead(cls, settings: Settings) -> "ReviewContext":
+        """The morning job's (PLAN-V31 T1-4): no research report, so everyone with the Deals tick
+        may see the review, and its own day cap (`deal_reviews_ahead_cap_usd`)."""
+        return replace(
+            cls.of(settings, reports=False),
+            day_cap_usd=settings.deal_reviews_ahead_cap_usd,
+            ahead=True,
+        )
+
+    def cap_words(self) -> str:
+        """Why a review stopped at its day cap, in plain words."""
+        return AHEAD_CAP if self.ahead else day_cap_words(self.day_cap_usd)
 
 
 @dataclass(frozen=True)
@@ -800,16 +824,33 @@ def melbourne_midnight(now: datetime) -> datetime:
     return local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(UTC)
 
 
-async def spent_today(session: AsyncSession, now: datetime) -> Decimal:
-    """What deal reviews have spent since midnight in Melbourne, from the search log."""
-    total = await session.scalar(
-        select(func.coalesce(func.sum(SearchLog.cost_usd), 0)).where(
-            SearchLog.app == APP,
-            SearchLog.step == STEP,
-            SearchLog.created_at >= melbourne_midnight(now),
+async def spent_today(session: AsyncSession, now: datetime, *, ahead: bool = False) -> Decimal:
+    """What deal reviews have spent since midnight in Melbourne, from the search log: the reviews
+    people started, or with `ahead` the morning job's (PLAN-V31 T1-4). Each has its own cap, so
+    neither total counts the other's."""
+    spent, _ = await reviewed_today(session, now, ahead=ahead)
+    return spent
+
+
+async def reviewed_today(
+    session: AsyncSession, now: datetime, *, ahead: bool = False
+) -> tuple[Decimal, int]:
+    """`spent_today`, and how many reviews it paid for (a review's requests share its id)."""
+    made_ahead = SearchLog.note == AHEAD_NOTE
+    total, paid_for = (
+        await session.execute(
+            select(
+                func.coalesce(func.sum(SearchLog.cost_usd), 0),
+                func.count(SearchLog.job_id.distinct()),
+            ).where(
+                SearchLog.app == APP,
+                SearchLog.step == STEP,
+                SearchLog.created_at >= melbourne_midnight(now),
+                made_ahead if ahead else SearchLog.note.is_distinct_from(AHEAD_NOTE),
+            )
         )
-    )
-    return Decimal(total or 0)
+    ).one()
+    return Decimal(total or 0), int(paid_for or 0)
 
 
 def _stuck(row: DealReview, running: Callable[[uuid.UUID], bool], now: datetime) -> bool:
@@ -879,13 +920,15 @@ async def start_review(
     reports: bool,
     made_by: uuid.UUID | None,
     again: bool = False,
+    ahead: bool = False,
     running: Callable[[uuid.UUID], bool] = lambda _: False,
     now: datetime | None = None,
 ) -> ReviewStart:
     """A review of the deal: a ready one from the last `deal_review_reuse_days` (free, unless
     `again`), else the one running for it, else a new one, saved as `reviewing` for the caller to
     run. Raises `ReviewRefused` for a deal our copy doesn't have, while deal reviews are off, and
-    once today's reviews have reached the day cap. Asks Claude nothing."""
+    once today's reviews have reached the day cap: the morning job's own with `ahead` (PLAN-V31
+    T1-4). Asks Claude nothing."""
     now = now or datetime.now(UTC)
     if await session.get(HubSpotDeal, deal_id) is None:
         raise ReviewRefused("deal_not_found", DEAL_GONE_TITLE, DEAL_GONE)
@@ -905,9 +948,10 @@ async def start_review(
         return ReviewStart(going, joined=True)
     if not settings.deal_review_enabled:
         raise ReviewRefused("deal_review_off", OFF_TITLE, OFF_DETAIL)
-    if await spent_today(session, now) >= settings.deal_review_cap_usd:
+    cap = settings.deal_reviews_ahead_cap_usd if ahead else settings.deal_review_cap_usd
+    if await spent_today(session, now, ahead=ahead) >= cap:
         raise ReviewRefused(
-            "deal_review_day_cap", DAY_CAP_TITLE, day_cap_words(settings.deal_review_cap_usd)
+            "deal_review_day_cap", DAY_CAP_TITLE, AHEAD_CAP if ahead else day_cap_words(cap)
         )
     row = DealReview(hubspot_deal_id=deal_id, status="reviewing", made_by=made_by)
     session.add(row)
@@ -951,10 +995,13 @@ class ReviewRunner:
         task = self._tasks.get(review_id)
         return (task is not None and not task.done()) or review_id in self._busy
 
-    def start(self, review_id: uuid.UUID, context: ReviewContext) -> None:
+    def start(self, review_id: uuid.UUID, context: ReviewContext) -> asyncio.Task[None]:
+        """Runs the review in the background. The task comes back for a caller that waits for
+        it, like the morning job (PLAN-V31 T1-4); `stop` stops it either way."""
         task = asyncio.create_task(self.run(review_id, context), name=f"deal-review-{review_id}")
         self._tasks[review_id] = task
         task.add_done_callback(lambda _: self._tasks.pop(review_id, None))
+        return task
 
     async def wait(self) -> None:
         """Waits for every review that is running (tests, and a clean shutdown)."""
@@ -999,7 +1046,7 @@ class ReviewRunner:
                 log.info("deal_review_failed", extra={"review_id": str(review_id), "why": "daily"})
                 await self._fail(review_id, DAILY_LIMIT, code="daily_limit")
             else:
-                await self._fail(review_id, day_cap_words(context.day_cap_usd), code="day_cap")
+                await self._fail(review_id, context.cap_words(), code="day_cap")
         except ClaudeError as error:
             # The technical words go to the log; the page gets plain ones.
             log.warning(
@@ -1055,6 +1102,7 @@ class ReviewRunner:
             job_id=row.id,
             subject=subject,
             prompt_version=instructions.version,
+            note=AHEAD_NOTE if context.ahead else None,
         )
         row.cost_usd = budget.spent_usd
         await session.commit()
@@ -1075,9 +1123,9 @@ class ReviewRunner:
             )
             if pack is None:
                 raise _Plain(DEAL_GONE, code="deal_gone")
-            left = context.day_cap_usd - await spent_today(session, now)
+            left = context.day_cap_usd - await spent_today(session, now, ahead=context.ahead)
             if left <= 0:
-                raise _Plain(day_cap_words(context.day_cap_usd), code="day_cap")
+                raise _Plain(context.cap_words(), code="day_cap")
             kinds = [fact.kind for fact in pack.facts]
             row.report_used = pack.report_used
             row.facts = {
