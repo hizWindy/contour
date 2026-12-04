@@ -12,8 +12,9 @@ leads stall?" For BD reps every morning, and Levi on Mondays.
   the biggest drop when its rows' button drafts something (a follow-up or a pre-read). Its note
   is the median days from a lead's first call to its first meeting over the last 90 days
   (`metrics.days_to_first_meeting`, PLAN-V31 choice 30), from 5 leads, while its setting is on.
-- **The side chart**: first meetings by rep against each rep's target (whole team), or week by
-  week for 8 weeks against a week's share of the monthly target (just me). A click on a bar
+- **The side chart**: first meetings by rep against each rep's target (whole team), the reps by
+  name, never ranked (PLAN-V31 choice 31), or week by week for 8 weeks against a week's share of
+  the monthly target (just me). A click on a bar
   lists the first meetings it counts: 25 at most, those with no deal yet first (Open a deal),
   the oldest first, with the full count. The person's own bar is marked (`you`) as each person
   reads it (`service.marked_for`): the chart is counted once for everyone.
@@ -60,6 +61,7 @@ from apps.dashboards.metrics import (
     evaluate,
     first_meetings_in,
     funnel_note,
+    light,
     status_of,
     verdict_of,
     week_ends,
@@ -530,7 +532,7 @@ def _reps_chart(index: BdIndex, who: Who, each: int | None) -> BarsChart:
                 rows_total=total,
             )
         )
-    bars.sort(key=lambda bar: (-bar.value, bar.label.lower(), bar.key))
+    bars.sort(key=lambda bar: (bar.label.casefold(), bar.key))  # by name, never ranked
     return BarsChart(
         key=REPS_KEY,
         title=REPS_TITLE,
@@ -689,7 +691,7 @@ def build(facts: BdFacts, who: Who, scope: Scope, settings: Settings) -> Dashboa
         status=headline.status,
         status_word=STATUS_WORDS[headline.status] if headline.status is not None else None,
         amber=sum(1 for card in cards if card.card.amber),
-        kpis=[card.card for card in cards],
+        kpis=light([card.card for card in cards]),
         charts=[funnel, side_chart(index, who, settings)],
         do_next=do_next(index, who, paths, cards[3].measure.items),
         notices=notices(facts, who),

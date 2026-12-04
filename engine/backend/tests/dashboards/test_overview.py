@@ -383,6 +383,11 @@ def test_the_overview_gathers_the_real_bd_and_sales_answers() -> None:
     ]
     assert found.kpis[1].why == sales_answer.answer.line
     assert len(found.kpis[1].trend) == 8
+    # PLAN-V31 choice 31: lit afresh among the Overview's cards. BD's headline is 0.75 behind and
+    # Sales' 0.11, though calls are the number lit on BD's own page.
+    assert [card.lit for card in found.kpis] == [True, False]
+    assert [card.key for card in bd_answer.kpis if card.lit] == ["calls_made"]
+    assert [card.key for card in sales_answer.kpis if card.lit] == ["won_quarter"]
 
 
 # --- When it was counted ------------------------------------------------------------------------

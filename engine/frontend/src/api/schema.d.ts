@@ -8742,6 +8742,11 @@ export interface components {
              */
             key: string;
             /**
+             * Lit
+             * @description PLAN-V31 choice 31: the one number shown in the accent, the KPI furthest behind its pace or target, as a share of it. At most one on a page (the Overview's too); none when every KPI with a target is on track, or none has a target. A count with no target (like Deals gone quiet) is never lit: its Needs you mark shows it. False when left out
+             */
+            lit?: boolean;
+            /**
              * Meaning
              * @description The one line under the name
              * @example First meetings with new leads
@@ -8806,11 +8811,22 @@ export interface components {
              */
             target: string | null;
             /**
+             * Target Hit
+             * @description A count or money has reached the period's target itself, not just its pace, and is On track: the card says 'Target hit' once, in place of `to_go_line`. False when left out
+             */
+            target_hit?: boolean;
+            /**
              * Target Line
              * @description The target in words. Empty: no target, so no line
              * @example Target 16: 4 a rep, 4 reps
              */
             target_line: string | null;
+            /**
+             * To Go Line
+             * @description What is left to reach the period's target, for a count or money: '4 to go' or 'A$120K to go'. Empty: no target, the target is hit, or a rate or a ratio (a share doesn't add up toward its target)
+             * @example 4 to go
+             */
+            to_go_line?: string | null;
             /**
              * Trend
              * @description 8 weeks, oldest first: the last is today's

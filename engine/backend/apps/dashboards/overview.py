@@ -5,7 +5,8 @@ first?" For Levi, every morning.
   module's headline KPI card as the module shows it, with the module to open (`module`) and its
   answer line as its one line of why (`why`). The module to look at first comes first: Behind or
   Needs you, then Watch, then On track, then no status; on a tie, the one with more KPIs amber,
-  then the menu's order. Its card is the headline.
+  then the menu's order. Its card is the headline. One card is lit afresh among these, the
+  furthest behind (`metrics.light`), whichever was lit on its own module's page.
 - **Needs you today** (`do_next`): the most urgent row of each module (the first of its Do next),
   in the cards' order, each with its `module`; then the newest big move Core Signal saw in the
   last 31 days at a company the person may see (choice 15, `big_move`, read in `gather.py`):
@@ -33,7 +34,7 @@ from typing import Final
 
 from apps.dashboards.actions import action
 from apps.dashboards.facts import BigMove
-from apps.dashboards.metrics import AMBER, STATUS_WORDS, answer_of
+from apps.dashboards.metrics import AMBER, STATUS_WORDS, answer_of, light
 from apps.dashboards.schemas import (
     AnswerOut,
     CompanyRef,
@@ -206,11 +207,13 @@ def build(
     """The Overview from the other modules' answers and the newest big move (see the module
     text). Pure."""
     ordered = look_first(parts)
-    cards = [
-        card
-        for number, dashboard in enumerate(ordered)
-        if (card := card_of(dashboard, first=number == 0)) is not None
-    ]
+    cards = light(
+        [
+            card
+            for number, dashboard in enumerate(ordered)
+            if (card := card_of(dashboard, first=number == 0)) is not None
+        ]
+    )
     notices = [failed_notice(part.title) for part in parts if part.dashboard is None]
     if moves_failed:
         notices.append(MOVES_FAILED)

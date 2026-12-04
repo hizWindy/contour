@@ -50,6 +50,7 @@ from apps.dashboards.metrics import (
     answer_of,
     biggest_first,
     evaluate,
+    light,
     verdict_of,
 )
 from apps.dashboards.quarters import days_gone, quarter_days, quarter_start
@@ -509,7 +510,7 @@ def build(facts: SalesFacts, who: Who, scope: Scope, settings: Settings) -> Dash
         status=headline.status,
         status_word=STATUS_WORDS[headline.status] if headline.status is not None else None,
         amber=sum(1 for card in cards if card.card.amber),
-        kpis=[card.card for card in cards],
+        kpis=light([card.card for card in cards]),
         charts=[pace, stages_chart(index, who)],
         do_next=do_next(index, who),
         notices=notices(index, who),

@@ -705,6 +705,24 @@ def test_the_answer_line_and_the_headline() -> None:
     assert behind.answer.line.startswith("Not yet. A$900K won of A$5M this quarter.")
 
 
+def test_the_sales_pages_nudges() -> None:
+    """PLAN-V31 choice 31. Won this quarter is A$900K against a A$1.01M pace (0.11 behind, Watch),
+    so it is lit. Cover (2.32x) and the win rate (71.4%) are on track; Deals gone quiet is a
+    count with no target."""
+    assert [(card.key, card.lit, card.to_go_line, card.target_hit) for card in team().kpis] == [
+        ("won_quarter", True, "A$600K to go", False),  # to the quarter's target, not the pace
+        ("pipeline_cover", False, None, False),
+        ("win_rate", False, None, False),
+        ("quiet_deals", False, None, False),
+    ]
+    reached = team(sales_target_quarter_aud=D(800_000)).kpis
+    won = reached[0]
+    assert (won.status, won.to_go_line, won.target_hit) == ("on_track", None, True)
+    assert not any(card.lit for card in reached)  # every target is on track
+    mine = sales.build(SALES, me_who(KIM), "me", settings())
+    assert not any(card.lit for card in mine.kpis)  # Just me: only the win rate, on track
+
+
 def test_just_me_counts_my_own_deals_with_no_team_target() -> None:
     mine = sales.build(SALES, me_who(KIM), "me", settings())
     won, cover, rate, quiet = mine.kpis

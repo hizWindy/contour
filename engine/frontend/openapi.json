@@ -12667,6 +12667,11 @@
             "title": "Key",
             "type": "string"
           },
+          "lit": {
+            "description": "PLAN-V31 choice 31: the one number shown in the accent, the KPI furthest behind its pace or target, as a share of it. At most one on a page (the Overview's too); none when every KPI with a target is on track, or none has a target. A count with no target (like Deals gone quiet) is never lit: its Needs you mark shows it. False when left out",
+            "title": "Lit",
+            "type": "boolean"
+          },
           "meaning": {
             "description": "The one line under the name",
             "examples": [
@@ -12826,6 +12831,11 @@
             "description": "Where it should be by the period's end",
             "title": "Target"
           },
+          "target_hit": {
+            "description": "A count or money has reached the period's target itself, not just its pace, and is On track: the card says 'Target hit' once, in place of `to_go_line`. False when left out",
+            "title": "Target Hit",
+            "type": "boolean"
+          },
           "target_line": {
             "anyOf": [
               {
@@ -12840,6 +12850,21 @@
               "Target 16: 4 a rep, 4 reps"
             ],
             "title": "Target Line"
+          },
+          "to_go_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is left to reach the period's target, for a count or money: '4 to go' or 'A$120K to go'. Empty: no target, the target is hit, or a rate or a ratio (a share doesn't add up toward its target)",
+            "examples": [
+              "4 to go"
+            ],
+            "title": "To Go Line"
           },
           "trend": {
             "description": "8 weeks, oldest first: the last is today's",

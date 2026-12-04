@@ -39,6 +39,10 @@ status: no target, or a pace still at 0.
 **The BD pipeline's KPIs** (T4-1, choice 24) and **the Sales pipeline's** (T4-2, choice 25) are at
 the end, with how each is counted.
 
+**Nudges** (PLAN-V31 T4-4, choice 31): a count or money with a target says what is left
+(`to_go_line`, "4 to go") until it is hit (`target_hit`); and one number on a page is lit, the
+furthest behind its pace or target as a share of it (`light`). TBC with Levi.
+
 **Two more numbers** (PLAN-V31 T4-3, choice 30), each TBC with Levi (L2) and left out while its
 setting is off: BD's days to first meeting (`days_to_first_meeting`), a note under the funnel
 from 5 leads; and Sales' value at risk (`value_at_risk`), the main line of "Deals gone quiet"
@@ -250,6 +254,37 @@ def target_line[F](
     return f"Target {amount_text(spec.unit, target)}"
 
 
+# Progress adds up toward a target only for a count or money (PLAN-V31 choice 31).
+ADDS_UP: Final[frozenset[Unit]] = frozenset({"count", "aud"})
+
+
+def to_go_line[F](spec: KpiSpec[F], value: Decimal | None, target: Decimal | None) -> str | None:
+    """What is left to reach the period's target (not the pace): "4 to go" or "A$120K to go".
+    Only for a count or money where more is better, short of a target. A rate or a ratio has
+    none: a share doesn't add up toward its target, so "8 points to go" would mislead."""
+    if spec.rule != "target" or spec.unit not in ADDS_UP or not spec.higher_is_better:
+        return None
+    if value is None or target is None or value >= target:
+        return None
+    return f"{amount_text(spec.unit, target - value)} to go"
+
+
+def target_hit[F](
+    spec: KpiSpec[F], status: Status | None, value: Decimal | None, target: Decimal | None
+) -> bool:
+    """A count or money that has reached the period's target itself, not just its pace, and is
+    On track: a small win (choice 31). A target of 0 is never hit: there was nothing to reach.
+    A rate or a ratio is never marked: its On track says it, and pipeline cover once the
+    quarter's target is won says "Target reached" as its value already."""
+    if spec.rule != "target" or spec.unit not in ADDS_UP or status != "on_track":
+        return False
+    if value is None or target is None:
+        return False
+    if spec.higher_is_better:
+        return target > 0 and value >= target
+    return value <= target
+
+
 # --- A KPI's card --------------------------------------------------------------------------------
 
 
@@ -347,8 +382,44 @@ def evaluate[F](
         headline=headline,
         risk_value=risk.value if risk is not None else None,
         risk_line=risk_line(risk) if risk is not None else None,
+        to_go_line=to_go_line(spec, current.value, target),
+        target_hit=target_hit(spec, status, current.value, target),
     )
     return Evaluated(card, current)
+
+
+# --- One lit number (PLAN-V31 T4-4, choice 31) --------------------------------------------------
+
+
+def shortfall(card: KpiOut) -> Decimal | None:
+    """How far a card is behind, as a share of where it should be, 0 to 1: the gap between its
+    value and its reference, divided by the reference. The reference is the pace when time
+    matters (Sales' quarter), else the target. A share, so a count, a rate, money and a ratio
+    compare fairly: 2 of 8 first meetings is 0.75 behind, 20% against a 40% target is 0.5, and
+    A$900K against a A$1.01M pace is 0.11. Capped at 1.
+
+    None for a card that isn't behind: On track; no status (no target, too few to judge, or a
+    quarter's first day); or a count with no target (like Waiting for a follow-up), which has no
+    gap to measure, and whose Needs you mark already shows it."""
+    if card.status not in ("watch", "behind") or card.value is None:
+        return None
+    reference = card.pace if card.pace is not None else card.target
+    if reference is None:
+        return None
+    if reference <= 0:
+        return Decimal(1)
+    return min(abs(reference - card.value) / reference, Decimal(1))
+
+
+def light(cards: Sequence[KpiOut]) -> list[KpiOut]:
+    """The cards with at most one lit: the furthest behind (`shortfall`), the first in the cards'
+    order on a tie. None is lit when no card is behind its pace or target. A page's cards are lit
+    as a whole, so the Overview lights its own (each module's headline) afresh."""
+    gaps = [
+        (gap, place) for place, card in enumerate(cards) if (gap := shortfall(card)) is not None
+    ]
+    chosen = max(gaps, key=lambda pair: (pair[0], -pair[1]))[1] if gaps else -1
+    return [card.model_copy(update={"lit": place == chosen}) for place, card in enumerate(cards)]
 
 
 # --- The answer line -----------------------------------------------------------------------------

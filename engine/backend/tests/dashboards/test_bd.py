@@ -272,8 +272,8 @@ def test_the_whole_teams_side_chart_is_first_meetings_by_rep_against_target() ->
     reps = side_of(team())
     assert reps.key == "first_meetings_by_rep"
     assert [(bar.label, bar.value, bar.status) for bar in reps.bars] == [
+        ("Jo Sample", D(0), "behind"),  # by name, never ranked (PLAN-V31 choice 31)
         ("Sam Sample", D(2), "behind"),  # n5 and n7
-        ("Jo Sample", D(0), "behind"),
     ]
     assert (reps.target, reps.target_line, reps.more) == (D(4), "Target 4 a rep a month", 0)
     blank = side_of(
@@ -298,6 +298,26 @@ def test_the_answer_line_and_the_headline() -> None:
     assert [card.headline for card in dashboard.kpis] == [True, False, False, False]
     assert dashboard.amber == sum(1 for card in dashboard.kpis if card.amber)
     assert (dashboard.title, dashboard.scopes) == ("BD pipeline", ["team", "me"])
+
+
+def test_the_bd_pages_nudges() -> None:
+    """PLAN-V31 choice 31. 2 of 8 first meetings is 0.75 behind; 1 of 28 calls is 0.96 behind, so
+    calls are lit. The rate is on track (3 of 5 leads, 60%); Waiting is a count with no target."""
+    assert [(card.key, card.lit, card.to_go_line, card.target_hit) for card in team().kpis] == [
+        ("first_meetings", False, "6 to go", False),
+        ("calls_made", True, "27 to go", False),
+        ("call_to_meeting", False, None, False),
+        ("waiting", False, None, False),
+    ]
+    hit = bd.build(PIPELINE, team_who(PIPELINE), "team", settings(bd_target_first_meetings=1))
+    assert [(card.key, card.lit, card.to_go_line, card.target_hit) for card in hit.kpis][:2] == [
+        ("first_meetings", False, None, True),  # 2 of 2: "Target hit" in place of "to go"
+        ("calls_made", True, "27 to go", False),
+    ]
+    blank = settings(
+        bd_target_first_meetings=None, bd_target_calls=None, bd_target_call_to_meeting_pct=None
+    )
+    assert not any(card.lit for card in bd.build(PIPELINE, team_who(PIPELINE), "team", blank).kpis)
 
 
 def test_without_the_bd_team_everyone_counts_and_the_dashboard_says_so() -> None:
@@ -579,7 +599,7 @@ def test_older_calls_change_no_other_bd_number() -> None:
 
 
 def test_a_click_on_a_reps_bar_lists_its_first_meetings_those_with_no_deal_first() -> None:
-    sam, jo = side_of(team()).bars
+    jo, sam = side_of(team()).bars
     assert (sam.label, sam.rows_total, keys(sam.rows)) == (
         "Sam Sample",
         2,
@@ -624,19 +644,19 @@ def test_each_person_sees_their_own_bar_marked() -> None:
     dashboard = team()
     sams = service.marked_for(dashboard, SAM)
     assert [(bar.label, bar.you) for bar in side_of(sams).bars] == [
-        ("Sam Sample", True),
         ("Jo Sample", False),
+        ("Sam Sample", True),
     ]
-    assert keys(side_of(sams).bars[0].rows) == ["open_deal:n5", "met:n7"]  # the list stays
-    assert side_of(dashboard).bars[0].you is False  # the memory's own copy is never marked
+    assert keys(side_of(sams).bars[1].rows) == ["open_deal:n5", "met:n7"]  # the list stays
+    assert side_of(dashboard).bars[1].you is False  # the memory's own copy is never marked
     assert service.marked_for(dashboard, None) is dashboard  # nobody signed in, or not linked
     assert service.marked_for(dashboard, KIM) is dashboard  # not a rep on this chart
     mine = bd.build(PIPELINE, me_who(SAM), "me", settings())
     assert service.marked_for(mine, SAM) is mine  # Just me's weeks have no rep's bar
     # A bar's click list keeps only the buttons each person may use, as Do next does.
     rep = actions.for_person(dashboard, person("staff", ["dashboards.bd"]))
-    assert [item.action for item in side_of(rep).bars[0].rows[0].actions] == ["open_deal"]
+    assert [item.action for item in side_of(rep).bars[1].rows[0].actions] == ["open_deal"]
     viewer = actions.for_person(dashboard, person("viewer", ["dashboards.bd"]))
-    assert side_of(viewer).bars[0].rows[0].actions == []
+    assert side_of(viewer).bars[1].rows[0].actions == []
     marked = person("staff", ["dashboards.bd"], no_hubspot_user=True)
-    assert side_of(actions.for_person(dashboard, marked)).bars[0].rows[0].actions == []
+    assert side_of(actions.for_person(dashboard, marked)).bars[1].rows[0].actions == []

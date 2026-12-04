@@ -12,8 +12,8 @@ The Sales pipeline (T4-2) and the Overview (T4-3) only added: two chart kinds (`
 `KpiOut`, `CompanyRef`) are always sent, and the website's types leave them optional
 (`optional_in_types`), so its test data written before still type-checks.
 
-PLAN-V31 T4-3 only added a card's value at risk (`risk_value`, `risk_line`) and the funnel's
-`note`, in the same way.
+PLAN-V31 T4-3 and T4-4 only added a card's value at risk (`risk_value`, `risk_line`), the
+funnel's `note`, and a card's nudges (`lit`, `to_go_line`, `target_hit`), in the same way.
 """
 
 from datetime import date, datetime
@@ -132,11 +132,14 @@ class TrendPoint(OutModel):
 class KpiOut(OutModel):
     """One KPI card (choice 4)."""
 
-    # Added in PLAN-V30 T4-3 (`module`, `why`) and PLAN-V31 T4-3 (`risk_value`, `risk_line`):
-    # the API always sends them, and the website's types leave them optional.
+    # Added in PLAN-V30 T4-3 (`module`, `why`), PLAN-V31 T4-3 (`risk_value`, `risk_line`) and
+    # PLAN-V31 T4-4 (`lit`, `to_go_line`, `target_hit`): the API always sends them, and the
+    # website's types leave them optional.
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
-        json_schema_extra=optional_in_types("module", "why", "risk_value", "risk_line"),
+        json_schema_extra=optional_in_types(
+            "module", "why", "risk_value", "risk_line", "lit", "to_go_line", "target_hit"
+        ),
     )
 
     key: str = Field(examples=["first_meetings"])
@@ -203,6 +206,35 @@ class KpiOut(OutModel):
             "no deal is at risk, it isn't Deals gone quiet, or its setting is off"
         ),
         examples=["A$240K at risk in 2 quiet deals"],
+    )
+    lit: bool = Field(
+        default=False,
+        description=(
+            "PLAN-V31 choice 31: the one number shown in the accent, the KPI furthest behind its "
+            "pace or target, as a share of it. At most one on a page (the Overview's too); none "
+            "when every KPI with a target is on track, or none has a target. A count with no "
+            "target (like Deals gone quiet) is never lit: its Needs you mark shows it. False "
+            "when left out"
+        ),
+        json_schema_extra=no_default_in_types,
+    )
+    to_go_line: str | None = Field(
+        default=None,
+        description=(
+            "What is left to reach the period's target, for a count or money: '4 to go' or "
+            "'A$120K to go'. Empty: no target, the target is hit, or a rate or a ratio (a share "
+            "doesn't add up toward its target)"
+        ),
+        examples=["4 to go"],
+    )
+    target_hit: bool = Field(
+        default=False,
+        description=(
+            "A count or money has reached the period's target itself, not just its pace, and is "
+            "On track: the card says 'Target hit' once, in place of `to_go_line`. False when "
+            "left out"
+        ),
+        json_schema_extra=no_default_in_types,
     )
 
 
