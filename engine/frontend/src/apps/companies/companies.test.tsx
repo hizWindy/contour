@@ -490,6 +490,38 @@ describe('the prep box and the call prep', () => {
     expect(within(modal).getByRole('button', { name: 'Researching...' })).toBeDisabled()
   })
 
+  it('nothing in call prep waits blank for Claude: while it checks, every part has words (PLAN-V31 T1-3)', async () => {
+    mockApi({ prep: prep({ status: 'searching', stage: 1, script: null, sources: [] }) })
+    const { user } = renderCompanies()
+    await screen.findByText('ABC Logistics')
+    await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
+    await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
+    const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
+    // Call prep is still checking the web and writing its script.
+    expect(await within(modal).findByRole('progressbar', { name: /Call prep/ })).toBeInTheDocument()
+    // What needs no Claude is there: the quick look, who we're calling, the last talk and the
+    // free script, written from our HubSpot copy.
+    const look = within(modal).getByRole('region', { name: 'Quick look' })
+    expect(await within(look).findByText('300 staff')).toBeInTheDocument()
+    expect(within(modal).getByRole('button', { name: /^Calling/ })).toHaveTextContent(
+      'Jason Reeds, Head of Operations',
+    )
+    expect(within(modal).getByText('Lease ends next year. Call back in March.')).toBeInTheDocument()
+    expect(
+      await within(modal).findByText('Written from our HubSpot copy until the new one is ready.'),
+    ).toBeInTheDocument()
+    expect(within(modal).getByText('I wanted to follow up on Perth fit-out.')).toBeInTheDocument()
+    // What Claude fills says, in words, that it is checking.
+    const answers = within(modal).getByRole('list', { name: 'Before you dial' })
+    for (const name of [/^Still there\?/, /^News/]) {
+      expect(within(answers).getByRole('button', { name })).toHaveTextContent('Checking the web')
+    }
+    // Not one grey box anywhere in the panel.
+    await waitFor(() => {
+      expect(modal.querySelector('[data-slot=skeleton], [data-slot=pending]')).toBeNull()
+    })
+  })
+
   it('says a failed prep in plain words, and "Try again" makes a new one', async () => {
     const backend = mockApi({
       prep: prep({
