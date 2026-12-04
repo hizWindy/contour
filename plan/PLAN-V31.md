@@ -14,7 +14,7 @@ Part 1 fixes a live failure, so it ships first, on its own. One Claude Code sess
 - **Status:** drafted on 4 Dec 2026 at the laptop. It comes from the five AI Brain notes of 4 Dec (Al-khair's chat) and was checked against the code on `master` (`c99b5ad1`). Nothing is built.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V30 (A1). **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 4 Dec 2026.
-- **Progress:** Before the build: 1 of 2 (S0; S1 waits for Al-khair). Parts 1 to 5: 2 of 23 (T1-1, T1-2). M1 to M6: 0 of 6.
+- **Progress:** Before the build: 1 of 2 (S0; S1 waits for Al-khair). Parts 1 to 5: 4 of 23 (T1-1 to T1-4). M1 to M6: 0 of 6.
 - **Sources:**
   - The AI Brain's notes of 4 Dec 2026, in `ideas/`. One note for each change:
     - `ai-never-a-bottleneck-fast-answers-never-empty`
@@ -463,20 +463,22 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
 - [x] **T1-2. Time and effort in the request log.** (Migration `0039_v31_ai_tasks`; `core/searches/service.py`.) Choice 12.
   - **Done when:** every logged request has its time and effort, the migration runs up and down, and the tests pass.
   - **Done on 4 Dec 2026** (`619f093` and `c080e83`). See the Log.
-- [ ] **T1-3. No blank waits.** (The quick deal review in `deals/`; F `apps/deals/review.tsx`; the call prep check.) Choice 9.
+- [x] **T1-3. No blank waits.** (The quick deal review in `deals/`; F `apps/deals/review.tsx`; the call prep check.) Choice 9.
   - **Done when** tests pass for each of these:
     - The deal page shows the quick review at once, with no Claude request.
     - Claude's review replaces it.
     - If Claude fails, the quick review stays, with the error words and "Review again".
     - No part of call prep waits blank for Claude.
   - Built, waiting for a look.
-- [ ] **T1-4. Made ahead each morning.** (A new job in `apps/companies/jobs.py`, its cap, and search ahead's wider list.) Choice 10.
+  - **Done on 4 Dec 2026** (`2d33b4f` and `bc515b5`), built, waiting for a look. See the Log.
+- [x] **T1-4. Made ahead each morning.** (A new job in `apps/companies/jobs.py`, its cap, and search ahead's wider list.) Choice 10.
   - **Done when** tests pass for each of these:
     - Only open deals with a stale review are reviewed, most recently changed first.
     - The job stops at its cap.
     - It runs up to 3 at once.
     - A deal opened after the job shows the saved review at once.
     - The job is off by default.
+  - **Done on 4 Dec 2026** (`ab5ab55` to `b9d0838`, and `ac2748a`). The job is off. See the Log.
 - [ ] **T1-5. Admin, Settings, "AI tasks".** (New setting keys; F the Admin settings page.) Choice 11.
   - **Done when** tests pass for each of these:
     - Each row changes only its own task, and Reset goes back to the default.
@@ -660,3 +662,33 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
     - Integration: core 788, companies 667, lead_finder 400, dashboards 26 and e2e 7 passed.
     - 136 failed, none from this plan. 125 need the memory model, whose download is blocked in the cloud. 10 need `COMPANIES.xlsx`, which is kept off GitHub. `test_rejudge_growth`'s snapshots have failed since `c99b5ad` turned Core Signal on (TBC, at the laptop).
   - **For A3:** a stream that times out may still be billed, but it isn't counted toward the daily cap.
+- 4 Dec 2026, **T1-3**, in the cloud session. Built, waiting for a look.
+  - **The deal page** opens on a quick review made only from what the page already has: the deal's checks, the playbook's next steps and the empty must-have fields. It sends no request and uses no Claude.
+    - "This week" is the top flag's action, or else the stage's first next step. Then come up to 3 next steps, then what's missing.
+    - It says "From the deal's checks. Claude's review is on its way." while a review runs or is about to start. It says "From the deal's checks." when none will come, and keeps today's note on why.
+    - Claude's review replaces it. If Claude fails, the quick review stays, with the error words and "Review again".
+  - **Call prep:** Still there? and News showed grey boxes for the whole web check. They now say "Checking the web" and show what we already know in the meantime. With names off, both say "Not checked". Nothing else waited blank.
+  - **Checks:** website lint and types clean, 4,428 tests passed.
+  - **The build:** `npm run build` stops at its first step in the cloud, because `scripts/voice-files.js` downloads the speech model from Hugging Face. `tsc -b` and `npx vite build` pass.
+  - **TBC, for the look:**
+    - The source line sits in the review card's description line.
+    - The quick lines have no sources.
+    - The quick review repeats the top action and the missing fields that the page's summary shows.
+    - The new words: "Checking the web", "The checks found nothing to act on." and "Claude hasn't reviewed this deal.".
+- 4 Dec 2026, **T1-4**, in the cloud session.
+  - **The job:** `companies.deal_reviews_ahead` runs at 6:15 on weekdays, off by default (TBC). It reviews each open deal whose review is out of date. The most recently changed deals go first.
+    - Out of date means no review, a review older than the deal's last change in HubSpot, or one older than 7 days by tonight (`deal_review_reuse_days`).
+    - The last change is `hubspot_updated_at`, HubSpot's "Last modified date".
+    - It uses the deal review's own code, so the deal page shows the saved review at once.
+  - **Its own cap:** `deal_reviews_ahead_cap_usd`, US$5 a day (TBC, A3), apart from the US$5 for the reviews people start. Both still count toward the daily cap.
+  - **How many at once:** `deal_reviews_ahead_at_once`, 3. Each request still waits for a place in Claude's Jobs lane (`claude_jobs_concurrency`, 1 today). So 3 at once needs that lane at 3 too (TBC, A3). With the lane at 1, the morning reviews may delay search ahead (6:30) and the pre-reads (6:40).
+  - **Search ahead** also preps each owner's My accounts picks, after open deals and good leads. Its company limit goes from 60 to 250, so the picks are reached over a week (TBC). Its cap stays US$5.
+  - **Admin:** the cap sits under Money, and how many at once under Deals.
+  - **Checks:**
+    - ruff, the format check and mypy clean (660 files).
+    - Fast tests: 4,857 passed.
+    - The integration tests of the folders it touches: 583 passed.
+  - **TBC:**
+    - If HubSpot moves "Last modified date" every day for calculated fields, every deal is out of date each morning. The cap limits the spend.
+    - A call logged only on the company doesn't change the deal's date.
+    - Until the day has an average, the job guesses US$0.05 a review. T1-6 measures it.
