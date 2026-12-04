@@ -1,6 +1,7 @@
 /**
- * "Draft all" for follow-ups (PLAN-V30 choice 24, "Draft all 4" for the biggest drop): the
- * Assistant's review card shows one draft at a time, so the drafts take turns.
+ * "Draft all" for follow-ups (PLAN-V30 choice 24, "Draft all 4" for the biggest drop), and the quick
+ * actions "Draft all follow-ups" and "Nudge quiet deals" (PLAN-V31 choice 29): the Assistant's
+ * review card shows one draft at a time, so the drafts take turns.
  *
  * - **The first card opens at once.** Each card is the rep's to check: Send starts its 5 second
  *   hold with Undo, as every card does, and only then does the next card open.
@@ -18,8 +19,12 @@ import { isHolding } from '@/apps/assistant/card/drafts'
 import { openCard, type CardRequest } from '@/apps/assistant/card/store'
 import { followUpsStopped } from './words'
 
+/** Where the turns stopped, in words: "Stopped at follow-up 2 of 3. ..." */
+export type StoppedWords = (at: number, total: number) => string
+
 interface Queue {
   drafts: readonly TaskDraft[]
+  stopped: StoppedWords
   /** The draft whose card is open (or opening) now. */
   at: number
   /** Its card has been seen open, so its going means something. */
@@ -41,10 +46,13 @@ function subscribe(listener: () => void): () => void {
 }
 
 /** Opens the first draft's card; the others wait their turn. */
-export function startDrafts(drafts: readonly TaskDraft[]): void {
+export function startDrafts(
+  drafts: readonly TaskDraft[],
+  stopped: StoppedWords = followUpsStopped,
+): void {
   const [first] = drafts
   if (!first) return
-  queue = { drafts, at: 0, seen: false }
+  queue = { drafts, stopped, at: 0, seen: false }
   openCard({ kind: 'draft', draft: first })
   tell()
 }
@@ -79,14 +87,14 @@ export function cardChanged(request: CardRequest | null): string | null {
       stopDrafts()
       return null
     }
-    queue = { drafts: queue.drafts, at: queue.at + 1, seen: false }
+    queue = { ...queue, at: queue.at + 1, seen: false }
     openCard({ kind: 'draft', draft: next })
     tell()
     return null
   }
   // Closed without a send, or another card took its place. One draft alone needs no words.
   const total = queue.drafts.length
-  const words = total > 1 ? followUpsStopped(queue.at + 1, total) : null
+  const words = total > 1 ? queue.stopped(queue.at + 1, total) : null
   stopDrafts()
   return words
 }

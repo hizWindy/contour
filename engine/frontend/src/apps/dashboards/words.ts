@@ -230,6 +230,46 @@ export function followUpsStopped(at: number, total: number): string {
   return `Stopped at follow-up ${at.toString()} of ${total.toString()}. The rest are still on the list.`
 }
 
+// --- Quick actions (PLAN-V31 choice 29): one main and at most two others ------------------------
+
+/** Names the row of quick actions for a screen reader. */
+export const QUICK_ACTIONS = 'Quick actions'
+export const CALL_NEXT_LEAD = 'Call the next lead'
+export const DRAFT_ALL_FOLLOW_UPS = 'Draft all follow-ups'
+export const NUDGE_QUIET_DEALS = 'Nudge quiet deals'
+export const FIX_CLOSE_DATES = 'Fix close dates'
+
+/** What "Call the next lead" opens: a tooltip, and words a screen reader hears after its name. */
+export function nextLeadNote(name: string): string {
+  return `Opens call prep for ${name}, the lead waiting longest for a follow-up.`
+}
+
+/** What "Draft all follow-ups" drafts. */
+export function followUpsNote(count: number): string {
+  return `Drafts ${pluralise(count, 'follow-up')} in the Assistant, one card at a time. Nothing is sent on its own.`
+}
+
+/** What "Nudge quiet deals" drafts. */
+export function nudgesNote(count: number): string {
+  return `Drafts a nudge for ${pluralise(count, 'quiet deal')} in the Assistant, one card at a time. Nothing is sent on its own.`
+}
+
+export const FIX_CLOSE_DATES_NOTE = 'Opens Deals, showing the deals whose close date has passed.'
+
+/** "Nudge quiet deals", as it starts: the Assistant's cards take turns. */
+export function nudgesStart(count: number): string {
+  return `${count.toString()} nudges to check, one card at a time. Close a card to stop.`
+}
+
+/** A quick action's turns, stopped before the end. */
+export function quickFollowUpsStopped(at: number, total: number): string {
+  return `Stopped at follow-up ${at.toString()} of ${total.toString()}.`
+}
+
+export function nudgesStopped(at: number, total: number): string {
+  return `Stopped at nudge ${at.toString()} of ${total.toString()}.`
+}
+
 /**
  * "Draft all" for pre-reads, before a click: AI drafts each one, as Meetings' "Draft it" says (a
  * tooltip, and words a screen reader hears after the button's name). The plan's "Draft all 4"

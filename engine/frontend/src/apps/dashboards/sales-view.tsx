@@ -4,6 +4,8 @@
  * look (TBC).
  *
  * 1. **The question** and today's answer, when it was counted, and how (the server's notices).
+ *    Under it, the quick actions (PLAN-V31 choice 29, `quick.ts`): "Nudge quiet deals" and "Fix
+ *    close dates".
  * 2. **Four KPI cards:** won this quarter (with its pace), pipeline cover, win rate and deals gone
  *    quiet. On Just me the quarter's target is the team's, so there is no target line, pace or
  *    cover, and the cards say why in the server's words.
@@ -32,12 +34,15 @@ import {
   QuestionCard,
   type DoNextGroup,
 } from '@/components/dashboards'
-import { doNextGroups, listGroup } from './actions'
+import { useNextStepAccess } from '@/components/next-step/access'
+import { doNextGroups, DRAFT_ALL, listGroup } from './actions'
 import { answerOf, kpiOf, stageBarsOf } from './map'
 import { PaceChart } from './pace-chart'
+import { quickActionsOf } from './quick'
+import { QuickActions } from './quick-actions'
 import type { ViewProps } from './standard-view'
 import { useRowActions } from './use-row-actions'
-import { usePick, useRowAccess } from './use-view'
+import { usePick } from './use-view'
 import {
   countedWords,
   newestOf,
@@ -79,7 +84,7 @@ function stageNote(bar: DashboardStageBar): string {
 }
 
 export function SalesView({ dashboard, scope }: ViewProps) {
-  const access = useRowAccess()
+  const access = useNextStepAccess()
   const actions = useRowActions(null)
   const { picked, pick, list } = usePick<Picked>()
   const pace = dashboard.charts.find(isPace) ?? null
@@ -127,6 +132,7 @@ export function SalesView({ dashboard, scope }: ViewProps) {
   } else {
     groups = doNextGroups(rows, access, scope, actions.busy)
   }
+  const quick = quickActionsOf(dashboard, access, scope, actions.busy === DRAFT_ALL)
 
   return (
     <>
@@ -135,6 +141,12 @@ export function SalesView({ dashboard, scope }: ViewProps) {
         answer={answerOf(dashboard.answer)}
         asOf={countedWords(dashboard.counted_at)}
         notes={dashboard.notices}
+      />
+      <QuickActions
+        actions={quick}
+        onDraft={(action) => {
+          if (action.drafts) actions.draftEach(action.drafts.kind, action.drafts.rows)
+        }}
       />
       <KpiGrid>
         {dashboard.kpis.map((kpi) => (

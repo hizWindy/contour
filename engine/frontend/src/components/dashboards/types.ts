@@ -9,6 +9,7 @@
  * Everything here is made-up in samples and tests: "Northwind", "Sample Logistics Pty Ltd",
  * "Jo Sample".
  */
+import type { NextStepAction, NextStepKind } from '@/components/next-step/steps'
 import type { Currency } from '@/lib/money'
 
 /**
@@ -154,30 +155,14 @@ export interface BarRow {
   highlight?: boolean
 }
 
-/** What a "Do next" button does, for its icon. The caller decides what a click does. */
-export type DoNextKind = 'draft' | 'call' | 'open' | 'deal' | 'remind'
+/** What a "Do next" button does, for its icon: a next step's (`components/next-step/`). */
+export type DoNextKind = NextStepKind
 
-/** One button on a "Do next" row: "Draft a follow-up". */
-export interface DoNextAction {
-  key: string
-  label: string
-  kind?: DoNextKind | null
-  /** Set by the page while the click is under way. */
-  busy?: boolean
-  disabled?: boolean
-  /**
-   * Where it goes, when it only opens a page: the button is then a link, so it opens in a new tab
-   * too ("Call now" opens call prep). A click goes there, and `onAction` isn't called.
-   */
-  href?: string | null
-  /** The link leaves Contour (HubSpot): it opens in a new tab, and says so. */
-  external?: boolean
-  /**
-   * What it does beyond its name, as Meetings' "Draft it" says it: "AI drafts it. You check it
-   * before it's sent." A tooltip for the pointer, and words a screen reader hears after its name.
-   */
-  note?: string | null
-}
+/**
+ * One button on a "Do next" row: "Draft a follow-up". A next step's button (PLAN-V31 T4-2), so the
+ * Deals list draws its own the same way.
+ */
+export type DoNextAction = NextStepAction
 
 /** One row of "Do next". */
 export interface DoNextItem {

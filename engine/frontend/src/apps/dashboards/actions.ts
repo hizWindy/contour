@@ -27,6 +27,10 @@
  * **AI drafts a pre-read**, so a button that starts one says so, as Meetings' "Draft it" does:
  * "Draft the pre-read" with Meetings' own words, and "Draft all 4" with `PRE_READS_NOTE`.
  *
+ * **The buttons that only open a page are next steps** (`components/next-step/`, PLAN-V31 T4-2),
+ * shared with the Deals list: Call now is `call_now`, Open a deal is `open` and Move the date is
+ * `fix_close_date`, each with the server's words on its button.
+ *
  * Nothing is sent on its own: each card or page has its own check and send. Pure code, tested
  * without a page (`actions.test.ts`); the clicks themselves are `use-row-actions.ts`.
  */
@@ -39,20 +43,22 @@ import type {
 import { preReadHref } from '@/apps/companies/meetings/params'
 import { DRAFT_IT_NOTE } from '@/apps/companies/meetings/words'
 import type { DoNextAction, DoNextGroup, DoNextItem, DoNextKind } from '@/components/dashboards'
-import { appPath, safeHref } from '@/lib/safe-href'
+import {
+  companyHref,
+  dealPageHref,
+  placeOf,
+  type NextStepAccess,
+  type NextStepId,
+  type NextStepPlace,
+  type NextStepTarget,
+} from '@/components/next-step/steps'
+import { appPath } from '@/lib/safe-href'
 import { firstOf, kindTitle, PRE_READS_NOTE, stoppedTitle } from './words'
 
 export type RowActionKey = DashboardRow['actions'][number]['action']
 
-/** What this person may open, beyond what the server already left out. */
-export interface RowAccess {
-  /** A company's page and its call prep (the Companies tick). */
-  companies: boolean
-  /** A deal on the Deals tab (the Deals tick). */
-  deals: boolean
-  /** HubSpot itself: not for someone marked "No HubSpot user" (PLAN-V23 T3-4). */
-  hubspot: boolean
-}
+/** What this person may open, beyond what the server already left out: a next step's. */
+export type RowAccess = NextStepAccess
 
 /** Each button's icon, by what it does. */
 const KINDS: Readonly<Record<RowActionKey, DoNextKind>> = {
@@ -67,19 +73,21 @@ const KINDS: Readonly<Record<RowActionKey, DoNextKind>> = {
   move_date: 'open',
 }
 
-/** A company's own page. */
-export function companyHref(hubspotId: string): string {
-  return `/companies/${encodeURIComponent(hubspotId)}`
+/** The row buttons that only open a page, as the next steps they are. */
+const STEPS: Readonly<Partial<Record<RowActionKey, NextStepId>>> = {
+  call_now: 'call_now',
+  open_deal: 'open',
+  move_date: 'fix_close_date',
 }
 
-/** A company's page with its call prep open (`company-page.tsx` reads `prep`). */
-export function prepHref(hubspotId: string): string {
-  return `${companyHref(hubspotId)}?prep=1`
-}
-
-/** A deal's page on the Deals tab. */
-export function dealHref(dealId: string): string {
-  return `/deals/${encodeURIComponent(dealId)}`
+/** What a row's next step works on: its company, its deal on the Deals tab, the company in HubSpot. */
+export function targetOf(row: DashboardRow): NextStepTarget {
+  return {
+    companyKey: row.company.hubspot_id || null,
+    dealPage: row.deal_id ? dealPageHref(row.deal_id) : null,
+    // A row with no deal yet opens one in HubSpot, on the company's page there.
+    hubspotUrl: row.company.hubspot_url,
+  }
 }
 
 /** The busy mark of one button: "follow_up:301:draft_pre_read". */
@@ -91,38 +99,19 @@ export function busyKey(row: Pick<DashboardRow, 'key'>, action: RowActionKey): s
 export const DRAFT_ALL = 'draft_all'
 
 /** Where a button that only opens a page goes, or null for one the page does itself. */
-function placeOf(
+function placeOfRow(
   row: DashboardRow,
   action: RowActionKey,
   access: RowAccess,
-): { href: string; external: boolean } | null | 'left out' {
-  switch (action) {
-    case 'call_now':
-      // Call prep is a HubSpot company's: a company not in HubSpot yet has none.
-      return access.companies && row.company.hubspot_id
-        ? { href: prepHref(row.company.hubspot_id), external: false }
-        : 'left out'
-    case 'open_deal': {
-      if (row.deal_id && access.deals) return { href: dealHref(row.deal_id), external: false }
-      // No deal yet: one is opened in HubSpot, on the company's page there.
-      const there = access.hubspot ? safeHref(row.company.hubspot_url) : null
-      return there ? { href: there, external: true } : 'left out'
-    }
-    case 'move_date':
-      // The close date is moved on the deal's page (PLAN-V29 T5-5), which sends it to HubSpot.
-      return row.deal_id && access.deals
-        ? { href: dealHref(row.deal_id), external: false }
-        : 'left out'
-    case 'draft_pre_read':
-      // A draft already there opens; else the page starts one, then opens it.
-      return row.form_id ? { href: preReadHref(row.form_id), external: false } : null
-    case 'set_reminder':
-    case 'hand_over':
-    case 'draft_follow_up':
-    case 'draft_nudge':
-    case 'send_proposal':
-      return null
+): NextStepPlace | null | 'left out' {
+  if (action === 'draft_pre_read') {
+    // A draft already there opens; else the page starts one, then opens it.
+    return row.form_id ? { href: preReadHref(row.form_id), external: false } : null
   }
+  const step = STEPS[action]
+  // The drafts and the reminders are the page's to open (in the Assistant).
+  if (step === undefined) return null
+  return placeOf(step, targetOf(row), access) ?? 'left out'
 }
 
 /** A row's buttons, the main one first, as the list shows them. */
@@ -135,7 +124,7 @@ export function actionsOf(
     // A task the server didn't word can't be drafted.
     const task = action.action === 'set_reminder' || action.action === 'hand_over'
     if (task && action.reminder === null) return []
-    const place = placeOf(row, action.action, access)
+    const place = placeOfRow(row, action.action, access)
     if (place === 'left out') return []
     // One that starts a pre-read says AI drafts it; one that opens a draft is a plain link.
     const drafts = action.action === 'draft_pre_read' && place === null
@@ -161,7 +150,7 @@ export function actionsOf(
 function nameHref(row: DashboardRow, access: RowAccess): string | null {
   // A won deal is closed in HubSpot, so the Deals tab doesn't open it: its company does.
   if (row.deal && row.deal_id && row.kind !== 'won_deal' && access.deals) {
-    return dealHref(row.deal_id)
+    return dealPageHref(row.deal_id)
   }
   const own = appPath(row.company.link)
   if (own !== null) return own
