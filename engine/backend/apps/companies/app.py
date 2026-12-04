@@ -9,6 +9,7 @@ from apps.companies.activity import ACTIVITY, SPEND_KINDS
 from apps.companies.api import router
 from apps.companies.dashboard_facts import DASHBOARD_FACTS
 from apps.companies.data_tables import DATA_TABLES
+from apps.companies.deals.ahead import stop_reviews_ahead
 from apps.companies.deals.checks import load_rules as load_deal_rules
 from apps.companies.deals.fills import check_fills
 from apps.companies.deals.playbook import load_playbook
@@ -89,10 +90,14 @@ async def stop_meeting_forms(app: FastAPI) -> None:
 async def stop_deal_reviews(app: FastAPI) -> None:
     """Stops the deal reviews this backend is writing (PLAN-V29 T5-3), as the preps stop: each
     fails in plain words ("Contour stopped while this review was running. Review it again."),
-    and what it had spent is logged."""
-    runner: ReviewRunner | None = getattr(app.state, "deal_review_runner", None)
-    if runner is not None:
-        await runner.stop()
+    and what it had spent is logged. The morning job (PLAN-V31 T1-4) stops first, so it starts
+    no more."""
+    try:
+        await stop_reviews_ahead(app)
+    finally:
+        runner: ReviewRunner | None = getattr(app.state, "deal_review_runner", None)
+        if runner is not None:
+            await runner.stop()
 
 
 async def stop_background(app: FastAPI) -> None:
