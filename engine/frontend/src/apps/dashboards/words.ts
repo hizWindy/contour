@@ -202,15 +202,7 @@ export function proposalTo(name: string): string {
   return `Send the proposal to ${name}`
 }
 
-// --- The Overview ----------------------------------------------------------------------------------
-
-export const NEEDS_YOU_TODAY = 'Needs you today'
-export const NEEDS_YOU_HINT =
-  'The most urgent next step from each dashboard. Drafts go to the Assistant for you to check. Nothing is sent on its own.'
-export const NOTHING_NEEDS_YOU = 'Nothing needs you today.'
-
-/** Where a big move comes from: a source with no page for each company, so its name, no link. */
-export const CORE_SIGNAL = 'Core Signal'
+// --- The Overview (numbers only since PLAN-V31 T3-3: its "Needs you today" is on Home) -----------
 
 /** A card's link to its dashboard: "Open BD pipeline". */
 export function openModuleWords(title: string): string {

@@ -14,8 +14,6 @@ import {
   draftRowsOf,
   itemOf,
   listGroup,
-  moduleGroups,
-  moveReasonOf,
   stepGroup,
   type RowAccess,
 } from './actions'
@@ -29,7 +27,6 @@ import {
   LEAD_LINK,
   LEAD_MOVE_ROW,
   OPEN_DEAL_ROW,
-  OVERVIEW,
   PRE_READ_ROW,
   PROPOSAL_ROW,
   QUIET_ROW,
@@ -342,71 +339,5 @@ describe('a chart’s click list', () => {
     )
     expect(rep.items[0]?.facts).toEqual([])
     expect(listGroup({ key: 'x', title: 'X', rows: [], total: 0 }, ALL, 'team').note).toBeNull()
-  })
-})
-
-describe('the Overview’s Needs you today', () => {
-  it('is one group for each dashboard, titled by it, in the server’s order, with no count', () => {
-    const titles: Record<string, string> = { bd: 'BD pipeline', sales: 'Sales pipeline' }
-    const groups = moduleGroups(OVERVIEW.do_next, (key) => titles[key] ?? key, ALL, 'team')
-    expect(groups.map((group) => [group.key, group.title, group.count])).toEqual([
-      ['module:bd', 'BD pipeline', false],
-      ['module:sales', 'Sales pipeline', false],
-      // Core Signal's big move ends it, in Today's and My accounts' words (choice 15).
-      ['module:big_move', 'Jump on this now', false],
-    ])
-    expect(groups[1]?.items[0]).toMatchObject({
-      key: 'sales:late_deal:d-901',
-      name: 'Northwind - Fitout',
-    })
-    expect(groups[2]?.items[0]).toMatchObject({ key: 'big_move:41', name: 'Sample Freight' })
-  })
-})
-
-describe('a big move, as Today and My accounts say a move', () => {
-  const said = (line: string) => moveReasonOf({ ...BIG_MOVE_ROW, line })
-
-  it('says the move once, with its icon, then Core Signal and the day it was found', () => {
-    expect(moveReasonOf(BIG_MOVE_ROW)).toEqual({
-      kind: 'leader',
-      text: 'A new COO',
-      // 12 pm on 27 Nov in Melbourne.
-      day: '2026-11-27',
-      source: 'Core Signal',
-      url: null,
-      jump: true,
-    })
-    expect(moveReasonOf(LEAD_MOVE_ROW)).toMatchObject({
-      kind: 'growth',
-      text: 'A capital raise (Series B, A$12M)',
-      day: '2026-11-26',
-    })
-  })
-
-  it('gives each kind of move the icon My accounts gives it', () => {
-    expect(
-      said('Jump on this now: a new office in Perth. Found by Core Signal on 27 Nov.'),
-    ).toMatchObject({
-      kind: 'office',
-      text: 'A new office in Perth',
-    })
-    expect(
-      said(
-        'Jump on this now: staff in Australia up 18% since 3 Nov (220 to 260). Found by Core Signal on 27 Nov.',
-      ),
-    ).toMatchObject({ kind: 'growth', text: 'Staff in Australia up 18% since 3 Nov (220 to 260)' })
-    expect(
-      said('Jump on this now: a new managing director. Found by Core Signal on 1 Dec.'),
-    ).toMatchObject({
-      kind: 'leader',
-    })
-  })
-
-  it('leaves the line as it is when it is in other words, or not a big move', () => {
-    expect(said('A new COO at Sample Freight.')).toBeNull()
-    expect(said('Jump on this now. Found by Core Signal on 27 Nov.')).toBeNull()
-    expect(moveReasonOf(FOLLOW_UP_ROW)).toBeNull()
-    // No day known: Core Signal alone.
-    expect(moveReasonOf({ ...BIG_MOVE_ROW, at: null })?.day).toBeNull()
   })
 })

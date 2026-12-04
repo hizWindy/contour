@@ -20,9 +20,9 @@
  * name already says it. The name opens the deal on the Deals tab while it is open, else its
  * company.
  *
- * **A company not in HubSpot yet** (a lead the Lead Finder found, on the Overview's big move) has
- * no HubSpot id: its name opens its own page here (`company.link`, like `/leads/<id>`), and it has
- * no Call now, since call prep needs a HubSpot company.
+ * **A company not in HubSpot yet** (a lead the Lead Finder found) has no HubSpot id: its name
+ * opens its own page here (`company.link`, like `/leads/<id>`), and it has no Call now, since call
+ * prep needs a HubSpot company.
  *
  * **AI drafts a pre-read**, so a button that starts one says so, as Meetings' "Draft it" does:
  * "Draft the pre-read" with Meetings' own words, and "Draft all 4" with `PRE_READS_NOTE`.
@@ -31,8 +31,6 @@
  * without a page (`actions.test.ts`); the clicks themselves are `use-row-actions.ts`.
  */
 import type {
-  AccountReason,
-  AccountReasonKind,
   DashboardFunnel,
   DashboardFunnelStep,
   DashboardRow,
@@ -41,9 +39,8 @@ import type {
 import { preReadHref } from '@/apps/companies/meetings/params'
 import { DRAFT_IT_NOTE } from '@/apps/companies/meetings/words'
 import type { DoNextAction, DoNextGroup, DoNextItem, DoNextKind } from '@/components/dashboards'
-import { melbourneDate } from '@/lib/format'
 import { appPath, safeHref } from '@/lib/safe-href'
-import { CORE_SIGNAL, firstOf, kindTitle, PRE_READS_NOTE, stoppedTitle } from './words'
+import { firstOf, kindTitle, PRE_READS_NOTE, stoppedTitle } from './words'
 
 export type RowActionKey = DashboardRow['actions'][number]['action']
 
@@ -185,41 +182,6 @@ function factsOf(row: DashboardRow, owners: boolean): string[] {
   return facts
 }
 
-/** "Jump on this now: " before a big move's words. Its group's title says it once. */
-const JUMP_START = /^jump on this now(?::\s*|$)/i
-/** ". Found by Core Signal on 27 Nov." after them: the source and the day go under the words. */
-const FOUND_END = /\.\s*found by core signal on [^.]*\.?$/i
-/** A move's icon, as My accounts and Today give it; a jump in headcount or a raise is growth. */
-const MOVE_KINDS: readonly (readonly [RegExp, AccountReasonKind])[] = [
-  [/^a new office\b/i, 'office'],
-  [/^a new\b/i, 'leader'],
-]
-
-/**
- * The Overview's big move (`big_move`, choice 15) as Today and My accounts say a move: "A new COO",
- * with its icon, then "Core Signal" and the day it was found. The server sends one line, "Jump on
- * this now: a new COO. Found by Core Signal on 27 Nov.", so the words and the icon come from it
- * (the server's own patterns, `core/coresignal/moves.py`). Null for another row, or for a line in
- * other words: the row then shows the server's line as it is.
- */
-export function moveReasonOf(
-  row: Pick<DashboardRow, 'kind' | 'line' | 'at'>,
-): AccountReason | null {
-  if (row.kind !== 'big_move') return null
-  const line = row.line.trim()
-  if (!FOUND_END.test(line)) return null
-  const said = line.replace(FOUND_END, '').replace(JUMP_START, '').trim()
-  if (!said) return null
-  return {
-    kind: MOVE_KINDS.find(([words]) => words.test(said))?.[1] ?? 'growth',
-    text: `${said.charAt(0).toUpperCase()}${said.slice(1)}`,
-    day: (row.at && melbourneDate(row.at)) || null,
-    source: CORE_SIGNAL,
-    url: null,
-    jump: true,
-  }
-}
-
 /** One row of the list: the company or the deal, why it is here, whose it is, and its buttons. */
 export function itemOf(
   row: DashboardRow,
@@ -250,32 +212,6 @@ export function doNextGroups(
     const group = groups.get(row.kind) ?? { key: row.kind, title: kindTitle(row.kind), items: [] }
     group.items.push(itemOf(row, access, scope, busy))
     groups.set(row.kind, group)
-  }
-  return [...groups.values()]
-}
-
-/**
- * The Overview's Needs you today: one group for each dashboard, in the server's order, titled by
- * the dashboard. Each holds that dashboard's most urgent row, so no count shows beside it.
- */
-export function moduleGroups(
-  rows: readonly DashboardRow[],
-  titleOf: (module: string) => string,
-  access: RowAccess,
-  scope: DashboardScope,
-  busy: string | null = null,
-): DoNextGroup[] {
-  const groups = new Map<string, DoNextGroup>()
-  for (const row of rows) {
-    const module = row.module ?? row.kind
-    const group = groups.get(module) ?? {
-      key: `module:${module}`,
-      title: row.module ? titleOf(row.module) : kindTitle(row.kind),
-      items: [],
-      count: false,
-    }
-    group.items.push(itemOf(row, access, scope, busy))
-    groups.set(module, group)
   }
   return [...groups.values()]
 }
