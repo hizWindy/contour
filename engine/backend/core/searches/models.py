@@ -69,3 +69,8 @@ class SearchLog(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )
+    # How long the request took and the effort it was sent at (PLAN-V31 T1-2, migration 0039):
+    # from its first send to its answer, paused turns and busy waits included, never the wait for
+    # a lane place. None for requests from before that migration.
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    effort: Mapped[str | None] = mapped_column(String(16))

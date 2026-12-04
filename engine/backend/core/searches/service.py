@@ -28,7 +28,8 @@ def log_reply(
 
     `job_id` is the lead (research) or the slice (discovery). `run_id` is the run that asked,
     if any, so the run's cost and its Searches page rows can be found again. Who asked comes
-    from the work that is running (`core.work`), so no caller passes it.
+    from the work that is running (`core.work`), so no caller passes it. How long it took and
+    its effort come from the reply (PLAN-V31 T1-2).
     """
     row = SearchLog(
         app=app,
@@ -52,6 +53,8 @@ def log_reply(
         request_id=reply.request_id,
         note=note,
         user_id=work.current().user_id,
+        duration_ms=reply.duration_ms,
+        effort=reply.effort,
     )
     session.add(row)
     return row

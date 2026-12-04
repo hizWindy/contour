@@ -163,6 +163,7 @@ def test_0038_adds_the_company_and_its_moves_to_the_changes(scratch: tuple[str, 
             with pytest.raises(psycopg.errors.CheckViolation):
                 connection.execute(change, bad)
 
+    command.upgrade(config, "head")  # 0039_v31_ai_tasks came after it
     command.check(config)  # at the newest, the models declare the same tables
 
     command.downgrade(config, MIGRATION)
