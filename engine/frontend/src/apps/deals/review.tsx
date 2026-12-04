@@ -7,14 +7,16 @@
  * in its place, at once and in the same shape. It comes from the deal's checks and the playbook
  * the page already has (`quick-review.ts`), so it asks for nothing. Its states:
  *
- * - **Waiting a moment,** then **reviewing:** the shared "AI is working" piece (PLAN-V31 T2-3),
- *   "Reviewing Northwind's deal", with its steps from the server's `stage`, the calls it reads,
- *   the usual time and how many requests are ahead of it at Claude. Then the quick review, marked
- *   "From the deal's checks. Claude's review is on its way." Nothing moves or spins.
+ * - **Waiting a moment,** then **reviewing:** the quick review, marked "From the deal's checks.
+ *   Claude's review is on its way.", and under it the shared "AI is working" piece (PLAN-V31
+ *   T2-3): "Reviewing Northwind's deal", its steps from the server's `stage`, the calls it reads,
+ *   the usual time and how many requests are ahead of it at Claude. The piece grows as the server
+ *   answers, so it sits under the quick review: what the rep reads never moves (DESIGN.md "Check
+ *   before showing any screen" #10). Nothing moves or spins.
  * - **Ready:** Claude's review takes the quick review's place, with the AI-made mark (T2-5), when
- *   it was made and Review again.
- * - **Failed:** the piece says it couldn't finish, why in the server's words, with Review again
- *   when one may start. The quick review stays under it, marked "From the deal's checks."
+ *   it was made and Review again. The piece under it goes.
+ * - **Failed:** the quick review stays, marked "From the deal's checks.", and the piece under it
+ *   says it couldn't finish, why in the server's words, with Review again when one may start.
  * - **None, and none may start:** the quick review, marked "From the deal's checks.", and why
  *   not (`review_note`), like reviews being off, a Viewer or the day's limit.
  * - **Refused:** the server's own words for a start it said no to, over the quick review.
@@ -233,8 +235,8 @@ export function ReviewSection({
   // The review on its way, as the server counts it; a start still on its way is at its first step.
   const under = review?.status === 'reviewing' ? review : undefined
 
-  // The piece over the review: Claude's review on its way, or why it didn't finish.
-  let lead: ReactNode = null
+  // The piece under the review: Claude's review on its way, or why it didn't finish.
+  let work: ReactNode = null
   let content: ReactNode
   let note: string | null = null
   let mark: ReactNode
@@ -246,7 +248,7 @@ export function ReviewSection({
     content = <QuickReviewPart deal={deal} />
     mark = running || waiting ? QUICK_COMING : QUICK_ONLY
     if (failed) {
-      lead = (
+      work = (
         <AiWorking
           {...task}
           state="failed"
@@ -258,7 +260,7 @@ export function ReviewSection({
       )
       if (!canStart) note = deal.review_note
     } else if (running) {
-      lead = (
+      work = (
         <AiWorking
           {...task}
           state="working"
@@ -270,7 +272,7 @@ export function ReviewSection({
         />
       )
     } else if (waiting) {
-      lead = <AiWorking {...task} state="waiting" />
+      work = <AiWorking {...task} state="waiting" />
     } else if (idle) {
       note = deal.review_note ?? NOT_REVIEWED
     }
@@ -288,8 +290,8 @@ export function ReviewSection({
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {refused}
-        {lead}
         {content}
+        {work}
         {note || showAgain ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-3">
             {note ? <p className="text-caption text-muted-foreground">{note}</p> : null}

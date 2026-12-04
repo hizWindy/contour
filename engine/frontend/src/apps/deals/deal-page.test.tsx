@@ -296,6 +296,13 @@ describe.each([
     expect(within(part).getByText(CAN_LEAVE)).toBeInTheDocument()
     expect(within(part).queryByText(/Waiting for Claude/)).toBeNull()
     expect(stepStates(part)).toEqual(['now', 'waiting', 'waiting'])
+    // The piece grows as the server answers, so it sits under the quick review: what the rep
+    // reads never moves.
+    const quick = part.querySelector('[data-slot=quick-review]')
+    const piece = working(part)
+    expect(quick).not.toBeNull()
+    expect(piece).not.toBeNull()
+    expect(quick?.compareDocumentPosition(piece as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
 
     await wait(2000)
     await waitFor(() => {
