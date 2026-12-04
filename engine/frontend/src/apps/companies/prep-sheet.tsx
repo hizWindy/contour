@@ -623,12 +623,14 @@ export function PrepSheet({ target, onClose, onChangeTarget, onOpenCompany }: Pr
                     >
                       <ScriptHeader
                         madeFrom={guide.madeFrom}
+                        company={companyName}
                         prep={prep.data}
                         enabled={enabled}
                         namesOk={facts.data?.names_ok !== false}
                         capUsd={facts.data?.prep_cap_usd ?? null}
                         running={checking || start.isPending}
-                        stage={prep.data?.stage ?? 0}
+                        // The prep on screen while a Research again is on its way is the last one.
+                        stage={checking ? (prep.data?.stage ?? 0) : 0}
                         failed={Boolean(problem) || prep.data?.status === 'failed'}
                         toneNow={toneNow}
                         copyAt={facts.data?.copy_at ?? null}

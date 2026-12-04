@@ -7,24 +7,24 @@
  *   hint says what it does and what it costs (`prep_cap_usd`). No confirm box: it costs at most
  *   US$0.25 (**TBC** with Al-khair).
  * - **It is always there.** Call prep off: greyed out, and the hint says an admin can switch it
- *   on. Names off: it still writes a new script, with no web check. While it runs, the 3-step bar.
- *   After a failure, "Try again". While it waits for a place at Claude, how many are ahead
- *   (PLAN-V26 T1-2).
+ *   on. Names off: it still writes a new script, with no web check. After a failure, "Try again".
+ * - **While it runs,** the shared "AI is working" piece (PLAN-V31 T2-3): "Researching Northwind",
+ *   its steps from the server's `stage`, the news it reads, the usual time, that you can leave,
+ *   and how many are ahead at Claude (PLAN-V26 T1-2). With names off there is no web check, so
+ *   its step isn't shown.
  * - **On a phone** the button is full width under the title.
  * - **Written before the research report** (PLAN-V29 T3-4): a prep older than the company's fresh
  *   research report says so, as the tone hint does, and Research again writes one with it. It is
  *   never made again by itself (TBC with Al-khair: reuse the older one for free, or not).
  */
-import { CircleCheck, CircleDashed, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { useId } from 'react'
 import type { ToneKey } from '@/api/hooks/script'
 import type { PrepOut, StyleUsed } from '@/api/types'
+import { AiWorking, aiTask, readingNow } from '@/components/ai-working'
 import { Button } from '@/components/ui/button'
-import { Progress } from '@/components/ui/progress'
-import { WaitingForClaude } from '@/components/waiting-for-claude'
 import { formatRelative, formatTime } from '@/lib/format'
 import { formatMoney } from '@/lib/money'
-import { cn } from '@/lib/utils'
 import type { CallGuide } from './playbook'
 import { copyWords, toneHint } from './style-words'
 import { beforeReportWords, PREP_OFF } from './words'
@@ -32,35 +32,22 @@ import { beforeReportWords, PREP_OFF } from './words'
 /** The id of the title, for the section's `aria-labelledby`. */
 export const SCRIPT_TITLE_ID = 'sales-script'
 
-const STEPS = ['Facts from HubSpot', 'Web check', 'Script'] as const
+/** The server's `stage` while the web is checked: the step that names off leaves out. */
+const WEB_STAGE = 1
 
-/** The bar that fills one step at a time: facts, web check, script. It never loops. */
-function Searching({ stage }: { stage: number }) {
-  const done = Math.max(0, Math.min(3, stage))
-  const now = STEPS[Math.min(done, STEPS.length - 1)]
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Progress value={Math.max(8, (done / 3) * 100)} aria-label={`Call prep: ${now}`} />
-      <ol className="grid grid-cols-3 gap-2 text-caption">
-        {STEPS.map((step, index) => (
-          <li
-            key={step}
-            className={cn(
-              'flex items-center gap-1 transition-colors',
-              index < done ? 'text-foreground' : 'text-muted-foreground',
-            )}
-          >
-            {index < done ? (
-              <CircleCheck aria-hidden="true" className="size-3.5" />
-            ) : (
-              <CircleDashed aria-hidden="true" className="size-3.5" />
-            )}
-            {step}
-          </li>
-        ))}
-      </ol>
-    </div>
-  )
+/**
+ * Call prep's steps and how many are done, as the server counts them (`stage`): 1 while the web is
+ * checked, 2 while the script is written without the web, 3 once it is written. With names off
+ * there is no web check, so its step goes, and the stage counts past it.
+ */
+function prepSteps(company: string, namesOk: boolean, stage: number) {
+  const task = aiTask('call_prep', company)
+  if (namesOk) return { ...task, stage }
+  return {
+    ...task,
+    steps: task.steps.filter((_, index) => index !== WEB_STAGE),
+    stage: stage > WEB_STAGE ? stage - 1 : stage,
+  }
 }
 
 function styleWords(style: StyleUsed | undefined): string {
@@ -86,6 +73,8 @@ function madeWords(prep: PrepOut, now: Date = new Date()): string {
 
 export interface ScriptHeaderProps {
   madeFrom: CallGuide['madeFrom']
+  /** The company's name, for "Researching Northwind". */
+  company: string
   /** Call prep's prep for this call, once there is one. */
   prep: PrepOut | undefined
   /** Call prep is switched on, or null before the facts say. */
@@ -96,7 +85,10 @@ export interface ScriptHeaderProps {
   capUsd: string | null
   /** Call prep is checking now: the first prep, or a Research again. */
   running: boolean
-  /** The step the 3-step bar is on. */
+  /**
+   * How many of call prep's steps are done, as the server's `stage` counts them, while it runs. 0
+   * while a Research again is on its way, as the prep on screen is the last one.
+   */
   stage: number
   /** The last try failed: the request was refused, or the prep failed. */
   failed: boolean
@@ -133,6 +125,7 @@ function statusWords({ madeFrom, prep, running }: ScriptHeaderProps): string {
 export function ScriptHeader(props: ScriptHeaderProps) {
   const { enabled, running, stage, failed, canResearch = true, onResearch } = props
   const hint = useId()
+  const work = prepSteps(props.company, props.namesOk, stage)
   const tone = props.madeFrom === 'claude' ? toneHint(props.prep?.tone_used, props.toneNow) : null
   const copy = copyWords(props.copyAt)
   const before =
@@ -173,8 +166,16 @@ export function ScriptHeader(props: ScriptHeaderProps) {
           </div>
         ) : null}
       </div>
-      {running ? <Searching stage={stage} /> : null}
-      <WaitingForClaude ahead={running ? props.prep?.waiting_ahead : null} />
+      {running ? (
+        <AiWorking
+          {...work}
+          state="working"
+          now={readingNow(props.prep?.stage_count)}
+          usualSeconds={props.prep?.usual_seconds}
+          ahead={props.prep?.waiting_ahead}
+          canLeave
+        />
+      ) : null}
     </div>
   )
 }
