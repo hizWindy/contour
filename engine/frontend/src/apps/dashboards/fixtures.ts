@@ -931,7 +931,7 @@ export const OVERVIEW_NOTHING: DashboardOut = {
   ...OVERVIEW,
   answer: {
     verdict: null,
-    line: 'Nothing to show yet. The Overview gathers the other dashboards you can see, and none is open to you yet.',
+    line: 'Nothing to show yet. The Overview gathers the other reports you can see, and none is open to you yet.',
   },
   status: null,
   status_word: null,

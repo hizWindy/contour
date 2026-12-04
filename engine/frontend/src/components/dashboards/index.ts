@@ -5,7 +5,7 @@
  *
  *   DashboardSurface  the ground: soft colour fields and contour lines behind frosted cards
  *   DashCard          a frosted card, for anything a dashboard adds of its own
- *   QuestionCard      "This dashboard answers", the question, and today's answer
+ *   QuestionCard      "This report answers", the question, and today's answer
  *   KpiCard, KpiGrid  one number with its status, target, pace, change, trend and meaning
  *   StatusPill        On track, Watch, Behind or Needs you, with its icon (StatusIcon alone)
  *   TrendLine         the last 8 weeks, with the weeks in words for a screen reader

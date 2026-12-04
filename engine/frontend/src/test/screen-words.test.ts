@@ -8,9 +8,10 @@
  * literals, template text and JSX text. Comments and import paths are code, not screen text, so
  * they are skipped. Tests, test helpers and the generated API types are not part of the app.
  *
- * The same reading checks a name that changed: the Dashboards tab is Reporting (PLAN-V31 choice
- * 22). Its modules are still dashboards, as in HubSpot's Reporting, so only the tab's old name,
- * "Dashboards", is caught. The API's paths and the ticks keep `dashboards`: code, never shown.
+ * The same reading checks a name that changed: the Dashboards tab is Reporting, and each of its
+ * modules is a report (PLAN-V31 choice 22). So "Dashboard" is caught anywhere, and "dashboard" in
+ * any text with a space: words a person reads. A lone lowercase word is code: the API's paths and
+ * the ticks keep `dashboards`, and so do Ctrl+K's keywords, so "dashboard" still finds Reporting.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
@@ -141,13 +142,28 @@ describe('the words on screen (PLAN-V15 T2-3)', () => {
 })
 
 describe('the name of the Reporting tab (PLAN-V31 choice 22)', () => {
-  it('never shows its old name, Dashboards', () => {
-    const OLD_NAME = /\bDashboards\b/
-    expect(OLD_NAME.test('Go to Dashboards.')).toBe(true)
-    expect(OLD_NAME.test('No dashboards to show you yet')).toBe(false)
+  /** The old name with a capital anywhere, or in any case in words with a space. */
+  function saysOldName(text: string): boolean {
+    return /\bDashboards?\b/.test(text) || (/\s/.test(text.trim()) && /\bdashboards?\b/i.test(text))
+  }
+
+  it('catches the old name in words, and leaves code and Ctrl+K’s keywords alone', () => {
+    expect(saysOldName('Go to Dashboards.')).toBe(true)
+    expect(saysOldName('Dashboard')).toBe(true)
+    expect(saysOldName('No dashboards to show you yet')).toBe(true)
+    expect(saysOldName('This dashboard answers')).toBe(true)
+    // Ctrl+K's keywords, a tick, an API path, a part's name and a type's name.
+    for (const code of ['dashboard', 'dashboards', 'dashboards.bd', '/dashboards/star']) {
+      expect(saysOldName(code), code).toBe(false)
+    }
+    expect(saysOldName('dashboard-body')).toBe(false)
+    expect(saysOldName('DashboardsOut')).toBe(false)
+  })
+
+  it('never shows its old name, and never calls a report a dashboard', () => {
     const hits = files
       .flatMap(textsOf)
-      .filter(({ text }) => OLD_NAME.test(text))
+      .filter(({ text }) => saysOldName(text))
       .map(({ file, line, text }) => `${file}:${String(line)} ${JSON.stringify(text.trim())}`)
     expect(hits).toEqual([])
   })

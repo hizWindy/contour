@@ -96,7 +96,7 @@ describe('QuestionCard', () => {
     const card = screen.getByRole('region', {
       name: 'Are we booking enough first meetings, and where do leads stall?',
     })
-    expect(within(card).getByText('This dashboard answers')).toBeInTheDocument()
+    expect(within(card).getByText('This report answers')).toBeInTheDocument()
     expect(within(card).getByRole('heading', { level: 2 })).toHaveTextContent(
       'Are we booking enough first meetings',
     )
@@ -136,7 +136,7 @@ describe('QuestionCard', () => {
     )
     const card = screen.getByRole('region', { name: 'Is it on track?' })
     expect(card).toHaveTextContent(
-      'This dashboard answersIs it on track?3 first meetings booked in the last 30 days.',
+      'This report answersIs it on track?3 first meetings booked in the last 30 days.',
     )
     expect(container.querySelector('.font-semibold.text-title')).toBeNull()
   })

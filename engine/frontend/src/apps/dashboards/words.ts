@@ -10,15 +10,15 @@
 import { JUMP_NOW } from '@/apps/research/account-words'
 import { formatDateTime, formatTime, melbourneDate, pluralise } from '@/lib/format'
 
-/** What a screen reader hears while a dashboard is counted. */
-export const LOADING = 'Counting the dashboard.'
+/** What a screen reader hears while a report is counted. */
+export const LOADING = 'Counting the report.'
 
 // --- The page's other states ----------------------------------------------------------------------
 
-export const NOT_BUILT_TITLE = "This dashboard isn't built yet"
+export const NOT_BUILT_TITLE = "This report isn't built yet"
 export const NOT_BUILT_DETAIL = 'Go back to Reporting to pick one that is.'
 export const GO_TO_REPORTING = 'Go to Reporting'
-export const NONE_TITLE = 'No dashboards to show you yet'
+export const NONE_TITLE = 'No reports to show you yet'
 
 export function noneDetail(asker: string): string {
   return `The ones you have a tick for are still being built. Ask ${asker} if you need another.`
@@ -26,8 +26,8 @@ export function noneDetail(asker: string): string {
 
 export const NO_ACCESS_TITLE = 'Not open to you'
 export const SHOW_WHOLE_TEAM = 'Show the whole team'
-export const LIST_FAILED = "The list of dashboards couldn't be loaded."
-export const DASHBOARD_FAILED = "The dashboard couldn't be loaded."
+export const LIST_FAILED = "The list of reports couldn't be loaded."
+export const DASHBOARD_FAILED = "The report couldn't be loaded."
 
 /** When the numbers were counted: "Counted at 7:02 am.", or with the day when it wasn't today. */
 export function countedWords(at: string, now: Date = new Date()): string {
@@ -266,4 +266,4 @@ export const OPEN_MEETINGS = 'Open Meetings'
 // --- Home's Reporting card (PLAN-V31 T3-2, choice 25): these load with its lines -----------------
 
 /** Its lines couldn't be read: "Open" still goes to the tab. */
-export const REPORTING_FAILED = "How each dashboard stands couldn't be loaded right now."
+export const REPORTING_FAILED = "How each report stands couldn't be loaded right now."

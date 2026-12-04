@@ -74,12 +74,9 @@ const MODULE_NAMES: Readonly<Record<string, string>> = {
   sales: 'Sales pipeline',
 }
 
-/**
- * "BD pipeline", or "Dashboard" for a key this website doesn't know: inside Reporting, each module
- * is still a dashboard, as in HubSpot.
- */
+/** "BD pipeline", or "Report" for a key this website doesn't know: each module is a report. */
 export function moduleName(key: string | undefined): string {
   return key !== undefined && Object.hasOwn(MODULE_NAMES, key)
-    ? (MODULE_NAMES[key] ?? 'Dashboard')
-    : 'Dashboard'
+    ? (MODULE_NAMES[key] ?? 'Report')
+    : 'Report'
 }

@@ -335,7 +335,7 @@ describe('Home (PLAN-V31 T3-2, choice 25)', () => {
     renderAt('/')
     const card = await reportingCard()
     const room = within(card).getByRole('status')
-    expect(room).toHaveTextContent('Loading how each dashboard stands.')
+    expect(room).toHaveTextContent('Loading how each report stands.')
     expect(room.querySelectorAll(':scope > [aria-hidden="true"]')).toHaveLength(2)
     expect(within(card).queryByRole('list')).toBeNull()
   })

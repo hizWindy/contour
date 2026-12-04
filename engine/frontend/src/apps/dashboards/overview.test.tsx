@@ -104,7 +104,7 @@ describe('whose numbers, and an Overview with nothing to gather', () => {
     })
     const question = await overviewShown()
     expect(question).toHaveTextContent(
-      'Nothing to show yet. The Overview gathers the other dashboards you can see, and none is open to you yet.',
+      'Nothing to show yet. The Overview gathers the other reports you can see, and none is open to you yet.',
     )
     expect(question).toHaveTextContent(
       'A Platform admin can tick BD pipeline or Sales pipeline for you in People.',
