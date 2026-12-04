@@ -11,6 +11,8 @@ companies most likely to be called.
 
 Its preps show "Ready. Searched ahead at 6:30." They are made without the Lead Finder's facts
 for HubSpot companies, so everyone with the Companies tick may reuse them.
+
+The morning deal reviews (PLAN-V31 T1-4) run at 6:15, before it: `deals/ahead.py`.
 """
 
 import asyncio
@@ -28,6 +30,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.companies.accounts.job import JOB as ACCOUNT_SCAN_JOB
 from apps.companies.calls_nudge import JOB as CALLS_NUDGE_JOB
+from apps.companies.deals.ahead import (
+    DEAL_REVIEWS_AHEAD,
+    check_deal_reviews_ahead_settings,
+    deal_reviews_ahead_running,
+    describe_deal_reviews_ahead,
+    estimate_deal_reviews_ahead,
+    start_deal_reviews_ahead,
+)
+from apps.companies.deals.ahead import DEFAULT as DEAL_REVIEWS_AHEAD_DEFAULT
 from apps.companies.deals.stages import CLOSED_STAGES
 from apps.companies.meeting_job import DEFAULT as MEETING_FORMS_DEFAULT
 from apps.companies.meeting_job import (
@@ -336,6 +347,19 @@ def check_search_ahead_settings(settings: dict[str, Any]) -> dict[str, Any]:
 
 
 JOBS = (
+    # The morning deal reviews (PLAN-V31 T1-4), after the 6:00 sync and before search ahead:
+    # deals/ahead.py. Off until switched on.
+    JobSpec(
+        key=DEAL_REVIEWS_AHEAD,
+        project="companies",
+        title="Deals: morning reviews",
+        start=start_deal_reviews_ahead,
+        running=deal_reviews_ahead_running,
+        default=DEAL_REVIEWS_AHEAD_DEFAULT,
+        estimate=estimate_deal_reviews_ahead,
+        describe=describe_deal_reviews_ahead,
+        check_settings=check_deal_reviews_ahead_settings,
+    ),
     JobSpec(
         key=SEARCH_AHEAD,
         project="companies",
