@@ -13,7 +13,9 @@
  *   FunnelChart       steps that can be picked, with the biggest drop marked
  *   BarRows           bars that can be picked, with a part, a tick or a lit row
  *   ChartCard         the frame and key (ChartKey) of any chart
+ *   ChartTabs         one screen's charts: the main one open, each other a tab beside it
  *   DoNextList        rows with one-click next steps, and a button for a group
+ *   DoNextGlance      one screen's top 3 rows, with "See all 8" opening the whole list
  *   ScopeSwitch       Whole team or Just me
  *   ModuleSwitcher    the dashboards as tabs, Overview first, and the star
  *
@@ -21,8 +23,17 @@
  */
 export { BarRows, type BarKeyWords, type BarRowsProps } from './bar-rows'
 export { ChartCard, ChartKey, type ChartCardProps, type KeyItem, type KeyMark } from './chart-card'
+export { ChartTabs, type ChartTab, type ChartTabsProps } from './chart-tabs'
 export { DashCard, type DashCardProps } from './dash-card'
-export { DoNextList, type DoNextListProps } from './do-next'
+export {
+  DoNextGroups,
+  DoNextList,
+  GroupHead,
+  type DoNextGroupsProps,
+  type DoNextListProps,
+  type GroupHeadProps,
+} from './do-next'
+export { DoNextGlance, type DoNextGlanceProps } from './do-next-glance'
 export { FunnelChart, type FunnelChartProps } from './funnel'
 export { KpiCard, KpiGrid, type KpiCardProps, type KpiGridProps } from './kpi-card'
 export { ModuleSwitcher, type ModuleSwitcherProps } from './module-switcher'

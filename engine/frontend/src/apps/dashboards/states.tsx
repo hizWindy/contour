@@ -165,9 +165,10 @@ function CardShape({ lines, className }: { lines: number; className?: string }) 
 
 /**
  * Whose numbers, while the dashboard is counted: the switch itself, unseen, keeps its real height on
- * every screen (taller for a finger), with a grey block where it will be.
+ * every screen (taller for a finger), with a grey block where it will be. On one screen it sits in
+ * the title's row.
  */
-function ScopeShape() {
+export function ScopeShape() {
   return (
     <div className="relative">
       <div className="invisible">
@@ -185,6 +186,31 @@ export interface DashboardSkeletonProps {
   cards?: number
   /** Its two charts (none on the Overview). */
   charts?: boolean
+  /**
+   * One screen's shape (PLAN-V31 choice 28): the question's strip, the KPI cards in one row, then
+   * the charts and Do next side by side to the screen's foot.
+   */
+  oneScreen?: boolean
+}
+
+/** One screen's shape while it is counted, as `report-layout.tsx` lays the report out. */
+function OneScreenShape({ cards }: { cards: number }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <CardShape lines={1} className="min-h-24" />
+      {cards > 0 ? (
+        <KpiGrid compact>
+          {Array.from({ length: cards }, (_, index) => (
+            <CardShape key={index} lines={2} className="min-h-32" />
+          ))}
+        </KpiGrid>
+      ) : null}
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-4">
+        <CardShape lines={5} className="min-h-0" />
+        <CardShape lines={5} className="min-h-0" />
+      </div>
+    </div>
+  )
 }
 
 /**
@@ -196,7 +222,19 @@ export function DashboardSkeleton({
   scoped = true,
   cards = 4,
   charts = true,
+  oneScreen = false,
 }: DashboardSkeletonProps) {
+  if (oneScreen) {
+    return (
+      // Its shapes fill the screen's height, as the report will.
+      <Pending
+        label={LOADING}
+        className="flex min-h-0 flex-1 flex-col [&>div]:flex [&>div]:min-h-0 [&>div]:flex-1 [&>div]:flex-col"
+      >
+        <OneScreenShape cards={cards} />
+      </Pending>
+    )
+  }
   return (
     <Pending label={LOADING} className="flex flex-col">
       <div className="flex flex-col gap-6">

@@ -110,6 +110,23 @@ export interface Kpi {
   status?: DashStatus | null
   /** A note, if any: "Counts Contour's call logs only". */
   note?: string | null
+  /**
+   * The one number shown in the accent (PLAN-V31 choice 31): the furthest behind its target. At
+   * most one on a page, and none when every number is on track. The page makes sure of it.
+   */
+  lit?: boolean
+  /** What is left to reach the period's target, in the server's words: "4 to go", "A$120K to go". */
+  toGo?: string | null
+  /**
+   * The target itself is reached: the card says "Target hit" with the On track mark. The page sets
+   * it only the first time this number reaches it in its period (choice 31: once).
+   */
+  targetHit?: boolean
+  /**
+   * The card's main line, in the server's words, with its number kept beside it: "A$240K at risk in
+   * 2 quiet deals" on Deals gone quiet (PLAN-V31 choice 30).
+   */
+  risk?: string | null
 }
 
 /** Today's answer to the dashboard's question, written by the server's code (choice 4). */

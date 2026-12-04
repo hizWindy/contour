@@ -146,6 +146,25 @@ describe('marks on the frosted glass are at least 3:1', () => {
   }
 })
 
+describe('a number’s bar to its target is at least 3:1 (PLAN-V31 choice 31)', () => {
+  for (const mode of MODES) {
+    for (const [where, backdrop] of backdrops(mode).filter(([name]) => name !== 'a contour line')) {
+      it(`${mode}: on a card over ${where}`, () => {
+        const glass = glassOver(backdrop, mode)
+        // The part done, the quieter ink at 70%, on its track (`--muted`, solid) and on the glass.
+        const track = solid('muted', mode)
+        const done = over(solid('muted-foreground', mode), 0.7, track)
+        expect(ratio(done, track), 'the part done on its track').toBeGreaterThanOrEqual(3)
+        expect(ratio(done, glass), 'the part done on the glass').toBeGreaterThanOrEqual(3)
+        // Today's pace, the ink, with a ring of the card's colour where it crosses the bar.
+        const tick = solid('foreground', mode)
+        expect(ratio(tick, solid('card', mode)), 'the pace on its ring').toBeGreaterThanOrEqual(3)
+        expect(ratio(tick, track), 'the pace on the track').toBeGreaterThanOrEqual(3)
+      })
+    }
+  }
+})
+
 describe('the frosted glass', () => {
   const rules = (source: string) =>
     [...source.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selector]) =>

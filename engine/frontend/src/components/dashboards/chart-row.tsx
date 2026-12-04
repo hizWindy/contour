@@ -8,6 +8,8 @@
  *   filters its list by the picked row.
  * - **The bar** grows once from its start when the chart first shows (a transform), and is simply
  *   there with reduced motion. Its end is rounded, its start square on the baseline.
+ * - **On one screen** (`compact`, PLAN-V31 choice 28) a row is two lines, its words over its bar,
+ *   with less room around them.
  */
 import { m } from 'motion/react'
 import type { CSSProperties, ReactNode } from 'react'
@@ -21,11 +23,22 @@ export interface ChartRowProps {
   /** Picks or lets go of the row. Left out: the row is plain text. */
   onToggle?: (() => void) | null
   picked?: boolean
+  /** One screen's tighter row. */
+  compact?: boolean
   children: ReactNode
 }
 
-export function ChartRow({ label, onToggle, picked = false, children }: ChartRowProps) {
-  const look = 'flex w-full flex-col gap-1.5 rounded-md px-2 py-2 text-left'
+export function ChartRow({
+  label,
+  onToggle,
+  picked = false,
+  compact = false,
+  children,
+}: ChartRowProps) {
+  const look = cn(
+    'flex w-full flex-col rounded-md px-2 text-left',
+    compact ? 'gap-0.5 py-1' : 'gap-1.5 py-2',
+  )
   if (!onToggle) {
     return (
       <li>

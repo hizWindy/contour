@@ -18,6 +18,10 @@
  *   not yours, Just me refused, the rest with PLAN-V15's error box), and empty states in the serif
  *   voice.
  *
+ * - **One screen** (PLAN-V31 choice 28, `one-screen.ts`): on a laptop's screen the title, the tabs
+ *   and Whose numbers share one row, and BD and Sales fill the screen's height and no more
+ *   (`report-layout.tsx`). Narrower, each is a row of its own and the page scrolls, as before.
+ *
  * Everything sits on the tab's own ground, soft colour fields and contour lines under frosted cards
  * (`DashboardSurface`, DESIGN.md "Dashboards").
  */
@@ -39,17 +43,43 @@ import {
 import { PageHeader } from '@/components/page-header'
 import { toastProblem } from '@/lib/problems'
 import { cn } from '@/lib/utils'
-import { dashboardHref, isBuilt, moduleName, openingOf, readScope, writeScope } from './params'
-import { DashboardSkeleton, ListProblem, ModuleProblem, NoneOpen, NotBuilt } from './states'
-import { viewOf } from './views'
 import { REPORTING_NAME } from './names'
+import { useOneScreen } from './one-screen'
+import { dashboardHref, isBuilt, moduleName, openingOf, readScope, writeScope } from './params'
+import {
+  DashboardSkeleton,
+  ListProblem,
+  ModuleProblem,
+  NoneOpen,
+  NotBuilt,
+  ScopeShape,
+} from './states'
+import { viewOf } from './views'
 import { opensFirstWords, UNDO } from './words'
 
-/** The page's frame: the tab's ground, its title, then what the page shows. */
-function Frame({ title, children }: { title: string; children: ReactNode }) {
+/**
+ * The page's frame: the tab's ground, its title (with the tabs and Whose numbers beside it on one
+ * screen, `actions`), then what the page shows. `fits`: the page is the screen's height, under the
+ * top bar and the page's own padding (24px above and below), so the report fills it and the page
+ * never scrolls.
+ */
+function Frame({
+  title,
+  actions,
+  fits = false,
+  children,
+}: {
+  title: string
+  actions?: ReactNode
+  fits?: boolean
+  children: ReactNode
+}) {
+  const oneScreen = useOneScreen()
   return (
-    <DashboardSurface>
-      <PageHeader icon={LayoutDashboard} title={title} />
+    <DashboardSurface
+      className={cn(oneScreen && 'gap-4', fits && 'h-[calc(100svh-6.5rem)] min-h-0 flex-none')}
+    >
+      <PageHeader icon={LayoutDashboard} title={title} actions={actions} />
       {children}
     </DashboardSurface>
   )
@@ -147,6 +177,28 @@ function ModulePage({ moduleKey, scope }: { moduleKey: string; scope: DashboardS
     list.data && !list.data.just_me
       ? (list.data.just_me_note ?? dashboardWords.NO_HUBSPOT_USER)
       : null
+  // On one screen the tabs and Whose numbers sit in the title's row; BD and Sales fit the screen.
+  const oneScreen = useOneScreen()
+  const fits = oneScreen && built && view.charts
+  const scoped = dashboard.data ? dashboard.data.scopes.length > 1 : null
+  const scopeSwitch =
+    scoped === true ? (
+      <ScopeSwitch value={scope} onChange={setScope} justMeReason={justMeReason} />
+    ) : null
+  const switcher =
+    tabs.length >= 2 ? (
+      <ModuleSwitcher
+        modules={tabs}
+        value={moduleKey}
+        hrefFor={(key) => dashboardHref(key, scope)}
+        starred={list.data?.star ?? null}
+        onStar={onStar}
+        className={oneScreen ? 'border-b-0' : undefined}
+      />
+    ) : null
+  // While the numbers are counted, the switch's room is kept beside the tabs.
+  const waitingScope =
+    oneScreen && built && !dashboard.data && !dashboard.error && view.scoped ? <ScopeShape /> : null
 
   let body: ReactNode
   if (!built) {
@@ -165,14 +217,14 @@ function ModulePage({ moduleKey, scope }: { moduleKey: string; scope: DashboardS
     const waiting = dashboard.isPlaceholderData
     body = (
       <>
-        {dashboard.data.scopes.length > 1 ? (
-          <ScopeSwitch value={scope} onChange={setScope} justMeReason={justMeReason} />
-        ) : null}
+        {oneScreen ? null : scopeSwitch}
         <div
           aria-busy={waiting || undefined}
           data-slot="dashboard-body"
           className={cn(
-            'flex flex-col gap-6 transition-opacity duration-150',
+            'flex flex-col transition-opacity duration-150',
+            oneScreen ? 'gap-4' : 'gap-6',
+            fits && 'min-h-0 flex-1',
             waiting && 'opacity-60',
           )}
         >
@@ -186,24 +238,29 @@ function ModulePage({ moduleKey, scope }: { moduleKey: string; scope: DashboardS
   } else {
     body = (
       <DashboardSkeleton
-        scoped={view?.scoped}
+        // On one screen the switch's room is kept in the title's row instead.
+        scoped={oneScreen ? false : view?.scoped}
         cards={view?.cards(list.data)}
         charts={view?.charts}
+        oneScreen={fits}
       />
     )
   }
 
   return (
-    <Frame title={title}>
-      {tabs.length >= 2 ? (
-        <ModuleSwitcher
-          modules={tabs}
-          value={moduleKey}
-          hrefFor={(key) => dashboardHref(key, scope)}
-          starred={list.data?.star ?? null}
-          onStar={onStar}
-        />
-      ) : null}
+    <Frame
+      title={title}
+      fits={fits}
+      actions={
+        oneScreen && (switcher || scopeSwitch || waitingScope) ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+            {switcher}
+            {scopeSwitch ?? waitingScope}
+          </div>
+        ) : null
+      }
+    >
+      {oneScreen ? null : switcher}
       {/* The list's failure, unless the dashboard already says the same thing. */}
       {list.error && !dashboard.error ? (
         <ListProblem
