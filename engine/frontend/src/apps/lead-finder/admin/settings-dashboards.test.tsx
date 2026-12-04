@@ -1,9 +1,10 @@
 /**
- * Settings' "Reporting targets" group (PLAN-V30 choice 5; "Dashboards targets" until PLAN-V31 T3-1), against a fake server, at a laptop's
- * width (1440 px) and a phone's (390 px): the BD and Sales targets in a group of their own, a blank
- * target that says "No target" (and saves as blank), and the BD team's name in a normal text box,
- * kept as typed and saved on one line. A model left blank still says "The main model". Made-up
- * names only.
+ * Settings' "Reporting targets" group (PLAN-V30 choice 5; "Dashboards targets" until PLAN-V31 T3-1),
+ * against a fake server, at a laptop's width (1440 px) and a phone's (390 px): the BD and Sales
+ * targets in a group of their own, with the two switches for PLAN-V31's new numbers (choice 30), a
+ * blank target that says "No target" (and saves as blank), and the BD team's name in a normal text
+ * box, kept as typed and saved on one line. A model left blank still says "The main model".
+ * Made-up names only.
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
@@ -51,7 +52,7 @@ const TEAM_NAME: SettingField = {
   key: 'bd_team_name',
   label: 'BD team in HubSpot',
   description:
-    "The HubSpot team whose people are the BD reps on the BD pipeline dashboard: their calls and meetings count, and each rep's targets add up for the team. Blank, or a team HubSpot doesn't have: the dashboard counts everyone who made a call or booked a meeting in the last 30 days, and says so. The team's name is TBC.",
+    "The HubSpot team whose people are the BD reps on the BD pipeline report: their calls and meetings count, and each rep's targets add up for the team. Blank, or a team HubSpot doesn't have: the report counts everyone who made a call or booked a meeting in the last 30 days, and says so. The team's name is TBC.",
   type: 'text',
   min: null,
   max: 120,
@@ -112,7 +113,39 @@ const WEIGHT: SettingField = {
   value: 20,
 }
 
-const FIELDS = [RUN_CAP, MODEL_WHY, TEAM_NAME, FIRST_MEETINGS, CALLS, QUARTER, WEIGHT]
+/** PLAN-V31 choice 30: the two new numbers' switches (`core/prefs/service.py`), on to start. */
+const VALUE_AT_RISK: SettingField = {
+  ...RUN_CAP,
+  key: 'sales_show_value_at_risk',
+  label: 'Sales: show the value at risk',
+  description:
+    'The main line of Deals gone quiet: the money in open deals that have gone quiet or are past their close date, each deal counted once, like "A$240K at risk in 2 quiet deals". Off: the card shows its count only. On to start, TBC with Levi.',
+  type: 'bool',
+  min: null,
+  max: null,
+  default: true,
+  value: true,
+}
+
+const DAYS_TO_MEETING: SettingField = {
+  ...VALUE_AT_RISK,
+  key: 'bd_show_days_to_first_meeting',
+  label: 'BD: show days to first meeting',
+  description:
+    "A note under the funnel: the median days from a lead's first call to its first meeting, over the first meetings of the last 90 days. It shows from 5 leads. On to start, TBC with Levi.",
+}
+
+const FIELDS = [
+  RUN_CAP,
+  MODEL_WHY,
+  TEAM_NAME,
+  FIRST_MEETINGS,
+  CALLS,
+  QUARTER,
+  WEIGHT,
+  VALUE_AT_RISK,
+  DAYS_TO_MEETING,
+]
 
 function server(): Call[] {
   return mockApi({
@@ -135,7 +168,7 @@ async function openTargets() {
 }
 
 describe('the Reporting targets group', () => {
-  it('holds the BD and Sales targets, the BD team and the forecast’s weights', () => {
+  it('holds the BD and Sales targets, the BD team, the forecast’s weights and the two switches', () => {
     expect(
       [
         'bd_team_name',
@@ -148,8 +181,10 @@ describe('the Reporting targets group', () => {
         'sales_weight_early_pct',
         'sales_weight_proposal_pct',
         'sales_weight_negotiation_pct',
+        'sales_show_value_at_risk',
+        'bd_show_days_to_first_meeting',
       ].map(groupOf),
-    ).toEqual(Array(10).fill('dashboards'))
+    ).toEqual(Array(12).fill('dashboards'))
   })
 })
 
@@ -157,7 +192,7 @@ describe.each([
   ['1440 px (a laptop)', asLaptop],
   ['390 px (a phone)', asPhone],
 ])('at %s', (_, width) => {
-  it('is a group of its own, last, and says a target shows at once', async () => {
+  it('is a group of its own, last, and says a change shows at once', async () => {
     width()
     server()
     const { groups, list } = await openTargets()
@@ -168,7 +203,26 @@ describe.each([
     ).toEqual(['Money', 'Why now', 'Reporting targets'])
     expect(list.getByLabelText('BD target: calls a rep a week')).toHaveValue('14')
     expect(list.queryByLabelText('Cap for one run (US$)')).toBeNull()
-    expect(screen.getByText(/^Targets show in Reporting at once\./)).toBeInTheDocument()
+    expect(screen.getByText(/^Each change shows in Reporting at once\./)).toBeInTheDocument()
+  })
+
+  it('shows the two new numbers’ switches, on, and saves one turned off', async () => {
+    width()
+    const calls = server()
+    const { user, list } = await openTargets()
+    const risk = list.getByRole('switch', { name: 'Sales: show the value at risk' })
+    expect(risk).toBeChecked()
+    expect(list.getByRole('switch', { name: 'BD: show days to first meeting' })).toBeChecked()
+    await user.click(risk)
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => {
+      expect(calls.find((call) => call.method === 'PATCH')?.body).toEqual({
+        values: { sales_show_value_at_risk: false },
+      })
+    })
+    expect(
+      (await screen.findAllByText('Settings saved. Reporting shows them at once.')).length,
+    ).toBeGreaterThan(0)
   })
 
   it('says "No target" for a blank target, and saves a cleared one as blank', async () => {
@@ -191,7 +245,7 @@ describe.each([
     })
     // A toast (another test's may still be fading).
     expect(
-      (await screen.findAllByText('Targets saved. Reporting shows them at once.')).length,
+      (await screen.findAllByText('Settings saved. Reporting shows them at once.')).length,
     ).toBeGreaterThan(0)
   })
 

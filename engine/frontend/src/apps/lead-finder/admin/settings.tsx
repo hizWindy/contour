@@ -318,14 +318,14 @@ export default function AdminSettingsTab() {
   const count = Object.keys(changed).length
 
   const save = (): void => {
-    // Targets alone show in Reporting at once: the server counts them again with the new one.
+    // Reporting's settings alone show there at once: the server counts again with the new ones.
     const targetsOnly = Object.keys(changed).every((key) => groupOf(key) === 'dashboards')
     update.mutate(changed, {
       onSuccess: () => {
         setDrafts({})
         toast(
           targetsOnly
-            ? 'Targets saved. Reporting shows them at once.'
+            ? 'Settings saved. Reporting shows them at once.'
             : 'Settings saved. They apply from the next run.',
         )
       },
@@ -339,7 +339,7 @@ export default function AdminSettingsTab() {
           <CardTitle className="text-section font-semibold">Settings</CardTitle>
           <CardDescription>
             {open === 'dashboards'
-              ? 'Targets show in Reporting at once.'
+              ? 'Each change shows in Reporting at once.'
               : 'Applies from the next run.'}{' '}
             Left today across every run: <Money value={settings.data.daily_left_usd} />.
           </CardDescription>
