@@ -8,6 +8,7 @@ import { MutationObserver, type QueryClient } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api, unwrap } from '@/api/client'
 import type { AiWorkItem, AiWorkOut } from '@/api/hooks/ai-work'
 import { SAMPLE_USER, signInOff, stubAuthBackend } from '@/test/fake-auth'
 import { mockApi, type Call } from '@/test/mock-api'
@@ -17,6 +18,17 @@ import { MISSING_FOR_MS, onItsPage } from './ai-work-memory'
 import { AppFrame } from './app-frame'
 
 const WORK = '/api/v1/ai/work'
+const RESEARCH = '/api/v1/companies/assistant/research'
+
+/** A write that starts AI work, as the Assistant's research sends it: throws when refused. */
+async function startOne(key: string): Promise<unknown> {
+  return unwrap(
+    await api.POST('/companies/assistant/research', {
+      body: { company: 'Northwind' },
+      params: { header: { 'idempotency-key': key } },
+    }),
+  )
+}
 
 /** 12:00 pm on Friday 4 Dec 2026 in Melbourne. */
 const NOW = new Date('2026-12-04T01:00:00Z')
@@ -211,9 +223,18 @@ describe('the sign: "AI working: 2" (choice 19)', () => {
     expect(asks(server)).toBe(4)
   })
 
-  it('asks again after a change that worked, and not after one that failed', async () => {
+  it('asks again, once, after a change that worked, and not after one that failed', async () => {
     exactClock()
+    let refuse = false
     const server = workServer(answerOf())
+    server.calls = mockApi({
+      [WORK]: () => Response.json(server.answer),
+      '/api/v1/auth/me': SIGN_IN_OFF,
+      [RESEARCH]: () =>
+        refuse
+          ? Response.json({ title: 'Not now', status: 409 }, { status: 409 })
+          : Response.json({ run_id: 'r1' }, { status: 202 }),
+    })
     const { client } = renderSign()
     await settled()
     expect(asks(server)).toBe(1)
@@ -221,22 +242,43 @@ describe('the sign: "AI working: 2" (choice 19)', () => {
     // Any change made through the query client: a review, a prep or a run that starts.
     server.answer = answerOf(review({ stage: 0 }))
     await act(async () => {
-      await new MutationObserver(client, { mutationFn: () => Promise.resolve('started') }).mutate()
+      await new MutationObserver(client, { mutationFn: () => startOne('one') }).mutate()
       await vi.advanceTimersByTimeAsync(10)
     })
     expect(asks(server)).toBe(2)
     expect(screen.getByRole('button', { name: 'AI working: 1' })).toBeInTheDocument()
 
+    refuse = true
     server.answer = answerOf()
     await act(async () => {
-      await new MutationObserver(client, {
-        mutationFn: () => Promise.reject(new Error('refused')),
-      })
+      await new MutationObserver(client, { mutationFn: () => startOne('two') })
         .mutate()
         .catch(() => undefined)
       await vi.advanceTimersByTimeAsync(10)
     })
     expect(asks(server)).toBe(2)
+  })
+
+  it("asks again after a plain request that starts AI work, as the Assistant's research does", async () => {
+    exactClock()
+    const server = workServer(answerOf())
+    server.calls = mockApi({
+      [WORK]: () => Response.json(server.answer),
+      '/api/v1/auth/me': SIGN_IN_OFF,
+      [RESEARCH]: () => Response.json({ run_id: 'r1' }, { status: 202 }),
+    })
+    renderSign()
+    await settled()
+    expect(asks(server)).toBe(1)
+
+    // No change in the query client: a plain request, then the server's list has the research.
+    server.answer = answerOf(review({ stage: 0 }))
+    await act(async () => {
+      await startOne('three')
+      await vi.advanceTimersByTimeAsync(10)
+    })
+    expect(asks(server)).toBe(2)
+    expect(screen.getByRole('button', { name: 'AI working: 1' })).toBeInTheDocument()
   })
 
   it('asks again when the window gets focus', async () => {
