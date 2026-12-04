@@ -25,14 +25,19 @@ export function useSettings() {
  * A change to settings alters the caps the Start page shows, so those are refreshed too, and the
  * live voice month's line, which names its limit (PLAN-V28 T1-5), and the dashboards, whose
  * targets are settings (PLAN-V30 choice 5): the server counts them again with a changed target, so
- * it shows at once.
+ * it shows at once. Admin's AI tasks are read again too (PLAN-V31 T1-5): a row may follow the
+ * setting that changed. The promise ends once they are, so a save can wait for its row.
  */
-function refreshAfterSettings(queryClient: QueryClient, settings: SettingsOut): void {
+export function refreshAfterSettings(
+  queryClient: QueryClient,
+  settings: SettingsOut,
+): Promise<void> {
   queryClient.setQueryData(queryKeys.settings.all, settings)
   void queryClient.invalidateQueries({ queryKey: queryKeys.runOptions.all })
   void queryClient.invalidateQueries({ queryKey: ['runs', 'estimate'] })
   void queryClient.invalidateQueries({ queryKey: queryKeys.settings.liveVoiceMonth() })
   void queryClient.invalidateQueries({ queryKey: queryKeys.dashboards.all })
+  return queryClient.invalidateQueries({ queryKey: queryKeys.settings.aiTasks() })
 }
 
 /** Saves some settings (`PATCH /settings`). Wrong values come back as field errors `values.<key>`. */
@@ -41,7 +46,7 @@ export function useUpdateSettings() {
   return useMutation<SettingsOut, ApiProblem, Record<string, SettingValue>>({
     mutationFn: async (values) => unwrap(await api.PATCH('/settings', { body: { values } })),
     onSuccess: (settings) => {
-      refreshAfterSettings(queryClient, settings)
+      void refreshAfterSettings(queryClient, settings)
     },
   })
 }
@@ -53,7 +58,7 @@ export function useResetSetting() {
     mutationFn: async (key) =>
       unwrap(await api.DELETE('/settings/{key}', { params: { path: { key } } })),
     onSuccess: (settings) => {
-      refreshAfterSettings(queryClient, settings)
+      void refreshAfterSettings(queryClient, settings)
     },
   })
 }
