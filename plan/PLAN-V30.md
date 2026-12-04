@@ -14,7 +14,7 @@ This plan builds two things. **Core Signal** goes live: first as a trigger that 
   - Core Signal's public API docs at docs.coresignal.com, 23 pages read on 2 Dec 2026 (see "Core Signal: what its docs say"), and PLAN-V29's Log of 30 Nov.
   - The code on `master` (`ecb7675d`), read on 2 Dec (see "What exists already").
   - DigitalOcean's deploy list for `contour-hq`, read on 2 Dec: the live app runs `ecb7675`.
-- **Comes after:** [PLAN-V29](PLAN-V29.md) (better leads, Research and Deals). It joined `master` on 1 Dec, and that push deployed it. Its own open steps stay with it (its M2 tick, the three laptop checks and M3). The command voice ("hold V, talk, let go") is not in this plan. It is PLAN-V32 (PLAN-V31 took Al-khair's changes of 4 Dec).
+- **Comes after:** [PLAN-V29](PLAN-V29.md) (better leads, Research and Deals). It joined `master` on 1 Dec, and that push deployed it. Its own open steps stay with it (its M2 tick, the three laptop checks and M3). The command voice ("hold V, talk, let go") is not in this plan, and has no plan yet (PLAN-V31 and PLAN-V32 took Al-khair's changes of 4 Dec).
 
 ## What it does
 
@@ -446,7 +446,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v30` f
 
 ## Not in this plan
 
-- The command voice ("hold V, talk, let go"): PLAN-V32.
+- The command voice ("hold V, talk, let go"): no plan yet.
 - Paying staff, or a live bank feed. Claims are marked paid; the payment happens outside.
 - Writing to Xero or MYOB by their APIs. The export is a file.
 - Drag-and-drop dashboards, or dashboards a person builds.

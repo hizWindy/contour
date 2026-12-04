@@ -32,7 +32,7 @@ Part 1 fixes a live failure, so it ships first, on its own. One Claude Code sess
   - **Choices 1 and 18:** Dashboards is no longer first in the menu, and is named Reporting.
   - **Choice 26 and T4-3:** "Needs you today" moves from the Overview to Home, and the Overview shows numbers only.
   - **T3-3 and T4-1 to T4-3:** these screens are built and waiting for Al-khair's look. Part 4 changes them, so the look is best done once on Part 4's version.
-- **The command voice** ("hold V, talk, let go") moves to PLAN-V32. PLAN-V30 had named it PLAN-V31.
+- **The command voice** ("hold V, talk, let go") has no plan yet. PLAN-V30 had named it PLAN-V31, and PLAN-V32 became Research and Deals.
 
 ## What it does
 
@@ -594,6 +594,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
 - [ ] **T5-5. The phone and Al-khair's improvements.** Choices 38 and 39, and A6.
   - **Done when:** the 390px screen is built and Al-khair's improvements are in. Waiting for a look.
   - **The phone is built** (`1c7478b`, 4 Dec 2026), waiting for a look. Al-khair's improvements wait for A6, so this step stays open.
+  - **A6 answered on 4 Dec:** the improvements are the deal page and plain sources. They moved to [PLAN-V32](PLAN-V32.md), so this step waits only for the phone's look.
 
 ## Merge, checks and going live
 
@@ -632,7 +633,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
   - the hold before each request (`request_reserve_usd`, US$0.80): at high effort an answer on Opus 5.5 may cost more than it (see the Log of 4 Dec).
 - A4. The quality test's spend (about US$30), and the time aim (30 seconds).
 - A5. One quiet motion for AI work only: yes or no. The plan assumes no.
-- A6. The Deals list's "few improvements", not named yet.
+- A6. The Deals list's "few improvements". Answered on 4 Dec: the deal page and plain sources, now [PLAN-V32](PLAN-V32.md).
 - A7. Changing a close date that is already set in HubSpot, from the row (a HubSpot write).
 - A8. "Add a contact": open HubSpot for now, or build a flow later.
 - A9. Old deals: sorted lower (planned) or hidden.
@@ -653,7 +654,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
 
 ## Not in this plan
 
-- **The command voice:** PLAN-V32.
+- **The command voice:** no plan yet.
 - **Claims, Card coding and Ops:** PLAN-V30 Parts 5 and 6.
 - **A flow to add a contact** (A8).
 - **New models.** The test compares Sonnet 5.5 and Opus 5.5 only, as asked.
@@ -828,3 +829,4 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
     - M1 to M4's laptop checks, then M5.
     - A3 to A9, and Levi's L1 to L3.
     - The morning reviews (`companies.deal_reviews_ahead`) stay off until he turns them on.
+- 4 Dec 2026, at the laptop: **A6 answered.** Al-khair's improvements are the deal page and plain sources. They are [PLAN-V32](PLAN-V32.md), with the Research report. PLAN-V32 is the name PLAN-V30 and this plan had kept for the command voice, which has no plan yet.
