@@ -116,7 +116,7 @@ async def test_without_any_dashboards_tick_every_route_is_refused_in_plain_words
             body = answer.json()
             assert body["code"] == "feature_not_allowed"
             assert (
-                body["detail"] == f"You don't have access to Dashboards. Ask {BOSS} to turn it on."
+                body["detail"] == f"You don't have access to Reporting. Ask {BOSS} to turn it on."
             )
 
 

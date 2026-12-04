@@ -318,7 +318,7 @@ def test_a_lists_refusal_never_names_a_project_with_no_list_tick() -> None:
     with pytest.raises(Problem) as refused:
         alone.allowed()  # no project with a list at all: the project's own name
     assert (
-        refused.value.detail == "You don't have access to Dashboards. Ask Jo Sample to turn it on."
+        refused.value.detail == "You don't have access to Reporting. Ask Jo Sample to turn it on."
     )
     assert AppAccess(auth=None, every=("dashboards", "lead_finder")).allowed() is None  # all open
 

@@ -13,7 +13,7 @@ from core.apps import AppSpec
 
 APP = AppSpec(
     name="dashboards",
-    title="Dashboards",
+    title="Reporting",  # PLAN-V31 choice 22; its name, paths and ticks stay "dashboards"
     route_prefix="/dashboards",
     db_schema="dashboards",
     router=router,

@@ -353,12 +353,12 @@ TEXT: dict[str, tuple[str, str]] = {
         "that day, with an alert 2 minutes after the send. One per call. On to start, TBC with "
         "Levi.",
     ),
-    # PLAN-V30 choice 5: the Dashboards' targets, each TBC with Levi (L2).
+    # PLAN-V30 choice 5: Reporting's targets (PLAN-V31 choice 22), each TBC with Levi (L2).
     "bd_team_name": (
         "BD team in HubSpot",
-        "The HubSpot team whose people are the BD reps on the BD pipeline dashboard: their calls "
+        "The HubSpot team whose people are the BD reps on the BD pipeline report: their calls "
         "and meetings count, and each rep's targets add up for the team. Blank, or a team HubSpot "
-        "doesn't have: the dashboard counts everyone who made a call or booked a meeting in the "
+        "doesn't have: the report counts everyone who made a call or booked a meeting in the "
         "last 30 days, and says so. The team's name is TBC.",
     ),
     "bd_target_first_meetings": (

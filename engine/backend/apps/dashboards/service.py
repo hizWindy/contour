@@ -63,9 +63,10 @@ log = logging.getLogger(__name__)
 STAR_KEY: Final = "dashboards.star"
 MODULE_KEYS: Final[frozenset[str]] = frozenset(get_args(ModuleKey))
 
-# The words (PLAN-V15 "Words for errors": what happened, then what to do).
-NOT_FOUND_TITLE: Final = "We can't find that dashboard"
-NOT_FOUND_DETAIL: Final = "It may not be built yet. Go back to Dashboards and pick one there."
+# The words (PLAN-V15 "Words for errors": what happened, then what to do). PLAN-V31 choice 22:
+# people see "Reporting", and each module is a report; the API paths and ticks keep their names.
+NOT_FOUND_TITLE: Final = "We can't find that report"
+NOT_FOUND_DETAIL: Final = "It may not be built yet. Go back to Reporting and pick one there."
 JUST_ME_TITLE: Final = "Just me needs your HubSpot user"
 NO_ACCOUNT_WORDS: Final = (
     "Nobody is signed in, so there are no numbers of your own. Whole team shows everyone's."
@@ -73,11 +74,11 @@ NO_ACCOUNT_WORDS: Final = (
 NO_HUBSPOT_USER_WORDS: Final = (
     "Your account has no HubSpot user, so there are no numbers of your own. Whole team still shows."
 )
-SCOPE_TITLE: Final = "This dashboard has no Just me"
+SCOPE_TITLE: Final = "This report has no Just me"
 SCOPE_DETAIL: Final = "It shows the whole team only. Pick Whole team."
 STAR_TITLE: Final = "Nobody is signed in"
 STAR_DETAIL: Final = (
-    "A star is kept for each person, so it needs sign-in. The first dashboard opens for now."
+    "A star is kept for each person, so it needs sign-in. The first report opens for now."
 )
 
 

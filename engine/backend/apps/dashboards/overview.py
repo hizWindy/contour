@@ -52,12 +52,12 @@ QUESTION: Final = "Is the business on track, and where should I look first?"
 SCOPES: Final[tuple[Scope, ...]] = ("team", "me")
 
 NOTHING_LINE: Final = (
-    "Nothing to show yet. The Overview gathers the other dashboards you can see, and none is "
+    "Nothing to show yet. The Overview gathers the other reports you can see, and none is "
     "open to you yet."
 )
 NOTHING_NOTICE: Final = "A Platform admin can tick BD pipeline or Sales pipeline for you in People."
 NONE_COUNTED_LINE: Final = (
-    "Nothing to show just now: the dashboards couldn't be counted. Try again in a few minutes."
+    "Nothing to show just now: the reports couldn't be counted. Try again in a few minutes."
 )
 MOVES_FAILED: Final = (
     "Core Signal's big moves couldn't be read just now. Try again in a few minutes."
