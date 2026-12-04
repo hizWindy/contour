@@ -11,10 +11,10 @@ Part 1 fixes a live failure, so it ships first, on its own. One Claude Code sess
 
 **TBC** means to be confirmed.
 
-- **Status:** drafted on 4 Dec 2026 at the laptop. It comes from the five AI Brain notes of 4 Dec (Al-khair's chat) and was checked against the code on `master` (`c99b5ad1`). Nothing is built.
+- **Status:** drafted on 4 Dec 2026 at the laptop. It comes from the five AI Brain notes of 4 Dec (Al-khair's chat) and was checked against the code on `master` (`c99b5ad1`). Built the same day by one Claude Code session on the web. On Al-khair's word, `master` takes it once the final checks pass (see the Log).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V30 (A1). **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 4 Dec 2026.
-- **Progress:** Before the build: 1 of 2 (S0; S1 waits for Al-khair). Parts 1 to 5: 5 of 23 (T1-1 to T1-5; T1-6's script is built, and its paid run waits for Al-khair). M1 to M6: 0 of 6. Part 1 ends at `b012521` (see the Log).
+- **Progress:** Before the build: 1 of 2 (S0; S1 waits for Al-khair). Parts 1 to 5: 21 of 23 (T1-6's script is built, and its paid run waits for Al-khair; T5-5's phone is built, and its improvements wait for A6). M1 to M6: 0 of 6 (M6's DESIGN.md is being written). On Al-khair's word, `master` takes the whole plan once the final checks pass (see the Log). Part 1 ends at `b012521`.
 - **Sources:**
   - The AI Brain's notes of 4 Dec 2026, in `ideas/`. One note for each change:
     - `ai-never-a-bottleneck-fast-answers-never-empty`
@@ -496,87 +496,104 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
 
 ## Part 2: AI work you can see
 
-- [ ] **T2-1. The "AI is working" piece and its words.** (F `components/ai-working/`.) Choices 14 to 16.
+- [x] **T2-1. The "AI is working" piece and its words.** (F `components/ai-working/`.) Choices 14 to 16.
   - **Done when:**
     - Component tests pass for waiting, working, done and failed.
     - A screen reader hears one line per change.
     - The design-rules test finds no new motion.
   - Built, waiting for a look.
-- [ ] **T2-2. A stage for each task.** (`stage` on the deal review, pre-read and call notes; the numbers in "what it's doing now"; the usual seconds.) Choice 17.
+  - **Done on 4 Dec 2026** (`d1557ae` and `d05aa85`), built, waiting for a look. See the Log.
+- [x] **T2-2. A stage for each task.** (`stage` on the deal review, pre-read and call notes; the numbers in "what it's doing now"; the usual seconds.) Choice 17.
   - **Done when:** tests pass for each task's stages in order, and for a failed stage.
-- [ ] **T2-3. Used everywhere.** (Each page in choice 18.)
+  - **Done on 4 Dec 2026** (`91256b7` to `f335e7b`, and `728db76`). See the Log.
+- [x] **T2-3. Used everywhere.** (Each page in choice 18.)
   - **Done when:**
     - Each page's tests pass with the shared piece.
     - Call prep's own `Searching` bar is gone.
     - No AI task says "Loading".
     - The `design-review` skill passes.
   - Built, waiting for a look.
-- [ ] **T2-4. The top-bar sign and the "done" notice.** (`GET /api/v1/ai/work` and its hook; F the top bar; the toast.) Choices 19 and 20.
+  - **Done on 4 Dec 2026** (`4953abb` to `cfa621c`), built, waiting for a look. See the Log.
+- [x] **T2-4. The top-bar sign and the "done" notice.** (`GET /api/v1/ai/work` and its hook; F the top bar; the toast.) Choices 19 and 20.
   - **Done when** tests pass for each of these:
     - A person sees only their own tasks.
     - The sign survives a reload.
     - Nothing polls when nothing runs.
     - The notice shows only when you're on another page.
     - The route has its access guard.
-- [ ] **T2-5. The AI-made mark.** Choice 21.
+  - **Done on 4 Dec 2026** (`9ae89d4` and `b4e7796`, the website `15689ee` to `25724d8`, then `1e9008d` and `cbe8aab`). See the Log.
+- [x] **T2-5. The AI-made mark.** Choice 21.
   - **Done when:** tests pass for each place, and for "Edited by you" after an edit. Built, waiting for a look.
+  - **Done on 4 Dec 2026** (`7e798aa` to `f98fa81`), built, waiting for a look. See the Log.
 
 ## Part 3: Reporting, with Home first
 
-- [ ] **T3-1. The name, the address and the menu.** Choices 22 to 24.
+- [x] **T3-1. The name, the address and the menu.** Choices 22 to 24.
   - **Done when** tests pass for each of these:
     - `/dashboards/bd?scope=me` lands on `/reporting/bd?scope=me`.
     - Ctrl+K finds Reporting by "dashboard".
     - The menu order is Home, Reporting, Companies, Research, Deals, Assistant, Lead Finder, Admin.
     - No word users see says "Dashboards".
     - The ticks and the API still work.
-- [ ] **T3-2. Home is "my day".** Choice 25.
+  - **Done on 4 Dec 2026** (`bc40795`, `fc0dbd0`, `0e5f0f5` and `5fcae5c`). See the Log.
+- [x] **T3-2. Home is "my day".** Choice 25.
   - **Done when** tests pass for each of these:
     - Home shows the top 3 of Today, and "See all in Today" opens Today.
     - The quick actions work.
     - The Reporting card shows only the modules the person may see.
   - Built, waiting for a look.
-- [ ] **T3-3. The Overview, numbers only.** Choice 26.
+  - **Done on 4 Dec 2026** (`6b3a013`, `be6c67d` and `d1196da`), built, waiting for a look. See the Log.
+- [x] **T3-3. The Overview, numbers only.** Choice 26.
   - **Done when:** tests pass: the Overview has no "Needs you today", and Home has its items, Core Signal's included. Built, waiting for a look.
+  - **Done on 4 Dec 2026** (`8ef7932`), built, waiting for a look. See the Log.
 
 ## Part 4: Reporting at a glance
 
-- [ ] **T4-1. One screen.** Choice 28.
+- [x] **T4-1. One screen.** Choice 28.
   - **Done when:**
     - A browser test with sample data and long names shows no vertical scroll at 1280 by 800 and at 1440 by 900.
     - "See all 8" opens the side panel, and the side chart opens on a click.
     - The phone scrolls.
   - Built, waiting for a look.
-- [ ] **T4-2. Quick actions, and the shared next step.** (F `components/next-step/`; the Deals list's `flag` filter, backend and address.) Choice 29.
+  - **Done on 4 Dec 2026** (`97c1619`), built, waiting for a look. See the Log.
+- [x] **T4-2. Quick actions, and the shared next step.** (F `components/next-step/`; the Deals list's `flag` filter, backend and address.) Choice 29.
   - **Done when:**
     - Each quick action's tests pass.
     - "Fix close dates" opens Deals filtered to overdue close dates.
     - "Do next" works as before, through the shared module.
-- [ ] **T4-3. Two more numbers.** (`apps/dashboards/metrics.py`.) Choice 30.
+  - **Done on 4 Dec 2026** (`d504738`). See the Log.
+- [x] **T4-3. Two more numbers.** (`apps/dashboards/metrics.py`.) Choice 30.
   - **Done when:** each has a test with fixed sample data, and each hides when its setting is off.
-- [ ] **T4-4. Nudges that help.** Choice 31.
+  - **Done on 4 Dec 2026** (`2855869`). See the Log.
+- [x] **T4-4. Nudges that help.** Choice 31.
   - **Done when** tests pass for each of these:
     - Exactly one number is lit, the furthest behind, and none when all are on track.
     - Each "to go" line is right.
     - "Target hit" shows once.
     - The by-rep chart is ordered by name.
   - The `dataviz` validator passes on the colours. Built, waiting for a look.
+  - **Done on 4 Dec 2026** (`1ae2a7e`, `3762d79` and `415f00b`), built, waiting for a look. See the Log.
 
 ## Part 5: A new Deals list
 
-- [ ] **T5-1. The backend.** (`created_in_hubspot` and the next step's id on `DealRow`; `sort=newest|rating` in `_order`; each rating group's count and open value on `DealPage`; the contract and types.) Choice 32.
+- [x] **T5-1. The backend.** (`created_in_hubspot` and the next step's id on `DealRow`; `sort=newest|rating` in `_order`; each rating group's count and open value on `DealPage`; the contract and types.) Choice 32.
   - **Done when:** tests pass for both sorts, deals with no created date, the group totals across pages, and paging.
-- [ ] **T5-2. Two lines a deal, with dates in words.** Choices 33 and 34.
+  - **Done on 4 Dec 2026** (`a4044ea`). See the Log.
+- [x] **T5-2. Two lines a deal, with dates in words.** Choices 33 and 34.
   - **Done when:** tests pass at 1440px and 390px for each date case (overdue, closes soon, no date) and the stale badge. J, K and Enter still work. Built, waiting for a look.
-- [ ] **T5-3. The sort switch, the groups and the counts.** Choices 32 and 36.
+  - **Done on 4 Dec 2026** (`316cf90` and `1c7478b`), built, waiting for a look. See the Log.
+- [x] **T5-3. The sort switch, the groups and the counts.** Choices 32 and 36.
   - **Done when:** tests pass: the sort is kept in the address, a group folds, the filter shows its counts, and a screen reader hears the sentence. Built, waiting for a look.
-- [ ] **T5-4. The next-step button.** Choice 35.
+  - **Done on 4 Dec 2026** (`1c7478b`), built, waiting for a look. See the Log.
+- [x] **T5-4. The next-step button.** Choice 35.
   - **Done when:**
     - Each flag's button opens its flow.
     - "Fix the close date" opens the deal until A7.
     - "Add a contact" opens HubSpot until A8.
+  - **Done on 4 Dec 2026** (`8a141a3`). See the Log.
 - [ ] **T5-5. The phone and Al-khair's improvements.** Choices 38 and 39, and A6.
   - **Done when:** the 390px screen is built and Al-khair's improvements are in. Waiting for a look.
+  - **The phone is built** (`1c7478b`, 4 Dec 2026), waiting for a look. Al-khair's improvements wait for A6, so this step stays open.
 
 ## Merge, checks and going live
 
@@ -714,3 +731,54 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
     - On rows that aren't Sonnet 5.5, Think first's place stays empty so the columns line up. A changed row shows a "Changed" label next to Reset.
     - After "Follow the effort", the output limit shows the old number for a moment, until the server answers.
 - 4 Dec 2026, **Part 1 is built.** Its last commit is `b012521`, the merge of T1-5's website. The plan commit right after it only ticks this plan, so `merge v31 ai` can move `master` to either. T1-6's paid run doesn't hold it up. Parts 2 to 5 join after this commit.
+- 4 Dec 2026, **Part 2: AI work you can see** (T2-1 to T2-5), in the cloud session. T2-1, T2-3 and T2-5 are built, waiting for a look.
+  - **The piece** (T2-1, F `components/ai-working/`): the verb and the subject, what AI is doing now, the steps (`StepTrail`), the usual time, "You can leave this page. We'll tell you when it's done." and the wait for Claude. Done fills the trail. Failed stops it at its step, with why in plain words and the page's retry button.
+    - All its words are in `components/ai-working/words.ts`: the five verbs (never "Loading"), one title rule for each state, and each task's steps.
+    - No new motion: only the trail fills and the words change. One polite live line says one sentence for each change.
+    - Call prep's button says "Researching…" with one ellipsis.
+  - **The stage** (T2-2): migration `0040_v31_stages` adds `stage` to the deal review and call notes, with `engine/schema/SCHEMA-0040.md`. Each counts the steps done, and a failed task keeps the step it failed at.
+    - Call prep's stage now counts the same way: 1 during the web check, 2 while the script is written.
+    - While a task runs, its answer adds what it reads now ("Reading 2 calls", "Reading 12 news items") and its step's usual time (`core/searches/usual.py`, the median once 5 requests have a time).
+    - The pre-read keeps its steps, read from its status, with no new column.
+  - **Used everywhere** (T2-3): the deal review, call prep (its own `Searching` bar is gone), the pre-read, call notes, the Research report, the Assistant's research panel and a Lead Finder run's progress. A test reads every page and fails on "Loading" for AI work.
+  - **The top bar** (T2-4): `GET /api/v1/ai/work` lists the person's own AI tasks running now, and those that ended in the last 10 minutes. Each project hands over its kinds through `AppSpec.ai_work`. Each kind needs a tick that opens its page. A schedule's run and a morning job's work never show.
+    - "AI working: 2" shows only while something runs, and doesn't move. A click opens the list.
+    - The website asks once at the start, on window focus, every 5 seconds only while something runs, and after any write the server took (one hook in the API client).
+    - A task you started that ends while you're on another page gets a notice: "Deal review ready: Northwind" with Open, or the failure in its error words. Once per task, even after a reload.
+    - The sign loads late, in its own file: the first visit grows by 0.5 kB gzip.
+  - **The AI-made mark** (T2-5): the Cpu icon and "Written by AI. Check it before you send it." on the deal review, call prep's script, the pre-read's summaries ("Written by AI"), the Research report and the Assistant's drafts. An edit turns it into "Edited by you".
+  - **Fixed on the way:**
+    - A run over all of Australia said "the rest of Australia" in the top bar. It now says "all of Australia" when that is the run's only place.
+    - The deal review's piece now sits under the quick review, so the review doesn't jump down while the piece grows. This changes T1-3's order (TBC, for the look).
+  - **TBC, for the look:**
+    - The words not in this plan: the list's "AI work", "Running now", "Nothing is running now." and "Ended in the last 10 minutes"; "Started 3 minutes ago" and "Step 2 of 3: Checking HubSpot"; "Research report" and "Lead Finder run".
+    - Notices stay 10 seconds when ready and 15 when failed. A phone shows only the icon and the count.
+    - The running Research card's heading is now the piece's 14px title, not the 18px section title.
+    - Call prep's piece grows a line when the server sends the news count, the usual time or the queue, so the script moves down.
+    - "Check it before you send it." also shows on the call script and the Research report, where nothing is sent. "Check it before you use it" may fit there better.
+    - "Searching the web" is now "Checking the web" on the Research page and the panel.
+    - A research drops out of the list between its run's end and its report, so the website asks for it every 5 seconds for 2 minutes at most.
+    - A research started in the Assistant gets two notices: the panel's and the top bar's.
+- 4 Dec 2026, **Part 3: Reporting, with Home first** (T3-1 to T3-3), in the cloud session. T3-2 and T3-3 are built, waiting for a look.
+  - **The name** (T3-1): Reporting in every word people see, on the website and from the backend, and each module is a report. Admin's group is "Reporting targets". The API paths, the `dashboards.*` ticks, the folder and `engine dashboards check` keep their names.
+  - **The address:** `/reporting` and `/reporting/:module`. The old `/dashboards` addresses send people on, with the query.
+  - **The menu:** Home, Reporting, Companies, Research, Deals, Assistant, Lead Finder, Admin. Ctrl+K still finds Reporting by "dashboard".
+  - **Home is "my day"** (T3-2): the greeting, the top 3 of "Needs you today" with "See all in Today" (Core Signal's newest big move kept among them), the quick actions this person may use, then the Lead Finder, Companies and a slim Reporting card. That card has one line per report the person may open, with its status and headline number (`headline_name` and `headline_value` on `GET /dashboards`).
+  - **The Overview** (T3-3) shows numbers only. Its "Needs you today" is on Home now.
+  - **The first visit:** 255 kB of JavaScript gzip in 63 files, from 253 kB in 60.
+- 4 Dec 2026, **Part 4: Reporting at a glance** (T4-1 to T4-4), in the cloud session. T4-1 and T4-4 are built, waiting for a look.
+  - **One screen** (T4-1): from 1280 by 700 up, BD and Sales fill the screen and don't scroll. The question and answer share a strip with the quick actions, 4 compact KPI cards sit in a row, then the main chart (the side chart is a tab beside it) and the top 3 of Do next. "See all 8" opens a side panel. A phone scrolls. `scripts/one-screen.js` checks it in Chromium at 1280 by 800, 1440 by 900 and on a phone.
+  - **Quick actions** (T4-2): BD has Call the next lead and Draft all follow-ups. Sales has Nudge quiet deals and Fix close dates, which opens `/deals?flag=close_date_passed`. The Overview has none. `components/next-step/` is the next step Do next and the Deals list share.
+  - **Two more numbers** (T4-3), each with its switch in Reporting targets, on to start (TBC with Levi, L2):
+    - Value at risk leads "Deals gone quiet": "A$3.85M at risk in 4 quiet or overdue deals". The card's own "Worth … in all." note gives way to it, so the card shows one sum.
+    - Days to first meeting: the median days from a lead's first call to its first meeting over 90 days, as a note under the BD funnel.
+  - **Nudges** (T4-4): "6 to go" and "3 of 8" on each KPI with a target, with a still bar. One number lit in the accent: the furthest behind, none when all are on track. "Target hit" once per number. "2 follow-ups waiting" beside Do next. The BD reps' bars by name, never ranked.
+  - **TBC, for the look and the docs:**
+    - The lit number uses the accent on a number, which DESIGN.md doesn't have yet (M6 adds it).
+    - In dark mode, the bar's target tick is ringed in the card's colour so it passes 3:1.
+- 4 Dec 2026, **Part 5: A new Deals list** (T5-1 to T5-5), in the cloud session. T5-2, T5-3 and T5-5 are built, waiting for a look.
+  - **The backend** (T5-1): newest first by HubSpot's created date (none last), or `sort=rating`, newest first inside each group. Each row has its created date, its flags, the day it entered its stage and its next step. The page has each rating group's count and open value for the whole list. `flag=<check id>` keeps only that check's deals; any other is a 422 in plain words. Today and the Assistant keep the most urgent order.
+  - **Two lines a deal** (T5-2): the deal, the company, "Created 3 days ago", the rating, the top flag and "Last contact 3 months ago"; then the stage and its days (Ochre once `stuck_in_stage` flags it), the amount, the close date in words ("Overdue 19 days" in Terracotta) and the owner's initials in the Everyone view. Each date shows its exact date on hover.
+  - **The sort switch and the groups** (T5-3): "Newest first" or "By rating", kept in the address. A group folds with a click. The rating switch shows each count, and the counts sentence stays for a screen reader. A `flag` filter says so and offers "Show all deals".
+  - **The next-step button** (T5-4): Call now opens call prep. Set a next step and Open open the deal. Fix the close date opens the deal until A7. Add a contact opens the deal in HubSpot until A8. A step this person can't take opens the deal. Every button is a link: a click sends nothing.
+  - **The phone** (T5-5): the two halves of each line stack. Al-khair's improvements (A6) aren't named yet.
