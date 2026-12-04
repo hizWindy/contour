@@ -14,7 +14,7 @@ Part 1 fixes a live failure, so it ships first, on its own. One Claude Code sess
 - **Status:** drafted on 4 Dec 2026 at the laptop. It comes from the five AI Brain notes of 4 Dec (Al-khair's chat) and was checked against the code on `master` (`c99b5ad1`). Nothing is built.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V30 (A1). **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 4 Dec 2026.
-- **Progress:** Before the build: 1 of 2 (S0; S1 waits for Al-khair). Parts 1 to 5: 0 of 23. M1 to M6: 0 of 6.
+- **Progress:** Before the build: 1 of 2 (S0; S1 waits for Al-khair). Parts 1 to 5: 2 of 23 (T1-1, T1-2). M1 to M6: 0 of 6.
 - **Sources:**
   - The AI Brain's notes of 4 Dec 2026, in `ideas/`. One note for each change:
     - `ai-never-a-bottleneck-fast-answers-never-empty`
@@ -451,7 +451,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
 
 ## Part 1: AI is never a bottleneck (ships first)
 
-- [ ] **T1-1. More room, and a different second try.** (`core/claude/client.py`: streaming, the output limit by effort, `stop_reason` on the reply, and paused turns that finish; `deals/review.py` and `prep.py`, then `meeting_form.py` and `notes.py`.) Choices 6 to 8.
+- [x] **T1-1. More room, and a different second try.** (`core/claude/client.py`: streaming, the output limit by effort, `stop_reason` on the reply, and paused turns that finish; `deals/review.py` and `prep.py`, then `meeting_form.py` and `notes.py`.) Choices 6 to 8.
   - **Done when** tests with the fake Claude pass for each of these:
     - A cut-off first answer gets a second try at low effort, and the answer is saved.
     - A form miss keeps today's second try.
@@ -459,8 +459,10 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
     - A started answer finishes even when the daily cap fills during it.
     - A request that can't start still gets the cap's words.
     - Every existing Claude test passes.
-- [ ] **T1-2. Time and effort in the request log.** (Migration `0039_v31_ai_tasks`; `core/searches/service.py`.) Choice 12.
+  - **Done on 4 Dec 2026** (`295dbdb` to `6bc23d3`). See the Log.
+- [x] **T1-2. Time and effort in the request log.** (Migration `0039_v31_ai_tasks`; `core/searches/service.py`.) Choice 12.
   - **Done when:** every logged request has its time and effort, the migration runs up and down, and the tests pass.
+  - **Done on 4 Dec 2026** (`619f093` and `c080e83`). See the Log.
 - [ ] **T1-3. No blank waits.** (The quick deal review in `deals/`; F `apps/deals/review.tsx`; the call prep check.) Choice 9.
   - **Done when** tests pass for each of these:
     - The deal page shows the quick review at once, with no Claude request.
@@ -643,3 +645,18 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
   - The newest migration is still `0038_v30_tracking`, so this plan's is `0039_v31_ai_tasks`.
   - **Keys:** no Contour key (Claude, HubSpot, Signal Hire, Core Signal, Google) is in the environment. The cloud computer's own tokens weren't used or printed.
   - **S1** waits for Al-khair at the laptop.
+- 4 Dec 2026, **T1-1 and T1-2**, in the cloud session.
+  - **First check passed:** the installed SDK (anthropic 2.3.0) takes `fallbacks` on a streamed request.
+  - **Streamed:** every request is streamed and read whole (`stream`, then `get_final_message`), with the same form, fallbacks and caching.
+  - **The output limit** follows the effort: 16,000, 32,000, 48,000 and 64,000 (TBC, A3). A caller can set its own.
+  - **The deadline** grows above 32,000 tokens, so a long answer can finish: 450 seconds at high, 600 at xhigh and max (TBC, A3). At 139 tokens a second, 48,000 tokens take about 345 seconds. A stream that goes quiet still ends at 300 seconds.
+  - **A cut-off** is tried once more at low effort, with the same limit. A first try already at low effort gets the next limit up instead (32,000, TBC, A3). A form miss keeps each task's own second try. The deal review, call prep, the pre-read and call notes all do this.
+  - **The log:** the `claude_second_try` log line keeps both tries' settings, and the request log keeps each try's effort and time.
+  - **Limits never stop a started answer:** it finishes even when the daily cap fills during it. The caps still refuse a request before it starts.
+  - **Fixed on the way:** a refusal's log line raised an error inside the request (`claude_declined` logged under `request_id`), so a refused review failed as our fault.
+  - **Migration `0039_v31_ai_tasks`** adds `duration_ms` and `effort` to `core.searches`, with `engine/schema/SCHEMA-0039.md`. `step_times` reads each step's usual time (the median, once there are 5 timed requests) and its failures over 30 days.
+  - **Checks:**
+    - ruff and the format check clean (708 files), mypy clean (658), fast tests 4,855 passed and 45 skipped.
+    - Integration: core 788, companies 667, lead_finder 400, dashboards 26 and e2e 7 passed.
+    - 136 failed, none from this plan. 125 need the memory model, whose download is blocked in the cloud. 10 need `COMPANIES.xlsx`, which is kept off GitHub. `test_rejudge_growth`'s snapshots have failed since `c99b5ad` turned Core Signal on (TBC, at the laptop).
+  - **For A3:** a stream that times out may still be billed, but it isn't counted toward the daily cap.
