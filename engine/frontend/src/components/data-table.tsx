@@ -43,8 +43,8 @@ import {
 } from '@/components/ui/table'
 import { Toggle } from '@/components/ui/toggle'
 import { useListKeyboard } from '@/hooks/useListKeyboard'
+import { useRowIntent } from '@/hooks/useRowIntent'
 import { useAfter } from '@/lib/use-after'
-import { POINT_MS } from '@/lib/pointing'
 import { cn } from '@/lib/utils'
 // The column `meta` fields (align, className). Imported so every program that uses the table has them.
 import './data-table-types'
@@ -184,50 +184,6 @@ const STICKY_CELL =
   'bg-card group-hover/row:bg-[color-mix(in_srgb,var(--muted)_60%,var(--card))] group-data-[state=selected]/row:bg-selected sm:sticky sm:left-0 sm:z-10 sm:after:absolute sm:after:inset-y-0 sm:after:right-0 sm:after:w-px sm:after:bg-border'
 
 const SORT_WORDS = { asc: 'ascending', desc: 'descending' } as const
-
-/**
- * Pointer handlers for the table body that call `onIntent` with a row's id after the pointer has
- * rested on the row for `POINT_MS`. One pair of handlers covers every row (the row is found from
- * the event). A touch has no resting, so it starts nothing here: the tap that opens the row does.
- */
-function useRowIntent(onIntent: ((id: string) => void) | undefined) {
-  const resting = useRef<{ id: string; timer: number } | null>(null)
-  const stop = (): void => {
-    if (resting.current) {
-      window.clearTimeout(resting.current.timer)
-      resting.current = null
-    }
-  }
-  useEffect(() => stop, [])
-  if (!onIntent) {
-    return {}
-  }
-  return {
-    onPointerOver: (event: React.PointerEvent) => {
-      const row = (event.target as Element).closest<HTMLElement>('[data-row-id]')
-      const id = row?.dataset.rowId
-      if (event.pointerType === 'touch' || !id || id === resting.current?.id) {
-        return
-      }
-      stop()
-      resting.current = {
-        id,
-        timer: window.setTimeout(() => {
-          resting.current = null
-          onIntent(id)
-        }, POINT_MS),
-      }
-    },
-    onPointerOut: (event: React.PointerEvent) => {
-      const into = event.relatedTarget
-      const stays =
-        into instanceof Element && into.closest('[data-row-id]')?.getAttribute('data-row-id')
-      if (resting.current && stays !== resting.current.id) {
-        stop()
-      }
-    },
-  }
-}
 
 export function DataTable<TData>({
   label,

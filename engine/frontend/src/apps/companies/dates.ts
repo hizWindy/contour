@@ -23,7 +23,8 @@ export function monthsBetween(from: string, to: string): number {
   return months
 }
 
-function daysBetween(from: string, to: string): number {
+/** Whole days from `from` to `to` (both YYYY-MM-DD). Negative when `to` comes first. */
+export function daysBetween(from: string, to: string): number {
   const [fy, fm, fd] = parts(from)
   const [ty, tm, td] = parts(to)
   return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000)
