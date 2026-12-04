@@ -13,6 +13,10 @@ Also: the request is in the search log with the prompt's version, a research rep
 for someone with the Research tick, the daily limit fails a review in plain words, and a review
 left running by a restart doesn't block the next one. Made-up names only (Northwind, Jo Sample,
 Pat Owner).
+
+PLAN-V31 T1-1: a cut-off review is tried again at low effort and saved, a form miss keeps its
+second try, the log has both tries with their effort, and a cut-off that fills the day cap ends
+in the cap's words.
 """
 
 import re
@@ -27,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from apps.companies.deals.models import DealReview
 from apps.companies.deals.review import (
     DAILY_LIMIT,
+    FORM_MISS,
     STEP,
     STUCK,
     AnswerEmail,
@@ -54,7 +59,7 @@ from core.hubspot.models import (
     HubSpotDealContact,
 )
 from core.searches.models import SearchLog
-from tests.lead_finder.samples import FakeClaude
+from tests.lead_finder.samples import Call, FakeClaude
 
 pytestmark = pytest.mark.integration
 EMAIL = re.compile(r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+")
@@ -373,6 +378,66 @@ async def test_the_daily_limit_for_all_of_claude_fails_it_in_plain_words(
     )
     row = await review(session_factory, FakeClaude(error=limit))
     assert (row.status, row.error) == ("failed", DAILY_LIMIT)
+
+
+# --- The second try (PLAN-V31 T1-1, choice 7) -----------------------------------------------
+
+
+def review_calls(fake: FakeClaude) -> list[Call]:
+    return [call for call in fake.requests if call.step == STEP]
+
+
+async def logged_tries(session: AsyncSession) -> list[tuple[str | None, str | None, bool]]:
+    """Each review request in the search log, oldest first: (effort, stop reason, answer ok)."""
+    rows = await session.scalars(
+        select(SearchLog).where(SearchLog.step == STEP).order_by(SearchLog.created_at)
+    )
+    return [(row.effort, row.stop_reason, row.answer_ok) for row in rows]
+
+
+async def test_a_cut_off_review_is_tried_again_at_low_effort_and_saved(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await northwind(session)
+    fake = FakeClaude(review_cut_offs=1)
+    row = await review(session_factory, fake)
+    assert row.status == "ready" and row.review is not None and row.error is None
+    first, second = review_calls(fake)
+    assert (first.effort, first.max_tokens) == (None, None)  # the task's own settings
+    assert (second.effort, second.max_tokens) == ("low", 32_000)  # medium's limit, low effort
+    assert (second.prompt, second.model) == (first.prompt, first.model)  # the same question
+    assert await logged_tries(session) == [
+        ("medium", "max_tokens", False),
+        ("low", "end_turn", True),
+    ]
+    assert row.cost_usd == Decimal("0.04")  # both tries are paid for
+
+
+async def test_a_review_that_misses_the_form_keeps_its_second_try(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await northwind(session)
+    fake = FakeClaude(review_off_form=1)
+    row = await review(session_factory, fake)
+    assert row.status == "ready"
+    first, second = review_calls(fake)
+    assert second.prompt == first.prompt + FORM_MISS
+    assert (second.effort, second.max_tokens) == (None, None)  # the same settings as the first
+    assert await logged_tries(session) == [
+        ("medium", "end_turn", False),
+        ("medium", "end_turn", True),
+    ]
+
+
+async def test_a_cut_off_that_fills_the_day_cap_ends_in_the_caps_words(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await northwind(session)
+    await spend_today(session, "4.99")  # US$0.01 left of the US$5 cap, and a review costs 0.02
+    fake = FakeClaude(review_cut_offs=1)
+    row = await review(session_factory, fake)
+    assert (row.status, row.error) == ("failed", day_cap_words(Decimal("5")))
+    assert len(review_calls(fake)) == 1  # the second try never started
 
 
 # --- The search log, the report, and a review left running ----------------------------------------

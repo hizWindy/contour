@@ -166,6 +166,51 @@ def thinking_for(model: str, effort: str, wanted: Thinking | None) -> dict[str, 
     return {"type": "adaptive"}
 
 
+def next_limit_up(limit: int) -> int:
+    """The next output limit above `limit` in the table, or the most a model may write."""
+    return min((size for size in OUTPUT_LIMITS.values() if size > limit), default=MAX_OUTPUT_TOKENS)
+
+
+@dataclass(frozen=True)
+class SecondTry:
+    """The settings of one more try after a cut-off answer (PLAN-V31 choice 7)."""
+
+    effort: str
+    max_tokens: int | None  # None: the effort's own limit (a first try the reply says nothing of)
+
+
+def after_cut_off(reply: Reply[Any]) -> SecondTry | None:
+    """How to try a cut-off answer again, or None when the answer wasn't cut off.
+
+    A cut-off hit its output limit (`stop_reason` max_tokens), mostly by thinking, so the same
+    request would be cut off again. It is tried once more at low effort, which thinks less, with
+    the same output limit. A first try already at low effort gets the next limit up instead (TBC),
+    so the second try differs from the first unless it already had the most a model writes. A
+    form miss or a refusal (None here) keeps each task's own second try.
+
+    The log keeps both tries' settings: the search log has each request's effort, and this logs
+    the second try's output limit next to the first's (`claude_second_try`).
+    """
+    if reply.stop_reason != "max_tokens":
+        return None
+    if reply.effort == LOW:
+        again = SecondTry(LOW, next_limit_up(reply.max_tokens or output_limit(LOW)))
+    else:
+        again = SecondTry(LOW, reply.max_tokens)
+    log.info(
+        "claude_second_try",
+        extra={
+            "claude_request_id": reply.request_id,
+            "model": reply.model,
+            "effort": reply.effort,
+            "max_tokens": reply.max_tokens,
+            "again_effort": again.effort,
+            "again_max_tokens": again.max_tokens or output_limit(again.effort),
+        },
+    )
+    return again
+
+
 class AnthropicClaude:
     """The real Claude, through the official SDK.
 

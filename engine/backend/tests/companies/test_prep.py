@@ -10,6 +10,9 @@
 - the morning search ahead keeps to its cap and its skip rules.
 - PLAN-V14: news with no age limit, newest first; the call technique in the rules; style notes
   after the facts, never touching the rules, with names hidden while names are off.
+- PLAN-V31 T1-1: a cut-off answer is tried again at low effort, without the web, and saved; a
+  form miss keeps its second try; the log has both tries with their effort; a cut-off that fills
+  the cap ends in the cap's words.
 """
 
 import re
@@ -25,6 +28,7 @@ from sqlalchemy import select
 
 from apps.companies.jobs import SEARCH_AHEAD, search_ahead, start_search_ahead
 from apps.companies.prep import (
+    FORM_MISS,
     AnswerFollowUp,
     AnswerLine,
     AnswerObjection,
@@ -36,7 +40,7 @@ from apps.companies.prep import (
 from apps.companies.tables import Prep, ScriptStyle
 from core.api.deps import settings_dependency
 from core.auth.models import User
-from core.claude.client import Reply, Source, Thinking, WebTools
+from core.claude.client import Reply, Source, Thinking, WebTools, output_limit
 from core.claude.pricing import Usage
 from core.config import Settings
 from core.hubspot.models import HubSpotCall, HubSpotCompany, HubSpotContact
@@ -113,10 +117,15 @@ def an_answer(**changes: Any) -> PrepAnswer:
 
 
 class FakeClaude:
-    """Answers each request from a list of (answer, cost, urls the search returned)."""
+    """Answers each request from a list of (answer, cost, urls the search returned). The first
+    `cut_offs` answers come back cut off, as an answer that hit its output limit (PLAN-V31 T1-1).
+    Like the real client, each reply carries the effort and the output limit it was asked with."""
 
-    def __init__(self, *replies: tuple[PrepAnswer | None, str, list[str]]) -> None:
+    def __init__(
+        self, *replies: tuple[PrepAnswer | None, str, list[str]], cut_offs: int = 0
+    ) -> None:
         self.replies = list(replies)
+        self.cut_offs = cut_offs
         self.asked: list[dict[str, Any]] = []
 
     async def ask[T: BaseModel](
@@ -132,18 +141,31 @@ class FakeClaude:
         max_tokens: int | None = None,
         thinking: Thinking | None = None,
     ) -> Reply[T]:
-        self.asked.append({"system": system, "prompt": prompt, "web": web, "model": model})
+        self.asked.append(
+            {
+                "system": system,
+                "prompt": prompt,
+                "web": web,
+                "model": model,
+                "effort": effort,
+                "max_tokens": max_tokens,
+            }
+        )
         answer, cost, urls = self.replies.pop(0) if self.replies else (an_answer(), "0.08", [])
+        cut_off = len(self.asked) <= self.cut_offs
+        level = effort or "medium"
         return Reply(
             model=model or "claude-sonnet-5-5",
-            stop_reason="end_turn",
-            parsed=answer,  # type: ignore[arg-type]
+            stop_reason="max_tokens" if cut_off else "end_turn",
+            parsed=None if cut_off else answer,  # type: ignore[arg-type]
             text="",
             sources=tuple(Source(url=url) for url in (urls if web else [])),
             queries=("abc logistics news",) if web else (),
             usage=Usage(web_searches=2 if web else 0),
             cost_usd=Decimal(cost),
             request_id=f"req-{len(self.asked)}",
+            effort=level,
+            max_tokens=max_tokens or output_limit(level),
         )
 
 
@@ -486,6 +508,61 @@ async def test_the_cap_stops_a_prep(
     assert prep["status"] == "failed"
     assert "US$0.10 cap" in prep["error"]
     assert len(claude.asked) == 1
+
+
+async def logged_tries(world: World) -> list[tuple[str, str | None, str | None, bool]]:
+    """Each prep request in the search log, oldest first: (step, effort, stop reason, ok)."""
+    async with world.factory() as db:
+        rows = await db.scalars(
+            select(SearchLog).where(SearchLog.app == "companies").order_by(SearchLog.created_at)
+        )
+        return [(row.step, row.effort, row.stop_reason, row.answer_ok) for row in rows]
+
+
+async def test_a_cut_off_prep_is_tried_again_at_low_effort_and_saved(
+    world: World, settings: dict[str, Any], claude: FakeClaude, runner: PrepRunner
+) -> None:
+    await people_and_calls(world)
+    claude.cut_offs = 1
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        prep = await ask_and_finish(client, runner, contact_id="c1")
+    assert prep["status"] == "ready" and prep["script"] is not None
+    first, second = claude.asked
+    assert (first["effort"], first["max_tokens"]) == (None, None)  # the task's own settings
+    assert (second["effort"], second["max_tokens"]) == ("low", 32_000)  # medium's limit
+    assert second["prompt"] == first["prompt"]  # the same question, not "answer in the form"
+    assert first["web"] is not None and second["web"] is None  # the web was checked already
+    assert await logged_tries(world) == [
+        ("prep:web", "medium", "max_tokens", False),
+        ("prep:script", "low", "end_turn", True),
+    ]
+
+
+async def test_a_prep_that_misses_the_form_keeps_its_second_try(
+    world: World, settings: dict[str, Any], claude: FakeClaude, runner: PrepRunner
+) -> None:
+    await people_and_calls(world)
+    claude.replies = [(None, "0.03", [NEWS_URL])]
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        prep = await ask_and_finish(client, runner, contact_id="c1")
+    assert prep["status"] == "ready"
+    first, second = claude.asked
+    assert second["prompt"] == first["prompt"] + FORM_MISS
+    assert (second["effort"], second["max_tokens"], second["web"]) == (None, None, None)
+    assert [effort for _, effort, _, _ in await logged_tries(world)] == ["medium", "medium"]
+
+
+async def test_a_cut_off_that_fills_the_cap_ends_in_the_caps_words(
+    world: World, settings: dict[str, Any], claude: FakeClaude, runner: PrepRunner
+) -> None:
+    await people_and_calls(world)
+    settings.update(prep_cap_usd=Decimal("0.10"))
+    claude.cut_offs = 1
+    claude.replies = [(an_answer(), "0.12", [NEWS_URL])]  # cut off, and over the cap already
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        prep = await ask_and_finish(client, runner, contact_id="c1")
+    assert prep["status"] == "failed" and "US$0.10 cap" in prep["error"]
+    assert len(claude.asked) == 1  # the second try never started
 
 
 async def test_prep_off_says_so_and_the_facts_still_show(

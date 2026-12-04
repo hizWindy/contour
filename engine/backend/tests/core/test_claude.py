@@ -28,8 +28,11 @@ from core.claude.client import (
     ClaudeError,
     ClaudeUnavailable,
     Reply,
+    SecondTry,
     WebTools,
+    after_cut_off,
     build_reply,
+    next_limit_up,
     output_limit,
 )
 from core.claude.pricing import Usage, cost_usd
@@ -509,6 +512,78 @@ def test_a_refusal_logs_claudes_request_id_inside_a_request(
     assert build_reply([refused], Answer, request_id="req_declined").parsed is None
     [line] = [item.__dict__ for item in caplog.records if item.message == "claude_declined"]
     assert (line["request_id"], line["claude_request_id"]) == ("rq_northwind", "req_declined")
+
+
+# --- A cut-off's second try (choice 7) -----------------------------------------------------------
+
+
+def stopped(reason: str | None, effort: str | None, limit: int | None) -> Reply[Answer]:
+    return Reply(
+        model="claude-sonnet-5-5",
+        stop_reason=reason,
+        parsed=None,
+        text="",
+        sources=(),
+        queries=(),
+        usage=Usage(),
+        cost_usd=Decimal("0.05"),
+        request_id="req_first",
+        effort=effort,
+        max_tokens=limit,
+    )
+
+
+@pytest.mark.parametrize(
+    ("effort", "limit", "again"),
+    [
+        ("medium", 32_000, SecondTry("low", 32_000)),  # low effort, the same limit
+        ("high", 48_000, SecondTry("low", 48_000)),
+        ("max", 64_000, SecondTry("low", 64_000)),
+        ("medium", 8_000, SecondTry("low", 8_000)),  # a task's own limit is kept too
+        ("low", 16_000, SecondTry("low", 32_000)),  # already low: the next limit up (TBC)
+        ("low", 64_000, SecondTry("low", 128_000)),  # past the table: the most a model writes
+        ("low", None, SecondTry("low", 32_000)),  # a reply that names no limit: low's own
+        (None, None, SecondTry("low", None)),  # a fake that names nothing: low's own limit
+    ],
+)
+def test_a_cut_off_is_tried_again_at_low_effort(
+    effort: str | None, limit: int | None, again: SecondTry
+) -> None:
+    assert after_cut_off(stopped("max_tokens", effort, limit)) == again
+
+
+@pytest.mark.parametrize("reason", ["end_turn", "refusal", "pause_turn", None])
+def test_only_a_cut_off_gets_the_low_effort_try(reason: str | None) -> None:
+    """A form miss or a refusal keeps each task's own second try."""
+    assert after_cut_off(stopped(reason, "medium", 32_000)) is None
+
+
+def test_the_next_limit_up_steps_through_the_table() -> None:
+    assert [next_limit_up(size) for size in (1, 16_000, 32_000, 48_000, 64_000)] == [
+        16_000,
+        32_000,
+        48_000,
+        64_000,
+        128_000,
+    ]
+
+
+@pytest.mark.usefixtures("inside_a_request")
+def test_the_log_keeps_both_tries_settings(caplog: pytest.LogCaptureFixture) -> None:
+    """The second try's output limit is logged next to the first's, with Claude's request id
+    under its own name, so it works inside a request too."""
+    caplog.set_level(logging.INFO, logger="core.claude.client")
+    after_cut_off(stopped("max_tokens", "medium", 32_000))
+    [line] = [item.__dict__ for item in caplog.records if item.message == "claude_second_try"]
+    names = ("claude_request_id", "effort", "max_tokens", "again_effort", "again_max_tokens")
+    assert {name: line[name] for name in names} == {
+        "claude_request_id": "req_first",
+        "effort": "medium",
+        "max_tokens": 32_000,
+        "again_effort": "low",
+        "again_max_tokens": 32_000,
+    }
+    assert line["request_id"] == "rq_northwind"  # the app's own stays
 
 
 # --- A stream that stalls or breaks ends in plain words ----------------------------------------

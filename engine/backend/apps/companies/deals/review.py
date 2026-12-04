@@ -71,7 +71,14 @@ from apps.companies.research.store import current as current_report
 from core import work
 from core.api.models import OutModel
 from core.claude.budget import Budget, BudgetSpent
-from core.claude.client import Claude, ClaudeError, Reply, claude_holder
+from core.claude.client import (
+    Claude,
+    ClaudeError,
+    Reply,
+    SecondTry,
+    after_cut_off,
+    claude_holder,
+)
 from core.company_leads import CompanyReport
 from core.config import Settings
 from core.hubspot.mapping import load_field_map
@@ -89,6 +96,9 @@ log = logging.getLogger(__name__)
 APP: Final = "companies"
 STEP: Final = "deal_review"  # in the search log, which the day cap reads
 PROMPT_FILE: Final = Path(__file__).with_name("review.md")
+# Added to the prompt of the second try after a form miss. A cut-off's second try sends
+# the same prompt at low effort instead (PLAN-V31 choice 7).
+FORM_MISS: Final = "\n\nYour last answer didn't fit the form. Answer in the form."
 REPORT_FRESH_DAYS: Final = 30  # choice 19's research_reuse_days, TBC: a setting with T3-2
 MAX_CALLS: Final = 10
 NOTE_CHARS: Final = 600  # a call note is cut to this many characters
@@ -1020,7 +1030,9 @@ class ReviewRunner:
         text: str,
         context: ReviewContext,
         subject: str | None,
+        again: SecondTry | None = None,
     ) -> Reply[DealReviewAnswer]:
+        """One request. `again` holds a cut-off's second try settings (PLAN-V31 choice 7)."""
         budget.check()
         claude = self._claude()
         instructions = prompt()
@@ -1030,7 +1042,9 @@ class ReviewRunner:
                 prompt=text,
                 form=DealReviewAnswer,
                 model=context.model,
+                effort=again.effort if again is not None else None,
                 max_continues=1,
+                max_tokens=again.max_tokens if again is not None else None,
             )
         budget.record(reply)
         log_reply(
@@ -1086,13 +1100,18 @@ class ReviewRunner:
                 session, row, budget, text=text, context=context, subject=subject
             )
             if reply.parsed is None:
+                # One more try, if the cap allows (PLAN-V31 choice 7). A cut-off sends the same
+                # prompt at low effort (`after_cut_off`). A form miss or a refusal keeps the
+                # second try it always had, which asks for the form.
+                again = after_cut_off(reply)
                 reply = await self._ask(
                     session,
                     row,
                     budget,
-                    text=text + "\n\nYour last answer didn't fit the form. Answer in the form.",
+                    text=text if again is not None else text + FORM_MISS,
                     context=context,
                     subject=subject,
+                    again=again,
                 )
             if reply.parsed is None:
                 raise _Plain(INCOMPLETE, code="incomplete")
