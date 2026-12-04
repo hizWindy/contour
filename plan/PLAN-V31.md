@@ -11,10 +11,10 @@ Part 1 fixes a live failure, so it ships first, on its own. One Claude Code sess
 
 **TBC** means to be confirmed.
 
-- **Status:** drafted on 4 Dec 2026 at the laptop. It comes from the five AI Brain notes of 4 Dec (Al-khair's chat) and was checked against the code on `master` (`c99b5ad1`). Built the same day by one Claude Code session on the web. On Al-khair's word, `master` takes it once the final checks pass (see the Log).
+- **Status:** drafted on 4 Dec 2026 at the laptop. It comes from the five AI Brain notes of 4 Dec (Al-khair's chat) and was checked against the code on `master` (`c99b5ad1`). Built the same day by one Claude Code session on the web, then joined into `master` and pushed on Al-khair's word (see the Log).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V30 (A1). **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 4 Dec 2026.
-- **Progress:** Before the build: 1 of 2 (S0; S1 waits for Al-khair). Parts 1 to 5: 21 of 23 (T1-6's script is built, and its paid run waits for Al-khair; T5-5's phone is built, and its improvements wait for A6). M1 to M6: 0 of 6 (M6's DESIGN.md is being written). On Al-khair's word, `master` takes the whole plan once the final checks pass (see the Log). Part 1 ends at `b012521`.
+- **Progress:** Before the build: 1 of 2 (S0; S1 waits for Al-khair). Parts 1 to 5: 21 of 23 (T1-6's script is built, and its paid run waits for Al-khair; T5-5's phone is built, and its improvements wait for A6). M1 to M6: 1 of 6 (M6). `master` took the whole plan on 4 Dec, on Al-khair's word, and was pushed, which deploys; M1 to M4's laptop checks are still open (see the Log). Part 1 ends at `b012521`.
 - **Sources:**
   - The AI Brain's notes of 4 Dec 2026, in `ideas/`. One note for each change:
     - `ai-never-a-bottleneck-fast-answers-never-empty`
@@ -459,7 +459,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
     - A started answer finishes even when the daily cap fills during it.
     - A request that can't start still gets the cap's words.
     - Every existing Claude test passes.
-  - **Done on 4 Dec 2026** (`295dbdb` to `6bc23d3`). See the Log.
+  - **Done on 4 Dec 2026** (`295dbdb` to `6bc23d3`, and `ace7f4f` after the review). See the Log.
 - [x] **T1-2. Time and effort in the request log.** (Migration `0039_v31_ai_tasks`; `core/searches/service.py`.) Choice 12.
   - **Done when:** every logged request has its time and effort, the migration runs up and down, and the tests pass.
   - **Done on 4 Dec 2026** (`619f093` and `c080e83`). See the Log.
@@ -513,7 +513,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
     - No AI task says "Loading".
     - The `design-review` skill passes.
   - Built, waiting for a look.
-  - **Done on 4 Dec 2026** (`4953abb` to `cfa621c`), built, waiting for a look. See the Log.
+  - **Done on 4 Dec 2026** (`4953abb` to `cfa621c`, and `a5beba1`), built, waiting for a look. The `design-review` check was from the code only, in the review of 4 Dec; its look in a browser is still owed (TBC). See the Log.
 - [x] **T2-4. The top-bar sign and the "done" notice.** (`GET /api/v1/ai/work` and its hook; F the top bar; the toast.) Choices 19 and 20.
   - **Done when** tests pass for each of these:
     - A person sees only their own tasks.
@@ -521,7 +521,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
     - Nothing polls when nothing runs.
     - The notice shows only when you're on another page.
     - The route has its access guard.
-  - **Done on 4 Dec 2026** (`9ae89d4` and `b4e7796`, the website `15689ee` to `25724d8`, then `1e9008d` and `cbe8aab`). See the Log.
+  - **Done on 4 Dec 2026** (`9ae89d4` and `b4e7796`, the website `15689ee` to `25724d8`, then `1e9008d` and `cbe8aab`, and `666d9b4`, `1931e9f` and `3925fe6` after the review). See the Log.
 - [x] **T2-5. The AI-made mark.** Choice 21.
   - **Done when:** tests pass for each place, and for "Edited by you" after an edit. Built, waiting for a look.
   - **Done on 4 Dec 2026** (`7e798aa` to `f98fa81`), built, waiting for a look. See the Log.
@@ -572,7 +572,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
     - "Target hit" shows once.
     - The by-rep chart is ordered by name.
   - The `dataviz` validator passes on the colours. Built, waiting for a look.
-  - **Done on 4 Dec 2026** (`1ae2a7e`, `3762d79` and `415f00b`), built, waiting for a look. See the Log.
+  - **Done on 4 Dec 2026** (`1ae2a7e`, `3762d79` and `415f00b`, then `c8d5502` for the validator), built, waiting for a look. See the Log.
 
 ## Part 5: A new Deals list
 
@@ -601,19 +601,24 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
   - Run the checks the cloud can't run: the full suite with the memory model, and `npm run build`.
   - Run the `merge-check` skill.
   - Then `master` moves to Part 1's last commit. **No push.**
+  - **4 Dec 2026:** on Al-khair's word, `master` took the whole plan in the cloud session, with M3, so Part 1 didn't go alone. The checks the cloud can't run are still open. See the Log.
 - [ ] **M2. Deploy Part 1** (`deploy v31 ai`), after A3.
   - Push `master`, which deploys. Check that the deploy is active and the migration ran.
   - Then review the deal that failed on 3 Dec again. It is named at the laptop, not in git.
   - **Done when:** that review finishes, and the logs show no "incomplete" for 3 days.
+  - **4 Dec 2026:** pushed with M4, on Al-khair's word, before A3. The deploy check and the review of that deal wait for the laptop.
 - [ ] **M3. Merge the rest** (`merge v31`). The same checks as M1, then `master` moves to `plan-v31`. No push.
+  - **4 Dec 2026:** `master` moved in the cloud session, on Al-khair's word, with M1. The checks the cloud can't run are still open.
 - [ ] **M4. Deploy the rest** (`deploy v31`). Push `master`, then check that the deploy is active and `/reporting` loads.
+  - **4 Dec 2026:** `master` was pushed from the cloud session, on Al-khair's word. The deploy check waits for the laptop.
 - [ ] **M5. Live check.**
   - Al-khair looks at each screen marked "waiting for a look".
   - Levi tries Home and Reporting (L1).
   - The morning job ran, and each deal page opens on a saved review.
-- [ ] **M6. The docs.**
+- [x] **M6. The docs.**
   - DESIGN.md: the Reporting section, the one-screen rule, the "AI is working" rule and its words, and the AI-made mark.
   - `AGENTS.md`'s map, `engine/AGENTS.md`, and the run book's new settings.
+  - **Done on 4 Dec 2026** (`523cc4d`, `7d7ece3`, `f609c55` and `c8d5502`, and the root `AGENTS.md` with the Log's last entry). DESIGN.md's PLAN-V31 rules are TBC until Al-khair's look.
 
 ## Waiting on
 
@@ -623,7 +628,8 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
 - A3. The numbers:
   - the output limit for each effort (16,000, 32,000, 48,000 and 64,000);
   - the morning reviews' cap, start time and "stale" rule (7 days);
-  - search ahead's cap (US$5).
+  - search ahead's cap (US$5);
+  - the hold before each request (`request_reserve_usd`, US$0.80): at high effort an answer on Opus 5.5 may cost more than it (see the Log of 4 Dec).
 - A4. The quality test's spend (about US$30), and the time aim (30 seconds).
 - A5. One quiet motion for AI work only: yes or no. The plan assumes no.
 - A6. The Deals list's "few improvements", not named yet.
@@ -782,3 +788,43 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
   - **The sort switch and the groups** (T5-3): "Newest first" or "By rating", kept in the address. A group folds with a click. The rating switch shows each count, and the counts sentence stays for a screen reader. A `flag` filter says so and offers "Show all deals".
   - **The next-step button** (T5-4): Call now opens call prep. Set a next step and Open open the deal. Fix the close date opens the deal until A7. Add a contact opens the deal in HubSpot until A8. A step this person can't take opens the deal. Every button is a link: a click sends nothing.
   - **The phone** (T5-5): the two halves of each line stack. Al-khair's improvements (A6) aren't named yet.
+- 4 Dec 2026, **Parts 2 to 5 are joined, and `master` moved and was pushed,** in the cloud session, on Al-khair's word ("merge it with main branch and please push it to the github"). So Part 1 didn't ship on its own: `master` took the whole plan at once, and the push deploys it.
+  - **The joins:**
+    - The lanes joined each other as their pieces were needed, each as a merge commit.
+    - Then `plan-v31` went into lane C (`675c3fd`), lane F into C (`3d8f3b0`), and C into `plan-v31` (`1afae26`). DESIGN.md joined last (`229d158`).
+    - Where both sides added a line, both were kept: the AppSpec hooks (`ai_tasks`, `ai_checks` and `ai_work`), both routers, the setting keys and their tests, and Admin's group names ("Reporting targets").
+    - The generated API files were made again from the code each time, never edited by hand. One migration chain: `0038_v30_tracking`, `0039_v31_ai_tasks`, `0040_v31_stages`.
+  - **Fixed on the join:**
+    - Admin's AI tasks said "Loading the AI tasks.", which T2-3's words test refuses. It now says "Loading the task settings." (`a5beba1`).
+    - The `dataviz` validator found the KPI bar's track at 1.1 to 1.2:1 on the card. It also found BD's bar chart tick at 2.0 to 2.7:1 where it crosses a bar. The track has a 1px outline now (3.1 to 3.3:1), and the tick a ring (`c8d5502`). The validator's lightness band and chroma floor still fail. They are meant for a chart's series colours, so DESIGN.md marks them as not applying (TBC).
+  - **The review** (the `review-agent`, on `a5beba1`): Ready with fixes, no blockers. Fixed the same day:
+    - "We'll tell you when it's done" showed on every running task, though the top bar follows only the person's own. It now shows only for a task in the top bar's list (`666d9b4`), with a test on each of the five pages. Two tests that drew call prep's header with no query client now use the app's providers (`3925fe6`).
+    - At high effort a web check may run past the 5 minutes call prep treated as busy, so a second prep could pay for its own. A check now counts while the runner still runs it (`ace7f4f`).
+    - With sign-in off, the morning deal reviews show in the top bar, since a review keeps no trigger. Signed in, as live, they never do. The notes say so (`1931e9f`, TBC).
+    - **Left for A3:** an answer at high effort on Opus 5.5 may cost more than the US$0.80 hold before it (48,000 tokens of output is up to US$0.96; 64,000, at xhigh and max, up to US$1.28). So a company's cap can be passed by more than before. When A3 sets the limits, the hold could follow the output limit.
+  - **Checks on the joined branch:**
+    - Backend: ruff, the format check and mypy clean (682 files). The fast tests: 4,928 passed, 45 skipped, and they passed again in each later commit's hook.
+    - The plan's backend tests on a fresh database: 1,063 passed, 25 skipped and 2 failed. Both failures want the memory model, which the cloud can't download: the contract test's research, and the e2e Signal Hire sample. The second fails the same way on lane E, from before the joins.
+    - Website: lint and types clean. Its full tests passed: 4,691 in 285 files.
+    - `npx vite build` built. `node scripts/one-screen.js` passed at 1280 by 800, 1440 by 900 and on a phone.
+    - The first visit: 257 kB of JavaScript gzip in 65 files, from 253 kB in 60 before this plan.
+  - **Not run in the cloud** (each waits for the laptop):
+    - the memory model tests: the model's download is blocked here;
+    - the tests that read `COMPANIES.xlsx`, which is kept off GitHub;
+    - the full `npm run build`: its speech model download is blocked here, so the cloud ran `npx tsc -b` and `npx vite build`;
+    - the deploy check: that the deploy is active, the migrations 0039 and 0040 ran, and `/reporting` loads;
+    - any screen seen by a person in a browser.
+  - **Known failures that aren't this plan's:**
+    - `test_rejudge_growth`, failing on `master` since `c99b5ad`.
+    - The sweeps test, which fails now and then.
+    - `test_companies_speed` failed once on a test database used for 36 minutes (320 ms against 300), and passed on a fresh one.
+  - **In the cloud, `CLAUDE_EFFORT` is set to max,** so the new tests pin their effort.
+  - **TBC, for the look:**
+    - The Deals list's dates use the checks' own spans (`apps/deals/words.ts`), not `apps/companies/dates.ts` as choice 34 says.
+    - DESIGN.md's open questions: the lit number as a second "accent as text", the one-screen size (1280 by 700 in the code) and whether the Overview fits too, the AI words ("Reading", and "Check it before you use it" where nothing is sent), and the new Banned item on dark patterns.
+  - **What waits for Al-khair:**
+    - S1, and T1-6's paid run (about US$30, A4).
+    - A look at each screen marked "waiting for a look".
+    - M1 to M4's laptop checks, then M5.
+    - A3 to A9, and Levi's L1 to L3.
+    - The morning reviews (`companies.deal_reviews_ahead`) stay off until he turns them on.

@@ -355,7 +355,7 @@ AI work shows the same way on every page. Its words live in one file, `src/compo
   - what AI is doing now, from the server: "Reading 12 news items";
   - the steps, with `StepTrail`, filled from the server's `stage`, never on a timer;
   - about how long it takes, from the median of past requests: "Usually about 20 seconds" ("Usually a few seconds" under 10). With fewer than 5 past requests, it says nothing about time;
-  - whether you can leave: "You can leave this page. We'll tell you when it's done." The deal review, call prep, the pre-read, the Research report and a Lead Finder run say it. Call notes, which take seconds, and the Assistant's research panel don't;
+  - whether you can leave: "You can leave this page. We'll tell you when it's done." The deal review, call prep, the pre-read, the Research report and a Lead Finder run say it, only while the top bar follows the task: the person's own, so never a schedule's run, a teammate's task or a morning job's (`useAiWorkFollows`). Call notes, which take seconds, and the Assistant's research panel don't;
   - the wait line, while there is a queue at Claude: "Waiting for Claude: 1 ahead of you." (`WaitingForClaude`).
 - **Its title follows the state:** "Waiting to start reviewing Northwind's deal", "Reviewing Northwind's deal", "Finished reviewing Northwind's deal" and "Couldn't finish reviewing Northwind's deal". A failure stops the trail at its step and says why in the error words, in the Terracotta ink with its icon, beside the page's own Try again.
 - **Five verbs:** Researching, Reviewing, Writing, Checking and Reading. Al-khair named the first four on 4 Dec; the plan added Reading (choice 15, **TBC**). Each task has its verb and its steps:
