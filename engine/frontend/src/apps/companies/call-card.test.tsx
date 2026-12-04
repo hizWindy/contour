@@ -13,6 +13,7 @@ import type {
   PrepSource,
   MyLastNote,
 } from '@/api/types'
+import { AI_MADE, CAN_LEAVE, EDITED_BY_YOU } from '@/components/ai-working'
 import { renderWithProviders } from '@/test/render'
 import { BeforeYouDial, type BeforeYouDialProps } from './before-you-dial'
 import { SourcesContext } from './guide-sources'
@@ -495,6 +496,7 @@ function renderHeader(changes: Partial<ScriptHeaderProps> = {}) {
   const onResearch = vi.fn()
   const props: ScriptHeaderProps = {
     madeFrom: 'claude',
+    company: 'Northwind',
     prep: made(),
     enabled: true,
     namesOk: true,
@@ -506,6 +508,13 @@ function renderHeader(changes: Partial<ScriptHeaderProps> = {}) {
     ...changes,
   }
   return { ...renderWithProviders(<ScriptHeader {...props} />), onResearch }
+}
+
+/** The AI working piece's steps for Northwind's call prep, as a screen reader reads them. */
+function prepSteps(): (string | null)[] {
+  return within(screen.getByRole('list', { name: 'How researching Northwind is going' }))
+    .getAllByRole('listitem')
+    .map((item) => item.textContent)
 }
 
 describe('a prep written before the research report (PLAN-V29 T3-4)', () => {
@@ -581,13 +590,66 @@ describe('"Research again" in the script header', () => {
     )
   })
 
-  it('shows "Researching..." with the 3-step bar while it runs', () => {
+  it('shows "Researching…" with the shared AI working piece while it runs (PLAN-V31 T2-3)', () => {
     renderHeader({ madeFrom: 'hubspot', prep: undefined, running: true, stage: 1 })
-    expect(screen.getByRole('button', { name: 'Researching...' })).toBeDisabled()
-    expect(screen.getByRole('progressbar', { name: 'Call prep: Web check' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Researching…' })).toBeDisabled()
+    expect(screen.getByText('Researching Northwind')).toBeInTheDocument()
+    // Stage 1: the facts are read, and the web is checked now.
+    expect(prepSteps()).toEqual([
+      'Reading HubSpot, done',
+      'Checking the web, in progress',
+      'Writing the script, not yet',
+    ])
+    // Its own 3-step bar is gone.
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    expect(screen.queryByText('Web check')).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent(
       'Written from our HubSpot copy until the new one is ready.',
     )
+  })
+
+  it('says what call prep reads, how long it usually takes, the wait and that you can leave', () => {
+    renderHeader({
+      madeFrom: 'hubspot',
+      prep: made({
+        status: 'searching',
+        stage: 1,
+        stage_count: { what: 'news_items', count: 12 },
+        usual_seconds: 40,
+        waiting_ahead: 1,
+      }),
+      running: true,
+      stage: 1,
+    })
+    expect(screen.getByText('Reading 12 news items')).toBeInTheDocument()
+    expect(screen.getByText('Usually about 40 seconds.')).toBeInTheDocument()
+    expect(screen.getByText(CAN_LEAVE)).toBeInTheDocument()
+    expect(screen.getByText('Waiting for Claude: 1 ahead of you.')).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/loading/i)
+  })
+
+  it('leaves out the web check while names stay off: the stage counts past it', () => {
+    renderHeader({ madeFrom: 'hubspot', prep: undefined, namesOk: false, running: true, stage: 2 })
+    expect(prepSteps()).toEqual(['Reading HubSpot, done', 'Writing the script, in progress'])
+  })
+
+  it("marks Claude's script as AI's, or as yours once you changed a line (PLAN-V31 T2-5)", () => {
+    const { unmount } = renderHeader()
+    expect(screen.getByText(AI_MADE)).toBeInTheDocument()
+    unmount()
+    renderHeader({ edited: true })
+    expect(screen.getByText(EDITED_BY_YOU)).toBeInTheDocument()
+    expect(screen.queryByText(AI_MADE)).not.toBeInTheDocument()
+  })
+
+  it('puts no AI-made mark on the script written from our HubSpot copy', () => {
+    renderHeader({ madeFrom: 'hubspot', prep: undefined })
+    expect(document.querySelector('[data-slot=ai-made]')).toBeNull()
+  })
+
+  it('shows no piece once call prep is done', () => {
+    renderHeader({ running: false, stage: 3 })
+    expect(document.querySelector('[data-slot=ai-working]')).toBeNull()
   })
 
   it('says "Try again" after a failure', () => {

@@ -15,7 +15,7 @@
   for Companies stays `companies.companies`: Research or Deals alone don't open those lists. The
   Dashboards (PLAN-V30) have no runs and no searches, so their ticks never open those lists.
 - A project whose ticks are each one of its parts, like the Dashboards' modules, is refused by its
-  own name ("You don't have access to Dashboards."), never by its first part's.
+  own name ("You don't have access to Reporting."), never by its first part's.
 """
 
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
@@ -44,7 +44,7 @@ from core.auth.sessions import AuthContext
 APP_TITLES = {
     "lead_finder": "Lead Finder",
     "companies": "Relationships",
-    "dashboards": "Dashboards",
+    "dashboards": "Reporting",  # PLAN-V31 choice 22: the name people see
 }
 
 # Which tick grants basic project access via `AppAccessDep` (`run` / `search`). The Dashboards

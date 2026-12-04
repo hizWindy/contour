@@ -13,7 +13,12 @@
  * - **A failure** stops the trail at its step: that dot becomes a Terracotta cross, and the steps
  *   after it stay empty. The page says why beside it, in plain words.
  * - **Screen readers** hear each step with its state ("done", "in progress", "not yet", "stopped
- *   here"), and a step that arrives is said once, politely. The dots are hidden from them.
+ *   here"), and a step that arrives is said once, politely. The dots are hidden from them. A part
+ *   that says its own line, like the "AI is working" piece (PLAN-V31 T2-1), turns that off
+ *   (`announce`), so a change is heard once.
+ * - **The last step:** the pre-read's "Ready for you to check" is a state, so the trail is done
+ *   when it arrives. Steps that are work, like the deal review's "Writing the review", stay in
+ *   progress until the page says they finished (`finished`).
  *
  * With reduced motion the dots are simply filled and the words change.
  */
@@ -40,6 +45,14 @@ export interface StepTrailProps {
   reached: number
   /** The newest step that arrived failed: the trail stops there. */
   failed?: boolean
+  /**
+   * Whether the newest step that arrived has finished too. Left out, only the last step counts as
+   * finished when it arrives (a state, like "Ready for you to check"). True: every step that
+   * arrived is done, and none is in progress. False: the newest is in progress, even the last.
+   */
+  finished?: boolean
+  /** Says each step as it arrives, politely. False when the part around it says its own line. */
+  announce?: boolean
   /** Names the list for a screen reader. */
   'aria-label': string
   className?: string
@@ -52,14 +65,21 @@ function heldReached(count: number, reached: number): number {
 
 /**
  * Each step's state for a count of steps reached. The newest step reached is in progress, unless
- * it is the last one (the trail is done) or it failed.
+ * it is the last one (the trail is done) or it failed. `finished` decides for the newest step
+ * instead, when the page says.
  */
-function stepStates(count: number, reached: number, failed = false): StepState[] {
+function stepStates(
+  count: number,
+  reached: number,
+  failed = false,
+  finished?: boolean,
+): StepState[] {
   const held = heldReached(count, reached)
   return Array.from({ length: count }, (_, index) => {
     if (index >= held) return 'waiting'
     if (index < held - 1) return 'done'
     if (failed) return 'stopped'
+    if (finished !== undefined) return finished ? 'done' : 'now'
     return held === count ? 'done' : 'now'
   })
 }
@@ -141,11 +161,13 @@ export function StepTrail({
   steps,
   reached,
   failed = false,
+  finished,
+  announce = true,
   className,
   'aria-label': label,
 }: StepTrailProps) {
   const still = useStill()
-  const states = stepStates(steps.length, reached, failed)
+  const states = stepStates(steps.length, reached, failed, finished)
   const newest = heldReached(steps.length, reached) - 1
   // Said once as a step arrives. A failure is said by the page, with why.
   const heard = !failed && newest >= 0 ? (steps[newest] ?? '') : ''
@@ -178,9 +200,11 @@ export function StepTrail({
           )
         })}
       </ol>
-      <p role="status" className="sr-only">
-        {heard}
-      </p>
+      {announce ? (
+        <p role="status" className="sr-only">
+          {heard}
+        </p>
+      ) : null}
     </div>
   )
 }

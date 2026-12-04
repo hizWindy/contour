@@ -84,7 +84,6 @@ export const SUMMARY_MAX_CHARS = 600
 export const CHANGES = 'Changes'
 export const FOLLOW_UPS = 'Follow-ups'
 export const EMPTY_VALUE = 'Empty'
-export const SORTING = 'Sorting the note.'
 export const CHECK_THIS_ONE = 'Check this one.'
 export const HELD = 'Held until you check it.'
 export const KEEP_MINE = 'Keep mine'
@@ -141,6 +140,24 @@ export function callCompany(note: Pick<CallNoteOut, 'company_name' | 'company_he
   const heard = note.company_heard?.trim()
   return heard ? heardWords(heard) : NO_COMPANY_YET
 }
+
+/**
+ * The company a note Claude sorts is on, for the "AI is working" piece's "Reading your note on
+ * Northwind" (PLAN-V31 T2-3): its name, or the words heard, in quotes, or the company the
+ * Assistant's card found before the server answered. Null when none is known: "Reading your note".
+ */
+export function sortingName(
+  note: Pick<CallNoteOut, 'company_name' | 'company_heard'> | undefined,
+  found?: string | null,
+): string | null {
+  if (note?.company_name) return note.company_name
+  const heard = note?.company_heard?.trim()
+  if (heard) return heardWords(heard)
+  return found?.trim() || null
+}
+
+/** What the piece reads when the note's company isn't known yet. */
+export const YOUR_NOTE = 'your note'
 
 /** "Today, 3:05 pm", or "12 Nov 2026, 3:05 pm", in Melbourne time. */
 export function callWhen(at: string, today: string = melbourneDate()): string {

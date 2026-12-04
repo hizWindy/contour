@@ -2,7 +2,14 @@
  * Today's answer for the tests (PLAN-V22 T2-2), with made-up names only: Sample Logistics Pty Ltd,
  * Vitera Pty Ltd, Northwind Pty Ltd, Jo Sample. Only tests import it; the app never does.
  */
-import type { Today, TodayDeal, TodayDealStep, TodayMeeting, TodayTask } from '@/api/types'
+import type {
+  Today,
+  TodayDeal,
+  TodayDealStep,
+  TodayMeeting,
+  TodayMove,
+  TodayTask,
+} from '@/api/types'
 
 /** The day the tests run on (Melbourne): Thursday 19 November 2026. */
 export const TEST_NOW = new Date('2026-11-19T09:00:00+11:00')
@@ -94,6 +101,24 @@ export function amberStep(change: Partial<TodayDealStep> = {}): TodayDealStep {
     hubspot_url: null,
     ...change,
   })
+}
+
+/**
+ * A big move Core Signal saw (PLAN-V30 T2-3): a new COO at Northwind, found on 18 Nov (Melbourne).
+ * Its id is the saved change's, so one change can give two moves of different kinds.
+ */
+export function move(change: Partial<TodayMove> = {}): TodayMove {
+  return {
+    id: 41,
+    name: NORTHWIND.name,
+    hubspot_id: NORTHWIND.key,
+    link: null,
+    kind: 'new_leader',
+    words: 'Jump on this now: a new COO',
+    on: '2026-11-12',
+    found_at: '2026-11-17T20:00:00Z',
+    ...change,
+  }
 }
 
 /** A full day: a task in each group, a meeting today and tomorrow, calls waiting, and a deal. */

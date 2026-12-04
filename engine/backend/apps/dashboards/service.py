@@ -2,10 +2,11 @@
 
 - **Which modules** (`visible`): the built ones this person has the tick for, Overview first.
   While sign-in is off, every built module (as every route is open then).
-- **The list** (`list_dashboards`): each module's status word and amber count, from its own
-  answer for the scope asked (the whole team unless said); the person's star; the module the
-  tab opens on (the star while it is in the list, else the first); and whether Just me can be
-  used. A module whose count fails still shows, with no status, and the failure is logged.
+- **The list** (`list_dashboards`): each module's status word, amber count and headline KPI's
+  name and value (Home's Reporting card, PLAN-V31 choice 25), from its own answer for the scope
+  asked (the whole team unless said); the person's star; the module the tab opens on (the star
+  while it is in the list, else the first); and whether Just me can be used. A module whose
+  count fails still shows, with no status and no headline, and the failure is logged.
 - **One dashboard** (`read_dashboard`): 404 for a module that doesn't exist or isn't built yet,
   403 without its tick, then its answer from the 5-minute memory (`cache.py`), with only the
   buttons this person may use (`actions.for_person`) and their own bar marked on the BD reps
@@ -40,6 +41,7 @@ from apps.dashboards.modules import (
     find,
     ordered,
 )
+from apps.dashboards.overview import headline_of
 from apps.dashboards.schemas import (
     BarsChart,
     Chart,
@@ -63,9 +65,10 @@ log = logging.getLogger(__name__)
 STAR_KEY: Final = "dashboards.star"
 MODULE_KEYS: Final[frozenset[str]] = frozenset(get_args(ModuleKey))
 
-# The words (PLAN-V15 "Words for errors": what happened, then what to do).
-NOT_FOUND_TITLE: Final = "We can't find that dashboard"
-NOT_FOUND_DETAIL: Final = "It may not be built yet. Go back to Dashboards and pick one there."
+# The words (PLAN-V15 "Words for errors": what happened, then what to do). PLAN-V31 choice 22:
+# people see "Reporting", and each module is a report; the API paths and ticks keep their names.
+NOT_FOUND_TITLE: Final = "We can't find that report"
+NOT_FOUND_DETAIL: Final = "It may not be built yet. Go back to Reporting and pick one there."
 JUST_ME_TITLE: Final = "Just me needs your HubSpot user"
 NO_ACCOUNT_WORDS: Final = (
     "Nobody is signed in, so there are no numbers of your own. Whole team shows everyone's."
@@ -73,11 +76,11 @@ NO_ACCOUNT_WORDS: Final = (
 NO_HUBSPOT_USER_WORDS: Final = (
     "Your account has no HubSpot user, so there are no numbers of your own. Whole team still shows."
 )
-SCOPE_TITLE: Final = "This dashboard has no Just me"
+SCOPE_TITLE: Final = "This report has no Just me"
 SCOPE_DETAIL: Final = "It shows the whole team only. Pick Whole team."
 STAR_TITLE: Final = "Nobody is signed in"
 STAR_DETAIL: Final = (
-    "A star is kept for each person, so it needs sign-in. The first dashboard opens for now."
+    "A star is kept for each person, so it needs sign-in. The first report opens for now."
 )
 
 
@@ -309,6 +312,7 @@ async def list_dashboards(
             except Exception:  # one module's failure leaves the list, and the others, working
                 log.exception("dashboard_count_failed", extra={"dashboard": module.key})
                 await session.rollback()
+        headline = headline_of(dashboard) if dashboard else None
         listed.append(
             ModuleOut(
                 key=module.key,
@@ -318,6 +322,8 @@ async def list_dashboards(
                 status_word=dashboard.status_word if dashboard else None,
                 amber=dashboard.amber if dashboard else 0,
                 starred=module.key == star,
+                headline_name=headline.name if headline else None,
+                headline_value=headline.value_text if headline else None,
             )
         )
     kept_star = star if star in {module.key for module in shown} else None

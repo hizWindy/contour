@@ -11,7 +11,11 @@
  * - **The key** shows whenever there are two colours or a tick, in words the page gives.
  * - **Picking:** with `onSelect`, a click, Enter or Space on a row picks it to filter the list
  *   below; again, or "Show all", lets it go.
+ * - **On one screen** (`compact`, PLAN-V31 choice 28) each row is two lines: its name and its words
+ *   with its number at the right, then its bar the whole width. Words too long for the line end
+ *   with "..." and show whole on hover; a screen reader hears them whole.
  */
+import { cn } from '@/lib/utils'
 import { ChartCard, type KeyItem } from './chart-card'
 import { ChartRow, GrowBar } from './chart-row'
 import { amountOf, scaleMax, shareOf, valueWords } from './numbers'
@@ -45,6 +49,8 @@ export interface BarRowsProps {
   /** The button that lets the picked row go. Default "Show all". */
   clearLabel?: string
   headingLevel?: 2 | 3 | 4
+  /** In a tab of one screen's chart card (`ChartCard`'s `compact`), two lines a row. */
+  compact?: boolean
   className?: string
 }
 
@@ -95,6 +101,7 @@ export function BarRows({
   onSelect,
   clearLabel = SHOW_ALL,
   headingLevel,
+  compact = false,
   className,
 }: BarRowsProps) {
   const max = scaleMax(
@@ -112,17 +119,32 @@ export function BarRows({
           : null
       }
       headingLevel={headingLevel}
+      compact={compact}
       className={className}
     >
-      <ul data-slot="bar-rows" className="-mx-2 flex flex-col gap-1">
+      <ul data-slot="bar-rows" className={cn('-mx-2 flex flex-col', compact ? 'gap-0.5' : 'gap-1')}>
         {rows.map((row, index) => {
           const whole = shareOf(amountOf(row.value), max)
           const solid = row.highlight ? 'bg-chart-1' : 'bg-muted-foreground/70'
+          const words =
+            row.part || row.detail ? (
+              <>
+                {row.part ? (
+                  <>
+                    {keyWords.part ?? WORDS.part}{' '}
+                    <DashNumber value={row.part} className="font-semibold text-foreground" />.
+                    {row.detail ? ' ' : null}
+                  </>
+                ) : null}
+                {row.detail}
+              </>
+            ) : null
           return (
             <ChartRow
               key={row.key}
               label={rowLabel(row, keyWords)}
               picked={picked === row.key}
+              compact={compact}
               onToggle={
                 onSelect
                   ? () => {
@@ -132,12 +154,28 @@ export function BarRows({
               }
             >
               <span className="flex items-baseline justify-between gap-3 text-ui">
-                <span className="min-w-0 truncate text-foreground" title={row.label}>
-                  {row.label}
+                <span className="flex min-w-0 flex-1 items-baseline gap-3">
+                  <span
+                    className={cn(
+                      'min-w-0 truncate text-foreground',
+                      compact && 'shrink-0 max-w-1/2',
+                    )}
+                    title={row.label}
+                  >
+                    {row.label}
+                  </span>
+                  {compact && words ? (
+                    <span
+                      className="min-w-0 truncate text-caption text-muted-foreground"
+                      title={rowLabel(row, keyWords)}
+                    >
+                      {words}
+                    </span>
+                  ) : null}
                 </span>
                 <DashNumber value={row.value} className="shrink-0 font-semibold text-foreground" />
               </span>
-              <span className="relative block h-2.5 w-full">
+              <span className={cn('relative block w-full', compact ? 'h-1.5' : 'h-2.5')}>
                 {row.part ? (
                   <>
                     {/* An empty whole draws nothing: its outline would be a stray line. */}
@@ -168,17 +206,8 @@ export function BarRows({
                   />
                 ) : null}
               </span>
-              {row.part || row.detail ? (
-                <span className="text-caption text-pretty text-muted-foreground">
-                  {row.part ? (
-                    <>
-                      {keyWords.part ?? WORDS.part}{' '}
-                      <DashNumber value={row.part} className="font-semibold text-foreground" />.
-                      {row.detail ? ' ' : null}
-                    </>
-                  ) : null}
-                  {row.detail}
-                </span>
+              {words && !compact ? (
+                <span className="text-caption text-pretty text-muted-foreground">{words}</span>
               ) : null}
             </ChartRow>
           )

@@ -251,7 +251,8 @@ SAMPLE_STAGES = (  # (id, label, closed, order): the fake HubSpot's Sales Pipeli
 
 def sample_deal_rows(today: date) -> list[dict[str, Any]]:
     """The three made-up deals as our copy keeps them: red (six flags), amber (a strong
-    incumbent named) and green (nothing to flag)."""
+    incumbent named) and green (nothing to flag). Created in HubSpot 120, 3 and 30 days ago, so
+    the Deals list's newest first (PLAN-V31 T5-1) is amber, green, then red."""
     red, amber, green = SAMPLE_DEALS
     (sam, _), (alex, _) = SAMPLE_OWNERS
     base = {"pipeline": "Sales Pipeline", "pipeline_id": SAMPLE_PIPELINE, "source": "api"}
@@ -272,6 +273,7 @@ def sample_deal_rows(today: date) -> list[dict[str, Any]]:
             "stage_entered_at": _at(today - timedelta(days=70)),
             "contacts_count": 1,
             "custom_fields": {},
+            "created_in_hubspot": today - timedelta(days=120),
         },
         base
         | {
@@ -289,6 +291,7 @@ def sample_deal_rows(today: date) -> list[dict[str, Any]]:
             "stage_entered_at": _at(today - timedelta(days=10)),
             "contacts_count": 3,
             "custom_fields": {"decision_maker_tagged": "Yes", "strong_incumbent": "Yes"},
+            "created_in_hubspot": today - timedelta(days=3),
         },
         base
         | {
@@ -306,6 +309,7 @@ def sample_deal_rows(today: date) -> list[dict[str, Any]]:
             "stage_entered_at": _at(today - timedelta(days=5)),
             "contacts_count": 2,
             "custom_fields": {"decision_maker_tagged": "Yes", "strong_incumbent": "No"},
+            "created_in_hubspot": today - timedelta(days=30),
         },
     ]
 

@@ -125,7 +125,7 @@ export function prepQueryOptions(id: string) {
 
 /**
  * Status checks that fail this many times in a row stop the asking (PLAN-V15 T3-7): the card then
- * says it lost touch with the server, with Try again, instead of "Researching..." for good.
+ * says it lost touch with the server, with Try again, instead of "Researching…" for good.
  */
 export const PREP_MISSES = 3
 

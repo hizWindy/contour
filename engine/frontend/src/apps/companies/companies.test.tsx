@@ -474,20 +474,27 @@ describe('the prep box and the call prep', () => {
     expect(await screen.findByText('(08) 9000 0000')).toBeInTheDocument()
   })
 
-  it('shows the 3-step bar while call prep checks the web, with the free script already there', async () => {
+  it('shows the AI working piece while call prep writes its script, with the free script already there', async () => {
     mockApi({ prep: prep({ status: 'searching', stage: 2, script: null, sources: [] }) })
     const { user } = renderCompanies()
     await screen.findByText('ABC Logistics')
     await user.type(screen.getByRole('combobox', { name: /Who are you calling/ }), 'jas')
     await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
     const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
-    expect(await within(modal).findByRole('progressbar', { name: /Call prep/ })).toBeInTheDocument()
+    // The shared piece (PLAN-V31 T2-3), not call prep's own bar: stage 2 writes the script.
+    const steps = await within(modal).findByRole('list', { name: /^How researching ABC Logistics/ })
+    expect(
+      within(steps)
+        .getAllByRole('listitem')
+        .map((item) => item.dataset.state),
+    ).toEqual(['done', 'done', 'now'])
+    expect(within(modal).getByText('Researching ABC Logistics')).toBeInTheDocument()
+    expect(within(modal).queryByRole('progressbar', { name: /Call prep/ })).toBeNull()
     expect(within(modal).getByText(/Call prep is checking the web/)).toBeInTheDocument()
-    expect(within(modal).getByText('Web check')).toBeInTheDocument()
     expect(
       await within(modal).findByText('Written from our HubSpot copy until the new one is ready.'),
     ).toBeInTheDocument()
-    expect(within(modal).getByRole('button', { name: 'Researching...' })).toBeDisabled()
+    expect(within(modal).getByRole('button', { name: 'Researching…' })).toBeDisabled()
   })
 
   it('nothing in call prep waits blank for Claude: while it checks, every part has words (PLAN-V31 T1-3)', async () => {
@@ -498,7 +505,7 @@ describe('the prep box and the call prep', () => {
     await user.click(await screen.findByRole('option', { name: /Jason Reeds/ }))
     const modal = await screen.findByRole('dialog', { name: /Jason Reeds/ })
     // Call prep is still checking the web and writing its script.
-    expect(await within(modal).findByRole('progressbar', { name: /Call prep/ })).toBeInTheDocument()
+    expect(await within(modal).findByText('Researching ABC Logistics')).toBeInTheDocument()
     // What needs no Claude is there: the quick look, who we're calling, the last talk and the
     // free script, written from our HubSpot copy.
     const look = within(modal).getByRole('region', { name: 'Quick look' })

@@ -96,7 +96,7 @@ describe('QuestionCard', () => {
     const card = screen.getByRole('region', {
       name: 'Are we booking enough first meetings, and where do leads stall?',
     })
-    expect(within(card).getByText('This dashboard answers')).toBeInTheDocument()
+    expect(within(card).getByText('This report answers')).toBeInTheDocument()
     expect(within(card).getByRole('heading', { level: 2 })).toHaveTextContent(
       'Are we booking enough first meetings',
     )
@@ -136,7 +136,7 @@ describe('QuestionCard', () => {
     )
     const card = screen.getByRole('region', { name: 'Is it on track?' })
     expect(card).toHaveTextContent(
-      'This dashboard answersIs it on track?3 first meetings booked in the last 30 days.',
+      'This report answersIs it on track?3 first meetings booked in the last 30 days.',
     )
     expect(container.querySelector('.font-semibold.text-title')).toBeNull()
   })
@@ -871,7 +871,7 @@ describe('ModuleSwitcher', () => {
     { key: 'overview', label: 'Overview', status: 'watch' },
     { key: 'sales', label: 'Sales pipeline', status: 'on_track' },
   ]
-  const hrefFor = (key: string) => `/dashboards/${key}`
+  const hrefFor = (key: string) => `/reporting/${key}`
 
   it('draws nothing for one dashboard, or none', () => {
     const { container, rerender } = renderWithProviders(
@@ -895,7 +895,7 @@ describe('ModuleSwitcher', () => {
 
   it('puts Overview first and says each status in words', () => {
     renderWithProviders(<ModuleSwitcher modules={MODULES} value="bd" hrefFor={hrefFor} />)
-    const nav = screen.getByRole('navigation', { name: 'Dashboards' })
+    const nav = screen.getByRole('navigation', { name: 'Reporting' })
     const links = within(nav).getAllByRole('link')
     expect(links.map((link) => link.getAttribute('data-module'))).toEqual([
       'overview',
@@ -904,7 +904,7 @@ describe('ModuleSwitcher', () => {
     ])
     expect(within(nav).getByRole('link', { name: 'Overview, Watch' })).toHaveAttribute(
       'href',
-      '/dashboards/overview',
+      '/reporting/overview',
     )
     const open = within(nav).getByRole('link', { name: 'BD pipeline, Behind, 2 need a look' })
     expect(open).toHaveAttribute('aria-current', 'page')

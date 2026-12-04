@@ -586,6 +586,155 @@
         "title": "ActivityItems",
         "type": "object"
       },
+      "AiWorkItem": {
+        "description": "One AI task the person started.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed, in plain words. None otherwise",
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it ended. None while it runs",
+            "title": "Finished At"
+          },
+          "id": {
+            "description": "Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run",
+            "enum": [
+              "deal_review",
+              "call_prep",
+              "pre_read",
+              "call_notes",
+              "research",
+              "lead_finder_run"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "link": {
+            "description": "The website page that shows it, like '/deals/501'",
+            "examples": [
+              "/deals/501",
+              "/assistant/call-logs"
+            ],
+            "title": "Link",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many of its steps are done, as its own answer counts them. None for a kind with no steps here: research and Lead Finder runs",
+            "examples": [
+              2
+            ],
+            "title": "Stage"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "description": "`running`, `ready`, or `failed`",
+            "enum": [
+              "running",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many steps it has: 3, or 2 for call notes",
+            "examples": [
+              3
+            ],
+            "title": "Steps"
+          },
+          "subject": {
+            "description": "What it works on, to read after a verb: 'Northwind', or for a run 'new leads in Perth'",
+            "examples": [
+              "Northwind",
+              "new leads in Perth"
+            ],
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "subject",
+          "stage",
+          "steps",
+          "status",
+          "started_at",
+          "finished_at",
+          "error",
+          "link"
+        ],
+        "title": "AiWorkItem",
+        "type": "object"
+      },
+      "AiWorkOut": {
+        "properties": {
+          "items": {
+            "description": "The running ones first, then those that ended in the last 10 minutes, each newest first. At most 20",
+            "items": {
+              "$ref": "#/components/schemas/AiWorkItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "running": {
+            "description": "How many are running, for 'AI working: 2'",
+            "title": "Running",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "running"
+        ],
+        "title": "AiWorkOut",
+        "type": "object"
+      },
       "AlertsReceived": {
         "properties": {
           "saved": {
@@ -3820,6 +3969,18 @@
             "title": "Source",
             "type": "string"
           },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many of Claude's 2 steps are done (PLAN-V31): reading the note, sorting it. The step after them is under way, while the status is `sorting`. A failed sort stops at the step it failed at, with why in `unsure`. None when Claude never sorted it: the AI was off, or the call has no company yet",
+            "title": "Stage"
+          },
           "status": {
             "enum": [
               "needs_company",
@@ -3864,6 +4025,18 @@
             ],
             "description": "When something needs a look before sending, in plain words. These notes sort first",
             "title": "Unsure"
+          },
+          "usual_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While it is sorted: how long a sort usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed sorts, and once it ends",
+            "title": "Usual Seconds"
           }
         },
         "required": [
@@ -8752,7 +8925,7 @@
         "type": "object"
       },
       "DealPage": {
-        "description": "One page of the active deals, red first, then amber, then green.",
+        "description": "One page of the active deals, newest first, or red, then amber, then green.",
         "properties": {
           "checked_on": {
             "description": "The day the checks were made, Melbourne time",
@@ -8762,7 +8935,11 @@
           },
           "counts": {
             "$ref": "#/components/schemas/RatingCounts",
-            "description": "This owner's deals by rating, before `rating`, `q`"
+            "description": "This owner's deals by rating, before `rating`, `q` and `flag`"
+          },
+          "groups": {
+            "$ref": "#/components/schemas/RatingGroups",
+            "description": "Each rating group's count and open value, and all of them together, for the whole list, not just this page: after `q` and `flag`, before `rating`, so the rating switch can say 'All 12, Red 3, Amber 4, Green 5'"
           },
           "items": {
             "items": {
@@ -8809,7 +8986,7 @@
             "title": "Sentence"
           },
           "total": {
-            "description": "Deals in this list, after `rating` and `q`",
+            "description": "Deals in this list, after `rating`, `q` and `flag`",
             "title": "Total",
             "type": "integer"
           }
@@ -9074,6 +9251,22 @@
             "title": "Sources",
             "type": "array"
           },
+          "stage": {
+            "description": "How many of its 3 steps are done (PLAN-V31): reading the deal, checking HubSpot, writing the review. The step after them is under way. A failed review stops at the step it failed at",
+            "title": "Stage",
+            "type": "integer"
+          },
+          "stage_count": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StageCount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While Claude writes it: the calls it reads, for 'Reading 8 calls'. None otherwise, or with no calls"
+          },
           "status": {
             "enum": [
               "reviewing",
@@ -9082,6 +9275,18 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "usual_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While it runs: how long a review usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed reviews, and once it ends",
+            "title": "Usual Seconds"
           },
           "waiting_ahead": {
             "anyOf": [
@@ -9147,6 +9352,22 @@
             "title": "Company Name",
             "type": "string"
           },
+          "created_in_hubspot": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day HubSpot created the deal (its createdate), for 'Created 3 days ago' and the newest-first order. null: our copy doesn't know it (an export's row)",
+            "examples": [
+              "2026-11-30"
+            ],
+            "title": "Created In Hubspot"
+          },
           "days_in_stage": {
             "anyOf": [
               {
@@ -9163,6 +9384,24 @@
             "description": "HubSpot's deal id",
             "title": "Deal Id",
             "type": "string"
+          },
+          "flag_ids": {
+            "description": "Every check that flags the deal, most important first (the first is `top_flag`). stuck_in_stage among them: in this stage for the rule's days (45, TBC) or more, the stale badge. close_date_passed: the close date has passed",
+            "items": {
+              "enum": [
+                "close_date_passed",
+                "no_next_step",
+                "no_contact",
+                "stuck_in_stage",
+                "senior_not_contacted",
+                "no_decision_maker",
+                "incumbent_or_competitor",
+                "few_contacts"
+              ],
+              "type": "string"
+            },
+            "title": "Flag Ids",
+            "type": "array"
           },
           "flags": {
             "title": "Flags",
@@ -9194,6 +9433,18 @@
           },
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "next_step": {
+            "description": "The row's next-step button, from its top flag (PLAN-V31 choice 35): call_now for no_contact and stuck_in_stage; set_next_step for no_next_step; fix_close_date for close_date_passed; add_contact for few_contacts, no_decision_maker and senior_not_contacted; open for incumbent_or_competitor and a deal with no flag. Not the deal's own next step text (that is the deal page's `next_step`)",
+            "enum": [
+              "call_now",
+              "set_next_step",
+              "fix_close_date",
+              "add_contact",
+              "open"
+            ],
+            "title": "Next Step",
             "type": "string"
           },
           "owner": {
@@ -9252,6 +9503,19 @@
             ],
             "description": "The stage's label, like 'Qualified Deal'",
             "title": "Stage"
+          },
+          "stage_entered": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day it entered its stage (Melbourne day), the exact date behind `days_in_stage`. null: our copy doesn't know it yet",
+            "title": "Stage Entered"
           },
           "top_flag": {
             "anyOf": [
@@ -11185,6 +11449,21 @@
             "title": "Kind",
             "type": "string"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One line under the funnel (PLAN-V31 choice 30, TBC): the median days from a lead's first call to its first meeting, over the first meetings of the last 90 days. Empty with fewer than 5 leads, or while the BD setting for it is off",
+            "examples": [
+              "9 days from first call to first meeting, the median of the last 90 days."
+            ],
+            "title": "Note"
+          },
           "steps": {
             "items": {
               "$ref": "#/components/schemas/FunnelStep"
@@ -11297,6 +11576,29 @@
           "rows_total"
         ],
         "title": "FunnelStep",
+        "type": "object"
+      },
+      "GroupTotal": {
+        "description": "A group of deals on the list: how many, and their open value.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "value_aud": {
+            "description": "The sum of their amounts, A$. A deal with no amount adds nothing",
+            "examples": [
+              "1250000.00"
+            ],
+            "title": "Value Aud",
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "value_aud"
+        ],
+        "title": "GroupTotal",
         "type": "object"
       },
       "GrowthFacts": {
@@ -12738,6 +13040,11 @@
             "title": "Key",
             "type": "string"
           },
+          "lit": {
+            "description": "PLAN-V31 choice 31: the one number shown in the accent, the KPI furthest behind its pace or target, as a share of it. At most one on a page (the Overview's too); none when every KPI with a target is on track, or none has a target. A count with no target (like Deals gone quiet) is never lit: its Needs you mark shows it. False when left out",
+            "title": "Lit",
+            "type": "boolean"
+          },
           "meaning": {
             "description": "The one line under the name",
             "examples": [
@@ -12823,6 +13130,36 @@
             ],
             "title": "Period"
           },
+          "risk_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The card's main line in place of its count, with `value_text` kept beside it. Empty: no deal is at risk, it isn't Deals gone quiet, or its setting is off",
+            "examples": [
+              "A$240K at risk in 2 quiet deals"
+            ],
+            "title": "Risk Line"
+          },
+          "risk_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Deals gone quiet only (PLAN-V31 choice 30, TBC): the A$ in open deals that have gone quiet or are past their close date, each deal once. Empty on every other card, and while the Sales setting for it is off",
+            "examples": [
+              "240000.00"
+            ],
+            "title": "Risk Value"
+          },
           "status": {
             "anyOf": [
               {
@@ -12867,6 +13204,11 @@
             "description": "Where it should be by the period's end",
             "title": "Target"
           },
+          "target_hit": {
+            "description": "A count or money has reached the period's target itself, not just its pace, and is On track: the card says 'Target hit' once, in place of `to_go_line`. False when left out",
+            "title": "Target Hit",
+            "type": "boolean"
+          },
           "target_line": {
             "anyOf": [
               {
@@ -12881,6 +13223,21 @@
               "Target 16: 4 a rep, 4 reps"
             ],
             "title": "Target Line"
+          },
+          "to_go_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is left to reach the period's target, for a count or money: '4 to go' or 'A$120K to go'. Empty: no target, the target is hit, or a rate or a ratio (a share doesn't add up toward its target)",
+            "examples": [
+              "4 to go"
+            ],
+            "title": "To Go Line"
           },
           "trend": {
             "description": "8 weeks, oldest first: the last is today's",
@@ -16172,6 +16529,11 @@
             "title": "Sent To",
             "type": "array"
           },
+          "stage": {
+            "description": "How many of its 3 steps are done (PLAN-V31): reading HubSpot, writing the summaries, ready for you to check. 0 while drafting with no facts yet, 1 once the facts are in, 3 for a draft or a sent one. A failed draft stops at the step it reached",
+            "title": "Stage",
+            "type": "integer"
+          },
           "status": {
             "enum": [
               "drafting",
@@ -16184,6 +16546,18 @@
           },
           "summaries": {
             "$ref": "#/components/schemas/FormSummaries"
+          },
+          "usual_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While it drafts: how long a draft usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed drafts, and once it ends",
+            "title": "Usual Seconds"
           }
         },
         "required": [
@@ -17047,7 +17421,7 @@
         "type": "object"
       },
       "ModuleOut": {
-        "description": "One module on the switcher.",
+        "description": "One module on the switcher, and on Home's Reporting card.",
         "properties": {
           "amber": {
             "description": "How many of its KPIs are Behind or Needs you",
@@ -17056,6 +17430,36 @@
             ],
             "title": "Amber",
             "type": "integer"
+          },
+          "headline_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its headline KPI's name, for Home's Reporting card (PLAN-V31 choice 25). On the Overview: the headline of the module to look at first. Empty: it couldn't be counted just now, it has no KPI, or it has no such scope",
+            "examples": [
+              "First meetings booked"
+            ],
+            "title": "Headline Name"
+          },
+          "headline_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That KPI's value as its card shows it (its `value_text`), ready to show. Empty when `headline_name` is",
+            "examples": [
+              "12"
+            ],
+            "title": "Headline Value"
           },
           "key": {
             "enum": [
@@ -19175,9 +19579,20 @@
             "type": "array"
           },
           "stage": {
-            "description": "0 to 3: facts, web check, script. For the progress bar",
+            "description": "How many of its 3 steps are done: reading HubSpot, checking the web, writing the script. The step after them is under way: 1 while the web is checked, 2 while the script is written without the web. A failed prep stops at the step it failed at",
             "title": "Stage",
             "type": "integer"
+          },
+          "stage_count": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StageCount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While it runs, from the web check on: the saved news it reads, for 'Reading 12 news items' (PLAN-V31). None otherwise, or with no saved news"
           },
           "stage_used": {
             "anyOf": [
@@ -19237,6 +19652,18 @@
             ],
             "title": "Trigger",
             "type": "string"
+          },
+          "usual_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While it runs: how long a prep usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed preps, and once it ends",
+            "title": "Usual Seconds"
           },
           "waiting_ahead": {
             "anyOf": [
@@ -20104,6 +20531,31 @@
           "green"
         ],
         "title": "RatingCounts",
+        "type": "object"
+      },
+      "RatingGroups": {
+        "description": "The whole list's deals by rating, for the rating switch's counts and the groups' heads.",
+        "properties": {
+          "all": {
+            "$ref": "#/components/schemas/GroupTotal"
+          },
+          "amber": {
+            "$ref": "#/components/schemas/GroupTotal"
+          },
+          "green": {
+            "$ref": "#/components/schemas/GroupTotal"
+          },
+          "red": {
+            "$ref": "#/components/schemas/GroupTotal"
+          }
+        },
+        "required": [
+          "all",
+          "red",
+          "amber",
+          "green"
+        ],
+        "title": "RatingGroups",
         "type": "object"
       },
       "RebuildResult": {
@@ -26650,6 +27102,32 @@
         "title": "StageBar",
         "type": "object"
       },
+      "StageCount": {
+        "description": "What a running AI task reads now, for \"Reading 12 news items\" (choice 14). A task sends one\nonly while it runs, and only with something to count.",
+        "properties": {
+          "count": {
+            "description": "How many. Never 0: with none, no count is sent",
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "what": {
+            "description": "`calls`: a deal review's calls with the company. `news_items`: the saved news and web pages call prep reads about the company",
+            "enum": [
+              "calls",
+              "news_items"
+            ],
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "what",
+          "count"
+        ],
+        "title": "StageCount",
+        "type": "object"
+      },
       "StageSlice": {
         "description": "One HubSpot stage inside a bar.",
         "properties": {
@@ -31433,6 +31911,143 @@
         "summary": "Put one AI task back to its defaults",
         "tags": [
           "settings"
+        ]
+      }
+    },
+    "/ai/work": {
+      "get": {
+        "description": "The AI tasks the signed-in person started: deal reviews, call preps, pre-reads, call note sorts, research and Lead Finder runs, each kind only with a tick that opens it. Never anyone else's, and never a schedule's or a morning job's. With sign-in off, the tasks nobody signed in started. A task a restart left running shows as failed. Free: it reads our own tables only.",
+        "operationId": "my_ai_work",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiWorkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "My AI work: running now, or ended in the last 10 minutes",
+        "tags": [
+          "ai"
         ]
       }
     },
@@ -37988,7 +38603,7 @@
     },
     "/companies/deals": {
       "get": {
-        "description": "The active deals (HubSpot doesn't mark their stage closed) of one owner: `me` (the default), `everyone`, or an owner id from /deals/owners. Each row has the deal, its company, stage, days in stage, amount, close date, last contact, its rating from the free checks and its top flag. Red first, then amber, then green; then more flags first, the more important top flag first, the sooner close date (none last) and the name: the order Next deal (J and K) follows. `rating` and `q` (words in the deal's or company's name) narrow it; `counts` are this owner's before them. Paged with `limit` (1 to 200) and `offset`. With `me` and an account not linked to a HubSpot owner, the list is empty and `sentence` says why. With sign-in off, `me` is everyone. It reads our HubSpot copy only, so it is free. Behind the Deals tick (403 `feature_not_allowed`); a Viewer may read it.",
+        "description": "The active deals (HubSpot doesn't mark their stage closed) of one owner: `me` (the default), `everyone`, or an owner id from /deals/owners. Each row has the deal, its company, stage, days in stage and the day it entered it, amount, close date, last contact, HubSpot's created date, its rating from the free checks, its flags, its top flag and its next-step button (`next_step`). `sort`: `newest` (the default) is HubSpot's created date, newest first, deals with none last; `rating` is red, then amber, then green, newest first inside each; then the name and the id: the order Next deal (J and K) follows. `q` (words in the deal's or company's name), `flag` (one of the checks' ids, like close_date_passed) and `rating` narrow it. `groups` are each rating group's count and open value for the whole list after `q` and `flag`, before `rating`; `counts` are this owner's before all three. Paged with `limit` (1 to 200) and `offset`. With `me` and an account not linked to a HubSpot owner, the list is empty and `sentence` says why. With sign-in off, `me` is everyone. It reads our HubSpot copy only, so it is free. 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick (403 `feature_not_allowed`); a Viewer may read it.",
         "operationId": "list_deals",
         "parameters": [
           {
@@ -38045,6 +38660,41 @@
               ],
               "description": "Words in the deal's or company's name",
               "title": "Q"
+            }
+          },
+          {
+            "description": "newest (the default, left out of the address): HubSpot's created date, newest first, deals with none last. rating: red, then amber, then green, newest first inside each. Then the name and the id",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "newest",
+              "description": "newest (the default, left out of the address): HubSpot's created date, newest first, deals with none last. rating: red, then amber, then green, newest first inside each. Then the name and the id",
+              "enum": [
+                "newest",
+                "rating"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only deals with this flag among their flags, like close_date_passed (Reporting's Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, incumbent_or_competitor, few_contacts. Any other is a 422 `unknown_flag`",
+            "in": "query",
+            "name": "flag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only deals with this flag among their flags, like close_date_passed (Reporting's Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, incumbent_or_competitor, few_contacts. Any other is a 422 `unknown_flag`",
+              "title": "Flag"
             }
           },
           {
@@ -38199,7 +38849,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "The active deals, red first",
+        "summary": "The active deals, newest first",
         "tags": [
           "Companies"
         ]
@@ -38344,7 +38994,7 @@
     },
     "/companies/deals/{deal_id}": {
       "get": {
-        "description": "One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. Free: it never starts a review, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating` and `q` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). Behind the Deals tick; a Viewer may read it.",
+        "description": "One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. Free: it never starts a review, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer may read it.",
         "operationId": "read_deal",
         "parameters": [
           {
@@ -38415,6 +39065,41 @@
               ],
               "description": "Words in the deal's or company's name",
               "title": "Q"
+            }
+          },
+          {
+            "description": "newest (the default, left out of the address): HubSpot's created date, newest first, deals with none last. rating: red, then amber, then green, newest first inside each. Then the name and the id",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "newest",
+              "description": "newest (the default, left out of the address): HubSpot's created date, newest first, deals with none last. rating: red, then amber, then green, newest first inside each. Then the name and the id",
+              "enum": [
+                "newest",
+                "rating"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only deals with this flag among their flags, like close_date_passed (Reporting's Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, incumbent_or_competitor, few_contacts. Any other is a 422 `unknown_flag`",
+            "in": "query",
+            "name": "flag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only deals with this flag among their flags, like close_date_passed (Reporting's Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, incumbent_or_competitor, few_contacts. Any other is a 422 `unknown_flag`",
+              "title": "Flag"
             }
           }
         ],
@@ -45552,7 +46237,7 @@
         ],
         "summary": "The dashboards open to me",
         "tags": [
-          "Dashboards"
+          "Reporting"
         ]
       }
     },
@@ -45699,7 +46384,7 @@
         ],
         "summary": "Pick the dashboard that opens first",
         "tags": [
-          "Dashboards"
+          "Reporting"
         ]
       }
     },
@@ -45871,7 +46556,7 @@
         ],
         "summary": "One dashboard",
         "tags": [
-          "Dashboards"
+          "Reporting"
         ]
       }
     },

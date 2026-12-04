@@ -122,9 +122,19 @@ export function moveReason(move: TodayMove): AccountReason {
   }
 }
 
+/** A company's page, by its HubSpot id. */
+export function companyHref(key: string): string {
+  return `/companies/${encodeURIComponent(key)}`
+}
+
+/** A deal's page on the Deals tab, in my deals' list. */
+export function dealHref(dealId: string): string {
+  return `/deals/${encodeURIComponent(dealId)}`
+}
+
 /** The company's page: its HubSpot record, else its project's own page (a lead's card). */
 export function moveHref(move: Pick<TodayMove, 'hubspot_id' | 'link'>): string | null {
-  if (move.hubspot_id) return `/companies/${encodeURIComponent(move.hubspot_id)}`
+  if (move.hubspot_id) return companyHref(move.hubspot_id)
   // Only a page of this app: a path, never another site (`//host` or `/\host` too).
   return appPath(move.link)
 }
@@ -199,6 +209,23 @@ export function rowsOf(
   }
   for (const pick of picks) rows.push({ kind: 'pick', id: pickRowId(pick), pick })
   return rows
+}
+
+/**
+ * Home's "Needs you today" (PLAN-V31 choice 25): Today's first `count` rows, in Today's order, with
+ * Core Signal's newest big move among them when there is one. The server sends the moves newest
+ * first, and they come right after the tasks, so a move is left out only when the tasks fill the
+ * rows: then the last of them gives its place to the newest move. The next 7 days' tasks stay
+ * folded, as Today opens, and the companies worth a call (Today's own part, read apart) stay out.
+ */
+export function topOfToday(today: Today, count = 3): TodayRow[] {
+  const rows = rowsOf(today, { soonOpen: false })
+  const top = rows.slice(0, count)
+  const newest = movesOf(today)[0]
+  if (!newest || count < 1) return top
+  const id = moveRowId(newest)
+  if (top.some((row) => row.id === id)) return top
+  return [...top.slice(0, count - 1), { kind: 'move', id, move: newest }]
 }
 
 /**

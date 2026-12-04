@@ -29,6 +29,7 @@ import type { PrefetchArgs, RouteHandle } from '@/shell/crumbs'
 import type { AppModule } from '@/shell/nav'
 import { page } from '@/shell/page-route'
 import { AssistantFrame } from './frame'
+import { NeedsYouToday } from './needs-you'
 import { MovedAddress } from './old-route'
 import {
   AssistantAccountItems,
@@ -83,6 +84,16 @@ export const ASSISTANT: AppModule = {
   // Today's counts and "Press V to speak" (PLAN-V22 T2-3, choice 5). It comes late, after the other
   // cards, where "Upcoming meetings" was, and its code loads late too.
   homeCards: [{ id: 'assistant', component: AssistantHomeCard, late: true }],
+  // The top 3 of Today, first on Home (PLAN-V31 T3-2, choice 25): its frame is here, its rows load
+  // late. Today's answer starts while Home's code downloads, from a small file of its own.
+  homeToday: NeedsYouToday,
+  prefetchSummary: (client) => {
+    void import('./home-prefetch')
+      .then(({ prefetchToday }) => {
+        prefetchToday(client)
+      })
+      .catch(() => undefined)
+  },
   pages: [
     {
       to: TODAY_PATH,

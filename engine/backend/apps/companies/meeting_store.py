@@ -14,6 +14,9 @@ routes are in api_meetings.py.
   nobody is signed in: All works, and My meetings and My team say why they are empty.
 - **The search** is plain code: each word must start a word of the company's name, the title, or
   the date in words (Melbourne time). So "sample 26 nov", "thu" and "26/11" all work.
+- **A pre-read's steps** (PLAN-V31 T2-2) come from its status and facts, as the website read them
+  before (`form_stage`): reading HubSpot, writing the summaries, ready for you to check. While it
+  drafts, its answer adds the usual time of a draft (`usual_seconds`, from the search log).
 """
 
 import logging
@@ -63,10 +66,13 @@ from core.hubspot import owners as hubspot_owners
 from core.hubspot.meetings import Meeting, MeetingsStatus
 from core.hubspot.models import HubSpotCompany, HubSpotOwner
 from core.hubspot.owners import TeamsOf
+from core.searches.usual import usual_seconds
 
 log = logging.getLogger(__name__)
 
 UPCOMING_DAYS: Final = 7  # Upcoming is the next 7 days
+DRAFT_STEP: Final = "meetings:form"  # a draft's Claude request, in the search log
+FORM_STEPS: Final = 3  # reading HubSpot, writing the summaries, ready for you to check
 PAST_DAYS: Final = 30  # how far back Past looks (TBC)
 COMPANY_MEETINGS: Final = 3  # a company's record shows its next three and its last three
 CANCELLED: Final = frozenset({"canceled", "cancelled"})  # HubSpot writes "canceled"
@@ -727,9 +733,19 @@ def _summary(summaries: dict[str, object], name: str) -> FormSummary:
     return FormSummary.model_validate(found) if isinstance(found, dict) else EMPTY_SUMMARY
 
 
+def form_stage(status: str, *, has_facts: bool) -> int:
+    """How many of a pre-read's 3 steps are done (PLAN-V31 T2-2): drafting with no facts yet,
+    HubSpot is being read (0); with its facts, the summaries are being written (1); a draft, or
+    sent, all 3. A failed draft stops at the step it reached."""
+    if status in ("drafting", "failed"):
+        return 1 if has_facts else 0
+    return FORM_STEPS
+
+
 async def form_out(session: AsyncSession, form: MeetingForm) -> MeetingFormOut:
     sender = await session.get(User, form.sent_by) if form.sent_by is not None else None
     summaries = form.summaries if isinstance(form.summaries, dict) else {}
+    drafting = form.status == "drafting"
     return MeetingFormOut(
         id=form.id,
         meeting=FormMeeting(
@@ -760,4 +776,6 @@ async def form_out(session: AsyncSession, form: MeetingForm) -> MeetingFormOut:
         ),
         cost_usd=form.cost_usd,
         error=form.error,
+        stage=form_stage(form.status, has_facts=bool(form.facts)),
+        usual_seconds=await usual_seconds(session, DRAFT_STEP) if drafting else None,
     )

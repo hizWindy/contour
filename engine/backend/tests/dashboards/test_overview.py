@@ -215,7 +215,7 @@ async def test_with_the_overview_tick_alone_there_is_nothing_to_show_yet() -> No
     assert (alone.kpis, alone.do_next, alone.charts) == ([], [], [])
     assert (alone.status, alone.amber, alone.answer.verdict) == (None, 0, None)
     assert alone.answer.line == (
-        "Nothing to show yet. The Overview gathers the other dashboards you can see, and none is "
+        "Nothing to show yet. The Overview gathers the other reports you can see, and none is "
         "open to you yet."
     )
     assert alone.notices == [
@@ -324,7 +324,7 @@ async def test_a_module_that_fails_leaves_the_others_and_says_so() -> None:
     assert session.rollbacks == 2  # BD's failed read, then the big moves' read
     nothing = await gathered(["overview", "bd", "sales"], None, None)
     assert nothing.answer.line == (
-        "Nothing to show just now: the dashboards couldn't be counted. Try again in a few minutes."
+        "Nothing to show just now: the reports couldn't be counted. Try again in a few minutes."
     )
 
 
@@ -383,6 +383,11 @@ def test_the_overview_gathers_the_real_bd_and_sales_answers() -> None:
     ]
     assert found.kpis[1].why == sales_answer.answer.line
     assert len(found.kpis[1].trend) == 8
+    # PLAN-V31 choice 31: lit afresh among the Overview's cards. BD's headline is 0.75 behind and
+    # Sales' 0.11, though calls are the number lit on BD's own page.
+    assert [card.lit for card in found.kpis] == [True, False]
+    assert [card.key for card in bd_answer.kpis if card.lit] == ["calls_made"]
+    assert [card.key for card in sales_answer.kpis if card.lit] == ["won_quarter"]
 
 
 # --- When it was counted ------------------------------------------------------------------------

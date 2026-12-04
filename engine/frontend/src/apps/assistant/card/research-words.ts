@@ -53,15 +53,12 @@ export function openingReportWords(name: string, finishedOn: string): string {
 
 /** The progress's name, for a screen reader. */
 export const RESEARCH_NAME = 'Research in the background'
-export function researchingWords(name: string): string {
-  return `Researching ${name}`
-}
 /** Said once to a screen reader as a research starts. */
 export function startedWords(name: string): string {
   return `Researching ${name}. Each finding shows as it arrives.`
 }
-/** Before the first finding (TBC). */
-export const NOTHING_YET = 'Searching the web. Each finding shows here as it arrives.'
+/** Before the first finding (TBC), in the five verbs of AI work (PLAN-V31 choice 15). */
+export const NOTHING_YET = 'Checking the web. Each finding shows here as it arrives.'
 /** What it has cost so far. */
 export function soFarWords(money: string): string {
   return `${money} so far`

@@ -1,5 +1,5 @@
 import { PanelLeft } from 'lucide-react'
-import { Fragment, Suspense, useEffect, useState } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useState, type ComponentType } from 'react'
 import { Link, useMatches } from 'react-router'
 import {
   Breadcrumb,
@@ -17,6 +17,25 @@ import { UserMenu } from './user-menu'
 import { useVisibleModules } from './visible-modules'
 
 const APP_NAME = 'Contour'
+
+/** The sign's file couldn't be downloaded (an old file gone after a deploy): nothing shows. */
+function NoSign(): null {
+  return null
+}
+
+/**
+ * The sign of AI work (PLAN-V31 T2-4) loads late, in a file of its own with its list, its notice
+ * and their words. It shows only after a request, and only while something runs, so the first
+ * visit stays as it was (the pattern of the Assistant's `parts.ts`).
+ */
+const AiWorkSign = lazy(async (): Promise<{ default: ComponentType }> => {
+  try {
+    const { AiWorkSign: Sign } = await import('./ai-work')
+    return { default: Sign }
+  } catch {
+    return { default: NoSign }
+  }
+})
 
 /**
  * The buttons the projects bring (`AppModule.topBar`), like the Assistant's "Speak (V)" (PLAN-V22
@@ -105,6 +124,11 @@ export function TopBar() {
           ))}
         </BreadcrumbList>
       </Breadcrumb>
+      {/* The shell's own sign of AI work (PLAN-V31 T2-4): "AI working: 2" while something runs.
+          It comes first after the breadcrumbs, so its coming moves nothing on its right. */}
+      <Suspense fallback={null}>
+        <AiWorkSign />
+      </Suspense>
       <ProjectButtons />
       <CommandMenu />
       {/* From a tablet up, the account is at the foot of the left menu. */}

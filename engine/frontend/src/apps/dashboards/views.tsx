@@ -1,7 +1,7 @@
 /**
  * Each built module's view, by its key (PLAN-V30 T3-1, T4-1 to T4-3), in the switcher's order. A
  * module drops in as one more entry here, and its key in `BUILT_MODULES` (`params.ts`, read by the
- * prefetch without this file's code). A key with no view here shows "This dashboard isn't built
+ * prefetch without this file's code). A key with no view here shows "This report isn't built
  * yet", and is never asked for.
  */
 import type { ReactNode } from 'react'

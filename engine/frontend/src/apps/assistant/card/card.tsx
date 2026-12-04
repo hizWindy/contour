@@ -124,6 +124,7 @@ import {
 import type { VoiceToolMaker } from '@/apps/companies/call-notes/mic/voice-tool'
 import { problemWords } from '@/apps/companies/call-notes/mic/words'
 import { useNoHubSpotUser } from '@/auth/hubspot-user'
+import { AiMadeMark } from '@/components/ai-working/ai-made'
 import { MicSheet, MicSheetTitle } from '@/components/motion/mic-sheet'
 import { useStill } from '@/components/motion/use-still'
 import { Button } from '@/components/ui/button'
@@ -1652,9 +1653,14 @@ function DraftCard({
         onFocus={onFocus}
       >
         <div className="flex flex-col gap-4 p-5">
-          <MicSheetTitle data-slot="read-back" className="text-body">
-            {readBackOf(draft, today, note.data)}
-          </MicSheetTitle>
+          <div className="flex flex-col gap-1">
+            <MicSheetTitle data-slot="read-back" className="text-body">
+              {readBackOf(draft, today, note.data)}
+            </MicSheetTitle>
+            {/* What AI filled in from the command, to check before it goes (PLAN-V31 T2-5), and
+                "Edited by you" once the rep changed it. An empty card was never the AI's. */}
+            {draft.readBack !== '' ? <AiMadeMark edited={draft.edited} /> : null}
+          </div>
           {unsure && !draft.edited ? (
             <p className="text-ui text-pretty text-muted-foreground">{unsure}</p>
           ) : null}

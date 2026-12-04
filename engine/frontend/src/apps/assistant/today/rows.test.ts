@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { THREE_PICKS } from '@/apps/research/test-accounts'
-import { amberStep, deal, meeting, NORTHWIND, step, task, today, VITERA } from './fixtures'
+import { amberStep, deal, meeting, move, NORTHWIND, step, task, today, VITERA } from './fixtures'
 import {
   callsRows,
   companyOf,
@@ -17,6 +17,7 @@ import {
   onPageOfRow,
   rowsOf,
   taskGroups,
+  topOfToday,
   type TodayRow,
 } from './rows'
 import {
@@ -226,5 +227,56 @@ describe('where the focus goes when a row leaves', () => {
     expect(nextRowId(['a', 'b', 'c'], 'b')).toBe('c')
     expect(nextRowId(['a', 'b', 'c'], 'c')).toBe('b')
     expect(nextRowId(['a'], 'a')).toBeNull()
+  })
+})
+
+describe("Home's top of Today (PLAN-V31 T3-2, choice 25)", () => {
+  const ids = (rows: readonly TodayRow[]): string[] => rows.map((row) => row.id)
+  const older = move({ id: 40, name: VITERA.name, hubspot_id: VITERA.key })
+
+  it("is Today's first three rows, in Today's order, with the next 7 days folded", () => {
+    expect(ids(topOfToday(today()))).toEqual(['task:t1', 'task:t2', 'meeting:m1'])
+    expect(ids(topOfToday(today(), 5))).toEqual([
+      'task:t1',
+      'task:t2',
+      'meeting:m1',
+      'meeting:m2',
+      'calls:to_confirm',
+    ])
+  })
+
+  it("keeps Core Signal's newest big move, in its place right after the tasks", () => {
+    expect(ids(topOfToday(today({ moves: [move(), older] })))).toEqual([
+      'task:t1',
+      'task:t2',
+      'move:41:new_leader',
+    ])
+  })
+
+  it('gives it the last place when the tasks fill the rows, and leaves the older moves out', () => {
+    const tasks = [
+      task(),
+      task({ id: 't4', group: 'today', overdue: false }),
+      task({ id: 't5', group: 'today', overdue: false }),
+    ]
+    expect(ids(topOfToday(today({ tasks, moves: [move(), older] })))).toEqual([
+      'task:t1',
+      'task:t4',
+      'move:41:new_leader',
+    ])
+    expect(ids(topOfToday(today({ tasks, moves: [move(), older] }), 1))).toEqual([
+      'move:41:new_leader',
+    ])
+  })
+
+  it('is fewer rows on a quiet day, and none on an empty one', () => {
+    const quiet = today({
+      tasks: [],
+      meetings: [],
+      calls: { to_confirm: 0, needs_look: 0 },
+      deals: [],
+    })
+    expect(topOfToday(quiet)).toEqual([])
+    expect(ids(topOfToday({ ...quiet, moves: [move()] }))).toEqual(['move:41:new_leader'])
   })
 })

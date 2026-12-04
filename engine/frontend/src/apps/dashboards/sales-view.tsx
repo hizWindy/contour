@@ -4,6 +4,8 @@
  * look (TBC).
  *
  * 1. **The question** and today's answer, when it was counted, and how (the server's notices).
+ *    Under it, the quick actions (PLAN-V31 choice 29, `quick.ts`): "Nudge quiet deals" and "Fix
+ *    close dates".
  * 2. **Four KPI cards:** won this quarter (with its pace), pipeline cover, win rate and deals gone
  *    quiet. On Just me the quarter's target is the team's, so there is no target line, pace or
  *    cover, and the cards say why in the server's words.
@@ -15,6 +17,14 @@
  * 4. **Do next:** at most 8 deals, grouped by what each needs: close date passed, gone quiet, a
  *    proposal asked for, a proposal to follow up, or won lately (hand over to Ops).
  *
+ * On a laptop's screen it all fits on one screen (PLAN-V31 choice 28, `report-layout.tsx`): the
+ * stages are a tab beside the money won, and Do next shows its top 3 rows with "See all 8".
+ * Opening the other chart's tab lets a pick go.
+ *
+ * The nudges (PLAN-V31 choices 30 and 31): one number lit, the quarter's target as the money won's
+ * anchor with what is left ("A$490K to go"), "Target hit" once (`target-hit.ts`), and the money at
+ * risk as the main line of Deals gone quiet ("A$240K at risk in 2 quiet deals").
+ *
  * Each button goes to a flow the website already has (`actions.ts`), and nothing is sent on its own.
  */
 import type {
@@ -24,20 +34,18 @@ import type {
   DashboardStageBar,
   DashboardStages,
 } from '@/api/types'
-import {
-  BarRows,
-  DoNextList,
-  KpiCard,
-  KpiGrid,
-  QuestionCard,
-  type DoNextGroup,
-} from '@/components/dashboards'
-import { doNextGroups, listGroup } from './actions'
-import { answerOf, kpiOf, stageBarsOf } from './map'
+import { BarRows, type DoNextGroup } from '@/components/dashboards'
+import { useNextStepAccess } from '@/components/next-step/access'
+import { doNextGroups, DRAFT_ALL, listGroup } from './actions'
+import { answerOf, kpisOf, stageBarsOf } from './map'
 import { PaceChart } from './pace-chart'
+import { quickActionsOf } from './quick'
+import { QuickActions } from './quick-actions'
+import { ReportLayout, type ReportChart } from './report-layout'
 import type { ViewProps } from './standard-view'
+import { useTargetHitOnce } from './target-hit'
 import { useRowActions } from './use-row-actions'
-import { usePick, useRowAccess } from './use-view'
+import { usePick } from './use-view'
 import {
   countedWords,
   newestOf,
@@ -79,9 +87,10 @@ function stageNote(bar: DashboardStageBar): string {
 }
 
 export function SalesView({ dashboard, scope }: ViewProps) {
-  const access = useRowAccess()
+  const access = useNextStepAccess()
   const actions = useRowActions(null)
   const { picked, pick, list } = usePick<Picked>()
+  const sayOnce = useTargetHitOnce(dashboard, scope)
   const pace = dashboard.charts.find(isPace) ?? null
   const stages = dashboard.charts.find(isStages) ?? null
   const stage =
@@ -127,60 +136,76 @@ export function SalesView({ dashboard, scope }: ViewProps) {
   } else {
     groups = doNextGroups(rows, access, scope, actions.busy)
   }
+  const quick = quickActionsOf(dashboard, access, scope, actions.busy === DRAFT_ALL)
+
+  const charts: ReportChart[] = []
+  if (pace) {
+    charts.push({
+      key: pace.key,
+      title: pace.title,
+      draw: (compact) => (
+        <PaceChart
+          chart={pace}
+          picked={picked?.chart === 'won'}
+          onPick={(on) => {
+            pick(on ? { chart: 'won' } : null)
+          }}
+          compact={compact}
+        />
+      ),
+    })
+  }
+  if (stages) {
+    charts.push({
+      key: stages.key,
+      title: stages.title,
+      draw: (compact) => (
+        <BarRows
+          title={stages.title}
+          howToRead={stages.how_to_read}
+          rows={stageBarsOf(stages)}
+          keyWords={{ value: STAGE_OPEN, part: STAGE_COUNTS }}
+          selected={picked?.chart === 'stage' ? picked.key : null}
+          onSelect={(key) => {
+            pick(key === null ? null : { chart: 'stage', key })
+          }}
+          compact={compact}
+        />
+      ),
+    })
+  }
 
   return (
-    <>
-      <QuestionCard
-        question={dashboard.question}
-        answer={answerOf(dashboard.answer)}
-        asOf={countedWords(dashboard.counted_at)}
-        notes={dashboard.notices}
-      />
-      <KpiGrid>
-        {dashboard.kpis.map((kpi) => (
-          <KpiCard key={kpi.key} kpi={kpiOf(kpi)} />
-        ))}
-      </KpiGrid>
-      {pace || stages ? (
-        <div data-slot="dashboard-charts" className="@container">
-          <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            {pace ? (
-              <PaceChart
-                chart={pace}
-                picked={picked?.chart === 'won'}
-                onPick={(on) => {
-                  pick(on ? { chart: 'won' } : null)
-                }}
-              />
-            ) : null}
-            {stages ? (
-              <BarRows
-                title={stages.title}
-                howToRead={stages.how_to_read}
-                rows={stageBarsOf(stages)}
-                keyWords={{ value: STAGE_OPEN, part: STAGE_COUNTS }}
-                selected={picked?.chart === 'stage' ? picked.key : null}
-                onSelect={(key) => {
-                  pick(key === null ? null : { chart: 'stage', key })
-                }}
-              />
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-      <div ref={list} className="flex flex-col">
-        <DoNextList
-          groups={groups}
-          emptyText={empty}
-          onAction={(item, action) => {
-            const row = rows.find((one) => one.key === item.key)
-            if (row) actions.onRow(row, action.key)
+    <ReportLayout
+      question={{
+        question: dashboard.question,
+        answer: answerOf(dashboard.answer),
+        asOf: countedWords(dashboard.counted_at),
+        notes: dashboard.notices,
+      }}
+      quick={
+        <QuickActions
+          actions={quick}
+          onDraft={(action) => {
+            if (action.drafts) actions.draftEach(action.drafts.kind, action.drafts.rows)
           }}
         />
-        <p className="sr-only" aria-live="polite" aria-atomic="true">
-          {said}
-        </p>
-      </div>
-    </>
+      }
+      kpis={sayOnce(kpisOf(dashboard.kpis))}
+      charts={charts}
+      list={{
+        groups,
+        emptyText: empty,
+        said,
+        onAction: (item, action) => {
+          const row = rows.find((one) => one.key === item.key)
+          if (row) actions.onRow(row, action.key)
+        },
+      }}
+      listBox={list}
+      onTab={() => {
+        pick(null)
+      }}
+    />
   )
 }

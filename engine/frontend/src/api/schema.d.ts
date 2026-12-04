@@ -44,6 +44,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ai/work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My AI work: running now, or ended in the last 10 minutes
+         * @description The AI tasks the signed-in person started: deal reviews, call preps, pre-reads, call note sorts, research and Lead Finder runs, each kind only with a tick that opens it. Never anyone else's, and never a schedule's or a morning job's. With sign-in off, the tasks nobody signed in started. A task a restart left running shows as failed. Free: it reads our own tables only.
+         */
+        get: operations["my_ai_work"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/log": {
         parameters: {
             query?: never;
@@ -789,8 +809,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The active deals, red first
-         * @description The active deals (HubSpot doesn't mark their stage closed) of one owner: `me` (the default), `everyone`, or an owner id from /deals/owners. Each row has the deal, its company, stage, days in stage, amount, close date, last contact, its rating from the free checks and its top flag. Red first, then amber, then green; then more flags first, the more important top flag first, the sooner close date (none last) and the name: the order Next deal (J and K) follows. `rating` and `q` (words in the deal's or company's name) narrow it; `counts` are this owner's before them. Paged with `limit` (1 to 200) and `offset`. With `me` and an account not linked to a HubSpot owner, the list is empty and `sentence` says why. With sign-in off, `me` is everyone. It reads our HubSpot copy only, so it is free. Behind the Deals tick (403 `feature_not_allowed`); a Viewer may read it.
+         * The active deals, newest first
+         * @description The active deals (HubSpot doesn't mark their stage closed) of one owner: `me` (the default), `everyone`, or an owner id from /deals/owners. Each row has the deal, its company, stage, days in stage and the day it entered it, amount, close date, last contact, HubSpot's created date, its rating from the free checks, its flags, its top flag and its next-step button (`next_step`). `sort`: `newest` (the default) is HubSpot's created date, newest first, deals with none last; `rating` is red, then amber, then green, newest first inside each; then the name and the id: the order Next deal (J and K) follows. `q` (words in the deal's or company's name), `flag` (one of the checks' ids, like close_date_passed) and `rating` narrow it. `groups` are each rating group's count and open value for the whole list after `q` and `flag`, before `rating`; `counts` are this owner's before all three. Paged with `limit` (1 to 200) and `offset`. With `me` and an account not linked to a HubSpot owner, the list is empty and `sentence` says why. With sign-in off, `me` is everyone. It reads our HubSpot copy only, so it is free. 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick (403 `feature_not_allowed`); a Viewer may read it.
          */
         get: operations["list_deals"];
         put?: never;
@@ -830,7 +850,7 @@ export interface paths {
         };
         /**
          * One deal
-         * @description One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. Free: it never starts a review, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating` and `q` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). Behind the Deals tick; a Viewer may read it.
+         * @description One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. Free: it never starts a review, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer may read it.
          */
         get: operations["read_deal"];
         put?: never;
@@ -3479,6 +3499,84 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * AiWorkItem
+         * @description One AI task the person started.
+         */
+        AiWorkItem: {
+            /**
+             * Error
+             * @description Why it failed, in plain words. None otherwise
+             */
+            error: string | null;
+            /**
+             * Finished At
+             * @description When it ended. None while it runs
+             */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's
+             */
+            id: string;
+            /**
+             * Kind
+             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run
+             * @enum {string}
+             */
+            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run";
+            /**
+             * Link
+             * @description The website page that shows it, like '/deals/501'
+             * @example /deals/501
+             * @example /assistant/call-logs
+             */
+            link: string;
+            /**
+             * Stage
+             * @description How many of its steps are done, as its own answer counts them. None for a kind with no steps here: research and Lead Finder runs
+             * @example 2
+             */
+            stage: number | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Status
+             * @description `running`, `ready`, or `failed`
+             * @enum {string}
+             */
+            status: "running" | "ready" | "failed";
+            /**
+             * Steps
+             * @description How many steps it has: 3, or 2 for call notes
+             * @example 3
+             */
+            steps: number | null;
+            /**
+             * Subject
+             * @description What it works on, to read after a verb: 'Northwind', or for a run 'new leads in Perth'
+             * @example Northwind
+             * @example new leads in Perth
+             */
+            subject: string;
+        };
+        /** AiWorkOut */
+        AiWorkOut: {
+            /**
+             * Items
+             * @description The running ones first, then those that ended in the last 10 minutes, each newest first. At most 20
+             */
+            items: components["schemas"]["AiWorkItem"][];
+            /**
+             * Running
+             * @description How many are running, for 'AI working: 2'
+             */
+            running: number;
+        };
         /** AlertsReceived */
         AlertsReceived: {
             /**
@@ -4963,6 +5061,11 @@ export interface components {
              */
             source: "mic" | "typed" | "transcript";
             /**
+             * Stage
+             * @description How many of Claude's 2 steps are done (PLAN-V31): reading the note, sorting it. The step after them is under way, while the status is `sorting`. A failed sort stops at the step it failed at, with why in `unsure`. None when Claude never sorted it: the AI was off, or the call has no company yet
+             */
+            stage?: number | null;
+            /**
              * Status
              * @enum {string}
              */
@@ -4981,6 +5084,11 @@ export interface components {
              * @description When something needs a look before sending, in plain words. These notes sort first
              */
             unsure: string | null;
+            /**
+             * Usual Seconds
+             * @description While it is sorted: how long a sort usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed sorts, and once it ends
+             */
+            usual_seconds?: number | null;
         };
         /** CallNotePage */
         CallNotePage: {
@@ -7015,7 +7123,7 @@ export interface components {
         };
         /**
          * DealPage
-         * @description One page of the active deals, red first, then amber, then green.
+         * @description One page of the active deals, newest first, or red, then amber, then green.
          */
         DealPage: {
             /**
@@ -7024,8 +7132,10 @@ export interface components {
              * @description The day the checks were made, Melbourne time
              */
             checked_on: string;
-            /** @description This owner's deals by rating, before `rating`, `q` */
+            /** @description This owner's deals by rating, before `rating`, `q` and `flag` */
             counts: components["schemas"]["RatingCounts"];
+            /** @description Each rating group's count and open value, and all of them together, for the whole list, not just this page: after `q` and `flag`, before `rating`, so the rating switch can say 'All 12, Red 3, Amber 4, Green 5' */
+            groups?: components["schemas"]["RatingGroups"];
             /** Items */
             items: components["schemas"]["DealRow"][];
             /** Limit */
@@ -7049,7 +7159,7 @@ export interface components {
             sentence: string | null;
             /**
              * Total
-             * @description Deals in this list, after `rating` and `q`
+             * @description Deals in this list, after `rating`, `q` and `flag`
              */
             total: number;
         };
@@ -7168,10 +7278,22 @@ export interface components {
             /** Sources */
             sources: components["schemas"]["ReviewSource"][];
             /**
+             * Stage
+             * @description How many of its 3 steps are done (PLAN-V31): reading the deal, checking HubSpot, writing the review. The step after them is under way. A failed review stops at the step it failed at
+             */
+            stage?: number;
+            /** @description While Claude writes it: the calls it reads, for 'Reading 8 calls'. None otherwise, or with no calls */
+            stage_count?: components["schemas"]["StageCount"] | null;
+            /**
              * Status
              * @enum {string}
              */
             status: "reviewing" | "ready" | "failed";
+            /**
+             * Usual Seconds
+             * @description While it runs: how long a review usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed reviews, and once it ends
+             */
+            usual_seconds?: number | null;
             /**
              * Waiting Ahead
              * @description How many requests are ahead of it at Claude, while it waits
@@ -7195,6 +7317,12 @@ export interface components {
             /** Company Name */
             company_name: string;
             /**
+             * Created In Hubspot
+             * @description The day HubSpot created the deal (its createdate), for 'Created 3 days ago' and the newest-first order. null: our copy doesn't know it (an export's row)
+             * @example 2026-11-30
+             */
+            created_in_hubspot?: string | null;
+            /**
              * Days In Stage
              * @description null: our copy doesn't know it yet
              */
@@ -7204,6 +7332,11 @@ export interface components {
              * @description HubSpot's deal id
              */
             deal_id: string;
+            /**
+             * Flag Ids
+             * @description Every check that flags the deal, most important first (the first is `top_flag`). stuck_in_stage among them: in this stage for the rule's days (45, TBC) or more, the stale badge. close_date_passed: the close date has passed
+             */
+            flag_ids?: ("close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts")[];
             /** Flags */
             flags: number;
             /** Hubspot Url */
@@ -7215,6 +7348,12 @@ export interface components {
             last_contact: string | null;
             /** Name */
             name: string;
+            /**
+             * Next Step
+             * @description The row's next-step button, from its top flag (PLAN-V31 choice 35): call_now for no_contact and stuck_in_stage; set_next_step for no_next_step; fix_close_date for close_date_passed; add_contact for few_contacts, no_decision_maker and senior_not_contacted; open for incumbent_or_competitor and a deal with no flag. Not the deal's own next step text (that is the deal page's `next_step`)
+             * @enum {string}
+             */
+            next_step?: "call_now" | "set_next_step" | "fix_close_date" | "add_contact" | "open";
             /**
              * Owner
              * @description The owner's name, from our copy of HubSpot
@@ -7238,6 +7377,11 @@ export interface components {
              * @description The stage's label, like 'Qualified Deal'
              */
             stage: string | null;
+            /**
+             * Stage Entered
+             * @description The day it entered its stage (Melbourne day), the exact date behind `days_in_stage`. null: our copy doesn't know it yet
+             */
+            stage_entered?: string | null;
             /** @description The most important flag, if any */
             top_flag: components["schemas"]["DealFlag"] | null;
         };
@@ -8139,6 +8283,12 @@ export interface components {
              * @enum {string}
              */
             kind: "funnel";
+            /**
+             * Note
+             * @description One line under the funnel (PLAN-V31 choice 30, TBC): the median days from a lead's first call to its first meeting, over the first meetings of the last 90 days. Empty with fewer than 5 leads, or while the BD setting for it is off
+             * @example 9 days from first call to first meeting, the median of the last 90 days.
+             */
+            note?: string | null;
             /** Steps */
             steps: components["schemas"]["FunnelStep"][];
             /** Title */
@@ -8194,6 +8344,20 @@ export interface components {
              * @example 40% went on
              */
             went_on_line: string | null;
+        };
+        /**
+         * GroupTotal
+         * @description A group of deals on the list: how many, and their open value.
+         */
+        GroupTotal: {
+            /** Count */
+            count: number;
+            /**
+             * Value Aud
+             * @description The sum of their amounts, A$. A deal with no amount adds nothing
+             * @example 1250000.00
+             */
+            value_aud: string;
         };
         /**
          * GrowthFacts
@@ -8841,6 +9005,11 @@ export interface components {
              */
             key: string;
             /**
+             * Lit
+             * @description PLAN-V31 choice 31: the one number shown in the accent, the KPI furthest behind its pace or target, as a share of it. At most one on a page (the Overview's too); none when every KPI with a target is on track, or none has a target. A count with no target (like Deals gone quiet) is never lit: its Needs you mark shows it. False when left out
+             */
+            lit?: boolean;
+            /**
              * Meaning
              * @description The one line under the name
              * @example First meetings with new leads
@@ -8878,6 +9047,18 @@ export interface components {
              */
             period: string | null;
             /**
+             * Risk Line
+             * @description The card's main line in place of its count, with `value_text` kept beside it. Empty: no deal is at risk, it isn't Deals gone quiet, or its setting is off
+             * @example A$240K at risk in 2 quiet deals
+             */
+            risk_line?: string | null;
+            /**
+             * Risk Value
+             * @description Deals gone quiet only (PLAN-V31 choice 30, TBC): the A$ in open deals that have gone quiet or are past their close date, each deal once. Empty on every other card, and while the Sales setting for it is off
+             * @example 240000.00
+             */
+            risk_value?: string | null;
+            /**
              * Status
              * @description on_track, watch, behind or needs_you. Empty: no status, like a KPI whose target is blank. Amber only for behind and needs_you
              */
@@ -8893,11 +9074,22 @@ export interface components {
              */
             target: string | null;
             /**
+             * Target Hit
+             * @description A count or money has reached the period's target itself, not just its pace, and is On track: the card says 'Target hit' once, in place of `to_go_line`. False when left out
+             */
+            target_hit?: boolean;
+            /**
              * Target Line
              * @description The target in words. Empty: no target, so no line
              * @example Target 16: 4 a rep, 4 reps
              */
             target_line: string | null;
+            /**
+             * To Go Line
+             * @description What is left to reach the period's target, for a count or money: '4 to go' or 'A$120K to go'. Empty: no target, the target is hit, or a rate or a ratio (a share doesn't add up toward its target)
+             * @example 4 to go
+             */
+            to_go_line?: string | null;
             /**
              * Trend
              * @description 8 weeks, oldest first: the last is today's
@@ -10222,11 +10414,21 @@ export interface components {
             /** Sent To */
             sent_to: components["schemas"]["FormRecipient"][];
             /**
+             * Stage
+             * @description How many of its 3 steps are done (PLAN-V31): reading HubSpot, writing the summaries, ready for you to check. 0 while drafting with no facts yet, 1 once the facts are in, 3 for a draft or a sent one. A failed draft stops at the step it reached
+             */
+            stage?: number;
+            /**
              * Status
              * @enum {string}
              */
             status: "drafting" | "draft" | "sent" | "failed";
             summaries: components["schemas"]["FormSummaries"];
+            /**
+             * Usual Seconds
+             * @description While it drafts: how long a draft usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed drafts, and once it ends
+             */
+            usual_seconds?: number | null;
         };
         /**
          * MeetingFormPatch
@@ -10626,7 +10828,7 @@ export interface components {
         };
         /**
          * ModuleOut
-         * @description One module on the switcher.
+         * @description One module on the switcher, and on Home's Reporting card.
          */
         ModuleOut: {
             /**
@@ -10635,6 +10837,18 @@ export interface components {
              * @example 2
              */
             amber: number;
+            /**
+             * Headline Name
+             * @description Its headline KPI's name, for Home's Reporting card (PLAN-V31 choice 25). On the Overview: the headline of the module to look at first. Empty: it couldn't be counted just now, it has no KPI, or it has no such scope
+             * @example First meetings booked
+             */
+            headline_name?: string | null;
+            /**
+             * Headline Value
+             * @description That KPI's value as its card shows it (its `value_text`), ready to show. Empty when `headline_name` is
+             * @example 12
+             */
+            headline_value?: string | null;
             /**
              * Key
              * @enum {string}
@@ -11563,9 +11777,11 @@ export interface components {
             sources: components["schemas"]["PrepSource"][];
             /**
              * Stage
-             * @description 0 to 3: facts, web check, script. For the progress bar
+             * @description How many of its 3 steps are done: reading HubSpot, checking the web, writing the script. The step after them is under way: 1 while the web is checked, 2 while the script is written without the web. A failed prep stops at the step it failed at
              */
             stage: number;
+            /** @description While it runs, from the web check on: the saved news it reads, for 'Reading 12 news items' (PLAN-V31). None otherwise, or with no saved news */
+            stage_count?: components["schemas"]["StageCount"] | null;
             /**
              * Stage Used
              * @description The relationship stage it was written for. None before 12 Nov
@@ -11588,6 +11804,11 @@ export interface components {
              * @enum {string}
              */
             trigger: "person" | "search_ahead";
+            /**
+             * Usual Seconds
+             * @description While it runs: how long a prep usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed preps, and once it ends
+             */
+            usual_seconds?: number | null;
             /**
              * Waiting Ahead
              * @description While it waits over a second for Claude: how many requests are ahead of it in its lane (PLAN-V26). None when it isn't waiting
@@ -11945,6 +12166,16 @@ export interface components {
             green: number;
             /** Red */
             red: number;
+        };
+        /**
+         * RatingGroups
+         * @description The whole list's deals by rating, for the rating switch's counts and the groups' heads.
+         */
+        RatingGroups: {
+            all: components["schemas"]["GroupTotal"];
+            amber: components["schemas"]["GroupTotal"];
+            green: components["schemas"]["GroupTotal"];
+            red: components["schemas"]["GroupTotal"];
         };
         /** RebuildResult */
         RebuildResult: {
@@ -14981,6 +15212,24 @@ export interface components {
             weight_line: string;
         };
         /**
+         * StageCount
+         * @description What a running AI task reads now, for "Reading 12 news items" (choice 14). A task sends one
+         *     only while it runs, and only with something to count.
+         */
+        StageCount: {
+            /**
+             * Count
+             * @description How many. Never 0: with none, no count is sent
+             */
+            count: number;
+            /**
+             * What
+             * @description `calls`: a deal review's calls with the company. `news_items`: the saved news and web pages call prep reads about the company
+             * @enum {string}
+             */
+            what: "calls" | "news_items";
+        };
+        /**
          * StageSlice
          * @description One HubSpot stage inside a bar.
          */
@@ -17344,6 +17593,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AITaskOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    my_ai_work: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiWorkOut"];
                 };
             };
             /** @description The request can't be understood */
@@ -22524,6 +22892,10 @@ export interface operations {
                 rating?: ("green" | "amber" | "red") | null;
                 /** @description Words in the deal's or company's name */
                 q?: string | null;
+                /** @description newest (the default, left out of the address): HubSpot's created date, newest first, deals with none last. rating: red, then amber, then green, newest first inside each. Then the name and the id */
+                sort?: "newest" | "rating";
+                /** @description Only deals with this flag among their flags, like close_date_passed (Reporting's Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, incumbent_or_competitor, few_contacts. Any other is a 422 `unknown_flag` */
+                flag?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -22771,6 +23143,10 @@ export interface operations {
                 rating?: ("green" | "amber" | "red") | null;
                 /** @description Words in the deal's or company's name */
                 q?: string | null;
+                /** @description newest (the default, left out of the address): HubSpot's created date, newest first, deals with none last. rating: red, then amber, then green, newest first inside each. Then the name and the id */
+                sort?: "newest" | "rating";
+                /** @description Only deals with this flag among their flags, like close_date_passed (Reporting's Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, incumbent_or_competitor, few_contacts. Any other is a 422 `unknown_flag` */
+                flag?: string | null;
             };
             header?: never;
             path: {

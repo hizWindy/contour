@@ -107,6 +107,8 @@ BOOL_KEYS = {  # a switch has no min or max
     "notify_owner_calls",  # PLAN-V23 T2-2
     "tool_feeds_find_companies",  # PLAN-V27 choice 8
     "deal_review_enabled",  # PLAN-V29 T5-3
+    "sales_show_value_at_risk",  # PLAN-V31 choice 30
+    "bd_show_days_to_first_meeting",
     *(f"think_first_{task}" for task in AI_TASKS),  # PLAN-V31 choice 11
 }
 TEXT_KEYS = {"bd_team_name"}  # PLAN-V30 choice 5: a HubSpot team's name, or blank

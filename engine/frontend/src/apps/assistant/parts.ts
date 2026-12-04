@@ -2,21 +2,24 @@
  * The Assistant's parts around the app load late, in files of their own (PLAN-V22 T2-1; Companies'
  * until then): call notes' (PLAN-V17 T3-7: Call logs' count in the menu, Ctrl+K's entries and the
  * mic check, in `links.tsx`), the pre-read's (T3-11: Ctrl+K's "Pre-read for a meeting", there
- * too), "Speak (V)" in the top bar (PLAN-V22 T3-1, there too), and Home's Assistant card (T2-3,
- * `home-card.tsx`, which took over Home's quick buttons and the "Upcoming meetings" card), with
- * the hooks, words and icons they bring. The menu, Home and Ctrl+K are in the first visit, and
- * these parts show only after a request or two anyway, so their code downloads just before those,
- * and the first visit stays as it was (the same pattern as Results' `lazy-parts.ts`).
+ * too), "Speak (V)" in the top bar (PLAN-V22 T3-1, there too), Home's Assistant card (T2-3,
+ * `home-card.tsx`, which took over Home's quick buttons and the "Upcoming meetings" card), and the
+ * rows of Home's "Needs you today" (PLAN-V31 T3-2, `needs-you-rows.tsx`), with the hooks, words
+ * and icons they bring. The menu, Home and Ctrl+K are in the first visit, and these parts show
+ * only after a request or two anyway, so their code downloads just before those, and the first
+ * visit stays as it was (the same pattern as Results' `lazy-parts.ts`).
  *
  * A part is downloaded only when it is drawn, so never for a person who doesn't see the Assistant.
  * If its file can't be downloaded (an old file gone after a deploy), it shows nothing, as when its
- * switch is off. Each is drawn inside a `Suspense` with no fallback.
+ * switch is off. Each is drawn inside a `Suspense`, with no fallback but for the rows of "Needs you
+ * today", which keep their room (`needs-you.tsx`).
  */
 import { lazy, type ComponentType } from 'react'
 import type { CommandsProps } from '@/shell/nav'
 
 export const loadAssistantLinks = () => import('./links')
 export const loadHomeCard = () => import('./home-card')
+export const loadNeedsYou = () => import('./needs-you-rows')
 
 type Links = Awaited<ReturnType<typeof loadAssistantLinks>>
 
@@ -55,3 +58,5 @@ export const MicCheckHost = late(loadAssistantLinks, (links) => links.MicCheckHo
 export const SpeakButton = late(loadAssistantLinks, (links) => links.SpeakButton)
 // Home's Assistant card (PLAN-V22 T2-3, choice 5).
 export const AssistantHomeCard = late(loadHomeCard, (card) => card.AssistantHomeCard)
+// The rows of Home's "Needs you today" (PLAN-V31 T3-2, choice 25): its frame is in the first visit.
+export const NeedsYouRows = late(loadNeedsYou, (rows) => rows.NeedsYouRows)

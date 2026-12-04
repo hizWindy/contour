@@ -1,10 +1,10 @@
 /**
- * The Dashboards tab (PLAN-V30 T3-1 and T4-1) against a fake server (`fake-server.ts`): one module
- * opens straight on it with no switcher, two or more get tabs with Overview first, the star is
- * saved at once with Undo, whose numbers stays in the address, Just me is greyed out with the
- * server's reason, each error and empty state says what to do in plain words, and the BD pipeline
- * shows its question, numbers, funnel and Do next, each button going to a flow the website has.
- * Nothing is sent on its own. Made-up names only.
+ * The Reporting tab (PLAN-V30 T3-1 and T4-1; named Reporting by PLAN-V31 T3-1) against a fake
+ * server (`fake-server.ts`): one module opens straight on it with no switcher, two or more get tabs
+ * with Overview first, the star is saved at once with Undo, whose numbers stays in the address,
+ * Just me is greyed out with the server's reason, each error and empty state says what to do in
+ * plain words, and the BD pipeline shows its question, numbers, funnel and Do next, each button
+ * going to a flow the website has. Nothing is sent on its own. Made-up names only.
  */
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -48,13 +48,13 @@ describe.each([
 ])('which dashboards, on %s', (_width, size) => {
   it('opens straight on the one dashboard there is, with no switcher', async () => {
     size()
-    const { router, server } = renderAt('/dashboards', { list: listOf([BD_MODULE]) })
+    const { router, server } = renderAt('/reporting', { list: listOf([BD_MODULE]) })
     expect(
       await screen.findByRole('heading', { level: 1, name: 'BD pipeline' }, { timeout: LAZY }),
     ).toBeInTheDocument()
-    expect(router.state.location.pathname).toBe('/dashboards/bd')
+    expect(router.state.location.pathname).toBe('/reporting/bd')
     expect(router.state.historyAction).toBe('REPLACE')
-    expect(screen.queryByRole('navigation', { name: 'Dashboards' })).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Reporting' })).toBeNull()
     expect(screen.queryByRole('button', { name: /first$/ })).toBeNull()
     await bdShown()
     expect(asked(server, 'GET', '/dashboards/bd').map((one) => one.search)).toEqual(['?scope=team'])
@@ -62,54 +62,55 @@ describe.each([
 
   it('shows two or more as tabs, Overview first, each with its status, and the open one marked', async () => {
     size()
-    renderAt('/dashboards/bd', {
+    renderAt('/reporting/bd', {
       me: ADMIN,
       list: listOf([OVERVIEW_MODULE, BD_MODULE, SALES_MODULE]),
     })
     const tabs = within(
-      await screen.findByRole('navigation', { name: 'Dashboards' }, { timeout: LAZY }),
+      await screen.findByRole('navigation', { name: 'Reporting' }, { timeout: LAZY }),
     )
     const links = tabs.getAllByRole('link')
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      '/dashboards/overview',
-      '/dashboards/bd',
-      '/dashboards/sales',
+      '/reporting/overview',
+      '/reporting/bd',
+      '/reporting/sales',
     ])
     expect(links[0]).toHaveAccessibleName('Overview, On track')
     expect(links[1]).toHaveAccessibleName('BD pipeline, Behind, 2 need a look')
     expect(links[2]).toHaveAccessibleName('Sales pipeline, Watch, 1 needs a look')
     expect(links[1]).toHaveAttribute('aria-current', 'page')
     // With tabs, they name the open dashboard, as Admin's do.
-    expect(screen.getByRole('heading', { level: 1, name: 'Dashboards' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Reporting' })).toBeInTheDocument()
     await bdShown()
   })
 })
 
 describe('a module this website hasn’t built', () => {
-  it.each([['/dashboards/claims'], ['/dashboards/nothing-here']])(
+  it.each([['/reporting/claims'], ['/reporting/nothing-here']])(
     'says so plainly at %s, and is never asked for',
     async (path) => {
       const { server } = renderAt(path, { list: listOf([BD_MODULE, SALES_MODULE]) })
       expect(
         await screen.findByRole(
           'heading',
-          { name: "This dashboard isn't built yet" },
+          { name: "This report isn't built yet" },
           { timeout: LAZY },
         ),
       ).toBeInTheDocument()
-      expect(screen.getByText('Go back to Dashboards to pick one that is.')).toBeInTheDocument()
-      expect(screen.getByRole('link', { name: 'Go to Dashboards' })).toHaveAttribute(
+      expect(screen.getByText('Go back to Reporting to pick one that is.')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Go to Reporting' })).toHaveAttribute(
         'href',
-        '/dashboards',
+        '/reporting',
       )
       // The tabs still lead to the ones that are built.
-      expect(await screen.findByRole('navigation', { name: 'Dashboards' })).toBeInTheDocument()
-      expect(asked(server, 'GET', path)).toEqual([])
+      expect(await screen.findByRole('navigation', { name: 'Reporting' })).toBeInTheDocument()
+      // Neither is asked of the server, at its own address there.
+      expect(asked(server, 'GET', path.replace('/reporting', '/dashboards'))).toEqual([])
     },
   )
 
   it('says the same when the server answers that it isn’t built', async () => {
-    renderAt('/dashboards/bd', {
+    renderAt('/reporting/bd', {
       list: listOf([BD_MODULE]),
       modules: {
         bd: problem(404, WORDS.notFound.title, WORDS.notFound.detail, 'dashboard_not_found'),
@@ -118,7 +119,7 @@ describe('a module this website hasn’t built', () => {
     expect(
       await screen.findByRole(
         'heading',
-        { name: "This dashboard isn't built yet" },
+        { name: "This report isn't built yet" },
         { timeout: LAZY },
       ),
     ).toBeInTheDocument()
@@ -127,7 +128,7 @@ describe('a module this website hasn’t built', () => {
 
 describe('the star', () => {
   it('makes the open dashboard open first at once, with Undo, and keeps it', async () => {
-    const { user, server } = renderAt('/dashboards/bd', {
+    const { user, server } = renderAt('/reporting/bd', {
       me: ADMIN,
       list: listOf([OVERVIEW_MODULE, BD_MODULE]),
     })
@@ -164,7 +165,7 @@ describe('the star', () => {
   })
 
   it('goes back, and says why, when the server keeps no star', async () => {
-    const { user } = renderAt('/dashboards/bd', {
+    const { user } = renderAt('/reporting/bd', {
       me: ADMIN,
       list: listOf([OVERVIEW_MODULE, BD_MODULE]),
       star: problem(409, WORDS.noAccount.title, WORDS.noAccount.detail, 'no_account'),
@@ -182,28 +183,28 @@ describe('the star', () => {
   })
 
   it('isn’t offered while nobody can be signed in', async () => {
-    renderAt('/dashboards/bd', { list: listOf([OVERVIEW_MODULE, BD_MODULE], { can_star: false }) })
-    await screen.findByRole('navigation', { name: 'Dashboards' }, { timeout: LAZY })
+    renderAt('/reporting/bd', { list: listOf([OVERVIEW_MODULE, BD_MODULE], { can_star: false }) })
+    await screen.findByRole('navigation', { name: 'Reporting' }, { timeout: LAZY })
     expect(screen.queryByRole('button', { name: /first$/ })).toBeNull()
   })
 
   it('opens on the Overview when the server lists it first', async () => {
-    const { router } = renderAt('/dashboards', {
+    const { router } = renderAt('/reporting', {
       list: listOf([OVERVIEW_MODULE, BD_MODULE, SALES_MODULE]),
     })
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/dashboards/overview')
+      expect(router.state.location.pathname).toBe('/reporting/overview')
     })
     await shown(OVERVIEW.question)
   })
 
   it('opens on the starred dashboard from the tab’s own address', async () => {
-    const { router } = renderAt('/dashboards', {
+    const { router } = renderAt('/reporting', {
       me: ADMIN,
       list: listOf([OVERVIEW_MODULE, BD_MODULE], { star: 'bd' }),
     })
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/dashboards/bd')
+      expect(router.state.location.pathname).toBe('/reporting/bd')
     })
     await bdShown()
   })
@@ -211,7 +212,7 @@ describe('the star', () => {
 
 describe('whose numbers', () => {
   it('keeps Just me in the address, asks for my numbers, and the tabs keep it', async () => {
-    const { user, router, server } = renderAt('/dashboards/bd', {
+    const { user, router, server } = renderAt('/reporting/bd', {
       me: ADMIN,
       list: listOf([OVERVIEW_MODULE, BD_MODULE]),
     })
@@ -234,14 +235,14 @@ describe('whose numbers', () => {
     ])
     expect(screen.getByRole('link', { name: /^Overview/ })).toHaveAttribute(
       'href',
-      '/dashboards/overview?scope=me',
+      '/reporting/overview?scope=me',
     )
   })
 
   it('greys out Just me without a HubSpot user, and says why beside it', async () => {
     const note =
       "Your account isn't linked to a HubSpot user yet, so Just me can't pick out your numbers. Ask Al Sample to link it in People. Whole team still shows."
-    renderAt('/dashboards/bd', {
+    renderAt('/reporting/bd', {
       me: meAs('staff', ['dashboards.bd'], 'not_set'),
       list: listOf([BD_MODULE], { just_me: false, just_me_note: note }),
     })
@@ -253,7 +254,7 @@ describe('whose numbers', () => {
   })
 
   it('says plainly when Just me is refused, and goes back to the whole team in one click', async () => {
-    const { user, router } = renderAt('/dashboards/bd?scope=me', {
+    const { user, router } = renderAt('/reporting/bd?scope=me', {
       list: listOf([BD_MODULE]),
       modules: {
         bd: (scope) =>
@@ -275,7 +276,7 @@ describe('whose numbers', () => {
 
   it('dims the numbers on screen while the other scope’s are counted', async () => {
     // My numbers never come: the team's stay on screen, dimmed, until they would.
-    const { user } = renderAt('/dashboards/bd', { list: listOf([BD_MODULE]), stall: ['bd:me'] })
+    const { user } = renderAt('/reporting/bd', { list: listOf([BD_MODULE]), stall: ['bd:me'] })
     await bdShown()
     expect(document.querySelector('[data-slot=dashboard-body]')).not.toHaveAttribute('aria-busy')
     await user.click(screen.getByRole('radio', { name: 'Just me' }))
@@ -291,7 +292,7 @@ describe('whose numbers', () => {
 
 describe('the errors and empty states, in plain words', () => {
   it('says a dashboard isn’t open to me, and who to ask', async () => {
-    renderAt('/dashboards/bd', {
+    renderAt('/reporting/bd', {
       me: meAs('staff', ['dashboards.sales']),
       list: listOf([SALES_MODULE]),
       modules: {
@@ -307,27 +308,23 @@ describe('the errors and empty states, in plain words', () => {
   })
 
   it('shows the error box, with Try again, when the count fails', async () => {
-    renderAt('/dashboards/bd', {
+    renderAt('/reporting/bd', {
       list: listOf([BD_MODULE]),
       modules: { bd: problem(500, 'Something went wrong on our side', 'Try again.') },
     })
     expect(
-      await screen.findByText("The dashboard couldn't be loaded.", {}, { timeout: LAZY }),
+      await screen.findByText("The report couldn't be loaded.", {}, { timeout: LAZY }),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 
   it('says so when no dashboard is open to me yet', async () => {
-    renderAt('/dashboards', {
+    renderAt('/reporting', {
       me: meAs('staff', ['dashboards.overview']),
       list: listOf([], { opens: null }),
     })
     expect(
-      await screen.findByRole(
-        'heading',
-        { name: 'No dashboards to show you yet' },
-        { timeout: LAZY },
-      ),
+      await screen.findByRole('heading', { name: 'No reports to show you yet' }, { timeout: LAZY }),
     ).toBeInTheDocument()
     expect(
       screen.getByText(
@@ -337,9 +334,9 @@ describe('the errors and empty states, in plain words', () => {
   })
 
   it('shows the dashboard’s shape while it is counted, and says so to a screen reader', async () => {
-    renderAt('/dashboards/bd', { list: listOf([BD_MODULE]), stall: ['bd'] })
+    renderAt('/reporting/bd', { list: listOf([BD_MODULE]), stall: ['bd'] })
     expect(
-      await screen.findByText('Counting the dashboard.', {}, { timeout: LAZY }),
+      await screen.findByText('Counting the report.', {}, { timeout: LAZY }),
     ).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'BD pipeline' })).toBeInTheDocument()
   })
@@ -363,7 +360,7 @@ describe('the errors and empty states, in plain words', () => {
       ],
       do_next: [],
     }
-    renderAt('/dashboards/bd', { list: listOf([BD_MODULE]), modules: { bd: empty } })
+    renderAt('/reporting/bd', { list: listOf([BD_MODULE]), modules: { bd: empty } })
     await bdShown()
     expect(screen.getByText('No new leads in the last 30 days.')).toHaveClass('font-serif')
     expect(screen.getByText('Nothing needs a next step right now.')).toHaveClass('font-serif')
@@ -372,7 +369,7 @@ describe('the errors and empty states, in plain words', () => {
 
 describe('the BD pipeline', () => {
   it('answers its question, says when it was counted and how, then its four numbers', async () => {
-    renderAt('/dashboards/bd', { list: listOf([BD_MODULE]) })
+    renderAt('/reporting/bd', { list: listOf([BD_MODULE]) })
     const question = await bdShown()
     expect(question).toHaveTextContent(
       'Not yet. 3 of 8 first meetings booked. Leads stall after the first call.',
@@ -400,7 +397,7 @@ describe('the BD pipeline', () => {
   })
 
   it('marks the funnel’s biggest drop, and shows each rep’s first meetings against a target', async () => {
-    renderAt('/dashboards/bd', { list: listOf([BD_MODULE]) })
+    renderAt('/reporting/bd', { list: listOf([BD_MODULE]) })
     await bdShown()
     const funnel = screen.getByRole('region', { name: 'Where new leads stall, last 30 days' })
     expect(within(funnel).getByText('Biggest drop')).toBeInTheDocument()
@@ -417,7 +414,7 @@ describe('the BD pipeline', () => {
   })
 
   it('groups Do next by why each row is there, and says nothing is sent on its own', async () => {
-    renderAt('/dashboards/bd', { list: listOf([BD_MODULE]) })
+    renderAt('/reporting/bd', { list: listOf([BD_MODULE]) })
     await bdShown()
     const list = screen.getByRole('region', { name: 'Do next' })
     expect(
@@ -438,7 +435,7 @@ describe('the BD pipeline', () => {
   })
 
   it('lists who stopped at a step on a click, with Draft all on the biggest drop, and lets it go', async () => {
-    const { user } = renderAt('/dashboards/bd', { list: listOf([BD_MODULE]) })
+    const { user } = renderAt('/reporting/bd', { list: listOf([BD_MODULE]) })
     await bdShown()
     const funnel = screen.getByRole('region', { name: 'Where new leads stall, last 30 days' })
     const called = within(funnel).getByRole('button', { name: /^Called: 8 leads/ })
@@ -465,7 +462,7 @@ describe('the BD pipeline', () => {
   })
 
   it('picks a step with Enter, and lets it go with Space, from the keyboard alone', async () => {
-    const { user } = renderAt('/dashboards/bd', { list: listOf([BD_MODULE]) })
+    const { user } = renderAt('/reporting/bd', { list: listOf([BD_MODULE]) })
     await bdShown()
     const step = screen.getByRole('button', { name: /^Meeting booked: 3 leads/ })
     step.focus()
@@ -482,7 +479,7 @@ describe('the BD pipeline', () => {
   })
 
   it('lights your own bar, and lists a rep’s first meetings on a click, no deal yet first', async () => {
-    const { user } = renderAt('/dashboards/bd', { list: listOf([BD_MODULE]) })
+    const { user } = renderAt('/reporting/bd', { list: listOf([BD_MODULE]) })
     await bdShown()
     const reps = screen.getByRole('region', { name: 'First meetings by rep, last 30 days' })
     expect(
@@ -517,7 +514,7 @@ describe('the BD pipeline', () => {
   })
 
   it('lists a week’s first meetings on Just me, and says so when there were none', async () => {
-    const { user } = renderAt('/dashboards/bd?scope=me', { list: listOf([BD_MODULE]) })
+    const { user } = renderAt('/reporting/bd?scope=me', { list: listOf([BD_MODULE]) })
     await bdShown()
     const weeks = await screen.findByRole('region', { name: 'My first meetings, week by week' })
     await user.click(within(weeks).getByRole('button', { name: /^3 Dec: 1\./ }))
@@ -532,7 +529,7 @@ describe('the BD pipeline', () => {
   })
 
   it('says who stopped at the last step is nobody: those leads have a deal', async () => {
-    const { user } = renderAt('/dashboards/bd', { list: listOf([BD_MODULE]) })
+    const { user } = renderAt('/reporting/bd', { list: listOf([BD_MODULE]) })
     await bdShown()
     await user.click(screen.getByRole('button', { name: /^Deal opened: 1 lead/ }))
     expect(screen.getByText('This is the last step: these leads have a deal.')).toBeInTheDocument()
@@ -541,7 +538,7 @@ describe('the BD pipeline', () => {
 
 describe('each button of a row', () => {
   it('Call now opens call prep, and Open a deal opens the company in HubSpot in a new tab', async () => {
-    renderAt('/dashboards/bd', { list: listOf([BD_MODULE]) })
+    renderAt('/reporting/bd', { list: listOf([BD_MODULE]) })
     await bdShown()
     expect(screen.getByRole('link', { name: 'Call now, Sample Freight' })).toHaveAttribute(
       'href',
@@ -561,7 +558,7 @@ describe('each button of a row', () => {
   })
 
   it('Draft the pre-read starts it for the meeting, then opens its page to check', async () => {
-    const { user, router, server } = renderAt('/dashboards/bd', { list: listOf([BD_MODULE]) })
+    const { user, router, server } = renderAt('/reporting/bd', { list: listOf([BD_MODULE]) })
     await bdShown()
     await user.click(screen.getByRole('button', { name: 'Draft the pre-read, Bluegum Sample' }))
     await waitFor(() => {
@@ -573,7 +570,7 @@ describe('each button of a row', () => {
   })
 
   it('Draft a follow-up opens the Assistant’s task card, drafted, and sends nothing', async () => {
-    const { user, server } = renderAt('/dashboards/bd', { list: listOf([BD_MODULE]) })
+    const { user, server } = renderAt('/reporting/bd', { list: listOf([BD_MODULE]) })
     await bdShown()
     await user.click(
       screen.getByRole('button', { name: 'Draft a follow-up, Sample Logistics Pty Ltd' }),
@@ -591,7 +588,7 @@ describe('each button of a row', () => {
   })
 
   it('Set a reminder opens the task card with the server’s reminder', async () => {
-    const { user } = renderAt('/dashboards/bd', { list: listOf([BD_MODULE]) })
+    const { user } = renderAt('/reporting/bd', { list: listOf([BD_MODULE]) })
     await bdShown()
     await user.click(screen.getByRole('button', { name: 'Set a reminder, Sample Freight' }))
     const request = openDraft()
@@ -601,7 +598,7 @@ describe('each button of a row', () => {
   })
 
   it('Draft all opens each follow-up in turn, after each send, and stops when one is closed', async () => {
-    const { user } = renderAt('/dashboards/bd', { list: listOf([BD_MODULE]) })
+    const { user } = renderAt('/reporting/bd', { list: listOf([BD_MODULE]) })
     await bdShown()
     await user.click(screen.getByRole('button', { name: /^Called: 8 leads/ }))
     await user.click(screen.getByRole('button', { name: 'Draft all 3, Called, no meeting yet' }))
@@ -655,7 +652,7 @@ describe('each button of a row', () => {
           : { ...step, biggest_drop: false },
       ),
     }
-    const { user, server } = renderAt('/dashboards/bd', {
+    const { user, server } = renderAt('/reporting/bd', {
       list: listOf([BD_MODULE]),
       modules: { bd: { ...BD, charts: [funnel] } },
     })
@@ -682,7 +679,7 @@ describe('each button of a row', () => {
   })
 
   it('leaves out what this person can’t open: call prep without Companies, HubSpot without a user', async () => {
-    renderAt('/dashboards/bd', {
+    renderAt('/reporting/bd', {
       me: meAs('staff', ['dashboards.bd', 'companies.call_prep'], 'none'),
       list: listOf([BD_MODULE]),
     })

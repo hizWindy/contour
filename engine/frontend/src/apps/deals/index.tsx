@@ -1,12 +1,19 @@
 /**
- * Deals (PLAN-V29 T5-5, choice 36): the active deals in HubSpot, red first, then amber, then
- * green, each with its rating, its top flag and one suggested step. A free read of our HubSpot
- * copy. Behind the Deals tick, and a Viewer may look.
+ * Deals (PLAN-V29 T5-5, choice 36; PLAN-V31 Part 5): the active deals in HubSpot, newest first or
+ * grouped by rating, each in two lines with its rating, its top flag, its dates in words and one
+ * next step. A free read of our HubSpot copy. Behind the Deals tick, and a Viewer may look.
  *
  * - **Whose deals:** Me first, a teammate, or everyone (`owner-picker.tsx`). Without a HubSpot
  *   owner there is no Me: the list is everyone's, and the page says why.
- * - **The rating** (All, Red, Amber, Green) and the words searched narrow the list. One sentence
- *   says the owner's counts: "You have 20 active deals: 3 red, 5 amber and 12 green."
+ * - **The order** (PLAN-V31 choice 32): "Newest first", by HubSpot's created date (the default),
+ *   or "By rating", in Red, Amber and Green groups that fold (`list.tsx`). Old deals are only
+ *   sorted lower, never hidden (choice 39): the Red filter still finds an old red deal.
+ * - **The rating** (All, Red, Amber, Green), each with its count for the whole list ("All 12, Red
+ *   3", choice 36), and the words searched narrow the list. The counts sentence ("You have 20
+ *   active deals: 3 red, 5 amber and 12 green.") is for a screen reader only now: the switch
+ *   shows the counts.
+ * - **One check's flag** (`flag`, like Reporting's Fix close dates) narrows it too, with one line
+ *   that says so and "Show all deals".
  * - The choices live in the address (`params.ts`), so a link or Back shows the same list.
  * - **A row opens the deal's page,** carrying the list, so the page knows its place and its next
  *   deal (J, K and Next deal). J and K move through the rows, and Enter opens one. A pointer
@@ -18,32 +25,44 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router'
 import { dealQueryOptions, useDealOwners, useDeals } from '@/api/hooks/deals'
 import { FeatureGuard } from '@/auth/guard'
-import { DataTable } from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { Segmented } from '@/components/motion'
 import { PageHeader } from '@/components/page-header'
-import { PendingText } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useDebounced } from '@/hooks/useDebounced'
 import { sparing } from '@/shell/preload'
-import { dealColumns } from './columns'
+import { DealList } from './list'
 import { OwnerPicker } from './owner-picker'
 import {
   dealHref,
+  isFiltered,
   listQuery,
   MAX_TEXT,
   NO_STATE,
   ownerOf,
-  PAGE_SIZE,
   pageQuery,
   RATINGS,
   readDeals,
+  SORTS,
   writeDeals,
   type DealsState,
 } from './params'
-import { countsSentence, DEALS, DEALS_DESCRIPTION, EVERYONE_ID, ME_ID, RATING_WORDS } from './words'
+import {
+  countsSentence,
+  DEALS,
+  DEALS_DESCRIPTION,
+  EVERYONE_ID,
+  FLAG_ONLY,
+  ME_ID,
+  ORDER,
+  RATING_WORDS,
+  SHOW_ALL_DEALS,
+  SORT_WORDS,
+  withCount,
+  type DealFlagId,
+} from './words'
 
 /** The words searched, handed on once typing pauses. A change from outside shows in the box. */
 function SearchBox({ value, onSettle }: { value: string; onSettle: (value: string) => void }) {
@@ -79,6 +98,24 @@ function SearchBox({ value, onSettle }: { value: string; onSettle: (value: strin
         }}
       />
     </div>
+  )
+}
+
+/** The flag filter's line: what it keeps, and the way back to every deal. */
+function FlagLine({ flag, onClear }: { flag: DealFlagId; onClear: () => void }) {
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
+      {FLAG_ONLY[flag]}
+      <Button
+        type="button"
+        variant="link"
+        size="xs"
+        className="h-auto p-0 text-caption"
+        onClick={onClear}
+      >
+        {SHOW_ALL_DEALS}
+      </Button>
+    </p>
   )
 }
 
@@ -122,12 +159,11 @@ function DealsContent() {
   const owners = useDealOwners()
   const owner = ownerOf(state, owners.data)
   const deals = useDeals(listQuery(state, owner))
-  const [active, setActive] = useState<string | null>(null)
   // Until the picker answers, an empty list of Me's may only mean there is no Me: it waits for
   // the picker, so "No active deals." never shows for a moment before everyone's deals.
   const early = state.owner === null && owners.isPending && deals.data?.total === 0
   const page = early ? undefined : deals.data
-  const filtered = state.rating !== null || state.q.trim() !== ''
+  const groups = page?.groups
 
   const go = (next: DealsState): void => {
     setParams(writeDeals(next), { replace: true, preventScrollReset: true })
@@ -140,7 +176,8 @@ function DealsContent() {
   const openDeal = (dealId: string): void => {
     void navigate(dealHref(dealId, state, owner))
   }
-  // A pointer resting on a row: its page starts loading. Free, and it starts no review.
+  // A pointer resting on a row, or J and K landing on it: its page starts loading. Free, and it
+  // starts no review.
   const startDeal = (dealId: string): void => {
     if (!sparing()) {
       void queryClient.prefetchQuery(dealQueryOptions(dealId, pageQuery(state, owner)))
@@ -158,25 +195,47 @@ function DealsContent() {
           className="flex flex-wrap items-center gap-2"
         >
           <OwnerPicker owners={owners.data} value={owner} onChange={pickOwner} />
-          <Segmented
-            size="sm"
-            aria-label="Rating"
-            value={state.rating ?? 'all'}
-            options={[
-              { value: 'all', label: 'All' },
-              ...RATINGS.map((rating) => ({ value: rating, label: RATING_WORDS[rating] })),
-            ]}
-            onChange={(value) => {
-              go({ ...state, rating: value === 'all' ? null : value, page: 0 })
-            }}
-          />
+          {/* The search comes before the switches, so a count that changes as you type never
+              moves the box you are typing in. */}
           <SearchBox
             value={state.q}
             onSettle={(q) => {
               go({ ...state, q, page: 0 })
             }}
           />
+          <Segmented
+            size="sm"
+            aria-label={ORDER}
+            value={state.sort}
+            options={SORTS.map((sort) => ({ value: sort, label: SORT_WORDS[sort] }))}
+            onChange={(sort) => {
+              go({ ...state, sort, page: 0 })
+            }}
+          />
+          <Segmented
+            size="sm"
+            aria-label="Rating"
+            value={state.rating ?? 'all'}
+            options={[
+              { value: 'all', label: withCount('All', groups?.all) },
+              ...RATINGS.map((rating) => ({
+                value: rating,
+                label: withCount(RATING_WORDS[rating], groups?.[rating]),
+              })),
+            ]}
+            onChange={(value) => {
+              go({ ...state, rating: value === 'all' ? null : value, page: 0 })
+            }}
+          />
         </div>
+        {state.flag ? (
+          <FlagLine
+            flag={state.flag}
+            onClear={() => {
+              go({ ...state, flag: null, page: 0 })
+            }}
+          />
+        ) : null}
         {meSentence ? <p className="text-caption text-muted-foreground">{meSentence}</p> : null}
         {owners.error ? (
           <p className="text-caption text-muted-foreground">
@@ -184,13 +243,8 @@ function DealsContent() {
             {owner === ME_ID ? 'your deals' : 'these deals'}.
           </p>
         ) : null}
-        {deals.error ? null : page ? (
-          <p className="text-caption text-muted-foreground">{countsSentence(page)}</p>
-        ) : (
-          <p className="text-caption">
-            <PendingText label="Counting the deals." className="w-72" />
-          </p>
-        )}
+        {/* The switch shows the counts; a screen reader still hears them in one sentence. */}
+        {!deals.error && page ? <p className="sr-only">{countsSentence(page)}</p> : null}
       </div>
       {deals.error ? (
         <ErrorState
@@ -199,29 +253,24 @@ function DealsContent() {
           onRetry={() => void deals.refetch()}
         />
       ) : (
-        <DataTable
-          label="Deals"
-          columns={dealColumns(owner === EVERYONE_ID)}
-          data={page?.items ?? []}
-          getRowId={(row) => row.deal_id}
-          page={{ pageIndex: state.page, pageSize: PAGE_SIZE, total: page?.total ?? 0 }}
+        <DealList
+          page={page}
+          sort={state.sort}
+          everyone={owner === EVERYONE_ID}
+          pageIndex={state.page}
           onPageChange={(pageIndex) => {
             go({ ...state, page: pageIndex })
           }}
-          activeRowId={active}
-          onActiveRowChange={(dealId) => {
-            setActive(dealId)
-            startDeal(dealId)
-          }}
-          onOpenRow={openDeal}
-          onRowIntent={startDeal}
+          hrefOf={(dealId) => dealHref(dealId, state, owner)}
+          onOpen={openDeal}
+          onIntent={startDeal}
           loading={deals.isFetching || early}
           empty={
             <Empty
-              filtered={filtered}
+              filtered={isFiltered(state)}
               sentence={page?.sentence ?? null}
               onClear={() => {
-                go({ ...NO_STATE, owner: state.owner })
+                go({ ...NO_STATE, owner: state.owner, sort: state.sort })
               }}
             />
           }

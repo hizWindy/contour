@@ -301,6 +301,18 @@ describe.each([
         await screen.findByRole('region', { name: 'Research in the background' }),
       ).findByRole('heading', { name: 'Researching Northwind' }),
     ).toBeInTheDocument()
+    // The shared "AI is working" piece (PLAN-V31 T2-3), still, with what it has cost so far. It
+    // says nothing of its own: the panel's one live region does.
+    const item = within(tray()).getByRole('region', { name: 'Researching Northwind' })
+    expect(within(item).getByRole('heading', { name: 'Researching Northwind' })).toHaveAttribute(
+      'data-slot',
+      'ai-working-title',
+    )
+    expect(within(item).getByText(/so far$/)).toBeInTheDocument()
+    expect(item.querySelectorAll('[aria-live], [role=status], [role=alert]')).toHaveLength(0)
+    expect(item.textContent).not.toMatch(/loading/i)
+    // It follows you to every page, so it doesn't say you can leave.
+    expect(within(item).queryByText(/You can leave/)).toBeNull()
   })
 
   it('a tap starts it too, once, and each finding shows as it arrives, then the end', async () => {

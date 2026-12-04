@@ -24,6 +24,7 @@ import type {
   MeetingFormOut,
   MeetingFormPatch,
 } from '@/api/types'
+import { CAN_LEAVE } from '@/components/ai-working'
 import { MotionRoot } from '@/components/motion'
 import { REDUCED_MOTION } from '@/lib/use-media-query'
 import { routes } from '@/router'
@@ -321,9 +322,29 @@ function footerOf(): HTMLElement {
   return footer
 }
 
+/** The shared "AI is working" piece's titles for this pre-read (PLAN-V31 T2-3), also its part's name. */
+const DRAFTING = 'Writing the pre-read for Sample Logistics Pty Ltd'
+const DRAFTED = 'Finished writing the pre-read for Sample Logistics Pty Ltd'
+const STOPPED = "Couldn't finish writing the pre-read for Sample Logistics Pty Ltd"
+const STEPS_NAME = 'How writing the pre-read for Sample Logistics Pty Ltd is going'
+
+/** Why a draft failed, as the piece says it under its title. */
+function whyItFailed(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-slot=ai-working-reason]')
+}
+
+/** The same, once it shows. */
+async function findWhy(): Promise<HTMLElement> {
+  return waitFor(() => {
+    const why = whyItFailed()
+    if (!why) throw new Error('No reason shown')
+    return why
+  })
+}
+
 /** The draft's steps (PLAN-V18 T2-4), each with its state: done, now, waiting or stopped. */
 function steps(): Record<string, string | undefined> {
-  const list = screen.getByRole('list', { name: 'How the draft is going' })
+  const list = screen.getByRole('list', { name: STEPS_NAME })
   return Object.fromEntries(
     within(list)
       .getAllByRole('listitem')
@@ -476,7 +497,11 @@ describe('the form', () => {
       const one = summaryOf(title)
       // A box with its label above it, typed into directly: no pencil.
       expect(one.getByRole('textbox', { name: title })).toHaveValue(words)
-      expect(one.getByText('Written by AI')).toBeInTheDocument()
+      // The shared AI-made mark, short: the section's note says to check them (PLAN-V31 T2-5).
+      expect(one.getByText('Written by AI').closest('[data-slot=ai-made]')).toHaveAttribute(
+        'data-by',
+        'ai',
+      )
       expect(one.getByText(chip)).toBeInTheDocument()
       expect(one.queryByRole('button', { name: /^Edit / })).toBeNull()
     }
@@ -615,10 +640,12 @@ describe('a summary typed into', () => {
     })
     await user.clear(box)
     await user.type(box, words)
-    // At once, before it is saved: the mark turns.
+    // At once, before it is saved: the mark turns, to the shared mark's "Edited by you".
     expect(
-      await summaryOf('What we know about the project').findByText('Edited by you'),
-    ).toBeInTheDocument()
+      (await summaryOf('What we know about the project').findByText('Edited by you')).closest(
+        '[data-slot=ai-made]',
+      ),
+    ).toHaveAttribute('data-by', 'you')
     expect(patches(server)).toEqual([])
     // Left: it saves.
     await user.tab()
@@ -637,9 +664,7 @@ describe('a summary typed into', () => {
     expect(await within(pageHeader()).findByText('Drafting')).toBeInTheDocument()
     expect(server.calls.filter((call) => call.path === REDRAFT)).toHaveLength(1)
     expect(stillBlocks()).toBe(2)
-    expect(
-      screen.getByRole('heading', { name: 'AI is drafting this pre-read' }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: DRAFTING })).toBeInTheDocument()
     expect(box).toHaveValue(words)
     expect(screen.getByRole('button', { name: /^Redraft/ })).toBeDisabled()
 
@@ -826,12 +851,20 @@ describe('while it drafts', () => {
   it('fills each step as its real state arrives, asks every 2 seconds, and stops once it is ready', async () => {
     const server = mockServer({
       form: form(),
-      next: [drafting(), drafting({ facts: FACTS }), form()],
+      next: [
+        drafting({ stage: 0, usual_seconds: 20 }),
+        drafting({ facts: FACTS, stage: 1, usual_seconds: 20 }),
+        form({ stage: 3 }),
+      ],
     })
     const { user } = renderPreRead()
-    // AI drafts it, and the rep checks it before anyone gets it (PLAN-V18 T2-4).
-    const progress = await screen.findByRole('region', { name: 'AI is drafting this pre-read' })
+    // AI drafts it in the shared piece (PLAN-V31 T2-3), and the rep checks it before anyone gets
+    // it (PLAN-V18 T2-4).
+    const progress = await screen.findByRole('region', { name: DRAFTING })
     expect(progress).toHaveTextContent('You check it before anyone gets it.')
+    expect(within(progress).getByText('Usually about 20 seconds.')).toBeInTheDocument()
+    expect(within(progress).getByText(CAN_LEAVE)).toBeInTheDocument()
+    expect(progress.textContent).not.toMatch(/loading/i)
     expect(within(pageHeader()).getByText('Drafting')).toBeInTheDocument()
     // No facts yet: HubSpot is being read.
     expect(steps()).toEqual({
@@ -886,7 +919,10 @@ describe('while it drafts', () => {
       'Writing the summaries': 'done',
       'Ready for you to check': 'done',
     })
-    expect(screen.getByRole('region', { name: 'AI drafted this pre-read' })).toBeInTheDocument()
+    const drafted = screen.getByRole('region', { name: DRAFTED })
+    // Done: what was only true while it ran goes.
+    expect(within(drafted).queryByText(/Usually/)).toBeNull()
+    expect(within(drafted).queryByText(CAN_LEAVE)).toBeNull()
 
     // Then it stops asking.
     await act(async () => {
@@ -899,7 +935,8 @@ describe('while it drafts', () => {
     mockServer()
     renderPreRead()
     await screen.findByRole('heading', { level: 1, name: 'Office walk-through' })
-    expect(screen.queryByRole('list', { name: 'How the draft is going' })).toBeNull()
+    expect(screen.queryByRole('list', { name: STEPS_NAME })).toBeNull()
+    expect(document.querySelector('[data-slot=ai-working]')).toBeNull()
   })
 })
 
@@ -917,7 +954,7 @@ describe('a failed draft', () => {
       }),
     })
     const { user } = renderPreRead()
-    const notice = await screen.findByRole('alert')
+    const notice = await findWhy()
     expect(notice.textContent).toBe(
       "The summaries weren't written. Something went wrong on our side while writing the summaries. Try again.",
     )
@@ -928,7 +965,7 @@ describe('a failed draft', () => {
       'Writing the summaries': 'stopped',
       'Ready for you to check': 'waiting',
     })
-    const progress = screen.getByRole('region', { name: 'The draft stopped' })
+    const progress = screen.getByRole('region', { name: STOPPED })
     // The summaries stay, empty, so the rep can write them; Try again is the one redraft.
     for (const title of ['What they do', 'What we know about the project', 'The talks so far']) {
       expect(screen.getByRole('textbox', { name: title })).toHaveValue('')
@@ -943,12 +980,10 @@ describe('a failed draft', () => {
       'It writes the three summaries again. Your edits are kept. US$0.03 so far.',
     )
     await user.click(tryAgain)
-    expect(
-      await screen.findByRole('region', { name: 'AI is drafting this pre-read' }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: DRAFTING })).toBeInTheDocument()
     expect(server.calls.filter((call) => call.path === REDRAFT)).toHaveLength(1)
     expect(stillBlocks()).toBe(3)
-    expect(screen.queryByRole('alert')).toBeNull()
+    expect(whyItFailed()).toBeNull()
   })
 
   it("says the server's own sentence as it is, and stops at Reading HubSpot before the facts", async () => {
@@ -958,8 +993,7 @@ describe('a failed draft', () => {
       form: form({ status: 'failed', error: limit, facts: [], summaries: NONE_WRITTEN }),
     })
     renderPreRead()
-    expect(await screen.findByRole('alert')).toHaveTextContent(limit)
-    expect(screen.getByRole('alert').textContent).toBe(limit)
+    expect((await findWhy()).textContent).toBe(limit)
     expect(steps()).toEqual({
       'Reading HubSpot': 'stopped',
       'Writing the summaries': 'waiting',
@@ -983,9 +1017,9 @@ describe('words for when things go wrong (PLAN-V18 T2-7)', () => {
     async (_, words) => {
       mockServer({ form: form({ status: 'failed', error: words, summaries: NONE_WRITTEN }) })
       renderPreRead()
-      const alert = await screen.findByRole('alert')
-      expect(alert.textContent).toBe(words)
-      const progress = screen.getByRole('region', { name: 'The draft stopped' })
+      const why = await findWhy()
+      expect(why.textContent).toBe(words)
+      const progress = screen.getByRole('region', { name: STOPPED })
       expect(
         within(progress).getByRole('button', { name: 'Try again (under US$0.01)' }),
       ).toBeEnabled()

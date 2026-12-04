@@ -30,9 +30,10 @@ import pytest
 from sqlalchemy import select
 
 from apps.companies.tables import CallNote, MeetingForm
-from apps.dashboards import store
+from apps.dashboards import gather, store
 from core.auth import admin
 from core.auth.models import User
+from core.config import Settings
 from core.coresignal.changes import ChangeCompany, save_change
 from core.coresignal.moves import Move
 from core.hubspot.models import (
@@ -115,7 +116,7 @@ async def test_without_any_dashboards_tick_every_route_is_refused_in_plain_words
             body = answer.json()
             assert body["code"] == "feature_not_allowed"
             assert (
-                body["detail"] == f"You don't have access to Dashboards. Ask {BOSS} to turn it on."
+                body["detail"] == f"You don't have access to Reporting. Ask {BOSS} to turn it on."
             )
 
 
@@ -381,6 +382,23 @@ async def a_bd_week(world: World) -> User:
 
 def kpi(body: dict[str, Any], key: str) -> dict[str, Any]:
     return next(card for card in body["kpis"] if card["key"] == key)
+
+
+async def test_the_bd_facts_read_calls_180_days_back_for_days_to_first_meeting(
+    world: World,
+) -> None:
+    """PLAN-V31 choice 30: a first meeting 90 days ago needs its lead's first call up to 90 days
+    before it. A company named by an old call only isn't read: nothing else needs it."""
+    await add(
+        world,
+        HubSpotCompany(hubspot_id="305", name="Faraway Foods", source="api"),
+        HubSpotCall(hubspot_id="k8", hubspot_company_id="305", owner_id="o1", called_at=days(-170)),
+        HubSpotCall(hubspot_id="k9", hubspot_company_id="305", owner_id="o1", called_at=days(-190)),
+    )
+    async with world.factory() as db:
+        found = await gather.bd_facts(db, [], Settings(_env_file=None), NOW)
+    assert [call.key for call in found.calls] == ["hubspot:k8"]
+    assert "305" not in found.companies
 
 
 async def test_the_bd_pipeline_counts_from_our_copy_and_each_projects_records(
@@ -675,6 +693,14 @@ async def test_the_overview_shows_each_module_i_may_see_and_needs_you_today(
         ("overview", "behind"),
         ("bd", "behind"),
         ("sales", "behind"),
+    ]
+    # PLAN-V31 T3-2: each module's headline for Home; the Overview's is BD's, looked at first.
+    assert [
+        (module["headline_name"], module["headline_value"]) for module in listed["modules"]
+    ] == [
+        ("First meetings booked", "1"),
+        ("First meetings booked", "1"),
+        ("Won this quarter", body["kpis"][1]["value_text"]),
     ]
     # Both are Behind with 3 KPIs amber: the menu's order breaks the tie.
     assert [(card["module"], card["key"]) for card in body["kpis"]] == [

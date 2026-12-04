@@ -1,5 +1,5 @@
 /**
- * The Dashboards tab's words on screen (PLAN-V30 "Words on screen"): plain words, sentence case, no
+ * The Reporting tab's words on screen (PLAN-V30 "Words on screen"): plain words, sentence case, no
  * em dash. The shared pieces have their own (`components/dashboards/words.ts`), and the server
  * writes every number's sentence (the answer, the change, a row's line). The wording is TBC at
  * Al-khair's look.
@@ -10,15 +10,15 @@
 import { JUMP_NOW } from '@/apps/research/account-words'
 import { formatDateTime, formatTime, melbourneDate, pluralise } from '@/lib/format'
 
-/** What a screen reader hears while a dashboard is counted. */
-export const LOADING = 'Counting the dashboard.'
+/** What a screen reader hears while a report is counted. */
+export const LOADING = 'Counting the report.'
 
 // --- The page's other states ----------------------------------------------------------------------
 
-export const NOT_BUILT_TITLE = "This dashboard isn't built yet"
-export const NOT_BUILT_DETAIL = 'Go back to Dashboards to pick one that is.'
-export const GO_TO_DASHBOARDS = 'Go to Dashboards'
-export const NONE_TITLE = 'No dashboards to show you yet'
+export const NOT_BUILT_TITLE = "This report isn't built yet"
+export const NOT_BUILT_DETAIL = 'Go back to Reporting to pick one that is.'
+export const GO_TO_REPORTING = 'Go to Reporting'
+export const NONE_TITLE = 'No reports to show you yet'
 
 export function noneDetail(asker: string): string {
   return `The ones you have a tick for are still being built. Ask ${asker} if you need another.`
@@ -26,8 +26,8 @@ export function noneDetail(asker: string): string {
 
 export const NO_ACCESS_TITLE = 'Not open to you'
 export const SHOW_WHOLE_TEAM = 'Show the whole team'
-export const LIST_FAILED = "The list of dashboards couldn't be loaded."
-export const DASHBOARD_FAILED = "The dashboard couldn't be loaded."
+export const LIST_FAILED = "The list of reports couldn't be loaded."
+export const DASHBOARD_FAILED = "The report couldn't be loaded."
 
 /** When the numbers were counted: "Counted at 7:02 am.", or with the day when it wasn't today. */
 export function countedWords(at: string, now: Date = new Date()): string {
@@ -202,15 +202,7 @@ export function proposalTo(name: string): string {
   return `Send the proposal to ${name}`
 }
 
-// --- The Overview ----------------------------------------------------------------------------------
-
-export const NEEDS_YOU_TODAY = 'Needs you today'
-export const NEEDS_YOU_HINT =
-  'The most urgent next step from each dashboard. Drafts go to the Assistant for you to check. Nothing is sent on its own.'
-export const NOTHING_NEEDS_YOU = 'Nothing needs you today.'
-
-/** Where a big move comes from: a source with no page for each company, so its name, no link. */
-export const CORE_SIGNAL = 'Core Signal'
+// --- The Overview (numbers only since PLAN-V31 T3-3: its "Needs you today" is on Home) -----------
 
 /** A card's link to its dashboard: "Open BD pipeline". */
 export function openModuleWords(title: string): string {
@@ -236,6 +228,53 @@ export function followUpsStart(count: number): string {
 /** "Draft all" for follow-ups, stopped before the end: the rest stay on the list, each with its button. */
 export function followUpsStopped(at: number, total: number): string {
   return `Stopped at follow-up ${at.toString()} of ${total.toString()}. The rest are still on the list.`
+}
+
+// --- Quick actions (PLAN-V31 choice 29): one main and at most two others ------------------------
+
+/** Names the row of quick actions for a screen reader. */
+export const QUICK_ACTIONS = 'Quick actions'
+export const CALL_NEXT_LEAD = 'Call the next lead'
+export const DRAFT_ALL_FOLLOW_UPS = 'Draft all follow-ups'
+export const NUDGE_QUIET_DEALS = 'Nudge quiet deals'
+export const FIX_CLOSE_DATES = 'Fix close dates'
+
+/** What "Call the next lead" opens: a tooltip, and words a screen reader hears after its name. */
+export function nextLeadNote(name: string): string {
+  return `Opens call prep for ${name}, the lead waiting longest for a follow-up.`
+}
+
+/** What "Draft all follow-ups" drafts. */
+export function followUpsNote(count: number): string {
+  return `Drafts ${pluralise(count, 'follow-up')} in the Assistant, one card at a time. Nothing is sent on its own.`
+}
+
+/** What "Nudge quiet deals" drafts. */
+export function nudgesNote(count: number): string {
+  return `Drafts a nudge for ${pluralise(count, 'quiet deal')} in the Assistant, one card at a time. Nothing is sent on its own.`
+}
+
+export const FIX_CLOSE_DATES_NOTE = 'Opens Deals, showing the deals whose close date has passed.'
+
+// --- Nudges (PLAN-V31 choice 31) ------------------------------------------------------------------
+
+/** The open loops, beside Do next's title: "3 follow-ups waiting". */
+export function waitingWords(count: number): string {
+  return `${pluralise(count, 'follow-up')} waiting`
+}
+
+/** "Nudge quiet deals", as it starts: the Assistant's cards take turns. */
+export function nudgesStart(count: number): string {
+  return `${count.toString()} nudges to check, one card at a time. Close a card to stop.`
+}
+
+/** A quick action's turns, stopped before the end. */
+export function quickFollowUpsStopped(at: number, total: number): string {
+  return `Stopped at follow-up ${at.toString()} of ${total.toString()}.`
+}
+
+export function nudgesStopped(at: number, total: number): string {
+  return `Stopped at nudge ${at.toString()} of ${total.toString()}.`
 }
 
 /**
@@ -270,3 +309,8 @@ export function preReadsFailed(count: number): string {
 }
 
 export const OPEN_MEETINGS = 'Open Meetings'
+
+// --- Home's Reporting card (PLAN-V31 T3-2, choice 25): these load with its lines -----------------
+
+/** Its lines couldn't be read: "Open" still goes to the tab. */
+export const REPORTING_FAILED = "How each report stands couldn't be loaded right now."

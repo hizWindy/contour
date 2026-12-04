@@ -140,6 +140,7 @@ BD: Final = ModuleSpec(
         "bd_target_first_meetings",
         "bd_target_calls",
         "bd_target_call_to_meeting_pct",
+        "bd_show_days_to_first_meeting",
     ),
     build=build_bd,
 )
@@ -158,6 +159,7 @@ SALES: Final = ModuleSpec(
         "sales_weight_proposal_pct",
         "sales_weight_negotiation_pct",
         "today_quiet_days",
+        "sales_show_value_at_risk",
     ),
     build=build_sales,
 )

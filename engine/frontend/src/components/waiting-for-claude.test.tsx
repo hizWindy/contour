@@ -51,6 +51,7 @@ describe('the prep header', () => {
   const header = (running: boolean, ahead: number | null) => (
     <ScriptHeader
       madeFrom="hubspot"
+      company="Northwind"
       prep={{ waiting_ahead: ahead } as PrepOut}
       enabled
       namesOk
@@ -72,5 +73,15 @@ describe('the prep header', () => {
     expect(container.textContent).not.toContain('Waiting for Claude')
     rerender(header(true, null))
     expect(container.textContent).not.toContain('Waiting for Claude')
+  })
+})
+
+describe('inside a part that says its own line (PLAN-V31 T2-1)', () => {
+  it('has no live part, and its line is read like any other', () => {
+    const { container } = render(<WaitingForClaude ahead={2} announce={false} />)
+    expect(container.querySelectorAll('[aria-live]')).toHaveLength(0)
+    const line = container.querySelector('p')
+    expect(line).toHaveTextContent('Waiting for Claude: 2 ahead of you.')
+    expect(line).not.toHaveAttribute('aria-hidden')
   })
 })

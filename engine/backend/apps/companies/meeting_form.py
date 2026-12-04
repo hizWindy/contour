@@ -48,6 +48,7 @@ from apps.companies.facts import (
     scrub,
 )
 from apps.companies.meeting_store import (
+    DRAFT_STEP,
     MeetingSource,
     client_meetings,
     meeting_not_found,
@@ -86,7 +87,7 @@ from core.searches.service import log_reply
 log = logging.getLogger(__name__)
 
 APP = "companies"
-STEP = "meetings:form"
+STEP = DRAFT_STEP
 PROMPT_VERSION = "form-1"
 # Its model and effort are its own settings, `model_meeting_form` and `effort_meeting_form`
 # (medium), so raising `claude_effort` never raises a draft's cost: its row in Admin's AI tasks

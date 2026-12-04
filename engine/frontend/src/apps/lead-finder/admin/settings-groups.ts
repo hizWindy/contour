@@ -1,9 +1,10 @@
 /**
  * Which group each setting is in, on Admin's Settings (PLAN-V13 T1-9): Money, Claude, AI tasks
  * (PLAN-V31 T1-5), Runs, Why now, Call prep, Research (PLAN-V29 T3-3), Sources (PLAN-V16 T3-6:
- * Property Daily and Arealytics), Call notes, Deals (PLAN-V29 T5-5) and Dashboards targets
- * (PLAN-V30). A setting the backend adds later and nobody placed yet goes under Runs, so it is
- * never hidden, but for an AI task's own settings (below).
+ * Property Daily and Arealytics), Call notes, Deals (PLAN-V29 T5-5) and Reporting targets
+ * (PLAN-V30; named Dashboards targets until PLAN-V31 T3-1). A setting the backend adds later and
+ * nobody placed yet goes under Runs, so it is never hidden, but for an AI task's own settings
+ * (below).
  *
  * Call notes (PLAN-V17 T3-7) holds the switches: call notes on, Claude sorts them, and pre-meeting
  * forms on (shown again with Meetings, T3-9). Research holds how long a report opens at once and the
@@ -13,9 +14,10 @@
  * so is Core Signal's monthly tracking's share of the month's credits (PLAN-V30 T2-3), beside the
  * share of the run cap for discovery.
  * Deals (PLAN-V29 T5-5) holds the deal review's three: on or off, its day cap and how long a review
- * is reused. Dashboards targets (PLAN-V30 choice 5) holds the BD and Sales targets, the BD team's
+ * is reused. Reporting targets (PLAN-V30 choice 5) holds the BD and Sales targets, the BD team's
  * name in HubSpot and the forecast's stage weights, each TBC with Levi (L2). A target may be blank:
- * then that number has no target line and no status.
+ * then that number has no target line and no status. Its two switches (PLAN-V31 choice 30) show or
+ * hide Sales' value at risk and BD's days to first meeting, each TBC with Levi too.
  *
  * AI tasks (PLAN-V31 T1-5, choice 11) holds each AI task's own model, effort, Think first and
  * output limit. Only `ai-tasks.tsx` draws them, as one row a task, so none of them is ever a plain
@@ -51,7 +53,7 @@ export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'sources', label: 'Sources' },
   { value: 'notes', label: 'Call notes' },
   { value: 'deals', label: 'Deals' },
-  { value: 'dashboards', label: 'Dashboards targets' },
+  { value: 'dashboards', label: 'Reporting targets' },
 ]
 
 /**
@@ -168,7 +170,7 @@ const GROUP_OF: Record<string, GroupId> = {
   deal_review_reuse_days: 'deals',
   deal_reviews_ahead_cap_usd: 'money', // PLAN-V31 T1-4: the morning deal reviews' own cap
   deal_reviews_ahead_at_once: 'deals',
-  // PLAN-V30 choice 5: the Dashboards' targets, each TBC with Levi (L2). The BD team's name is the
+  // PLAN-V30 choice 5: Reporting's targets, each TBC with Levi (L2). The BD team's name is the
   // first text setting: a normal text box.
   bd_team_name: 'dashboards',
   bd_target_first_meetings: 'dashboards',
@@ -180,6 +182,9 @@ const GROUP_OF: Record<string, GroupId> = {
   sales_weight_early_pct: 'dashboards',
   sales_weight_proposal_pct: 'dashboards',
   sales_weight_negotiation_pct: 'dashboards',
+  // PLAN-V31 choice 30: the two new numbers, each on to start and TBC with Levi (L2).
+  sales_show_value_at_risk: 'dashboards',
+  bd_show_days_to_first_meeting: 'dashboards',
 }
 
 /**

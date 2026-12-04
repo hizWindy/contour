@@ -13,6 +13,9 @@
  *   in place of the days under the chart, as the KPI cards' trend does. It never moves by itself.
  * - **A click, Enter or Space** lists the deals won this quarter below; again, or "Show all", lets
  *   them go. It says so with `aria-pressed`, and a picked chart has the selected rows' look.
+ * - **On one screen** (`compact`, PLAN-V31 choice 28) it sits in a tab of the report's chart card,
+ *   which shows its title. The money won and the target are the KPI card's, so they aren't said
+ *   again over the drawing, and the drawing takes the height that is left.
  */
 import { useId, useState, type PointerEvent } from 'react'
 import type { DashboardPace } from '@/api/types'
@@ -34,6 +37,8 @@ export interface PaceChartProps {
   /** The deals won are listed below. */
   picked: boolean
   onPick: (picked: boolean) => void
+  /** In a tab of one screen's chart card. */
+  compact?: boolean
 }
 
 function money(value: string | number): DashValue {
@@ -74,7 +79,7 @@ function alignOf(x: number): keyof typeof ALIGN {
   return x < 0.08 ? 'start' : x > 0.92 ? 'end' : 'center'
 }
 
-export function PaceChart({ chart, picked, onPick }: PaceChartProps) {
+export function PaceChart({ chart, picked, onPick, compact = false }: PaceChartProps) {
   const summaryId = useId()
   const [pointed, setPointed] = useState<number | null>(null)
   const plot = pacePlot(chart)
@@ -144,24 +149,37 @@ export function PaceChart({ chart, picked, onPick }: PaceChartProps) {
         },
         hidden: !picked,
       }}
+      compact={compact}
     >
-      <div data-slot="pace-chart" className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <p className="text-ui text-muted-foreground">
-            <DashNumber
-              value={money(chart.won)}
-              className="text-title font-semibold text-foreground"
-            />{' '}
-            {WON}
-          </p>
-          {chart.target !== null ? (
+      <div
+        data-slot="pace-chart"
+        className={cn('flex flex-col gap-3', compact && 'min-h-0 flex-1')}
+      >
+        {/* On one screen the KPI card above says the money won and the target. */}
+        {compact ? null : (
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <p className="text-ui text-muted-foreground">
-              {dashboardWords.TARGET}{' '}
-              <DashNumber value={money(chart.target)} className="font-semibold text-foreground" />
+              <DashNumber
+                value={money(chart.won)}
+                className="text-title font-semibold text-foreground"
+              />{' '}
+              {WON}
             </p>
-          ) : null}
-        </div>
-        <div className="grid grid-cols-[3rem_minmax(0,1fr)] gap-x-2">
+            {chart.target !== null ? (
+              <p className="text-ui text-muted-foreground">
+                {dashboardWords.TARGET}{' '}
+                <DashNumber value={money(chart.target)} className="font-semibold text-foreground" />
+              </p>
+            ) : null}
+          </div>
+        )}
+        <div
+          className={cn(
+            'grid grid-cols-[3rem_minmax(0,1fr)] gap-x-2',
+            // On one screen the drawing takes the card's height that is left, 6rem at least.
+            compact && 'min-h-0 flex-1 grid-rows-[auto_minmax(6rem,1fr)_auto]',
+          )}
+        >
           {/* Today's name, over its line. */}
           <div aria-hidden="true" className="col-start-2 h-5">
             <div className="relative h-full">
@@ -177,7 +195,10 @@ export function PaceChart({ chart, picked, onPick }: PaceChartProps) {
             </div>
           </div>
           {/* The money axis's steps, each beside its line. */}
-          <div aria-hidden="true" className="relative col-start-1 h-44 touch:h-48">
+          <div
+            aria-hidden="true"
+            className={cn('relative col-start-1', compact ? 'h-full' : 'h-44 touch:h-48')}
+          >
             {plot.steps.map((step) => (
               <span
                 key={step}
@@ -202,7 +223,8 @@ export function PaceChart({ chart, picked, onPick }: PaceChartProps) {
               setPointed(null)
             }}
             className={cn(
-              'relative col-start-2 block h-44 w-full cursor-pointer rounded-xs transition-colors duration-150 focus-visible:outline-offset-2 touch:h-48',
+              'relative col-start-2 block w-full cursor-pointer rounded-xs transition-colors duration-150 focus-visible:outline-offset-2',
+              compact ? 'h-full' : 'h-44 touch:h-48',
               picked ? 'bg-selected shadow-[inset_3px_0_0_var(--primary)]' : 'hover:bg-muted/40',
             )}
           >

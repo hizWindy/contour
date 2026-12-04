@@ -6,6 +6,11 @@
  *
  * The key's words are text tokens; the colour sits in the small mark beside each word, never in the
  * words (DESIGN.md "Dashboards").
+ *
+ * **On one screen** (`compact`, PLAN-V31 choice 28) the chart sits in a tab of the report's chart
+ * card (`ChartTabs`), and the tab shows its title: the title here is said to a screen reader only,
+ * and the line on how to read it (two lines at most, whole on hover) sits beside the button that
+ * shows everything again. The chart fills the rest of the card.
  */
 import { X } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
@@ -95,8 +100,30 @@ export interface ChartCardProps {
   headingLevel?: 2 | 3 | 4
   /** In a card of frosted glass (the default), or bare inside another card. */
   framed?: boolean
+  /** In a tab of one screen's chart card, which shows the title: no frame, less room. */
+  compact?: boolean
   children: ReactNode
   className?: string
+}
+
+/** The button that shows everything again, beside the title or the line on how to read it. */
+function ClearButton({ clear }: { clear: NonNullable<ChartCardProps['clear']> }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      data-slot="chart-clear"
+      // Hidden, it keeps its room but can't be seen, reached or heard.
+      disabled={clear.hidden}
+      aria-hidden={clear.hidden || undefined}
+      className={cn('-my-1.5 shrink-0', clear.hidden && 'invisible')}
+      onClick={clear.onClear}
+    >
+      <X aria-hidden="true" />
+      {clear.label}
+    </Button>
+  )
 }
 
 export function ChartCard({
@@ -106,11 +133,40 @@ export function ChartCard({
   clear,
   headingLevel = 3,
   framed = true,
+  compact = false,
   children,
   className,
 }: ChartCardProps) {
   const titleId = useId()
   const Heading = `h${headingLevel.toString()}` as 'h2' | 'h3' | 'h4'
+  if (compact) {
+    return (
+      <div
+        role="group"
+        aria-labelledby={titleId}
+        data-slot="chart-card"
+        data-compact=""
+        className={cn('flex min-h-0 flex-1 flex-col gap-2', className)}
+      >
+        <Heading id={titleId} className="sr-only">
+          {title}
+        </Heading>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-start justify-between gap-3">
+            <p
+              title={howToRead}
+              className="line-clamp-2 min-w-0 text-caption text-pretty text-muted-foreground"
+            >
+              {howToRead}
+            </p>
+            {clear ? <ClearButton clear={clear} /> : null}
+          </div>
+          <ChartKey items={keyItems} />
+        </div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
+      </div>
+    )
+  }
   const body = (
     <>
       <div className="flex flex-col gap-1 px-(--card-spacing)">
@@ -123,22 +179,7 @@ export function ChartCard({
           >
             {title}
           </Heading>
-          {clear ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              data-slot="chart-clear"
-              // Hidden, it keeps its room but can't be seen, reached or heard.
-              disabled={clear.hidden}
-              aria-hidden={clear.hidden || undefined}
-              className={cn('-my-1 shrink-0', clear.hidden && 'invisible')}
-              onClick={clear.onClear}
-            >
-              <X aria-hidden="true" />
-              {clear.label}
-            </Button>
-          ) : null}
+          {clear ? <ClearButton clear={clear} /> : null}
         </div>
         <p className="text-caption text-pretty text-muted-foreground">{howToRead}</p>
         <ChartKey items={keyItems} className="pt-1" />

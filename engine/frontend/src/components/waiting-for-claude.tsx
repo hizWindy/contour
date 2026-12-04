@@ -7,19 +7,22 @@
  * one: the live part keeps that text until the wait is over. The live part is always in the page,
  * because one added together with its words often isn't read. It has no role, so it isn't taken
  * for the screen's own status line.
+ *
+ * Inside the "AI is working" piece (PLAN-V31 T2-1), the piece says the wait in its own one line,
+ * so it turns the live part off (`announce`) and the line is read like any other text.
  */
 import { useState } from 'react'
+import { waitWords } from '@/components/ai-working/words'
 import { cn } from '@/lib/utils'
-
-function waitWords(ahead: number): string {
-  return `Waiting for Claude: ${String(ahead)} ahead of you.`
-}
 
 export function WaitingForClaude({
   ahead,
+  announce = true,
   className,
 }: {
   ahead: number | null | undefined
+  /** Says the wait in a live part of its own. False when the part around it says it. */
+  announce?: boolean
   className?: string
 }) {
   const now = ahead ?? null
@@ -28,13 +31,18 @@ export function WaitingForClaude({
   return (
     <>
       {now !== null ? (
-        <p aria-hidden="true" className={cn('text-caption text-foreground', className)}>
+        <p
+          aria-hidden={announce ? 'true' : undefined}
+          className={cn('text-caption text-foreground', className)}
+        >
           {waitWords(now)}
         </p>
       ) : null}
-      <p aria-live="polite" aria-atomic="true" className="sr-only">
-        {heard !== null && now !== null ? waitWords(heard) : ''}
-      </p>
+      {announce ? (
+        <p aria-live="polite" aria-atomic="true" className="sr-only">
+          {heard !== null && now !== null ? waitWords(heard) : ''}
+        </p>
+      ) : null}
     </>
   )
 }

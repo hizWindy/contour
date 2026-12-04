@@ -54,6 +54,7 @@ from apps.companies.note_batch import (
     unsure_steps,
 )
 from apps.companies.note_fields import note_fields
+from apps.companies.notes import STEP as SORT_STEP
 from apps.companies.notes import (
     CardChange,
     CardTask,
@@ -107,6 +108,7 @@ from core.hubspot.connection import hubspot_set_up, project_readiness
 from core.hubspot.models import HubSpotCompany, HubSpotContact, HubSpotOffice, HubSpotOwner
 from core.hubspot.owners import hubspot_user
 from core.hubspot.writer import WriteInProgress, WriteNotFound
+from core.searches.usual import usual_seconds
 
 APP = "companies"
 MELBOURNE = ZoneInfo("Australia/Melbourne")
@@ -295,10 +297,15 @@ async def read_note(
 
 
 def note_out(
-    note: CallNote, card: NoteCard, *, made_by: str | None, owners: dict[str, str]
+    note: CallNote,
+    card: NoteCard,
+    *,
+    made_by: str | None,
+    owners: dict[str, str],
+    usual_seconds: int | None = None,
 ) -> CallNoteOut:
     """One note as the contract has it. `owners` gives the names of the HubSpot owners its
-    follow-ups are for."""
+    follow-ups are for. `usual_seconds` is sent only while it is sorted."""
     person = (
         PrepPerson(id=note.contact_id or "", name=note.person_name, title=note.person_title)
         if note.person_name
@@ -355,11 +362,14 @@ def note_out(
         made_by=made_by,
         created_at=note.created_at,
         confirmed_at=note.confirmed_at,
+        stage=note.stage,
+        usual_seconds=usual_seconds if note.status == "sorting" else None,
     )
 
 
 async def notes_out(session: AsyncSession, notes: Sequence[CallNote]) -> list[CallNoteOut]:
-    """The notes, with who logged each and who each follow-up is for, in two reads."""
+    """The notes, with who logged each and who each follow-up is for, in two reads, and a sort's
+    usual time while one is sorted (PLAN-V31 T2-2), kept for a minute."""
     cards = {note.id: NoteCard.model_validate(note.card or {}) for note in notes}
     makers = {note.made_by for note in notes if note.made_by is not None}
     names: dict[uuid.UUID, str] = {}
@@ -375,12 +385,15 @@ async def notes_out(session: AsyncSession, notes: Sequence[CallNote]) -> list[Ca
             )
         )
         owners = {owner_id: name for owner_id, name in rows_owners.all() if name}
+    sorting = any(note.status == "sorting" for note in notes)
+    usual = await usual_seconds(session, SORT_STEP) if sorting else None
     return [
         note_out(
             note,
             cards[note.id],
             made_by=names.get(note.made_by) if note.made_by is not None else None,
             owners=owners,
+            usual_seconds=usual,
         )
         for note in notes
     ]
@@ -529,6 +542,7 @@ async def start_sort(
         return
     if ai_sorts(settings) and note.text.strip():
         note.status = "sorting"
+        note.stage = 0  # Claude's first step, reading the note (PLAN-V31 T2-2)
         return
     if note.contact_id is None and not key.startswith("lead:"):
         match_person(note, await people_of(session, key))

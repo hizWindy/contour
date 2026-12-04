@@ -14,15 +14,16 @@
  * and `/companies/activity`) send you on to the Assistant's (`apps/assistant/old-addresses.ts`).
  * Each is more exact than a company's own address (`:key`), so none is ever read as a company.
  *
- * Home has its Companies card: the count, the search and "Prepped today". Call logs' quick
- * buttons and the "Upcoming meetings" card went to the Assistant's own card (PLAN-V22 T2-3).
+ * Home has its Companies card: the count and "Prepped today". Call logs' quick buttons and the
+ * "Upcoming meetings" card went to the Assistant's own card (PLAN-V22 T2-3), and the search box
+ * to Home's quick actions, as "Find a company" (PLAN-V31 T3-2).
  */
 import { Building2 } from 'lucide-react'
 import { OLD_PATHS } from '@/apps/assistant/old-addresses'
 import type { RouteHandle } from '@/shell/crumbs'
 import type { AppModule } from '@/shell/nav'
 import { page } from '@/shell/page-route'
-import { CompaniesHomeCard } from './home-card'
+import { CompaniesHomeCard, FindCompany } from './home-card'
 import { prefetchCompanies, prefetchCompaniesHome, prefetchCompany } from './prefetch'
 
 export const COMPANIES: AppModule = {
@@ -32,6 +33,9 @@ export const COMPANIES: AppModule = {
   icon: Building2,
   tone: 'companies',
   homeCards: [{ id: 'companies', component: CompaniesHomeCard }],
+  // "Find a company" among Home's quick actions (PLAN-V31 T3-2, choice 25): the box that sat on
+  // its card.
+  homeActions: [{ id: 'find-company', features: ['companies.companies'], component: FindCompany }],
   prefetchSummary: prefetchCompaniesHome,
   // On Home, its page's code is fetched quietly (Improvements 1, #10), so the first click finds it.
   warm: true,

@@ -111,7 +111,7 @@ def report() -> list[str]:
 def test_the_weeks_numbers_are_counted_as_the_dashboards_count_them() -> None:
     lines = report()
     assert lines[0] == (
-        "The Dashboards' numbers for the week of Mon 23 Nov to Sun 29 Nov 2026 (Melbourne), "
+        "Reporting's numbers for the week of Mon 23 Nov to Sun 29 Nov 2026 (Melbourne), "
         "from our HubSpot copy."
     )
     for said in (
@@ -217,7 +217,7 @@ async def test_the_command_prints_numbers_only_from_the_test_database(
     # Mon 30 Nov to Sun 6 Dec: Jo's k2 (sent from Contour, counted once from our copy) for the
     # BD team, and Kim's k3 too for everyone; the first meetings m1 and m2; the whale d2, won.
     for said in (
-        "The Dashboards' numbers for the week of Mon 30 Nov to Sun 6 Dec 2026 (Melbourne), from "
+        "Reporting's numbers for the week of Mon 30 Nov to Sun 6 Dec 2026 (Melbourne), from "
         "our HubSpot copy.",
         "BD pipeline. The whole team: the 2 owners in the BD team set in Admin settings.",
         "  Calls made by the team: 1 (in our HubSpot copy: 1; logged in Contour only: 0)",

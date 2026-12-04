@@ -1,5 +1,5 @@
 /**
- * What the Dashboards tab shows when there is no dashboard to draw yet (PLAN-V30 T3-1): while it is
+ * What the Reporting tab shows when there is no dashboard to draw yet (PLAN-V30 T3-1): while it is
  * counted, when a module isn't built or isn't yours, when Just me can't be used, when nothing is
  * open to you yet, and when a read failed (PLAN-V15's words). Each sits on a frosted card, as every
  * card of the tab does (DESIGN.md "Dashboards"), and an empty state speaks in the serif voice.
@@ -14,10 +14,11 @@ import { ErrorState } from '@/components/error-state'
 import { Pending } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { DASHBOARDS_PATH } from './params'
+import { REPORTING_NAME } from './names'
+import { REPORTING_PATH } from './params'
 import {
   DASHBOARD_FAILED,
-  GO_TO_DASHBOARDS,
+  GO_TO_REPORTING,
   LIST_FAILED,
   LOADING,
   NO_ACCESS_TITLE,
@@ -64,7 +65,7 @@ export function NotBuilt() {
       description={NOT_BUILT_DETAIL}
       action={
         <Button asChild variant="outline">
-          <Link to={DASHBOARDS_PATH}>{GO_TO_DASHBOARDS}</Link>
+          <Link to={REPORTING_PATH}>{GO_TO_REPORTING}</Link>
         </Button>
       }
     />
@@ -143,7 +144,7 @@ export function ModuleProblem({
 /** The list of modules' failed read: not yours, Just me refused, or the rest. */
 export function ListProblem({ error, onWholeTeam }: { error: unknown; onWholeTeam: () => void }) {
   const problem = toApiProblem(error)
-  if (problem.status === 403) return <NoAccess name="Dashboards" />
+  if (problem.status === 403) return <NoAccess name={REPORTING_NAME} />
   if (isScopeRefusal(problem)) return <ScopeRefused problem={problem} onWholeTeam={onWholeTeam} />
   return <ErrorState error={error} context={LIST_FAILED} />
 }
@@ -164,9 +165,10 @@ function CardShape({ lines, className }: { lines: number; className?: string }) 
 
 /**
  * Whose numbers, while the dashboard is counted: the switch itself, unseen, keeps its real height on
- * every screen (taller for a finger), with a grey block where it will be.
+ * every screen (taller for a finger), with a grey block where it will be. On one screen it sits in
+ * the title's row.
  */
-function ScopeShape() {
+export function ScopeShape() {
   return (
     <div className="relative">
       <div className="invisible">
@@ -184,6 +186,31 @@ export interface DashboardSkeletonProps {
   cards?: number
   /** Its two charts (none on the Overview). */
   charts?: boolean
+  /**
+   * One screen's shape (PLAN-V31 choice 28): the question's strip, the KPI cards in one row, then
+   * the charts and Do next side by side to the screen's foot.
+   */
+  oneScreen?: boolean
+}
+
+/** One screen's shape while it is counted, as `report-layout.tsx` lays the report out. */
+function OneScreenShape({ cards }: { cards: number }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <CardShape lines={1} className="min-h-24" />
+      {cards > 0 ? (
+        <KpiGrid compact>
+          {Array.from({ length: cards }, (_, index) => (
+            <CardShape key={index} lines={2} className="min-h-32" />
+          ))}
+        </KpiGrid>
+      ) : null}
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-4">
+        <CardShape lines={5} className="min-h-0" />
+        <CardShape lines={5} className="min-h-0" />
+      </div>
+    </div>
+  )
 }
 
 /**
@@ -195,7 +222,19 @@ export function DashboardSkeleton({
   scoped = true,
   cards = 4,
   charts = true,
+  oneScreen = false,
 }: DashboardSkeletonProps) {
+  if (oneScreen) {
+    return (
+      // Its shapes fill the screen's height, as the report will.
+      <Pending
+        label={LOADING}
+        className="flex min-h-0 flex-1 flex-col [&>div]:flex [&>div]:min-h-0 [&>div]:flex-1 [&>div]:flex-col"
+      >
+        <OneScreenShape cards={cards} />
+      </Pending>
+    )
+  }
   return (
     <Pending label={LOADING} className="flex flex-col">
       <div className="flex flex-col gap-6">

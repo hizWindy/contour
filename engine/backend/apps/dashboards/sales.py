@@ -3,7 +3,8 @@ which deals need a push?" For Sales reps every day, and Levi on Mondays.
 
 - **The four KPIs** are in `metrics.py` (`SALES_KPIS`): won this quarter (against its pace),
   pipeline cover, win rate and deals gone quiet. How each deal counts is in `facts.py` and
-  `stages.py`.
+  `stages.py`. Deals gone quiet leads with the value at risk (`metrics.value_at_risk`, PLAN-V31
+  choice 30): "A$240K at risk in 2 quiet deals", quiet or overdue deals, each once.
 - **The main chart** (`pace`): the money won so far this quarter, day by day from its first day,
   against the target's pace, with a Today line and the forecast to the quarter's end: won plus
   the weighted open deals due by then. A click lists the deals won this quarter, the newest first.
@@ -49,6 +50,7 @@ from apps.dashboards.metrics import (
     answer_of,
     biggest_first,
     evaluate,
+    light,
     verdict_of,
 )
 from apps.dashboards.quarters import days_gone, quarter_days, quarter_start
@@ -508,7 +510,7 @@ def build(facts: SalesFacts, who: Who, scope: Scope, settings: Settings) -> Dash
         status=headline.status,
         status_word=STATUS_WORDS[headline.status] if headline.status is not None else None,
         amber=sum(1 for card in cards if card.card.amber),
-        kpis=[card.card for card in cards],
+        kpis=light([card.card for card in cards]),
         charts=[pace, stages_chart(index, who)],
         do_next=do_next(index, who),
         notices=notices(index, who),

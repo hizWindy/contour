@@ -26,15 +26,24 @@ export const ALL_FEATURES = [
 export type Feature = (typeof ALL_FEATURES)[number]
 
 /**
- * The Dashboards' ticks (PLAN-V30 choice 2): one for each module, in the server's order. Any of
- * them shows the Dashboards tab; each opens its own module. Claims, Card coding and Ops get theirs
- * with their modules.
+ * The dashboards' ticks (PLAN-V30 choice 2): one for each module, in the server's order. Any of
+ * them shows the Reporting tab; each opens its own module. Claims, Card coding and Ops get theirs
+ * with their modules. The keys stay `dashboards.*` (PLAN-V31 choice 23): people never see them.
  */
 export const DASHBOARD_FEATURES = [
   'dashboards.overview',
   'dashboards.bd',
   'dashboards.sales',
 ] as const satisfies readonly Feature[]
+
+/**
+ * True when this person may open a Reporting module, like "bd": they have its tick (Home's
+ * Reporting card, PLAN-V31 T3-2). A module with no tick of its own here yet opens to no one.
+ */
+export function canOpenDashboard(signIn: SignIn | undefined, key: string): boolean {
+  const tick = DASHBOARD_FEATURES.find((feature) => feature === `dashboards.${key}`)
+  return tick !== undefined && canUse(signIn, tick)
+}
 
 /**
  * Research (with My accounts), Deals (PLAN-V29 choice 2) and the three dashboards (PLAN-V30
@@ -70,17 +79,18 @@ export interface FeatureGroup {
 }
 
 /**
- * The ticks on the People tab, grouped as the menu shows the projects: Dashboards (first, above
- * Home, PLAN-V30 choice 18), Companies, Research, Deals, the Assistant, then the Lead Finder
- * (PLAN-V29's menu, TBC with Levi). Call logs and Meetings are the Assistant's pages, so their
- * ticks sit under "Assistant", though they keep their names (`companies.*`) and need no change on
- * the server (PLAN-V22 choice 4). Research and Deals are Companies' ticks on the server too.
+ * The ticks on the People tab, grouped as the menu shows the projects: Reporting (right after Home,
+ * PLAN-V31 choice 24; its ticks keep their `dashboards.*` keys, choice 23), Companies, Research,
+ * Deals, the Assistant, then the Lead Finder (PLAN-V29's menu, TBC with Levi). Call logs and
+ * Meetings are the Assistant's pages, so their ticks sit under "Assistant", though they keep their
+ * names (`companies.*`) and need no change on the server (PLAN-V22 choice 4). Research and Deals
+ * are Companies' ticks on the server too.
  */
 export const FEATURE_GROUPS: readonly FeatureGroup[] = [
   {
     id: 'dashboards',
     app: 'dashboards',
-    label: 'Dashboards',
+    label: 'Reporting',
     // One for each module (PLAN-V30 choice 2), in the server's words.
     features: [
       { key: 'dashboards.overview', label: 'Overview' },

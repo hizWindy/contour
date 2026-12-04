@@ -1,13 +1,16 @@
 /**
- * The Deals list's address (PLAN-V29 T5-5): whose deals, the rating, the words and the page, read
- * and written back; the owner the list shows; the queries the API takes; a deal's own address;
- * and the words for the counts and a deal's place. Made-up names only.
+ * The Deals list's address (PLAN-V29 T5-5; PLAN-V31 T5-3): whose deals, the order, the rating, one
+ * check's flag, the words and the page, read and written back; the owner the list shows; the
+ * queries the API takes; a deal's own address; and the words for the counts, a deal's place and
+ * the dates in words (PLAN-V31 T5-2). Made-up names only.
  */
 import { describe, expect, it } from 'vitest'
-import { NO_ME, OWNERS, dealPage } from './fixtures'
+import { CHECKED_ON, NO_ME, OWNERS, dealPage } from './fixtures'
 import {
+  FLAG_IDS,
   NO_STATE,
   dealHref,
+  isFiltered,
   listQuery,
   openedFromLink,
   ownerOf,
@@ -15,29 +18,83 @@ import {
   readDeals,
   writeDeals,
 } from './params'
-import { countsSentence, placeWords, updatingIn } from './words'
+import {
+  closeWords,
+  countsSentence,
+  createdWords,
+  groupWords,
+  lastContactWords,
+  placeWords,
+  spanWords,
+  updatingIn,
+  withCount,
+} from './words'
 
 describe('the list in the address', () => {
   it('reads each part, and leaves out what it cannot read', () => {
-    expect(readDeals(new URLSearchParams('owner=88&rating=amber&q=north&page=3'))).toEqual({
+    expect(
+      readDeals(
+        new URLSearchParams(
+          'owner=88&sort=rating&rating=amber&flag=close_date_passed&q=north&page=3',
+        ),
+      ),
+    ).toEqual({
       owner: '88',
+      sort: 'rating',
       rating: 'amber',
+      flag: 'close_date_passed',
       q: 'north',
       page: 2,
     })
-    expect(readDeals(new URLSearchParams('owner=bad%20owner!&rating=purple&page=-1&q='))).toEqual(
-      NO_STATE,
-    )
+    expect(
+      readDeals(
+        new URLSearchParams('owner=bad%20owner!&sort=oldest&rating=purple&flag=bogus&page=-1&q='),
+      ),
+    ).toEqual(NO_STATE)
+    // Newest first is the default, written out or not.
+    expect(readDeals(new URLSearchParams('sort=newest')).sort).toBe('newest')
     // The route takes 100 characters of words.
     expect(readDeals(new URLSearchParams(`q=${'n'.repeat(300)}`)).q).toHaveLength(100)
   })
 
+  it("takes every one of the checks' flags, and only those", () => {
+    expect(FLAG_IDS).toEqual([
+      'close_date_passed',
+      'no_next_step',
+      'no_contact',
+      'stuck_in_stage',
+      'senior_not_contacted',
+      'no_decision_maker',
+      'incumbent_or_competitor',
+      'few_contacts',
+    ])
+    for (const flag of FLAG_IDS) {
+      expect(readDeals(new URLSearchParams({ flag })).flag).toBe(flag)
+    }
+  })
+
   it('writes only what differs from the defaults, the page from 1', () => {
     expect(writeDeals(NO_STATE).toString()).toBe('')
-    expect(writeDeals({ owner: 'everyone', rating: 'red', q: 'north', page: 1 }).toString()).toBe(
-      'owner=everyone&rating=red&q=north&page=2',
-    )
-    expect(writeDeals({ ...NO_STATE, q: '   ' }).toString()).toBe('')
+    expect(
+      writeDeals({
+        owner: 'everyone',
+        sort: 'rating',
+        rating: 'red',
+        flag: 'no_contact',
+        q: 'north',
+        page: 1,
+      }).toString(),
+    ).toBe('owner=everyone&sort=rating&rating=red&flag=no_contact&q=north&page=2')
+    // Newest first, the default, stays out of the address.
+    expect(writeDeals({ ...NO_STATE, sort: 'newest', q: '   ' }).toString()).toBe('')
+  })
+
+  it('knows a list narrowed by a rating, a flag or words', () => {
+    expect(isFiltered(NO_STATE)).toBe(false)
+    expect(isFiltered({ ...NO_STATE, sort: 'rating', owner: 'everyone' })).toBe(false)
+    expect(isFiltered({ ...NO_STATE, rating: 'red' })).toBe(true)
+    expect(isFiltered({ ...NO_STATE, flag: 'close_date_passed' })).toBe(true)
+    expect(isFiltered({ ...NO_STATE, q: 'north' })).toBe(true)
   })
 
   it('shows Me, or everyone without a Me; while the picker loads, Me', () => {
@@ -48,7 +105,7 @@ describe('the list in the address', () => {
   })
 
   it('asks the API for one page of the list, and a deal in the same list', () => {
-    const state = { owner: null, rating: 'green' as const, q: ' foods ', page: 2 }
+    const state = { ...NO_STATE, rating: 'green' as const, q: ' foods ', page: 2 }
     expect(listQuery(state, 'everyone')).toEqual({
       owner: 'everyone',
       limit: 50,
@@ -57,13 +114,30 @@ describe('the list in the address', () => {
       q: 'foods',
     })
     expect(pageQuery(state, 'everyone')).toEqual({ owner: 'everyone', rating: 'green', q: 'foods' })
+    // Newest first is the API's default: it is never sent.
     expect(listQuery(NO_STATE, 'me')).toEqual({ owner: 'me', limit: 50, offset: 0 })
+    const grouped = { ...NO_STATE, sort: 'rating' as const, flag: 'close_date_passed' as const }
+    expect(listQuery(grouped, 'me')).toEqual({
+      owner: 'me',
+      sort: 'rating',
+      flag: 'close_date_passed',
+      limit: 50,
+      offset: 0,
+    })
+    expect(pageQuery(grouped, 'me')).toEqual({
+      owner: 'me',
+      sort: 'rating',
+      flag: 'close_date_passed',
+    })
   })
 
   it("gives a deal's own address, carrying its list but not the page", () => {
-    expect(dealHref('501', { owner: null, rating: 'red', q: 'north', page: 4 }, 'me')).toBe(
+    expect(dealHref('501', { ...NO_STATE, rating: 'red', q: 'north', page: 4 }, 'me')).toBe(
       '/deals/501?owner=me&rating=red&q=north',
     )
+    expect(
+      dealHref('501', { ...NO_STATE, sort: 'rating', flag: 'close_date_passed' }, 'everyone'),
+    ).toBe('/deals/501?owner=everyone&sort=rating&flag=close_date_passed')
     expect(dealHref('50 1', NO_STATE, 'everyone')).toBe('/deals/50%201?owner=everyone')
   })
 
@@ -91,9 +165,72 @@ describe("the list's words", () => {
     ).toBe('1 active deal: 1 red, 0 amber and 0 green.')
   })
 
+  it("puts each rating's count on the switch, once it is known", () => {
+    const groups = dealPage().groups
+    expect(withCount('All', groups?.all)).toBe('All 3')
+    expect(withCount('Red', groups?.red)).toBe('Red 1')
+    expect(withCount('Red', undefined)).toBe('Red')
+    expect(withCount('All', { count: 1200, value_aud: '0.00' })).toBe('All 1,200')
+  })
+
+  it("says a group's count and open value, short", () => {
+    expect(groupWords({ count: 3, value_aud: '1250000.00' })).toBe('3 deals worth A$1.25M')
+    expect(groupWords({ count: 1, value_aud: '450000.00' })).toBe('1 deal worth A$450K')
+    expect(groupWords({ count: 2, value_aud: '9800.00' })).toBe('2 deals worth A$9,800')
+    // No amount on any of them: the count alone.
+    expect(groupWords({ count: 2, value_aud: '0.00' })).toBe('2 deals')
+  })
+
   it("says a deal's place, and the hold's seconds", () => {
     expect(placeWords(3, 1200)).toBe('Deal 3 of 1,200')
     expect(placeWords(null, 20)).toBeNull()
     expect(updatingIn(5)).toBe('Updating HubSpot in 5 s.')
+  })
+})
+
+describe('dates in words, from the day of the checks (PLAN-V31 choice 34)', () => {
+  const today = CHECKED_ON // 30 Nov 2026
+
+  it("says a close date that passed as overdue, in the checks' own spans", () => {
+    expect(closeWords('2026-11-11', today)).toEqual({ words: 'Overdue 19 days', overdue: true })
+    expect(closeWords('2026-11-29', today)).toEqual({ words: 'Overdue 1 day', overdue: true })
+    // From 60 days, months, as "The close date passed 3 months ago" says it.
+    expect(closeWords('2026-08-28', today)).toEqual({ words: 'Overdue 3 months', overdue: true })
+  })
+
+  it('says a close date still to come in plain words', () => {
+    expect(closeWords('2026-12-08', today)).toEqual({ words: 'Closes in 8 days', overdue: false })
+    expect(closeWords('2026-11-30', today)).toEqual({ words: 'Closes today', overdue: false })
+    expect(closeWords('2026-12-01', today)).toEqual({ words: 'Closes tomorrow', overdue: false })
+    expect(closeWords('2027-03-01', today)).toEqual({
+      words: 'Closes in 3 months',
+      overdue: false,
+    })
+    // Across a year's end, from the calendar, not a 30-day month.
+    expect(closeWords('2027-01-04', '2026-12-28')).toEqual({
+      words: 'Closes in 7 days',
+      overdue: false,
+    })
+  })
+
+  it('says no close date in words', () => {
+    expect(closeWords(null, today)).toEqual({ words: 'No close date', overdue: false })
+  })
+
+  it('says when a deal was created and last contacted', () => {
+    expect(createdWords('2026-11-27', today)).toBe('Created 3 days ago')
+    expect(createdWords('2026-11-30', today)).toBe('Created today')
+    expect(createdWords('2026-10-31', today)).toBe('Created 4 weeks ago')
+    expect(createdWords(null, today)).toBe('No created date')
+    expect(createdWords(undefined, today)).toBe('No created date')
+    expect(lastContactWords('2026-08-28', today)).toBe('Last contact 3 months ago')
+    expect(lastContactWords(null, today)).toBe('No contact on record')
+  })
+
+  it('spans days as the checks do: days, then months from 60 days', () => {
+    expect(spanWords(1)).toBe('1 day')
+    expect(spanWords(59)).toBe('59 days')
+    expect(spanWords(60)).toBe('2 months')
+    expect(spanWords(400)).toBe('13 months')
   })
 })

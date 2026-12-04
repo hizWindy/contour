@@ -15,6 +15,7 @@ from core.ai_tasks import tasks_of
 from core.api import (
     activity,
     ai_tasks,
+    ai_work,
     coresignal,
     data,
     data_edits,
@@ -254,6 +255,7 @@ def create_app() -> FastAPI:
     api.include_router(data.router)  # Admin's Data tab (PLAN-V26 Part 4)
     api.include_router(data_edits.router)  # its edit screens (PLAN-V26 T4-3)
     api.include_router(activity.router)  # one person's Activity page (PLAN-V26 Part 3)
+    api.include_router(ai_work.router)  # my AI work, for the top bar (PLAN-V31 T2-4)
     app.include_router(api)
     _check_operation_ids(app)
     return app

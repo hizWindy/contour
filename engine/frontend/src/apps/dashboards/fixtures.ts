@@ -58,6 +58,10 @@ export const FIRST_MEETINGS: DashboardKpi = {
   amber: true,
   note: 'Plus 1 booked for the weeks ahead.',
   headline: true,
+  // PLAN-V31 choice 31: the furthest behind on the page (5 short of 8), and what is left.
+  lit: true,
+  to_go_line: '5 to go',
+  target_hit: false,
 }
 
 export const CALLS_MADE: DashboardKpi = {
@@ -78,6 +82,8 @@ export const CALLS_MADE: DashboardKpi = {
   amber: false,
   note: 'Counts calls logged in Contour only: our HubSpot copy has no calls of its own in the last 30 days.',
   headline: false,
+  lit: false,
+  to_go_line: '2 to go',
 }
 
 export const CALL_TO_MEETING: DashboardKpi = {
@@ -99,6 +105,9 @@ export const CALL_TO_MEETING: DashboardKpi = {
   amber: false,
   note: '3 of 8 leads called booked a meeting.',
   headline: false,
+  // A rate doesn't add up toward its target: nothing "to go".
+  lit: false,
+  to_go_line: null,
 }
 
 export const WAITING: DashboardKpi = {
@@ -119,6 +128,9 @@ export const WAITING: DashboardKpi = {
   amber: true,
   note: null,
   headline: false,
+  // A count with no target is never lit: its Needs you mark shows it.
+  lit: false,
+  to_go_line: null,
 }
 
 const HUBSPOT = 'https://app.hubspot.com/contacts/12345/company/'
@@ -234,6 +246,8 @@ export const FUNNEL: DashboardFunnel = {
     "Each step shows how many of the last 30 days' new leads got that far. Click a step to see who stopped there.",
   biggest_drop: 'called',
   draft_all: { action: 'draft_follow_up', label: 'Draft all 3', count: 3 },
+  // PLAN-V31 choice 30: one line under the funnel.
+  note: '9 days from first call to first meeting, the median of the last 90 days.',
   steps: [
     {
       key: 'new',
@@ -390,6 +404,8 @@ export const BD_MODULE: DashboardModule = {
   status_word: 'Behind',
   amber: 2,
   starred: false,
+  headline_name: 'First meetings booked',
+  headline_value: '3',
 }
 
 export const OVERVIEW_MODULE: DashboardModule = {
@@ -400,6 +416,9 @@ export const OVERVIEW_MODULE: DashboardModule = {
   status_word: 'On track',
   amber: 0,
   starred: false,
+  // The headline of the module to look at first (the backend's words).
+  headline_name: 'First meetings booked',
+  headline_value: '3',
 }
 
 export const SALES_MODULE: DashboardModule = {
@@ -410,6 +429,8 @@ export const SALES_MODULE: DashboardModule = {
   status_word: 'Watch',
   amber: 1,
   starred: false,
+  headline_name: 'Won this quarter',
+  headline_value: 'A$900K',
 }
 
 /** The list with BD only: one module, so no switcher. */
@@ -461,6 +482,9 @@ export const WON_QUARTER: DashboardKpi = {
   amber: false,
   note: null,
   headline: true,
+  lit: false,
+  to_go_line: 'A$600K to go',
+  target_hit: false,
 }
 
 export const PIPELINE_COVER: DashboardKpi = {
@@ -482,6 +506,7 @@ export const PIPELINE_COVER: DashboardKpi = {
   status_word: 'On track',
   note: 'A$630K weighted, from the open deals due by 31 Dec, against A$600K left to win.',
   headline: false,
+  to_go_line: null,
 }
 
 export const WIN_RATE: DashboardKpi = {
@@ -504,6 +529,9 @@ export const WIN_RATE: DashboardKpi = {
   status_word: 'Watch',
   note: '6 of 20 deals won or lost were won.',
   headline: false,
+  // The furthest behind on the page: 30% against 35% (0.14), the money won 0.12 behind its pace.
+  lit: true,
+  to_go_line: null,
 }
 
 export const QUIET_DEALS: DashboardKpi = {
@@ -527,6 +555,10 @@ export const QUIET_DEALS: DashboardKpi = {
   amber: true,
   note: 'Worth A$600K in all.',
   headline: false,
+  to_go_line: null,
+  // PLAN-V31 choice 30: the quiet deal and the overdue one, each once.
+  risk_value: '1050000.00',
+  risk_line: 'A$1.05M at risk in 2 quiet or overdue deals',
 }
 
 /** Just me: the quarter's target is the team's, so no target line, pace, cover or status. */
@@ -539,6 +571,7 @@ export const WON_QUARTER_ME: DashboardKpi = {
   status: null,
   status_word: null,
   note: "The quarter's target is the team's, so Just me has no target line.",
+  to_go_line: null,
 }
 
 export const PIPELINE_COVER_ME: DashboardKpi = {
@@ -924,7 +957,7 @@ export const OVERVIEW_NOTHING: DashboardOut = {
   ...OVERVIEW,
   answer: {
     verdict: null,
-    line: 'Nothing to show yet. The Overview gathers the other dashboards you can see, and none is open to you yet.',
+    line: 'Nothing to show yet. The Overview gathers the other reports you can see, and none is open to you yet.',
   },
   status: null,
   status_word: null,

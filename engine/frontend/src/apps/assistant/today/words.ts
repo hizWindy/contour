@@ -202,3 +202,13 @@ export const PRESS = 'Press'
 export const TO_SPEAK = 'to speak, on any page.'
 export const LOADING_COUNTS = "Loading today's counts."
 export const COUNTS_FAILED = "Today's counts couldn't be loaded right now."
+
+// --- Home's "Needs you today" (PLAN-V31 T3-2, choice 25) ------------------------------------------
+// Its title and its link are in the first visit (`../words.ts`); these load with its rows.
+
+/** Nothing in the top of Today, in the serif voice. */
+export const NOTHING_NEEDS_YOU = 'Nothing needs you today.'
+/** Its rows couldn't be read: the link to Today still works. */
+export const NEEDS_YOU_FAILED = "What needs you today couldn't be loaded right now."
+/** A pre-read sent to me, as a row's line. */
+export const PRE_READ_FOR_YOU = 'Pre-read for you'

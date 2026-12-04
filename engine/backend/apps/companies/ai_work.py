@@ -1,0 +1,404 @@
+"""Companies' part of a person's AI work (PLAN-V31 T2-4, choice 19): the deal reviews, call
+preps, pre-reads, call notes and research the person started.
+
+`GET /api/v1/ai/work` (core/ai_work.py) lists them for the top bar's "AI working: 2" while they
+run, and for 10 minutes after they end, so the website can say "Deal review ready: Northwind".
+Each kind reads the person's own rows in one small query, on its table's index of who made it,
+with only the columns it needs. Never a job's: the morning search ahead's preps and the morning
+job's pre-reads have no person behind them.
+
+- **The steps** are each kind's own `stage` (T2-2), out of 3 (2 for call notes). Research has none
+  here: its report's page and its run's feed show how it goes.
+- **A restart** can leave a task running with nothing behind it. After its kind's 5 minutes it
+  shows as failed, from the moment it got stuck, with the words its page gives once opened.
+  Nothing here writes: the page fails it for good when it is opened.
+- **Links** are the website pages that show each task. A research opens its report for people
+  with the Research tick, else its run.
+"""
+
+import uuid
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from typing import Final, Protocol
+from urllib.parse import quote
+
+from fastapi import FastAPI
+from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
+
+from apps.companies import meeting_form, notes, prep
+from apps.companies.deals import review
+from apps.companies.deals.models import DealReview
+from apps.companies.meeting_store import FORM_STEPS, form_stage
+from apps.companies.research.models import ResearchReport
+from apps.companies.tables import CallNote, MeetingForm, Prep
+from core.ai_work import MOST, AiKind, AiStatus, AiWorkPart, WorkAsk, WorkItem
+from core.hubspot.models import HubSpotCompany, HubSpotDeal
+from core.runs.models import Run
+
+RUN_GOING: Final = ("queued", "running")
+RESEARCH_TICK: Final = "companies.research"
+
+
+class _Runner(Protocol):
+    def running(self, task_id: uuid.UUID, /) -> bool: ...
+
+
+def _running(app: FastAPI, name: str) -> Callable[[uuid.UUID], bool]:
+    """Whether this backend's runner (in `app.state`) runs a task. No runner yet: none runs."""
+    runner: _Runner | None = getattr(app.state, name, None)
+    if runner is None:
+        return lambda _: False
+    return runner.running
+
+
+def _mine(made_by: InstrumentedAttribute[uuid.UUID | None], ask: WorkAsk) -> ColumnElement[bool]:
+    """The person's own rows. With sign-in off, the rows nobody signed in made."""
+    return made_by.is_(None) if ask.user_id is None else made_by == ask.user_id
+
+
+def _stuck_at(running: bool, since: datetime, minutes: int, now: datetime) -> datetime | None:
+    """When a task with nothing behind it got stuck: `minutes` after `since`, once that has
+    passed. None while it may still be running."""
+    stuck = since + timedelta(minutes=minutes)
+    return None if running or stuck > now else stuck
+
+
+class _Task:
+    """One task's facts, made into an item once its status is known."""
+
+    def __init__(
+        self, kind: AiKind, task_id: uuid.UUID, subject: str, started_at: datetime, link: str
+    ) -> None:
+        self.kind = kind
+        self.task_id = task_id
+        self.subject = subject
+        self.started_at = started_at
+        self.link = link
+
+    def running(self, stage: int | None, steps: int | None) -> WorkItem:
+        return WorkItem(
+            kind=self.kind,
+            id=self.task_id,
+            subject=self.subject,
+            status="running",
+            started_at=self.started_at,
+            link=self.link,
+            stage=stage,
+            steps=steps,
+        )
+
+    def ended(
+        self,
+        ask: WorkAsk,
+        status: AiStatus,
+        finished_at: datetime | None,
+        *,
+        stage: int | None,
+        steps: int | None,
+        error: str | None = None,
+    ) -> WorkItem | None:
+        """The ended task, or None when it ended before `ask.since`."""
+        if finished_at is None or finished_at < ask.since:
+            return None
+        return WorkItem(
+            kind=self.kind,
+            id=self.task_id,
+            subject=self.subject,
+            status=status,
+            started_at=self.started_at,
+            link=self.link,
+            stage=stage,
+            steps=steps,
+            finished_at=finished_at,
+            error=error if status == "failed" else None,
+        )
+
+
+def _kept(items: list[WorkItem | None]) -> list[WorkItem]:
+    return [item for item in items if item is not None]
+
+
+async def deal_reviews(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
+    """The person's deal reviews running now or ended since `ask.since`. The subject is the
+    deal's company, else the deal's name."""
+    running = _running(ask.app, "deal_review_runner")
+    rows = await session.execute(
+        select(
+            DealReview.id,
+            DealReview.hubspot_deal_id,
+            DealReview.status,
+            DealReview.stage,
+            DealReview.error,
+            DealReview.created_at,
+            DealReview.finished_at,
+            HubSpotCompany.name.label("company"),
+            HubSpotDeal.name.label("deal"),
+        )
+        .outerjoin(HubSpotDeal, HubSpotDeal.hubspot_deal_id == DealReview.hubspot_deal_id)
+        .outerjoin(HubSpotCompany, HubSpotCompany.hubspot_id == HubSpotDeal.hubspot_company_id)
+        .where(
+            _mine(DealReview.made_by, ask),
+            or_(DealReview.status == "reviewing", DealReview.finished_at >= ask.since),
+        )
+        .order_by(DealReview.created_at.desc())
+        .limit(MOST)
+    )
+    items: list[WorkItem | None] = []
+    for row in rows.all():
+        task = _Task(
+            "deal_review",
+            row.id,
+            row.company or row.deal or "a deal",
+            row.created_at,
+            f"/deals/{quote(row.hubspot_deal_id, safe='')}",
+        )
+        if row.status == "reviewing":
+            stuck = _stuck_at(running(row.id), row.created_at, review.STUCK_MINUTES, ask.now)
+            items.append(
+                task.running(row.stage, review.STEPS)
+                if stuck is None
+                else task.ended(
+                    ask, "failed", stuck, stage=row.stage, steps=review.STEPS, error=review.STUCK
+                )
+            )
+        else:
+            status: AiStatus = "ready" if row.status == "ready" else "failed"
+            items.append(
+                task.ended(
+                    ask,
+                    status,
+                    row.finished_at,
+                    stage=row.stage,
+                    steps=review.STEPS,
+                    error=row.error,
+                )
+            )
+    return _kept(items)
+
+
+async def call_preps(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
+    """The person's call preps running now or ended since `ask.since`. The link is the company's
+    page: the item's id is the prep's, for the website to open it there."""
+    running = _running(ask.app, "prep_runner")
+    rows = await session.execute(
+        select(
+            Prep.id,
+            Prep.company_key,
+            Prep.company_name,
+            Prep.status,
+            Prep.stage,
+            Prep.error,
+            Prep.created_at,
+            Prep.finished_at,
+        )
+        .where(
+            _mine(Prep.made_by, ask),
+            Prep.trigger == "person",
+            or_(Prep.status == "searching", Prep.finished_at >= ask.since),
+        )
+        .order_by(Prep.created_at.desc())
+        .limit(MOST)
+    )
+    items: list[WorkItem | None] = []
+    for row in rows.all():
+        task = _Task(
+            "call_prep",
+            row.id,
+            row.company_name,
+            row.created_at,
+            f"/companies/{quote(row.company_key, safe='')}",
+        )
+        if row.status == "searching":
+            stuck = _stuck_at(running(row.id), row.created_at, prep.STUCK_MINUTES, ask.now)
+            items.append(
+                task.running(row.stage, prep.STEPS)
+                if stuck is None
+                else task.ended(
+                    ask, "failed", stuck, stage=row.stage, steps=prep.STEPS, error=prep.STUCK_ERROR
+                )
+            )
+        else:
+            status: AiStatus = "ready" if row.status == "ready" else "failed"
+            items.append(
+                task.ended(
+                    ask, status, row.finished_at, stage=row.stage, steps=prep.STEPS, error=row.error
+                )
+            )
+    return _kept(items)
+
+
+async def pre_reads(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
+    """The pre-reads the person asked for, drafting now or ended since `ask.since`. A draft ends
+    when it is drafted; a failed one when it failed (its last change). A redraft keeps the
+    pre-read's first start."""
+    running = _running(ask.app, "meeting_form_runner")
+    rows = await session.execute(
+        select(
+            MeetingForm.id,
+            MeetingForm.company_name,
+            MeetingForm.status,
+            (func.jsonb_array_length(MeetingForm.facts) > 0).label("has_facts"),
+            MeetingForm.error,
+            MeetingForm.created_at,
+            MeetingForm.updated_at,
+            MeetingForm.drafted_at,
+        )
+        .where(
+            _mine(MeetingForm.made_by, ask),
+            MeetingForm.trigger == "person",
+            or_(
+                MeetingForm.status == "drafting",
+                and_(
+                    MeetingForm.status.in_(("draft", "sent")),
+                    MeetingForm.drafted_at >= ask.since,
+                ),
+                and_(MeetingForm.status == "failed", MeetingForm.updated_at >= ask.since),
+            ),
+        )
+        .order_by(MeetingForm.created_at.desc())
+        .limit(MOST)
+    )
+    items: list[WorkItem | None] = []
+    for row in rows.all():
+        task = _Task(
+            "pre_read", row.id, row.company_name, row.created_at, f"/assistant/meetings/{row.id}"
+        )
+        stage = form_stage(row.status, has_facts=bool(row.has_facts))
+        if row.status == "drafting":
+            minutes = meeting_form.STUCK_MINUTES
+            stuck = _stuck_at(running(row.id), row.updated_at, minutes, ask.now)
+            error = meeting_form.STUCK_ERROR
+            items.append(
+                task.running(stage, FORM_STEPS)
+                if stuck is None
+                else task.ended(ask, "failed", stuck, stage=stage, steps=FORM_STEPS, error=error)
+            )
+        elif row.status == "failed":
+            items.append(
+                task.ended(
+                    ask, "failed", row.updated_at, stage=stage, steps=FORM_STEPS, error=row.error
+                )
+            )
+        else:
+            items.append(task.ended(ask, "ready", row.drafted_at, stage=stage, steps=FORM_STEPS))
+    return _kept(items)
+
+
+async def call_notes(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
+    """The person's call notes Claude sorts now or sorted since `ask.since`. A failed sort is
+    one that went to the rep's batch to be sorted by hand: its words are on the card."""
+    running = _running(ask.app, "note_sorter")
+    rows = await session.execute(
+        select(
+            CallNote.id,
+            CallNote.company_name,
+            CallNote.status,
+            CallNote.stage,
+            CallNote.card["unsure"].astext.label("unsure"),
+            CallNote.created_at,
+            CallNote.sorted_at,
+        )
+        .where(
+            _mine(CallNote.made_by, ask),
+            CallNote.stage.is_not(None),
+            or_(CallNote.status == "sorting", CallNote.sorted_at >= ask.since),
+        )
+        .order_by(CallNote.created_at.desc())
+        .limit(MOST)
+    )
+    items: list[WorkItem | None] = []
+    for row in rows.all():
+        task = _Task(
+            "call_notes",
+            row.id,
+            row.company_name or "a call",
+            row.created_at,
+            "/assistant/call-logs",
+        )
+        if row.status == "sorting":
+            stuck = _stuck_at(running(row.id), row.created_at, notes.STUCK_MINUTES, ask.now)
+            items.append(
+                task.running(row.stage, notes.STEPS)
+                if stuck is None
+                else task.ended(
+                    ask,
+                    "failed",
+                    stuck,
+                    stage=row.stage,
+                    steps=notes.STEPS,
+                    error=notes.SORT_STOPPED,
+                )
+            )
+        elif row.stage == notes.STEPS:
+            items.append(
+                task.ended(ask, "ready", row.sorted_at, stage=row.stage, steps=notes.STEPS)
+            )
+        else:
+            error = row.unsure or notes.SORT_FAILED
+            items.append(
+                task.ended(
+                    ask, "failed", row.sorted_at, stage=row.stage, steps=notes.STEPS, error=error
+                )
+            )
+    return _kept(items)
+
+
+async def research(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
+    """The person's research of one company, from the Research tab or the Assistant: running
+    while its run is going, or ended since `ask.since`. A report whose run has ended but isn't
+    filled yet isn't listed: its page fills it when opened."""
+    reports = ask.may(RESEARCH_TICK)
+    rows = await session.execute(
+        select(
+            ResearchReport.id,
+            ResearchReport.company_name,
+            ResearchReport.status,
+            ResearchReport.error,
+            ResearchReport.run_id,
+            ResearchReport.created_at,
+            ResearchReport.finished_at,
+        )
+        .outerjoin(Run, Run.id == ResearchReport.run_id)
+        .where(
+            _mine(ResearchReport.made_by, ask),
+            or_(
+                and_(ResearchReport.status == "running", Run.status.in_(RUN_GOING)),
+                ResearchReport.finished_at >= ask.since,
+            ),
+        )
+        .order_by(ResearchReport.created_at.desc())
+        .limit(MOST)
+    )
+    items: list[WorkItem | None] = []
+    for row in rows.all():
+        if reports:
+            link = f"/research/{row.id}"
+        elif row.run_id is not None:
+            link = f"/runs/{row.run_id}"
+        else:
+            continue  # no page this person may open
+        task = _Task("research", row.id, row.company_name, row.created_at, link)
+        if row.status == "running":
+            items.append(task.running(None, None))
+        else:
+            status: AiStatus = "ready" if row.status == "done" else "failed"
+            items.append(
+                task.ended(ask, status, row.finished_at, stage=None, steps=None, error=row.error)
+            )
+    return _kept(items)
+
+
+AI_WORK: Final = (
+    AiWorkPart(kind="deal_review", ticks=("companies.deals",), read=deal_reviews),
+    AiWorkPart(kind="call_prep", ticks=("companies.call_prep",), read=call_preps),
+    AiWorkPart(kind="pre_read", ticks=("companies.meetings",), read=pre_reads),
+    AiWorkPart(kind="call_notes", ticks=("companies.call_logs",), read=call_notes),
+    # A research's page is its report (the Research tick), else its run (a Lead Finder tick).
+    AiWorkPart(
+        kind="research",
+        ticks=(RESEARCH_TICK, "lead_finder.results", "lead_finder.start_run"),
+        read=research,
+    ),
+)

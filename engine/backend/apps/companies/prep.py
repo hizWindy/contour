@@ -24,6 +24,12 @@ search ahead's own daily cap (jobs.py).
 **Saving.** The prep, its script, its sources and its cost go in `companies.preps`. The request
 goes in the search log, so the daily limit counts it. The pages it found go to the shared memory
 as notes, so the next prep and the Lead Finder reuse them.
+
+**The steps** (PLAN-V31 T2-2). `stage` counts those done, saved as each one starts: 0 reading
+HubSpot (the facts pack), 1 checking the web (the request with web search, which writes the
+script too), 2 writing the script (a request without the web: no web check, or the second try),
+3 ready. A failed prep keeps the step it failed at. While it runs, the answer adds the saved news
+it reads ("Reading 12 news items") and its usual time (`usual_seconds`, from the search log).
 """
 
 import asyncio
@@ -35,7 +41,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Literal
+from typing import Final, Literal
 
 import anthropic
 from pydantic import BaseModel, Field
@@ -72,6 +78,7 @@ from apps.companies.tables import Prep
 from apps.companies.tones import TONE_DEFAULT, TONE_PRESETS, tone_for, tone_words
 from core import work
 from core.ai_tasks import AITaskSettings
+from core.ai_work import StageCount
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import (
     Claude,
@@ -92,6 +99,9 @@ from core.searches.service import log_reply
 log = logging.getLogger(__name__)
 
 APP = "companies"
+WEB_STEP: Final = "prep:web"  # a request with the web check, in the search log
+SCRIPT_STEP: Final = "prep:script"  # a request without it
+STEPS: Final = 3  # reading HubSpot, checking the web, writing the script (`stage` counts them)
 # prep-2 (9 Nov): guided questions with follow-ups. prep-3 (11 Nov): news with no age limit.
 # prep-4 (11 Nov): the call technique and the style notes (PLAN-V14 T1-4).
 # prep-5 (12 Nov): the relationship stage sets the opener (PLAN-V15 T3-3), and the tone preset
@@ -544,8 +554,19 @@ def wait_key(prep_id: uuid.UUID) -> str:
     return f"prep:{prep_id}"
 
 
-def prep_out(prep: Prep, *, made_by: str | None, reused: bool = False) -> PrepOut:
+def usual_step(prep: Prep) -> str:
+    """The step whose usual time a running prep shows: the web check's, unless it has none."""
+    return SCRIPT_STEP if (prep.facts or {}).get("web") is False else WEB_STEP
+
+
+def prep_out(
+    prep: Prep, *, made_by: str | None, reused: bool = False, usual_seconds: int | None = None
+) -> PrepOut:
+    """The prep as the contract has it. `usual_seconds` is sent only while it runs."""
     facts = prep.facts or {}
+    running = prep.status == "searching"
+    news = facts.get("news")
+    reading = running and prep.stage in (1, 2) and isinstance(news, int) and news > 0
     person = (
         PrepPerson(id=prep.contact_id or "", name=prep.person_name, title=prep.person_title)
         if prep.person_name
@@ -575,6 +596,8 @@ def prep_out(prep: Prep, *, made_by: str | None, reused: bool = False) -> PrepOu
         tone_used=tone if (tone := facts.get("tone_used")) in TONE_PRESETS else None,
         stage_used=stage if (stage := facts.get("stage_used")) in STAGE_WORDS else None,
         report_used=bool(facts.get("report_used")),
+        stage_count=StageCount(what="news_items", count=news) if reading else None,
+        usual_seconds=usual_seconds if running else None,
     )
 
 
@@ -784,7 +807,7 @@ class PrepRunner:
             session,
             reply,
             app=APP,
-            step="prep:web" if web else "prep:script",
+            step=WEB_STEP if web else SCRIPT_STEP,
             job_id=prep.id,
             subject=subject,
             prompt_version=PROMPT_VERSION,
@@ -822,9 +845,11 @@ class PrepRunner:
             asker = context.trigger == "person"
             style = await notes_for_prompt(session, prep.made_by, with_mine=asker)
             tone = await tone_for(session, prep.made_by, with_mine=asker)
-            prep.stage = 1  # the facts are in
+            # The facts are in: next the web check, or straight to the script without one.
+            prep.stage = 1 if web else 2
             prep.facts = {
                 "count": len(pack.facts),
+                "news": sum(1 for fact in pack.facts if fact.kind == "memory"),
                 "leads_used": pack.leads_used,
                 "report_used": pack.report_used,
                 "report_id": str(pack.report_id) if pack.report_id is not None else None,
@@ -834,7 +859,6 @@ class PrepRunner:
                 "stage_used": pack.company.relationship.stage,
                 "tone_used": tone,
             }
-            prep.stage = 2  # the web check (or the smaller request) is running
             await session.commit()
 
             budget = Budget(cap_usd=context.cap_usd, max_searches=context.max_searches)
@@ -850,6 +874,9 @@ class PrepRunner:
                 # choice 7). A form miss or a refusal keeps the second try it always had, which
                 # asks for the form.
                 again = after_cut_off(reply)
+                budget.check()  # a cap already reached stops it here, at the step it was on
+                prep.stage = 2  # the second try writes the script without the web
+                await session.commit()
                 reply = await self._ask(
                     session,
                     prep,
@@ -862,7 +889,7 @@ class PrepRunner:
                 )
             if reply.parsed is None:
                 raise _Plain(INCOMPLETE, code="incomplete")
-            prep.stage = 3  # the script is being checked
+            prep.stage = STEPS  # every step is done: code checks the script and saves it
             checked = check_answer(
                 reply.parsed,
                 pack,

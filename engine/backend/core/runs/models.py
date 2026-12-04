@@ -43,6 +43,8 @@ class Run(Base):
         CheckConstraint(_in_list("status", RUN_STATUSES), name="status"),
         Index("ix_runs_app_created_at", "app", text("created_at DESC")),
         Index("ix_runs_status", "status"),
+        # A person's own runs, newest first: their AI work in the top bar (PLAN-V31 T2-4).
+        Index("ix_runs_started_by", "started_by", text("created_at DESC")),
         # A repeated Idempotency-Key finds the same run. Runs without a key don't compete.
         Index(
             "uq_runs_idempotency_key",

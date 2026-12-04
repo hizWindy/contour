@@ -3,8 +3,9 @@
  * same things ("Same thing, same look"), with its parts (`Section`, `ShowFirst`).
  *
  * - **First, the answer:** the result's one badge, the tier line (tier, score, how sure), the
- *   summary, why the research left the company out if it did, and when, who and what it cost. A
- *   report older than the days a report stays fresh says how old it is.
+ *   summary, why the research left the company out if it did, the AI-made mark (PLAN-V31 T2-5),
+ *   and when, who and what it cost. A report older than the days a report stays fresh says how old
+ *   it is. Nobody edits a report, so its mark stays the AI's.
  * - **Then the work:** Why now, the signs (strongest first, each with its date, points and page),
  *   the facts (each with where it came from, how sure, and its page) and what each source said.
  *   On a laptop the facts sit beside the rest, so the numbers are in view while the story is read.
@@ -25,6 +26,7 @@ import type {
 } from '@/api/types'
 import { FromSearchMark, Section, ShowFirst } from '@/apps/lead-finder/lead/card/parts'
 import { CONFIDENCE_WORDS } from '@/apps/lead-finder/lead/card/words'
+import { AiMadeMark } from '@/components/ai-working'
 import { ResultBadge } from '@/components/result-badge'
 import { SourceLink } from '@/components/source-link'
 import { TierLine } from '@/components/tier-mark'
@@ -261,6 +263,7 @@ function Headline({ row, body, now }: { row: ReportOut; body: CompanyReport; now
           </span>
         </p>
       ) : null}
+      <AiMadeMark />
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-caption text-muted-foreground">
         <span>
           {[

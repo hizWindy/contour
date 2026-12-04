@@ -1,0 +1,225 @@
+/**
+ * The Deals list (PLAN-V31 T5-2 to T5-4): each deal in two lines (`row.tsx`), 50 a page, in the
+ * server's order.
+ *
+ * - **Each row has one next step** (T5-4), the button the server picked from its top flag: "Call
+ *   now", "Set a next step", "Fix the close date", "Add a contact" or "Open". The shared module
+ *   (`components/next-step`) names it and says where it goes, as on Reporting's "Do next". A step
+ *   this person can't take opens the deal instead.
+ * - **Newest first** (the default) is one flat list.
+ * - **By rating** puts the deals under Red, Amber and Green, newest first inside each. Each group's
+ *   head says its count and open value for the whole list, not just this page ("3 deals worth
+ *   A$1.25M", from `DealPage.groups`). A click on the head folds the group shut, and again opens
+ *   it. The folds stay while the page is open, on every page of the list.
+ * - **J and K** move through the rows on screen (a folded group's are skipped), each loaded ahead
+ *   for free, and **Enter** opens one, as on the tables (`useListKeyboard`). A pointer resting on
+ *   a row loads its deal first too (`useRowIntent`).
+ * - **Flat rows** in a box with the 10px corner, split by 1px lines. The rows never fade, slide or
+ *   stagger: a list used all day barely moves (principles 02 #20). A group that opens fades in
+ *   once, as every fold does (`Collapsible`).
+ * - **While the next page, order or filter loads,** the rows shown stay, dimmed. The first load
+ *   shows the rows' still shape after 200 ms, at their real size.
+ */
+import { ChevronDown } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { DealPage, DealRating, DealRow } from '@/api/types'
+import { dealNextStep, NextStepButton, useNextStepAccess } from '@/components/next-step'
+import { Pager } from '@/components/pager'
+import { Pending } from '@/components/skeletons'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useListKeyboard } from '@/hooks/useListKeyboard'
+import { useRowIntent } from '@/hooks/useRowIntent'
+import { pluralise } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import { PAGE_SIZE, RATINGS } from './params'
+import { RatingMark } from './rating'
+import { DealRowView } from './row'
+import { DEALS, groupWords, RATING_WORDS, type DealSort } from './words'
+
+/** The box the rows sit in: flat, with the 10px corner, the rows split by 1px lines. */
+const BOX = 'flex flex-col divide-y overflow-hidden rounded-lg border bg-card'
+
+/** How many rows of shapes show while the first page loads. */
+const LOADING_ROWS = 8
+
+/** The rows' still shape while the first page loads, as tall as real rows. */
+function PendingRows() {
+  return (
+    <Pending label="Loading the deals.">
+      <ul className={BOX}>
+        {Array.from({ length: LOADING_ROWS }, (_, index) => (
+          <li key={index} className="flex flex-col gap-1.5 px-4 py-3">
+            <div className="flex items-center justify-between gap-6">
+              <Skeleton className={cn('h-5', index % 2 === 0 ? 'w-2/5' : 'w-1/3')} />
+              <Skeleton className="h-6 w-48 max-md:hidden" />
+            </div>
+            <div className="flex items-center justify-between gap-6">
+              <Skeleton className={cn('h-5', index % 2 === 0 ? 'w-1/2' : 'w-2/5')} />
+              <Skeleton className="h-8 w-24 max-md:hidden" />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Pending>
+  )
+}
+
+/** The rows of a page under their ratings, red, then amber, then green, in the server's order. */
+function byRating(items: readonly DealRow[]): { rating: DealRating; rows: DealRow[] }[] {
+  return RATINGS.map((rating) => ({
+    rating,
+    rows: items.filter((row) => row.rating === rating),
+  })).filter((group) => group.rows.length > 0)
+}
+
+export interface DealListProps {
+  /** The page from the server, or nothing yet. */
+  page: DealPage | undefined
+  sort: DealSort
+  /** The list is everyone's: each row says whose it is. */
+  everyone: boolean
+  /** From 0. */
+  pageIndex: number
+  onPageChange: (index: number) => void
+  /** A deal's own address, carrying the list. */
+  hrefOf: (dealId: string) => string
+  onOpen: (dealId: string) => void
+  /** J and K landed on a row, or the pointer rested on it: its page may load first. */
+  onIntent: (dealId: string) => void
+  /** A page, order or filter is loading: the rows shown stay, dimmed. */
+  loading: boolean
+  /** Shown in the box when there are no deals. */
+  empty: ReactNode
+}
+
+export function DealList({
+  page,
+  sort,
+  everyone,
+  pageIndex,
+  onPageChange,
+  hrefOf,
+  onOpen,
+  onIntent,
+  loading,
+  empty,
+}: DealListProps) {
+  const [active, setActive] = useState<string | null>(null)
+  const [folded, setFolded] = useState<ReadonlySet<DealRating>>(() => new Set())
+  const boxRef = useRef<HTMLDivElement>(null)
+  const rowIntent = useRowIntent(onIntent)
+  const access = useNextStepAccess()
+
+  const items = page?.items ?? []
+  const grouped = sort === 'rating'
+  // J and K move through the rows on screen: a folded group's are skipped.
+  const ids = items.filter((row) => !grouped || !folded.has(row.rating)).map((row) => row.deal_id)
+
+  useListKeyboard({
+    enabled: ids.length > 0,
+    ids,
+    activeId: active,
+    onActiveChange: (id) => {
+      setActive(id)
+      onIntent(id)
+    },
+    onOpen,
+    containerRef: boxRef,
+  })
+
+  // Keep the active row in view as J and K move it.
+  useEffect(() => {
+    if (!active) return
+    const row = boxRef.current?.querySelector(`[data-row-id="${CSS.escape(active)}"]`)
+    row?.scrollIntoView({ block: 'nearest' })
+  }, [active])
+
+  if (!page) return loading ? <PendingRows /> : null
+
+  const today = page.checked_on
+  const rowOf = (row: DealRow) => {
+    const href = hrefOf(row.deal_id)
+    // The deal's own page carries the list, as its name's link does.
+    const step = dealNextStep(row, access, href)
+    return (
+      <DealRowView
+        key={row.deal_id}
+        row={row}
+        today={today}
+        href={href}
+        active={row.deal_id === active}
+        everyone={everyone}
+        action={step ? <NextStepButton action={step} context={row.name} /> : null}
+        onOpen={onOpen}
+      />
+    )
+  }
+  const fold = (rating: DealRating, open: boolean): void => {
+    setFolded((before) => {
+      const next = new Set(before)
+      if (open) next.delete(rating)
+      else next.add(rating)
+      return next
+    })
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div
+        ref={boxRef}
+        aria-busy={loading || undefined}
+        className={cn('transition-opacity', loading && items.length > 0 && 'opacity-60')}
+        {...rowIntent}
+      >
+        {items.length === 0 ? (
+          <div className={cn(BOX, 'px-4 py-6')}>{empty}</div>
+        ) : grouped ? (
+          <div className="flex flex-col gap-4">
+            {byRating(items).map(({ rating, rows }) => {
+              const total = page.groups?.[rating]
+              const open = !folded.has(rating)
+              return (
+                <Collapsible
+                  key={rating}
+                  open={open}
+                  onOpenChange={(next) => {
+                    fold(rating, next)
+                  }}
+                  className="flex flex-col gap-2"
+                >
+                  <h2 className="text-ui">
+                    <CollapsibleTrigger className="group flex w-fit items-center gap-2 rounded-md py-1 pr-2 text-left font-semibold hover:text-foreground touch:min-h-11">
+                      <ChevronDown
+                        aria-hidden="true"
+                        className="size-4 shrink-0 transition-transform duration-(--duration-fast) ease-(--ease) group-data-[state=closed]:-rotate-90"
+                      />
+                      <RatingMark rating={rating} />{' '}
+                      {/* The space keeps "Red" and "3 deals" apart in the button's name. */}
+                      <span>{total ? groupWords(total) : pluralise(rows.length, 'deal')}</span>
+                    </CollapsibleTrigger>
+                  </h2>
+                  <CollapsibleContent>
+                    <ul aria-label={`${RATING_WORDS[rating]} deals`} className={BOX}>
+                      {rows.map(rowOf)}
+                    </ul>
+                  </CollapsibleContent>
+                </Collapsible>
+              )
+            })}
+          </div>
+        ) : (
+          <ul aria-label={DEALS} className={BOX}>
+            {items.map(rowOf)}
+          </ul>
+        )}
+      </div>
+      {page.total > 0 ? (
+        <Pager
+          page={{ pageIndex, pageSize: PAGE_SIZE, total: page.total }}
+          onPageChange={onPageChange}
+        />
+      ) : null}
+    </div>
+  )
+}

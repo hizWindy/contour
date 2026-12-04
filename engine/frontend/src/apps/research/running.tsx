@@ -3,15 +3,19 @@
  * report's findings stream (`use-findings.ts`), with its source's link. New lines join at the end,
  * so nothing moves while it is read. The report follows on the same page when the research ends.
  *
- * - **Status:** a still dot in the progress colour, and when it started and who started it
- *   (DESIGN.md: nothing pulses).
+ * - **Status:** the shared "AI is working" piece (PLAN-V31 T2-3), "Researching Northwind", as the
+ *   card's heading, that you can leave, then when it started and who started it. Research counts no
+ *   steps: its findings are its progress. "Finished researching Northwind" once the findings end,
+ *   while the report is filled. Nothing pulses (DESIGN.md).
  * - **A company it couldn't research** (the run's `company_failed` or `company_skipped`) says so
  *   with the run's own reason. The page then shows the report as failed, with why.
- * - **A screen reader** hears the page's one live line (`report.tsx`), never each finding.
+ * - **A screen reader** hears the page's one live line (`report.tsx`), never each finding: the
+ *   piece says none of its own (`announce`).
  */
 import { CircleAlert } from 'lucide-react'
 import { useId } from 'react'
 import type { ReportRow } from '@/api/types'
+import { AiWorking, aiTask } from '@/components/ai-working'
 import { SourceLink } from '@/components/source-link'
 import { Card } from '@/components/ui/card'
 import type { FeedItem } from '@/hooks/run-events'
@@ -24,7 +28,6 @@ import {
   FIRST_FINDING,
   foundWords,
   LOST,
-  researchingWords,
   startedLine,
 } from './words'
 
@@ -82,14 +85,16 @@ export function ResearchRunning({
   const lines = state.feed.filter((item) => SHOWN.has(item.type))
   return (
     <Card role="region" aria-labelledby={titleId} className="gap-4 px-6">
-      <div className="flex items-start gap-3">
-        <span aria-hidden="true" className="mt-2 size-2 shrink-0 rounded-xs bg-progress" />
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 id={titleId} className="text-section font-semibold text-balance text-foreground">
-            {researchingWords(row.company)}
-          </h2>
-          <p className="text-caption text-muted-foreground">{startedLine(row)}</p>
-        </div>
+      <div className="flex flex-col gap-1">
+        <AiWorking
+          {...aiTask('research', row.company)}
+          state={state.finished ? 'done' : 'working'}
+          canLeave
+          announce={false}
+          titleAs="h2"
+          titleId={titleId}
+        />
+        <p className="pl-7 text-caption text-pretty text-muted-foreground">{startedLine(row)}</p>
       </div>
       {lines.length > 0 ? (
         <ul

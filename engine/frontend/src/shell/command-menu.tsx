@@ -59,10 +59,10 @@ function PageItem({ item, onSelect }: { item: NavItem; onSelect: (to: string) =>
 
 /**
  * Home, then each project's pages and its own actions, a group each, in the menu's order: a project
- * drawn above Home in the menu (Dashboards, `aboveHome`) comes before Home here too. While something
- * is typed, Home comes first and the projects go best match first (`command-order.ts`), since
- * Enter takes the first entry that matches at all. It reads what is typed from the menu itself, so
- * it is drawn inside the `Command`.
+ * drawn above Home in the menu (`aboveHome`; none since PLAN-V31) comes before Home here too. While
+ * something is typed, Home comes first and the projects go best match first (`command-order.ts`),
+ * since Enter takes the first entry that matches at all. It reads what is typed from the menu
+ * itself, so it is drawn inside the `Command`.
  */
 function ProjectGroups({ go, run }: CommandsProps) {
   const me = useMe().data
@@ -101,8 +101,8 @@ function ProjectGroups({ go, run }: CommandsProps) {
 
 /**
  * Jump to any page, or run an action, from the keyboard: Ctrl+K (Cmd+K on a Mac) opens it from
- * anywhere, also while typing in a field. It lists Dashboards (above Home, as the menu does,
- * PLAN-V30 choice 18), Home, each project's pages and its own actions (the Assistant's "Log a call",
+ * anywhere, also while typing in a field. It lists Home, each project's pages and its own actions
+ * in the menu's order (Reporting first, PLAN-V31 choice 24; the Assistant's "Log a call",
  * PLAN-V17 T3-7, PLAN-V22 T2-1), the projects still to be developed, the Admin tabs, and a few
  * actions. Only the projects this person may use are listed.
  */

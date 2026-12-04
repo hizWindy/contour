@@ -19,7 +19,7 @@
  * "Add to HubSpot" when it is nowhere (PLAN-V23 T1-6), is its own part (`company.tsx`).
  */
 import { useQueryClient } from '@tanstack/react-query'
-import { Hourglass, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { useTeam } from '@/api/hooks/meetings'
@@ -45,6 +45,7 @@ import {
   SummaryField,
   TaskList,
 } from '@/apps/companies/call-logs/note-parts'
+import { NoteSorting } from '@/apps/companies/call-logs/note-sorting'
 import {
   callTypesOf,
   changeLabel,
@@ -53,7 +54,7 @@ import {
   KIND_LABELS,
   removedChangeWords,
   removedTaskWords,
-  SORTING,
+  sortingName,
   UNDO,
   type CallType,
 } from '@/apps/companies/call-logs/words'
@@ -61,7 +62,6 @@ import { useNoHubSpotUser } from '@/auth/hubspot-user'
 import { ChipGroup, Segmented } from '@/components/motion'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Skeleton } from '@/components/ui/skeleton'
 import { dueDateText } from '@/lib/due-date'
 import { formatDateTime } from '@/lib/format'
 import { CompanyPart, type CompanyVoice } from './company'
@@ -134,22 +134,6 @@ const KIND_OPTIONS = (Object.keys(KIND_LABELS) as TaskKind[]).map((kind) => ({
 }))
 
 // --- A call -------------------------------------------------------------------------------------------
-
-/** While the server sorts the note: the word with the hourglass, over still grey lines. */
-function SortingPart() {
-  return (
-    <div className="flex flex-col gap-3">
-      <p role="status" className="flex items-center gap-2 text-muted-foreground">
-        <Hourglass aria-hidden="true" className="size-4 shrink-0" />
-        {SORTING}
-      </p>
-      <div aria-hidden="true" className="flex flex-col gap-2">
-        <Skeleton className="h-4 w-11/12" />
-        <Skeleton className="h-4 w-2/3" />
-      </div>
-    </div>
-  )
-}
 
 /** A change typed into the call: what the server is told, and the same change on screen at once. */
 export type EditCall = (patch: CallNotePatch, apply: (note: CallNoteOut) => CallNoteOut) => void
@@ -591,7 +575,12 @@ export function CallLayout({
             ) : null}
           </>
         ) : (
-          <SortingPart />
+          // While the server sorts it: the shared piece, as on its card in Call logs (PLAN-V31 T2-3).
+          <NoteSorting
+            company={sortingName(note, draft.company.found?.name)}
+            stage={note?.stage}
+            usualSeconds={note?.usual_seconds}
+          />
         )
       ) : null}
     </div>

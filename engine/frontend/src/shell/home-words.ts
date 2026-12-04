@@ -10,6 +10,9 @@ import { parseMoney } from '@/lib/money'
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
+/** The title over the projects' quick actions on Home (PLAN-V31 T3-2, choice 25). */
+export const QUICK_ACTIONS = 'Quick actions'
+
 /** How many days the Runs and cost card looks back, today included. */
 export const COST_DAYS = 30
 /** How many days with a run the card draws as bars. */

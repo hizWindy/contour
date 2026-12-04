@@ -8,8 +8,10 @@
  *   "Saving." then "Saved." fade in under it. A failed save keeps the rep's words and says why,
  *   with Try again; one that fails after the rep has left the page says so in a toast.
  * - **Each says who wrote it:** "Written by AI" until the rep changes it, then "Edited by you",
- *   as soon as the words differ. The mark fades from one to the other (`FadeSwap`). Each shows
- *   its sources under it as call prep's chips (a fact's id, with where it came from in a tooltip).
+ *   as soon as the words differ: the shared AI-made mark, short, as the section's note and the
+ *   draft's part already say to check it (PLAN-V31 T2-5). The mark fades from one to the other
+ *   (`FadeSwap`). Each shows its sources under it as call prep's chips (a fact's id, with where it
+ *   came from in a tooltip).
  * - **The box follows the server** while the rep has nothing unsaved in it: a draft or a redraft
  *   writes the AI's words in, and a save shows what the server keeps. A summary the rep changed
  *   stays as it is through a redraft: the server keeps it.
@@ -21,12 +23,13 @@
  * - **A failed draft** says what went wrong, with Try again, in the draft's steps at the top of the
  *   form (`draft-progress.tsx`, PLAN-V18 T2-4). The boxes stay, so the rep can write them by hand.
  */
-import { Cpu, PenLine, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { toast } from 'sonner'
 import { isStillDrafting, useEditMeetingForm, useRedraftMeetingForm } from '@/api/hooks/meetings'
 import type { FormSummariesPatch, MeetingFormOut, SummaryBy } from '@/api/types'
 import { useCanWrite } from '@/auth/can'
+import { AiMadeMark } from '@/components/ai-working'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -38,7 +41,6 @@ import { FormSection } from './form-section'
 import { SUMMARY_MAX_CHARS, SUMMARY_NAMES, type SummaryName } from './rules'
 import type { SaveState } from './use-blank'
 import {
-  EDITED_BY_YOU,
   LEFT_EMPTY,
   leftNotSavedWords,
   NOTHING_FROM_AI,
@@ -50,22 +52,14 @@ import {
   THE_SUMMARIES,
   tooLongWords,
   withEstimate,
-  WRITTEN_BY_AI,
 } from './words'
 import { SaveNote } from './your-part'
 
-/** "Written by AI" or "Edited by you": an icon and a word, in quiet text. */
+/** "Written by AI" or "Edited by you": the shared AI-made mark, short, fading from one to the other. */
 function SummaryMark({ by }: { by: SummaryBy }) {
-  const Icon = by === 'ai' ? Cpu : PenLine
   return (
     <FadeSwap swapKey={by} className="inline-flex">
-      <span
-        data-slot="summary-mark"
-        className="inline-flex items-center gap-1.5 text-caption text-muted-foreground"
-      >
-        <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-        {by === 'ai' ? WRITTEN_BY_AI : EDITED_BY_YOU}
-      </span>
+      <AiMadeMark brief edited={by !== 'ai'} />
     </FadeSwap>
   )
 }

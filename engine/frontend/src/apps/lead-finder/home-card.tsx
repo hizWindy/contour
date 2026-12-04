@@ -314,6 +314,21 @@ function LastRun() {
   )
 }
 
+/**
+ * "Start a run" among Home's quick actions (PLAN-V31 T3-2, choice 25): the same page as the card's
+ * own button, as a quiet outline, so the card's stays Home's one Navy button.
+ */
+export function StartRunAction() {
+  return (
+    <Button asChild variant="outline" className="touch:h-11">
+      <Link to="/start">
+        <MapPinned aria-hidden="true" />
+        Start a run
+      </Link>
+    </Button>
+  )
+}
+
 export function LeadFinderHomeCard() {
   const canResults = useCan('lead_finder.results')
   const canRuns = useCan('lead_finder.results', 'lead_finder.start_run')

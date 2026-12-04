@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { guideText, type CallGuide, type GuideLine } from './playbook'
-import { applyEdits, lineSlot, parseSlot } from './script-layers'
+import { applyEdits, lineSlot, parseSlot, scriptEdited } from './script-layers'
 
 function line(text: string, sources: string[] = ['F7']): GuideLine {
   return { text, why: sources.length ? 'HubSpot: Perth office' : null, sources, icon: 'lease' }
@@ -166,6 +166,18 @@ describe('a person’s line edits over the draft', () => {
     const text = guideText(shown, 'Jason Reeds')
     expect(text).toContain('1) Staying or going?\n   If "Move": Who is helping you?')
     expect(text).not.toContain('Renew or move?')
+  })
+})
+
+describe('whether the person changed the script (PLAN-V31 T2-5)', () => {
+  it("is the AI's until a line is edited, in any part, and again after a reset", () => {
+    const guide = draft()
+    expect(scriptEdited(guide)).toBe(false)
+    for (const slot of ['opener.0', 'why_now.0', 'question.1', 'if_they_say.0', 'goal']) {
+      expect(scriptEdited(applyEdits(guide, [{ slot, text: 'My own words.' }])), slot).toBe(true)
+    }
+    // A reset removes the edit: the draft is back.
+    expect(scriptEdited(applyEdits(guide, []))).toBe(false)
   })
 })
 

@@ -41,7 +41,7 @@ describe.each([
 ])('the Sales pipeline, on %s', (_width, size) => {
   it('answers its question, then won this quarter, pipeline cover, win rate and quiet deals', async () => {
     size()
-    renderAt('/dashboards/sales', { me: ADMIN, list: listOf([SALES_MODULE]) })
+    renderAt('/reporting/sales', { me: ADMIN, list: listOf([SALES_MODULE]) })
     const question = await salesShown()
     expect(question).toHaveTextContent(
       'Probably. A$900K won of A$1.5M this quarter. Forecast A$1.53M by 31 Dec. 1 deal has gone quiet.',
@@ -68,7 +68,7 @@ describe.each([
 
 describe('the money won against the pace', () => {
   it('says every number in words: won, the target, the forecast and where we should be today', async () => {
-    renderAt('/dashboards/sales', { me: ADMIN, list: listOf([SALES_MODULE]) })
+    renderAt('/reporting/sales', { me: ADMIN, list: listOf([SALES_MODULE]) })
     await salesShown()
     const chart = screen.getByRole('region', {
       name: "Won this quarter against the target's pace",
@@ -94,7 +94,7 @@ describe('the money won against the pace', () => {
   })
 
   it('lists the deals won on a click, newest first, and lets them go with Show all', async () => {
-    const { user } = renderAt('/dashboards/sales', { me: ADMIN, list: listOf([SALES_MODULE]) })
+    const { user } = renderAt('/reporting/sales', { me: ADMIN, list: listOf([SALES_MODULE]) })
     await salesShown()
     const chart = screen.getByRole('region', {
       name: "Won this quarter against the target's pace",
@@ -119,7 +119,7 @@ describe('the money won against the pace', () => {
   })
 
   it('has no target or pace on Just me, and the cards say why in the server’s words', async () => {
-    renderAt('/dashboards/sales?scope=me', { me: ADMIN, list: listOf([SALES_MODULE]) })
+    renderAt('/reporting/sales?scope=me', { me: ADMIN, list: listOf([SALES_MODULE]) })
     await salesShown()
     const chart = screen.getByRole('region', {
       name: "Won this quarter against the target's pace",
@@ -146,7 +146,7 @@ describe('the money won against the pace', () => {
 
 describe('the open deals by stage', () => {
   it('shows each stage’s open deals and what counts, in words, and lists a stage’s deals on a click', async () => {
-    const { user } = renderAt('/dashboards/sales', { me: ADMIN, list: listOf([SALES_MODULE]) })
+    const { user } = renderAt('/reporting/sales', { me: ADMIN, list: listOf([SALES_MODULE]) })
     await salesShown()
     const chart = screen.getByRole('region', { name: 'Open deals by stage' })
     expect(
@@ -179,7 +179,7 @@ describe('the open deals by stage', () => {
 
 describe('Do next and its buttons', () => {
   it('groups the deals by what each needs, each named by its deal', async () => {
-    renderAt('/dashboards/sales', { me: ADMIN, list: listOf([SALES_MODULE]) })
+    renderAt('/reporting/sales', { me: ADMIN, list: listOf([SALES_MODULE]) })
     await salesShown()
     const list = screen.getByRole('region', { name: 'Do next' })
     expect(
@@ -204,7 +204,7 @@ describe('Do next and its buttons', () => {
   })
 
   it('Move the date opens the deal on the Deals tab, where the date is moved', async () => {
-    renderAt('/dashboards/sales', { me: ADMIN, list: listOf([SALES_MODULE]) })
+    renderAt('/reporting/sales', { me: ADMIN, list: listOf([SALES_MODULE]) })
     await salesShown()
     expect(screen.getByRole('link', { name: 'Move the date, Northwind - Fitout' })).toHaveAttribute(
       'href',
@@ -213,7 +213,7 @@ describe('Do next and its buttons', () => {
   })
 
   it('Draft a nudge, Send the proposal and Hand over to Ops each open a task card, and send nothing', async () => {
-    const { user, server } = renderAt('/dashboards/sales', {
+    const { user, server } = renderAt('/reporting/sales', {
       me: ADMIN,
       list: listOf([SALES_MODULE]),
     })
@@ -245,7 +245,7 @@ describe('Do next and its buttons', () => {
   })
 
   it('leaves out Move the date without the Deals tick, and a deal’s name opens its company', async () => {
-    renderAt('/dashboards/sales', {
+    renderAt('/reporting/sales', {
       me: meAs('staff', ['dashboards.sales', 'companies.companies', 'companies.call_logs']),
       list: listOf([SALES_MODULE]),
     })

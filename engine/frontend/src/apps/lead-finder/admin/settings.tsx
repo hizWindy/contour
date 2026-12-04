@@ -18,11 +18,12 @@
  * this month's use shows right under it, where the limit is changed: "Live voice this month: 42
  * minutes, about US$0.51 of US$4.00." It is read only where the limit is on the page.
  *
- * Dashboards targets (PLAN-V30 choice 5): the BD and Sales targets in a group of their own. A target
- * may be blank (the field's `nullable`): an empty box says "No target", and saving it blank takes
- * the target line and the status off that number. The BD team's name is the first text setting: a
- * normal text box, kept as typed and saved on one line. A changed target shows at once on the
- * dashboards, and the page says so for that group.
+ * Reporting targets (PLAN-V30 choice 5; Dashboards targets until PLAN-V31 T3-1): the BD and Sales
+ * targets in a group of their own, with the switches for two of Reporting's numbers. A target may
+ * be blank (the field's `nullable`): an empty box says "No target", and saving it blank takes the
+ * target line and the status off that number. The BD team's name is the first text setting: a
+ * normal text box, kept as typed and saved on one line. A change shows at once in Reporting, and
+ * the page says so for that group.
  *
  * AI tasks (PLAN-V31 T1-5): one row for each kind of request to Claude, drawn by `ai-tasks.tsx`
  * for the Platform admin. Each change there saves at once, so this group has no Save button of its
@@ -101,7 +102,7 @@ function LiveVoiceMonth() {
 }
 
 /**
- * What a blank value means, in words: a model left blank is the main model; a Dashboards target
+ * What a blank value means, in words: a model left blank is the main model; a Reporting target
  * left blank is no target (PLAN-V30 choice 5); a blank name, like the BD team's, is not set.
  */
 function blankWords(field: SettingField): string {
@@ -345,14 +346,14 @@ export default function AdminSettingsTab() {
   const count = Object.keys(changed).length
 
   const save = (): void => {
-    // Targets alone show on the dashboards at once: the server counts them again with the new one.
+    // Reporting's settings alone show there at once: the server counts again with the new ones.
     const targetsOnly = Object.keys(changed).every((key) => groupFor(key) === 'dashboards')
     update.mutate(changed, {
       onSuccess: () => {
         setDrafts({})
         toast(
           targetsOnly
-            ? 'Targets saved. The dashboards show them at once.'
+            ? 'Settings saved. Reporting shows them at once.'
             : 'Settings saved. They apply from the next run.',
         )
       },
@@ -370,7 +371,7 @@ export default function AdminSettingsTab() {
             ) : (
               <>
                 {open === 'dashboards'
-                  ? 'Targets show on the dashboards at once.'
+                  ? 'Each change shows in Reporting at once.'
                   : 'Applies from the next run.'}{' '}
                 Left today across every run: <Money value={settings.data.daily_left_usd} />.
               </>

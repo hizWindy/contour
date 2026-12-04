@@ -13,9 +13,12 @@
  *   send leads. A failure, a stop or a limit says so plainly, with "Open the run". The research
  *   lands in the Research tab too (PLAN-V29 T3-4): for people with the Research tick, either end
  *   adds "Open the report", its page there, and the tab's lists are read again.
- * - **Status:** a still dot and what it has cost so far while it runs (DESIGN.md: nothing pulses).
+ * - **Status:** while it runs, the shared "AI is working" piece (PLAN-V31 T2-3), "Researching
+ *   Northwind", as its heading, and what it has cost so far. Research counts no steps: its findings
+ *   are its progress. The panel follows you to every page, so it doesn't say you can leave. Nothing
+ *   pulses (DESIGN.md).
  * - **A screen reader** hears one polite line as a research starts and one as it ends, from the
- *   panel's one live region, never each finding.
+ *   panel's one live region, never each finding: the piece says none of its own (`announce`).
  * - **Hide** takes one away. The run goes on, and it is on the Runs page.
  * - **On a phone** it spans the screen's width at the bottom, above the safe area.
  */
@@ -30,6 +33,7 @@ import { researchKeys } from '@/api/hooks/research'
 import { queryKeys } from '@/api/query'
 import { reportPath } from '@/apps/research/params'
 import { useCan, useCanWrite } from '@/auth/can'
+import { AiWorking, aiTask } from '@/components/ai-working'
 import { SendToHubSpotDialog } from '@/components/hubspot/send-to-hubspot-dialog'
 import { SourceLink } from '@/components/source-link'
 import { Button } from '@/components/ui/button'
@@ -51,7 +55,6 @@ import {
   OPEN_THE_REPORT,
   OPEN_THE_RUN,
   RESEARCH_NAME,
-  researchingWords,
   soFarWords,
   startedWords,
 } from './research-words'
@@ -208,25 +211,31 @@ function ResearchItem({ research }: { research: Research }) {
     >
       <div className="flex items-start gap-3">
         {end ? (
-          leadId ? (
-            <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-pass" />
-          ) : (
-            <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-review" />
-          )
+          <>
+            {leadId ? (
+              <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-pass" />
+            ) : (
+              <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-review" />
+            )}
+            <h2 id={titleId} className="min-w-0 flex-1 font-semibold text-balance">
+              {end}
+            </h2>
+          </>
         ) : (
-          // Live: a still dot in the progress colour. Nothing pulses (DESIGN.md "Motion").
-          <span aria-hidden="true" className="mx-1 mt-1.5 size-2 shrink-0 rounded-xs bg-progress" />
-        )}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <h2 id={titleId} className="font-semibold text-balance">
-            {end ?? researchingWords(name)}
-          </h2>
-          {!end ? (
-            <p className="text-caption text-muted-foreground">
+          // Live: the shared piece, still. Nothing pulses (DESIGN.md "Motion").
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <AiWorking
+              {...aiTask('research', name)}
+              state="working"
+              announce={false}
+              titleAs="h2"
+              titleId={titleId}
+            />
+            <p className="pl-7 text-caption text-muted-foreground">
               {soFarWords(formatMoney(state.costUsd))}
             </p>
-          ) : null}
-        </div>
+          </div>
+        )}
         <Button
           type="button"
           variant="ghost"

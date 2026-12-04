@@ -1,6 +1,7 @@
 """Tells the core about the Lead Finder: its name, endpoints, schema, rules check and runs."""
 
 from apps.lead_finder.ai_tasks import TASKS as AI_TASKS
+from apps.lead_finder.ai_work import AI_WORK
 from apps.lead_finder.api import router
 from apps.lead_finder.api_round import router as round_router
 from apps.lead_finder.company_leads import COMPANY_LEADS
@@ -54,4 +55,5 @@ APP = AppSpec(
     dashboard_facts=DASHBOARD_FACTS,  # the leads it sent to HubSpot, for the Dashboards (PLAN-V30)
     coresignal_tracked=tracked_leads,  # its open leads, read again monthly (PLAN-V30 T2-3)
     ai_tasks=AI_TASKS,  # its rows in Admin's AI tasks (PLAN-V31 choice 11)
+    ai_work=AI_WORK,  # its runs, for the top bar's AI work (PLAN-V31 T2-4)
 )

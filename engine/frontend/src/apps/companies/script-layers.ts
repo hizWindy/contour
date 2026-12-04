@@ -62,6 +62,21 @@ export function draftKey(guide: CallGuide): string {
     .join('\n')
 }
 
+/**
+ * The person changed a line of the script: the AI-made mark says "Edited by you" (PLAN-V31 T2-5).
+ * A reset brings the draft back, and with it "Written by AI".
+ */
+export function scriptEdited(guide: CallGuide): boolean {
+  const lines: GuideLine[] = [
+    ...guide.opener,
+    ...guide.whyNow,
+    ...guide.questions,
+    ...guide.ifTheySay.map((item) => item.answer),
+    ...(guide.goal ? [guide.goal] : []),
+  ]
+  return lines.some((line) => line.edited !== undefined)
+}
+
 /** The person's line over the draft's: their text, no sources, marked Yours. */
 function yours(slot: string, text: string, draft: GuideLine | undefined): GuideLine {
   return {

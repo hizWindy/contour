@@ -484,7 +484,9 @@ describe.each([
     // In To confirm: sorted first, as a new call is, then there to check and send.
     const list = await screen.findByRole('list', { name: 'Calls to confirm' })
     const card = await within(list).findByRole('article', { name: 'Northwind Sample Pty Ltd' })
-    expect(within(card).getByText('Sorting the note.')).toBeInTheDocument()
+    expect(
+      within(card).getByText('Reading your note on Northwind Sample Pty Ltd'),
+    ).toBeInTheDocument()
     expect(
       await within(card).findByText(
         'Jo says the Perth lease now ends in June 2028.',
@@ -492,7 +494,7 @@ describe.each([
         { timeout: 5000 },
       ),
     ).toBeInTheDocument()
-    expect(within(card).queryByText('Sorting the note.')).toBeNull()
+    expect(card.querySelector('[data-slot=ai-working]')).toBeNull()
     expect(screen.getByRole('tab', { name: /^To confirm/ })).toHaveTextContent('To confirm 2')
   }, 15_000)
 

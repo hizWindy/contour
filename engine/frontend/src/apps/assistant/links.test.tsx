@@ -193,7 +193,7 @@ describe("Call logs' count in the menu", () => {
 })
 
 describe("Home's Companies card", () => {
-  it("keeps the count and the search, and Call logs' quick buttons went to the Assistant's card", async () => {
+  it("keeps the count, and Call logs' quick buttons went to the Assistant's card", async () => {
     asLaptop()
     stubBackend()
     renderAt('/')
@@ -201,8 +201,12 @@ describe("Home's Companies card", () => {
     expect(
       await screen.findByRole('region', { name: 'Assistant' }, { timeout: LAZY }),
     ).toBeInTheDocument()
-    expect(companiesCard().getByRole('searchbox')).toBeInTheDocument()
     expect(companiesCard().queryByRole('link', { name: /to confirm|a look/ })).toBeNull()
+    // Its search box is one of Home's quick actions since PLAN-V31 T3-2: on Home once.
+    expect(companiesCard().queryByRole('searchbox')).toBeNull()
+    expect(
+      within(screen.getByRole('region', { name: 'Quick actions' })).getByRole('searchbox'),
+    ).toBeInTheDocument()
   })
 })
 

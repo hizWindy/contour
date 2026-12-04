@@ -95,7 +95,9 @@ import { useVKeyOn } from '../voice/v-switch'
 import { ADD_TASK, EMAIL_THE_TEAM, TODAY, TODAY_PURPOSE } from '../words'
 import {
   callsRows,
+  companyHref,
   companyOf,
+  dealHref,
   dealRowId,
   dealStepsOf,
   meetingRowId,
@@ -167,15 +169,6 @@ import {
 const TodayLogCall = lazy(() => import('./log-call'))
 // The Deals tab's task dialog (PLAN-V29 T5-6): its code loads the first time a line asks for it.
 const DealTaskDialog = lazy(() => import('@/apps/deals/task-dialog'))
-
-function companyHref(key: string): string {
-  return `/companies/${encodeURIComponent(key)}`
-}
-
-/** A deal's page on the Deals tab, in my deals' list. */
-function dealHref(dealId: string): string {
-  return `/deals/${encodeURIComponent(dealId)}`
-}
 
 /** A deal's one action as a HubSpot task, due today, on its company and the deal (choice 37). */
 function taskOf(step: TodayDealStep, day: string): AssistantTaskIn {

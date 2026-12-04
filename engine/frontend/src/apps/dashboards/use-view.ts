@@ -1,27 +1,13 @@
 /**
- * What the dashboards' views share (PLAN-V30 T4-1 to T4-3): what this person may open, the part of
- * a chart that is picked (a step, a bar, a stage, the money won) with the list under it, and the
- * dashboards' names.
+ * What the reports' views share (PLAN-V30 T4-1 to T4-3): the part of a chart that is picked (a
+ * step, a bar, a stage, the money won) with the list under it, and the reports' names. What this
+ * person may open is a next step's (`useNextStepAccess`, PLAN-V31 T4-2).
  */
 import { useRef, useState, type RefObject } from 'react'
-import { useMe } from '@/api/hooks/auth'
 import { useDashboards } from '@/api/hooks/dashboards'
 import type { DashboardScope } from '@/api/types'
-import { canUse } from '@/auth/can'
-import { hubSpotUserOf } from '@/auth/hubspot-user'
 import { useStill } from '@/components/motion/use-still'
-import type { RowAccess } from './actions'
 import { moduleName } from './params'
-
-/** What this person may open, beyond the buttons the server already chose for them. */
-export function useRowAccess(): RowAccess {
-  const me = useMe().data
-  return {
-    companies: canUse(me, 'companies.companies'),
-    deals: canUse(me, 'companies.deals'),
-    hubspot: hubSpotUserOf(me) !== 'none',
-  }
-}
 
 export interface ChartPick<T> {
   picked: T | null

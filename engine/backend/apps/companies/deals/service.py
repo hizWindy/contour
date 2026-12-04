@@ -6,10 +6,17 @@ deal's page and its review. The routes are in api_deals.py.
   our copy only. It is the Deals tab's own, behind its tick: `GET /companies/team` stays as it is
   for pre-reads and follow-ups.
 - **The list** (`deal_list`): the active deals of one owner (or everyone's), each with its checks
-  (`checks.py`, free), red first, then amber, then green; then more flags first, then the more
-  important top flag (the rules' order), then the sooner close date (none last), then the name.
-  It is worked out whole, then paged, so "Next deal" (J and K) follows the same order
-  (`deal_page`'s `previous` and `next`). The checks run in a thread: many deals at once.
+  (`checks.py`, free), in one of two orders (PLAN-V31 choice 32): newest first by HubSpot's
+  created date (the default; a deal with no created date last), or by rating, red, then amber,
+  then green, newest first inside each; then the name and the id. `q` (words in a name) and
+  `flag` (one of the rules' flags, T4-2) narrow it, then `rating`. It is worked out whole, then
+  paged, so "Next deal" (J and K) follows the same order (`deal_page`'s `previous` and `next`),
+  and each rating group's count and open value are the whole list's (`groups`). The checks run
+  in a thread: many deals at once.
+- **A row's next-step button** (`NEXT_STEPS`, choice 35) comes from its top flag: Call now,
+  Set a next step, Fix the close date, Add a contact, or Open.
+- **Today and the Assistant** keep the most urgent order (`urgent`): red first, then more flags,
+  the more important top flag (the rules' order) and the sooner close date (none last).
 - **One deal** (`deal_page`): its facts, checks, the stage's missing fields and next steps, its
   review and its fills. Free: it never starts a review, so the website may fetch it ahead (on a
   pointer resting on a row) without spending anything.
@@ -26,10 +33,11 @@ No name of a deal, a company or a person goes to a log line here.
 
 import asyncio
 import uuid
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Final
+from decimal import Decimal
+from typing import Final, Literal
 
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,6 +46,7 @@ from apps.companies.deals import review as reviews
 from apps.companies.deals import store, visibility
 from apps.companies.deals.checks import (
     MELBOURNE,
+    CheckId,
     DealChecks,
     DealFacts,
     check_deal,
@@ -57,9 +66,13 @@ from apps.companies.deals.schemas import (
     DealPage,
     DealPerson,
     DealRow,
+    DealSort,
+    GroupTotal,
     MissingOut,
+    NextStep,
     OwnerChoice,
     RatingCounts,
+    RatingGroups,
 )
 from apps.companies.deals.store import DealRecord
 from apps.companies.deals.update import deal_not_found, fills_of, review_not_found
@@ -69,10 +82,26 @@ from core.config import Settings
 from core.hubspot.mapping import load_field_map
 from core.hubspot.models import HubSpotDeal
 from core.hubspot.owners import hubspot_user, shown_name
+from core.searches.usual import usual_seconds
 
 RATING_ORDER: Final = {"red": 0, "amber": 1, "green": 2}
 EVERYONE: Final = "everyone"
 ME: Final = "me"
+CENT: Final = Decimal("0.01")
+# The list's two orders (`DealSort`), and the most urgent one Today and the Assistant keep.
+ListOrder = Literal["newest", "rating", "urgent"]
+
+# Each top flag's next-step button (PLAN-V31 choice 35). A deal with no flag: open.
+NEXT_STEPS: Final[Mapping[CheckId, NextStep]] = {
+    "close_date_passed": "fix_close_date",
+    "no_next_step": "set_next_step",
+    "no_contact": "call_now",
+    "stuck_in_stage": "call_now",
+    "senior_not_contacted": "add_contact",
+    "no_decision_maker": "add_contact",
+    "incumbent_or_competitor": "open",
+    "few_contacts": "add_contact",
+}
 
 # The words (PLAN-V15 "Words for errors": what happened, then what to do).
 NOT_LINKED: Final = (
@@ -107,6 +136,32 @@ def refused(error: reviews.ReviewRefused) -> Problem:
     """A review that can't start, in its own words: 404 for a deal our copy hasn't, else 409."""
     status = 404 if error.code == "deal_not_found" else 409
     return Problem(status, error.title, error.detail, code=error.code)
+
+
+UNKNOWN_FLAG_DETAIL: Final = (
+    "This link filters deals by a flag we don't know. Open Deals without it."
+)
+
+
+def unknown_flag() -> Problem:
+    return Problem(
+        422,
+        "We can't filter deals by that",
+        UNKNOWN_FLAG_DETAIL,
+        code="unknown_flag",
+        errors=[{"field": "query.flag", "message": UNKNOWN_FLAG_DETAIL}],
+    )
+
+
+def known_flag(value: str | None) -> CheckId | None:
+    """The `flag` filter, checked against the rules' flags (rules.yaml): None for none (or
+    blank), else the flag. An unknown one is a 422 in plain words (`unknown_flag`)."""
+    if value is None or not value.strip():
+        return None
+    known = {rule.id for rule in load_rules().checks}
+    if value not in known:
+        raise unknown_flag()
+    return value
 
 
 # --- The rows ----------------------------------------------------------------------------------
@@ -144,6 +199,10 @@ def _row(record: DealRecord, facts: DealFacts, checks: DealChecks, today: date) 
         owner_id=deal.owner_id,
         owner=deal.owner,
         hubspot_url=deal.hubspot_url,
+        created_in_hubspot=deal.created_in_hubspot,
+        next_step=NEXT_STEPS[top.id] if top is not None else "open",
+        flag_ids=[result.id for result in checks.results if result.state == "flag"],
+        stage_entered=facts.stage_entered,
     )
 
 
@@ -152,7 +211,7 @@ def _check_all(facts: Sequence[DealFacts], today: date, quiet_days: int) -> list
     return [check_deal(item, today=today, quiet_days=quiet_days) for item in facts]
 
 
-async def _rate(records: Sequence[DealRecord], today: date, quiet_days: int) -> list[Rated]:
+async def rate_all(records: Sequence[DealRecord], today: date, quiet_days: int) -> list[Rated]:
     """Every deal's facts (read from its rows here), checks (in a thread, as a long list keeps
     the event loop busy) and row."""
     facts = [record.facts for record in records]
@@ -163,12 +222,20 @@ async def _rate(records: Sequence[DealRecord], today: date, quiet_days: int) -> 
     ]
 
 
-def _order(rated: Sequence[Rated]) -> list[Rated]:
+def _newest(row: DealRow) -> tuple[bool, int]:
+    """HubSpot's created date, newest first; a deal with none last."""
+    created = row.created_in_hubspot
+    return (created is None, -created.toordinal() if created is not None else 0)
+
+
+UrgentKey = tuple[int, int, int, date, str, str]
+
+
+def _urgent_key(ranks: Mapping[CheckId, int]) -> Callable[[Rated], UrgentKey]:
     """Red first, then amber, then green; more flags first; the more important top flag first
     (the rules' order); the sooner close date (none last); then the name and the id."""
-    ranks = {rule.id: rank for rank, rule in enumerate(load_rules().checks)}
 
-    def key(item: Rated) -> tuple[int, int, int, date, str, str]:
+    def key(item: Rated) -> UrgentKey:
         row = item.row
         top = ranks.get(row.top_flag.id, len(ranks)) if row.top_flag is not None else len(ranks)
         return (
@@ -180,22 +247,62 @@ def _order(rated: Sequence[Rated]) -> list[Rated]:
             row.deal_id,
         )
 
-    return sorted(rated, key=key)
+    return key
+
+
+def _newest_key(item: Rated) -> tuple[bool, int, str, str]:
+    """Newest first (see `_newest`), then the name and the id."""
+    row = item.row
+    return (*_newest(row), row.name.casefold(), row.deal_id)
+
+
+def _rating_key(item: Rated) -> tuple[int, bool, int, str, str]:
+    """Red, then amber, then green; newest first inside each; then the name and the id."""
+    row = item.row
+    return (RATING_ORDER[row.rating], *_newest(row), row.name.casefold(), row.deal_id)
+
+
+def order_of(rated: Sequence[Rated], sort: ListOrder = "urgent") -> list[Rated]:
+    """The deals in one of the list's orders (`newest` or `rating`), or the most urgent first
+    (`urgent`, Today's and the Assistant's)."""
+    if sort == "newest":
+        return sorted(rated, key=_newest_key)
+    if sort == "rating":
+        return sorted(rated, key=_rating_key)
+    ranks = {rule.id: rank for rank, rule in enumerate(load_rules().checks)}
+    return sorted(rated, key=_urgent_key(ranks))
 
 
 async def in_order(
     records: Sequence[DealRecord], *, settings: Settings, now: datetime
 ) -> list[Rated]:
-    """These deals, rated and in the list's order (the Assistant's `open_deal`, PLAN-V29 T5-6)."""
+    """These deals, rated, the most urgent first (the Assistant's `open_deal`, PLAN-V29 T5-6)."""
     today = now.astimezone(MELBOURNE).date()
-    return _order(await _rate(records, today, settings.today_quiet_days))
+    return order_of(await rate_all(records, today, settings.today_quiet_days))
 
 
-def _matches(row: DealRow, rating: str | None, q: str | None) -> bool:
-    if rating is not None and row.rating != rating:
+def _matches(row: DealRow, q: str | None, flag: CheckId | None) -> bool:
+    """Words in the deal's or company's name, and the flag among its flags."""
+    if flag is not None and flag not in row.flag_ids:
         return False
     words = " ".join((q or "").casefold().split())
     return not words or words in f"{row.name} {row.company_name}".casefold()
+
+
+def _total(rows: Sequence[DealRow]) -> GroupTotal:
+    """How many deals, and the sum of their amounts (one with no amount adds nothing)."""
+    value = sum((row.amount_aud for row in rows if row.amount_aud is not None), Decimal(0))
+    return GroupTotal(count=len(rows), value_aud=value.quantize(CENT))
+
+
+def groups_of(rows: Sequence[DealRow]) -> RatingGroups:
+    """Each rating group's count and open value, and all of them together."""
+    return RatingGroups(
+        all=_total(rows),
+        red=_total([row for row in rows if row.rating == "red"]),
+        amber=_total([row for row in rows if row.rating == "amber"]),
+        green=_total([row for row in rows if row.rating == "green"]),
+    )
 
 
 @dataclass(frozen=True)
@@ -205,8 +312,9 @@ class Listed:
     owner: str
     owner_name: str | None
     sentence: str | None
-    rows: list[Rated]  # after `rating` and `q`
-    counts: RatingCounts  # before `rating` and `q`
+    rows: list[Rated]  # after `q`, `flag` and `rating`
+    counts: RatingCounts  # before `rating`, `q` and `flag`
+    groups: RatingGroups  # after `q` and `flag`, before `rating`
     today: date
 
 
@@ -237,8 +345,11 @@ async def ordered(
     q: str | None,
     settings: Settings,
     now: datetime,
+    sort: ListOrder = "urgent",
+    flag: CheckId | None = None,
 ) -> Listed:
-    """The active deals of one owner, or everyone's, rated and in the list's order."""
+    """The active deals of one owner, or everyone's, rated and in this order (the list's `sort`,
+    or the most urgent first for Today), narrowed by `q`, `flag` and `rating`."""
     today = now.astimezone(MELBOURNE).date()
     owner_id, everyone, owner_name, empty = await _owner_of(session, access, owner)
     records: list[DealRecord] = []
@@ -246,18 +357,20 @@ async def ordered(
         records = await store.active_records(session, owner_id=None if everyone else owner_id)
         records = [item for item in records if visibility.may_see_deal(access, item.deal.owner_id)]
     await session.commit()  # it only read: nothing is held while the checks run
-    rated = _order(await _rate(records, today, settings.today_quiet_days))
+    rated = order_of(await rate_all(records, today, settings.today_quiet_days), sort)
     counts = RatingCounts(
         red=sum(item.row.rating == "red" for item in rated),
         amber=sum(item.row.rating == "amber" for item in rated),
         green=sum(item.row.rating == "green" for item in rated),
     )
+    narrowed = [item for item in rated if _matches(item.row, q, flag)]
     return Listed(
         owner=owner,
         owner_name=owner_name,
         sentence=empty,
-        rows=[item for item in rated if _matches(item.row, rating, q)],
+        rows=[item for item in narrowed if rating is None or item.row.rating == rating],
         counts=counts,
+        groups=groups_of([item.row for item in narrowed]),
         today=today,
     )
 
@@ -276,9 +389,19 @@ async def deal_list(
     offset: int,
     settings: Settings,
     now: datetime,
+    sort: DealSort = "newest",
+    flag: CheckId | None = None,
 ) -> DealPage:
     found = await ordered(
-        session, access, owner=owner, rating=rating, q=q, settings=settings, now=now
+        session,
+        access,
+        owner=owner,
+        rating=rating,
+        q=q,
+        settings=settings,
+        now=now,
+        sort=sort,
+        flag=flag,
     )
     return DealPage(
         owner=found.owner,
@@ -287,6 +410,7 @@ async def deal_list(
         items=[item.row for item in found.rows[offset : offset + limit]],
         total=len(found.rows),
         counts=found.counts,
+        groups=found.groups,
         limit=limit,
         offset=offset,
         checked_on=found.today,
@@ -384,11 +508,21 @@ async def deal_page(
     settings: Settings,
     runner: ReviewRunner,
     now: datetime,
+    sort: DealSort = "newest",
+    flag: CheckId | None = None,
 ) -> DealOut:
-    """One active deal, free: it never starts a review. `owner`, `rating` and `q` are the list's,
-    for where the deal sits in it (Next deal)."""
+    """One active deal, free: it never starts a review. `owner`, `rating`, `q`, `sort` and `flag`
+    are the list's, for where the deal sits in it (Next deal)."""
     found = await ordered(
-        session, access, owner=owner, rating=rating, q=q, settings=settings, now=now
+        session,
+        access,
+        owner=owner,
+        rating=rating,
+        q=q,
+        settings=settings,
+        now=now,
+        sort=sort,
+        flag=flag,
     )
     ids = [item.row.deal_id for item in found.rows]
     position = ids.index(deal_id) if deal_id in ids else None
@@ -400,7 +534,7 @@ async def deal_page(
             raise deal_not_found()
         if not record.active:
             raise deal_not_active()
-        [item] = await _rate([record], found.today, settings.today_quiet_days)
+        [item] = await rate_all([record], found.today, settings.today_quiet_days)
     record, facts, checks = item.record, item.facts, item.checks
     playbook = load_playbook()
     play = playbook.play(facts.pipeline, facts.stage)
@@ -441,7 +575,7 @@ async def deal_page(
         missing_words=missing_words(missing),
         next_steps=list(play.next_steps),
         stage_listed=play.listed,
-        review=review_out(row) if row is not None else None,
+        review=await review_now(session, row) if row is not None else None,
         review_can_start=can_start,
         review_note=note,
         fills=fills,
@@ -451,6 +585,15 @@ async def deal_page(
         next=link(position + 1) if position is not None else None,
         checked_on=found.today,
     )
+
+
+async def review_now(
+    session: AsyncSession, row: DealReview, *, reused: bool = False
+) -> DealReviewOut:
+    """The review as the contract has it, with a review's usual time while it runs (PLAN-V31
+    T2-2), read from the search log at most once a minute."""
+    usual = await usual_seconds(session, reviews.STEP) if row.status == "reviewing" else None
+    return review_out(row, reused=reused, usual_seconds=usual)
 
 
 async def open_review(
@@ -488,7 +631,7 @@ async def open_review(
         raise review_running()  # one made with a research report this person can't see
     if started.new:
         runner.start(started.review.id, reviews.ReviewContext.of(settings, reports=access.reports))
-    return review_out(started.review, reused=started.reused), started.reused
+    return await review_now(session, started.review, reused=started.reused), started.reused
 
 
 async def read_review(
@@ -512,4 +655,4 @@ async def read_review(
         await session.refresh(row)
     if not reviews.may_see(row, reports=access.reports):
         raise review_not_found()
-    return review_out(row)
+    return await review_now(session, row)

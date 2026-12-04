@@ -1,8 +1,9 @@
 /**
- * The Dashboards pages use what is started for them while their code downloads (PLAN-V7 C1, as the
+ * The Reporting pages use what is started for them while their code downloads (PLAN-V7 C1, as the
  * other projects' pages do): one request for the list and one for each dashboard, each made once,
  * and every one used by the page. A module this website hasn't built is never asked for, and
- * nothing is asked for someone without a Dashboards tick. Only reads.
+ * nothing is asked for someone without a dashboard's tick. An old `/dashboards` address starts what
+ * its new `/reporting` address asks for (PLAN-V31 T3-1). Only reads.
  */
 import { waitFor } from '@testing-library/react'
 import type { ComponentType } from 'react'
@@ -42,44 +43,44 @@ interface PageCase {
 
 const PAGES: PageCase[] = [
   {
-    name: 'Dashboards: the list, to open the one that opens first',
-    address: '/dashboards',
-    pattern: '/dashboards',
+    name: 'Reporting: the list, to open the one that opens first',
+    address: '/reporting',
+    pattern: '/reporting',
     page: () => import('./index'),
     asks: ['GET /dashboards?scope=team'],
   },
   {
     name: 'BD pipeline: the list and the dashboard, side by side',
-    address: '/dashboards/bd',
-    pattern: '/dashboards/:module',
+    address: '/reporting/bd',
+    pattern: '/reporting/:module',
     page: () => import('./index'),
     asks: ['GET /dashboards?scope=team', 'GET /dashboards/bd?scope=team'],
   },
   {
     name: 'BD pipeline, Just me',
-    address: '/dashboards/bd?scope=me',
-    pattern: '/dashboards/:module',
+    address: '/reporting/bd?scope=me',
+    pattern: '/reporting/:module',
     page: () => import('./index'),
     asks: ['GET /dashboards?scope=me', 'GET /dashboards/bd?scope=me'],
   },
   {
     name: 'Sales pipeline',
-    address: '/dashboards/sales',
-    pattern: '/dashboards/:module',
+    address: '/reporting/sales',
+    pattern: '/reporting/:module',
     page: () => import('./index'),
     asks: ['GET /dashboards?scope=team', 'GET /dashboards/sales?scope=team'],
   },
   {
     name: 'Overview, Just me',
-    address: '/dashboards/overview?scope=me',
-    pattern: '/dashboards/:module',
+    address: '/reporting/overview?scope=me',
+    pattern: '/reporting/:module',
     page: () => import('./index'),
     asks: ['GET /dashboards?scope=me', 'GET /dashboards/overview?scope=me'],
   },
   {
     name: 'A module not built yet: the list only',
-    address: '/dashboards/claims',
-    pattern: '/dashboards/:module',
+    address: '/reporting/claims',
+    pattern: '/reporting/:module',
     page: () => import('./index'),
     asks: ['GET /dashboards?scope=team'],
   },
@@ -89,7 +90,7 @@ describe.each([
   ['a laptop (1440px)', asLaptop],
   ['a phone (390px)', asPhone],
 ])(
-  'the Dashboards pages use what is started for them while their code downloads, on %s',
+  'the Reporting pages use what is started for them while their code downloads, on %s',
   (_width, size) => {
     it.each(PAGES)('$name', async ({ address, pattern, page, asks }) => {
       size()
@@ -129,7 +130,7 @@ describe.each([
       expect([...calls.keys()].sort()).toEqual([...asks].sort())
     })
 
-    it('asks for nothing for someone without a Dashboards tick', async () => {
+    it('asks for nothing for someone without a dashboard tick', async () => {
       size()
       const calls = stalledBackend()
       const client = createTestQueryClient()
@@ -144,7 +145,8 @@ describe.each([
       }
       client.setQueryData(queryKeys.auth.me(), staff)
       await import('./prefetch')
-      prefetchPage(routes, { pathname: '/dashboards', search: '' }, client)
+      prefetchPage(routes, { pathname: '/reporting', search: '' }, client)
+      prefetchPage(routes, { pathname: '/reporting/bd', search: '' }, client)
       prefetchPage(routes, { pathname: '/dashboards/bd', search: '' }, client)
       await vi.dynamicImportSettled()
       await new Promise((resolve) => {
@@ -154,3 +156,21 @@ describe.each([
     })
   },
 )
+
+// PLAN-V31 T3-1: a bookmark or link to the tab's old address starts the same requests as the new
+// one, on its way there.
+describe('the old addresses', () => {
+  it.each([
+    ['/dashboards', '', ['GET /dashboards?scope=team']],
+    ['/dashboards/bd', '?scope=me', ['GET /dashboards?scope=me', 'GET /dashboards/bd?scope=me']],
+  ])('%s%s starts what its new address asks for', async (pathname, search, asks) => {
+    asLaptop()
+    const calls = stalledBackend()
+    const client = createTestQueryClient()
+    client.setQueryData(queryKeys.auth.me(), { state: 'off' })
+    prefetchPage(routes, { pathname, search }, client)
+    await waitFor(() => {
+      expect([...calls.keys()].sort()).toEqual([...asks].sort())
+    })
+  })
+})

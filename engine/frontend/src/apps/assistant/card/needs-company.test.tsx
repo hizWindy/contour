@@ -309,7 +309,7 @@ describe('saved at once (choice 17)', () => {
     // Said once: the server's line about North Wind isn't shown again above it.
     expect(within(found).queryByText(NOT_THERE)).toBeNull()
     // Not sorted, and nothing to sort or preview until its company is picked.
-    expect(within(found).queryByText('Sorting the note.')).toBeNull()
+    expect(found.querySelector('[data-slot=note-sorting]')).toBeNull()
     expect(within(found).queryByRole('textbox', { name: 'The note' })).toBeNull()
     expect(of(API.notePreview)).toHaveLength(0)
     expect(server.saved()?.status).toBe('needs_company')

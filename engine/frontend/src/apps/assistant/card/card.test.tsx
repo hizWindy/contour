@@ -12,6 +12,7 @@ import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
 import type { AssistantCommand, CallNoteOut, CallNotePatch } from '@/api/types'
 import { FakeMic, type FakeMicOptions } from '@/apps/companies/call-notes/mic/fake-mic'
+import { AI_MADE, EDITED_BY_YOU } from '@/components/ai-working'
 import { mockApi, type Answer } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import {
@@ -574,6 +575,52 @@ describe('typing in a call, and Later (PLAN-V23 T4-2)', () => {
     const found = await card()
     expect(within(found).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
     expect(within(found).queryByRole('button', { name: 'Later' })).toBeNull()
+  })
+})
+
+describe('the AI-made mark (PLAN-V31 T2-5)', () => {
+  /** Who wrote the card's words last: `ai` or `you`. */
+  function markBy(found: HTMLElement): string | null {
+    return found.querySelector('[data-slot=ai-made]')?.getAttribute('data-by') ?? null
+  }
+
+  it('a card from a command says AI wrote it, then "Edited by you" once a box changes', async () => {
+    const { user } = show(typed(taskCommand()))
+    const found = await card()
+    expect(within(found).getByText(AI_MADE)).toBeInTheDocument()
+    expect(markBy(found)).toBe('ai')
+    // The card's name is still the read-back alone.
+    expect(found).toHaveAccessibleName(
+      'Add a task for you: send Sample Logistics the quote, due Fri 27 Nov.',
+    )
+    await user.type(within(found).getByRole('textbox', { name: 'What to do' }), ' today')
+    expect(within(found).getByText(EDITED_BY_YOU)).toBeInTheDocument()
+    expect(markBy(found)).toBe('you')
+    expect(within(found).queryByText(AI_MADE)).toBeNull()
+  })
+
+  it('a call: the note AI sorted says so, and "Edited by you" once the rep changes it', async () => {
+    const { user } = show(typed(callCommand()), { answers: callAnswers() })
+    const found = await card()
+    const summary = await within(found).findByRole('textbox', { name: 'The note' })
+    expect(markBy(found)).toBe('ai')
+    await user.click(summary)
+    await user.type(summary, ' Wants three options.')
+    await user.tab()
+    await waitFor(() => {
+      expect(markBy(found)).toBe('you')
+    })
+    expect(within(found).getByText(EDITED_BY_YOU)).toBeInTheDocument()
+  })
+
+  it('an empty card has no mark: no AI wrote its words', async () => {
+    const { user } = show({ kind: 'empty', action: 'task' })
+    const found = await card()
+    const what = await within(found).findByRole('textbox', { name: 'What to do' })
+    expect(markBy(found)).toBeNull()
+    await user.type(what, 'Send Jo the plans')
+    expect(markBy(found)).toBeNull()
+    expect(within(found).queryByText(EDITED_BY_YOU)).toBeNull()
   })
 })
 

@@ -115,9 +115,6 @@ export const REPORT_LOAD_FAILED = "This report couldn't be loaded."
 export const LOADING_REPORT = 'Loading the report.'
 export const RESEARCH_AGAIN = 'Research again'
 
-export function researchingWords(name: string): string {
-  return `Researching ${name}`
-}
 /** "Started 2 minutes ago by Jo Sample." */
 export function startedByWords(row: Pick<ReportRow, 'created_at' | 'started_by'>): string {
   const by = row.started_by ? ` by ${row.started_by}` : ''
@@ -126,7 +123,8 @@ export function startedByWords(row: Pick<ReportRow, 'created_at' | 'started_by'>
 export function startedLine(row: Pick<ReportRow, 'created_at' | 'started_by'>): string {
   return `${startedByWords(row)} Each finding shows here as it arrives, then the report.`
 }
-export const FIRST_FINDING = 'Searching the web. The first finding shows here as it arrives.'
+/** In the five verbs of AI work (PLAN-V31 choice 15). */
+export const FIRST_FINDING = 'Checking the web. The first finding shows here as it arrives.'
 export const FINDINGS_SO_FAR = 'Findings so far'
 /** The stream ended and the report isn't in yet: it is being filled. */
 export const FILLING = 'The research is done. Its report is on its way.'

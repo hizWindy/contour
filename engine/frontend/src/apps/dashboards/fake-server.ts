@@ -1,5 +1,5 @@
 /**
- * A fake backend for the Dashboards tests (PLAN-V30 T3-1, T4-1 to T4-3). It answers as the routes do
+ * A fake backend for Reporting's tests (PLAN-V30 T3-1, T4-1 to T4-3). It answers as the routes do
  * (`apps/dashboards/api.py`, `service.py`), in their own words, keeps the star between requests,
  * and records every request, so a test can check what was asked and how often. Made-up names only
  * (`fixtures.ts`).
@@ -23,8 +23,8 @@ const API = '/api/v1'
 /** The backend's words (`service.py`), for the tests to check against. */
 export const WORDS = {
   notFound: {
-    title: "We can't find that dashboard",
-    detail: 'It may not be built yet. Go back to Dashboards and pick one there.',
+    title: "We can't find that report",
+    detail: 'It may not be built yet. Go back to Reporting and pick one there.',
   },
   noLink: {
     title: 'Just me needs your HubSpot user',
@@ -32,13 +32,12 @@ export const WORDS = {
       'Your account has no HubSpot user, so there are no numbers of your own. Whole team still shows.',
   },
   noScope: {
-    title: 'This dashboard has no Just me',
+    title: 'This report has no Just me',
     detail: 'It shows the whole team only. Pick Whole team.',
   },
   noAccount: {
     title: 'Nobody is signed in',
-    detail:
-      'A star is kept for each person, so it needs sign-in. The first dashboard opens for now.',
+    detail: 'A star is kept for each person, so it needs sign-in. The first report opens for now.',
   },
   forbidden: { title: 'Not allowed', detail: "You don't have access to BD pipeline." },
 } as const

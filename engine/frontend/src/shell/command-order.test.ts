@@ -10,8 +10,11 @@ import { byBestMatch } from './command-order'
 
 const OFF: SignIn = { state: 'off' }
 
-/** The menu's order: Dashboards first, above Home (PLAN-V30 choice 18), then PLAN-V29's. */
-const MENU = ['Dashboards', 'Companies', 'Research', 'Deals', 'Assistant', 'Lead Finder']
+/**
+ * The projects in menu order: Reporting first, right after Home (PLAN-V31 choice 24), then
+ * PLAN-V29's. Home and Admin aren't projects.
+ */
+const MENU = ['Reporting', 'Companies', 'Research', 'Deals', 'Assistant', 'Lead Finder']
 
 const names = (search: string, signIn: SignIn = OFF): string[] =>
   byBestMatch(MODULES, signIn, search).map((module) => module.name)
@@ -36,11 +39,13 @@ describe("Ctrl+K's projects, while something is typed", () => {
     expect(names('zzzz')).toEqual(MENU)
   })
 
-  it('find Dashboards by its words, and never by the words other pages are found by', () => {
-    // PLAN-V30 choice 18: Dashboards comes first, so a word that only brushed past its letters
-    // would open it instead of the page asked for (Enter takes the first entry that matches).
-    for (const word of ['dashboards', 'dash', 'kpi', 'targets', 'bd', 'funnel', 'first meetings']) {
-      expect(names(word)[0], word).toBe('Dashboards')
+  it('find Reporting by its words, its old name too, and never by the words other pages are found by', () => {
+    // Reporting is the first project, so a word that only brushed past its letters would open it
+    // instead of the page asked for (Enter takes the first entry that matches). It was Dashboards
+    // until PLAN-V31 (choice 22): someone who still types that finds it (choice 23).
+    const words = ['reporting', 'report', 'dashboard', 'dashboards', 'dash', 'kpi', 'targets', 'bd']
+    for (const word of [...words, 'funnel', 'first meetings']) {
+      expect(names(word)[0], word).toBe('Reporting')
     }
     const theirs: [string, string][] = [
       ['csv', 'Lead Finder'],

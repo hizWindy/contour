@@ -86,9 +86,9 @@ export interface AppModule {
   /** Its quiet colour (DESIGN.md "Project colour"), for its icon tiles, menu icon and Home card. */
   tone?: ProjectTone
   /**
-   * Drawn above Home, in the menu and in Ctrl+K while nothing is typed: Dashboards, first in the
-   * menu (PLAN-V30 choice 18). Only for a project with one page, which the menu draws as a plain
-   * link. Optional, off by default.
+   * Drawn above Home, in the menu and in Ctrl+K while nothing is typed. Only for a project with one
+   * page, which the menu draws as a plain link. Optional, off by default. Dashboards used it
+   * (PLAN-V30 choice 18) until it became Reporting, under Home (PLAN-V31 choice 24): none does now.
    */
   aboveHome?: boolean
   /** What the project does, in one sentence, for its card on Home. */
@@ -100,6 +100,17 @@ export interface AppModule {
   homeCards?: readonly HomeCard[]
   /** One sentence under the greeting on Home, like what the last run found. Optional. */
   homeLine?: ComponentType
+  /**
+   * What needs the person today, first on Home, right under the greeting (PLAN-V31 choice 25: the
+   * Assistant's top 3 of Today). It asks for its own data and keeps its room while that comes, so
+   * nothing under it jumps. Optional.
+   */
+  homeToday?: ComponentType
+  /**
+   * Its quick actions on Home, beside what needs you today, like the Lead Finder's "Start a run"
+   * (PLAN-V31 choice 25). Each shows only to someone it is open to. Optional.
+   */
+  homeActions?: readonly HomeAction[]
   /** Where the project stands, for its plain Home card (the last run, the leads). Optional. */
   summary?: ComponentType
   /**
@@ -159,6 +170,22 @@ export interface HomeCard {
    * fallback, so it may be a `lazy` component.
    */
   late?: boolean
+}
+
+/**
+ * A quick action on Home that a project brings (`AppModule.homeActions`), like "Start a run": a
+ * link drawn as a button, or a small form, like "Find a company". Home draws the ones this person
+ * may use under one title, in Home's order of the projects.
+ */
+export interface HomeAction {
+  /** A short name for code and tests, like "start-run". */
+  id: string
+  /** Any of these ticks shows it. Omit for anyone who sees the project. */
+  features?: readonly Feature[]
+  /** It changes something, so a Viewer, who can look but not change, never sees it. */
+  write?: boolean
+  /** The action itself. It is in the first visit, so it stays small. */
+  component: ComponentType
 }
 
 /**
