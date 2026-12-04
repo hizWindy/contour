@@ -258,6 +258,12 @@ Then sign in in the browser and open `https://contour-hq-mxeqw.ondigitalocean.ap
 
 2. **The update.** The deploy finishes with the backend healthy, and the backend's log says `run_engine_taken_over` a little after the old one stops. Admin, Health: Runs says "Ready since ..., when this backend took over", and the API row has no failed requests. If Runs names a run a restart cut off, open it and press Resume.
 3. **Healthy.** The file uses a TCP check on the port, because the backend answers only to its own public host name, and what host name App Platform's check sends is not known.
+4. **After PLAN-V31's deploy.**
+   - The `migrate` log runs `0039_v31_ai_tasks` (each request's time and effort in the request log) and `0040_v31_stages` (the step a deal review or call note is on, and two indexes).
+   - `/reporting` loads, and an old `/dashboards` link opens it.
+   - The top bar shows "AI working: 1" while a deal review you started runs.
+   - Admin, Settings has the "AI tasks" group for the Platform admin. Each row says "Not enough requests yet" until 5 of its requests have a time.
+   - Admin, Schedules lists "Deals: morning reviews" (`companies.deal_reviews_ahead`), **off**. Switch it on only on Al-khair's word: it spends up to its own cap each weekday morning.
 
 ### Day to day
 
@@ -265,6 +271,10 @@ Then sign in in the browser and open `https://contour-hq-mxeqw.ondigitalocean.ap
 - **A rollback:** the dashboard lists every deployment and can go back to an earlier one. As in "A rollback" above, older code may not work with a database an update changed. **TBC:** not tried.
 - **A command** (reset a password, sign everyone out): open the backend's Console tab and run it there, like `engine reset-password --user you@example.com`. **TBC:** whether the console's password prompt works. The command needs a terminal.
 - **The logs:** the Runtime Logs tab. They never hold a password, a key or a cookie.
+- **Claude's settings for each AI task** (PLAN-V31): Admin, Settings, "AI tasks", for the Platform admin. Each row (the deal review, call prep, the pre-read, call notes, the Assistant, account news and the Lead Finder's steps) has its own model, effort, Think first and output limit. An empty row follows the shared Claude settings, so nothing changes until someone sets one. A change saves at once, with Undo.
+  - **Before you change a default,** run the quality test on the laptop: `uv run engine ai-check` is free and says what the paid part would cost. `--yes` sends it (costs money, on Al-khair's word), and `--score` sums up the grades. Its samples hold company names, so they stay in the git-ignored `backend/ai-check/`.
+  - **The morning deal reviews** have their own cap, "Cap for the morning deal reviews, per day (US$)" under Money (US$5, TBC), and "Morning deal reviews at once" under Deals (3, TBC). 3 at once needs Claude's requests at once for scheduled work (`claude_jobs_concurrency`) at 3 too.
+  - **Reporting targets** has two switches, on to start (TBC with Levi): "Sales: show the value at risk" and "BD: show days to first meeting".
 - **Changing the file later:** change the live spec the same way (Settings, App Spec, Edit), and keep `.do/app.yaml` the same. Don't paste this file over a running app without the keys: it would drop the ones added in the dashboard.
 - **Backups:** the managed database keeps daily backups and can restore to a point in time, into a **new** cluster.
 
