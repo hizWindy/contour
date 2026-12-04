@@ -8,7 +8,7 @@
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, matchRoutes, RouterProvider } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { DASHBOARD_FEATURES, type Feature } from '@/auth/can'
 import { MODULES, PLANNED } from '@/modules'
@@ -248,17 +248,89 @@ describe('someone with none of the three ticks', () => {
   })
 })
 
-describe('Home', () => {
-  it('has a Reporting card that opens the tab', async () => {
-    asLaptop()
-    dashboardServer({ me: meAs('admin', []), list: listOf([BD_MODULE]) })
-    renderAt('/')
+describe('Home (PLAN-V31 T3-2, choice 25)', () => {
+  async function reportingCard() {
     await screen.findByRole('heading', { level: 1, name: GREETING }, { timeout: LAZY })
     const page = document.getElementById('page') as HTMLElement
-    const card = await within(page).findByRole('region', { name: 'Reporting' }, { timeout: LAZY })
-    expect(within(card).getByRole('link', { name: /^Reporting/ })).toHaveAttribute(
+    return within(page).findByRole('region', { name: 'Reporting' }, { timeout: LAZY })
+  }
+
+  /** Each line's link, once the lines are in: where it goes and what it says. */
+  async function linesOf(card: HTMLElement): Promise<[string | null, string][]> {
+    const lines = await within(card).findAllByRole('listitem', {}, { timeout: LAZY })
+    return lines.map((line) => {
+      const link = within(line).getByRole('link')
+      return [link.getAttribute('href'), link.textContent]
+    })
+  }
+
+  it('has a slim Reporting card: a line for each module with its status, each opening it', async () => {
+    asLaptop()
+    dashboardServer({
+      me: meAs('admin', []),
+      list: listOf([OVERVIEW_MODULE, BD_MODULE, SALES_MODULE]),
+    })
+    renderAt('/')
+    const card = await reportingCard()
+    expect(within(card).getByRole('link', { name: 'Open Reporting' })).toHaveAttribute(
       'href',
       '/reporting',
     )
+    // The server's order, whole team, each with its status in its word (and its icon).
+    expect(await linesOf(card)).toEqual([
+      ['/reporting/overview', 'OverviewOn track'],
+      ['/reporting/bd', 'BD pipelineBehind'],
+      ['/reporting/sales', 'Sales pipelineWatch'],
+    ])
+    expect(within(card).getAllByRole('listitem')[1]?.querySelector('svg')).not.toBeNull()
+  })
+
+  it('shows only the modules the person may see, and asks for the whole team’s list', async () => {
+    asLaptop()
+    // The server lists only a person's own; a list with more still shows only theirs.
+    const server = dashboardServer({
+      me: meAs('staff', ['dashboards.bd', 'companies.companies']),
+      list: listOf([OVERVIEW_MODULE, BD_MODULE, SALES_MODULE]),
+    })
+    renderAt('/')
+    const card = await reportingCard()
+    expect(await linesOf(card)).toEqual([['/reporting/bd', 'BD pipelineBehind']])
+    expect(asked(server, 'GET', '/dashboards').map((one) => one.search)).toEqual(['?scope=team'])
+    // Home asks for no module's numbers: only the tab does.
+    expect(asked(server, 'GET', '/dashboards/bd')).toEqual([])
+  })
+
+  it('keeps a line’s room for each module the person may open while the list comes', async () => {
+    asLaptop()
+    dashboardServer({
+      me: meAs('staff', ['dashboards.bd', 'dashboards.sales']),
+      list: listOf([BD_MODULE, SALES_MODULE]),
+    })
+    const fake = globalThis.fetch
+    vi.stubGlobal('fetch', (request: Request) =>
+      new URL(request.url).pathname === '/api/v1/dashboards'
+        ? new Promise<Response>(() => undefined)
+        : fake(request),
+    )
+    renderAt('/')
+    const card = await reportingCard()
+    const room = within(card).getByRole('status')
+    expect(room).toHaveTextContent('Loading how each dashboard stands.')
+    expect(room.querySelectorAll(':scope > [aria-hidden="true"]')).toHaveLength(2)
+    expect(within(card).queryByRole('list')).toBeNull()
+  })
+
+  it('comes after the Lead Finder’s and Companies’ cards', async () => {
+    asLaptop()
+    dashboardServer({ me: meAs('admin', []), list: listOf([BD_MODULE]) })
+    renderAt('/')
+    const card = await reportingCard()
+    const page = document.getElementById('page') as HTMLElement
+    const lead = within(page).getByRole('region', { name: 'Lead Finder' })
+    const companies = within(page).getByRole('region', { name: 'Companies' })
+    const follows = (a: Element, b: Element): boolean =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(follows(lead, companies)).toBe(true)
+    expect(follows(companies, card)).toBe(true)
   })
 })

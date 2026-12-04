@@ -11,7 +11,7 @@ import { shortId } from '@/lib/format'
 import type { RouteHandle } from '@/shell/crumbs'
 import type { AppModule } from '@/shell/nav'
 import { page } from '@/shell/page-route'
-import { LeadFinderHomeCard, LeadFinderHomeLine } from './home-card'
+import { LeadFinderHomeCard, LeadFinderHomeLine, StartRunAction } from './home-card'
 import {
   prefetchLead,
   prefetchLeadFinderSummary,
@@ -30,6 +30,15 @@ export const LEAD_FINDER: AppModule = {
   tone: 'lead',
   homeCards: [{ id: 'lead-finder', component: LeadFinderHomeCard, wide: true }],
   homeLine: LeadFinderHomeLine,
+  // The first of Home's quick actions (PLAN-V31 T3-2, choice 25), for someone who may start one.
+  homeActions: [
+    {
+      id: 'start-run',
+      features: ['lead_finder.start_run'],
+      write: true,
+      component: StartRunAction,
+    },
+  ],
   prefetchSummary: prefetchLeadFinderSummary,
   description:
     'Finds companies that fit Contour and show signs of an office change, and ranks them for sales.',

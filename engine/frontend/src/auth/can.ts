@@ -37,6 +37,15 @@ export const DASHBOARD_FEATURES = [
 ] as const satisfies readonly Feature[]
 
 /**
+ * True when this person may open a Reporting module, like "bd": they have its tick (Home's
+ * Reporting card, PLAN-V31 T3-2). A module with no tick of its own here yet opens to no one.
+ */
+export function canOpenDashboard(signIn: SignIn | undefined, key: string): boolean {
+  const tick = DASHBOARD_FEATURES.find((feature) => feature === `dashboards.${key}`)
+  return tick !== undefined && canUse(signIn, tick)
+}
+
+/**
  * Research (with My accounts), Deals (PLAN-V29 choice 2) and the three dashboards (PLAN-V30
  * choice 2): a Platform admin ticks them one person at a time. No role starts with them and an old
  * `apps` list never brings them, as on the server (`OPT_IN_FEATURES` in `core/auth/features.py`).

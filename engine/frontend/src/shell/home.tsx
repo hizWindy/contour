@@ -1,36 +1,52 @@
 /**
- * Home (the "bento" Home, 11 Nov, from Al-khair's draft in inspirations/): a greeting, then the
- * projects as a grid of cards, then the projects still to be developed.
+ * Home (the "bento" Home, 11 Nov, from Al-khair's draft in inspirations/; "my day" since PLAN-V31
+ * T3-2, choice 25): the greeting, what needs you today and the quick actions, then the projects as
+ * a grid of cards, then the projects still to be developed. Reporting, "how are we doing", has its
+ * own tab: Home is the day's work.
  *
  * - **The greeting** says good morning to the person by first name, with the date over it, and one
  *   sentence from each project under it (the Lead Finder says what its last run did).
- * - **The cards** come from src/modules.ts. A project with its own Home cards (`homeCards`) shows
+ * - **Needs you today:** the top 3 of the Assistant's Today, with "See all in Today"
+ *   (`AppModule.homeToday`), two columns wide on a laptop. Beside it, **the quick actions** each
+ *   project brings (`AppModule.homeActions`): "Start a run" and "Find a company", only the ones
+ *   this person may use. With no Today, the quick actions take the whole row.
+ * - **The order** is Home's own (`HOME_ORDER` in src/modules.ts), not the menu's: the Lead Finder,
+ *   Companies, Reporting, then the rest.
+ * - **The cards** come from the projects. A project with its own Home cards (`homeCards`) shows
  *   them; its main card is two columns wide on a laptop, with the narrow cards stacked beside it. A
  *   project without its own cards gets the plain card: its name, what it does, where it stands and
  *   its pages as rows. "Runs and cost" is shared, like the Admin tab it opens, and comes after
- *   them. A card that waits for a switch, like Companies' "Upcoming meetings", comes last, so its
- *   coming moves no other card (`HomeCard.late`).
+ *   them. A card that waits for a switch, like the Assistant's, comes last, so its coming moves no
+ *   other card (`HomeCard.late`).
  * - **To be developed:** a card for each project with a place in the queue ("Next", "Third"), and
  *   one "Later" card listing the rest.
  *
- * The cards fade and rise once, one after another (Reveal). With reduced motion they are simply
- * there. The contour lines behind the greeting are decoration only, hidden on a phone.
+ * The cards fade and rise once, one after another (Reveal), what needs you today first. With
+ * reduced motion they are simply there. The contour lines behind the greeting are decoration only,
+ * hidden on a phone.
  */
 import { ChevronRight } from 'lucide-react'
 import { m } from 'motion/react'
 import { Suspense, useId, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useMe } from '@/api/hooks'
-import { platformAdminAsker, useIsPlatformAdmin, usePlatformAdminName } from '@/auth/can'
+import type { SignIn } from '@/api/hooks/auth'
+import {
+  canUse,
+  canWrite,
+  platformAdminAsker,
+  useIsPlatformAdmin,
+  usePlatformAdminName,
+} from '@/auth/can'
 import { EmptyState } from '@/components/empty-state'
 import { Reveal, springs, useStill } from '@/components/motion'
 import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
-import { PLANNED } from '@/modules'
+import { HOME_ORDER, PLANNED } from '@/modules'
 import { RunsCostCard } from './home-cost'
-import { firstName, greetingWord, longDate } from './home-words'
-import { useVisibleModules, useVisiblePages } from './visible-modules'
-import type { AppModule, HomeCard, NavItem, PlannedModule } from './nav'
+import { firstName, greetingWord, longDate, QUICK_ACTIONS } from './home-words'
+import { useVisiblePages, visibleModules } from './visible-modules'
+import type { AppModule, HomeAction, HomeCard, NavItem, PlannedModule } from './nav'
 import { TONE_CLASSES } from './tone'
 
 /**
@@ -180,10 +196,9 @@ interface Placed {
 
 /**
  * Every card in order: the wide cards (the Lead Finder's), then each project's own narrow cards (or
- * its plain card) in the menu's order, then Runs and cost, then the cards that come late
+ * its plain card) in Home's order (`HOME_ORDER`), then Runs and cost, then the cards that come late
  * (`HomeCard.late`), so their coming moves none of the others. The wide card leads whatever the
- * menu's order, so the narrow cards stack beside it: PLAN-V22 T2-1 put Companies and the Assistant
- * before the Lead Finder in the menu, and Home kept its shape (TBC at T2-3's look).
+ * order, so the narrow cards stack beside it: Companies', then Reporting's (PLAN-V31 choice 25).
  */
 function placeCards(modules: readonly AppModule[], showRunsCost: boolean): Placed[] {
   const placed: Placed[] = modules.flatMap((app) =>
@@ -206,7 +221,70 @@ function placeCards(modules: readonly AppModule[], showRunsCost: boolean): Place
     : [...steady, ...late]
 }
 
-function Cards({ modules }: { modules: readonly AppModule[] }) {
+/** True when this person may use the quick action: one of its ticks, and never a Viewer's change. */
+function canSeeAction(signIn: SignIn | undefined, action: HomeAction): boolean {
+  const features = action.features ?? []
+  return action.write ? canWrite(signIn, ...features) : canUse(signIn, ...features)
+}
+
+/** The quick actions, under one title: a column beside what needs you, or a row on their own. */
+function QuickActions({ actions }: { actions: readonly HomeAction[] }) {
+  return (
+    <Card role="region" aria-labelledby="home-actions" className="@container h-full gap-4">
+      <h2 id="home-actions" className="px-6 text-section font-semibold text-foreground">
+        {QUICK_ACTIONS}
+      </h2>
+      <ul className="flex flex-col items-start gap-4 px-6 @xl:flex-row @xl:flex-wrap @xl:items-end">
+        {actions.map(({ id, component: Action }) => (
+          <li key={id} className="flex w-full min-w-0 @xl:w-auto">
+            <Action />
+          </li>
+        ))}
+      </ul>
+    </Card>
+  )
+}
+
+/**
+ * The day, before the cards (PLAN-V31 choice 25): what needs you today, two columns wide on a
+ * laptop, and the quick actions beside it. Either takes the whole row without the other.
+ */
+function MyDay({ modules }: { modules: readonly AppModule[] }) {
+  const me = useMe().data
+  const today = modules.flatMap((app) =>
+    app.homeToday ? [{ id: app.id, Today: app.homeToday }] : [],
+  )
+  const actions = modules.flatMap((app) =>
+    (app.homeActions ?? []).filter((action) => canSeeAction(me, action)),
+  )
+  if (today.length === 0 && actions.length === 0) return null
+  return (
+    <div className="glass-cards grid grid-cols-1 gap-6 lg:grid-cols-3">
+      {today.map(({ id, Today }, index) => (
+        <Reveal
+          key={id}
+          index={index}
+          className={cn('min-w-0', actions.length > 0 ? 'lg:col-span-2' : 'lg:col-span-3')}
+        >
+          <Today />
+        </Reveal>
+      ))}
+      {actions.length > 0 ? (
+        <Reveal
+          index={today.length}
+          className={cn('min-w-0', today.length === 0 && 'lg:col-span-3')}
+        >
+          <QuickActions actions={actions} />
+        </Reveal>
+      ) : null}
+    </div>
+  )
+}
+
+/** The day's parts before the cards (what needs you, the quick actions): the cards fade after. */
+const DAY_PARTS = 2
+
+function Cards({ modules, first }: { modules: readonly AppModule[]; first: number }) {
   const showRunsCost = useIsPlatformAdmin()
   const placed = placeCards(modules, showRunsCost)
   // A wide card is two rows tall only when two narrow cards, always there, can stand beside it.
@@ -223,7 +301,7 @@ function Cards({ modules }: { modules: readonly AppModule[] }) {
         ) : (
           <Reveal
             key={card.key}
-            index={index}
+            index={first + index}
             className={cn(
               'min-w-0',
               card.wide && 'lg:col-span-2',
@@ -312,13 +390,17 @@ function Planned() {
 }
 
 export default function HomePage() {
-  const modules = useVisibleModules()
+  // Home's own order of the projects (PLAN-V31 choice 25), only those this person may use.
+  const modules = visibleModules(useMe().data, HOME_ORDER)
   const platformAdminName = usePlatformAdminName()
   return (
     <>
       <Greeting modules={modules} />
       {modules.length > 0 ? (
-        <Cards modules={modules} />
+        <>
+          <MyDay modules={modules} />
+          <Cards modules={modules} first={DAY_PARTS} />
+        </>
       ) : (
         <EmptyState
           title="No projects are open to you yet."

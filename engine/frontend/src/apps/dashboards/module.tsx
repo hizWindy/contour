@@ -17,6 +17,8 @@
  *   its tile is Stone. The tab's look is its frosted glass (DESIGN.md "Dashboards").
  * - **Its prefetches load late,** from their own small file, so the Dashboards hooks stay out of
  *   the first visit. Not `warm`: a dashboard's first read counts every module on the server.
+ * - **On Home** (PLAN-V31 T3-2, choice 25): a slim card after the Lead Finder's and Companies',
+ *   one line for each module with its status (`home-card.tsx`).
  */
 import { LayoutDashboard } from 'lucide-react'
 import { MovedAddress } from '@/apps/assistant/old-route'
@@ -24,6 +26,7 @@ import { DASHBOARD_FEATURES } from '@/auth/can'
 import type { PrefetchArgs, RouteHandle } from '@/shell/crumbs'
 import type { AppModule } from '@/shell/nav'
 import { page } from '@/shell/page-route'
+import { ReportingHomeCard } from './home-card'
 import { moduleName, OLD_DASHBOARDS_PATH, REPORTING_PATH } from './params'
 import {
   REPORTING_DESCRIPTION,
@@ -54,6 +57,16 @@ export const REPORTING: AppModule = {
   name: REPORTING_NAME,
   icon: LayoutDashboard,
   description: REPORTING_DESCRIPTION,
+  // Home's slim card (PLAN-V31 T3-2, choice 25): each module's status, linking in. Its lines and
+  // their list load late, from small files of their own.
+  homeCards: [{ id: 'reporting', component: ReportingHomeCard }],
+  prefetchSummary: (client) => {
+    void import('./prefetch')
+      .then(({ prefetchReportingHome }) => {
+        prefetchReportingHome(client)
+      })
+      .catch(() => undefined)
+  },
   pages: [
     {
       to: REPORTING_PATH,

@@ -23,3 +23,12 @@ export const TODAY_PURPOSE =
 /** Open the review card empty, on Today and in Ctrl+K (PLAN-V23 T4-3, the plan's words). */
 export const ADD_TASK = 'Add task'
 export const EMAIL_THE_TEAM = 'Email the team'
+
+// --- Home's "Needs you today" (PLAN-V31 T3-2, choice 25) ------------------------------------------
+
+/** Its title, first on Home under the greeting. */
+export const NEEDS_YOU_TODAY = 'Needs you today'
+/** Its link to the whole list, on the Assistant's Today. */
+export const SEE_ALL_IN_TODAY = 'See all in Today'
+/** For a screen reader while its rows come. */
+export const LOADING_NEEDS_YOU = 'Loading what needs you today.'

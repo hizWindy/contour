@@ -1,10 +1,13 @@
 import { screen, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { melbourneDate } from '@/lib/format'
 import { PLANNED } from '@/modules'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
+import type { Today } from '@/api/types'
+import { move, task, TEST_NOW, today, VITERA } from '@/apps/assistant/today/fixtures'
+import { signedInAs } from '@/apps/research/test-reports'
 import { mockApi } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import HomePage from './home'
@@ -77,6 +80,8 @@ interface Backend {
   leads?: unknown[]
   summary?: unknown
   preps?: unknown[]
+  /** The Assistant's Today (PLAN-V31 T3-2): none answers 404. */
+  today?: Today
   me?: Response
   fail?: boolean
 }
@@ -89,6 +94,7 @@ function stubBackend({
   leads = [LEAD],
   summary = SUMMARY,
   preps = [],
+  today: day,
   me,
   fail = false,
 }: Backend = {}) {
@@ -116,6 +122,7 @@ function stubBackend({
       },
     ],
     '/api/v1/companies/preps/today': preps,
+    '/api/v1/companies/assistant/today': day,
   })
 }
 
@@ -163,6 +170,238 @@ describe('the greeting on Home', () => {
       screen.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/ }),
     ).toBeInTheDocument()
     expect(await screen.findByText('No runs yet. Start one to find leads.')).toBeInTheDocument()
+  })
+})
+
+/** Home at "/", with every page it links to saying where it is. */
+function renderHomeWithPages(signIn: SignIn = { state: 'off' }) {
+  const queryClient = createTestQueryClient()
+  queryClient.setQueryData(queryKeys.auth.me(), signIn)
+  return renderWithProviders(
+    <Routes>
+      <Route path="/" element={<HomePage />} />
+      <Route path="*" element={<Where />} />
+    </Routes>,
+    { queryClient },
+  )
+}
+
+const needsYou = () => screen.getByRole('region', { name: 'Needs you today' })
+const quickActions = () => screen.getByRole('region', { name: 'Quick actions' })
+
+/** True when `b` comes after `a` on the page. */
+function follows(a: Element, b: Element): boolean {
+  return Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+}
+
+/** A day where the tasks fill the top 3, and Core Signal saw two big moves. */
+function busyDay(): Today {
+  return today({
+    tasks: [
+      task(),
+      task({
+        id: 't4',
+        subject: 'Send the floor plan',
+        kind: 'email',
+        group: 'today',
+        overdue: false,
+        due: '2026-11-19',
+        company: VITERA,
+      }),
+      task({
+        id: 't5',
+        subject: 'Book the site visit',
+        kind: 'todo',
+        group: 'today',
+        overdue: false,
+        due: '2026-11-19',
+        company: VITERA,
+      }),
+    ],
+    // Newest first, as the server sends them.
+    moves: [
+      move(),
+      move({
+        id: 40,
+        name: 'Sample Raising Pty Ltd',
+        hubspot_id: null,
+        link: '/leads/44444444-4444-4444-8444-444444444444',
+        kind: 'capital_raise',
+        words: 'Jump on this now: raised money in October 2026',
+        on: '2026-10-30',
+        found_at: '2026-11-10T20:00:00Z',
+      }),
+    ],
+  })
+}
+
+describe('Home is "my day" (PLAN-V31 T3-2 and T3-3)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: TEST_NOW })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('reads the greeting, what needs you today, the quick actions, then the cards', async () => {
+    stubBackend({ today: today() })
+    renderHome()
+    await within(needsYou()).findAllByRole('listitem')
+    const greeting = screen.getByRole('heading', { level: 1 })
+    expect(follows(greeting, needsYou())).toBe(true)
+    expect(follows(needsYou(), quickActions())).toBe(true)
+    expect(follows(quickActions(), leadFinder())).toBe(true)
+    expect(follows(leadFinder(), companies())).toBe(true)
+    expect(follows(companies(), screen.getByRole('region', { name: 'Reporting' }))).toBe(true)
+  })
+
+  it('shows the top 3 of Today, each opening where its work is, and "See all in Today" opens Today', async () => {
+    stubBackend({ today: today() })
+    const { user } = renderHomeWithPages()
+    const rows = await within(needsYou()).findAllByRole('listitem')
+    expect(rows).toHaveLength(3)
+    const [overdue, due, meeting] = rows as [HTMLElement, HTMLElement, HTMLElement]
+    // An overdue call to Sample Logistics opens the company; its due words carry the clock.
+    expect(within(overdue).getByRole('link')).toHaveAttribute('href', '/companies/201')
+    expect(overdue).toHaveTextContent('Call: Call Jo Sample about the quote')
+    expect(within(overdue).getByText('Overdue, due Tue 17 Nov')).toHaveClass('text-review-ink')
+    // A task with no company opens Today, where its buttons are.
+    expect(within(due).getByRole('link')).toHaveAttribute('href', '/assistant')
+    expect(due).toHaveTextContent('Email the floor plan')
+    expect(due).toHaveTextContent('Due today')
+    // Today's meeting with no pre-read yet opens Today, where the pre-read is drafted.
+    expect(within(meeting).getByRole('link')).toHaveAttribute('href', '/assistant')
+    expect(meeting).toHaveTextContent('Vitera Pty Ltd')
+    expect(meeting).toHaveTextContent('Today, 10:00 am')
+    expect(meeting).toHaveTextContent('Fitout catch-up')
+    // The rest waits on Today: tomorrow's meeting, the calls and the deal.
+    expect(needsYou()).not.toHaveTextContent('Design review')
+    expect(needsYou()).not.toHaveTextContent('calls to confirm')
+
+    await user.click(within(needsYou()).getByRole('link', { name: 'See all in Today' }))
+    expect(await screen.findByText('At /assistant')).toBeInTheDocument()
+  })
+
+  it("keeps Core Signal's newest big move among the three, as the Overview had it", async () => {
+    stubBackend({ today: busyDay() })
+    renderHome()
+    const rows = await within(needsYou()).findAllByRole('listitem')
+    expect(rows.map((row) => within(row).getByRole('link').getAttribute('href'))).toEqual([
+      '/companies/201',
+      '/companies/202',
+      '/companies/301',
+    ])
+    const jump = rows[2]
+    expect(jump).toHaveTextContent('Northwind Pty Ltd')
+    expect(jump).toHaveTextContent('Jump on this now: a new COO')
+    expect(jump).toHaveTextContent('Core Signal')
+    expect(jump).toHaveTextContent('12 Nov')
+    // The older move and the third task wait on Today.
+    expect(needsYou()).not.toHaveTextContent('Sample Raising')
+    expect(needsYou()).not.toHaveTextContent('Book the site visit')
+  })
+
+  it('says so, in the serif voice, when nothing needs you today', async () => {
+    stubBackend({
+      today: today({ tasks: [], meetings: [], calls: { to_confirm: 0, needs_look: 0 }, deals: [] }),
+    })
+    renderHome()
+    expect(await within(needsYou()).findByText('Nothing needs you today.')).toHaveClass(
+      'font-serif',
+    )
+  })
+
+  it("says why when the tasks can't be read, rather than that nothing is due", async () => {
+    stubBackend({
+      today: today({
+        tasks: [],
+        tasks_state: 'no_owner',
+        tasks_sentence: "Your account isn't linked to HubSpot yet. Ask Al Sample to link it.",
+        meetings: [],
+        calls: { to_confirm: 0, needs_look: 0 },
+        deals: [],
+      }),
+    })
+    renderHome()
+    expect(await within(needsYou()).findByText(/isn't linked to HubSpot yet/)).toBeInTheDocument()
+    expect(within(needsYou()).queryByText('Nothing needs you today.')).toBeNull()
+  })
+
+  it("keeps the rows' room while Today's answer comes", async () => {
+    stubBackend()
+    const fake = globalThis.fetch
+    let asked = false
+    vi.stubGlobal('fetch', (request: Request) => {
+      if (new URL(request.url).pathname !== '/api/v1/companies/assistant/today')
+        return fake(request)
+      asked = true
+      return new Promise<Response>(() => undefined)
+    })
+    renderHome()
+    // The rows' code is in once Today is asked for: the room is the one the frame handed them.
+    await vi.waitFor(() => {
+      expect(asked).toBe(true)
+    })
+    expect(within(needsYou()).getByRole('status')).toHaveTextContent(
+      'Loading what needs you today.',
+    )
+    expect(within(needsYou()).queryAllByRole('listitem')).toEqual([])
+    expect(within(needsYou()).getByRole('link', { name: 'See all in Today' })).toBeInTheDocument()
+  })
+
+  it("says so plainly when Today can't be loaded, and keeps the way to it", async () => {
+    stubBackend()
+    renderHome()
+    expect(
+      await within(needsYou()).findByText("What needs you today couldn't be loaded right now."),
+    ).toBeInTheDocument()
+    expect(within(needsYou()).getByRole('link', { name: 'See all in Today' })).toHaveAttribute(
+      'href',
+      '/assistant',
+    )
+  })
+
+  it('opens Start from Start a run, and Companies with the name typed into Find a company', async () => {
+    stubBackend({ today: today() })
+    const { user } = renderHomeWithPages()
+    const actions = within(quickActions())
+    const start = actions.getByRole('link', { name: 'Start a run' })
+    const box = actions.getByRole('searchbox', { name: 'Find a company and prep a call' })
+    expect(follows(start, box)).toBe(true)
+    expect(start).toHaveAttribute('href', '/start')
+    await user.type(box, 'Culture Amp{Enter}')
+    expect(await screen.findByText('At /companies?q=Culture+Amp')).toBeInTheDocument()
+  })
+
+  it('opens Start when Start a run is clicked', async () => {
+    stubBackend({ today: today() })
+    const { user } = renderHomeWithPages()
+    await user.click(within(quickActions()).getByRole('link', { name: 'Start a run' }))
+    expect(await screen.findByText('At /start')).toBeInTheDocument()
+  })
+
+  it('offers a Viewer Find a company, but not Start a run', async () => {
+    stubBackend({ today: today() })
+    renderHome(
+      signedInAs('viewer', ['lead_finder.results', 'companies.companies', 'companies.call_logs']),
+    )
+    const actions = within(await screen.findByRole('region', { name: 'Quick actions' }))
+    expect(actions.queryByRole('link', { name: 'Start a run' })).toBeNull()
+    expect(actions.getByRole('searchbox')).toBeInTheDocument()
+  })
+
+  it('has no quick actions for someone with neither, and no Needs you today without the Assistant', async () => {
+    stubBackend({ today: today() })
+    const { unmount } = renderHome(signedInAs('staff', ['companies.call_logs']))
+    expect(await within(needsYou()).findAllByRole('listitem')).toHaveLength(3)
+    expect(screen.queryByRole('region', { name: 'Quick actions' })).toBeNull()
+    unmount()
+
+    stubBackend()
+    renderHome(signedInAs('staff', ['lead_finder.start_run', 'lead_finder.results']))
+    expect(quickActions()).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Needs you today' })).toBeNull()
   })
 })
 
@@ -296,23 +535,14 @@ describe('the Companies card on Home', () => {
     expect(within(companies()).getByText('No calls prepped today.')).toBeInTheDocument()
   })
 
-  it('opens Companies with the name typed in the box', async () => {
+  it('has no box of its own: "Find a company" is one of the quick actions (PLAN-V31 T3-2)', async () => {
     stubBackend()
-    const queryClient = createTestQueryClient()
-    queryClient.setQueryData(queryKeys.auth.me(), { state: 'off' } satisfies SignIn)
-    const { user } = renderWithProviders(
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/companies" element={<Where />} />
-      </Routes>,
-      { queryClient },
-    )
-
-    const box = within(companies()).getByRole('searchbox', {
-      name: 'Find a company and prep a call',
-    })
-    await user.type(box, 'Culture Amp{Enter}')
-    expect(await screen.findByText('At /companies?q=Culture+Amp')).toBeInTheDocument()
+    renderHome()
+    expect(await within(companies()).findByText('13,918')).toBeInTheDocument()
+    expect(within(companies()).queryByRole('searchbox')).toBeNull()
+    expect(
+      screen.getAllByRole('searchbox', { name: 'Find a company and prep a call' }),
+    ).toHaveLength(1)
   })
 
   it('lists the calls prepped today, each opening its company', async () => {

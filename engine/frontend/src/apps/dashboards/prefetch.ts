@@ -10,6 +10,7 @@
  *   side: one request for each. A module this website hasn't built is never asked for.
  * - **The old `/dashboards` addresses** ask for what their new address asks: they send people on
  *   at once, and the page there joins the requests already running.
+ * - **Home's Reporting card** (PLAN-V31 T3-2): the list, whole team, while Home's code downloads.
  *
  * Only for someone with a dashboard's tick: the server would answer 403 to anyone else. Only reads.
  */
@@ -37,4 +38,9 @@ export function prefetchDashboard({ client, params, search }: PrefetchArgs): voi
   if (isBuilt(params.module)) {
     void client.prefetchQuery(dashboardQueryOptions(params.module, scope))
   }
+}
+
+export function prefetchReportingHome(client: QueryClient): void {
+  if (!allowed(client)) return
+  void client.prefetchQuery(dashboardsQueryOptions('team'))
 }

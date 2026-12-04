@@ -8,8 +8,8 @@
  * comes first; Reporting, "how are we doing", is next). The shell draws Home itself; a project
  * could still go above it (`aboveHome`), but none does since PLAN-V31. The rest is PLAN-V22 choice
  * 1 and PLAN-V29's "Decided in chat", 5 (TBC with Levi). Reporting, Companies, Research and Deals
- * have one page each, so each is a plain link. Ctrl+K lists them in the same order. Home places its
- * own parts first (`home.tsx`), then the projects' cards in this order.
+ * have one page each, so each is a plain link. Ctrl+K lists them in the same order. Home has an
+ * order of its own (`HOME_ORDER`).
  */
 import { CalendarDays, Megaphone } from 'lucide-react'
 import { ASSISTANT } from '@/apps/assistant/module'
@@ -27,6 +27,22 @@ export const MODULES: readonly AppModule[] = [
   DEALS_MODULE,
   ASSISTANT,
   LEAD_FINDER,
+]
+
+/**
+ * The same projects in Home's order (PLAN-V31 choice 25): Home is "my day", so the work comes
+ * first and "how are we doing" after it. Under what needs you today, the quick actions go in this
+ * order (Start a run, then Find a company), and so do the cards: the Lead Finder's (two columns
+ * wide), Companies', the slim Reporting card, then the rest as before. Runs and cost and the cards
+ * that come late follow them (`home.tsx`).
+ */
+export const HOME_ORDER: readonly AppModule[] = [
+  LEAD_FINDER,
+  COMPANIES,
+  REPORTING,
+  RESEARCH,
+  DEALS_MODULE,
+  ASSISTANT,
 ]
 
 /**

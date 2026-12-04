@@ -25,3 +25,10 @@ export const REPORTING_KEYWORDS = [
   'funnel',
   'numbers',
 ]
+
+// --- Home's Reporting card (PLAN-V31 T3-2, choice 25): in the first visit with its frame ---------
+
+/** Its link to the tab, for a screen reader: the eye reads "Open" and the arrow. */
+export const OPEN_REPORTING = `Open ${REPORTING_NAME}`
+/** For a screen reader while its lines come. */
+export const LOADING_REPORTING = 'Loading how each dashboard stands.'

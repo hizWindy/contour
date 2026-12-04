@@ -270,3 +270,8 @@ export function preReadsFailed(count: number): string {
 }
 
 export const OPEN_MEETINGS = 'Open Meetings'
+
+// --- Home's Reporting card (PLAN-V31 T3-2, choice 25): these load with its lines -----------------
+
+/** Its lines couldn't be read: "Open" still goes to the tab. */
+export const REPORTING_FAILED = "How each dashboard stands couldn't be loaded right now."

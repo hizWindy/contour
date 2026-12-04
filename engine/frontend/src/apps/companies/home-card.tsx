@@ -1,13 +1,15 @@
 /**
  * The Companies card on Home (the "bento" Home, 11 Nov; titled Relationships, with a handshake,
  * from 17 Nov 2026 until PLAN-V22 T2-1 took the group apart): how many companies we have and how
- * fresh the HubSpot copy is, a box to find a company, and the calls I prepped today. Call logs'
- * quick buttons ("7 calls to confirm", "2 need a look") moved to the Assistant's own card
- * (PLAN-V22 T2-3, choice 5), and the card shows only to a person who sees Companies.
+ * fresh the HubSpot copy is, and the calls I prepped today. Call logs' quick buttons ("7 calls to
+ * confirm", "2 need a look") moved to the Assistant's own card (PLAN-V22 T2-3, choice 5), and the
+ * card shows only to a person who sees Companies.
  *
  * The count asks for the Companies page's own first page (the same request), so opening Companies
- * from here shows the list at once. The box opens Companies with the name typed in its search, and
- * a call prepped today opens that company.
+ * from here shows the list at once. A call prepped today opens that company.
+ *
+ * The box to find a company is one of Home's quick actions since PLAN-V31 T3-2 (choice 25), so it
+ * sits above the cards, and Home has it once (`FindCompany`, here).
  */
 import { ArrowRight, Building2, Search } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
@@ -65,8 +67,12 @@ function Count() {
   )
 }
 
-/** The box: Enter opens Companies with the name in its search. */
-function FindCompany() {
+/**
+ * The box, among Home's quick actions (PLAN-V31 T3-2): Enter opens Companies with the name in its
+ * search. Its width follows Home's quick actions: the whole column beside "Needs you today", or a
+ * fixed width in their row.
+ */
+export function FindCompany() {
   const navigate = useNavigate()
   const inputId = useId()
   const [text, setText] = useState('')
@@ -80,7 +86,7 @@ function FindCompany() {
       role="search"
       aria-label="Find a company"
       onSubmit={onSubmit}
-      className="flex flex-col gap-1.5"
+      className="flex w-full max-w-sm flex-col gap-1.5 @xl:w-80"
     >
       <label htmlFor={inputId} className="text-caption text-muted-foreground">
         Find a company and prep a call
@@ -176,12 +182,7 @@ export function CompaniesHomeCard() {
         ) : null}
       </div>
       <div className="flex flex-col gap-5 px-6">
-        {canCompanies ? (
-          <>
-            <Count />
-            <FindCompany />
-          </>
-        ) : null}
+        {canCompanies ? <Count /> : null}
         {canPrep ? <Today linkToCompany={canCompanies} /> : null}
       </div>
     </Card>
