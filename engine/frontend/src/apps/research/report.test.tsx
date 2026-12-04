@@ -10,7 +10,7 @@ import { Route, Routes } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
-import { CAN_LEAVE } from '@/components/ai-working'
+import { AI_MADE, CAN_LEAVE } from '@/components/ai-working'
 import { FakeEventSource } from '@/test/fake-event-source'
 import { mockApi } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
@@ -248,6 +248,11 @@ describe.each([
       expect(
         within(headline).getByText('Researched 3 days ago by Jo Sample. Cost US$0.41.'),
       ).toBeInTheDocument()
+      // The AI-made mark (PLAN-V31 T2-5): nobody edits a report, so it stays the AI's.
+      expect(within(headline).getByText(AI_MADE).closest('[data-slot=ai-made]')).toHaveAttribute(
+        'data-by',
+        'ai',
+      )
       // Fresh: no line about its age.
       expect(within(headline).queryByText(/days old/)).toBeNull()
       // The company's other reports, older ones too, are its history: the list, by its name.
