@@ -35,7 +35,7 @@ import {
 import { DRAFT_IT_NOTE } from '@/apps/companies/meetings/words'
 import { newestOf, PRE_READS_NOTE, preReadsOnMeetings } from './words'
 
-const ALL: RowAccess = { companies: true, deals: true, hubspot: true }
+const ALL: RowAccess = { companies: true, callPrep: true, deals: true, hubspot: true }
 
 describe('each button', () => {
   it('Call now opens the company with its call prep open', () => {

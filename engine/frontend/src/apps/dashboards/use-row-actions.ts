@@ -12,6 +12,8 @@
  * - **Draft all** for the biggest drop: follow-ups take turns in the Assistant's card
  *   (`draft-queue.ts`); pre-reads start one after another, then a toast says AI is drafting them
  *   and points to Meetings: "AI is drafting 4 pre-reads. Check each one on Meetings, then send it."
+ * - **The quick actions that draft** (PLAN-V31 choice 29, `quick.ts`): "Draft all follow-ups" and
+ *   "Nudge quiet deals" take turns in the Assistant's card the same way.
  *
  * Nothing is sent on its own. A refusal shows in a toast, in the server's words.
  */
@@ -31,7 +33,16 @@ import { changeDetail, toastProblem } from '@/lib/problems'
 import { busyKey, DRAFT_ALL, draftRowsOf } from './actions'
 import { cardChanged, startDrafts, stopDrafts, useDraftsRunning } from './draft-queue'
 import { followUpDraft, nudgeDraft, proposalDraft, reminderDraft } from './drafts'
-import { followUpsStart, OPEN_MEETINGS, preReadsFailed, preReadsOnMeetings } from './words'
+import type { QuickDrafts } from './quick'
+import {
+  followUpsStart,
+  nudgesStart,
+  nudgesStopped,
+  OPEN_MEETINGS,
+  preReadsFailed,
+  preReadsOnMeetings,
+  quickFollowUpsStopped,
+} from './words'
 
 export interface RowActions {
   /** The button under way (`busyKey`), or `DRAFT_ALL` while "Draft all" runs. */
@@ -40,6 +51,8 @@ export interface RowActions {
   onRow: (row: DashboardRow, action: string) => void
   /** "Draft all" for a step: the biggest drop. */
   draftAll: (step: DashboardFunnelStep) => void
+  /** A quick action's drafts, one card at a time: follow-ups or nudges. */
+  draftEach: (kind: QuickDrafts, rows: readonly DashboardRow[]) => void
 }
 
 /** Whose drafts they are: the person signed in, or nobody while sign-in is off. */
@@ -175,5 +188,23 @@ export function useRowActions(funnel: DashboardFunnel | null): RowActions {
     if (kind === 'draft_pre_read') void draftPreReads(rows)
   }
 
-  return { busy: running ? DRAFT_ALL : busy, onRow, draftAll }
+  const draftEach = (kind: QuickDrafts, rows: readonly DashboardRow[]): void => {
+    if (rows.length === 0 || running || busy !== null) return
+    const who = by()
+    if (kind === 'follow_up') {
+      if (rows.length > 1) toast(followUpsStart(rows.length))
+      startDrafts(
+        rows.map((row) => followUpDraft(row, who)),
+        quickFollowUpsStopped,
+      )
+      return
+    }
+    if (rows.length > 1) toast(nudgesStart(rows.length))
+    startDrafts(
+      rows.map((row) => nudgeDraft(row, who)),
+      nudgesStopped,
+    )
+  }
+
+  return { busy: running ? DRAFT_ALL : busy, onRow, draftAll, draftEach }
 }

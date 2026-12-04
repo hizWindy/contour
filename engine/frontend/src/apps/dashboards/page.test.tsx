@@ -93,7 +93,7 @@ describe('a module this website hasn’t built', () => {
       expect(
         await screen.findByRole(
           'heading',
-          { name: "This dashboard isn't built yet" },
+          { name: "This report isn't built yet" },
           { timeout: LAZY },
         ),
       ).toBeInTheDocument()
@@ -119,7 +119,7 @@ describe('a module this website hasn’t built', () => {
     expect(
       await screen.findByRole(
         'heading',
-        { name: "This dashboard isn't built yet" },
+        { name: "This report isn't built yet" },
         { timeout: LAZY },
       ),
     ).toBeInTheDocument()
@@ -313,7 +313,7 @@ describe('the errors and empty states, in plain words', () => {
       modules: { bd: problem(500, 'Something went wrong on our side', 'Try again.') },
     })
     expect(
-      await screen.findByText("The dashboard couldn't be loaded.", {}, { timeout: LAZY }),
+      await screen.findByText("The report couldn't be loaded.", {}, { timeout: LAZY }),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
@@ -324,11 +324,7 @@ describe('the errors and empty states, in plain words', () => {
       list: listOf([], { opens: null }),
     })
     expect(
-      await screen.findByRole(
-        'heading',
-        { name: 'No dashboards to show you yet' },
-        { timeout: LAZY },
-      ),
+      await screen.findByRole('heading', { name: 'No reports to show you yet' }, { timeout: LAZY }),
     ).toBeInTheDocument()
     expect(
       screen.getByText(
@@ -340,7 +336,7 @@ describe('the errors and empty states, in plain words', () => {
   it('shows the dashboard’s shape while it is counted, and says so to a screen reader', async () => {
     renderAt('/reporting/bd', { list: listOf([BD_MODULE]), stall: ['bd'] })
     expect(
-      await screen.findByText('Counting the dashboard.', {}, { timeout: LAZY }),
+      await screen.findByText('Counting the report.', {}, { timeout: LAZY }),
     ).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'BD pipeline' })).toBeInTheDocument()
   })

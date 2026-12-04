@@ -1,6 +1,6 @@
 /**
  * The top of every dashboard (PLAN-V30 "Decided in chat" 3): the one question it answers, and
- * today's answer. "This dashboard answers", the question, then the answer: a verdict word and one
+ * today's answer. "This report answers", the question, then the answer: a verdict word and one
  * sentence, like "Not yet. 12 of 16 first meetings booked. Leads stall after the first call." The
  * server's code writes the answer (choice 4); this card only lays it out. With no verdict (the
  * headline number has no target), the answer is the sentence alone.

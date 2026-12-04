@@ -8,8 +8,9 @@
  *   server for 5 minutes.
  * - **The status** is the KPI cards' own mark: its word and its icon. A module with no status (its
  *   target is blank) shows none.
- * - **The headline number** goes between the name and the status once the server sends it (TBC:
- *   the backend lane's `headline_name` and `headline_value`). Until then the line has no number.
+ * - **The headline number** is the module's headline KPI as its card shows it (`headline_value`),
+ *   right-aligned before the status, with that KPI's name under the module's (`headline_name`). The
+ *   server leaves both empty when it couldn't count them just now: the line then has no number.
  * - **While the list comes,** the frame's own room shows (`pending`): this file never imports the
  *   frame, so the build keeps the first visit as it is (`home-shape.ts`).
  */
@@ -31,8 +32,11 @@ function Quiet({ children }: { children: string }) {
   return <p className="border-y px-6 py-3 text-ui text-muted-foreground">{children}</p>
 }
 
-/** One module: its name, its number once the server sends it, and its status. */
-function ModuleLine({ module, headline }: { module: DashboardModule; headline: string | null }) {
+/** One module: its name, its headline number and what that counts, and its status. */
+function ModuleLine({ module }: { module: DashboardModule }) {
+  const name = module.headline_name
+  const value = module.headline_value
+  const headline = name && value ? { name, value } : null
   return (
     <li>
       <Link
@@ -42,13 +46,27 @@ function ModuleLine({ module, headline }: { module: DashboardModule; headline: s
           'transition-colors duration-150 hover:bg-muted focus-visible:-outline-offset-2',
         )}
       >
-        <span className="min-w-0 flex-1 font-semibold break-words text-foreground">
-          {module.title}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="font-semibold break-words text-foreground">{module.title}</span>
+          {headline ? (
+            <span className="text-caption break-words text-muted-foreground">
+              <span className="sr-only">, </span>
+              {headline.name}
+            </span>
+          ) : null}
         </span>
         {headline ? (
-          <span className="shrink-0 text-ui text-foreground tabular-nums">{headline}</span>
+          <span className="shrink-0 font-semibold text-foreground tabular-nums">
+            <span className="sr-only">: </span>
+            {headline.value}
+          </span>
         ) : null}
-        {module.status ? <StatusPill status={module.status} className="shrink-0" /> : null}
+        {module.status ? (
+          <>
+            <span className="sr-only">, </span>
+            <StatusPill status={module.status} className="shrink-0" />
+          </>
+        ) : null}
         <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       </Link>
     </li>
@@ -72,8 +90,7 @@ export default function ReportingLines({ pending }: ReportingLinesProps) {
   return (
     <ul className="flex flex-col divide-y border-y">
       {modules.map((module) => (
-        // TBC: the headline number, once the server sends it with each module.
-        <ModuleLine key={module.key} module={module} headline={null} />
+        <ModuleLine key={module.key} module={module} />
       ))}
     </ul>
   )

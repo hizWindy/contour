@@ -6,15 +6,11 @@
  *
  * - **The caller decides what a click does.** Drafts go to the Assistant for a person to check;
  *   nothing is sent on its own, and the list says so under its title.
- * - **A button that only opens a page is a link** (`href`): "Call now" opens call prep, and can
- *   open in a new tab. One that leaves Contour (HubSpot) opens in a new tab, and says so.
- * - **Buttons are quiet** (outline): the screen's one Navy button is the page's to choose, and a
- *   group's button is Navy only when the page says it is the main one (`main`).
- * - **Each button's name ends with its row**, for a screen reader that hears many "Call now"s:
- *   "Call now, Northwind".
- * - **A button can say what it does beyond its name** (`note`), as Meetings' "Draft it" does: a
- *   tooltip for the pointer, and words a screen reader hears after its name. A pre-read's draft
- *   says that AI drafts it, and the rep checks it first.
+ * - **Each button is a next step's** (`components/next-step/`, PLAN-V31 T4-2), drawn as the Deals
+ *   list draws its own: a link when it only opens a page, quiet (outline), its name ending with its
+ *   row ("Call now, Northwind"), and what it does beyond its name in a tooltip (`note`). A group's
+ *   button is Navy only when the page says it is the main one (`main`). A pre-read's draft says
+ *   that AI drafts it, and the rep checks it first.
  * - **The buttons sit beside the words** where the card is 36rem wide or more, and under them
  *   on a phone, so an action keeps one place down the list.
  * - **A group shows its full count** beside its title when only its first rows are listed
@@ -23,31 +19,13 @@
  * - **The page may draw a row's why** (`renderWhy`) where another page already says the same
  *   thing its own way: the Overview's big move is said as Today says a move.
  */
-import {
-  AlarmClockPlus,
-  ArrowRight,
-  ExternalLink,
-  Handshake,
-  PenLine,
-  Phone,
-  type LucideIcon,
-} from 'lucide-react'
 import { useId, type ReactElement } from 'react'
 import { Link } from 'react-router'
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { NextStepButton } from '@/components/next-step/button'
 import { cn } from '@/lib/utils'
 import { DashCard } from './dash-card'
-import type { DoNextAction, DoNextGroup, DoNextItem, DoNextKind } from './types'
+import type { DoNextAction, DoNextGroup, DoNextItem } from './types'
 import { DO_NEXT, DO_NEXT_EMPTY, DO_NEXT_HINT } from './words'
-
-const KIND_ICONS: Readonly<Record<DoNextKind, LucideIcon>> = {
-  draft: PenLine,
-  call: Phone,
-  open: ArrowRight,
-  deal: Handshake,
-  remind: AlarmClockPlus,
-}
 
 export interface DoNextListProps {
   groups: readonly DoNextGroup[]
@@ -67,83 +45,6 @@ export interface DoNextListProps {
   main?: string | null
   headingLevel?: 2 | 3
   className?: string
-}
-
-/** Said after a link that opens HubSpot, for a screen reader. */
-const NEW_TAB = 'opens in a new tab'
-
-function ActionButton({
-  action,
-  context,
-  main = false,
-  onClick,
-}: {
-  action: DoNextAction
-  context: string
-  main?: boolean
-  onClick: () => void
-}) {
-  const noteId = useId()
-  const Icon = action.kind ? KIND_ICONS[action.kind] : null
-  const off = action.disabled === true || action.busy === true
-  const note = action.note?.trim() || null
-  const words = (
-    <>
-      {Icon ? <Icon aria-hidden="true" /> : null}
-      {action.label}
-      <span className="sr-only">
-        , {context}
-        {action.href && action.external ? `, ${NEW_TAB}` : null}
-      </span>
-      {action.href && action.external ? <ExternalLink aria-hidden="true" /> : null}
-    </>
-  )
-  const button =
-    action.href && !off ? (
-      <Button
-        asChild
-        variant={main ? 'default' : 'outline'}
-        size="sm"
-        className="touch:h-11"
-        aria-describedby={note ? noteId : undefined}
-        data-action={action.key}
-      >
-        {action.external ? (
-          <a href={action.href} target="_blank" rel="noopener noreferrer nofollow">
-            {words}
-          </a>
-        ) : (
-          <Link to={action.href}>{words}</Link>
-        )}
-      </Button>
-    ) : (
-      <Button
-        type="button"
-        variant={main ? 'default' : 'outline'}
-        size="sm"
-        className="touch:h-11"
-        disabled={off}
-        aria-busy={action.busy === true || undefined}
-        aria-describedby={note ? noteId : undefined}
-        data-action={action.key}
-        onClick={onClick}
-      >
-        {words}
-      </Button>
-    )
-  if (note === null) return button
-  return (
-    <>
-      <Tooltip>
-        <TooltipTrigger asChild>{button}</TooltipTrigger>
-        <TooltipContent>{note}</TooltipContent>
-      </Tooltip>
-      {/* Beside the button, not in it: inside, it would be read as part of its name. */}
-      <span id={noteId} className="sr-only">
-        {note}
-      </span>
-    </>
-  )
 }
 
 function Row({
@@ -188,7 +89,7 @@ function Row({
       {item.actions.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2 @xl:shrink-0 @xl:justify-end">
           {item.actions.map((action) => (
-            <ActionButton
+            <NextStepButton
               key={action.key}
               action={action}
               context={item.name}
@@ -258,7 +159,7 @@ export function DoNextList({
                 ) : null}
               </div>
               {group.bulk && onGroupAction ? (
-                <ActionButton
+                <NextStepButton
                   action={group.bulk}
                   context={group.title}
                   main={main === group.key}

@@ -15,7 +15,8 @@
  * Deals (PLAN-V29 T5-5) holds the deal review's three: on or off, its day cap and how long a review
  * is reused. Reporting targets (PLAN-V30 choice 5) holds the BD and Sales targets, the BD team's
  * name in HubSpot and the forecast's stage weights, each TBC with Levi (L2). A target may be blank:
- * then that number has no target line and no status.
+ * then that number has no target line and no status. Its two switches (PLAN-V31 choice 30) show or
+ * hide Sales' value at risk and BD's days to first meeting, each TBC with Levi too.
  */
 export type GroupId =
   | 'money'
@@ -117,7 +118,7 @@ const GROUP_OF: Record<string, GroupId> = {
   deal_review_enabled: 'deals',
   deal_review_cap_usd: 'money',
   deal_review_reuse_days: 'deals',
-  // PLAN-V30 choice 5: the Dashboards' targets, each TBC with Levi (L2). The BD team's name is the
+  // PLAN-V30 choice 5: Reporting's targets, each TBC with Levi (L2). The BD team's name is the
   // first text setting: a normal text box.
   bd_team_name: 'dashboards',
   bd_target_first_meetings: 'dashboards',
@@ -129,6 +130,9 @@ const GROUP_OF: Record<string, GroupId> = {
   sales_weight_early_pct: 'dashboards',
   sales_weight_proposal_pct: 'dashboards',
   sales_weight_negotiation_pct: 'dashboards',
+  // PLAN-V31 choice 30: the two new numbers, each on to start and TBC with Levi (L2).
+  sales_show_value_at_risk: 'dashboards',
+  bd_show_days_to_first_meeting: 'dashboards',
 }
 
 /**

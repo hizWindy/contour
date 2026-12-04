@@ -8,5 +8,5 @@
  * split the first visit into more files. The frame hands the lines its room instead (`pending`).
  */
 
-/** One line's shape. */
-export const LINE = 'flex min-h-11 items-center gap-3 px-6 py-2.5'
+/** One line's shape: room for the module's name over its headline's name (two rows), loaded or not. */
+export const LINE = 'flex min-h-15 items-center gap-3 px-6 py-2.5'

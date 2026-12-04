@@ -10,15 +10,15 @@
 import { JUMP_NOW } from '@/apps/research/account-words'
 import { formatDateTime, formatTime, melbourneDate, pluralise } from '@/lib/format'
 
-/** What a screen reader hears while a dashboard is counted. */
-export const LOADING = 'Counting the dashboard.'
+/** What a screen reader hears while a report is counted. */
+export const LOADING = 'Counting the report.'
 
 // --- The page's other states ----------------------------------------------------------------------
 
-export const NOT_BUILT_TITLE = "This dashboard isn't built yet"
+export const NOT_BUILT_TITLE = "This report isn't built yet"
 export const NOT_BUILT_DETAIL = 'Go back to Reporting to pick one that is.'
 export const GO_TO_REPORTING = 'Go to Reporting'
-export const NONE_TITLE = 'No dashboards to show you yet'
+export const NONE_TITLE = 'No reports to show you yet'
 
 export function noneDetail(asker: string): string {
   return `The ones you have a tick for are still being built. Ask ${asker} if you need another.`
@@ -26,8 +26,8 @@ export function noneDetail(asker: string): string {
 
 export const NO_ACCESS_TITLE = 'Not open to you'
 export const SHOW_WHOLE_TEAM = 'Show the whole team'
-export const LIST_FAILED = "The list of dashboards couldn't be loaded."
-export const DASHBOARD_FAILED = "The dashboard couldn't be loaded."
+export const LIST_FAILED = "The list of reports couldn't be loaded."
+export const DASHBOARD_FAILED = "The report couldn't be loaded."
 
 /** When the numbers were counted: "Counted at 7:02 am.", or with the day when it wasn't today. */
 export function countedWords(at: string, now: Date = new Date()): string {
@@ -230,6 +230,46 @@ export function followUpsStopped(at: number, total: number): string {
   return `Stopped at follow-up ${at.toString()} of ${total.toString()}. The rest are still on the list.`
 }
 
+// --- Quick actions (PLAN-V31 choice 29): one main and at most two others ------------------------
+
+/** Names the row of quick actions for a screen reader. */
+export const QUICK_ACTIONS = 'Quick actions'
+export const CALL_NEXT_LEAD = 'Call the next lead'
+export const DRAFT_ALL_FOLLOW_UPS = 'Draft all follow-ups'
+export const NUDGE_QUIET_DEALS = 'Nudge quiet deals'
+export const FIX_CLOSE_DATES = 'Fix close dates'
+
+/** What "Call the next lead" opens: a tooltip, and words a screen reader hears after its name. */
+export function nextLeadNote(name: string): string {
+  return `Opens call prep for ${name}, the lead waiting longest for a follow-up.`
+}
+
+/** What "Draft all follow-ups" drafts. */
+export function followUpsNote(count: number): string {
+  return `Drafts ${pluralise(count, 'follow-up')} in the Assistant, one card at a time. Nothing is sent on its own.`
+}
+
+/** What "Nudge quiet deals" drafts. */
+export function nudgesNote(count: number): string {
+  return `Drafts a nudge for ${pluralise(count, 'quiet deal')} in the Assistant, one card at a time. Nothing is sent on its own.`
+}
+
+export const FIX_CLOSE_DATES_NOTE = 'Opens Deals, showing the deals whose close date has passed.'
+
+/** "Nudge quiet deals", as it starts: the Assistant's cards take turns. */
+export function nudgesStart(count: number): string {
+  return `${count.toString()} nudges to check, one card at a time. Close a card to stop.`
+}
+
+/** A quick action's turns, stopped before the end. */
+export function quickFollowUpsStopped(at: number, total: number): string {
+  return `Stopped at follow-up ${at.toString()} of ${total.toString()}.`
+}
+
+export function nudgesStopped(at: number, total: number): string {
+  return `Stopped at nudge ${at.toString()} of ${total.toString()}.`
+}
+
 /**
  * "Draft all" for pre-reads, before a click: AI drafts each one, as Meetings' "Draft it" says (a
  * tooltip, and words a screen reader hears after the button's name). The plan's "Draft all 4"
@@ -266,4 +306,4 @@ export const OPEN_MEETINGS = 'Open Meetings'
 // --- Home's Reporting card (PLAN-V31 T3-2, choice 25): these load with its lines -----------------
 
 /** Its lines couldn't be read: "Open" still goes to the tab. */
-export const REPORTING_FAILED = "How each dashboard stands couldn't be loaded right now."
+export const REPORTING_FAILED = "How each report stands couldn't be loaded right now."

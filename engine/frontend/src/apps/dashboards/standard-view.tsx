@@ -4,6 +4,8 @@
  * (Sales' money against its pace, Overview's cards) brings its own view in `views.tsx`.
  *
  * 1. **The question** and today's answer, when it was counted, and how it was counted (notices).
+ *    Under it, the quick actions (PLAN-V31 choice 29, `quick.ts`): "Call the next lead" and "Draft
+ *    all follow-ups".
  * 2. **The KPI cards**, in the server's order: the headline first.
  * 3. **The charts:** the main one (the funnel) and the side one (first meetings by rep, your own
  *    bar lit, or my own weeks), side by side where there is room. A chart kind this website
@@ -35,10 +37,13 @@ import {
   QuestionCard,
   type DoNextGroup,
 } from '@/components/dashboards'
+import { useNextStepAccess } from '@/components/next-step/access'
 import { doNextGroups, DRAFT_ALL, listGroup, stepGroup } from './actions'
 import { answerOf, barsOf, barsPickable, isWeekly, kpiOf, stepsOf } from './map'
+import { quickActionsOf } from './quick'
+import { QuickActions } from './quick-actions'
 import { useRowActions } from './use-row-actions'
-import { usePick, useRowAccess } from './use-view'
+import { usePick } from './use-view'
 import {
   barPickedWords,
   barTitle,
@@ -136,7 +141,7 @@ function Bars({
 }
 
 export function StandardView({ dashboard, scope }: ViewProps) {
-  const access = useRowAccess()
+  const access = useNextStepAccess()
   const funnel = dashboard.charts.find(isFunnel) ?? null
   const bars = dashboard.charts.find(isBars) ?? null
   const actions = useRowActions(funnel)
@@ -180,9 +185,11 @@ export function StandardView({ dashboard, scope }: ViewProps) {
   } else {
     groups = doNextGroups(rows, access, scope, actions.busy)
   }
-  // "Draft all" on the biggest drop is the page's one Navy button, while its step is picked.
+  // "Draft all" on the biggest drop is the page's one Navy button, while its step is picked;
+  // else the first quick action is.
   const [head] = groups
   const main = step && head?.bulk ? head.key : null
+  const quick = quickActionsOf(dashboard, access, scope, actions.busy === DRAFT_ALL)
 
   return (
     <>
@@ -191,6 +198,13 @@ export function StandardView({ dashboard, scope }: ViewProps) {
         answer={answerOf(dashboard.answer)}
         asOf={countedWords(dashboard.counted_at)}
         notes={dashboard.notices}
+      />
+      <QuickActions
+        actions={quick}
+        mainOff={main !== null}
+        onDraft={(action) => {
+          if (action.drafts) actions.draftEach(action.drafts.kind, action.drafts.rows)
+        }}
       />
       <KpiGrid>
         {dashboard.kpis.map((kpi) => (
