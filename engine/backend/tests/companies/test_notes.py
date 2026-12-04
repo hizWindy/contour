@@ -60,7 +60,7 @@ from apps.companies.notes import (
 )
 from apps.companies.schemas import CompanyPerson
 from apps.companies.tables import CallNote
-from core.claude.client import ClaudeError, Reply, Thinking, WebTools
+from core.claude.client import ClaudeError, Reply, Thinking, WebTools, output_limit
 from core.claude.daily import DailyLimitReached
 from core.claude.forms import form_size
 from core.claude.pricing import Usage
@@ -564,10 +564,13 @@ def test_a_note_a_restart_cut_off_goes_to_the_rep() -> None:
 class FakeClaude:
     """Answers each request from a list: (an answer, or None when it didn't fit the form, and its
     cost), or an error to raise. It records every request. With a gate, it waits until the test
-    opens it."""
+    opens it. The first `cut_offs` answers come back cut off, as an answer that hit its output
+    limit (PLAN-V31 T1-1). Like the real client, each reply carries the effort and the output
+    limit it was asked with."""
 
     def __init__(self, *replies: tuple[BaseModel | None, str] | BaseException) -> None:
         self.replies = list(replies)
+        self.cut_offs = 0
         self.asked: list[dict[str, Any]] = []
         self.gate: asyncio.Event | None = None
         self.waiting = asyncio.Event()
@@ -594,6 +597,7 @@ class FakeClaude:
                 "model": model,
                 "effort": effort,
                 "max_continues": max_continues,
+                "max_tokens": max_tokens,
             }
         )
         self.waiting.set()
@@ -603,16 +607,20 @@ class FakeClaude:
         if isinstance(reply, BaseException):
             raise reply
         answer, cost = reply
+        cut_off = len(self.asked) <= self.cut_offs
+        level = effort or "medium"
         return Reply(
             model=model or "claude-haiku-5-5",
-            stop_reason="end_turn",
-            parsed=answer,  # type: ignore[arg-type]
+            stop_reason="max_tokens" if cut_off else "end_turn",
+            parsed=None if cut_off else answer,  # type: ignore[arg-type]
             text="",
             sources=(),
             queries=(),
             usage=Usage(input_tokens=900, output_tokens=200),
             cost_usd=Decimal(cost),
             request_id=f"req-{len(self.asked)}",
+            effort=level,
+            max_tokens=max_tokens or output_limit(level),
         )
 
 
@@ -832,9 +840,52 @@ async def test_a_broken_answer_within_the_cap_is_asked_once_more(
     note_id = await a_note(session_factory, NOTE)
     await sorter_for(session_factory, claude).run(note_id)
     assert len(claude.asked) == 2
-    assert claude.asked[1]["prompt"].endswith(RETRY)
+    assert claude.asked[1]["prompt"] == claude.asked[0]["prompt"] + RETRY
+    assert [asked["effort"] for asked in claude.asked] == ["medium", "medium"]  # as before
     note = await the_note(session_factory, note_id)
     assert (note.status, note.sorted_by, note.cost_usd) == ("to_confirm", "ai", Decimal("0.0007"))
+
+
+@pytest.mark.integration
+async def test_a_cut_off_sort_is_tried_again_at_low_effort_and_saved(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """PLAN-V31 T1-1: the same prompt at low effort with the same output limit. The log has both
+    tries with their effort."""
+    await a_company(session_factory)
+    claude = FakeClaude((an_answer(), "0.0003"), (an_answer(), "0.0004"))
+    claude.cut_offs = 1
+    note_id = await a_note(session_factory, NOTE)
+    await sorter_for(session_factory, claude).run(note_id)
+    first, second = claude.asked
+    assert (first["effort"], first["max_tokens"]) == ("medium", None)  # the note's own
+    assert (second["effort"], second["max_tokens"]) == ("low", 32_000)  # medium's limit
+    assert second["prompt"] == first["prompt"]  # the same note, not "answer in the form"
+    note = await the_note(session_factory, note_id)
+    assert (note.status, note.sorted_by, note.cost_usd) == ("to_confirm", "ai", Decimal("0.0007"))
+    logged = sorted(await searches(session_factory), key=lambda row: row.created_at)
+    assert [(row.effort, row.stop_reason, row.answer_ok) for row in logged] == [
+        ("medium", "max_tokens", False),
+        ("low", "end_turn", True),
+    ]
+
+
+@pytest.mark.integration
+async def test_a_cut_off_sort_past_the_cap_goes_to_the_rep(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    await a_company(session_factory)
+    claude = FakeClaude((an_answer(), "0.02"))  # cut off, and over the US$0.01 cap already
+    claude.cut_offs = 1
+    note_id = await a_note(session_factory, NOTE)
+    await sorter_for(session_factory, claude).run(note_id)
+    assert len(claude.asked) == 1  # the second try never started
+    note = await the_note(session_factory, note_id)
+    assert (note.status, note.sorted_by, note.card["unsure"]) == (
+        "to_confirm",
+        "person",
+        SORT_FAILED,
+    )
 
 
 @pytest.mark.integration

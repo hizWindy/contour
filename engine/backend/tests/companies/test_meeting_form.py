@@ -26,11 +26,13 @@ from typing import Any
 import httpx
 import pytest
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.app import stop_background
 from apps.companies.facts import day
 from apps.companies.meeting_form import (
+    RETRY,
     STOPPED,
     STUCK_ERROR,
     FormAnswer,
@@ -43,11 +45,12 @@ from apps.companies.meeting_store import MeetingSource
 from apps.companies.tables import MeetingForm
 from core.api.deps import settings_dependency
 from core.auth.models import User
-from core.claude.client import ClaudeError, Reply, Thinking, WebTools
+from core.claude.client import ClaudeError, Reply, Thinking, WebTools, output_limit
 from core.claude.pricing import Usage
 from core.config import Settings
 from core.hubspot.meetings import Meeting, MeetingsStatus
 from core.hubspot.models import HubSpotCall, HubSpotCompany, HubSpotOwner
+from core.searches.models import SearchLog
 from tests.companies.helpers import API, add, deal, signed_in_as
 from tests.companies.test_call_notes_api import a_company, log_call, notes_settings, set_note
 from tests.core.auth_world import START, World
@@ -137,10 +140,14 @@ type Answer = Callable[[str], BaseModel | None]
 
 class FormClaude:
     """Answers each request with what a function makes of the prompt (so it can cite the facts'
-    ids), at a cost, or raises an error. It records every request, and can wait at a gate."""
+    ids), at a cost, or raises an error. It records every request, and can wait at a gate. The
+    first `cut_offs` answers come back cut off, as an answer that hit its output limit (PLAN-V31
+    T1-1). Like the real client, each reply carries the effort and the output limit it was asked
+    with."""
 
     def __init__(self, *answers: tuple[Answer, str] | BaseException) -> None:
         self.answers = list(answers)
+        self.cut_offs = 0
         self.asked: list[dict[str, Any]] = []
         self.gate: asyncio.Event | None = None
         self.waiting = asyncio.Event()
@@ -167,6 +174,7 @@ class FormClaude:
                 "model": model,
                 "effort": effort,
                 "max_continues": max_continues,
+                "max_tokens": max_tokens,
             }
         )
         self.waiting.set()
@@ -176,16 +184,20 @@ class FormClaude:
         if isinstance(answer, BaseException):
             raise answer
         make, cost = answer
+        cut_off = len(self.asked) <= self.cut_offs
+        level = effort or "medium"
         return Reply(
             model=model or "claude-sonnet-5-5",
-            stop_reason="end_turn",
-            parsed=make(prompt),  # type: ignore[arg-type]
+            stop_reason="max_tokens" if cut_off else "end_turn",
+            parsed=None if cut_off else make(prompt),  # type: ignore[arg-type]
             text="",
             sources=(),
             queries=(),
             usage=Usage(input_tokens=2000, output_tokens=300),
             cost_usd=Decimal(cost),
             request_id=f"req-{len(self.asked)}",
+            effort=level,
+            max_tokens=max_tokens or output_limit(level),
         )
 
 
@@ -504,6 +516,68 @@ async def test_the_cap_stops_a_second_try_and_the_facts_still_show(
     )
     assert [fact["label"] for fact in failed["facts"]][:2] == ["When", "Where"]
     assert Decimal(failed["cost_usd"]) == Decimal("0.12")
+
+
+async def logged_tries(world: World) -> list[tuple[str | None, str | None, bool]]:
+    """Each draft request in the search log, oldest first: (effort, stop reason, answer ok)."""
+    async with world.factory() as db:
+        rows = await db.scalars(select(SearchLog).order_by(SearchLog.created_at))
+        return [(row.effort, row.stop_reason, row.answer_ok) for row in rows]
+
+
+async def test_a_cut_off_draft_is_tried_again_at_low_effort_and_saved(
+    world: World, settings: dict[str, Any], drafts: Drafts
+) -> None:
+    """PLAN-V31 T1-1: the same prompt at low effort with the same output limit, and the summaries
+    are saved. The log has both tries with their effort."""
+    await a_client(world)
+    drafts.claude.answers = [(summaries, "0.03"), (summaries, "0.03")]
+    drafts.claude.cut_offs = 1
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        form = await started(client, meeting_id="9101")
+        await drafts.runner.wait()
+        drafted = await form_of(client, form)
+    assert drafted["status"] == "draft" and drafted["error"] is None
+    first, second = drafts.claude.asked
+    assert (first["effort"], first["max_tokens"]) == ("medium", None)  # the pre-read's own
+    assert (second["effort"], second["max_tokens"]) == ("low", 32_000)  # medium's limit
+    assert second["prompt"] == first["prompt"]  # the same question, not "answer in the form"
+    assert await logged_tries(world) == [
+        ("medium", "max_tokens", False),
+        ("low", "end_turn", True),
+    ]
+    assert Decimal(drafted["cost_usd"]) == Decimal("0.06")
+
+
+async def test_a_draft_that_misses_the_form_keeps_its_second_try(
+    world: World, settings: dict[str, Any], drafts: Drafts
+) -> None:
+    await a_client(world)
+    drafts.claude.answers = [(nothing, "0.03"), (summaries, "0.03")]
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        form = await started(client, meeting_id="9101")
+        await drafts.runner.wait()
+        drafted = await form_of(client, form)
+    assert drafted["status"] == "draft"
+    first, second = drafts.claude.asked
+    assert second["prompt"] == first["prompt"] + RETRY
+    assert (second["effort"], second["max_tokens"]) == ("medium", None)  # as before
+    assert [effort for effort, _, _ in await logged_tries(world)] == ["medium", "medium"]
+
+
+async def test_a_cut_off_past_the_cap_gets_the_caps_words(
+    world: World, settings: dict[str, Any], drafts: Drafts
+) -> None:
+    await a_client(world)
+    drafts.claude.answers = [(summaries, "0.12")]  # cut off, and over the US$0.10 cap already
+    drafts.claude.cut_offs = 1
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        form = await started(client, meeting_id="9101")
+        await drafts.runner.wait()
+        failed = await form_of(client, form)
+    assert len(drafts.claude.asked) == 1  # the second try never started
+    assert failed["status"] == "failed"
+    assert failed["error"].startswith("This pre-read reached its US$0.10 cap")
 
 
 async def test_the_reps_words_stay_through_a_redraft(

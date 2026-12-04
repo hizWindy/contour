@@ -65,7 +65,15 @@ from core.api.errors import Problem
 from core.auth.models import User
 from core.auth.sessions import AuthContext
 from core.claude.budget import Budget, BudgetSpent
-from core.claude.client import Claude, ClaudeError, ClaudeRefused, ClaudeUnavailable, Reply
+from core.claude.client import (
+    Claude,
+    ClaudeError,
+    ClaudeRefused,
+    ClaudeUnavailable,
+    Reply,
+    SecondTry,
+    after_cut_off,
+)
 from core.company_leads import CompanyLeads
 from core.config import Settings
 from core.hubspot.meetings import Meeting
@@ -117,6 +125,8 @@ TOO_SLOW = (
     f"{NOT_WRITTEN} the AI service took too long. Try again in a minute, or write them yourself."
 )
 CLAUDE_ERROR = AI_SERVICE
+# Added to the prompt of the second try after a form miss. A cut-off's second try sends the same
+# prompt at low effort instead (PLAN-V31 choice 7).
 RETRY = "\n\nYour last answer didn't fit the form. Answer in the form."
 
 
@@ -660,7 +670,11 @@ class MeetingFormRunner:
             ask = Ask(form_id, budget, settings.model_meeting_form, spent_before, subject)
             reply = await self._ask(session, ask, prompt, settings.meeting_form_cap_usd)
             if reply.parsed is None:  # one more try, while under the cap
-                reply = await self._ask(session, ask, prompt + RETRY, settings.meeting_form_cap_usd)
+                again = after_cut_off(reply)  # a cut-off: the same prompt at low effort
+                retry = prompt if again is not None else prompt + RETRY
+                reply = await self._ask(
+                    session, ask, retry, settings.meeting_form_cap_usd, again=again
+                )
             if reply.parsed is None:
                 raise _Plain(INCOMPLETE, code="incomplete")
             made, dropped = check_summaries(reply.parsed, pack, people)
@@ -688,8 +702,15 @@ class MeetingFormRunner:
             await session.commit()
 
     async def _ask(
-        self, session: AsyncSession, ask: "Ask", prompt: str, cap: Decimal
+        self,
+        session: AsyncSession,
+        ask: "Ask",
+        prompt: str,
+        cap: Decimal,
+        *,
+        again: SecondTry | None = None,
     ) -> Reply[FormAnswer]:
+        """One request. `again` holds a cut-off's second try settings (PLAN-V31 choice 7)."""
         try:
             ask.budget.check()  # this draft's own cap. The shared client checks the daily limit.
         except BudgetSpent as error:
@@ -699,8 +720,9 @@ class MeetingFormRunner:
             prompt=prompt,
             form=FormAnswer,
             model=ask.model,
-            effort=EFFORT,
+            effort=again.effort if again is not None else EFFORT,
             max_continues=0,  # no web tools, so no paused turn to resume
+            max_tokens=again.max_tokens if again is not None else None,
         )
         ask.budget.record(reply, 0)
         log_reply(
