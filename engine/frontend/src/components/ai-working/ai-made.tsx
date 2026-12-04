@@ -8,7 +8,8 @@
  * - **`brief` says only "Written by AI",** for a part whose page already says to check it, like each
  *   of the pre-read's summaries.
  * - **No motion of its own.** A page that fades one mark into the other wraps it, as the pre-read
- *   does with `FadeSwap`. No sparkles and no "AI-powered" (DESIGN.md).
+ *   does with `FadeSwap`. Only the plain Cpu and pen icons, and never "AI-powered" (DESIGN.md's
+ *   banned list).
  *
  *   <AiMadeMark edited={scriptEdited(guide)} />
  */
