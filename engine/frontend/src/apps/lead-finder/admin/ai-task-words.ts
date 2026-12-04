@@ -139,7 +139,8 @@ export function readLimit(text: string): number | null {
   return Number.isSafeInteger(value) ? value : null
 }
 
-export const LOADING = 'Loading the AI tasks.'
+/** Plain data, so it says "Loading", without "AI": AI's own work never does (PLAN-V31 choice 15). */
+export const LOADING = 'Loading the task settings.'
 export const FAILED = "The AI tasks couldn't be loaded."
 export const NONE = 'No AI tasks yet.'
 export const NONE_NEXT = 'Each project lists its requests to Claude here.'
