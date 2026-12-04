@@ -1,6 +1,6 @@
 """PLAN-V30 T3-1: which modules each person sees, Overview first, the module that opens first, Just
-me, the module checks, and the 5-minute memory. Fast: no database (the routes are in
-test_api.py).
+me, the module checks, and the 5-minute memory. PLAN-V31 T3-2: each module's headline on the
+list. Fast: no database (the routes are in test_api.py).
 
 `stand_in` makes a module whose answer is fixed, so these tests count nothing; the Overview's own
 gathering is in test_overview.py.
@@ -13,8 +13,9 @@ from typing import Any
 
 import pytest
 
-from apps.dashboards import service
+from apps.dashboards import bd, sales, service
 from apps.dashboards.cache import DashboardCache
+from apps.dashboards.facts import team_who, whole_team
 from apps.dashboards.modules import BD, MODULES, BuildContext, ModuleSpec, check_modules, ordered
 from apps.dashboards.schemas import AnswerOut, DashboardOut, ModuleKey
 from core.api.access import AppAccess
@@ -23,7 +24,9 @@ from core.auth.features import DASHBOARD_FEATURES, OPT_IN_FEATURES, default_feat
 from core.auth.models import User, UserSession
 from core.auth.sessions import AuthContext
 from core.config import Settings
-from tests.dashboards.samples import NOW
+from tests.dashboards.samples import NOW, settings
+from tests.dashboards.test_bd import PIPELINE
+from tests.dashboards.test_sales import SALES
 
 
 def stand_in(key: ModuleKey, *, scopes: Any = ("team", "me")) -> ModuleSpec:
@@ -287,6 +290,43 @@ async def test_a_module_whose_count_fails_still_shows_on_the_list_with_no_status
         ("sales", None),
     ]
     assert Session.rollbacks == 1
+    assert [(module.headline_name, module.headline_value) for module in listed.modules] == [
+        (None, None),  # no KPI
+        (None, None),  # not counted just now
+    ]
+
+
+async def test_each_module_on_the_list_has_its_headline_kpis_name_and_value() -> None:
+    """PLAN-V31 T3-2: Home's Reporting card shows each module's status word and headline number,
+    as its own page has them."""
+
+    def answering(key: ModuleKey, made: DashboardOut) -> ModuleSpec:
+        async def build(context: BuildContext) -> DashboardOut:
+            return made
+
+        return ModuleSpec(**{**stand_in(key).__dict__, "build": build})
+
+    found: Any = object()  # nobody is signed in, so no star is read
+    listed = await service.list_dashboards(
+        access=access(None),
+        session=found,
+        specs=(),
+        settings=Settings(_env_file=None),
+        now=NOW,
+        scope="team",
+        cache=DashboardCache(),
+        modules=(
+            answering("bd", bd.build(PIPELINE, team_who(PIPELINE), "team", settings())),
+            answering("sales", sales.build(SALES, whole_team(), "team", settings())),
+        ),
+    )
+    assert [
+        (module.key, module.status_word, module.headline_name, module.headline_value)
+        for module in listed.modules
+    ] == [
+        ("bd", "Behind", "First meetings booked", "2"),
+        ("sales", "Watch", "Won this quarter", "A$900K"),
+    ]
 
 
 def test_my_own_hubspot_owner_is_my_accounts_link() -> None:

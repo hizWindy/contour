@@ -10555,7 +10555,7 @@ export interface components {
         };
         /**
          * ModuleOut
-         * @description One module on the switcher.
+         * @description One module on the switcher, and on Home's Reporting card.
          */
         ModuleOut: {
             /**
@@ -10564,6 +10564,18 @@ export interface components {
              * @example 2
              */
             amber: number;
+            /**
+             * Headline Name
+             * @description Its headline KPI's name, for Home's Reporting card (PLAN-V31 choice 25). On the Overview: the headline of the module to look at first. Empty: it couldn't be counted just now, it has no KPI, or it has no such scope
+             * @example First meetings booked
+             */
+            headline_name?: string | null;
+            /**
+             * Headline Value
+             * @description That KPI's value as its card shows it (its `value_text`), ready to show. Empty when `headline_name` is
+             * @example 12
+             */
+            headline_value?: string | null;
             /**
              * Key
              * @enum {string}

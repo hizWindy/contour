@@ -17031,7 +17031,7 @@
         "type": "object"
       },
       "ModuleOut": {
-        "description": "One module on the switcher.",
+        "description": "One module on the switcher, and on Home's Reporting card.",
         "properties": {
           "amber": {
             "description": "How many of its KPIs are Behind or Needs you",
@@ -17040,6 +17040,36 @@
             ],
             "title": "Amber",
             "type": "integer"
+          },
+          "headline_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its headline KPI's name, for Home's Reporting card (PLAN-V31 choice 25). On the Overview: the headline of the module to look at first. Empty: it couldn't be counted just now, it has no KPI, or it has no such scope",
+            "examples": [
+              "First meetings booked"
+            ],
+            "title": "Headline Name"
+          },
+          "headline_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That KPI's value as its card shows it (its `value_text`), ready to show. Empty when `headline_name` is",
+            "examples": [
+              "12"
+            ],
+            "title": "Headline Value"
           },
           "key": {
             "enum": [

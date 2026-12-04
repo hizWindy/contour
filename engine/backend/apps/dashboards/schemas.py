@@ -12,8 +12,9 @@ The Sales pipeline (T4-2) and the Overview (T4-3) only added: two chart kinds (`
 `KpiOut`, `CompanyRef`) are always sent, and the website's types leave them optional
 (`optional_in_types`), so its test data written before still type-checks.
 
-PLAN-V31 T4-3 and T4-4 only added a card's value at risk (`risk_value`, `risk_line`), the
-funnel's `note`, and a card's nudges (`lit`, `to_go_line`, `target_hit`), in the same way.
+PLAN-V31 T3-2, T4-3 and T4-4 only added a module's headline (`headline_name`,
+`headline_value`), a card's value at risk (`risk_value`, `risk_line`), the funnel's `note`, and a
+card's nudges (`lit`, `to_go_line`, `target_hit`), in the same way.
 """
 
 from datetime import date, datetime
@@ -76,7 +77,14 @@ STATUS_HELP = (
 
 
 class ModuleOut(OutModel):
-    """One module on the switcher."""
+    """One module on the switcher, and on Home's Reporting card."""
+
+    # Added in PLAN-V31 T3-2: the API always sends them, and the website's types leave them
+    # optional.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("headline_name", "headline_value"),
+    )
 
     key: ModuleKey
     title: str = Field(examples=["BD pipeline"])
@@ -89,6 +97,21 @@ class ModuleOut(OutModel):
     )
     amber: int = Field(description="How many of its KPIs are Behind or Needs you", examples=[2])
     starred: bool = Field(description="This person starred it, so it opens first")
+    headline_name: str | None = Field(
+        description=(
+            "Its headline KPI's name, for Home's Reporting card (PLAN-V31 choice 25). On the "
+            "Overview: the headline of the module to look at first. Empty: it couldn't be "
+            "counted just now, it has no KPI, or it has no such scope"
+        ),
+        examples=["First meetings booked"],
+    )
+    headline_value: str | None = Field(
+        description=(
+            "That KPI's value as its card shows it (its `value_text`), ready to show. Empty "
+            "when `headline_name` is"
+        ),
+        examples=["12"],
+    )
 
 
 class DashboardsOut(OutModel):

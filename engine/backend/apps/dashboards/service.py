@@ -2,10 +2,11 @@
 
 - **Which modules** (`visible`): the built ones this person has the tick for, Overview first.
   While sign-in is off, every built module (as every route is open then).
-- **The list** (`list_dashboards`): each module's status word and amber count, from its own
-  answer for the scope asked (the whole team unless said); the person's star; the module the
-  tab opens on (the star while it is in the list, else the first); and whether Just me can be
-  used. A module whose count fails still shows, with no status, and the failure is logged.
+- **The list** (`list_dashboards`): each module's status word, amber count and headline KPI's
+  name and value (Home's Reporting card, PLAN-V31 choice 25), from its own answer for the scope
+  asked (the whole team unless said); the person's star; the module the tab opens on (the star
+  while it is in the list, else the first); and whether Just me can be used. A module whose
+  count fails still shows, with no status and no headline, and the failure is logged.
 - **One dashboard** (`read_dashboard`): 404 for a module that doesn't exist or isn't built yet,
   403 without its tick, then its answer from the 5-minute memory (`cache.py`), with only the
   buttons this person may use (`actions.for_person`) and their own bar marked on the BD reps
@@ -40,6 +41,7 @@ from apps.dashboards.modules import (
     find,
     ordered,
 )
+from apps.dashboards.overview import headline_of
 from apps.dashboards.schemas import (
     BarsChart,
     Chart,
@@ -310,6 +312,7 @@ async def list_dashboards(
             except Exception:  # one module's failure leaves the list, and the others, working
                 log.exception("dashboard_count_failed", extra={"dashboard": module.key})
                 await session.rollback()
+        headline = headline_of(dashboard) if dashboard else None
         listed.append(
             ModuleOut(
                 key=module.key,
@@ -319,6 +322,8 @@ async def list_dashboards(
                 status_word=dashboard.status_word if dashboard else None,
                 amber=dashboard.amber if dashboard else 0,
                 starred=module.key == star,
+                headline_name=headline.name if headline else None,
+                headline_value=headline.value_text if headline else None,
             )
         )
     kept_star = star if star in {module.key for module in shown} else None

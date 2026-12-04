@@ -694,6 +694,14 @@ async def test_the_overview_shows_each_module_i_may_see_and_needs_you_today(
         ("bd", "behind"),
         ("sales", "behind"),
     ]
+    # PLAN-V31 T3-2: each module's headline for Home; the Overview's is BD's, looked at first.
+    assert [
+        (module["headline_name"], module["headline_value"]) for module in listed["modules"]
+    ] == [
+        ("First meetings booked", "1"),
+        ("First meetings booked", "1"),
+        ("Won this quarter", body["kpis"][1]["value_text"]),
+    ]
     # Both are Behind with 3 KPIs amber: the menu's order breaks the tie.
     assert [(card["module"], card["key"]) for card in body["kpis"]] == [
         ("bd", "first_meetings"),
