@@ -8906,6 +8906,22 @@
             "title": "Sources",
             "type": "array"
           },
+          "stage": {
+            "description": "How many of its 3 steps are done (PLAN-V31): reading the deal, checking HubSpot, writing the review. The step after them is under way. A failed review stops at the step it failed at",
+            "title": "Stage",
+            "type": "integer"
+          },
+          "stage_count": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StageCount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While Claude writes it: the calls it reads, for 'Reading 8 calls'. None otherwise, or with no calls"
+          },
           "status": {
             "enum": [
               "reviewing",
@@ -8914,6 +8930,18 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "usual_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While it runs: how long a review usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed reviews, and once it ends",
+            "title": "Usual Seconds"
           },
           "waiting_ahead": {
             "anyOf": [
@@ -26639,6 +26667,32 @@
           "rows_total"
         ],
         "title": "StageBar",
+        "type": "object"
+      },
+      "StageCount": {
+        "description": "What a running AI task reads now, for \"Reading 12 news items\" (choice 14). A task sends one\nonly while it runs, and only with something to count.",
+        "properties": {
+          "count": {
+            "description": "How many. Never 0: with none, no count is sent",
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "what": {
+            "description": "`calls`: a deal review's calls with the company. `news_items`: the saved news and web pages call prep reads about the company",
+            "enum": [
+              "calls",
+              "news_items"
+            ],
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "what",
+          "count"
+        ],
+        "title": "StageCount",
         "type": "object"
       },
       "StageSlice": {

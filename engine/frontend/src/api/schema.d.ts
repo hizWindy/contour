@@ -7027,10 +7027,22 @@ export interface components {
             /** Sources */
             sources: components["schemas"]["ReviewSource"][];
             /**
+             * Stage
+             * @description How many of its 3 steps are done (PLAN-V31): reading the deal, checking HubSpot, writing the review. The step after them is under way. A failed review stops at the step it failed at
+             */
+            stage?: number;
+            /** @description While Claude writes it: the calls it reads, for 'Reading 8 calls'. None otherwise, or with no calls */
+            stage_count?: components["schemas"]["StageCount"] | null;
+            /**
              * Status
              * @enum {string}
              */
             status: "reviewing" | "ready" | "failed";
+            /**
+             * Usual Seconds
+             * @description While it runs: how long a review usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed reviews, and once it ends
+             */
+            usual_seconds?: number | null;
             /**
              * Waiting Ahead
              * @description How many requests are ahead of it at Claude, while it waits
@@ -14900,6 +14912,24 @@ export interface components {
              * @example Counts 50% of a deal due by 31 Dec
              */
             weight_line: string;
+        };
+        /**
+         * StageCount
+         * @description What a running AI task reads now, for "Reading 12 news items" (choice 14). A task sends one
+         *     only while it runs, and only with something to count.
+         */
+        StageCount: {
+            /**
+             * Count
+             * @description How many. Never 0: with none, no count is sent
+             */
+            count: number;
+            /**
+             * What
+             * @description `calls`: a deal review's calls with the company. `news_items`: the saved news and web pages call prep reads about the company
+             * @enum {string}
+             */
+            what: "calls" | "news_items";
         };
         /**
          * StageSlice
