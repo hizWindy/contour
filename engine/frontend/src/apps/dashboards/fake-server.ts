@@ -24,7 +24,7 @@ const API = '/api/v1'
 export const WORDS = {
   notFound: {
     title: "We can't find that dashboard",
-    detail: 'It may not be built yet. Go back to Dashboards and pick one there.',
+    detail: 'It may not be built yet. Go back to Reporting and pick one there.',
   },
   noLink: {
     title: 'Just me needs your HubSpot user',

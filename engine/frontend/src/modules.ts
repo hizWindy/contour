@@ -3,25 +3,25 @@
  * src/apps/. The router, the sidebar, the command menu and Home all read this list, so adding a
  * project is its folder plus one line here.
  *
- * The menu reads Dashboards, Home, Companies, Research, Deals, the Assistant (Today, Meetings, Call
- * logs), then the Lead Finder. Dashboards is first, above Home (PLAN-V30 choice 18): the shell
- * draws Home itself, so a project that goes above it says so (`aboveHome`), and the sidebar and
- * Ctrl+K draw it there. The rest is PLAN-V22 choice 1 and PLAN-V29's "Decided in chat", 5 (TBC with
- * Levi). Dashboards, Companies, Research and Deals have one page each, so each is a plain link.
- * Ctrl+K lists them in the same order. Home places its wide card first, whatever this order
- * (`home.tsx`), then the others in this order, so Dashboards' card is the first beside it.
+ * The menu reads Home, Reporting, Companies, Research, Deals, the Assistant (Today, Meetings, Call
+ * logs), then the Lead Finder, and Admin at the bottom (PLAN-V31 choice 24: Home is "my day" and
+ * comes first; Reporting, "how are we doing", is next). The shell draws Home itself; a project
+ * could still go above it (`aboveHome`), but none does since PLAN-V31. The rest is PLAN-V22 choice
+ * 1 and PLAN-V29's "Decided in chat", 5 (TBC with Levi). Reporting, Companies, Research and Deals
+ * have one page each, so each is a plain link. Ctrl+K lists them in the same order. Home places its
+ * own parts first (`home.tsx`), then the projects' cards in this order.
  */
 import { CalendarDays, Megaphone } from 'lucide-react'
 import { ASSISTANT } from '@/apps/assistant/module'
 import { COMPANIES } from '@/apps/companies/module'
-import { DASHBOARDS } from '@/apps/dashboards/module'
+import { REPORTING } from '@/apps/dashboards/module'
 import { DEALS_MODULE } from '@/apps/deals/module'
 import { LEAD_FINDER } from '@/apps/lead-finder/module'
 import { RESEARCH } from '@/apps/research/module'
 import type { AppModule, PlannedModule } from '@/shell/nav'
 
 export const MODULES: readonly AppModule[] = [
-  DASHBOARDS,
+  REPORTING,
   COMPANIES,
   RESEARCH,
   DEALS_MODULE,
@@ -39,8 +39,8 @@ export const MODULES: readonly AppModule[] = [
  * went on 19 Nov: the Assistant's Today lists the deals that need a nudge (PLAN-V22 T2-1). Research
  * left it on 30 Nov: it is built (PLAN-V29 T3-3), at the address it had here, `/research`. Deal
  * review left it the same day: the Deals tab is built (PLAN-V29 T5-5). Dashboards left it on 2 Dec,
- * at the address it had here, `/dashboards`: the tab is built, first in the menu (PLAN-V30 T3-1),
- * with BD pipeline as its first module (T4-1).
+ * at the address it had here, `/dashboards`: the tab is built (PLAN-V30 T3-1), with BD pipeline as
+ * its first module (T4-1). It is named Reporting, at `/reporting`, since PLAN-V31 T3-1.
  */
 export const PLANNED: readonly PlannedModule[] = [
   {

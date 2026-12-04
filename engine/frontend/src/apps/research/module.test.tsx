@@ -77,7 +77,7 @@ describe.each([
   ['a laptop (1440px)', asLaptop],
   ['a phone (390px)', asPhone],
 ])('the menu on %s', (_, width) => {
-  it('reads Dashboards, Home, Companies, Research, Deals, the Assistant, then the Lead Finder', async () => {
+  it('reads Home, Reporting, Companies, Research, Deals, the Assistant, then the Lead Finder', async () => {
     width()
     stubBackend(meAnswer('admin', EVERY_TICK))
     const { user } = renderAt('/')
@@ -96,10 +96,10 @@ describe.each([
         })
       : screen.getByRole('navigation', { name: 'Main menu' })
     const links = menuLinks(box)
-    // PLAN-V30 choice 18: Dashboards is first, above Home.
+    // PLAN-V31 choice 24: Home first, then Reporting (PLAN-V30 had Dashboards above Home).
     expect(links.slice(0, 6)).toEqual([
-      '/dashboards',
       '/',
+      '/reporting',
       '/companies',
       '/research',
       '/deals',
@@ -266,7 +266,7 @@ describe('Settings', () => {
       'Sources',
       'Call notes',
       'Deals', // PLAN-V29 T5-5
-      'Dashboards targets', // PLAN-V30 choice 5
+      'Reporting targets', // PLAN-V30 choice 5, named so by PLAN-V31 T3-1
     ])
   })
 

@@ -258,21 +258,21 @@ function SingleLink({ app, pathname }: { app: AppModule; pathname: string }) {
 }
 
 /**
- * The left menu: Dashboards above Home (PLAN-V30 choice 18, `aboveHome`), Home, then one dropdown
- * per project with its own pages (from src/modules.ts), the projects still to be developed (one row
- * that starts closed), and the shared Admin at the bottom, with the signed-in person's name and
- * role under it (PLAN-V13 T1-6). It folds to icons, and each icon keeps a tooltip with the page
- * name. A page shows as selected while you are on it or inside it. A page may show a count at the
- * end of its row, like Call logs' calls to confirm (PLAN-V17 T3-7, `NavItem.count`). Only the
- * projects this person may use are drawn, so a count is asked for only by someone who sees its
- * project.
+ * The left menu: Home, the projects with one page as plain links (Reporting first, PLAN-V31 choice
+ * 24), then one dropdown per project with its own pages (from src/modules.ts), the projects still
+ * to be developed (one row that starts closed), and the shared Admin at the bottom, with the
+ * signed-in person's name and role under it (PLAN-V13 T1-6). It folds to icons, and each icon
+ * keeps a tooltip with the page name. A page shows as selected while you are on it or inside it.
+ * A page may show a count at the end of its row, like Call logs' calls to confirm (PLAN-V17 T3-7,
+ * `NavItem.count`). Only the projects this person may use are drawn, so a count is asked for only
+ * by someone who sees its project.
  */
 export function AppSidebar() {
   const { pathname } = useLocation()
   const modules = useVisibleModules()
   const showAdmin = useIsPlatformAdmin()
   // A project with one page is a plain link beside Home, not a dropdown (PLAN-V10 B1): above it
-  // when it asks to be (Dashboards), else under it.
+  // when it asks to be (`aboveHome`; none does since PLAN-V31), else under it.
   const single = modules.filter((app) => app.pages.length === 1)
   const above = single.filter((app) => app.aboveHome === true)
   const below = single.filter((app) => app.aboveHome !== true)

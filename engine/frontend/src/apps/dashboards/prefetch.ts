@@ -1,15 +1,17 @@
 /**
- * What the Dashboards pages ask for first, started while the page's code downloads (PLAN-V7 C1, as
+ * What the Reporting pages ask for first, started while the page's code downloads (PLAN-V7 C1, as
  * the other projects' pages do). Each asks with the same query options, built from the same
  * address, as the page does (`prefetch.test.tsx` proves it). This file loads late (`module.tsx`),
  * so the Dashboards hooks stay out of the first visit.
  *
- * - **`/dashboards`:** the list of modules, for whose numbers the address asks. The page then moves
+ * - **`/reporting`:** the list of modules, for whose numbers the address asks. The page then moves
  *   on to the module that opens first.
- * - **`/dashboards/{module}`:** the list (for the switcher and the star) and the module, side by
+ * - **`/reporting/{module}`:** the list (for the switcher and the star) and the module, side by
  *   side: one request for each. A module this website hasn't built is never asked for.
+ * - **The old `/dashboards` addresses** ask for what their new address asks: they send people on
+ *   at once, and the page there joins the requests already running.
  *
- * Only for someone with a Dashboards tick: the server would answer 403 to anyone else. Only reads.
+ * Only for someone with a dashboard's tick: the server would answer 403 to anyone else. Only reads.
  */
 import type { QueryClient } from '@tanstack/react-query'
 import type { SignIn } from '@/api/hooks/auth'

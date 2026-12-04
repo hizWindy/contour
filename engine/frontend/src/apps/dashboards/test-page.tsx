@@ -1,5 +1,5 @@
 /**
- * The Dashboards tab in a test, against its fake server (`fake-server.ts`): the page at an address,
+ * The Reporting tab in a test, against its fake server (`fake-server.ts`): the page at an address,
  * with the Assistant's pages it may open, and what the server was asked. Made-up names only.
  */
 import { screen } from '@testing-library/react'
@@ -18,8 +18,8 @@ export function renderAt(path: string, options: ServerOptions = {}) {
   const server = dashboardServer(options)
   const router = createMemoryRouter(
     [
-      { path: '/dashboards', element: <DashboardsPage /> },
-      { path: '/dashboards/:module', element: <DashboardsPage /> },
+      { path: '/reporting', element: <DashboardsPage /> },
+      { path: '/reporting/:module', element: <DashboardsPage /> },
       { path: '/assistant/meetings', element: <h1>Meetings</h1> },
       { path: '/assistant/meetings/:formId', element: <h1>Pre-read</h1> },
       { path: '*', element: <h1>Elsewhere</h1> },

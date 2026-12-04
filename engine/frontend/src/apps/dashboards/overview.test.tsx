@@ -49,7 +49,7 @@ describe.each([
 ])('the Overview, on %s', (_width, size) => {
   it('says where to look first, then a card for each dashboard, the one to look at first first', async () => {
     size()
-    renderAt('/dashboards/overview', { me: ADMIN, list: ALL })
+    renderAt('/reporting/overview', { me: ADMIN, list: ALL })
     const question = await overviewShown()
     expect(question).toHaveTextContent(
       'Not yet. Look first at BD pipeline: 3 of 8 first meetings booked. Leads stall after the first call. Sales pipeline: Probably.',
@@ -65,20 +65,20 @@ describe.each([
     expect(within(bd).getByText(BD.answer.line)).toBeInTheDocument()
     expect(within(bd).getByRole('link', { name: 'Open BD pipeline' })).toHaveAttribute(
       'href',
-      '/dashboards/bd',
+      '/reporting/bd',
     )
     expect(sales).toHaveTextContent('A$900K')
     expect(within(sales).getByText(SALES.answer.line)).toBeInTheDocument()
     expect(within(sales).getByRole('link', { name: 'Open Sales pipeline' })).toHaveAttribute(
       'href',
-      '/dashboards/sales',
+      '/reporting/sales',
     )
   })
 })
 
 describe('needs you today', () => {
   it('shows the most urgent row of each dashboard under its name, with no count', async () => {
-    renderAt('/dashboards/overview', { me: ADMIN, list: ALL })
+    renderAt('/reporting/overview', { me: ADMIN, list: ALL })
     await overviewShown()
     const list = screen.getByRole('region', { name: 'Needs you today' })
     expect(
@@ -97,7 +97,7 @@ describe('needs you today', () => {
   })
 
   it('ends with Core Signal’s big move, said as Today says a move, with Call now', async () => {
-    renderAt('/dashboards/overview', { me: ADMIN, list: ALL })
+    renderAt('/reporting/overview', { me: ADMIN, list: ALL })
     await overviewShown()
     const list = screen.getByRole('region', { name: 'Needs you today' })
     const move = within(list.querySelector<HTMLElement>('[data-item="big_move:41"]') ?? list)
@@ -121,7 +121,7 @@ describe('needs you today', () => {
   })
 
   it('opens a lead’s own page from its name, with no Call now: it isn’t in HubSpot yet', async () => {
-    const { user, router } = renderAt('/dashboards/overview', {
+    const { user, router } = renderAt('/reporting/overview', {
       me: ADMIN,
       list: ALL,
       modules: {
@@ -140,7 +140,7 @@ describe('needs you today', () => {
 
   it('shows the server’s line as it is when it can’t be said the way Today says it', async () => {
     const odd = { ...BIG_MOVE_ROW, line: 'A new COO at Sample Freight.' }
-    renderAt('/dashboards/overview', {
+    renderAt('/reporting/overview', {
       me: ADMIN,
       list: ALL,
       modules: { overview: { ...OVERVIEW, do_next: [odd] } },
@@ -152,7 +152,7 @@ describe('needs you today', () => {
   })
 
   it('has buttons that work as on the dashboard itself, and send nothing on their own', async () => {
-    const { user, router, server } = renderAt('/dashboards/overview', { me: ADMIN, list: ALL })
+    const { user, router, server } = renderAt('/reporting/overview', { me: ADMIN, list: ALL })
     await overviewShown()
     await user.click(screen.getByRole('button', { name: 'Draft a nudge, Northwind - Fitout' }))
     const request = openedCard()
@@ -176,17 +176,17 @@ describe('needs you today', () => {
 
 describe('whose numbers, and an Overview with nothing to gather', () => {
   it('keeps Just me in each card’s way in', async () => {
-    renderAt('/dashboards/overview?scope=me', { me: ADMIN, list: ALL })
+    renderAt('/reporting/overview?scope=me', { me: ADMIN, list: ALL })
     await overviewShown()
     expect(screen.getByRole('link', { name: 'Open BD pipeline' })).toHaveAttribute(
       'href',
-      '/dashboards/bd?scope=me',
+      '/reporting/bd?scope=me',
     )
     expect(screen.getByRole('radio', { name: 'Just me' })).toHaveAttribute('aria-checked', 'true')
   })
 
   it('says so in plain words with the Overview tick alone, and shows nothing else', async () => {
-    renderAt('/dashboards/overview', {
+    renderAt('/reporting/overview', {
       me: meAs('staff', ['dashboards.overview']),
       list: listOf([OVERVIEW_MODULE]),
       modules: { overview: OVERVIEW_NOTHING },
@@ -203,7 +203,7 @@ describe('whose numbers, and an Overview with nothing to gather', () => {
   })
 
   it('says nothing needs you today, in the serif voice, when no row does', async () => {
-    renderAt('/dashboards/overview', {
+    renderAt('/reporting/overview', {
       me: ADMIN,
       list: ALL,
       modules: { overview: { ...OVERVIEW, do_next: [] } },

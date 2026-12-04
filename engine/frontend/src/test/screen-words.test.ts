@@ -7,6 +7,10 @@
  * It reads every source file the app is built from, and checks each piece of text in it: string
  * literals, template text and JSX text. Comments and import paths are code, not screen text, so
  * they are skipped. Tests, test helpers and the generated API types are not part of the app.
+ *
+ * The same reading checks a name that changed: the Dashboards tab is Reporting (PLAN-V31 choice
+ * 22). Its modules are still dashboards, as in HubSpot's Reporting, so only the tab's old name,
+ * "Dashboards", is caught. The API's paths and the ticks keep `dashboards`: code, never shown.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
@@ -133,5 +137,18 @@ describe('the words on screen (PLAN-V15 T2-3)', () => {
     for (const [index, { pattern }] of FORBIDDEN.entries()) {
       expect(pattern.test(samples[index] ?? ''), FORBIDDEN[index]?.what).toBe(true)
     }
+  })
+})
+
+describe('the name of the Reporting tab (PLAN-V31 choice 22)', () => {
+  it('never shows its old name, Dashboards', () => {
+    const OLD_NAME = /\bDashboards\b/
+    expect(OLD_NAME.test('Go to Dashboards.')).toBe(true)
+    expect(OLD_NAME.test('No dashboards to show you yet')).toBe(false)
+    const hits = files
+      .flatMap(textsOf)
+      .filter(({ text }) => OLD_NAME.test(text))
+      .map(({ file, line, text }) => `${file}:${String(line)} ${JSON.stringify(text.trim())}`)
+    expect(hits).toEqual([])
   })
 })

@@ -1,5 +1,5 @@
 /**
- * Settings' "Dashboards targets" group (PLAN-V30 choice 5), against a fake server, at a laptop's
+ * Settings' "Reporting targets" group (PLAN-V30 choice 5; "Dashboards targets" until PLAN-V31 T3-1), against a fake server, at a laptop's
  * width (1440 px) and a phone's (390 px): the BD and Sales targets in a group of their own, a blank
  * target that says "No target" (and saves as blank), and the BD team's name in a normal text box,
  * kept as typed and saved on one line. A model left blank still says "The main model". Made-up
@@ -129,12 +129,12 @@ async function openTargets() {
   const rendered = renderWithProviders(<AdminSettingsTab />)
   await screen.findByLabelText('Cap for one run (US$)')
   const groups = screen.getByRole('radiogroup', { name: 'Settings group' })
-  await rendered.user.click(within(groups).getByRole('radio', { name: 'Dashboards targets' }))
-  const list = await screen.findByRole('list', { name: 'Dashboards targets' })
+  await rendered.user.click(within(groups).getByRole('radio', { name: 'Reporting targets' }))
+  const list = await screen.findByRole('list', { name: 'Reporting targets' })
   return { ...rendered, groups, list: within(list) }
 }
 
-describe('the Dashboards targets group', () => {
+describe('the Reporting targets group', () => {
   it('holds the BD and Sales targets, the BD team and the forecast’s weights', () => {
     expect(
       [
@@ -165,10 +165,10 @@ describe.each([
       within(groups)
         .getAllByRole('radio')
         .map((radio) => radio.textContent),
-    ).toEqual(['Money', 'Why now', 'Dashboards targets'])
+    ).toEqual(['Money', 'Why now', 'Reporting targets'])
     expect(list.getByLabelText('BD target: calls a rep a week')).toHaveValue('14')
     expect(list.queryByLabelText('Cap for one run (US$)')).toBeNull()
-    expect(screen.getByText(/^Targets show on the dashboards at once\./)).toBeInTheDocument()
+    expect(screen.getByText(/^Targets show in Reporting at once\./)).toBeInTheDocument()
   })
 
   it('says "No target" for a blank target, and saves a cleared one as blank', async () => {
@@ -191,7 +191,7 @@ describe.each([
     })
     // A toast (another test's may still be fading).
     expect(
-      (await screen.findAllByText('Targets saved. The dashboards show them at once.')).length,
+      (await screen.findAllByText('Targets saved. Reporting shows them at once.')).length,
     ).toBeGreaterThan(0)
   })
 

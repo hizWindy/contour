@@ -89,7 +89,7 @@ function LiveVoiceMonth() {
 }
 
 /**
- * What a blank value means, in words: a model left blank is the main model; a Dashboards target
+ * What a blank value means, in words: a model left blank is the main model; a Reporting target
  * left blank is no target (PLAN-V30 choice 5); a blank name, like the BD team's, is not set.
  */
 function blankWords(field: SettingField): string {
@@ -318,14 +318,14 @@ export default function AdminSettingsTab() {
   const count = Object.keys(changed).length
 
   const save = (): void => {
-    // Targets alone show on the dashboards at once: the server counts them again with the new one.
+    // Targets alone show in Reporting at once: the server counts them again with the new one.
     const targetsOnly = Object.keys(changed).every((key) => groupOf(key) === 'dashboards')
     update.mutate(changed, {
       onSuccess: () => {
         setDrafts({})
         toast(
           targetsOnly
-            ? 'Targets saved. The dashboards show them at once.'
+            ? 'Targets saved. Reporting shows them at once.'
             : 'Settings saved. They apply from the next run.',
         )
       },
@@ -339,7 +339,7 @@ export default function AdminSettingsTab() {
           <CardTitle className="text-section font-semibold">Settings</CardTitle>
           <CardDescription>
             {open === 'dashboards'
-              ? 'Targets show on the dashboards at once.'
+              ? 'Targets show in Reporting at once.'
               : 'Applies from the next run.'}{' '}
             Left today across every run: <Money value={settings.data.daily_left_usd} />.
           </CardDescription>

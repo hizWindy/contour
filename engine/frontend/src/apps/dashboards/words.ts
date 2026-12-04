@@ -1,5 +1,5 @@
 /**
- * The Dashboards tab's words on screen (PLAN-V30 "Words on screen"): plain words, sentence case, no
+ * The Reporting tab's words on screen (PLAN-V30 "Words on screen"): plain words, sentence case, no
  * em dash. The shared pieces have their own (`components/dashboards/words.ts`), and the server
  * writes every number's sentence (the answer, the change, a row's line). The wording is TBC at
  * Al-khair's look.
@@ -16,8 +16,8 @@ export const LOADING = 'Counting the dashboard.'
 // --- The page's other states ----------------------------------------------------------------------
 
 export const NOT_BUILT_TITLE = "This dashboard isn't built yet"
-export const NOT_BUILT_DETAIL = 'Go back to Dashboards to pick one that is.'
-export const GO_TO_DASHBOARDS = 'Go to Dashboards'
+export const NOT_BUILT_DETAIL = 'Go back to Reporting to pick one that is.'
+export const GO_TO_REPORTING = 'Go to Reporting'
 export const NONE_TITLE = 'No dashboards to show you yet'
 
 export function noneDetail(asker: string): string {

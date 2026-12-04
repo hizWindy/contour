@@ -1,15 +1,27 @@
 /**
- * The Dashboards tab's name and the words the menu, Home and Ctrl+K show (PLAN-V30 T3-1). In a
- * file of its own because the first visit holds it (`module.tsx`); the page's other words load
- * with the page (`words.ts`), as Research's do.
+ * The Reporting tab's name and the words the menu, Home and Ctrl+K show (PLAN-V30 T3-1; named
+ * Reporting since PLAN-V31 T3-1, choice 22, as HubSpot names it: Reporting, then its dashboards).
+ * In a file of its own because the first visit holds it (`module.tsx`); the page's other words
+ * load with the page (`words.ts`), as Research's do. The folder keeps its old name, `dashboards`,
+ * as the API and the ticks do.
  */
 
-export const DASHBOARDS_NAME = 'Dashboards'
-export const DASHBOARDS_DESCRIPTION =
+export const REPORTING_NAME = 'Reporting'
+export const REPORTING_DESCRIPTION =
   "Each dashboard answers one question about the team, with today's answer, the numbers behind it and who to call next."
-export const DASHBOARDS_PURPOSE = "Today's answer to each team question, and what to do next."
+export const REPORTING_PURPOSE = "Today's answer to each team question, and what to do next."
 /**
- * More words Ctrl+K finds the tab by. Not "pipeline" or "deals": those find the Deals tab, and Enter
- * takes the first project that matches at all (`shell/command-order.ts`).
+ * More words Ctrl+K finds the tab by: its old name first, so "dashboard" still finds it (choice
+ * 22). Not "pipeline" or "deals": those find the Deals tab, and Enter takes the first project that
+ * matches at all (`shell/command-order.ts`).
  */
-export const DASHBOARDS_KEYWORDS = ['kpi', 'targets', 'bd', 'first meetings', 'funnel', 'numbers']
+export const REPORTING_KEYWORDS = [
+  'dashboard',
+  'dashboards',
+  'kpi',
+  'targets',
+  'bd',
+  'first meetings',
+  'funnel',
+  'numbers',
+]

@@ -85,7 +85,7 @@ describe('the ticks (PLAN-V29 choice 2, PLAN-V30 choice 2, as core/auth/features
     expect(hasFeature(ticked, 'companies.deals')).toBe(false)
   })
 
-  it('give the Dashboards project to anyone with one of its three ticks, and to no one else', () => {
+  it('give Reporting to anyone with one of its three ticks, and to no one else', () => {
     expect(DASHBOARDS.map(appOf)).toEqual(['dashboards', 'dashboards', 'dashboards'])
     const signedIn = (features: Feature[]) => ({
       state: 'signed_in' as const,
@@ -105,9 +105,9 @@ describe('the ticks (PLAN-V29 choice 2, PLAN-V30 choice 2, as core/auth/features
     expect(canSeeModule({ state: 'off' }, 'dashboards')).toBe(true)
   })
 
-  it('group the dashboards first on the People tab, as the menu shows them', () => {
+  it("group Reporting's ticks first on the People tab, as the menu shows them", () => {
     expect(FEATURE_GROUPS.map((group) => group.label)).toEqual([
-      'Dashboards',
+      'Reporting',
       'Companies',
       'Research',
       'Deals',

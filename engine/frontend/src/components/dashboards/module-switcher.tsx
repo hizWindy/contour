@@ -23,13 +23,13 @@ import { STATUS_META } from './status'
 import { StatusIcon } from './status-pill'
 import { inSwitcherOrder } from './switcher'
 import type { DashModule } from './types'
-import { amberWords, DASHBOARDS, OPEN_FIRST_HINT, OPENS_FIRST, OPENS_FIRST_HINT } from './words'
+import { amberWords, OPEN_FIRST_HINT, OPENS_FIRST, OPENS_FIRST_HINT, REPORTING } from './words'
 
 export interface ModuleSwitcherProps {
   modules: readonly DashModule[]
   /** The open dashboard's key. */
   value: string
-  /** A dashboard's address, for its tab: "/dashboards/bd". */
+  /** A dashboard's address, for its tab: "/reporting/bd". */
   hrefFor: (key: string) => string
   /** The dashboard that opens first, or null for the default (Overview). */
   starred?: string | null
@@ -75,7 +75,7 @@ export function ModuleSwitcher({
     <div data-slot="module-switcher" className={cn('flex items-end gap-2 border-b', className)}>
       <nav
         ref={row}
-        aria-label={DASHBOARDS}
+        aria-label={REPORTING}
         className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         <ul className="flex gap-1">

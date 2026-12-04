@@ -1,5 +1,5 @@
 /**
- * What the Dashboards tab shows when there is no dashboard to draw yet (PLAN-V30 T3-1): while it is
+ * What the Reporting tab shows when there is no dashboard to draw yet (PLAN-V30 T3-1): while it is
  * counted, when a module isn't built or isn't yours, when Just me can't be used, when nothing is
  * open to you yet, and when a read failed (PLAN-V15's words). Each sits on a frosted card, as every
  * card of the tab does (DESIGN.md "Dashboards"), and an empty state speaks in the serif voice.
@@ -14,10 +14,11 @@ import { ErrorState } from '@/components/error-state'
 import { Pending } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { DASHBOARDS_PATH } from './params'
+import { REPORTING_NAME } from './names'
+import { REPORTING_PATH } from './params'
 import {
   DASHBOARD_FAILED,
-  GO_TO_DASHBOARDS,
+  GO_TO_REPORTING,
   LIST_FAILED,
   LOADING,
   NO_ACCESS_TITLE,
@@ -64,7 +65,7 @@ export function NotBuilt() {
       description={NOT_BUILT_DETAIL}
       action={
         <Button asChild variant="outline">
-          <Link to={DASHBOARDS_PATH}>{GO_TO_DASHBOARDS}</Link>
+          <Link to={REPORTING_PATH}>{GO_TO_REPORTING}</Link>
         </Button>
       }
     />
@@ -143,7 +144,7 @@ export function ModuleProblem({
 /** The list of modules' failed read: not yours, Just me refused, or the rest. */
 export function ListProblem({ error, onWholeTeam }: { error: unknown; onWholeTeam: () => void }) {
   const problem = toApiProblem(error)
-  if (problem.status === 403) return <NoAccess name="Dashboards" />
+  if (problem.status === 403) return <NoAccess name={REPORTING_NAME} />
   if (isScopeRefusal(problem)) return <ScopeRefused problem={problem} onWholeTeam={onWholeTeam} />
   return <ErrorState error={error} context={LIST_FAILED} />
 }

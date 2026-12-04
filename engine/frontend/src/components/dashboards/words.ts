@@ -33,7 +33,8 @@ export const JUST_ME = 'Just me'
 export const NO_HUBSPOT_USER =
   'Just me needs your account linked to a HubSpot user. Ask your Platform admin.'
 
-export const DASHBOARDS = 'Dashboards'
+/** Names the dashboards' tabs for a screen reader: the tab they sit in (PLAN-V31 T3-1). */
+export const REPORTING = 'Reporting'
 export const OPENS_FIRST = 'opens first'
 export const OPEN_FIRST_HINT = 'Open this dashboard first'
 export const OPENS_FIRST_HINT = 'This dashboard opens first. Click again for Overview.'

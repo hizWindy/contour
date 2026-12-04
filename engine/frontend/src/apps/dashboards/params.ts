@@ -1,20 +1,26 @@
 /**
- * The Dashboards tab's addresses (PLAN-V30 T3-1, choices 2 and 20). The page and its prefetch read
- * the address the same way, from here.
+ * The Reporting tab's addresses (PLAN-V30 T3-1, choices 2 and 20; `/reporting` since PLAN-V31
+ * T3-1, choice 23). The page and its prefetch read the address the same way, from here.
  *
- * - `/dashboards` opens the module that opens first: my star, else the first one the server lists
+ * - `/reporting` opens the module that opens first: my star, else the first one the server lists
  *   (`DashboardsOut.opens`). It moves on to that module's own address, so a star changed later
  *   never swaps the dashboard on screen.
- * - `/dashboards/{module}` shows one module, like `/dashboards/bd`.
+ * - `/reporting/{module}` shows one module, like `/reporting/bd`.
  * - **Whose numbers** is in the address too, so a link keeps it: `?scope=me` for Just me. The whole
  *   team, the default, has none.
+ * - **The old addresses,** `/dashboards` and `/dashboards/{module}`, send people on to the same
+ *   place here, with the rest of the address (`apps/assistant/old-addresses.ts`). The API's paths
+ *   stay `/dashboards`: people never see them.
  *
  * This file is in the first visit (the menu reads the path), so it holds the addresses and nothing
  * else.
  */
 import type { DashboardScope } from '@/api/types'
 
-export const DASHBOARDS_PATH = '/dashboards'
+export const REPORTING_PATH = '/reporting'
+
+/** The tab's address before it was named Reporting: it sends people on (choice 23). */
+export const OLD_DASHBOARDS_PATH = '/dashboards'
 
 /**
  * The modules this website has built a page for (`views.tsx` holds the pages), in the switcher's
@@ -29,7 +35,7 @@ export function isBuilt(key: string): boolean {
 }
 
 /**
- * The module `/dashboards` opens: the server's (my star, else its first), while this website has
+ * The module `/reporting` opens: the server's (my star, else its first), while this website has
  * built it; else the first one listed that it has. The server may list a module before this website
  * has its page (the backend lands first): then the tab never opens on "not built yet" when a built
  * one is there.
@@ -55,9 +61,9 @@ export function writeScope(search: URLSearchParams, scope: DashboardScope): URLS
   return next
 }
 
-/** One module's address, in a scope: "/dashboards/bd" or "/dashboards/bd?scope=me". */
+/** One module's address, in a scope: "/reporting/bd" or "/reporting/bd?scope=me". */
 export function dashboardHref(key: string, scope: DashboardScope = 'team'): string {
-  const path = `${DASHBOARDS_PATH}/${encodeURIComponent(key)}`
+  const path = `${REPORTING_PATH}/${encodeURIComponent(key)}`
   return scope === 'me' ? `${path}?scope=me` : path
 }
 
@@ -68,7 +74,10 @@ const MODULE_NAMES: Readonly<Record<string, string>> = {
   sales: 'Sales pipeline',
 }
 
-/** "BD pipeline", or "Dashboard" for a key this website doesn't know. */
+/**
+ * "BD pipeline", or "Dashboard" for a key this website doesn't know: inside Reporting, each module
+ * is still a dashboard, as in HubSpot.
+ */
 export function moduleName(key: string | undefined): string {
   return key !== undefined && Object.hasOwn(MODULE_NAMES, key)
     ? (MODULE_NAMES[key] ?? 'Dashboard')
