@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.companies.accounts import store as accounts
 from apps.companies.accounts.job import JOB as ACCOUNT_SCAN_JOB
+from apps.companies.ai_tasks import PREP_SCRIPT, PREP_WEB
 from apps.companies.calls_nudge import JOB as CALLS_NUDGE_JOB
 from apps.companies.deals.ahead import (
     DEAL_REVIEWS_AHEAD,
@@ -54,6 +55,7 @@ from apps.companies.meeting_job import (
 )
 from apps.companies.prep import APP, PrepContext, PrepRunner
 from apps.companies.tables import Prep
+from core.ai_tasks import ai_task_settings
 from core.claude.client import get_claude
 from core.company_leads import CompanyLeads
 from core.config import Settings
@@ -275,7 +277,8 @@ async def search_ahead(app: FastAPI, settings: Settings, now: datetime | None = 
             cap_usd=min(settings.prep_cap_usd, left),
             max_searches=settings.prep_max_searches,
             reuse_days=settings.prep_reuse_days,
-            model=settings.model_prep or settings.claude_model,
+            web_task=ai_task_settings(settings, PREP_WEB),
+            script_task=ai_task_settings(settings, PREP_SCRIPT),
             trigger="search_ahead",
         )
         await runner.run(prep_id, context)

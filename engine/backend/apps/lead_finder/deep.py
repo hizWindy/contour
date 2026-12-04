@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field
 from apps.lead_finder.fields import Note
 from apps.lead_finder.sanitize import one_line, safe_http_url
 from apps.lead_finder.sources import url_key
+from core.ai_tasks import AITaskSettings
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import Claude, ClaudeError, ClaudeUnavailable, Reply, WebTools
 
@@ -116,8 +117,9 @@ class DeepSetup:
     covered: frozenset[str]  # the angles the research already has answers for
     known: tuple[str, ...]  # facts already known, one line each, so nothing is asked twice
     system: str  # the research's instructions
-    model: str  # `model_deep`
-    effort: str
+    # `model_deep`, with the research's row in Admin's AI tasks: its effort, Think first and
+    # output limit (PLAN-V31 choice 11)
+    task: AITaskSettings
     blocked: tuple[str, ...]
     fetches: int
 
@@ -274,8 +276,10 @@ async def deep_search(
                         max_fetches=setup.fetches,
                         blocked_domains=setup.blocked,
                     ),
-                    model=setup.model,
-                    effort=setup.effort,
+                    model=setup.task.model,
+                    effort=setup.task.effort,
+                    max_tokens=setup.task.max_tokens,
+                    thinking=setup.task.thinking,
                 )
             except BaseException as error:
                 budget.release(granted)

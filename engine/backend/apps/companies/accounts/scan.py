@@ -45,10 +45,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from apps.companies.accounts import news, rank, store, words
 from apps.companies.accounts.models import AccountScan
 from apps.companies.accounts.store import Lease, Owned, Owner, PickRow
+from apps.companies.ai_tasks import ACCOUNT_NEWS
 from apps.companies.notes import MELBOURNE
 from apps.companies.research import store as research_store
 from apps.companies.research.keys import domain_of
 from apps.companies.research.models import ResearchReport
+from core.ai_tasks import AITaskSettings, ai_task_settings
 from core.claude.client import Claude, ClaudeError, ClaudeUnavailable, Reply, get_claude
 from core.claude.daily import DailyLimitReached
 from core.company_leads import CompanyReport
@@ -500,7 +502,7 @@ class AccountScanner:
             claude = self.claude()
         except ClaudeUnavailable:
             return "claude_off", progress
-        model = settings.model_prep or settings.claude_model
+        task = ai_task_settings(settings, ACCOUNT_NEWS)  # its row in Admin's AI tasks (PLAN-V31)
         cap = settings.account_scan_cap_usd
         for candidate in todo:
             if progress.spent + HOLD_USD > cap:
@@ -512,7 +514,7 @@ class AccountScanner:
                 company,
                 month=month,
                 today=today,
-                model=model,
+                task=task,
                 cap=cap,
                 progress=progress,
             )
@@ -529,7 +531,7 @@ class AccountScanner:
         *,
         month: Month,
         today: date,
-        model: str,
+        task: AITaskSettings,
         cap: Decimal,
         progress: Progress,
     ) -> str | None:
@@ -542,7 +544,7 @@ class AccountScanner:
         cost = Decimal(0)
         for again in (False, True):
             try:
-                reply = await news.ask_news(claude, target, today=today, model=model, again=again)
+                reply = await news.ask_news(claude, target, today=today, task=task, again=again)
             except DailyLimitReached:
                 return "daily_limit"
             except ClaudeUnavailable:

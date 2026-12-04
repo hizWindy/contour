@@ -35,6 +35,7 @@ from typing import Final
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.companies.ai_tasks import ASSISTANT
 from apps.companies.assistant_card import settle
 from apps.companies.assistant_find import Context, EstimateFn
 from apps.companies.assistant_form import (
@@ -55,6 +56,7 @@ from apps.companies.assistant_schemas import (
 from apps.companies.facts import scrub
 from apps.companies.meeting_store import MeetingSource
 from apps.companies.notes import MELBOURNE
+from core.ai_tasks import ai_task_settings
 from core.api.errors import Problem
 from core.auth.sessions import AuthContext
 from core.claude.budget import Budget, BudgetSpent
@@ -69,9 +71,9 @@ log = logging.getLogger(__name__)
 APP = "companies"
 STEP = "assistant:command"
 PROMPT_VERSION = "assistant-5"  # PLAN-V29 T5-6: open_deal (assistant-4: research)
-# A short sort into one of a few actions, so the lowest effort: quick and cheap. M2 checks it gets
-# at least 18 of 20 right; if not, medium is next (TBC).
-EFFORT = "low"
+# A short sort into one of a few actions, so the lowest effort, quick and cheap: `effort_assistant`
+# (low), with `model_assistant` (blank: `model_notes`), its row in Admin's AI tasks (PLAN-V31
+# choice 11). M2 checks it gets at least 18 of 20 right; if not, medium is next (TBC).
 COMMAND_SECONDS: Final = 15.0  # the longest wait for Claude's answer (TBC, M2 measures it)
 COMMANDS_PER_MINUTE: Final = 20  # a person (choice 18, TBC)
 LIMIT_WINDOW: Final = timedelta(minutes=1)
@@ -298,14 +300,17 @@ async def ask(
     try:
         budget.check()  # this request's cap. The shared client checks the daily limit.
         claude = assistant.claude()
+        task = ai_task_settings(settings, ASSISTANT)
         async with asyncio.timeout(assistant.seconds):
             reply = await claude.ask(
                 system=SYSTEM,
                 prompt=prompt,
                 form=CommandAnswer,
-                model=settings.model_notes,
-                effort=EFFORT,
+                model=task.model,
+                effort=task.effort,
                 max_continues=0,  # no web tools, so no paused turn to resume
+                max_tokens=task.max_tokens,
+                thinking=task.thinking,
             )
     except TimeoutError:
         log.warning("assistant_command_failed", extra={"why": "timeout"})

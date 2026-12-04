@@ -18,6 +18,7 @@ from apps.companies.prep import PrepRunner, prep_out, wait_key
 from apps.companies.schemas import PrepStatus
 from apps.lead_finder.app import APP as LEAD_FINDER
 from core import work
+from core.ai_tasks import AITaskSettings
 from core.api.guard import SessionGuard
 from core.api.signin import auth_settings_dependency
 from core.claude.client import AnthropicClaude, claude_holder, lane_sizes
@@ -351,7 +352,13 @@ async def test_a_prep_asks_claude_under_the_key_its_wait_is_read_by() -> None:
             cast(Any, SimpleNamespace(check=lambda: None)),
             prompt="p",
             web=False,
-            context=cast(Any, SimpleNamespace(model=None, max_searches=0)),
+            context=cast(
+                Any,
+                SimpleNamespace(
+                    max_searches=0,
+                    script_task=AITaskSettings("claude-sonnet-5-5", "medium", None, None),
+                ),
+            ),
             subject=None,
         )
     assert seen == [Work("people", SOMEONE, wait_key(prep_id))]

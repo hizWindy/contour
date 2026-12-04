@@ -52,6 +52,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from apps.companies.ai_tasks import DEAL_REVIEW
 from apps.companies.deals.checks import MELBOURNE, DealChecks, check_deal, deal_facts, span
 from apps.companies.deals.fills import fill_fields
 from apps.companies.deals.models import DealReview
@@ -72,6 +73,7 @@ from apps.companies.research.keys import Company
 from apps.companies.research.models import ResearchReport
 from apps.companies.research.store import current as current_report
 from core import work
+from core.ai_tasks import AITaskSettings, ai_task_settings
 from core.api.models import OutModel
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import (
@@ -781,7 +783,9 @@ class ReviewContext:
 
     names_ok: bool  # hubspot_names_to_claude_ok (L6)
     day_cap_usd: Decimal  # deal_review_cap_usd, or the morning job's own (`ahead`)
-    model: str  # model_prep, else claude_model (choice 33)
+    # Its row in Admin's AI tasks (PLAN-V31 choice 11): with nothing set, model_prep, else
+    # claude_model (choice 33), at claude_effort
+    task: AITaskSettings
     quiet_days: int  # today_quiet_days, for the checks
     reports: bool  # the person may see research reports (the Research tick)
     ahead: bool = False  # made by the morning job (PLAN-V31 T1-4)
@@ -791,7 +795,7 @@ class ReviewContext:
         return cls(
             names_ok=settings.hubspot_names_to_claude_ok,
             day_cap_usd=settings.deal_review_cap_usd,
-            model=settings.model_prep or settings.claude_model,
+            task=ai_task_settings(settings, DEAL_REVIEW),
             quiet_days=settings.today_quiet_days,
             reports=reports,
         )
@@ -1084,14 +1088,16 @@ class ReviewRunner:
         claude = self._claude()
         instructions = prompt()
         with work.waiting_as(wait_key(row.id)):
+            task = context.task
             reply = await claude.ask(
                 system=instructions.text,
                 prompt=text,
                 form=DealReviewAnswer,
-                model=context.model,
-                effort=again.effort if again is not None else None,
+                model=task.model,
+                effort=again.effort if again is not None else task.effort,
                 max_continues=1,
-                max_tokens=again.max_tokens if again is not None else None,
+                max_tokens=again.max_tokens if again is not None else task.max_tokens,
+                thinking=task.thinking,
             )
         budget.record(reply)
         log_reply(

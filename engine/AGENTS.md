@@ -33,6 +33,7 @@ From `engine/backend/`:
 | Copy HubSpot into our database now (free; `--full` reads everything and finds deleted records, about 10 minutes) | `uv run engine hubspot-sync` |
 | Count what our copy of HubSpot's deals holds, for the Deals tab (free, read only, numbers only and never a name; PLAN-V29 T5-1) | `uv run --no-sync python scripts/deal_check.py` |
 | Last week's BD and Sales numbers from our HubSpot copy, to compare with HubSpot's own reports: the week's calls, meetings, new leads and deals, the dashboards' KPIs, how each is counted, how each stage counts, and the copy's thin spots (free, read only, numbers only and never a name; `--week-of 2026-11-25` for another week; PLAN-V30 T4-4) | `uv run engine dashboards check` |
+| Compare four Claude setups on the deal review and call prep (PLAN-V31 T1-6). Free without `--yes`: it builds 10 samples of each from our HubSpot copy into `backend/ai-check/` (git-ignored: the samples hold names), and says the requests (80) and the most they could cost (the plan's estimate is about US$30, TBC). `--yes` sends them through the usual client, so the daily limit and the request log apply (costs money, on Al-khair's word). Then grade `grades.csv` 1 to 5 (the answers are in `answers.md`, the setups hidden behind A to D) and run `--score` (free): each setup's mean grade, median time, cost and cut-offs for each task, never a name | `uv run engine ai-check`, then `--yes`, then `--score` |
 | Research one company (costs money) | `uv run lead-finder research "Culture Amp" --city Melbourne` |
 | Run the test set of 10 companies (costs money) | `uv run lead-finder testset --yes` |
 | Read Signal Hire's headcount for one company (1 company credit, no database) | `uv run lead-finder headcount "Culture Amp" --city Melbourne --yes` |
@@ -95,6 +96,10 @@ backend/
                        (`engine <project> <command>`, like `engine dashboards check`)
     apps.py            loads the projects listed in settings
     logs.py            structured logs
+    ai_tasks.py        Admin's AI tasks (PLAN-V31 T1-5): the rows, each request's settings, the Think first
+                       rule; api/ai_tasks.py is the two routes
+    ai_check.py        `engine ai-check` (PLAN-V31 T1-6): the four setups, the samples (each project's
+                       `ai_check.py`), the hidden letters and the scores
     api/               the FastAPI app, shared endpoints, the error format; access.py (who may use which project: the Lead Finder tick, PLAN-V9 E1), people.py (Admin's People tab)
     email/             sending email (PLAN-V9 C1): sender.py, one send(); EMAIL_PROVIDER log (the default) or resend
     db/                the database connection, the base model, migrations
@@ -215,6 +220,7 @@ frontend/
 - **The output limit follows the effort** (`OUTPUT_LIMITS`, TBC A3): low 16,000, medium 32,000, high 48,000, xhigh and max 64,000. `ask()` takes `max_tokens` to choose another, and `thinking`: "between_tools" (no thinking before the answer) goes only to Sonnet 5.5 at high effort or below, and everything else stays adaptive.
 - **A cut-off gets a different second try** (`after_cut_off`): an answer that hit its output limit is asked again once, with the same prompt at low effort and the same limit. One already at low effort gets the next limit up (TBC). A form miss or a refusal keeps the old second try, which asks for the form. The deal review, call prep, the pre-read and call notes work this way.
 - Every Claude call logs the model, tokens, searches and cost, linked to its run, with its effort and how long it took (`duration_ms`, PLAN-V31 T1-2). `step_times()` in `core/searches/service.py` gives each step's usual time (the median of the last 30 days, once 5 requests have a time) and its failures. In log lines, Claude's own request id is `claude_request_id`, because every line of a request already has `request_id`.
+- **Admin's AI tasks** (PLAN-V31 T1-5, `core/ai_tasks.py`): one row for each kind of request to Claude, with its model, effort, Think first and output limit. Each row has its own keys, like `model_deal_review`, `effort_deal_review`, `think_first_deal_review` and `max_tokens_deal_review`. An empty key follows the shared one it used to read (`model_prep`, then `claude_model`), so nothing changes until someone sets a row. A request takes its row's values through `ai_task_settings(settings, ROW)`, or `TaskClaude`, which fills them in. A project gives its rows through `AppSpec.ai_tasks` (`apps/companies/ai_tasks.py`, `apps/lead_finder/ai_tasks.py`), and the server won't start if a row reads another row's own key. Think first off sends `between_tools`, on Sonnet 5.5 only. The settings routes refuse a change that leaves it off at xhigh or max, in plain words. `GET /ai/tasks` gives the rows with their usual time and failures (`task_times()` in `core/searches/service.py`), and `POST /ai/tasks/{key}/reset` deletes one row's own overrides. Both are for the Platform admin only.
 - Caps are checked in code before every call. Claude can't raise its own budget. A cap only refuses a request before it starts: a started answer finishes, paused turns included, and its cost is counted after (PLAN-V31 choice 8).
 
 ### Reliability and safety

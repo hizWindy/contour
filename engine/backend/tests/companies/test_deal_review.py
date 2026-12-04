@@ -383,6 +383,11 @@ async def test_the_daily_limit_for_all_of_claude_fails_it_in_plain_words(
 # --- The second try (PLAN-V31 T1-1, choice 7) -----------------------------------------------
 
 
+# claude_effort pinned: the server's own settings may say another, and a row with no effort of its
+# own follows it.
+MEDIUM = Settings(deal_review_enabled=True, claude_effort="medium")
+
+
 def review_calls(fake: FakeClaude) -> list[Call]:
     return [call for call in fake.requests if call.step == STEP]
 
@@ -400,10 +405,11 @@ async def test_a_cut_off_review_is_tried_again_at_low_effort_and_saved(
 ) -> None:
     await northwind(session)
     fake = FakeClaude(review_cut_offs=1)
-    row = await review(session_factory, fake)
+    row = await review(session_factory, fake, settings=MEDIUM)
     assert row.status == "ready" and row.review is not None and row.error is None
     first, second = review_calls(fake)
-    assert (first.effort, first.max_tokens) == (None, None)  # the task's own settings
+    # Its row in Admin's AI tasks: with nothing set, claude_effort and the effort's own limit
+    assert (first.effort, first.max_tokens, first.thinking) == ("medium", None, None)
     assert (second.effort, second.max_tokens) == ("low", 32_000)  # medium's limit, low effort
     assert (second.prompt, second.model) == (first.prompt, first.model)  # the same question
     assert await logged_tries(session) == [
@@ -418,15 +424,46 @@ async def test_a_review_that_misses_the_form_keeps_its_second_try(
 ) -> None:
     await northwind(session)
     fake = FakeClaude(review_off_form=1)
-    row = await review(session_factory, fake)
+    row = await review(session_factory, fake, settings=MEDIUM)
     assert row.status == "ready"
     first, second = review_calls(fake)
     assert second.prompt == first.prompt + FORM_MISS
-    assert (second.effort, second.max_tokens) == (None, None)  # the same settings as the first
+    assert (second.effort, second.max_tokens) == ("medium", None)  # the same as the first
     assert await logged_tries(session) == [
         ("medium", "end_turn", False),
         ("medium", "end_turn", True),
     ]
+
+
+async def test_a_review_sends_its_rows_model_effort_think_first_and_output_limit(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    """PLAN-V31 T1-5: the deal review's row in Admin's AI tasks reaches its request, and a
+    cut-off's second try still goes at low effort with the same output limit (T1-1)."""
+    await northwind(session)
+    row_settings = Settings(
+        deal_review_enabled=True,
+        model_deal_review="claude-sonnet-5-5",
+        effort_deal_review="high",
+        think_first_deal_review=False,
+        max_tokens_deal_review=20_000,
+    )
+    fake = FakeClaude(review_cut_offs=1)
+    made = await review(session_factory, fake, settings=row_settings)
+    assert made.status == "ready"
+    first, second = review_calls(fake)
+    assert (first.model, first.effort, first.thinking, first.max_tokens) == (
+        "claude-sonnet-5-5",
+        "high",
+        "between_tools",
+        20_000,
+    )
+    assert (second.model, second.effort, second.thinking, second.max_tokens) == (
+        "claude-sonnet-5-5",
+        "low",
+        "between_tools",
+        20_000,
+    )
 
 
 async def test_a_cut_off_that_fills_the_day_cap_ends_in_the_caps_words(
