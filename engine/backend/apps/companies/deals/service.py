@@ -82,6 +82,7 @@ from core.config import Settings
 from core.hubspot.mapping import load_field_map
 from core.hubspot.models import HubSpotDeal
 from core.hubspot.owners import hubspot_user, shown_name
+from core.searches.usual import usual_seconds
 
 RATING_ORDER: Final = {"red": 0, "amber": 1, "green": 2}
 EVERYONE: Final = "everyone"
@@ -574,7 +575,7 @@ async def deal_page(
         missing_words=missing_words(missing),
         next_steps=list(play.next_steps),
         stage_listed=play.listed,
-        review=review_out(row) if row is not None else None,
+        review=await review_now(session, row) if row is not None else None,
         review_can_start=can_start,
         review_note=note,
         fills=fills,
@@ -584,6 +585,15 @@ async def deal_page(
         next=link(position + 1) if position is not None else None,
         checked_on=found.today,
     )
+
+
+async def review_now(
+    session: AsyncSession, row: DealReview, *, reused: bool = False
+) -> DealReviewOut:
+    """The review as the contract has it, with a review's usual time while it runs (PLAN-V31
+    T2-2), read from the search log at most once a minute."""
+    usual = await usual_seconds(session, reviews.STEP) if row.status == "reviewing" else None
+    return review_out(row, reused=reused, usual_seconds=usual)
 
 
 async def open_review(
@@ -621,7 +631,7 @@ async def open_review(
         raise review_running()  # one made with a research report this person can't see
     if started.new:
         runner.start(started.review.id, reviews.ReviewContext.of(settings, reports=access.reports))
-    return review_out(started.review, reused=started.reused), started.reused
+    return await review_now(session, started.review, reused=started.reused), started.reused
 
 
 async def read_review(
@@ -645,4 +655,4 @@ async def read_review(
         await session.refresh(row)
     if not reviews.may_see(row, reports=access.reports):
         raise review_not_found()
-    return review_out(row)
+    return await review_now(session, row)

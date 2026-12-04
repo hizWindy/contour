@@ -47,6 +47,7 @@ from apps.companies.facts import (
     scrub,
 )
 from apps.companies.meeting_store import (
+    DRAFT_STEP,
     MeetingSource,
     client_meetings,
     meeting_not_found,
@@ -84,7 +85,7 @@ from core.searches.service import log_reply
 log = logging.getLogger(__name__)
 
 APP = "companies"
-STEP = "meetings:form"
+STEP = DRAFT_STEP
 PROMPT_VERSION = "form-1"
 # The effort is pinned, so raising `claude_effort` for research never raises a draft's cost.
 EFFORT = "medium"

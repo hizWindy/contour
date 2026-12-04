@@ -456,6 +456,155 @@
         "title": "ActivityItems",
         "type": "object"
       },
+      "AiWorkItem": {
+        "description": "One AI task the person started.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed, in plain words. None otherwise",
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it ended. None while it runs",
+            "title": "Finished At"
+          },
+          "id": {
+            "description": "Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run",
+            "enum": [
+              "deal_review",
+              "call_prep",
+              "pre_read",
+              "call_notes",
+              "research",
+              "lead_finder_run"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "link": {
+            "description": "The website page that shows it, like '/deals/501'",
+            "examples": [
+              "/deals/501",
+              "/assistant/call-logs"
+            ],
+            "title": "Link",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many of its steps are done, as its own answer counts them. None for a kind with no steps here: research and Lead Finder runs",
+            "examples": [
+              2
+            ],
+            "title": "Stage"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "description": "`running`, `ready`, or `failed`",
+            "enum": [
+              "running",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many steps it has: 3, or 2 for call notes",
+            "examples": [
+              3
+            ],
+            "title": "Steps"
+          },
+          "subject": {
+            "description": "What it works on, to read after a verb: 'Northwind', or for a run 'new leads in Perth'",
+            "examples": [
+              "Northwind",
+              "new leads in Perth"
+            ],
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "subject",
+          "stage",
+          "steps",
+          "status",
+          "started_at",
+          "finished_at",
+          "error",
+          "link"
+        ],
+        "title": "AiWorkItem",
+        "type": "object"
+      },
+      "AiWorkOut": {
+        "properties": {
+          "items": {
+            "description": "The running ones first, then those that ended in the last 10 minutes, each newest first. At most 20",
+            "items": {
+              "$ref": "#/components/schemas/AiWorkItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "running": {
+            "description": "How many are running, for 'AI working: 2'",
+            "title": "Running",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "running"
+        ],
+        "title": "AiWorkOut",
+        "type": "object"
+      },
       "AlertsReceived": {
         "properties": {
           "saved": {
@@ -3690,6 +3839,18 @@
             "title": "Source",
             "type": "string"
           },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many of Claude's 2 steps are done (PLAN-V31): reading the note, sorting it. The step after them is under way, while the status is `sorting`. A failed sort stops at the step it failed at, with why in `unsure`. None when Claude never sorted it: the AI was off, or the call has no company yet",
+            "title": "Stage"
+          },
           "status": {
             "enum": [
               "needs_company",
@@ -3734,6 +3895,18 @@
             ],
             "description": "When something needs a look before sending, in plain words. These notes sort first",
             "title": "Unsure"
+          },
+          "usual_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While it is sorted: how long a sort usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed sorts, and once it ends",
+            "title": "Usual Seconds"
           }
         },
         "required": [
@@ -8906,6 +9079,22 @@
             "title": "Sources",
             "type": "array"
           },
+          "stage": {
+            "description": "How many of its 3 steps are done (PLAN-V31): reading the deal, checking HubSpot, writing the review. The step after them is under way. A failed review stops at the step it failed at",
+            "title": "Stage",
+            "type": "integer"
+          },
+          "stage_count": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StageCount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While Claude writes it: the calls it reads, for 'Reading 8 calls'. None otherwise, or with no calls"
+          },
           "status": {
             "enum": [
               "reviewing",
@@ -8914,6 +9103,18 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "usual_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While it runs: how long a review usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed reviews, and once it ends",
+            "title": "Usual Seconds"
           },
           "waiting_ahead": {
             "anyOf": [
@@ -16156,6 +16357,11 @@
             "title": "Sent To",
             "type": "array"
           },
+          "stage": {
+            "description": "How many of its 3 steps are done (PLAN-V31): reading HubSpot, writing the summaries, ready for you to check. 0 while drafting with no facts yet, 1 once the facts are in, 3 for a draft or a sent one. A failed draft stops at the step it reached",
+            "title": "Stage",
+            "type": "integer"
+          },
           "status": {
             "enum": [
               "drafting",
@@ -16168,6 +16374,18 @@
           },
           "summaries": {
             "$ref": "#/components/schemas/FormSummaries"
+          },
+          "usual_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While it drafts: how long a draft usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed drafts, and once it ends",
+            "title": "Usual Seconds"
           }
         },
         "required": [
@@ -19141,9 +19359,20 @@
             "type": "array"
           },
           "stage": {
-            "description": "0 to 3: facts, web check, script. For the progress bar",
+            "description": "How many of its 3 steps are done: reading HubSpot, checking the web, writing the script. The step after them is under way: 1 while the web is checked, 2 while the script is written without the web. A failed prep stops at the step it failed at",
             "title": "Stage",
             "type": "integer"
+          },
+          "stage_count": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StageCount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While it runs, from the web check on: the saved news it reads, for 'Reading 12 news items' (PLAN-V31). None otherwise, or with no saved news"
           },
           "stage_used": {
             "anyOf": [
@@ -19203,6 +19432,18 @@
             ],
             "title": "Trigger",
             "type": "string"
+          },
+          "usual_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While it runs: how long a prep usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed preps, and once it ends",
+            "title": "Usual Seconds"
           },
           "waiting_ahead": {
             "anyOf": [
@@ -26641,6 +26882,32 @@
         "title": "StageBar",
         "type": "object"
       },
+      "StageCount": {
+        "description": "What a running AI task reads now, for \"Reading 12 news items\" (choice 14). A task sends one\nonly while it runs, and only with something to count.",
+        "properties": {
+          "count": {
+            "description": "How many. Never 0: with none, no count is sent",
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "what": {
+            "description": "`calls`: a deal review's calls with the company. `news_items`: the saved news and web pages call prep reads about the company",
+            "enum": [
+              "calls",
+              "news_items"
+            ],
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "what",
+          "count"
+        ],
+        "title": "StageCount",
+        "type": "object"
+      },
       "StageSlice": {
         "description": "One HubSpot stage inside a bar.",
         "properties": {
@@ -31093,6 +31360,143 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/ai/work": {
+      "get": {
+        "description": "The AI tasks the signed-in person started: deal reviews, call preps, pre-reads, call note sorts, research and Lead Finder runs, each kind only with a tick that opens it. Never anyone else's, and never a schedule's or a morning job's. With sign-in off, the tasks nobody signed in started. A task a restart left running shows as failed. Free: it reads our own tables only.",
+        "operationId": "my_ai_work",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiWorkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "My AI work: running now, or ended in the last 10 minutes",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/auth/log": {
       "get": {
         "description": "Every sign-in, failure, lock, sign-out and password change, with the time and the IP\naddress. Never a password or a token. Admin only.",

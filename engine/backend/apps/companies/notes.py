@@ -25,6 +25,10 @@ form has no free field that code acts on.
 A failure never loses the note: it goes to the rep's batch to be sorted by hand, with one plain
 sentence on the card. The route keeps the rep's own picks (the outcome) in `card` when it saves
 the note, and they win over the sorter's.
+
+**The steps** (PLAN-V31 T2-2): `CallNote.stage` counts those done, saved as each one starts: 0
+reading the note (the person and the offices, before Claude), 1 sorting it (Claude), 2 sorted. A
+failed sort keeps the step it failed at. A note Claude never sorted has none.
 """
 
 import asyncio
@@ -73,6 +77,7 @@ log = logging.getLogger(__name__)
 
 APP = "companies"
 STEP = "notes:sort"
+STEPS: Final = 2  # reading the note, sorting it (`CallNote.stage` counts them, PLAN-V31 T2-2)
 PROMPT_VERSION = "notes-1"
 # Claude Haiku 5.5's own default, pinned so a higher effort for research never raises what a sort
 # costs. T2-8 measures it on real notes.
@@ -778,6 +783,7 @@ class NoteSorter:
                 match_person(note, await people_of(session, note.company_key))
             if not settings.call_notes_ai_enabled:
                 settle_by_hand(note, self._clock())
+                note.stage = None  # the AI went off since: Claude never sorted it
                 await session.commit()
                 return
             offices: list[OfficeChoice] = []
@@ -800,6 +806,7 @@ class NoteSorter:
                 today=today,
                 offices=[office.name for office in offices],
             )
+            note.stage = 1  # the note is read: Claude sorts it
             await session.commit()  # the person is saved, and no connection waits on Claude
 
             budget = Budget(cap_usd=settings.notes_cap_usd, max_searches=0)
@@ -827,6 +834,7 @@ class NoteSorter:
             note.card = card.model_dump(mode="json")
             note.sorted_by = "ai"
             note.status = "to_confirm"
+            note.stage = STEPS
             note.sorted_at = self._clock()
             await session.commit()
 

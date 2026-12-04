@@ -47,6 +47,7 @@ from sqlalchemy.ext.asyncio import (
 from core.config import BACKEND_DIR, Settings, get_settings
 from core.memory.embedder import Embedder, get_embedder
 from core.runtime import use_selector_loop_on_windows
+from core.searches import usual
 
 if TYPE_CHECKING:
     from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
@@ -212,6 +213,15 @@ def _fast_tests_need_no_database(
         monkeypatch.setattr(Embedder, "_load", _refuse_to_load_embedder)
         for target, name, _ in REAL_CONNECTIONS:
             monkeypatch.setattr(target, name, _refuse_to_connect)
+
+
+@pytest.fixture(autouse=True)
+def _no_kept_usual_times() -> Iterator[None]:
+    """Each test reads an AI step's usual time from its own request log: none is kept from the
+    test before (PLAN-V31 T2-2, `core/searches/usual.py`)."""
+    usual.forget()
+    yield
+    usual.forget()
 
 
 @pytest.fixture(scope="session", autouse=True)

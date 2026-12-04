@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from apps.companies.accounts.job import stop_account_scan
 from apps.companies.accounts.tracked import tracked_picks
 from apps.companies.activity import ACTIVITY, SPEND_KINDS
+from apps.companies.ai_work import AI_WORK
 from apps.companies.api import router
 from apps.companies.dashboard_facts import DASHBOARD_FACTS
 from apps.companies.data_tables import DATA_TABLES
@@ -153,4 +154,6 @@ APP = AppSpec(
     # The calls logged in Contour and the pre-reads, for the Dashboards (PLAN-V30 T3-1)
     dashboard_facts=DASHBOARD_FACTS,
     coresignal_tracked=tracked_picks,  # My accounts' picks, read again monthly (PLAN-V30 T2-3)
+    # Its deal reviews, preps, pre-reads, call notes and research, for the top bar (PLAN-V31)
+    ai_work=AI_WORK,
 )

@@ -24,6 +24,11 @@ note can fill, and one suggested email. Paid and small: about US$0.02 a deal (TB
   for free for `deal_review_reuse_days` (7). "Review again" makes a new one.
 - **Saving:** `companies.deal_reviews` (`models.py`), one row for each review. The request goes in
   the search log (step `deal_review`), so the daily limit and the day cap count it.
+- **The steps** (PLAN-V31 T2-2, choice 17): `stage` counts those done, saved as each one starts,
+  so the page can say where it is: 0 reading the deal, 1 checking HubSpot (the calls and the
+  research report), 2 writing the review (Claude), 3 ready. A failed review keeps the step it
+  failed at. While Claude writes, the answer adds the calls it reads ("Reading 8 calls"); while it
+  runs, the usual time of a review (`usual_seconds`, from the search log).
 
 The prompt is `review.md`, with a version from its fingerprint. The routes come with the Deals tab
 (T5-5): they check the Deals tick, and keep a review made with a research report from anyone
@@ -36,7 +41,7 @@ import contextlib
 import hashlib
 import logging
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -44,7 +49,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Final, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -69,7 +74,8 @@ from apps.companies.research.keys import Company
 from apps.companies.research.models import ResearchReport
 from apps.companies.research.store import current as current_report
 from core import work
-from core.api.models import OutModel
+from core.ai_work import StageCount
+from core.api.models import OutModel, no_default_in_types, optional_in_types
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import (
     Claude,
@@ -95,6 +101,7 @@ log = logging.getLogger(__name__)
 
 APP: Final = "companies"
 STEP: Final = "deal_review"  # in the search log, which the day cap reads
+STEPS: Final = 3  # reading the deal, checking HubSpot, writing the review (`stage` counts them)
 PROMPT_FILE: Final = Path(__file__).with_name("review.md")
 # Added to the prompt of the second try after a form miss. A cut-off's second try sends
 # the same prompt at low effort instead (PLAN-V31 choice 7).
@@ -267,6 +274,12 @@ class ReviewSource(OutModel):
 class DealReviewOut(OutModel):
     """One review, for the Deals tab (T5-5)."""
 
+    # PLAN-V31 T2-2's three are left out of `required` in the website's types, so its review data
+    # written before them still type-checks. The API always sends them.
+    model_config = ConfigDict(
+        json_schema_extra=optional_in_types("stage", "stage_count", "usual_seconds")
+    )
+
     id: uuid.UUID
     deal_id: str
     status: Literal["reviewing", "ready", "failed"]
@@ -280,6 +293,25 @@ class DealReviewOut(OutModel):
     reused: bool = Field(description="A ready review shown again, for free")
     created_at: datetime
     finished_at: datetime | None = None
+    stage: int = Field(
+        0,
+        description="How many of its 3 steps are done (PLAN-V31): reading the deal, checking "
+        "HubSpot, writing the review. The step after them is under way. A failed review stops at "
+        "the step it failed at",
+        json_schema_extra=no_default_in_types,
+    )
+    stage_count: StageCount | None = Field(
+        None,
+        description="While Claude writes it: the calls it reads, for 'Reading 8 calls'. None "
+        "otherwise, or with no calls",
+        json_schema_extra=no_default_in_types,
+    )
+    usual_seconds: int | None = Field(
+        None,
+        description="While it runs: how long a review usually takes, in seconds (the median of "
+        "the last 30 days). None with fewer than 5 timed reviews, and once it ends",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 def wait_key(review_id: uuid.UUID) -> str:
@@ -287,10 +319,16 @@ def wait_key(review_id: uuid.UUID) -> str:
     return f"deal_review:{review_id}"
 
 
-def review_out(row: DealReview, *, reused: bool = False) -> DealReviewOut:
+def review_out(
+    row: DealReview, *, reused: bool = False, usual_seconds: int | None = None
+) -> DealReviewOut:
+    """The review as the contract has it. `usual_seconds` is sent only while it runs."""
     status: Literal["reviewing", "ready", "failed"] = (
         "ready" if row.status == "ready" else "failed" if row.status == "failed" else "reviewing"
     )
+    running = status == "reviewing"
+    calls = (row.facts or {}).get("calls")
+    reading = running and row.stage == STEPS - 1 and isinstance(calls, int) and calls > 0
     return DealReviewOut(
         id=row.id,
         deal_id=row.hubspot_deal_id,
@@ -305,6 +343,9 @@ def review_out(row: DealReview, *, reused: bool = False) -> DealReviewOut:
         reused=reused,
         created_at=row.created_at,
         finished_at=row.finished_at,
+        stage=row.stage,
+        stage_count=StageCount(what="calls", count=calls) if reading else None,
+        usual_seconds=usual_seconds if running else None,
     )
 
 
@@ -426,9 +467,12 @@ async def build_pack(
     now: datetime,
     quiet_days: int,
     reports: bool,
+    deal_read: Callable[[], Awaitable[None]] | None = None,
 ) -> ReviewPack | None:
     """The facts one review is written from, or None when our copy has no such deal. `reports`:
-    the person may see research reports (the Research tick), so a fresh one is in the facts."""
+    the person may see research reports (the Research tick), so a fresh one is in the facts.
+    `deal_read` is called once the deal itself is read, before its calls and research report
+    (the review's step 2, checking HubSpot)."""
     deal = await session.get(HubSpotDeal, deal_id)
     if deal is None:
         return None
@@ -538,6 +582,9 @@ async def build_pack(
         if not _filled(deal, item.id):
             pack.fillable[item.id] = item.label
             pack.hints[item.id] = item.hint
+
+    if deal_read is not None:
+        await deal_read()
 
     # The calls with the company, newest first.
     calls = await _calls(session, deal.hubspot_company_id)
@@ -1066,12 +1113,18 @@ class ReviewRunner:
             if row is None or row.status != "reviewing":
                 return
             now = datetime.now(UTC)
+
+            async def checking_hubspot() -> None:
+                row.stage = 1  # the deal is read: now its calls and research report
+                await session.commit()
+
             pack = await build_pack(
                 session,
                 row.hubspot_deal_id,
                 now=now,
                 quiet_days=context.quiet_days,
                 reports=context.reports,
+                deal_read=checking_hubspot,
             )
             if pack is None:
                 raise _Plain(DEAL_GONE, code="deal_gone")
@@ -1089,6 +1142,7 @@ class ReviewRunner:
                 "flags": pack.checks.flags,
                 "prompt_version": prompt().version,
             }
+            row.stage = 2  # Claude writes the review
             await session.commit()  # nothing is held while Claude answers
 
             budget = Budget(cap_usd=left, max_searches=0)
@@ -1119,5 +1173,5 @@ class ReviewRunner:
             row.review = checked.body.model_dump(mode="json")
             row.sources = [source.model_dump(mode="json") for source in checked.sources]
             row.facts = {**(row.facts or {}), "dropped": checked.body.dropped}
-            row.status, row.finished_at = "ready", datetime.now(UTC)
+            row.status, row.stage, row.finished_at = "ready", STEPS, datetime.now(UTC)
             await session.commit()
