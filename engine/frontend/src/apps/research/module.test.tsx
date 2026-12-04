@@ -259,6 +259,7 @@ describe('Settings', () => {
     expect(GROUPS.map((group) => group.label)).toEqual([
       'Money',
       'Claude',
+      'AI tasks', // PLAN-V31 T1-5
       'Runs',
       'Why now',
       'Call prep',

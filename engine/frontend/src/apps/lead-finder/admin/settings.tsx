@@ -23,14 +23,20 @@
  * the target line and the status off that number. The BD team's name is the first text setting: a
  * normal text box, kept as typed and saved on one line. A changed target shows at once on the
  * dashboards, and the page says so for that group.
+ *
+ * AI tasks (PLAN-V31 T1-5): one row for each kind of request to Claude, drawn by `ai-tasks.tsx`
+ * for the Platform admin. Each change there saves at once, so this group has no Save button of its
+ * own, and its settings never show as plain rows in another group.
  */
 import { RotateCcw, Save } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { fieldErrorMap, toApiProblem } from '@/api/client'
 import { useResetSetting, useSettings, useUpdateSettings } from '@/api/hooks'
+import { useAITasks } from '@/api/hooks/ai-tasks'
 import { useLiveVoiceMonth } from '@/api/hooks/live-voice'
 import type { SettingField, SettingValue } from '@/api/types'
+import { useIsPlatformAdmin } from '@/auth/can'
 import { ErrorState } from '@/components/error-state'
 import { Money } from '@/components/money'
 import { Segmented } from '@/components/motion'
@@ -55,8 +61,11 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { toastProblem } from '@/lib/problems'
+import { aboutWords, otherChangesWords } from './ai-task-words'
+import { AITaskList } from './ai-tasks'
 import { LearnedNames } from './learned-names'
 import {
+  aiTaskKeys,
   choiceWords,
   firstSentence,
   groupOf,
@@ -65,6 +74,9 @@ import {
   switchWords,
   type GroupId,
 } from './settings-groups'
+
+/** How far back the AI tasks' usual time and failures look, until the server says. */
+const AI_TASK_DAYS = 30
 
 const DEFAULT_CHOICE = '__default__'
 
@@ -101,6 +113,9 @@ function blankWords(field: SettingField): string {
 function shown(field: SettingField, value: SettingValue): string {
   if (value === null) return blankWords(field)
   if (typeof value === 'boolean') return switchWords(field.key, value)
+  if (field.type === 'choice' || field.type === 'choice_or_null') {
+    return choiceWords(field.key, String(value))
+  }
   return String(value)
 }
 
@@ -282,6 +297,9 @@ export default function AdminSettingsTab() {
   const settings = useSettings()
   const update = useUpdateSettings()
   const reset = useResetSetting()
+  // The AI tasks are the Platform admin's alone: anyone else neither sees them nor asks for them.
+  const platformAdmin = useIsPlatformAdmin()
+  const aiTasks = useAITasks(platformAdmin)
   const [drafts, setDrafts] = useState<Record<string, SettingValue>>({})
   const [group, setGroup] = useState<GroupId>('money')
   const [details, setDetails] = useState(false)
@@ -296,6 +314,9 @@ export default function AdminSettingsTab() {
   const fields = settings.data.fields.filter((field) => isShown(field.key))
   const editable = fields.filter((field) => field.editable)
   const fixed = fields.filter((field) => !field.editable)
+  // An AI task's own settings belong to its row, even one this page doesn't know by name yet.
+  const taskKeys = new Set(aiTaskKeys(aiTasks.data?.tasks ?? []))
+  const groupFor = (key: string): GroupId => (taskKeys.has(key) ? 'ai_tasks' : groupOf(key))
   // Each draft as it will be saved, kept only where it differs from the value in use.
   const changed = Object.fromEntries(
     Object.entries(drafts).flatMap(([key, value]) => {
@@ -308,18 +329,24 @@ export default function AdminSettingsTab() {
   const errors = update.error
     ? fieldErrorMap(toApiProblem(update.error), ['body.values.', 'values.'])
     : {}
-  const groups = GROUPS.filter((item) =>
-    editable.some((field) => groupOf(field.key) === item.value),
+  const groups = GROUPS.filter(
+    (item) =>
+      (item.value !== 'ai_tasks' || platformAdmin) &&
+      editable.some((field) => groupFor(field.key) === item.value),
   )
-  // A group with a refused value is shown, so an error is never hidden on another group.
-  const withError = Object.keys(errors).map(groupOf)[0]
+  // A group with a refused value is shown, so an error is never hidden on another group. The AI
+  // tasks save on their own, so a refused value of theirs says so on its row.
+  const withError = Object.keys(errors)
+    .map(groupFor)
+    .find((id) => id !== 'ai_tasks')
   const open = withError ?? (groups.some((item) => item.value === group) ? group : groups[0]?.value)
-  const shownFields = editable.filter((field) => groupOf(field.key) === open)
+  const tasksOpen = open === 'ai_tasks'
+  const shownFields = tasksOpen ? [] : editable.filter((field) => groupFor(field.key) === open)
   const count = Object.keys(changed).length
 
   const save = (): void => {
     // Targets alone show on the dashboards at once: the server counts them again with the new one.
-    const targetsOnly = Object.keys(changed).every((key) => groupOf(key) === 'dashboards')
+    const targetsOnly = Object.keys(changed).every((key) => groupFor(key) === 'dashboards')
     update.mutate(changed, {
       onSuccess: () => {
         setDrafts({})
@@ -338,24 +365,33 @@ export default function AdminSettingsTab() {
         <CardHeader>
           <CardTitle className="text-section font-semibold">Settings</CardTitle>
           <CardDescription>
-            {open === 'dashboards'
-              ? 'Targets show on the dashboards at once.'
-              : 'Applies from the next run.'}{' '}
-            Left today across every run: <Money value={settings.data.daily_left_usd} />.
+            {tasksOpen ? (
+              aboutWords(aiTasks.data?.days ?? AI_TASK_DAYS)
+            ) : (
+              <>
+                {open === 'dashboards'
+                  ? 'Targets show on the dashboards at once.'
+                  : 'Applies from the next run.'}{' '}
+                Left today across every run: <Money value={settings.data.daily_left_usd} />.
+              </>
+            )}
           </CardDescription>
-          <CardAction>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-pressed={details}
-              onClick={() => {
-                setDetails((on) => !on)
-              }}
-            >
-              {details ? 'Hide the details' : 'Show the details'}
-            </Button>
-          </CardAction>
+          {/* The AI tasks show every detail they have, so the button is only for the rows. */}
+          {tasksOpen ? null : (
+            <CardAction>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-pressed={details}
+                onClick={() => {
+                  setDetails((on) => !on)
+                }}
+              >
+                {details ? 'Hide the details' : 'Show the details'}
+              </Button>
+            </CardAction>
+          )}
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           {update.error && Object.keys(errors).length === 0 ? (
@@ -373,61 +409,70 @@ export default function AdminSettingsTab() {
               />
             </div>
           ) : null}
-          {/* Two columns from a laptop up, so a group fits on one screen. */}
-          <ul
-            aria-label={GROUPS.find((item) => item.value === open)?.label ?? 'Settings'}
-            className="grid lg:grid-cols-2 lg:gap-x-10"
-          >
-            {shownFields.map((field) => (
-              <SettingRow
-                key={field.key}
-                field={field}
-                draft={field.key in drafts ? (drafts[field.key] ?? null) : field.value}
-                error={errors[field.key]}
-                details={details}
-                resetting={reset.isPending}
-                under={field.key === LIVE_VOICE_CAP ? <LiveVoiceMonth /> : undefined}
-                onChange={(value) => {
-                  setDrafts((current) => ({ ...current, [field.key]: value }))
-                }}
-                onReset={() => {
-                  reset.mutate(field.key, {
-                    onSuccess: () => {
-                      setDrafts((current) => {
-                        const next = { ...current }
-                        delete next[field.key]
-                        return next
-                      })
-                    },
-                    onError: toastProblem,
-                  })
-                }}
-              />
-            ))}
-          </ul>
-          <div className="flex flex-wrap items-center gap-3 border-t pt-4">
-            <Button type="button" disabled={count === 0 || update.isPending} onClick={save}>
-              <Save aria-hidden="true" />
-              {update.isPending ? 'Saving.' : 'Save changes'}
-            </Button>
-            {count > 0 ? (
-              <>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setDrafts({})
-                    update.reset()
+          {tasksOpen ? (
+            <AITaskList fields={fields} />
+          ) : (
+            // Two columns from a laptop up, so a group fits on one screen.
+            <ul
+              aria-label={GROUPS.find((item) => item.value === open)?.label ?? 'Settings'}
+              className="grid lg:grid-cols-2 lg:gap-x-10"
+            >
+              {shownFields.map((field) => (
+                <SettingRow
+                  key={field.key}
+                  field={field}
+                  draft={field.key in drafts ? (drafts[field.key] ?? null) : field.value}
+                  error={errors[field.key]}
+                  details={details}
+                  resetting={reset.isPending}
+                  under={field.key === LIVE_VOICE_CAP ? <LiveVoiceMonth /> : undefined}
+                  onChange={(value) => {
+                    setDrafts((current) => ({ ...current, [field.key]: value }))
                   }}
-                >
-                  Discard changes
-                </Button>
-                <span className="text-caption text-muted-foreground">
-                  {count === 1 ? '1 change' : `${String(count)} changes`}, saved together.
-                </span>
-              </>
-            ) : null}
-          </div>
+                  onReset={() => {
+                    reset.mutate(field.key, {
+                      onSuccess: () => {
+                        setDrafts((current) => {
+                          const next = { ...current }
+                          delete next[field.key]
+                          return next
+                        })
+                      },
+                      onError: toastProblem,
+                    })
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+          {/* The AI tasks save each change at once: Save is only for what other groups hold. */}
+          {tasksOpen && count === 0 ? null : (
+            <div className="flex flex-wrap items-center gap-3 border-t pt-4">
+              <Button type="button" disabled={count === 0 || update.isPending} onClick={save}>
+                <Save aria-hidden="true" />
+                {update.isPending ? 'Saving.' : 'Save changes'}
+              </Button>
+              {count > 0 ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      setDrafts({})
+                      update.reset()
+                    }}
+                  >
+                    Discard changes
+                  </Button>
+                  <span className="text-caption text-muted-foreground">
+                    {tasksOpen
+                      ? otherChangesWords(count)
+                      : `${count === 1 ? '1 change' : `${String(count)} changes`}, saved together.`}
+                  </span>
+                </>
+              ) : null}
+            </div>
+          )}
         </CardContent>
       </Card>
       <LearnedNames />

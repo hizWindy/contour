@@ -1,8 +1,9 @@
 /**
- * Which group each setting is in, on Admin's Settings (PLAN-V13 T1-9): Money, Claude, Runs, Why now,
- * Call prep, Research (PLAN-V29 T3-3), Sources (PLAN-V16 T3-6: Property Daily and Arealytics), Call
- * notes, Deals (PLAN-V29 T5-5) and Dashboards targets (PLAN-V30). A setting the backend adds later
- * and nobody placed yet goes under Runs, so it is never hidden.
+ * Which group each setting is in, on Admin's Settings (PLAN-V13 T1-9): Money, Claude, AI tasks
+ * (PLAN-V31 T1-5), Runs, Why now, Call prep, Research (PLAN-V29 T3-3), Sources (PLAN-V16 T3-6:
+ * Property Daily and Arealytics), Call notes, Deals (PLAN-V29 T5-5) and Dashboards targets
+ * (PLAN-V30). A setting the backend adds later and nobody placed yet goes under Runs, so it is
+ * never hidden, but for an AI task's own settings (below).
  *
  * Call notes (PLAN-V17 T3-7) holds the switches: call notes on, Claude sorts them, and pre-meeting
  * forms on (shown again with Meetings, T3-9). Research holds how long a report opens at once and the
@@ -15,10 +16,21 @@
  * is reused. Dashboards targets (PLAN-V30 choice 5) holds the BD and Sales targets, the BD team's
  * name in HubSpot and the forecast's stage weights, each TBC with Levi (L2). A target may be blank:
  * then that number has no target line and no status.
+ *
+ * AI tasks (PLAN-V31 T1-5, choice 11) holds each AI task's own model, effort, Think first and
+ * output limit. Only `ai-tasks.tsx` draws them, as one row a task, so none of them is ever a plain
+ * row in another group or under Runs. The Lead Finder's rows own the models and efforts it had
+ * before (`model_discover`, `claude_effort_discover`, `model_search`, `model_extract` and
+ * `model_why`), so those moved here from Claude and Why now. The shared ones a blank row follows,
+ * like the main model, Claude effort and the model for call prep, stay where they were.
  */
+import type { AITask } from '@/api/types'
+import { AI_TASKS, effortWords, modelWords } from './ai-task-words'
+
 export type GroupId =
   | 'money'
   | 'claude'
+  | 'ai_tasks'
   | 'runs'
   | 'why'
   | 'prep'
@@ -31,6 +43,7 @@ export type GroupId =
 export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'money', label: 'Money' },
   { value: 'claude', label: 'Claude' },
+  { value: 'ai_tasks', label: AI_TASKS },
   { value: 'runs', label: 'Runs' },
   { value: 'why', label: 'Why now' },
   { value: 'prep', label: 'Call prep' },
@@ -41,7 +54,49 @@ export const GROUPS: { value: GroupId; label: string }[] = [
   { value: 'dashboards', label: 'Dashboards targets' },
 ]
 
+/**
+ * Each AI task's own four settings (PLAN-V31 T1-5), as the backend's rows name them
+ * (`apps/companies/ai_tasks.py`, `apps/lead_finder/ai_tasks.py`). A row the backend adds later is
+ * caught by its Think first and output limit keys (`AI_TASK_KEY`), and by the rows themselves once
+ * they are read (`aiTaskKeys`).
+ */
+const AI_TASK_KEYS: readonly string[] = [
+  ...[
+    'deal_review',
+    'prep_web',
+    'prep_script',
+    'meeting_form',
+    'call_notes',
+    'assistant',
+    'account_news',
+  ].flatMap((task) => [
+    `model_${task}`,
+    `effort_${task}`,
+    `think_first_${task}`,
+    `max_tokens_${task}`,
+  ]),
+  // The Lead Finder's rows own the models and efforts they had before (PLAN-V21 T1-1, PLAN-V12).
+  ...['model_discover', 'claude_effort_discover', 'think_first_discover', 'max_tokens_discover'],
+  ...['model_search', 'effort_research', 'think_first_research', 'max_tokens_research'],
+  ...['model_extract', 'effort_extract', 'think_first_extract', 'max_tokens_extract'],
+  ...['model_why', 'effort_why', 'think_first_why', 'max_tokens_why'],
+]
+
+/** Only an AI task's row has a Think first or an output limit of its own. */
+const AI_TASK_KEY = /^(?:think_first|max_tokens)_/
+
+/** The settings these rows own: each one's model, effort, Think first and output limit. */
+export function aiTaskKeys(tasks: readonly AITask[]): string[] {
+  return tasks.flatMap((task) => [
+    task.model.setting,
+    task.effort.setting,
+    task.think_first.setting,
+    task.output_limit.setting,
+  ])
+}
+
 const GROUP_OF: Record<string, GroupId> = {
+  ...Object.fromEntries(AI_TASK_KEYS.map((key) => [key, 'ai_tasks'] as const)),
   run_cap_usd: 'money',
   scheduled_run_cap_usd: 'money',
   lead_finder_round_cap_usd: 'money',
@@ -54,12 +109,8 @@ const GROUP_OF: Record<string, GroupId> = {
   discovery_share: 'money',
   coresignal_tracking_share: 'money', // PLAN-V30 T2-3: the tracking's share of Core Signal's month
   claude_model: 'claude',
-  model_discover: 'claude',
-  model_search: 'claude',
-  model_extract: 'claude',
   claude_effort: 'claude',
-  claude_effort_discover: 'claude', // PLAN-V21 T1-1: the Lead Finder's two steps
-  claude_effort_research: 'claude',
+  claude_effort_research: 'claude', // the blank effort of Research, Answer form and Why now
   claude_people_concurrency: 'claude', // PLAN-V26 T1-1: the three lanes
   claude_runs_concurrency: 'claude',
   claude_jobs_concurrency: 'claude',
@@ -87,7 +138,6 @@ const GROUP_OF: Record<string, GroupId> = {
   match_profile_min: 'runs',
   hubspot_quiet_months: 'runs', // PLAN-V27 choice 3: a quiet HubSpot company counts as new
   why_now_enabled: 'why',
-  model_why: 'why',
   prep_enabled: 'prep',
   prep_cap_usd: 'prep',
   prep_max_searches: 'prep',
@@ -134,7 +184,8 @@ const GROUP_OF: Record<string, GroupId> = {
 
 /**
  * A choice's words, where its value would mean nothing to a person (PLAN-V18 T3-5: the voice tool).
- * A choice not listed here shows as it is.
+ * A Claude model and an effort read as words (PLAN-V31 T1-5), as they do in the AI tasks: "Claude
+ * Sonnet 5.5", "Extra high". Any other choice shows as it is.
  */
 const CHOICE_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   voice_tool: {
@@ -151,7 +202,9 @@ const CHOICE_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>> =
 }
 
 export function choiceWords(key: string, choice: string): string {
-  return CHOICE_WORDS[key]?.[choice] ?? choice
+  const own = CHOICE_WORDS[key]?.[choice]
+  if (own !== undefined) return own
+  return key.includes('effort') ? effortWords(choice) : modelWords(choice)
 }
 
 /**
@@ -169,7 +222,7 @@ export function switchWords(key: string, on: boolean): string {
 }
 
 export function groupOf(key: string): GroupId {
-  return GROUP_OF[key] ?? 'runs'
+  return GROUP_OF[key] ?? (AI_TASK_KEY.test(key) ? 'ai_tasks' : 'runs')
 }
 
 /**

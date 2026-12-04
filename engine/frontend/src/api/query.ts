@@ -127,6 +127,11 @@ export const queryKeys = {
     all: ['settings'] as const,
     /** This month's live voice, under its limit (PLAN-V28 T1-5): a saved setting reads it again. */
     liveVoiceMonth: () => ['settings', 'live-voice-month'] as const,
+    /**
+     * Admin's AI tasks (PLAN-V31 T1-5): a saved setting reads them again, since a row may follow
+     * a shared setting, like the main model.
+     */
+    aiTasks: () => ['settings', 'ai-tasks'] as const,
   },
   schedules: {
     all: ['schedules'] as const,
