@@ -33,6 +33,25 @@ export const MAKE_TASK = 'Make it a task'
 export const REVIEW_AGAIN = 'Review again'
 export const UNDO = 'Undo'
 
+/** What the review card says Claude's review is (PLAN-V29 choice 33). */
+export const BY_CLAUDE =
+  'Written by AI from the deal, its checks and its last calls. Check it before you act.'
+/**
+ * The quick review's mark (PLAN-V31 choice 9): while Claude's review is running or about to start,
+ * and when none will come (reviews off, a Viewer, the day's limit, or it failed).
+ */
+export const QUICK_COMING = "From the deal's checks. Claude's review is on its way."
+export const QUICK_ONLY = "From the deal's checks."
+/** A quick review with no flag, no step and nothing missing. */
+export const QUICK_NOTHING = 'The checks found nothing to act on.'
+/** Why no review comes, when the server gives no reason of its own. */
+export const NOT_REVIEWED = "Claude hasn't reviewed this deal."
+
+/** Sentence case for a field's label: Contour's own HubSpot fields come as "strong incumbent". */
+export function firstUpper(label: string): string {
+  return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
 /** Who a picked owner is, on the picker's button. */
 export function ownerWords(owner: string, owners: DealOwners | undefined): string {
   if (owner === ME_ID) return ME
