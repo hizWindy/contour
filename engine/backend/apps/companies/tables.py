@@ -330,6 +330,10 @@ class CallNote(Base):
     called_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(16))
     sorted_by: Mapped[str] = mapped_column(String(8), server_default="person")
+    # How many of Claude's steps are done (PLAN-V31 T2-2): 0 reading the note, 1 sorting it, 2
+    # sorted. A failed sort keeps the step it failed at. None: Claude never sorted it (the AI was
+    # off, or the call has no company yet).
+    stage: Mapped[int | None] = mapped_column(Integer)
     sorted: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     card: Mapped[dict[str, Any]] = mapped_column(
         JSONB, default=dict, server_default=_sql("'{}'::jsonb")
