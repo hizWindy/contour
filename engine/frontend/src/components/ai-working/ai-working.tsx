@@ -19,7 +19,9 @@
  * state, a new step (or what AI is doing now), or a wait that begins. A count that only moves on
  * ("Reading 12 news items", then 13) and a falling queue are shown, not said again, as
  * `WaitingForClaude` does. The trail and the wait line keep quiet, and everything here can still
- * be read in order. A failure is said by its title; why is the next line.
+ * be read in order. A failure is said by its title; why is the next line. A page that already
+ * says its own line for the work, like the Research report's, turns the piece's off (`announce`,
+ * PLAN-V31 T2-3), so each change is heard once.
  *
  * Feed it from a task's status and `stage`, with the steps from `./words`:
  *
@@ -78,6 +80,11 @@ export interface AiWorkingProps {
   reason?: string | null
   /** Failed: the page's own retry button, like "Review again". */
   retry?: ReactNode
+  /**
+   * Says one sentence for each change, politely. False where the page says its own line for the
+   * work: then the piece has no live part, and every line in it is read like any other text.
+   */
+  announce?: boolean
   className?: string
 }
 
@@ -173,6 +180,7 @@ export function AiWorking({
   ahead,
   reason,
   retry,
+  announce = true,
   className,
 }: AiWorkingProps) {
   const title = aiTitle(state, verb, subject)
@@ -241,9 +249,11 @@ export function AiWorking({
           <WaitingForClaude ahead={queue} announce={false} />
         </div>
       ) : null}
-      <p data-slot="ai-working-live" aria-live="polite" aria-atomic="true" className="sr-only">
-        {line}
-      </p>
+      {announce ? (
+        <p data-slot="ai-working-live" aria-live="polite" aria-atomic="true" className="sr-only">
+          {line}
+        </p>
+      ) : null}
     </div>
   )
 }

@@ -6,6 +6,7 @@
  *               can leave, and the wait for Claude; with done and failed
  *   aiTask      a task's verb, subject and steps (`AI_TASKS`), to spread on the piece
  *   doingCount  "Reading 12 news items", from a count the server sends
+ *   readingNow  the same, from a task's `stage_count` (T2-3)
  */
 export { AiWorking, type AiWorkingProps } from './ai-working'
 export {
@@ -16,9 +17,11 @@ export {
   aiTitle,
   CAN_LEAVE,
   doingCount,
+  readingNow,
   usualTime,
   type AiTask,
   type AiTaskKind,
   type AiVerb,
   type AiWorkState,
+  type StageCount,
 } from './words'

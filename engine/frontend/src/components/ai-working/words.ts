@@ -137,6 +137,24 @@ export const AI_TASKS = {
     steps: ['Reading the note', 'Sorting it'],
     subject: (name: string) => `your note on ${name}`,
   },
+  /**
+   * "Researching Northwind": one company's research, from the Research tab or the Assistant (T2-3).
+   * The server counts no steps for it: its findings show as they arrive.
+   */
+  research: {
+    verb: 'Researching',
+    steps: [],
+    subject: (name: string) => name,
+  },
+  /**
+   * "Researching new leads in Perth": a Lead Finder run, named as the top bar names it (T2-3). The
+   * server counts no steps for it: its page keeps its progress bar and feed.
+   */
+  lead_finder_run: {
+    verb: 'Researching',
+    steps: [],
+    subject: (name: string) => name,
+  },
 } as const satisfies Record<string, AiTask>
 
 export type AiTaskKind = keyof typeof AI_TASKS
@@ -151,4 +169,29 @@ export function aiTask(
 ): { verb: AiVerb; subject: string; steps: readonly string[] } {
   const task: AiTask = AI_TASKS[kind]
   return { verb: task.verb, subject: task.subject(name), steps: task.steps }
+}
+
+/**
+ * What a running task reads now, as the server counts it (`stage_count`, the contract's
+ * `StageCount`). A new kind of count on the server is a type error where a page passes it.
+ */
+export interface StageCount {
+  what: 'calls' | 'news_items'
+  count: number
+}
+
+/** What each count is, one and many. */
+const READ_WORDS: Readonly<Record<StageCount['what'], readonly [string, string?]>> = {
+  calls: ['call'],
+  news_items: ['news item'],
+}
+
+/**
+ * What AI is doing now, from a task's `stage_count` (T2-3): "Reading 8 calls" for a deal review,
+ * "Reading 12 news items" for call prep. Null when the server sent none.
+ */
+export function readingNow(count: StageCount | null | undefined): string | null {
+  if (!count || !Number.isFinite(count.count) || count.count < 1) return null
+  const [one, many] = READ_WORDS[count.what]
+  return doingCount('Reading', count.count, one, many)
 }
