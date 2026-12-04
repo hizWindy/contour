@@ -256,6 +256,13 @@ export function nudgesNote(count: number): string {
 
 export const FIX_CLOSE_DATES_NOTE = 'Opens Deals, showing the deals whose close date has passed.'
 
+// --- Nudges (PLAN-V31 choice 31) ------------------------------------------------------------------
+
+/** The open loops, beside Do next's title: "3 follow-ups waiting". */
+export function waitingWords(count: number): string {
+  return `${pluralise(count, 'follow-up')} waiting`
+}
+
 /** "Nudge quiet deals", as it starts: the Assistant's cards take turns. */
 export function nudgesStart(count: number): string {
   return `${count.toString()} nudges to check, one card at a time. Close a card to stop.`

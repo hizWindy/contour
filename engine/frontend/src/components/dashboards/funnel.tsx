@@ -12,6 +12,10 @@
  * the biggest drop's mark, with its count at the right, then its bar the whole width, so every bar
  * keeps one scale. Words too long for the line end with "..." and show whole on hover; a screen
  * reader hears them whole.
+ *
+ * **A note under the funnel** (`note`, PLAN-V31 choice 30, TBC with Levi), in the server's words:
+ * "9 days from first call to first meeting, the median of the last 90 days." One line on one
+ * screen.
  */
 import { ChevronsDown } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -40,6 +44,8 @@ export interface FunnelChartProps {
   headingLevel?: 2 | 3 | 4
   /** In a tab of one screen's chart card (`ChartCard`'s `compact`), two lines a step. */
   compact?: boolean
+  /** One line under the funnel: "9 days from first call to first meeting, ...". */
+  note?: string | null
   className?: string
 }
 
@@ -75,6 +81,7 @@ export function FunnelChart({
   clearLabel = SHOW_ALL,
   headingLevel,
   compact = false,
+  note,
   className,
 }: FunnelChartProps) {
   const max = scaleMax(steps.map((step) => step.count))
@@ -172,6 +179,18 @@ export function FunnelChart({
           )
         })}
       </ol>
+      {note ? (
+        <p
+          data-slot="funnel-note"
+          title={compact ? note : undefined}
+          className={cn(
+            'text-caption text-muted-foreground',
+            compact ? 'mt-1.5 shrink-0 truncate' : 'mt-3 text-pretty',
+          )}
+        >
+          {note}
+        </p>
+      ) : null}
     </ChartCard>
   )
 }

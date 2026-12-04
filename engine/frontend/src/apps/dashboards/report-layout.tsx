@@ -142,6 +142,7 @@ export function ReportLayout({
           emptyText={list.emptyText}
           onAction={list.onAction}
           onGroupAction={list.onGroupAction}
+          aside={list.aside}
         />
         {said}
       </div>

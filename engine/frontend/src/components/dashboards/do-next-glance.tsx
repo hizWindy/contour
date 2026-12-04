@@ -28,7 +28,7 @@ import {
 } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { DashCard } from './dash-card'
-import { DoNextGroups, GroupHead, type DoNextListProps } from './do-next'
+import { DoNextGroups, DoNextTitle, GroupHead, type DoNextListProps } from './do-next'
 import type { DoNextItem } from './types'
 import { DO_NEXT, DO_NEXT_EMPTY, DO_NEXT_HINT, seeAllWords } from './words'
 
@@ -38,8 +38,6 @@ export interface DoNextGlanceProps extends Omit<
 > {
   /** How many rows show at a glance. Default 3 (choice 31: few choices). */
   rows?: number
-  /** Words beside the title: "3 follow-ups waiting". */
-  aside?: string | null
   className?: string
 }
 
@@ -108,17 +106,6 @@ export function DoNextGlance({
   const items = shown.flatMap((group) => group.items)
   const top = items.slice(0, rows)
   const head = shown.length === 1 ? shown[0] : null
-  const heading = (
-    <>
-      {title}
-      {aside ? (
-        <>
-          <span className="sr-only">,</span>{' '}
-          <span className="text-ui font-normal text-muted-foreground">{aside}</span>
-        </>
-      ) : null}
-    </>
-  )
   // A click in the side panel closes it first: its flow takes over.
   const fromPanel: DoNextListProps['onAction'] = (item, action) => {
     setOpen(false)
@@ -141,8 +128,8 @@ export function DoNextGlance({
     >
       <div className="flex items-start justify-between gap-3 px-(--card-spacing) pb-3">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h2 id={titleId} className="text-section font-semibold text-foreground">
-            {heading}
+          <h2 className="text-section font-semibold text-foreground">
+            <DoNextTitle id={titleId} title={title} aside={aside} />
           </h2>
           <p className="text-caption text-muted-foreground">{hint}</p>
         </div>
@@ -165,7 +152,9 @@ export function DoNextGlance({
               }}
             >
               <SheetHeader className="gap-1 pr-12">
-                <SheetTitle>{heading}</SheetTitle>
+                <SheetTitle>
+                  <DoNextTitle title={title} aside={aside} />
+                </SheetTitle>
                 <SheetDescription>{hint}</SheetDescription>
               </SheetHeader>
               <div

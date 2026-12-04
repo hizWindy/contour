@@ -9,6 +9,10 @@ export const TARGET = 'Target'
 /** The pace line: where a number should be today, when time matters. */
 export const PACE = 'Where we should be today'
 export const NOT_KNOWN = 'Not known yet'
+/** A number's target as its anchor, beside it: "12 of 16" (PLAN-V31 choice 31). */
+export const OF = 'of'
+/** A small win, once, with the On track mark (PLAN-V31 choice 31). */
+export const TARGET_HIT = 'Target hit'
 export const THIS_WEEK = 'This week'
 
 export const FUNNEL_BARS = 'Each bar is how many reached the step.'

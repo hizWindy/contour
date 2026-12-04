@@ -17,22 +17,30 @@
  * On the Overview, a line over the name says which dashboard the card comes from (`eyebrow`), and
  * the card is named by both: "BD pipeline, First meetings booked".
  *
+ * **Nudges** (PLAN-V31 choice 31; each TBC with Levi): beside a count or money with a target, the
+ * target as its anchor ("3 of 8"); under it a bar of how far it has come, with what is left in the
+ * server's words ("5 to go") or, once, "Target hit" with the On track mark, and no animation. The
+ * page's one lit number, the furthest behind, is in the accent (`lit`). Deals gone quiet says the
+ * money at risk as its main line, under its count (`risk`, choice 30).
+ *
  * **On one screen** (`compact`, PLAN-V31 choice 28) the card is a glance: the name, the value with
- * its status at the right, and the meaning in one line. The rest (the target's words, the pace, the change and the
- * note) shows on hover over the meaning, and a screen reader hears it all in the card. No trend
- * line. Words too long for their line end with "...".
+ * its status at the right, the bar, and the meaning in one line (or the money at risk in two). The
+ * rest (the target's words, the pace, the change and the note) shows on hover over that line, and
+ * a screen reader hears it all in the card. No trend line. Words too long for their line end with
+ * "...".
  */
-import { ArrowDown, ArrowUp, Info, Minus, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowUp, CircleCheck, Info, Minus, type LucideIcon } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { DashCard } from './dash-card'
-import { trendFormat } from './numbers'
+import { amountOf, shareOf, trendFormat } from './numbers'
+import { STATUS_META } from './status'
 import { StatusPill } from './status-pill'
 import { TrendLine } from './trend-line'
-import type { DashChange, Kpi } from './types'
+import type { DashChange, DashValue, Kpi } from './types'
 import { DashNumber } from './value'
-import { NOT_KNOWN, PACE, TARGET } from './words'
+import { NOT_KNOWN, OF, PACE, TARGET, TARGET_HIT } from './words'
 
 const CHANGE_ICONS: Readonly<Record<DashChange['direction'], LucideIcon>> = {
   up: ArrowUp,
@@ -80,6 +88,103 @@ function MoreWords({ kpi }: { kpi: Kpi }) {
   )
 }
 
+/**
+ * The target a count or money is counted against, as its anchor: "3 of 8". None for a share or a
+ * ratio (its target line says it), nor for a target of 0 ("Target: none": fewer is better).
+ */
+function anchorOf(kpi: Kpi): DashValue | null {
+  const target = kpi.target?.value
+  if (!kpi.value || !target) return null
+  if (kpi.value.kind !== 'count' && kpi.value.kind !== 'money') return null
+  return amountOf(target) > 0 ? target : null
+}
+
+/** The number, in the accent when it is the page's lit one, with its target as its anchor. */
+function Value({ kpi, className }: { kpi: Kpi; className?: string }) {
+  const anchor = anchorOf(kpi)
+  return (
+    <p
+      data-lit={kpi.lit ? '' : undefined}
+      className={cn(
+        'text-title font-semibold',
+        kpi.lit ? 'text-accent-strong' : 'text-foreground',
+        className,
+      )}
+    >
+      {kpi.value ? (
+        <>
+          <DashNumber value={kpi.value} />
+          {anchor ? (
+            <span data-slot="kpi-anchor" className="text-ui font-normal text-muted-foreground">
+              {' '}
+              {OF} <DashNumber value={anchor} />
+            </span>
+          ) : null}
+        </>
+      ) : (
+        <span className="text-ui font-normal text-muted-foreground">
+          {kpi.blank?.trim() || NOT_KNOWN}
+        </span>
+      )}
+    </p>
+  )
+}
+
+/**
+ * How far a count or money has come towards its target: a bar the length of the target, the part
+ * done in the muted ink, and today's pace as a 2px tick in the ink (DESIGN.md "Dashboards"), with a
+ * 2px ring of the card's colour where it crosses the bar, so it keeps 3:1 in dark mode too; then
+ * what is left in the server's words ("5 to go") or, the first time it is reached, "Target hit"
+ * with the On track mark. Nothing moves. Only while the server counts what is left, or once the
+ * target is reached: every count with a target counts up to it (a count that should stay low has a
+ * target of 0, so no anchor and no bar).
+ */
+function Progress({ kpi, className }: { kpi: Kpi; className?: string }) {
+  const anchor = anchorOf(kpi)
+  if (!anchor || !kpi.value) return null
+  const target = amountOf(anchor)
+  const done = amountOf(kpi.value)
+  if (!kpi.toGo && done < target) return null
+  const pace = kpi.pace ? amountOf(kpi.pace) : 0
+  return (
+    <div data-slot="kpi-progress" className={cn('flex items-center gap-3', className)}>
+      <span aria-hidden="true" className="relative block h-1.5 min-w-0 flex-1 rounded-xs bg-muted">
+        <span
+          data-slot="kpi-progress-done"
+          className="absolute inset-y-0 left-0 block rounded-xs bg-muted-foreground/70"
+          style={{ width: `${shareOf(done, target).toString()}%` }}
+        />
+        {pace > 0 ? (
+          <span
+            data-slot="kpi-progress-pace"
+            className="absolute -inset-y-1 block w-0.5 bg-foreground ring-2 ring-card"
+            style={{ left: `calc(${shareOf(pace, target).toString()}% - 1px)` }}
+          />
+        ) : null}
+      </span>
+      {kpi.toGo ? (
+        <span
+          data-slot="kpi-to-go"
+          className="shrink-0 text-caption leading-none text-muted-foreground"
+        >
+          {kpi.toGo}
+        </span>
+      ) : kpi.targetHit ? (
+        <span
+          data-slot="kpi-target-hit"
+          className="flex shrink-0 items-center gap-1 text-caption leading-none font-semibold text-foreground"
+        >
+          <CircleCheck
+            aria-hidden="true"
+            className={cn('size-3.5', STATUS_META.on_track.iconClass)}
+          />
+          {TARGET_HIT}
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
 /** One screen's card: the name, the value, the status, then the meaning, with the rest on hover. */
 function CompactKpiCard({ kpi, eyebrow, footer, headingLevel = 3, className }: KpiCardProps) {
   const nameId = useId()
@@ -113,31 +218,37 @@ function CompactKpiCard({ kpi, eyebrow, footer, headingLevel = 3, className }: K
         </Heading>
         {/* The value, and its status at the right (under it, when there is no room). */}
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-          <p className="min-w-0 truncate text-title font-semibold text-foreground">
-            {kpi.value ? (
-              <DashNumber value={kpi.value} />
-            ) : (
-              <span className="text-ui font-normal text-muted-foreground">
-                {kpi.blank?.trim() || NOT_KNOWN}
-              </span>
-            )}
-          </p>
+          <Value kpi={kpi} className="min-w-0 truncate" />
           {status ? <StatusPill status={status} /> : null}
         </div>
       </div>
+      <Progress kpi={kpi} className="px-(--card-spacing)" />
       <div className="mt-auto min-w-0 px-(--card-spacing)">
         <Tooltip>
           <TooltipTrigger asChild>
-            <p className="truncate text-caption text-muted-foreground">{kpi.meaning}</p>
+            {kpi.risk ? (
+              // The money at risk is the card's main line, in place of the meaning: two lines at
+              // most, so "A$240K at risk" and what is at risk are both seen.
+              <p
+                data-slot="kpi-risk"
+                className="line-clamp-2 text-ui font-semibold text-pretty text-foreground"
+              >
+                {kpi.risk}
+              </p>
+            ) : (
+              <p className="truncate text-caption text-muted-foreground">{kpi.meaning}</p>
+            )}
           </TooltipTrigger>
           {/* The whole meaning and the rest, for the pointer; a screen reader hears them below. */}
           <TooltipContent className="flex-col items-start gap-0.5">
+            {kpi.risk ? <span className="block">{kpi.risk}</span> : null}
             <span className="block">{kpi.meaning}</span>
             <MoreWords kpi={kpi} />
           </TooltipContent>
         </Tooltip>
-        {more ? (
+        {more || kpi.risk ? (
           <p className="sr-only">
+            {kpi.risk ? <span className="block">{kpi.meaning}</span> : null}
             <MoreWords kpi={kpi} />
           </p>
         ) : null}
@@ -183,30 +294,32 @@ function FullKpiCard({ kpi, eyebrow, footer, headingLevel = 3, className }: KpiC
             {kpi.name}
           </Heading>
         </div>
-        <p className="col-span-2 row-start-2 text-title font-semibold text-foreground">
-          {kpi.value ? (
-            <DashNumber value={kpi.value} />
-          ) : (
-            <span className="text-ui font-normal text-muted-foreground">
-              {kpi.blank?.trim() || NOT_KNOWN}
-            </span>
-          )}
-        </p>
+        <Value kpi={kpi} className="col-span-2 row-start-2" />
         {status ? (
           <div className="col-start-2 row-start-1">
             <StatusPill status={status} />
           </div>
         ) : null}
+        {kpi.risk ? (
+          // The money at risk: the card's main line, under its count.
+          <p
+            data-slot="kpi-risk"
+            className="col-span-2 text-section font-semibold text-pretty text-foreground"
+          >
+            {kpi.risk}
+          </p>
+        ) : null}
         {change && ChangeIcon ? (
           <p
             data-direction={change.direction}
-            className="col-span-2 row-start-3 flex items-start gap-1 text-caption text-muted-foreground"
+            className="col-span-2 flex items-start gap-1 text-caption text-muted-foreground"
           >
             <ChangeIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
             {change.words}
           </p>
         ) : null}
       </div>
+      <Progress kpi={kpi} className="px-(--card-spacing)" />
       {target ? (
         <dl className="flex flex-col gap-0.5 px-(--card-spacing) text-caption">
           <div data-slot="kpi-target">

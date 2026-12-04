@@ -146,7 +146,7 @@ export function ChartCard({
         aria-labelledby={titleId}
         data-slot="chart-card"
         data-compact=""
-        className={cn('flex min-h-0 flex-1 flex-col gap-3', className)}
+        className={cn('flex min-h-0 flex-1 flex-col gap-2', className)}
       >
         <Heading id={titleId} className="sr-only">
           {title}

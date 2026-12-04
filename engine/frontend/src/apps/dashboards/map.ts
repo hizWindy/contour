@@ -14,7 +14,11 @@
  * - **The funnel's last step** has nobody "stopped" there: it is where the leads got to.
  * - **The bars:** your own bar is lit on the whole team's chart (`you`), and this week's on your
  *   own weeks. A stage's bar is its open deals as an outline, with the part that counts in the
- *   forecast solid.
+ *   forecast solid. The reps are by name, never ranked (PLAN-V31 choice 31), as the server sends
+ *   them; a different order from an older server is put right here.
+ * - **The nudges** (PLAN-V31 choice 31) are the server's: the lit number (at most one a page: a
+ *   second is let go here), what is left ("4 to go"), "Target hit" (said once, `target-hit.ts`),
+ *   and the money at risk on Deals gone quiet.
  */
 import type {
   DashboardAnswer,
@@ -156,7 +160,29 @@ export function kpiOf(kpi: DashboardKpi): Kpi {
     meaning: meaningOf(kpi),
     status: target ? kpi.status : null,
     note: kpi.note,
+    lit: target !== null && kpi.lit === true,
+    toGo: target ? kpi.to_go_line?.trim() || null : null,
+    targetHit: target !== null && kpi.target_hit === true,
+    risk: kpi.risk_line?.trim() || null,
   }
+}
+
+/** A page's cards, with at most one lit: the first the server lit (choice 31). */
+export function kpisOf(kpis: readonly DashboardKpi[]): Kpi[] {
+  const cards = kpis.map((kpi) => kpiOf(kpi))
+  const first = cards.findIndex((card) => card.lit === true)
+  return cards.map((card, index) => (card.lit && index !== first ? { ...card, lit: false } : card))
+}
+
+/** BD's count of leads waiting for a follow-up: the open loops Do next says in its heading. */
+const WAITING_KEY = 'waiting'
+
+/** How many follow-ups are waiting, from its card. Null when none are, or it isn't counted. */
+export function waitingCount(kpis: readonly DashboardKpi[]): number | null {
+  const card = kpis.find((kpi) => kpi.key === WAITING_KEY)
+  if (!card?.value) return null
+  const count = numberOf(card.value)
+  return count > 0 ? count : null
 }
 
 /** "Not yet. 12 of 16 first meetings booked." as the verdict and the rest. */
@@ -189,14 +215,24 @@ export function isWeekly(chart: Pick<DashboardBars, 'key'>): boolean {
   return chart.key.endsWith('_by_week')
 }
 
+/** The reps' bars, by name and never ranked (choice 31): "Alex", "jo", "Sam". */
+function byName<T extends { key: string; label: string }>(bars: readonly T[]): T[] {
+  return [...bars].sort(
+    (one, other) =>
+      one.label.localeCompare(other.label, 'en-AU', { sensitivity: 'base' }) ||
+      (one.key < other.key ? -1 : one.key > other.key ? 1 : 0),
+  )
+}
+
 /**
  * Each bar, with its target as a tick. In a chart of weeks, this week's bar is lit, as the trend's
- * dot is; on the whole team's, your own (`you`).
+ * dot is; on the whole team's, your own (`you`), with the reps by name.
  */
 export function barsOf(chart: DashboardBars): BarRow[] {
   const last = chart.bars.length - 1
   const weekly = isWeekly(chart)
-  return chart.bars.map((bar, index) => ({
+  const bars = weekly ? chart.bars : byName(chart.bars)
+  return bars.map((bar, index) => ({
     key: bar.key,
     label: bar.label,
     value: { kind: 'count', value: numberOf(bar.value), display: bar.value_text },

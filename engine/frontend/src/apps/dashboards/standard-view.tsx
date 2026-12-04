@@ -10,10 +10,15 @@
  * 3. **The charts:** the main one (the funnel) and the side one (first meetings by rep, your own
  *    bar lit, or my own weeks), side by side where there is room. A chart kind this website
  *    doesn't know yet is left out, never a crash.
- * 4. **Do next**, grouped by why each row is there. A click, Enter or Space on a funnel's step lists
+ * 4. **Do next**, grouped by why each row is there, with the follow-ups waiting beside its title
+ *    ("3 follow-ups waiting", PLAN-V31 choice 31). A click, Enter or Space on a funnel's step lists
  *    who stopped there instead, with "Draft all" on the biggest drop (the page's one Navy button);
  *    on a bar, the first meetings it counts. Again, or "Show all", goes back. When the list is
  *    wholly below the screen, it comes into view.
+ *
+ * The nudges (PLAN-V31 choice 31): one number lit, each target as its number's anchor ("3 of 8")
+ * with what is left, "Target hit" once (`target-hit.ts`), the days to a first meeting under the
+ * funnel, and the reps by name.
  *
  * On a laptop's screen it all fits on one screen (PLAN-V31 choice 28, `report-layout.tsx`): the
  * side chart is a tab beside the funnel, and Do next shows its top 3 rows with "See all 8". Opening
@@ -39,10 +44,11 @@ import {
 } from '@/components/dashboards'
 import { useNextStepAccess } from '@/components/next-step/access'
 import { doNextGroups, DRAFT_ALL, listGroup, stepGroup } from './actions'
-import { answerOf, barsOf, barsPickable, isWeekly, kpiOf, stepsOf } from './map'
+import { answerOf, barsOf, barsPickable, isWeekly, kpisOf, stepsOf, waitingCount } from './map'
 import { quickActionsOf } from './quick'
 import { QuickActions } from './quick-actions'
 import { ReportLayout, type ReportChart } from './report-layout'
+import { useTargetHitOnce } from './target-hit'
 import { useRowActions } from './use-row-actions'
 import { usePick } from './use-view'
 import {
@@ -57,6 +63,7 @@ import {
   NOBODY_STOPPED,
   pickedWords,
   THIS_WEEK,
+  waitingWords,
 } from './words'
 
 export interface ViewProps {
@@ -109,6 +116,7 @@ function Funnel({
       onSelect={onPick}
       unit={['lead', 'leads']}
       compact={compact}
+      note={funnel.note?.trim() || null}
     />
   )
 }
@@ -153,6 +161,8 @@ export function StandardView({ dashboard, scope }: ViewProps) {
   const bars = dashboard.charts.find(isBars) ?? null
   const actions = useRowActions(funnel)
   const { picked, pick, list } = usePick<Picked>()
+  const sayOnce = useTargetHitOnce(dashboard, scope)
+  const waiting = waitingCount(dashboard.kpis)
   const step =
     funnel && picked?.chart === 'step'
       ? (funnel.steps.find((one) => one.key === picked.key) ?? null)
@@ -261,13 +271,14 @@ export function StandardView({ dashboard, scope }: ViewProps) {
           }}
         />
       }
-      kpis={dashboard.kpis.map((kpi) => kpiOf(kpi))}
+      kpis={sayOnce(kpisOf(dashboard.kpis))}
       charts={charts}
       list={{
         groups,
         main,
         emptyText: empty,
         said,
+        aside: waiting === null ? null : waitingWords(waiting),
         onAction: (item, action) => {
           const row = rows.find((one) => one.key === item.key)
           if (row) actions.onRow(row, action.key)

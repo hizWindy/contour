@@ -18,6 +18,8 @@
  *   holds one row can leave its count out (`count: false`).
  * - **The page may draw a row's why** (`renderWhy`) where another page already says the same
  *   thing its own way: the Overview's big move is said as Today says a move.
+ * - **Words beside the title** (`aside`, PLAN-V31 choice 31) say the open loops: "3 follow-ups
+ *   waiting". Quieter than the title; a screen reader hears them after it.
  * - **On one screen** a report shows its top rows instead (`DoNextGlance`, PLAN-V31 choice 28),
  *   and the whole list, grouped as here (`DoNextGroups`), opens in a side panel.
  */
@@ -39,6 +41,8 @@ export interface DoNextListProps {
   renderWhy?: (item: DoNextItem) => ReactElement | null
   /** Default "Do next". */
   title?: string
+  /** Words beside the title: "3 follow-ups waiting" (PLAN-V31 choice 31). */
+  aside?: string | null
   /** Default: "Drafts go to the Assistant for you to check. Nothing is sent on its own." */
   hint?: string
   /** Default, in the serif voice: "Nothing needs a next step right now." */
@@ -194,12 +198,41 @@ export function DoNextGroups({
   ))
 }
 
+/**
+ * The list's title, and the words beside it ("3 follow-ups waiting"), quieter. The title alone
+ * names the card (`id`), so it stays "Do next" as its words change; its heading says both.
+ */
+export function DoNextTitle({
+  title,
+  aside,
+  id,
+}: {
+  title: string
+  aside?: string | null
+  id?: string
+}) {
+  return (
+    <>
+      <span id={id}>{title}</span>
+      {aside ? (
+        <>
+          <span className="sr-only">,</span>{' '}
+          <span data-slot="do-next-aside" className="text-ui font-normal text-muted-foreground">
+            {aside}
+          </span>
+        </>
+      ) : null}
+    </>
+  )
+}
+
 export function DoNextList({
   groups,
   onAction,
   onGroupAction,
   renderWhy,
   title = DO_NEXT,
+  aside,
   hint = DO_NEXT_HINT,
   emptyText = DO_NEXT_EMPTY,
   main = null,
@@ -216,8 +249,8 @@ export function DoNextList({
       className={cn('@container gap-0 pb-0', className)}
     >
       <div className="flex flex-col gap-1 px-(--card-spacing) pb-4">
-        <Heading id={titleId} className="text-section font-semibold text-foreground">
-          {title}
+        <Heading className="text-section font-semibold text-foreground">
+          <DoNextTitle id={titleId} title={title} aside={aside} />
         </Heading>
         <p className="text-caption text-muted-foreground">{hint}</p>
       </div>

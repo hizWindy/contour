@@ -17,9 +17,10 @@
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router'
 import { KpiCard, KpiGrid, QuestionCard } from '@/components/dashboards'
-import { answerOf, kpiOf } from './map'
+import { answerOf, kpisOf } from './map'
 import { dashboardHref } from './params'
 import type { ViewProps } from './standard-view'
+import { useTargetHitOnce } from './target-hit'
 import { useModuleTitle } from './use-view'
 import { countedWords, openModuleWords } from './words'
 
@@ -41,7 +42,10 @@ function CardFooter({ why, title, href }: { why: string | null; title: string; h
 
 export function OverviewView({ dashboard, scope }: ViewProps) {
   const titleOf = useModuleTitle(scope)
+  const sayOnce = useTargetHitOnce(dashboard, scope)
   const cards = dashboard.kpis
+  // Each dashboard's headline, with at most one lit across them, and "Target hit" said once.
+  const shown = sayOnce(kpisOf(cards))
 
   return (
     <>
@@ -53,13 +57,15 @@ export function OverviewView({ dashboard, scope }: ViewProps) {
       />
       {cards.length > 0 ? (
         <KpiGrid>
-          {cards.map((kpi) => {
+          {cards.map((kpi, index) => {
             const module = kpi.module ?? null
             const title = module === null ? null : titleOf(module)
+            const card = shown[index]
+            if (!card) return null
             return (
               <KpiCard
                 key={`${module ?? ''}:${kpi.key}`}
-                kpi={kpiOf(kpi)}
+                kpi={card}
                 eyebrow={title}
                 footer={
                   module !== null && title !== null ? (

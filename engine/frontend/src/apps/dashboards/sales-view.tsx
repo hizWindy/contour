@@ -21,6 +21,10 @@
  * stages are a tab beside the money won, and Do next shows its top 3 rows with "See all 8".
  * Opening the other chart's tab lets a pick go.
  *
+ * The nudges (PLAN-V31 choices 30 and 31): one number lit, the quarter's target as the money won's
+ * anchor with what is left ("A$490K to go"), "Target hit" once (`target-hit.ts`), and the money at
+ * risk as the main line of Deals gone quiet ("A$240K at risk in 2 quiet deals").
+ *
  * Each button goes to a flow the website already has (`actions.ts`), and nothing is sent on its own.
  */
 import type {
@@ -33,12 +37,13 @@ import type {
 import { BarRows, type DoNextGroup } from '@/components/dashboards'
 import { useNextStepAccess } from '@/components/next-step/access'
 import { doNextGroups, DRAFT_ALL, listGroup } from './actions'
-import { answerOf, kpiOf, stageBarsOf } from './map'
+import { answerOf, kpisOf, stageBarsOf } from './map'
 import { PaceChart } from './pace-chart'
 import { quickActionsOf } from './quick'
 import { QuickActions } from './quick-actions'
 import { ReportLayout, type ReportChart } from './report-layout'
 import type { ViewProps } from './standard-view'
+import { useTargetHitOnce } from './target-hit'
 import { useRowActions } from './use-row-actions'
 import { usePick } from './use-view'
 import {
@@ -85,6 +90,7 @@ export function SalesView({ dashboard, scope }: ViewProps) {
   const access = useNextStepAccess()
   const actions = useRowActions(null)
   const { picked, pick, list } = usePick<Picked>()
+  const sayOnce = useTargetHitOnce(dashboard, scope)
   const pace = dashboard.charts.find(isPace) ?? null
   const stages = dashboard.charts.find(isStages) ?? null
   const stage =
@@ -185,7 +191,7 @@ export function SalesView({ dashboard, scope }: ViewProps) {
           }}
         />
       }
-      kpis={dashboard.kpis.map((kpi) => kpiOf(kpi))}
+      kpis={sayOnce(kpisOf(dashboard.kpis))}
       charts={charts}
       list={{
         groups,
