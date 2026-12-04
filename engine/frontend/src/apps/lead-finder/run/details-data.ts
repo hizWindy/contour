@@ -41,6 +41,44 @@ function money(value: unknown): string | null {
   return typeof value === 'string' || typeof value === 'number' ? formatMoney(String(value)) : null
 }
 
+/** "Melbourne, Adelaide and Perth". */
+function andList(words: readonly string[]): string {
+  if (words.length <= 1) return words.join('')
+  return `${words.slice(0, -1).join(', ')} and ${words.at(-1) ?? ''}`
+}
+
+/**
+ * What a run works on, to read after the "AI is working" piece's verb (PLAN-V31 T2-3), as the top
+ * bar names it (the backend's `run_subject`): "new leads in Perth", "Northwind and 2 more", "the
+ * HubSpot watchlist", "the test set". Australia with cities is "the rest of Australia"; Australia
+ * alone is "all of Australia", as the run's setup says "All of Australia" (**TBC**: the backend
+ * says "the rest of Australia" for both).
+ */
+export function runSubject(run: Pick<Run, 'mode' | 'params'>): string {
+  const params = record(run.params)
+  if (run.mode === 'discovery') {
+    const cities = strings(params.cities)
+    if (cities.length === 0) return 'new leads'
+    if (cities.length === 1 && cities[0] === 'Australia') return 'new leads in all of Australia'
+    const places = cities.map((city) => (city === 'Australia' ? 'the rest of Australia' : city))
+    return `new leads in ${andList(places)}`
+  }
+  if (run.mode === 'company') {
+    const companies = Array.isArray(params.companies) ? params.companies : []
+    const names = companies
+      .map((item) => record(item).name)
+      .filter((name): name is string => typeof name === 'string' && name.trim() !== '')
+      .map((name) => name.trim())
+    const [first] = names
+    if (first === undefined) return 'companies by name'
+    const more = names.length - 1
+    return more > 0 ? `${first} and ${String(more)} more` : first
+  }
+  if (run.mode === 'watchlist') return 'the HubSpot watchlist'
+  if (run.mode === 'testset') return 'the test set'
+  return 'a Lead Finder run'
+}
+
 /** What the run was asked to do, as plain lines: kind, where, which signs, limits. */
 export function setupLines(run: Run, names: DetailNames): DetailLine[] {
   const params = record(run.params)
