@@ -24,8 +24,11 @@ from core.runs.models import Run
 APP: Final = "lead_finder"
 GOING: Final = ("queued", "running")
 TICKS: Final = ("lead_finder.results", "lead_finder.start_run")  # a run's page needs one
-# A run's "Australia" is the rest of the country, past the cities it names.
-PLACE_WORDS: Final = {"Australia": "the rest of Australia"}
+# A run's "Australia" is the rest of the country, past the cities it names, or the whole country
+# when it is the run's only place (as the run's page says).
+AUSTRALIA: Final = "Australia"
+REST_OF_AUSTRALIA: Final = "the rest of Australia"
+ALL_OF_AUSTRALIA: Final = "all of Australia"
 
 
 def _and_list(words: Sequence[str]) -> str:
@@ -35,13 +38,21 @@ def _and_list(words: Sequence[str]) -> str:
     return f"{', '.join(words[:-1])} and {words[-1]}"
 
 
+def _place(city: str, *, alone: bool) -> str:
+    """A run's place in words: "Perth", "the rest of Australia", or "all of Australia" alone."""
+    if city != AUSTRALIA:
+        return city
+    return ALL_OF_AUSTRALIA if alone else REST_OF_AUSTRALIA
+
+
 def run_subject(mode: str, params: Mapping[str, Any]) -> str:
     """What a run works on, to read after a verb: "new leads in Perth and the rest of Australia",
-    "the HubSpot watchlist", "the test set", or the companies asked for: "Northwind and 2
-    more"."""
+    "new leads in all of Australia", "the HubSpot watchlist", "the test set", or the companies
+    asked for: "Northwind and 2 more"."""
     if mode == "discovery":
-        cities = [PLACE_WORDS.get(str(city), str(city)) for city in params.get("cities") or []]
-        return f"new leads in {_and_list(cities)}" if cities else "new leads"
+        cities = [str(city) for city in params.get("cities") or []]
+        places = [_place(city, alone=len(cities) == 1) for city in cities]
+        return f"new leads in {_and_list(places)}" if places else "new leads"
     if mode == "company":
         names = [
             str(company.get("name") or "").strip()
