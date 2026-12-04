@@ -8,6 +8,8 @@ Done when:
 - a deal opened after the job shows the saved review at once, and no new review starts;
 - the job is off by default.
 
+Also: search ahead takes each person's My accounts picks, after open deals and good leads.
+
 Made-up names only (Northwind, Sample Logistics Pty Ltd, Jo Sample).
 """
 
@@ -16,7 +18,7 @@ import contextlib
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
@@ -25,6 +27,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from apps.companies.accounts.models import AccountPick
 from apps.companies.deals.ahead import (
     DEAL_REVIEWS_AHEAD,
     STOP_CAP,
@@ -40,12 +43,14 @@ from apps.companies.deals.review import (
     spent_today,
     start_review,
 )
-from apps.companies.jobs import JOBS
+from apps.companies.jobs import JOBS, pick_targets
 from core.api.deps import settings_dependency
 from core.claude.client import Reply, Thinking, WebTools
 from core.config import Settings
 from core.hubspot.models import (
+    HubSpotCall,
     HubSpotCompany,
+    HubSpotContact,
     HubSpotDeal,
     HubSpotDealStage,
     HubSpotOwner,
@@ -55,7 +60,7 @@ from core.schedules.jobs import JobContext, JobSkipped
 from core.schedules.models import Schedule
 from core.schedules.service import ensure_defaults
 from core.searches.models import SearchLog
-from tests.companies.helpers import API
+from tests.companies.helpers import API, a_small_copy, add
 from tests.companies.test_today import signed_in
 from tests.core.auth_world import World, all_rows
 from tests.lead_finder.samples import FakeClaude
@@ -402,3 +407,75 @@ async def test_the_job_is_off_by_default_and_runs_at_6_15_on_weekdays(world: Wor
     monday = JobContext(app=world.app, schedule_id=made.id, settings={}, now=MONDAY)
     with pytest.raises(JobSkipped, match="switched off"):
         await start_deal_reviews_ahead(monday)  # deal reviews are off by default too
+
+
+# --- Search ahead takes My accounts' picks -------------------------------------------------------
+
+
+def pick(owner_id: str, hubspot_id: str, rank: int, month: date = date(2026, 11, 1)) -> AccountPick:
+    return AccountPick(
+        month=month,
+        owner_id=owner_id,
+        hubspot_id=hubspot_id,
+        company_name="Its name at the scan",
+        rank=rank,
+        score=90 - rank,
+    )
+
+
+def called(call_id: str, company_id: str, contact_id: str, days_ago: int) -> HubSpotCall:
+    return HubSpotCall(
+        hubspot_id=call_id,
+        hubspot_company_id=company_id,
+        hubspot_contact_id=contact_id,
+        called_at=ago(days=days_ago),
+    )
+
+
+async def test_search_ahead_takes_my_accounts_picks_after_open_deals_and_good_leads(
+    world: World,
+) -> None:
+    await a_small_copy(world)  # an open deal at ABC Logistics, and Delta Freight, a good lead
+    await add(
+        world,
+        HubSpotCompany(hubspot_id="105", name="Sample Logistics Pty Ltd", source="api"),
+        HubSpotContact(hubspot_id="c1", hubspot_company_id="101", name="Jo Sample"),
+        HubSpotContact(hubspot_id="c2", hubspot_company_id="101", name="Lee Sample"),
+        HubSpotContact(hubspot_id="c3", hubspot_company_id="103", name="Mia Sample"),
+    )
+    await add(
+        world,
+        called("k1", "101", "c1", days_ago=20),
+        called("k2", "101", "c2", days_ago=2),
+        called("k3", "103", "c3", days_ago=5),
+        pick("o1", "103", 1),
+        pick("o1", "101", 2),  # has an open deal: already first
+        pick("o1", "999", 3),  # no longer in our copy: left out
+        pick("o2", "104", 1),
+        pick("o2", "103", 2),  # o1's first pick too: once
+        pick("o1", "102", 1, month=date(2026, 10, 1)),  # o1's older list: not read
+        pick("o3", "105", 1, month=date(2026, 10, 1)),  # o3's newest list
+    )
+    apps = getattr(world.app.state, "apps", [])
+    hooks = [spec.company_leads for spec in apps if spec.company_leads]
+    async with world.factory() as db:
+        targets = await pick_targets(db, hooks)
+        first_four = await pick_targets(db, hooks, limit=4)
+
+    assert [(target.company_name, target.lead_only) for target in targets] == [
+        ("ABC Logistics", False),  # the open deal
+        ("Delta Freight", True),  # the good lead
+        ("Zed Mining", False),  # then every person's first pick, in our copy's names
+        ("Nimbus Software", False),
+        ("Sample Logistics Pty Ltd", False),
+    ]
+    contacts = {target.company_name: target.contact_id for target in targets}
+    assert contacts["ABC Logistics"] == "c2"  # the person on its last logged call
+    assert (contacts["Zed Mining"], contacts["Nimbus Software"]) == ("c3", None)
+    # Its cap stays: the picks only fill what is left.
+    assert [target.company_name for target in first_four] == [
+        "ABC Logistics",
+        "Delta Freight",
+        "Zed Mining",
+        "Nimbus Software",
+    ]
