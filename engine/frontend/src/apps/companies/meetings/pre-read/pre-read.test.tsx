@@ -497,7 +497,11 @@ describe('the form', () => {
       const one = summaryOf(title)
       // A box with its label above it, typed into directly: no pencil.
       expect(one.getByRole('textbox', { name: title })).toHaveValue(words)
-      expect(one.getByText('Written by AI')).toBeInTheDocument()
+      // The shared AI-made mark, short: the section's note says to check them (PLAN-V31 T2-5).
+      expect(one.getByText('Written by AI').closest('[data-slot=ai-made]')).toHaveAttribute(
+        'data-by',
+        'ai',
+      )
       expect(one.getByText(chip)).toBeInTheDocument()
       expect(one.queryByRole('button', { name: /^Edit / })).toBeNull()
     }
@@ -636,10 +640,12 @@ describe('a summary typed into', () => {
     })
     await user.clear(box)
     await user.type(box, words)
-    // At once, before it is saved: the mark turns.
+    // At once, before it is saved: the mark turns, to the shared mark's "Edited by you".
     expect(
-      await summaryOf('What we know about the project').findByText('Edited by you'),
-    ).toBeInTheDocument()
+      (await summaryOf('What we know about the project').findByText('Edited by you')).closest(
+        '[data-slot=ai-made]',
+      ),
+    ).toHaveAttribute('data-by', 'you')
     expect(patches(server)).toEqual([])
     // Left: it saves.
     await user.tab()

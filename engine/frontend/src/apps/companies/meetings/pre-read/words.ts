@@ -85,8 +85,7 @@ export const SUMMARY_TITLES = {
   talks_so_far: 'The talks so far',
 } as const
 
-export const WRITTEN_BY_AI = 'Written by AI'
-export const EDITED_BY_YOU = 'Edited by you'
+// Each summary's mark is the shared AI-made mark (PLAN-V31 T2-5): "Written by AI", "Edited by you".
 export const WRITING = 'Writing the summaries.'
 /** The box of a summary the AI found nothing for. */
 export const NOTHING_FROM_AI = 'Nothing in the facts for this yet. Write it here.'
