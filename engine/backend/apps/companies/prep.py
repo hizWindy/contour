@@ -77,6 +77,7 @@ from apps.companies.script_notes import StyleNotes, notes_for_prompt
 from apps.companies.tables import Prep
 from apps.companies.tones import TONE_DEFAULT, TONE_PRESETS, tone_for, tone_words
 from core import work
+from core.ai_tasks import AITaskSettings
 from core.ai_work import StageCount
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import (
@@ -273,7 +274,11 @@ class PrepContext:
     cap_usd: Decimal
     max_searches: int
     reuse_days: int
-    model: str
+    # Its two rows in Admin's AI tasks (PLAN-V31 choice 11): a request that searches the web, and
+    # one that doesn't (a fresh web check, and every second try). With nothing set, both are
+    # model_prep, else claude_model, at claude_effort.
+    web_task: AITaskSettings
+    script_task: AITaskSettings
     trigger: Literal["person", "search_ahead"] = "person"
     # The company's fresh research report, for a person with the Research tick (PLAN-V29 choice
     # 20). None: no report in the pack (no tick, or the morning search ahead, which has no asker).
@@ -349,6 +354,18 @@ def _prompt(
         f"Facts pack:\n{facts_for_claude(pack, names_ok=names)}"
         f"{_style_block(style or StyleNotes(), pack, names_ok=names, tone=tone)}"
     )
+
+
+def script_prompt(
+    pack: FactsPack,
+    context: PrepContext,
+    *,
+    style: StyleNotes | None = None,
+    tone: ToneKey = TONE_DEFAULT,
+) -> str:
+    """The prompt of a call prep's request without the web, as `PrepRunner` sends it: for
+    `engine ai-check`'s samples (PLAN-V31 T1-6)."""
+    return _prompt(pack, context, web=False, style=style, tone=tone)
 
 
 # --- Checking the answer ------------------------------------------------------------------------
@@ -767,6 +784,7 @@ class PrepRunner:
             budget.check()
             granted = 0
         claude = self._claude()
+        task = context.web_task if web else context.script_task
         try:
             with work.waiting_as(wait_key(prep.id)):
                 reply = await claude.ask(
@@ -774,10 +792,11 @@ class PrepRunner:
                     prompt=prompt,
                     form=PrepAnswer,
                     web=_web_tools(granted) if web else None,
-                    model=context.model,
-                    effort=again.effort if again is not None else None,
+                    model=task.model,
+                    effort=again.effort if again is not None else task.effort,
                     max_continues=1,
-                    max_tokens=again.max_tokens if again is not None else None,
+                    max_tokens=again.max_tokens if again is not None else task.max_tokens,
+                    thinking=task.thinking,
                 )
         except BaseException:
             if granted:

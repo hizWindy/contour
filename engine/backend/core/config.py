@@ -6,14 +6,16 @@ Two kinds of setting:
   times), the Signal Hire key and every HubSpot setting (the key, the version, the write switch,
   the pace and the sync times), for Property Daily and Arealytics (PLAN-V16) their logins,
   whether their facts may go to Claude, and the pause between pages, for call notes and the
-  pre-meeting form (PLAN-V17) the models, caps and limits, the switch that writes a pre-read on
-  the meeting itself, and the internal email domains, for the mic (PLAN-V18) the OK for the
-  browser's own speech service, and for live voice (PLAN-V28) the Gemini key, the server switch,
-  the OK for names, the service, the month's ceiling and the talks' limits. They change only in
-  engine/.env, then a restart. The website can't change them.
-- **Editable:** caps, concurrency, models and thresholds (the keys in EDITABLE_KEYS). The
-  `core.prefs` package stores overrides in the database, checks each against its min and max
-  here, and then clamps the result to the ceilings with `clamp_to_ceilings`.
+  pre-meeting form (PLAN-V17) the call notes' shared model, the caps and the limits, the switch
+  that writes a pre-read on the meeting itself, and the internal email domains, for the mic
+  (PLAN-V18) the OK for the browser's own speech service, and for live voice (PLAN-V28) the Gemini
+  key, the server switch, the OK for names, the service, the month's ceiling and the talks'
+  limits. They change only in engine/.env, then a restart. The website can't change them.
+- **Editable:** caps, concurrency, models and thresholds (the keys in EDITABLE_KEYS), and each
+  AI task's own model, effort, Think first and output limit (PLAN-V31 choice 11, Admin's AI
+  tasks; the pre-read's model has been editable since then). The `core.prefs` package stores
+  overrides in the database, checks each against its min and max here, and then clamps the result
+  to the ceilings with `clamp_to_ceilings`.
 """
 
 import ipaddress
@@ -53,6 +55,10 @@ ClaudeEffort = Literal["low", "medium", "high", "xhigh", "max"]
 VoiceTool = Literal["browser_model", "browser_service", "typing"]
 MODEL_CHOICES: Final[tuple[str, ...]] = get_args(ClaudeModel)
 EFFORT_CHOICES: Final[tuple[str, ...]] = get_args(ClaudeEffort)
+# An AI task's own output limit (PLAN-V31 choice 11): blank follows the effort, else 1,000 up to
+# the most Claude writes in one answer (core/claude/client.py MAX_OUTPUT_TOKENS).
+TASK_LIMIT_MIN: Final = 1_000
+TASK_LIMIT_MAX: Final = 128_000
 
 # The settings a person can change through the website (core.prefs). Each has a min and a
 # max (field_bounds), and the max is at or below its ceiling. Everything else is env-only.
@@ -155,6 +161,48 @@ EDITABLE_KEYS: Final[list[str]] = [
     # Two more numbers, each can be hidden (PLAN-V31 choice 30), TBC with Levi (L2)
     "sales_show_value_at_risk",
     "bd_show_days_to_first_meeting",
+    # Admin's AI tasks (PLAN-V31 choice 11): each task's own model, effort, Think first and output
+    # limit. The rows reuse the older settings that belong to one task only (model_discover,
+    # claude_effort_discover, model_search, model_extract and model_why), and the pre-read's model.
+    "model_deal_review",
+    "effort_deal_review",
+    "think_first_deal_review",
+    "max_tokens_deal_review",
+    "model_prep_web",
+    "effort_prep_web",
+    "think_first_prep_web",
+    "max_tokens_prep_web",
+    "model_prep_script",
+    "effort_prep_script",
+    "think_first_prep_script",
+    "max_tokens_prep_script",
+    "model_meeting_form",
+    "effort_meeting_form",
+    "think_first_meeting_form",
+    "max_tokens_meeting_form",
+    "model_call_notes",
+    "effort_call_notes",
+    "think_first_call_notes",
+    "max_tokens_call_notes",
+    "model_assistant",
+    "effort_assistant",
+    "think_first_assistant",
+    "max_tokens_assistant",
+    "model_account_news",
+    "effort_account_news",
+    "think_first_account_news",
+    "max_tokens_account_news",
+    "think_first_discover",
+    "max_tokens_discover",
+    "effort_research",
+    "think_first_research",
+    "max_tokens_research",
+    "effort_extract",
+    "think_first_extract",
+    "max_tokens_extract",
+    "effort_why",
+    "think_first_why",
+    "max_tokens_why",
 ]
 
 # Which env-only ceiling caps each editable key.
@@ -694,6 +742,70 @@ class Settings(BaseSettings):
     # Levi, W4: one per call, none, or one a day).
     notify_owner_calls: StrictBool = True
 
+    # --- AI tasks (PLAN-V31 choice 11): Admin's AI tasks, one row for each kind of request to
+    # Claude (core/ai_tasks.py; each project lists its own rows). Each row has its own four
+    # settings, so a change to one task changes no other:
+    # - model_<task> and effort_<task>: blank (None) follows the shared setting the task used
+    #   before PLAN-V31, named below, so a deploy changes nothing until one is set.
+    # - think_first_<task>: on (the default, as before), Claude thinks before it answers as much
+    #   as it likes (adaptive). Off, Claude Sonnet 5.5 answers without thinking first, only
+    #   between tool calls (`between_tools`), which the API takes at high effort or below; the
+    #   Settings route refuses extra high and max then (core/ai_tasks.py). Other models always
+    #   think, so the switch shows for Sonnet 5.5 only.
+    # - max_tokens_<task>: the output limit. Blank follows the effort (OUTPUT_LIMITS in
+    #   core/claude/client.py).
+    # The deal review on the Deals tab. Blank: model_prep (then claude_model), and claude_effort.
+    model_deal_review: ClaudeModel | None = None
+    effort_deal_review: ClaudeEffort | None = None
+    think_first_deal_review: StrictBool = True
+    max_tokens_deal_review: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    # Call prep with the web check (step prep:web), and without it (prep:script: no web check, and
+    # the second try). The morning search ahead uses both. Blank: as the deal review.
+    model_prep_web: ClaudeModel | None = None
+    effort_prep_web: ClaudeEffort | None = None
+    think_first_prep_web: StrictBool = True
+    max_tokens_prep_web: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    model_prep_script: ClaudeModel | None = None
+    effort_prep_script: ClaudeEffort | None = None
+    think_first_prep_script: StrictBool = True
+    max_tokens_prep_script: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    # The pre-read's draft (meetings:form). Its model is model_meeting_form above. Its effort was
+    # fixed in code at medium.
+    effort_meeting_form: ClaudeEffort = "medium"
+    think_first_meeting_form: StrictBool = True
+    max_tokens_meeting_form: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    # Sorting a call note (notes:sort). Blank model: model_notes. Its effort was fixed at medium.
+    model_call_notes: ClaudeModel | None = None
+    effort_call_notes: ClaudeEffort = "medium"
+    think_first_call_notes: StrictBool = True
+    max_tokens_call_notes: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    # The Assistant's command (assistant:command). Blank model: model_notes. Its effort was fixed
+    # at low.
+    model_assistant: ClaudeModel | None = None
+    effort_assistant: ClaudeEffort = "low"
+    think_first_assistant: StrictBool = True
+    max_tokens_assistant: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    # My accounts' monthly news check (account_news). Blank: as the deal review.
+    model_account_news: ClaudeModel | None = None
+    effort_account_news: ClaudeEffort | None = None
+    think_first_account_news: StrictBool = True
+    max_tokens_account_news: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    # The Lead Finder's discovery and its rivals search: model_discover and
+    # claude_effort_discover above.
+    think_first_discover: StrictBool = True
+    max_tokens_discover: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    # The research's web searches (model_search), its answer form (model_extract) and Why now
+    # (model_why). Blank effort: claude_effort_research, which all three shared before.
+    effort_research: ClaudeEffort | None = None
+    think_first_research: StrictBool = True
+    max_tokens_research: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    effort_extract: ClaudeEffort | None = None
+    think_first_extract: StrictBool = True
+    max_tokens_extract: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+    effort_why: ClaudeEffort | None = None
+    think_first_why: StrictBool = True
+    max_tokens_why: int | None = Field(None, ge=TASK_LIMIT_MIN, le=TASK_LIMIT_MAX)
+
     # --- The Dashboards' targets (PLAN-V30 T3-2, choice 5). Each is TBC with Levi (L2). A blank
     # target (None) shows no target line and no status on its card. Money is an exact decimal.
     # BD pipeline: the HubSpot team whose people are the BD reps (its name TBC; blank or not
@@ -778,6 +890,18 @@ class Settings(BaseSettings):
         "live_voice_ok",
         "live_voice_names_ok",
         "live_voice_usage_totals",
+        # PLAN-V31 choice 11: each AI task's Think first
+        "think_first_deal_review",
+        "think_first_prep_web",
+        "think_first_prep_script",
+        "think_first_meeting_form",
+        "think_first_call_notes",
+        "think_first_assistant",
+        "think_first_account_news",
+        "think_first_discover",
+        "think_first_research",
+        "think_first_extract",
+        "think_first_why",
         mode="before",
     )
     @classmethod

@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 
 from apps.companies.accounts.rank import NewsKind
 from apps.companies.facts import scrub
+from core.ai_tasks import AITaskSettings
 from core.claude.client import Claude, Reply, WebTools
 
 PROMPT_VERSION: Final = "account-news-1"
@@ -96,18 +97,22 @@ def prompt_of(target: Target, today: date) -> str:
 
 
 async def ask_news(
-    claude: Claude, target: Target, *, today: date, model: str, again: bool = False
+    claude: Claude, target: Target, *, today: date, task: AITaskSettings, again: bool = False
 ) -> Reply[NewsAnswer]:
     """The one request, or with `again` the one more try after an answer that didn't fit the
-    form. The Claude client waits for a place in the work's lane and checks the daily limit first
-    (`DailyLimitReached`, before anything is sent)."""
+    form, with its row in Admin's AI tasks (PLAN-V31 choice 11). The Claude client waits for a
+    place in the work's lane and checks the daily limit first (`DailyLimitReached`, before
+    anything is sent)."""
     return await claude.ask(
         system=SYSTEM,
         prompt=prompt_of(target, today) + (RETRY if again else ""),
         form=NewsAnswer,
         web=WebTools(max_searches=SEARCHES, max_fetches=0),
-        model=model,
+        model=task.model,
+        effort=task.effort,
         max_continues=1,
+        max_tokens=task.max_tokens,
+        thinking=task.thinking,
     )
 
 

@@ -6,6 +6,8 @@ from fastapi import FastAPI
 from apps.companies.accounts.job import stop_account_scan
 from apps.companies.accounts.tracked import tracked_picks
 from apps.companies.activity import ACTIVITY, SPEND_KINDS
+from apps.companies.ai_check import AI_CHECKS
+from apps.companies.ai_tasks import TASKS as AI_TASKS
 from apps.companies.ai_work import AI_WORK
 from apps.companies.api import router
 from apps.companies.dashboard_facts import DASHBOARD_FACTS
@@ -159,6 +161,8 @@ APP = AppSpec(
     # The calls logged in Contour and the pre-reads, for the Dashboards (PLAN-V30 T3-1)
     dashboard_facts=DASHBOARD_FACTS,
     coresignal_tracked=tracked_picks,  # My accounts' picks, read again monthly (PLAN-V30 T2-3)
+    ai_tasks=AI_TASKS,  # its rows in Admin's AI tasks (PLAN-V31 choice 11)
+    ai_checks=AI_CHECKS,  # the deal review and call prep in `engine ai-check` (PLAN-V31 T1-6)
     # Its deal reviews, preps, pre-reads, call notes and research, for the top bar (PLAN-V31)
     ai_work=AI_WORK,
 )

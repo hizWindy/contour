@@ -22,6 +22,7 @@ from sqlalchemy import Select, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from apps.companies import note_store, store
+from apps.companies.ai_tasks import PREP_SCRIPT, PREP_WEB
 from apps.companies.deps import LeadsDep
 from apps.companies.facts import build_facts, copy_finished_at, facts_out, report_rules
 from apps.companies.prep import (
@@ -34,6 +35,7 @@ from apps.companies.prep import (
 )
 from apps.companies.schemas import PrepAsk, PrepChip, PrepFacts, PrepOut
 from apps.companies.tables import Prep
+from core.ai_tasks import ai_task_settings
 from core.api.access import SignedInDep, can_feature, need
 from core.api.deps import SessionDep, SettingsDep
 from core.api.errors import Problem
@@ -134,7 +136,8 @@ def context_for(settings: Settings, leads: list[CompanyLeads], research: bool) -
         cap_usd=settings.prep_cap_usd,
         max_searches=settings.prep_max_searches,
         reuse_days=settings.prep_reuse_days,
-        model=settings.model_prep or settings.claude_model,
+        web_task=ai_task_settings(settings, PREP_WEB),
+        script_task=ai_task_settings(settings, PREP_SCRIPT),
         report=report_rules(settings) if research else None,
     )
 

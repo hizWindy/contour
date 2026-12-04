@@ -58,7 +58,6 @@ ENV_ONLY = [
     "notes_max_chars",
     "notes_soft_seconds",
     "transcript_max_chars",
-    "model_meeting_form",
     "meeting_form_cap_usd",
     "meeting_form_days_ahead",
     "meeting_note_on_meeting",
@@ -77,7 +76,27 @@ CHOICE_KEYS = {
     "voice_tool",  # PLAN-V18
     "assistant_research_style",  # PLAN-V27 Part 5
     "model_deep",
+    # PLAN-V31 choice 11: each AI task's own model and effort (the pre-read's model was env-only)
+    "model_meeting_form",
+    *(f"model_{task}" for task in ("deal_review", "prep_web", "prep_script", "call_notes")),
+    *(f"model_{task}" for task in ("assistant", "account_news")),
+    *(f"effort_{task}" for task in ("deal_review", "prep_web", "prep_script", "meeting_form")),
+    *(f"effort_{task}" for task in ("call_notes", "assistant", "account_news", "research")),
+    *(f"effort_{task}" for task in ("extract", "why")),
 }
+AI_TASKS = (
+    "deal_review",
+    "prep_web",
+    "prep_script",
+    "meeting_form",
+    "call_notes",
+    "assistant",
+    "account_news",
+    "discover",
+    "research",
+    "extract",
+    "why",
+)
 BOOL_KEYS = {  # a switch has no min or max
     "prep_enabled",
     "why_now_enabled",
@@ -90,6 +109,7 @@ BOOL_KEYS = {  # a switch has no min or max
     "deal_review_enabled",  # PLAN-V29 T5-3
     "sales_show_value_at_risk",  # PLAN-V31 choice 30
     "bd_show_days_to_first_meeting",
+    *(f"think_first_{task}" for task in AI_TASKS),  # PLAN-V31 choice 11
 }
 TEXT_KEYS = {"bd_team_name"}  # PLAN-V30 choice 5: a HubSpot team's name, or blank
 NOT_NUMBERS = CHOICE_KEYS | BOOL_KEYS | TEXT_KEYS

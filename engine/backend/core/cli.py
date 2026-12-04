@@ -1,6 +1,7 @@
 """The `engine` command: serve, migrate, import-hubspot, hubspot-check, hubspot-sync, openapi,
-rebuild-profiles, purge, and the four that run the sign-in from the server: create-admin,
-reset-password, rename and sign-out-everyone.
+rebuild-profiles, purge, ai-check (the quality test for the AI tasks' defaults, PLAN-V31 T1-6),
+and the four that run the sign-in from the server: create-admin, reset-password, rename and
+sign-out-everyone.
 
 A project may add its own (PLAN-V30 T4-4, `AppSpec.commands`): `engine <project> <command>`,
 like `engine dashboards check`. The core loads that one project only when its name is the first
@@ -643,6 +644,69 @@ async def _email_test(to: str) -> tuple[str, bool]:
     return f"Sent through {sent.provider} (id {sent.id}).", True
 
 
+# --- ai-check ----------------------------------------------------------------------------------
+
+
+def _ai_check(args: argparse.Namespace) -> tuple[str, bool]:
+    """`engine ai-check` (PLAN-V31 T1-6, core/ai_check.py): the free part, the paid part only with
+    --yes, or the score."""
+    from core import ai_check
+    from core.apps import load_apps
+
+    folder = args.folder or ai_check.FOLDER
+    specs = load_apps(get_settings().apps)
+    if args.score:
+        names = {check.task: check.name for check in ai_check.checks_of(specs)}
+        return ai_check.score_folder(folder, names)
+    return asyncio.run(
+        _ai_check_send(folder, args.samples, paid=args.yes, specs=specs),
+        loop_factory=loop_factory(),
+    )
+
+
+async def _ai_check_send(
+    folder: Path, count: int, *, paid: bool, specs: "Sequence[AppSpec]"
+) -> tuple[str, bool]:
+    from core import ai_check
+    from core.claude.client import ClaudeUnavailable, close_claude, configure_claude, get_claude
+    from core.db.engine import get_engine, get_sessionmaker
+    from core.prefs.service import effective_settings
+
+    sessions = get_sessionmaker()
+    try:
+        async with sessions() as session:
+            # The settings in use, the Settings page's too: the daily limit applies as it does
+            # to every other request
+            settings = await effective_settings(session)
+        if not paid:
+            return await ai_check.free(
+                folder, count, sessions=sessions, settings=settings, specs=specs
+            )
+        configure_claude(settings)
+        try:
+            claude = get_claude()
+        except ClaudeUnavailable as error:
+            return f"{error.title}. {error.detail} Nothing was sent.", False
+        try:
+            return await ai_check.paid(
+                folder, count, sessions=sessions, settings=settings, specs=specs, claude=claude
+            )
+        finally:
+            await close_claude()
+    finally:
+        await get_engine().dispose()
+
+
+def _positive_count(text: str) -> int:
+    try:
+        count = int(text)
+    except ValueError:
+        count = 0
+    if count < 1:
+        raise argparse.ArgumentTypeError("use a whole number, 1 or more")
+    return count
+
+
 def _positive_days(text: str) -> int:
     try:
         days = int(text)
@@ -729,6 +793,33 @@ def main(argv: Sequence[str] | None = None) -> int:
         help=f"Where to write it. Default: {DEFAULT_OPENAPI_PATH}",
     )
     commands.add_parser("rebuild-profiles", help="Rebuild the HubSpot company profiles in memory.")
+    check_cmd = commands.add_parser(
+        "ai-check",
+        help=(
+            "The quality test for the AI tasks' defaults: builds the samples and says what "
+            "sending them costs (free). --yes sends them (paid), --score prints the grades."
+        ),
+    )
+    check_part = check_cmd.add_mutually_exclusive_group()
+    check_part.add_argument(
+        "--yes",
+        action="store_true",
+        help="Send the requests. It costs money: at most what the free part prints.",
+    )
+    check_part.add_argument(
+        "--score",
+        action="store_true",
+        help="Print each setup's grade, median time, cost and cut-offs (free).",
+    )
+    check_cmd.add_argument(
+        "--samples", type=_positive_count, default=10, help="Samples for each task (default 10)"
+    )
+    check_cmd.add_argument(
+        "--folder",
+        type=Path,
+        default=None,
+        help="Where the samples and the answers go. Default: engine/backend/ai-check",
+    )
     purge_cmd = commands.add_parser(
         "purge", help="Delete the saved events of old finished runs. The runs are kept."
     )
@@ -826,6 +917,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0 if ok else 1
         elif args.command == "openapi":
             print(f"Wrote {write_openapi(args.path)}")
+        elif args.command == "ai-check":
+            text, ok = _ai_check(args)
+            print(text, file=sys.stdout if ok else sys.stderr)
+            return 0 if ok else 1
         elif args.command == "rebuild-profiles":
             message = asyncio.run(_rebuild_profiles(), loop_factory=loop_factory())
             if message is None:

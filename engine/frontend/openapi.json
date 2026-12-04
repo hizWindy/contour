@@ -1,6 +1,136 @@
 {
   "components": {
     "schemas": {
+      "AITaskOut": {
+        "description": "One row of Admin's AI tasks.",
+        "properties": {
+          "about": {
+            "description": "What it does, in one sentence",
+            "title": "About",
+            "type": "string"
+          },
+          "effort": {
+            "$ref": "#/components/schemas/ChoicePart"
+          },
+          "failures": {
+            "description": "Of those, the answers that didn't fit the form: cut off, refused or off the form. A request that failed before Claude answered isn't counted",
+            "title": "Failures",
+            "type": "integer"
+          },
+          "group": {
+            "description": "The project it belongs to, in words",
+            "examples": [
+              "Companies"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "key": {
+            "examples": [
+              "deal_review"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ChoicePart"
+          },
+          "name": {
+            "description": "In words",
+            "examples": [
+              "Deal review"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "output_limit": {
+            "$ref": "#/components/schemas/OutputLimitPart"
+          },
+          "overridden": {
+            "description": "One of its own settings is changed, so Reset does something",
+            "title": "Overridden",
+            "type": "boolean"
+          },
+          "requests": {
+            "description": "Its requests in the last 30 days",
+            "title": "Requests",
+            "type": "integer"
+          },
+          "steps": {
+            "description": "Its steps in the request log. One ending in * is every step that starts so",
+            "examples": [
+              [
+                "deal_review"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "think_first": {
+            "$ref": "#/components/schemas/ThinkFirstPart"
+          },
+          "usual_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How long one request usually takes, in milliseconds: the median of the last 30 days. Null with fewer than 5 timed requests",
+            "examples": [
+              21500
+            ],
+            "title": "Usual Ms"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "about",
+          "group",
+          "steps",
+          "model",
+          "effort",
+          "think_first",
+          "output_limit",
+          "usual_ms",
+          "requests",
+          "failures",
+          "overridden"
+        ],
+        "title": "AITaskOut",
+        "type": "object"
+      },
+      "AITasksOut": {
+        "properties": {
+          "days": {
+            "description": "How far back the usual time and the failures look",
+            "examples": [
+              30
+            ],
+            "title": "Days",
+            "type": "integer"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/AITaskOut"
+            },
+            "title": "Tasks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tasks",
+          "days"
+        ],
+        "title": "AITasksOut",
+        "type": "object"
+      },
       "AccountPickOut": {
         "description": "One company worth a call this month.",
         "properties": {
@@ -4492,6 +4622,48 @@
           "new"
         ],
         "title": "ChangePasswordIn",
+        "type": "object"
+      },
+      "ChoicePart": {
+        "description": "A row's model or its effort.",
+        "properties": {
+          "choices": {
+            "description": "What it may be set to now. For the effort with Think first off on Claude Sonnet 5.5: low, medium or high only",
+            "items": {
+              "type": "string"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "default": {
+            "description": "What Reset gives back: what a blank one follows",
+            "title": "Default",
+            "type": "string"
+          },
+          "setting": {
+            "description": "The setting to change with PATCH /settings",
+            "examples": [
+              "model_deal_review"
+            ],
+            "title": "Setting",
+            "type": "string"
+          },
+          "value": {
+            "description": "In use now",
+            "examples": [
+              "claude-sonnet-5-5"
+            ],
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "default",
+          "setting",
+          "choices"
+        ],
+        "title": "ChoicePart",
         "type": "object"
       },
       "Cities": {
@@ -18010,6 +18182,54 @@
         "title": "OtherValue",
         "type": "object"
       },
+      "OutputLimitPart": {
+        "properties": {
+          "follows_effort": {
+            "description": "True while the setting is blank: the limit is the effort's own",
+            "title": "Follows Effort",
+            "type": "boolean"
+          },
+          "max": {
+            "examples": [
+              128000
+            ],
+            "title": "Max",
+            "type": "integer"
+          },
+          "min": {
+            "examples": [
+              1000
+            ],
+            "title": "Min",
+            "type": "integer"
+          },
+          "setting": {
+            "description": "Send a number to set it, or null to follow the effort again",
+            "examples": [
+              "max_tokens_deal_review"
+            ],
+            "title": "Setting",
+            "type": "string"
+          },
+          "value": {
+            "description": "The most Claude may write in one answer, thinking included",
+            "examples": [
+              32000
+            ],
+            "title": "Value",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "value",
+          "follows_effort",
+          "setting",
+          "min",
+          "max"
+        ],
+        "title": "OutputLimitPart",
+        "type": "object"
+      },
       "OwnerChoice": {
         "properties": {
           "deals": {
@@ -28332,6 +28552,50 @@
         "title": "TestSummary",
         "type": "object"
       },
+      "ThinkFirstPart": {
+        "properties": {
+          "efforts_when_off": {
+            "description": "The efforts allowed while it is off",
+            "examples": [
+              [
+                "low",
+                "medium",
+                "high"
+              ]
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Efforts When Off",
+            "type": "array"
+          },
+          "setting": {
+            "examples": [
+              "think_first_deal_review"
+            ],
+            "title": "Setting",
+            "type": "string"
+          },
+          "shown": {
+            "description": "Only for Claude Sonnet 5.5, the one model whose thinking can be turned off. Hidden, a value left off does nothing",
+            "title": "Shown",
+            "type": "boolean"
+          },
+          "value": {
+            "description": "On: Claude thinks before it answers, as much as it likes",
+            "title": "Value",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "value",
+          "shown",
+          "setting",
+          "efforts_when_off"
+        ],
+        "title": "ThinkFirstPart",
+        "type": "object"
+      },
       "Tiers": {
         "additionalProperties": false,
         "description": "The lowest score of each tier. Under `c` is Discard.",
@@ -31360,6 +31624,296 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/ai/tasks": {
+      "get": {
+        "description": "One row for each kind of request to Claude, each project's rows together (`group`), the projects in the server's order. A row has its model, its effort, Think first (`shown` only for Claude Sonnet 5.5) and its output limit, each with the setting that changes it through `PATCH /settings` and what Reset gives back. Then how long one request usually takes (the median of the last 30 days, null with fewer than 5 timed requests), and its requests and failures in that time. A change to a row's own settings changes no other row. Free: it asks Claude nothing.",
+        "operationId": "list_ai_tasks",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AITasksOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Admin's AI tasks",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/ai/tasks/{key}/reset": {
+      "post": {
+        "description": "Deletes the overrides of the row's own four settings (its model, effort, Think first and output limit), so it follows its defaults again, and gives the row as it is then. A row with no override is fine. Every other setting stays as it is. An unknown `key` is a 404 `ai_task_not_found`.",
+        "operationId": "reset_ai_task",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "examples": [
+                "deal_review"
+              ],
+              "maxLength": 64,
+              "pattern": "^[^\\x00]*$",
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AITaskOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Put one AI task back to its defaults",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
     "/ai/work": {
       "get": {
         "description": "The AI tasks the signed-in person started: deal reviews, call preps, pre-reads, call note sorts, research and Lead Finder runs, each kind only with a tick that opens it. Never anyone else's, and never a schedule's or a morning job's. With sign-in off, the tasks nobody signed in started. A task a restart left running shows as failed. Free: it reads our own tables only.",
@@ -61017,7 +61571,7 @@
         ]
       },
       "patch": {
-        "description": "Only the settings in `values` change. A value outside its limits is a 422 whose error field is `body.values.<key>` (like `body.values.run_cap_usd`, the same style as every other 422), and then nothing changes. Send a decimal setting (money and shares) as a string like \"15.00\", and an int setting as a number. A change applies to the next run and the next request. A run in progress keeps the caps it started with. The browser's own speech service (`voice_tool` `browser_service`) sends the voice to Google or Microsoft, so it waits for Levi's OK, set only on the server (`browser_speech_ok`, a read-only row). Until then, `voice_tool` `browser_service` is a 422 `browser_speech_off` (with `body.values.voice_tool`), and nothing changes.",
+        "description": "Only the settings in `values` change. A value outside its limits is a 422 whose error field is `body.values.<key>` (like `body.values.run_cap_usd`, the same style as every other 422), and then nothing changes. Send a decimal setting (money and shares) as a string like \"15.00\", and an int setting as a number. A change applies to the next run and the next request. A run in progress keeps the caps it started with. The browser's own speech service (`voice_tool` `browser_service`) sends the voice to Google or Microsoft, so it waits for Levi's OK, set only on the server (`browser_speech_ok`, a read-only row). Until then, `voice_tool` `browser_service` is a 422 `browser_speech_off` (with `body.values.voice_tool`), and nothing changes. A change that would leave one of Admin's AI tasks on Claude Sonnet 5.5 with Think first off at extra high or max effort is a 422 naming the settings it changed (PLAN-V31).",
         "operationId": "update_settings",
         "requestBody": {
           "content": {
@@ -61164,6 +61718,7 @@
     },
     "/settings/{key}": {
       "delete": {
+        "description": "Removes the setting's override, so it goes back to its default. A default that would leave one of Admin's AI tasks on Claude Sonnet 5.5 with Think first off at extra high or max effort is a 422, as a change is, and nothing changes (PLAN-V31).",
         "operationId": "reset_setting_to_default",
         "parameters": [
           {

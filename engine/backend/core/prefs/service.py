@@ -28,7 +28,7 @@ only by `apps/lead_finder/round.py`. It isn't in `EDITABLE_KEYS`, so it is never
 """
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal, get_args, get_origin
@@ -84,6 +84,12 @@ ENV_ONLY_KEYS: tuple[str, ...] = (
 
 ENV_ONLY_NOTE = "Changes only in engine/.env, then restart the backend."
 
+# A rule between settings that needs the projects, which this module never imports: an AI task's
+# Think first and its effort (PLAN-V31 choice 11, `core.ai_tasks.settings_check`). It gets the
+# settings a change would leave and the keys the change names, and gives (a key, the words) for
+# each problem. The Settings routes pass it in.
+type SettingsCheck = Callable[[Settings, Collection[str]], list[tuple[str, str]]]
+
 # The mic's voice tool that sends the voice to Google or Microsoft (PLAN-V18 M1). It waits for
 # Levi's OK: the env-only switch `browser_speech_ok`.
 BROWSER_SERVICE = "browser_service"
@@ -91,6 +97,17 @@ BROWSER_SPEECH_OFF_TITLE = "The browser's speech service is off"
 BROWSER_SPEECH_OFF_DETAIL = (
     "The browser's speech service sends the voice to Google or Microsoft, so it stays off until "
     "Levi says yes. Pick a free model on the device or Typing only."
+)
+
+# The words every AI task's Think first and output limit share (PLAN-V31 choice 11).
+THINK_FIRST_WORDS = (
+    "On: Claude thinks before it answers, as much as it likes. Off: it only makes short notes "
+    "between its searches, which is faster. Off works on Claude Sonnet 5.5 only, at low, medium "
+    "or high effort."
+)
+OUTPUT_LIMIT_WORDS = (
+    "The most Claude may write in one answer, thinking included: 1,000 to 128,000 tokens (a token "
+    "is about three quarters of a word). Empty: the effort's own limit, like 32,000 at medium."
 )
 
 # key: (label, what it does). Plain words, shown on the Settings page.
@@ -237,7 +254,8 @@ TEXT: dict[str, tuple[str, str]] = {
     "claude_effort": (
         "Claude effort",
         "How hard Claude thinks. Higher costs more. The Lead Finder's discovery and research "
-        "have their own effort below; this one is for everything else, like call prep.",
+        "have their own effort below; this one is for everything else, like call prep, unless "
+        "Admin's AI tasks gives a task its own.",
     ),
     "claude_effort_discover": (
         "Claude effort for discovery",
@@ -247,8 +265,8 @@ TEXT: dict[str, tuple[str, str]] = {
     "claude_effort_research": (
         "Claude effort for research",
         "How hard Claude thinks when it researches one company: the searches, the two answer "
-        "forms and Why now. Medium cost about US$0.34 to 0.42 a company; max about US$1.75. TBC: "
-        "the test set decides between medium and high.",
+        "forms and Why now, unless Admin's AI tasks gives one its own. Medium cost about US$0.34 "
+        "to 0.42 a company; max about US$1.75. TBC: the test set decides between medium and high.",
     ),
     "claude_people_concurrency": (
         "Claude requests at once for people",
@@ -285,7 +303,8 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "model_prep": (
         "Model for call prep",
-        "The Claude model that writes call scripts. Empty: the default model.",
+        "The Claude model for call prep, deal reviews and account news, unless Admin's AI tasks "
+        "gives one its own. Empty: the main model.",
     ),
     "search_ahead_cap_usd": (
         "Cap for searching ahead, per day (US$)",
@@ -513,6 +532,107 @@ TEXT: dict[str, tuple[str, str]] = {
         "Look-alike similarity (0 to 1)",
         "How alike two company profiles must be to count as a look-alike.",
     ),
+    # PLAN-V31 choice 11: Admin's AI tasks, each task's own model, effort, Think first and
+    # output limit. Admin shows them as rows; the Settings page shows them too.
+    "model_deal_review": (
+        "Deal review: model",
+        "The Claude model that reviews a deal on the Deals tab. Empty: the model for call prep.",
+    ),
+    "effort_deal_review": (
+        "Deal review: effort",
+        "How hard Claude thinks when it reviews a deal. Higher costs more and takes longer. Empty: "
+        "Claude effort.",
+    ),
+    "think_first_deal_review": ("Deal review: Think first", THINK_FIRST_WORDS),
+    "max_tokens_deal_review": ("Deal review: output limit", OUTPUT_LIMIT_WORDS),
+    "model_prep_web": (
+        "Call prep (web): model",
+        "The Claude model that searches the web for a company's news before a call. Empty: the "
+        "model for call prep.",
+    ),
+    "effort_prep_web": (
+        "Call prep (web): effort",
+        "How hard Claude thinks when it searches for a company's news before a call. Empty: Claude "
+        "effort.",
+    ),
+    "think_first_prep_web": ("Call prep (web): Think first", THINK_FIRST_WORDS),
+    "max_tokens_prep_web": ("Call prep (web): output limit", OUTPUT_LIMIT_WORDS),
+    "model_prep_script": (
+        "Call prep (script): model",
+        "The Claude model that writes the call script. Empty: the model for call prep.",
+    ),
+    "effort_prep_script": (
+        "Call prep (script): effort",
+        "How hard Claude thinks when it writes the call script. Empty: Claude effort.",
+    ),
+    "think_first_prep_script": ("Call prep (script): Think first", THINK_FIRST_WORDS),
+    "max_tokens_prep_script": ("Call prep (script): output limit", OUTPUT_LIMIT_WORDS),
+    "model_meeting_form": (
+        "Pre-read: model",
+        "The Claude model that drafts the pre-read before a client meeting.",
+    ),
+    "effort_meeting_form": (
+        "Pre-read: effort",
+        "How hard Claude thinks when it drafts the pre-read. Medium to start.",
+    ),
+    "think_first_meeting_form": ("Pre-read: Think first", THINK_FIRST_WORDS),
+    "max_tokens_meeting_form": ("Pre-read: output limit", OUTPUT_LIMIT_WORDS),
+    "model_call_notes": (
+        "Call notes: model",
+        "The Claude model that sorts what a rep said into calls, field changes and tasks. Empty: "
+        "the model call notes and the Assistant share.",
+    ),
+    "effort_call_notes": (
+        "Call notes: effort",
+        "How hard Claude thinks when it sorts a call note. Medium to start.",
+    ),
+    "think_first_call_notes": ("Call notes: Think first", THINK_FIRST_WORDS),
+    "max_tokens_call_notes": ("Call notes: output limit", OUTPUT_LIMIT_WORDS),
+    "model_assistant": (
+        "Assistant command: model",
+        "The Claude model that turns what someone says or types to the Assistant into a card. "
+        "Empty: the model call notes and the Assistant share.",
+    ),
+    "effort_assistant": (
+        "Assistant command: effort",
+        "How hard Claude thinks for an Assistant command. Low to start, so the card comes fast.",
+    ),
+    "think_first_assistant": ("Assistant command: Think first", THINK_FIRST_WORDS),
+    "max_tokens_assistant": ("Assistant command: output limit", OUTPUT_LIMIT_WORDS),
+    "model_account_news": (
+        "Account news: model",
+        "The Claude model that checks a company in My accounts for news, in the monthly scan. "
+        "Empty: the model for call prep.",
+    ),
+    "effort_account_news": (
+        "Account news: effort",
+        "How hard Claude thinks when it checks a company's news. Empty: Claude effort.",
+    ),
+    "think_first_account_news": ("Account news: Think first", THINK_FIRST_WORDS),
+    "max_tokens_account_news": ("Account news: output limit", OUTPUT_LIMIT_WORDS),
+    "think_first_discover": ("Discovery: Think first", THINK_FIRST_WORDS),
+    "max_tokens_discover": ("Discovery: output limit", OUTPUT_LIMIT_WORDS),
+    "effort_research": (
+        "Research: effort",
+        "How hard Claude thinks when it searches the web about one company. Empty: Claude effort "
+        "for research.",
+    ),
+    "think_first_research": ("Research: Think first", THINK_FIRST_WORDS),
+    "max_tokens_research": ("Research: output limit", OUTPUT_LIMIT_WORDS),
+    "effort_extract": (
+        "Answer form: effort",
+        "How hard Claude thinks when it turns the notes into the answer form. Empty: Claude effort "
+        "for research.",
+    ),
+    "think_first_extract": ("Answer form: Think first", THINK_FIRST_WORDS),
+    "max_tokens_extract": ("Answer form: output limit", OUTPUT_LIMIT_WORDS),
+    "effort_why": (
+        "Why now: effort",
+        "How hard Claude thinks when it writes a lead's Why now. Empty: Claude effort for "
+        "research.",
+    ),
+    "think_first_why": ("Why now: Think first", THINK_FIRST_WORDS),
+    "max_tokens_why": ("Why now: output limit", OUTPUT_LIMIT_WORDS),
     "hubspot_names_to_claude_ok": (
         "HubSpot names may go to Claude",
         "The data approval from Levi. While it is off, no HubSpot company name is sent to "
@@ -775,6 +895,12 @@ async def effective_settings(session: AsyncSession, *, base: Settings | None = N
     return resolve_settings(base or get_settings(), await _load_rows(session)).settings
 
 
+async def resolved_settings(session: AsyncSession, *, base: Settings | None = None) -> Resolved:
+    """The settings in use now, with .env's (what a reset goes back to) and the overrides in use,
+    for a page that shows each one's default, like Admin's AI tasks (PLAN-V31 choice 11)."""
+    return resolve_settings(base or get_settings(), await _load_rows(session))
+
+
 # --- The Settings page ---------------------------------------------------------------------
 
 
@@ -951,14 +1077,20 @@ async def _lock(session: AsyncSession) -> None:
     await session.execute(select(func.pg_advisory_xact_lock(SETTINGS_LOCK)))
 
 
-async def patch_settings(session: AsyncSession, values: dict[str, SettingValue]) -> SettingsOut:
+async def patch_settings(
+    session: AsyncSession,
+    values: dict[str, SettingValue],
+    *,
+    check: SettingsCheck | None = None,
+) -> SettingsOut:
     """Changes some settings, all or none. Returns the page as it is afterwards.
 
     Raises Problem 422 with `errors` as `body.values.<key>` for an unknown or env-only key, a
-    value of the wrong kind, a value outside its bounds or above its ceiling, and a pair that
-    breaks a rule between settings (every setting in the rule is named). The browser's speech
-    service while the server doesn't allow it is a 422 `browser_speech_off`. A value equal to the
-    default is not stored: it removes the override.
+    value of the wrong kind, a value outside its bounds or above its ceiling, a pair that
+    breaks a rule between settings (every setting in the rule is named), and what `check` finds
+    (an AI task's Think first, PLAN-V31). The browser's speech service while the server doesn't
+    allow it is a 422 `browser_speech_off`. A value equal to the default is not stored: it removes
+    the override.
     """
     base = get_settings()
     parsed, errors = _parse_patch(values, base)
@@ -976,6 +1108,8 @@ async def patch_settings(session: AsyncSession, values: dict[str, SettingValue])
         if top is not None and getattr(checked, key) > top:
             message = f"Must be at most {_shown(key, top)}. The ceiling on the server is lower."
             errors.append(_error(key, message))
+    if check is not None:
+        errors += [_error(key, message) for key, message in check(checked, parsed.keys())]
     if errors:
         raise _invalid(errors)
 
@@ -1007,9 +1141,13 @@ async def _write(
         )
 
 
-async def reset_setting(session: AsyncSession, key: str) -> SettingsOut:
+async def reset_setting(
+    session: AsyncSession, key: str, *, check: SettingsCheck | None = None
+) -> SettingsOut:
     """Removes one override, so the setting goes back to its default. A key with no override is
-    fine. Raises Problem 404 for a key that is not an editable setting."""
+    fine. Raises Problem 404 for a key that is not an editable setting, and a 422 (as a change)
+    when `check` finds the default would leave a problem, like an AI task with Think first off at
+    extra high effort once a shared effort goes back to it (PLAN-V31)."""
     if key not in EDITABLE_KEYS:
         raise Problem(
             404,
@@ -1019,6 +1157,24 @@ async def reset_setting(session: AsyncSession, key: str) -> SettingsOut:
             code="setting_not_found",
         )
     await _lock(session)
+    if check is not None:
+        rows = await _load_rows(session)
+        rows.pop(key, None)
+        after = resolve_settings(get_settings(), rows).settings
+        errors = [_error(name, message) for name, message in check(after, {key})]
+        if errors:
+            raise _invalid(errors)
     await session.execute(delete(Setting).where(Setting.key == key))
     await session.commit()
     return await get_settings_out(session)
+
+
+async def reset_settings(session: AsyncSession, keys: Collection[str]) -> None:
+    """Removes the overrides of these settings in one step, like an AI task's own four (PLAN-V31
+    choice 11, its Reset). Each must be an editable setting (a mistake in the code otherwise)."""
+    unknown = sorted(set(keys) - set(EDITABLE_KEYS))
+    if unknown:
+        raise ValueError(f"Not settings a person can change: {unknown}")
+    await _lock(session)
+    await session.execute(delete(Setting).where(Setting.key.in_(list(keys))))
+    await session.commit()

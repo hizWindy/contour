@@ -30,11 +30,13 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.lead_finder.ai_tasks import DISCOVER
 from apps.lead_finder.context import OnReply
 from apps.lead_finder.rules import LeadFinderRules
 from apps.lead_finder.sanitize import clean_company_name, clean_domain, json_text, one_line
 from apps.lead_finder.sources import is_blocked, url_key
 from apps.lead_finder.tables import LIMITS, Rival, clip, company_key
+from core.ai_tasks import ai_task_settings
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import Claude, ClaudeError, ClaudeUnavailable, Reply, WebTools
 from core.config import Settings
@@ -185,6 +187,9 @@ async def find_rivals(
         searches = budget.reserve_searches(setup.max_searches)
     except BudgetSpent as stop:
         return RivalSearch(problems=[f"Rivals: skipped. {stop}."])
+    # It looks for new companies, like discovery, so it thinks as hard (PLAN-V21 T1-1): it is in
+    # discovery's row in Admin's AI tasks (PLAN-V31 choice 11), with the run's model if it has one
+    task = ai_task_settings(settings, DISCOVER, model=model)
     try:
         reply = await claude.ask(
             system=RIVALS_SYSTEM,
@@ -195,10 +200,11 @@ async def find_rivals(
                 max_fetches=0,
                 blocked_domains=tuple(rules.criteria.source_domains.blocked),
             ),
-            model=model or settings.model_for("discover"),
-            # It looks for new companies, like discovery, so it thinks as hard (PLAN-V21 T1-1)
-            effort=settings.claude_effort_discover,
+            model=task.model,
+            effort=task.effort,
             max_continues=1,
+            max_tokens=task.max_tokens,
+            thinking=task.thinking,
         )
     except BaseException as error:
         budget.release(searches)

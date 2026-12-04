@@ -47,6 +47,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from apps.companies.ai_tasks import CALL_NOTES
 from apps.companies.facts import scrub
 from apps.companies.note_dates import (
     DATE_FORMS,
@@ -65,6 +66,7 @@ from apps.companies.note_fields import (
 from apps.companies.schemas import CompanyPerson
 from apps.companies.store import people_of
 from apps.companies.tables import CallNote
+from core.ai_tasks import AITaskSettings, ai_task_settings
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import Claude, ClaudeError, Reply, SecondTry, after_cut_off
 from core.config import Settings
@@ -79,9 +81,9 @@ APP = "companies"
 STEP = "notes:sort"
 STEPS: Final = 2  # reading the note, sorting it (`CallNote.stage` counts them, PLAN-V31 T2-2)
 PROMPT_VERSION = "notes-1"
-# Claude Haiku 5.5's own default, pinned so a higher effort for research never raises what a sort
-# costs. T2-8 measures it on real notes.
-EFFORT = "medium"
+# The sort's model and effort are its own settings: `model_call_notes` (blank: `model_notes`) and
+# `effort_call_notes` (medium, Claude Haiku 5.5's own default), so a higher effort for research
+# never raises what a sort costs. Its row in Admin's AI tasks (PLAN-V31 choice 11).
 MELBOURNE = ZoneInfo("Australia/Melbourne")
 STUCK_MINUTES = 5  # a note still "sorting" after this, with no task behind it, was cut off
 SUMMARY_LINES = 2
@@ -810,12 +812,12 @@ class NoteSorter:
             await session.commit()  # the person is saved, and no connection waits on Claude
 
             budget = Budget(cap_usd=settings.notes_cap_usd, max_searches=0)
-            model = settings.model_notes
-            reply = await self._ask(session, note_id, budget, prompt, model)
+            task = ai_task_settings(settings, CALL_NOTES)
+            reply = await self._ask(session, note_id, budget, prompt, task)
             if reply.parsed is None:  # one more try, if the cap allows
                 again = after_cut_off(reply)  # a cut-off: the same prompt at low effort
                 retry = prompt if again is not None else prompt + RETRY
-                reply = await self._ask(session, note_id, budget, retry, model, again=again)
+                reply = await self._ask(session, note_id, budget, retry, task, again=again)
             if reply.parsed is None:
                 raise ClaudeError("Claude's answer didn't fit the form", "It was tried twice.")
             made = sort_answer(reply.parsed, today=today, offices=offices, in_hubspot=in_hubspot)
@@ -844,20 +846,22 @@ class NoteSorter:
         note_id: uuid.UUID,
         budget: Budget,
         prompt: str,
-        model: str,
+        task: AITaskSettings,
         *,
         again: SecondTry | None = None,
     ) -> Reply[NoteAnswer]:
-        """One request. `again` holds a cut-off's second try settings (PLAN-V31 choice 7)."""
+        """One request, with the sort's row in Admin's AI tasks. `again` holds a cut-off's
+        second try settings (PLAN-V31 choice 7)."""
         budget.check()  # the note's own cap. The shared client checks the daily limit.
         reply = await self._claude().ask(
             system=SYSTEM,
             prompt=prompt,
             form=NoteAnswer,
-            model=model,
-            effort=again.effort if again is not None else EFFORT,
+            model=task.model,
+            effort=again.effort if again is not None else task.effort,
             max_continues=0,  # no web tools, so no paused turn to resume
-            max_tokens=again.max_tokens if again is not None else None,
+            max_tokens=again.max_tokens if again is not None else task.max_tokens,
+            thinking=task.thinking,
         )
         budget.record(reply, 0)
         log_reply(session, reply, app=APP, step=STEP, job_id=note_id, prompt_version=PROMPT_VERSION)

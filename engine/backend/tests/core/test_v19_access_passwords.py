@@ -182,6 +182,8 @@ async def test_role_ladder_platform_admin_vs_admin_for_admin_settings_and_team_t
         ("GET", "/api/v1/settings", None),
         ("PATCH", "/api/v1/settings", {"values": {}}),
         ("DELETE", "/api/v1/settings/run_max_companies", None),
+        ("GET", "/api/v1/ai/tasks", None),  # Admin's AI tasks (PLAN-V31 T1-5)
+        ("POST", "/api/v1/ai/tasks/deal_review/reset", None),
         ("PUT", "/api/v1/schedules/lead-finder", {"cities": ["Melbourne"]}),
         ("GET", "/api/v1/sources", None),
         ("POST", "/api/v1/sources/property_daily/check", None),
@@ -223,6 +225,7 @@ async def test_role_ladder_platform_admin_vs_admin_for_admin_settings_and_team_t
             ("GET", "/api/v1/people", None),
             ("GET", "/api/v1/auth/log", None),
             ("GET", "/api/v1/settings", None),
+            ("GET", "/api/v1/ai/tasks", None),  # PLAN-V31 T1-5
             ("GET", "/api/v1/sources", None),
             ("GET", "/api/v1/hubspot/owners", None),
             ("GET", "/api/v1/lead-finder/tests", None),

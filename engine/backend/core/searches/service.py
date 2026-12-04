@@ -1,12 +1,12 @@
 """Write and read the search log."""
 
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, Final
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core import work
@@ -151,4 +151,66 @@ async def step_times(
         _, requests, timed, median, failures = row
         usual = round(median) if timed >= USUAL_MIN_TIMED and median is not None else None
         times[step] = StepTimes(step, requests, timed, usual, failures)
+    return times
+
+
+def _nothing(name: str) -> StepTimes:
+    return StepTimes(name, requests=0, timed=0, usual_ms=None, failures=0)
+
+
+async def task_times(
+    session: AsyncSession, tasks: Mapping[str, Sequence[str]], *, days: int = USUAL_DAYS
+) -> dict[str, StepTimes]:
+    """Like `step_times`, for groups of steps: Admin's AI tasks (PLAN-V31 choice 11), where one
+    task covers several steps, like the research's "search:*". A step ending in "*" is every step
+    that starts with the rest, like "search:fit". The answer is keyed by the group's name, which is
+    also each `StepTimes.step`, and has every group asked for. A step in two groups counts for the
+    first. One query.
+    """
+    if days < 1:
+        raise ValueError(f"days must be 1 or more, not {days}")
+    whens = [
+        (
+            SearchLog.step.startswith(step[:-1], autoescape=True)
+            if step.endswith("*")
+            else SearchLog.step == step,
+            name,
+        )
+        for name, steps in tasks.items()
+        for step in steps
+    ]
+    if not whens:
+        return {name: _nothing(name) for name in tasks}
+    # Each row's group, in a subquery: a GROUP BY on the CASE itself would repeat its values as
+    # new parameters, which PostgreSQL can't match to the ones in the SELECT.
+    labelled = (
+        select(
+            case(*whens, else_=None).label("task"),
+            SearchLog.duration_ms,
+            SearchLog.answer_ok,
+        )
+        .where(SearchLog.created_at >= func.now() - timedelta(days=days))
+        .subquery()
+    )
+    statement = (
+        select(
+            labelled.c.task,
+            func.count(),
+            func.count(labelled.c.duration_ms),
+            func.percentile_cont(0.5).within_group(labelled.c.duration_ms),
+            func.count().filter(labelled.c.answer_ok.is_(False)),
+        )
+        .where(labelled.c.task.is_not(None))
+        .group_by(labelled.c.task)
+    )
+    found = {row[0]: row for row in (await session.execute(statement)).all()}
+    times: dict[str, StepTimes] = {}
+    for name in tasks:
+        row = found.get(name)
+        if row is None:
+            times[name] = _nothing(name)
+            continue
+        _, requests, timed, median, failures = row
+        usual = round(median) if timed >= USUAL_MIN_TIMED and median is not None else None
+        times[name] = StepTimes(name, requests, timed, usual, failures)
     return times

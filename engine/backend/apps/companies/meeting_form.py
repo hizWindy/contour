@@ -36,6 +36,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from apps.companies.ai_tasks import MEETING_FORM
 from apps.companies.facts import (
     COMPANY_MARK,
     PERSON_MARK,
@@ -62,6 +63,7 @@ from apps.companies.schemas import (
     MeetingFormStart,
 )
 from apps.companies.tables import CallNote, MeetingForm
+from core.ai_tasks import AITaskSettings, ai_task_settings
 from core.api.errors import Problem
 from core.auth.models import User
 from core.auth.sessions import AuthContext
@@ -87,8 +89,9 @@ log = logging.getLogger(__name__)
 APP = "companies"
 STEP = DRAFT_STEP
 PROMPT_VERSION = "form-1"
-# The effort is pinned, so raising `claude_effort` for research never raises a draft's cost.
-EFFORT = "medium"
+# Its model and effort are its own settings, `model_meeting_form` and `effort_meeting_form`
+# (medium), so raising `claude_effort` never raises a draft's cost: its row in Admin's AI tasks
+# (PLAN-V31 choice 11, apps/companies/ai_tasks.py).
 SUMMARY_NAMES: Final = ("what_they_do", "what_we_know", "talks_so_far")
 MAX_SENTENCES = 4  # in each summary
 SENTENCE_CHARS = 400
@@ -668,7 +671,8 @@ class MeetingFormRunner:
             await session.commit()  # the facts show now, and no connection waits on Claude
 
             budget = Budget(cap_usd=settings.meeting_form_cap_usd, max_searches=0)
-            ask = Ask(form_id, budget, settings.model_meeting_form, spent_before, subject)
+            task = ai_task_settings(settings, MEETING_FORM)
+            ask = Ask(form_id, budget, task, spent_before, subject)
             reply = await self._ask(session, ask, prompt, settings.meeting_form_cap_usd)
             if reply.parsed is None:  # one more try, while under the cap
                 again = after_cut_off(reply)  # a cut-off: the same prompt at low effort
@@ -720,10 +724,11 @@ class MeetingFormRunner:
             system=SYSTEM,
             prompt=prompt,
             form=FormAnswer,
-            model=ask.model,
-            effort=again.effort if again is not None else EFFORT,
+            model=ask.task.model,
+            effort=again.effort if again is not None else ask.task.effort,
             max_continues=0,  # no web tools, so no paused turn to resume
-            max_tokens=again.max_tokens if again is not None else None,
+            max_tokens=again.max_tokens if again is not None else ask.task.max_tokens,
+            thinking=ask.task.thinking,
         )
         ask.budget.record(reply, 0)
         log_reply(
@@ -746,12 +751,13 @@ class MeetingFormRunner:
 
 @dataclass(frozen=True)
 class Ask:
-    """One draft's request: its form, its budget, the model, what the form had spent before,
-    and the subject for the search log (none while names may not go to Claude)."""
+    """One draft's request: its form, its budget, its row in Admin's AI tasks (the model, the
+    effort, Think first and the output limit), what the form had spent before, and the subject
+    for the search log (none while names may not go to Claude)."""
 
     form_id: uuid.UUID
     budget: Budget
-    model: str
+    task: AITaskSettings
     spent_before: Decimal
     subject: str | None
 
