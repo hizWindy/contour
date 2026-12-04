@@ -211,8 +211,11 @@ frontend/
 - Prompts live in files, each with a version. Every run saves the prompt versions it used.
 - Claude's answers are never trusted as they are. Each one is checked against its answer form. A failed check is retried once, then the fact is marked "unknown".
 - The code checks why Claude stopped (it finished, hit a limit or declined) before reading the answer.
-- Every Claude call logs the model, tokens, searches and cost, linked to its run.
-- Caps are checked in code before every call. Claude can't raise its own budget.
+- **Streamed** (PLAN-V31 T1-1, `core/claude/client.py`): every request is streamed and read whole at the end (`stream`, then `get_final_message`), with the same answer form, fallbacks and caching. A request ends after `claude_timeout_seconds` in all, or when the stream goes quiet that long. Both say "Claude took too long". A stream cut half-way is never sent again.
+- **The output limit follows the effort** (`OUTPUT_LIMITS`, TBC A3): low 16,000, medium 32,000, high 48,000, xhigh and max 64,000. `ask()` takes `max_tokens` to choose another, and `thinking`: "between_tools" (no thinking before the answer) goes only to Sonnet 5.5 at high effort or below, and everything else stays adaptive.
+- **A cut-off gets a different second try** (`after_cut_off`): an answer that hit its output limit is asked again once, with the same prompt at low effort and the same limit. One already at low effort gets the next limit up (TBC). A form miss or a refusal keeps the old second try, which asks for the form. The deal review, call prep, the pre-read and call notes work this way.
+- Every Claude call logs the model, tokens, searches and cost, linked to its run, with its effort and how long it took (`duration_ms`, PLAN-V31 T1-2). `step_times()` in `core/searches/service.py` gives each step's usual time (the median of the last 30 days, once 5 requests have a time) and its failures. In log lines, Claude's own request id is `claude_request_id`, because every line of a request already has `request_id`.
+- Caps are checked in code before every call. Claude can't raise its own budget. A cap only refuses a request before it starts: a started answer finishes, paused turns included, and its cost is counted after (PLAN-V31 choice 8).
 
 ### Reliability and safety
 
