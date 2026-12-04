@@ -75,6 +75,8 @@ export const UNDO = 'Undo'
 /** What the review card says Claude's review is (PLAN-V29 choice 33). */
 export const BY_CLAUDE =
   'Written by AI from the deal, its checks and its last calls. Check it before you act.'
+/** What the review works on when the deal has no company: "Reviewing this deal" (PLAN-V31 T2-3). */
+export const THIS_DEAL = 'this deal'
 /**
  * The quick review's mark (PLAN-V31 choice 9): while Claude's review is running or about to start,
  * and when none will come (reviews off, a Viewer, the day's limit, or it failed).

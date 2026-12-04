@@ -7,13 +7,14 @@
  * in its place, at once and in the same shape. It comes from the deal's checks and the playbook
  * the page already has (`quick-review.ts`), so it asks for nothing. Its states:
  *
- * - **Waiting a moment,** then **reviewing,** with how many requests are ahead of it at Claude:
- *   the line that says so, then the quick review, marked "From the deal's checks. Claude's review
- *   is on its way." Nothing moves or spins.
+ * - **Waiting a moment,** then **reviewing:** the shared "AI is working" piece (PLAN-V31 T2-3),
+ *   "Reviewing Northwind's deal", with its steps from the server's `stage`, the calls it reads,
+ *   the usual time and how many requests are ahead of it at Claude. Then the quick review, marked
+ *   "From the deal's checks. Claude's review is on its way." Nothing moves or spins.
  * - **Ready:** Claude's review takes the quick review's place, with when it was made and Review
  *   again.
- * - **Failed:** the quick review stays, marked "From the deal's checks.", under why in the
- *   server's words, with Review again when one may start.
+ * - **Failed:** the piece says it couldn't finish, why in the server's words, with Review again
+ *   when one may start. The quick review stays under it, marked "From the deal's checks."
  * - **None, and none may start:** the quick review, marked "From the deal's checks.", and why
  *   not (`review_note`), like reviews being off, a Viewer or the day's limit.
  * - **Refused:** the server's own words for a start it said no to, over the quick review.
@@ -23,7 +24,7 @@
 import { RefreshCw, RotateCcw } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { DealOut, DealReviewOut, ReviewLine } from '@/api/types'
-import { WaitingForClaude } from '@/components/waiting-for-claude'
+import { AiWorking, aiTask, readingNow } from '@/components/ai-working'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { formatDateTime, pluralise } from '@/lib/format'
@@ -40,6 +41,7 @@ import {
   QUICK_NOTHING,
   QUICK_ONLY,
   REVIEW_AGAIN,
+  THIS_DEAL,
   THIS_WEEK,
 } from './words'
 
@@ -86,18 +88,6 @@ function Lines({
         ))}
       </ul>
     </section>
-  )
-}
-
-/** What Claude's review is doing now, and how many requests are ahead of it at Claude. */
-function Working({ words, ahead }: { words: string; ahead?: number | null }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <p role="status" className="text-ui text-muted-foreground">
-        {words}
-      </p>
-      <WaitingForClaude ahead={ahead ?? null} />
-    </div>
   )
 }
 
@@ -237,7 +227,14 @@ export function ReviewSection({
   // the day's limit), and today's note says why.
   const idle = !ready && !failed && !running && !waiting && !flow.problem
 
-  // The line over the review: what is happening to Claude's, or why it didn't finish.
+  // "Reviewing Northwind's deal": the deal's company, as the top bar names it, else this deal.
+  const company = deal.deal.company_name.trim()
+  const named = aiTask('deal_review', company)
+  const task = company ? named : { ...named, subject: THIS_DEAL }
+  // The review on its way, as the server counts it; a start still on its way is at its first step.
+  const under = review?.status === 'reviewing' ? review : undefined
+
+  // The piece over the review: Claude's review on its way, or why it didn't finish.
   let lead: ReactNode = null
   let content: ReactNode
   let note: string | null = null
@@ -251,22 +248,36 @@ export function ReviewSection({
     mark = running || waiting ? QUICK_COMING : QUICK_ONLY
     if (failed) {
       lead = (
-        <p className="text-ui">
-          <span className="font-semibold">The review didn&apos;t finish.</span>{' '}
-          {review.error ?? 'Try again in a minute.'}
-        </p>
+        <AiWorking
+          {...task}
+          state="failed"
+          stage={review.stage}
+          reason={review.error}
+          // No Review again for them: today's note says why.
+          retry={canStart ? againButton : undefined}
+        />
       )
-      // No Review again for them: today's note says why.
       if (!canStart) note = deal.review_note
     } else if (running) {
-      lead = <Working words="Reviewing this deal." ahead={review?.waiting_ahead} />
+      lead = (
+        <AiWorking
+          {...task}
+          state="working"
+          stage={under?.stage ?? 0}
+          now={readingNow(under?.stage_count)}
+          usualSeconds={under?.usual_seconds}
+          ahead={under?.waiting_ahead}
+          canLeave
+        />
+      )
     } else if (waiting) {
-      lead = <Working words="Reviewing this deal in a moment." />
+      lead = <AiWorking {...task} state="waiting" />
     } else if (idle) {
       note = deal.review_note ?? NOT_REVIEWED
     }
   }
-  const showAgain = canStart && (ready || failed)
+  // A failed review's Review again is in the piece, with why.
+  const showAgain = canStart && ready
 
   return (
     <Card role="region" aria-labelledby="deal-review-title">

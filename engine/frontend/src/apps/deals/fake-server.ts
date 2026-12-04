@@ -111,6 +111,13 @@ export interface DealServer {
   reads: number
   /** How many requests are ahead of a new review at Claude. */
   ahead: number | null
+  /**
+   * The calls a review reads while it writes (PLAN-V31 T2-2), for "Reading 8 calls", or null
+   * for none. Each read moves a running review one step on, up to its third, "Writing the review".
+   */
+  calls: number | null
+  /** How long a review usually takes, in seconds, or null with too few timed reviews. */
+  usual: number | null
   /** How a review ends. */
   ends: 'ready' | 'failed'
   /** The fills' preview. */
@@ -332,6 +339,8 @@ function startReview(server: DealServer, dealId: string, again: boolean): Respon
     sources: [],
     waiting_ahead: server.ahead,
     finished_at: null,
+    stage: 0,
+    usual_seconds: server.usual,
   })
   server.reviews[dealId] = review
   return Response.json(review, { status: 202 })
@@ -351,11 +360,19 @@ function readReview(server: DealServer, dealId: string, reviewId: string): Respo
     if (server.reads > 0) {
       server.reads -= 1
       const ahead = held.waiting_ahead === null ? null : Math.max(0, held.waiting_ahead - 1)
-      server.reviews[dealId] = { ...held, waiting_ahead: ahead }
+      // One step on, up to the third: writing the review, when it reads the calls.
+      const stage = Math.min((held.stage ?? 0) + 1, 2)
+      const reading = stage === 2 && server.calls !== null
+      server.reviews[dealId] = {
+        ...held,
+        waiting_ahead: ahead,
+        stage,
+        stage_count: reading ? { what: 'calls', count: server.calls ?? 0 } : null,
+      }
     } else {
       server.reviews[dealId] =
         server.ends === 'ready'
-          ? readyReview({ id: held.id, deal_id: dealId })
+          ? readyReview({ id: held.id, deal_id: dealId, stage: 3 })
           : readyReview({
               id: held.id,
               deal_id: dealId,
@@ -363,6 +380,8 @@ function readReview(server: DealServer, dealId: string, reviewId: string): Respo
               review: null,
               sources: [],
               error: WORDS.claudeBusy,
+              // A failed review stops at the step it failed at.
+              stage: held.stage ?? 0,
             })
     }
   }
@@ -493,6 +512,8 @@ export function dealServer(changes: Partial<DealServer> = {}): DealServer {
     refuseOnce: null,
     reads: 1,
     ahead: 2,
+    calls: null,
+    usual: null,
     ends: 'ready',
     preview: fillsOut(),
     logs: {},
