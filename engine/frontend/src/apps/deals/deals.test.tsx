@@ -1,10 +1,10 @@
 /**
- * The Deals list (PLAN-V29 T5-5, choice 36; PLAN-V31 T5-2, T5-3 and T5-5), against a fake backend
- * that answers as the routes do (`fake-server.ts`), at a laptop's width (1440px) and a phone's
- * (390px):
+ * The Deals list (PLAN-V29 T5-5, choice 36; PLAN-V31 T5-2 to T5-5), against a fake backend that
+ * answers as the routes do (`fake-server.ts`), at a laptop's width (1440px) and a phone's (390px):
  *
  * - each deal in two lines, newest first, with its dates in words and the exact date on hover:
  *   overdue (a Terracotta badge), closing soon (plain words), no date, and the stale badge;
+ * - each deal's one next step, and where each goes; a step this person can't take opens the deal;
  * - the two lines side by side from 768px, stacked on a phone;
  * - the sort switch, kept in the address; By rating's groups, each with its count and open value,
  *   folding shut with a click; old deals sorted lower, never hidden;
@@ -24,7 +24,19 @@ import { queryKeys } from '@/api/query'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import { DEALS_PATH, dealServer, sentTo, type DealServer } from './fake-server'
-import { AMBER, AMBER_ID, GREEN, NO_ME, OVERDUE, RED, RED_ID } from './fixtures'
+import {
+  AMBER,
+  AMBER_ID,
+  GREEN,
+  GREEN_ID,
+  NO_ME,
+  ONE_CONTACT,
+  ONE_CONTACT_ID,
+  OVERDUE,
+  OVERDUE_ID,
+  RED,
+  RED_ID,
+} from './fixtures'
 import DealsPage from './index'
 
 /** Where a row leads: the deal's page, with the address it was opened at. */
@@ -34,11 +46,19 @@ function DealStub() {
   return <h1>{`Deal ${dealId}${search}`}</h1>
 }
 
+/** Where Call now leads: the company's page, with the address it was opened at. */
+function CompanyStub() {
+  const { companyKey = '' } = useParams()
+  const { search } = useLocation()
+  return <h1>{`Company ${companyKey}${search}`}</h1>
+}
+
 function renderDeals(path = '/deals') {
   const router = createMemoryRouter(
     [
       { path: '/deals', element: <DealsPage /> },
       { path: '/deals/:dealId', element: <DealStub /> },
+      { path: '/companies/:companyKey', element: <CompanyStub /> },
     ],
     { initialEntries: [path] },
   )
@@ -85,6 +105,14 @@ function line(row: HTMLElement, which: 1 | 2): HTMLElement {
 function lists(server: DealServer): URLSearchParams[] {
   return sentTo(server, 'GET', DEALS_PATH).map((one) => one.search)
 }
+
+/** A row's next-step button, on its second line, by its name ("Call now, Northwind fitout"). */
+function stepOf(list: HTMLElement, deal: string, name: string): HTMLElement {
+  return within(line(rowNamed(list, deal), 2)).getByRole('link', { name })
+}
+
+/** Every deal with its own next step: Call now, Set a next step, Open, Fix the close date, Add a contact. */
+const EVERY_STEP = [RED, AMBER, GREEN, OVERDUE, ONE_CONTACT]
 
 /** The words on a switch's choices, in order. */
 function choices(name: string): string[] {
@@ -139,7 +167,8 @@ describe.each([
     )
     expect(within(second).getByText('A$450,000')).toBeInTheDocument()
     expect(within(second).getByText('Closes in 15 days').closest('[data-slot="badge"]')).toBeNull()
-    // The flag's one suggested step gave way to the row's button (T5-4).
+    // The flag's one suggested step gave way to the row's one button (T5-4).
+    expect(within(second).getByRole('link', { name: 'Call now, Northwind fitout' })).toBeVisible()
     expect(within(red).queryByText('Call the main contact this week')).toBeNull()
 
     // A close date that passed: the Terracotta badge, in the checks' words.
@@ -214,6 +243,102 @@ describe.each([
     expect(within(green).getByText('No close date').closest('time')).toBeNull()
     // No flag: the rating says it all.
     expect(within(green).getByText('Green')).toHaveAttribute('data-rating', 'green')
+  })
+
+  it("each deal's one next step opens its flow (T5-4)", async () => {
+    size()
+    const server = dealServer({ deals: EVERY_STEP })
+    renderDeals('/deals?owner=everyone')
+    const list = await dealsList()
+    // Call now: the company's page, with its call prep open.
+    expect(stepOf(list, 'Northwind fitout', 'Call now, Northwind fitout')).toHaveAttribute(
+      'href',
+      '/companies/201?prep=1',
+    )
+    // Set a next step, and Fix the close date until a card that moves it is built (A7): the
+    // deal's page, carrying the list.
+    expect(
+      stepOf(list, 'Sample Logistics new office', 'Set a next step, Sample Logistics new office'),
+    ).toHaveAttribute('href', `/deals/${AMBER_ID}?owner=everyone`)
+    expect(
+      stepOf(list, 'Sample Freight relocation', 'Fix the close date, Sample Freight relocation'),
+    ).toHaveAttribute('href', `/deals/${OVERDUE_ID}?owner=everyone`)
+    // No flag: Open, the deal's page.
+    expect(stepOf(list, 'Sample Foods refit', 'Open, Sample Foods refit')).toHaveAttribute(
+      'href',
+      `/deals/${GREEN_ID}?owner=everyone`,
+    )
+    // Add a contact, until Contour has a flow for it (A8): the deal in HubSpot, in a new tab.
+    const add = stepOf(
+      list,
+      'Northwind second floor',
+      'Add a contact, Northwind second floor, opens in a new tab',
+    )
+    expect(add).toHaveAttribute('href', ONE_CONTACT.hubspot_url)
+    expect(add).toHaveAttribute('target', '_blank')
+    expect(add).toHaveAttribute('rel', expect.stringContaining('noopener'))
+    // One quiet button a row: none is the page's Navy button.
+    for (const row of rowsOf(list)) {
+      const steps = row.querySelectorAll('[data-action]')
+      expect(steps).toHaveLength(1)
+      expect(steps[0]).toHaveAttribute('data-variant', 'outline')
+    }
+    // Each only opens a page: nothing is sent.
+    expect(server.sent.filter((one) => one.method !== 'GET')).toEqual([])
+  })
+
+  it('Fix the close date opens the deal, in the list it came from', async () => {
+    size()
+    dealServer({ deals: EVERY_STEP })
+    const { user, router } = renderDeals('/deals?flag=close_date_passed')
+    const list = await dealsList()
+    await user.click(
+      stepOf(list, 'Sample Freight relocation', 'Fix the close date, Sample Freight relocation'),
+    )
+    expect(
+      await screen.findByRole('heading', {
+        name: `Deal ${OVERDUE_ID}?owner=me&flag=close_date_passed`,
+      }),
+    ).toBeVisible()
+    // Once: the row's own click didn't open it a second time, so one Back is the list.
+    await act(async () => {
+      await router.navigate(-1)
+    })
+    expect(router.state.location.pathname).toBe('/deals')
+    expect(router.state.location.search).toBe('?flag=close_date_passed')
+  })
+
+  it('Call now opens the company with its call prep', async () => {
+    size()
+    dealServer({ deals: EVERY_STEP })
+    const { user } = renderDeals('/deals?owner=everyone')
+    const list = await dealsList()
+    await user.click(stepOf(list, 'Northwind fitout', 'Call now, Northwind fitout'))
+    expect(await screen.findByRole('heading', { name: 'Company 201?prep=1' })).toBeVisible()
+  })
+
+  it("a step this person can't take opens the deal instead", async () => {
+    size()
+    // A Viewer has no call prep.
+    dealServer({ signIn: 'viewer', deals: EVERY_STEP })
+    const viewer = renderDeals('/deals?owner=everyone')
+    let list = await dealsList()
+    expect(stepOf(list, 'Northwind fitout', 'Open, Northwind fitout')).toHaveAttribute(
+      'href',
+      `/deals/${RED_ID}?owner=everyone`,
+    )
+    expect(within(list).queryByRole('link', { name: /^Call now/ })).toBeNull()
+    viewer.unmount()
+
+    // Someone with no HubSpot user can't add a contact there.
+    dealServer({ signIn: 'no_hubspot_user', deals: EVERY_STEP })
+    renderDeals('/deals?owner=everyone')
+    list = await dealsList()
+    expect(stepOf(list, 'Northwind second floor', 'Open, Northwind second floor')).toHaveAttribute(
+      'href',
+      `/deals/${ONE_CONTACT_ID}?owner=everyone`,
+    )
+    expect(list.querySelector('a[href^="https://app.hubspot.com"]')).toBeNull()
   })
 
   it('on a phone the two lines stack; from 768px each sits on one line', async () => {

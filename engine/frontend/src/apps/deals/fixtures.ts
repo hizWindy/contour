@@ -12,6 +12,7 @@
  * - Amber: created 5 days ago, closes in 8 days, 12 days in its stage, and Set a next step.
  * - Green: created 4 weeks ago, no close date, no amount, and Open.
  * - Overdue (not in the default list): its close date passed 19 days ago, and Fix the close date.
+ * - One contact (not in the default list): only one contact on the deal, and Add a contact.
  *
  * Each deal's flags are the checks' own, in their order, so a close date that passed is always
  * the `close_date_passed` flag, first, as the backend gives it.
@@ -32,6 +33,7 @@ export const RED_ID = '501'
 export const AMBER_ID = '502'
 export const GREEN_ID = '503'
 export const OVERDUE_ID = '504'
+export const ONE_CONTACT_ID = '505'
 export const REVIEW_ID = '60000000-0000-4000-8000-000000000001'
 export const WRITE_ID = '70000000-0000-4000-8000-000000000001'
 
@@ -134,6 +136,33 @@ export const OVERDUE: DealRow = {
   next_step: 'fix_close_date',
   flag_ids: ['close_date_passed'],
   stage_entered: '2026-11-10',
+}
+
+/**
+ * A deal with one contact, its top flag: its next step is Add a contact, in HubSpot until Contour
+ * has a flow for it (A8). Not in the default list: a test adds it.
+ */
+export const ONE_CONTACT: DealRow = {
+  ...AMBER,
+  deal_id: ONE_CONTACT_ID,
+  name: 'Northwind second floor',
+  company_key: '201',
+  company_name: 'Northwind',
+  stage: 'Design Engagement',
+  days_in_stage: 6,
+  amount_aud: '120000.00',
+  close_date: '2027-02-26',
+  last_contact: '2026-11-26',
+  top_flag: {
+    id: 'few_contacts',
+    words: 'Only 1 contact on the deal',
+    action: 'Add a second contact to the deal',
+  },
+  hubspot_url: 'https://app.hubspot.com/contacts/1/record/0-3/505',
+  created_in_hubspot: '2026-11-02',
+  next_step: 'add_contact',
+  flag_ids: ['few_contacts'],
+  stage_entered: '2026-11-24',
 }
 
 /** Each rating group's count and open value, as the server adds them up (`groups_of`). */

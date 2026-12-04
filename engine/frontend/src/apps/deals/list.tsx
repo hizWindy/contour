@@ -1,7 +1,11 @@
 /**
- * The Deals list (PLAN-V31 T5-2 and T5-3): each deal in two lines (`row.tsx`), 50 a page, in the
+ * The Deals list (PLAN-V31 T5-2 to T5-4): each deal in two lines (`row.tsx`), 50 a page, in the
  * server's order.
  *
+ * - **Each row has one next step** (T5-4), the button the server picked from its top flag: "Call
+ *   now", "Set a next step", "Fix the close date", "Add a contact" or "Open". The shared module
+ *   (`components/next-step`) names it and says where it goes, as on Reporting's "Do next". A step
+ *   this person can't take opens the deal instead.
  * - **Newest first** (the default) is one flat list.
  * - **By rating** puts the deals under Red, Amber and Green, newest first inside each. Each group's
  *   head says its count and open value for the whole list, not just this page ("3 deals worth
@@ -19,6 +23,7 @@
 import { ChevronDown } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { DealPage, DealRating, DealRow } from '@/api/types'
+import { dealNextStep, NextStepButton, useNextStepAccess } from '@/components/next-step'
 import { Pager } from '@/components/pager'
 import { Pending } from '@/components/skeletons'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -86,8 +91,6 @@ export interface DealListProps {
   loading: boolean
   /** Shown in the box when there are no deals. */
   empty: ReactNode
-  /** Each row's next-step button (T5-4). */
-  actionOf?: (row: DealRow) => ReactNode
 }
 
 export function DealList({
@@ -101,12 +104,12 @@ export function DealList({
   onIntent,
   loading,
   empty,
-  actionOf,
 }: DealListProps) {
   const [active, setActive] = useState<string | null>(null)
   const [folded, setFolded] = useState<ReadonlySet<DealRating>>(() => new Set())
   const boxRef = useRef<HTMLDivElement>(null)
   const rowIntent = useRowIntent(onIntent)
+  const access = useNextStepAccess()
 
   const items = page?.items ?? []
   const grouped = sort === 'rating'
@@ -135,18 +138,23 @@ export function DealList({
   if (!page) return loading ? <PendingRows /> : null
 
   const today = page.checked_on
-  const rowOf = (row: DealRow) => (
-    <DealRowView
-      key={row.deal_id}
-      row={row}
-      today={today}
-      href={hrefOf(row.deal_id)}
-      active={row.deal_id === active}
-      everyone={everyone}
-      action={actionOf?.(row)}
-      onOpen={onOpen}
-    />
-  )
+  const rowOf = (row: DealRow) => {
+    const href = hrefOf(row.deal_id)
+    // The deal's own page carries the list, as its name's link does.
+    const step = dealNextStep(row, access, href)
+    return (
+      <DealRowView
+        key={row.deal_id}
+        row={row}
+        today={today}
+        href={href}
+        active={row.deal_id === active}
+        everyone={everyone}
+        action={step ? <NextStepButton action={step} context={row.name} /> : null}
+        onOpen={onOpen}
+      />
+    )
+  }
   const fold = (rating: DealRating, open: boolean): void => {
     setFolded((before) => {
       const next = new Set(before)
