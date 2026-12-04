@@ -7,7 +7,8 @@
  *
  * - **Marks:** a bar is the muted ink, or the accent where the row is lit (`highlight`, you in a
  *   team's chart). With `part`, the whole is an outline and the part inside it solid. A `marker`
- *   is a tick across the bar: a target, or last month's number.
+ *   is a tick across the bar: a target, or last month's number, with a 2px ring of the card's
+ *   colour, as on a KPI's bar, so it keeps 3:1 on the lit bar and in dark mode (PLAN-V31 T4-4).
  * - **The key** shows whenever there are two colours or a tick, in words the page gives.
  * - **Picking:** with `onSelect`, a click, Enter or Space on a row picks it to filter the list
  *   below; again, or "Show all", lets it go.
@@ -199,7 +200,7 @@ export function BarRows({
                   <span
                     aria-hidden="true"
                     data-slot="bar-marker"
-                    className="absolute -top-1 -bottom-1 w-0.5 bg-foreground"
+                    className="absolute -top-1 -bottom-1 w-0.5 bg-foreground ring-2 ring-card"
                     style={{
                       left: `calc(${shareOf(amountOf(row.marker), max).toString()}% - 1px)`,
                     }}

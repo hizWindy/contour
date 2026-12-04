@@ -131,9 +131,11 @@ function Value({ kpi, className }: { kpi: Kpi; className?: string }) {
 }
 
 /**
- * How far a count or money has come towards its target: a bar the length of the target, the part
- * done in the muted ink, and today's pace as a 2px tick in the ink (DESIGN.md "Dashboards"), with a
- * 2px ring of the card's colour where it crosses the bar, so it keeps 3:1 in dark mode too; then
+ * How far a count or money has come towards its target: a bar the length of the target, with a 1px
+ * `--input` outline so its end shows (the track alone is about 1.2:1 on the card, the outline 3:1),
+ * the part done in the muted ink, and today's pace as a 2px tick in the ink (DESIGN.md
+ * "Reporting"), with a 2px ring of the card's colour where it crosses the bar, so it keeps 3:1 in
+ * dark mode too; then
  * what is left in the server's words ("5 to go") or, the first time it is reached, "Target hit"
  * with the On track mark. Nothing moves. Only while the server counts what is left, or once the
  * target is reached: every count with a target counts up to it (a count that should stay low has a
@@ -149,6 +151,10 @@ function Progress({ kpi, className }: { kpi: Kpi; className?: string }) {
   return (
     <div data-slot="kpi-progress" className={cn('flex items-center gap-3', className)}>
       <span aria-hidden="true" className="relative block h-1.5 min-w-0 flex-1 rounded-xs bg-muted">
+        <span
+          data-slot="kpi-progress-track"
+          className="absolute inset-0 block rounded-xs border border-input"
+        />
         <span
           data-slot="kpi-progress-done"
           className="absolute inset-y-0 left-0 block rounded-xs bg-muted-foreground/70"
