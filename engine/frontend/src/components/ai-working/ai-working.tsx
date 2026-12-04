@@ -85,6 +85,13 @@ export interface AiWorkingProps {
    * work: then the piece has no live part, and every line in it is read like any other text.
    */
   announce?: boolean
+  /**
+   * The title as a heading of a part, where the piece is the part's own title, like the Research
+   * report's card while it runs (T2-3). It looks the same. Without it, a line.
+   */
+  titleAs?: 'h2' | 'h3'
+  /** The title's id, for the part it names (`aria-labelledby`). */
+  titleId?: string
   className?: string
 }
 
@@ -181,9 +188,12 @@ export function AiWorking({
   reason,
   retry,
   announce = true,
+  titleAs,
+  titleId,
   className,
 }: AiWorkingProps) {
   const title = aiTitle(state, verb, subject)
+  const Title = titleAs ?? 'p'
   const live = state === 'waiting' || state === 'working'
   const done =
     typeof stage === 'number' && Number.isFinite(stage) ? Math.max(0, Math.floor(stage)) : 0
@@ -199,12 +209,13 @@ export function AiWorking({
       <div className="flex items-start gap-3">
         <Cpu aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <div className="flex min-w-0 flex-col gap-0.5">
-          <p
+          <Title
+            id={titleId}
             data-slot="ai-working-title"
             className="text-ui font-semibold text-balance text-foreground"
           >
             {title}
-          </p>
+          </Title>
           {doing ? (
             <p
               data-slot="ai-working-now"

@@ -233,6 +233,25 @@ describe('what a screen reader hears', () => {
     expect(screen.getByText('Waiting for Claude: 2 ahead of you.')).toBeInTheDocument()
   })
 
+  it("can be a part's own heading, and name it", () => {
+    const { container } = renderWithProviders(
+      <section aria-labelledby="research-title">
+        <AiWorking
+          {...aiTask('research', 'Northwind')}
+          state="working"
+          titleAs="h2"
+          titleId="research-title"
+        />
+      </section>,
+    )
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Researching Northwind' }),
+    ).toHaveAttribute('data-slot', 'ai-working-title')
+    expect(screen.getByRole('region', { name: 'Researching Northwind' })).toBe(
+      container.querySelector('section'),
+    )
+  })
+
   it('says nothing new when nothing changed', () => {
     const { rerender } = show({ state: 'working', stage: 1, now: 'Reading 12 news items' })
     rerender(piece({ state: 'working', stage: 1, now: 'Reading 13 news items' }))
