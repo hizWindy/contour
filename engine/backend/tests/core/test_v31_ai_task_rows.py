@@ -501,16 +501,26 @@ async def test_think_first_off_on_sonnet_refuses_extra_high_and_max_in_plain_wor
 
 
 @pytest.mark.integration
-async def test_only_the_platform_admin_reads_or_resets_a_row(world: World, server: None) -> None:
+async def test_only_the_platform_admin_reads_changes_or_resets_a_row(
+    world: World, server: None
+) -> None:
     await make_account(world, email="mid@example.test", username="mid", name="Sam Sample")
+    change = {"values": {"effort_deal_review": "low"}}
     async with world.browser() as nobody:
         assert (await nobody.get(API)).status_code == 401
         assert (await nobody.post(f"{API}/deal_review/reset")).status_code == 401
+        assert (await nobody.patch("/api/v1/settings", json=change)).status_code == 401
     async with world.browser() as admin:
         assert (await sign_in(admin, login="mid")).status_code == 200
-        for answer in (await admin.get(API), await admin.post(f"{API}/deal_review/reset")):
+        for answer in (
+            await admin.get(API),
+            await admin.post(f"{API}/deal_review/reset"),
+            await admin.patch("/api/v1/settings", json=change),  # a row changes here
+            await admin.delete("/api/v1/settings/effort_deal_review"),
+        ):
             assert answer.status_code == 403
             assert answer.json()["code"] == "platform_admin_only"
     async with boss_browser(world) as boss:
         assert (await boss.get(API)).status_code == 200
+        assert (await boss.patch("/api/v1/settings", json=change)).status_code == 200
         assert (await boss.post(f"{API}/deal_review/reset")).status_code == 200
