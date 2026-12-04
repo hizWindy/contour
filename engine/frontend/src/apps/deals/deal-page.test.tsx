@@ -7,7 +7,8 @@
  *   refused, none that may start, and one already running;
  * - Update HubSpot: the preview, the 5-second hold with Undo, then the send, once;
  * - Make it a task: the preview and the send with one Idempotency-Key;
- * - Next deal, J and K, in this page's place in the history; and what a Viewer sees.
+ * - Next deal, J and K, in this page's place in the history, in the list's order and with its
+ *   flag (PLAN-V31 T5-3); and what a Viewer sees.
  *
  * The clock is 12:00 pm on Monday 30 Nov 2026 in Melbourne. Made-up names only.
  */
@@ -31,11 +32,16 @@ import {
   WORDS,
 } from './fake-server'
 import {
+  AMBER,
   AMBER_ID,
   dealPage,
   fillsOut,
+  GREEN,
   GREEN_ID,
+  OVERDUE,
+  OVERDUE_ID,
   readyReview,
+  RED,
   RED_ID,
   REVIEW_ID,
   WRITE_ID,
@@ -154,7 +160,7 @@ describe.each([
     expect(fact('Time in stage')).toBe('52 days')
     expect(fact('Pipeline')).toBe('Sales Pipeline')
     expect(fact('Amount')).toBe('A$450,000')
-    expect(fact('Close date')).toBe('15 Nov 2026')
+    expect(fact('Close date')).toBe('15 Dec 2026')
     expect(fact('Next step')).toBe('Not set')
     expect(fact('Owner')).toBe('Jo Sample')
     expect(fact('Contacts')).toBe('1 contact')
@@ -680,6 +686,48 @@ describe.each([
       '/deals?owner=everyone',
     )
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
+  })
+
+  it("a deal keeps its list's order: its place, its next deal and the way back (PLAN-V31 T5-3)", async () => {
+    size()
+    exactClock()
+    // An old red deal: first by rating, last newest first.
+    const oldRed = { ...RED, created_in_hubspot: '2026-08-01' }
+    const server = dealServer({ deals: [oldRed, AMBER, GREEN, OVERDUE] })
+    const { user, router } = renderDeal(`/deals/${AMBER_ID}?owner=everyone&sort=rating`, 'link')
+    await opened('Sample Logistics new office')
+    expect(sentTo(server, 'GET', `${DEALS_PATH}/${AMBER_ID}`)[0]?.search.get('sort')).toBe('rating')
+    // By rating it is second, after the red deal, as on the list (newest first, it would be first).
+    expect(
+      screen.getByText('Sample Logistics · Strategy Proposal Request · Deal 2 of 4'),
+    ).toBeInTheDocument()
+
+    // The next deal by rating: the other amber one, newest first inside its group.
+    await user.keyboard('j')
+    await opened('Sample Freight relocation')
+    expect(router.state.location.search).toBe('?owner=everyone&sort=rating')
+    expect(screen.getByRole('link', { name: 'Back to Deals' })).toHaveAttribute(
+      'href',
+      '/deals?owner=everyone&sort=rating',
+    )
+  })
+
+  it('a deal opened from Fix close dates keeps the flag: its place in that list, and the way back', async () => {
+    size()
+    exactClock()
+    const server = dealServer({ deals: [RED, AMBER, GREEN, OVERDUE] })
+    renderDeal(`/deals/${OVERDUE_ID}?owner=me&flag=close_date_passed`, 'link')
+    await opened('Sample Freight relocation')
+    expect(sentTo(server, 'GET', `${DEALS_PATH}/${OVERDUE_ID}`)[0]?.search.get('flag')).toBe(
+      'close_date_passed',
+    )
+    // Me's only deal whose close date passed: no deal before or after it.
+    expect(screen.getByText('Sample Freight · Contract Sent · Deal 1 of 1')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next deal' })).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'Back to Deals' })).toHaveAttribute(
+      'href',
+      '/deals?owner=me&flag=close_date_passed',
+    )
   })
 
   it('a Viewer reads the review, with no Update HubSpot, Make it a task or Review again', async () => {

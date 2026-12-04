@@ -5,6 +5,10 @@
  * (`apps/companies/deals/service.py`, `review.py`, `update.py`). Made-up names only
  * (`fixtures.ts`).
  *
+ * The list and a deal's page take PLAN-V31 T5-1's `sort` (newest first unless `rating`) and
+ * `flag` (one check's id; any other is the backend's 422), and the list adds up its `groups`
+ * after the words and the flag, before the rating, as the backend does.
+ *
  *     const server = dealServer({ reviews: { [RED_ID]: readyReview() } })
  *     ... sentTo(server, 'POST', `${DEALS_PATH}/${RED_ID}/review`) lists each start.
  */
@@ -22,7 +26,17 @@ import type {
 } from '@/api/types'
 import { makeWrite } from '@/components/hubspot/test-write'
 import { SAMPLE_USER } from '@/test/fake-auth'
-import { AMBER, dealOut, fillsOut, GREEN, OWNERS, readyReview, RED } from './fixtures'
+import {
+  AMBER,
+  CHECKED_ON,
+  dealOut,
+  fillsOut,
+  GREEN,
+  groupsOf,
+  OWNERS,
+  readyReview,
+  RED,
+} from './fixtures'
 
 export const DEALS_PATH = '/api/v1/companies/deals'
 export const TASKS_PATH = '/api/v1/companies/assistant/tasks'
@@ -139,17 +153,71 @@ function whose(server: DealServer, owner: string): DealRow[] {
   return server.deals.filter((row) => row.owner_id === owner)
 }
 
-function listOf(server: DealServer, search: URLSearchParams): { mine: DealRow[]; rows: DealRow[] } {
+/** The checks' ids, the only `flag` values the routes take (`rules.yaml`). */
+export const CHECK_IDS = [
+  'close_date_passed',
+  'no_next_step',
+  'no_contact',
+  'stuck_in_stage',
+  'senior_not_contacted',
+  'no_decision_maker',
+  'incumbent_or_competitor',
+  'few_contacts',
+] as const
+
+const RATING_ORDER: Record<DealRow['rating'], number> = { red: 0, amber: 1, green: 2 }
+
+/** Newest first by HubSpot's created date, none last; then the name (PLAN-V31 T5-1). */
+function newest(a: DealRow, b: DealRow): number {
+  const one = a.created_in_hubspot ?? ''
+  const two = b.created_in_hubspot ?? ''
+  if (one !== two) {
+    if (!one) return 1
+    if (!two) return -1
+    return one < two ? 1 : -1
+  }
+  return a.name.localeCompare(b.name)
+}
+
+/** `sort=rating`: red, then amber, then green, newest first inside each. */
+function byRating(a: DealRow, b: DealRow): number {
+  return RATING_ORDER[a.rating] - RATING_ORDER[b.rating] || newest(a, b)
+}
+
+/**
+ * Whose deals, then the words and the flag (`narrowed`, which the groups count), then the rating
+ * (`rows`), in the order asked for.
+ */
+function listOf(
+  server: DealServer,
+  search: URLSearchParams,
+): { mine: DealRow[]; narrowed: DealRow[]; rows: DealRow[] } {
   const owner = search.get('owner') ?? 'me'
   const rating = search.get('rating')
+  const flag = search.get('flag')
   const q = (search.get('q') ?? '').toLowerCase()
   const mine = whose(server, owner)
-  const rows = mine.filter(
-    (row) =>
-      (rating === null || row.rating === rating) &&
-      (q === '' || `${row.name} ${row.company_name}`.toLowerCase().includes(q)),
-  )
-  return { mine, rows }
+  const narrowed = mine
+    .filter(
+      (row) =>
+        (flag === null || (row.flag_ids ?? []).some((id) => id === flag)) &&
+        (q === '' || `${row.name} ${row.company_name}`.toLowerCase().includes(q)),
+    )
+    .sort(search.get('sort') === 'rating' ? byRating : newest)
+  const rows = narrowed.filter((row) => rating === null || row.rating === rating)
+  return { mine, narrowed, rows }
+}
+
+/** A flag the checks don't have: the routes' 422, in the backend's own words. */
+function unknownFlag(search: URLSearchParams): Response | null {
+  const flag = search.get('flag')
+  if (flag === null || CHECK_IDS.some((id) => id === flag)) return null
+  return problem({
+    status: 422,
+    code: 'unknown_flag',
+    title: "We can't filter deals by that",
+    detail: "This link filters deals by a flag we don't know. Open Deals without it.",
+  })
 }
 
 function ownerName(server: DealServer, owner: string): string | null {
@@ -162,7 +230,7 @@ function listPage(server: DealServer, search: URLSearchParams): DealPage {
   const owner = search.get('owner') ?? 'me'
   const limit = Number(search.get('limit') ?? '50')
   const offset = Number(search.get('offset') ?? '0')
-  const { mine, rows } = listOf(server, search)
+  const { mine, narrowed, rows } = listOf(server, search)
   const count = (rating: DealRow['rating']): number =>
     mine.filter((row) => row.rating === rating).length
   // Me without a HubSpot owner is empty, and says why, as the backend does.
@@ -177,9 +245,10 @@ function listPage(server: DealServer, search: URLSearchParams): DealPage {
     items: rows.slice(offset, offset + limit),
     total: rows.length,
     counts: { red: count('red'), amber: count('amber'), green: count('green') },
+    groups: groupsOf(narrowed),
     limit,
     offset,
-    checked_on: '2026-11-30',
+    checked_on: CHECKED_ON,
   }
 }
 
@@ -352,14 +421,15 @@ async function respond(server: DealServer, request: Request): Promise<Response> 
       : Response.json(server.owners)
   }
   if (path === DEALS_PATH && method === 'GET') {
-    return server.failList
-      ? problem({
-          status: 500,
-          code: 'server_error',
-          title: 'Something went wrong on our side',
-          detail: 'Try again in a minute.',
-        })
-      : Response.json(listPage(server, url.searchParams))
+    if (server.failList) {
+      return problem({
+        status: 500,
+        code: 'server_error',
+        title: 'Something went wrong on our side',
+        detail: 'Try again in a minute.',
+      })
+    }
+    return unknownFlag(url.searchParams) ?? Response.json(listPage(server, url.searchParams))
   }
   if (path === `${TASKS_PATH}/preview` && method === 'POST') {
     return Response.json(taskWrite(server, body as AssistantTaskIn, false))
@@ -372,7 +442,7 @@ async function respond(server: DealServer, request: Request): Promise<Response> 
     : []
   const [dealId, part, reviewId] = parts
   if (dealId !== undefined && part === undefined && method === 'GET') {
-    return dealPageOf(server, dealId, url.searchParams)
+    return unknownFlag(url.searchParams) ?? dealPageOf(server, dealId, url.searchParams)
   }
   if (dealId !== undefined && part === 'review' && method === 'POST') {
     return startReview(server, dealId, (body as { again?: boolean } | null)?.again === true)

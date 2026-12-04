@@ -1,9 +1,20 @@
 /**
- * The Deals list (PLAN-V29 T5-5, choice 36), against a fake backend that answers as T5-5's routes
- * do (`fake-server.ts`), at a laptop's width (1440px) and a phone's (390px): whose deals, the list
- * red first with its counts in one sentence, the rating and the search, J, K and Enter, a row
- * opening its deal with the list it came from, and the empty states. Made-up names only: Northwind,
- * Sample Logistics, Sample Foods, Jo Sample and Sam Sample.
+ * The Deals list (PLAN-V29 T5-5, choice 36; PLAN-V31 T5-2, T5-3 and T5-5), against a fake backend
+ * that answers as the routes do (`fake-server.ts`), at a laptop's width (1440px) and a phone's
+ * (390px):
+ *
+ * - each deal in two lines, newest first, with its dates in words and the exact date on hover:
+ *   overdue (a Terracotta badge), closing soon (plain words), no date, and the stale badge;
+ * - the two lines side by side from 768px, stacked on a phone;
+ * - the sort switch, kept in the address; By rating's groups, each with its count and open value,
+ *   folding shut with a click; old deals sorted lower, never hidden;
+ * - the rating switch with its counts, and the counts sentence a screen reader still hears;
+ * - one check's flag from the address (Reporting's Fix close dates), with "Show all deals";
+ * - whose deals, the search, J, K and Enter, a row opening its deal with the list it came from,
+ *   and the empty and error states.
+ *
+ * Made-up names only: Northwind, Sample Logistics, Sample Foods, Sample Freight, Jo Sample and Sam
+ * Sample.
  */
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider, useLocation, useParams } from 'react-router'
@@ -13,7 +24,7 @@ import { queryKeys } from '@/api/query'
 import { renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import { DEALS_PATH, dealServer, sentTo, type DealServer } from './fake-server'
-import { AMBER_ID, NO_ME, RED_ID } from './fixtures'
+import { AMBER, AMBER_ID, GREEN, NO_ME, OVERDUE, RED, RED_ID } from './fixtures'
 import DealsPage from './index'
 
 /** Where a row leads: the deal's page, with the address it was opened at. */
@@ -35,24 +46,39 @@ function renderDeals(path = '/deals') {
   return { ...result, router }
 }
 
-function bodyRows(table: HTMLElement): HTMLElement[] {
-  return within(table)
-    .getAllByRole('row')
+/** The deals in a list, each one row. */
+function rowsOf(list: HTMLElement): HTMLElement[] {
+  return within(list)
+    .getAllByRole('listitem')
     .filter((row) => row.hasAttribute('data-row-id'))
 }
 
 /** The deals listed, by name, in order. */
-function names(table: HTMLElement): string[] {
-  return bodyRows(table).map((row) => row.querySelector('button')?.textContent ?? '')
+function names(list: HTMLElement): string[] {
+  return rowsOf(list).map((row) => within(row).getAllByRole('link')[0]?.textContent ?? '')
 }
 
-/** The list, once it shows its rows. */
-async function dealsTable(): Promise<HTMLElement> {
-  const table = await screen.findByRole('table', { name: 'Deals' })
+/** A list of deals, once it shows its rows: the flat one ("Deals"), or a group's ("Red deals"). */
+async function dealsList(name = 'Deals'): Promise<HTMLElement> {
+  const list = await screen.findByRole('list', { name })
   await waitFor(() => {
-    expect(bodyRows(table).length).toBeGreaterThan(0)
+    expect(rowsOf(list).length).toBeGreaterThan(0)
   })
-  return table
+  return list
+}
+
+/** One deal's row, by its name. */
+function rowNamed(list: HTMLElement, name: string): HTMLElement {
+  const row = rowsOf(list).find((item) => within(item).queryByRole('link', { name }) !== null)
+  if (!row) throw new Error(`No row for ${name}`)
+  return row
+}
+
+/** One of a row's two lines. */
+function line(row: HTMLElement, which: 1 | 2): HTMLElement {
+  const found = row.querySelector<HTMLElement>(`[data-line="${String(which)}"]`)
+  if (!found) throw new Error(`No line ${String(which)}`)
+  return found
 }
 
 /** Each list asked for, as its query. */
@@ -60,8 +86,11 @@ function lists(server: DealServer): URLSearchParams[] {
   return sentTo(server, 'GET', DEALS_PATH).map((one) => one.search)
 }
 
-function header(table: HTMLElement, name: string): HTMLElement {
-  return within(table).getByRole('columnheader', { name })
+/** The words on a switch's choices, in order. */
+function choices(name: string): string[] {
+  return within(screen.getByRole('radiogroup', { name }))
+    .getAllByRole('radio')
+    .map((radio) => radio.textContent)
 }
 
 afterEach(() => {
@@ -73,60 +102,141 @@ describe.each([
   ['a laptop (1440px)', asLaptop],
   ['a phone (390px)', asPhone],
 ])('the Deals list, on %s', (_width, size) => {
-  it('lists my active deals red first, each with its rating, top flag and one step, and says the counts', async () => {
+  it('lists my active deals newest first, each in two lines with its dates in words', async () => {
     size()
-    const server = dealServer()
+    // Jo Sample's three deals, and Sam Sample's green one.
+    const server = dealServer({ deals: [RED, AMBER, GREEN, OVERDUE] })
     renderDeals()
     expect(screen.getByRole('heading', { level: 1, name: 'Deals' })).toBeInTheDocument()
-    const table = await dealsTable()
+    const list = await dealsList()
 
-    // Me (Jo Sample) has the red and the amber deal; the green one is Sam Sample's.
-    expect(names(table)).toEqual(['Northwind fitout', 'Sample Logistics new office'])
-    const [red, amber] = bodyRows(table)
-    if (!red || !amber) throw new Error('Two rows expected')
-    expect(within(red).getByText('Red')).toHaveAttribute('data-rating', 'red')
-    expect(within(red).getByText('Northwind')).toBeInTheDocument()
-    expect(within(red).getByText('No contact for 3 months')).toBeInTheDocument()
-    expect(within(red).getByText('Call the main contact this week')).toBeInTheDocument()
-    expect(within(red).getByText('Qualified Deal')).toBeInTheDocument()
-    expect(within(red).getByText('52 days in stage')).toBeInTheDocument()
-    expect(within(red).getByText('A$450,000')).toBeInTheDocument()
-    expect(within(red).getByText('15 Nov 2026')).toBeInTheDocument()
+    // Me (Jo Sample): newest first. The green deal is Sam Sample's.
+    expect(names(list)).toEqual([
+      'Northwind fitout',
+      'Sample Logistics new office',
+      'Sample Freight relocation',
+    ])
+    const red = rowNamed(list, 'Northwind fitout')
+    // Line 1: the deal, its company, when it was created, its rating, its top flag, its last
+    // contact.
+    const first = line(red, 1)
+    expect(within(first).getByRole('link', { name: 'Northwind fitout' })).toHaveAttribute(
+      'href',
+      `/deals/${RED_ID}?owner=me`,
+    )
+    expect(within(first).getByText('Northwind')).toBeInTheDocument()
+    expect(within(first).getByText('Created 3 days ago')).toBeInTheDocument()
+    expect(within(first).getByText('Red')).toHaveAttribute('data-rating', 'red')
+    expect(within(first).getByText('No contact for 3 months')).toBeInTheDocument()
+    expect(within(first).getByText('Last contact 3 months ago')).toBeInTheDocument()
+    // Line 2: the stage and its days (stuck, from 45: the Ochre badge), the amount and the close
+    // date, soon: plain words.
+    const second = line(red, 2)
+    expect(within(second).getByText('Qualified Deal')).toBeInTheDocument()
+    expect(within(second).getByText('52 days in stage').closest('[data-stuck]')).toHaveAttribute(
+      'data-variant',
+      'review',
+    )
+    expect(within(second).getByText('A$450,000')).toBeInTheDocument()
+    expect(within(second).getByText('Closes in 15 days').closest('[data-slot="badge"]')).toBeNull()
+    // The flag's one suggested step gave way to the row's button (T5-4).
+    expect(within(red).queryByText('Call the main contact this week')).toBeNull()
+
+    // A close date that passed: the Terracotta badge, in the checks' words.
+    const overdue = line(rowNamed(list, 'Sample Freight relocation'), 2)
+    expect(within(overdue).getByText('Overdue 19 days').closest('[data-overdue]')).toHaveAttribute(
+      'data-variant',
+      'destructive',
+    )
+    expect(within(overdue).getByText('20 days in stage').closest('[data-slot="badge"]')).toBeNull()
+
+    // Closing soon is plain words, and days in a stage under the rule's 45 are no badge.
+    const amber = rowNamed(list, 'Sample Logistics new office')
+    expect(within(amber).getByText('Created 5 days ago')).toBeInTheDocument()
     expect(within(amber).getByText('Amber')).toHaveAttribute('data-rating', 'amber')
-    expect(within(amber).getByText('No next step')).toBeInTheDocument()
+    expect(within(amber).getByText('Last contact 10 days ago')).toBeInTheDocument()
+    expect(within(amber).getByText('Closes in 8 days').closest('[data-slot="badge"]')).toBeNull()
+    expect(within(amber).getByText('12 days in stage').closest('[data-slot="badge"]')).toBeNull()
 
-    // The counts in one sentence: the owner's, before the rating and the search.
-    expect(
-      screen.getByText('You have 2 active deals: 1 red, 1 amber and 0 green.'),
-    ).toBeInTheDocument()
-    // It asked for Me's first page, and no review: the list is a free read.
+    // The counts sentence: a screen reader hears it; the eye reads the switch's counts.
+    expect(screen.getByText('You have 3 active deals: 1 red, 2 amber and 0 green.')).toHaveClass(
+      'sr-only',
+    )
+    expect(choices('Rating')).toEqual(['All 3', 'Red 1', 'Amber 2', 'Green 0'])
+    // It asked for Me's first page, newest first (the default, never sent), and no review.
     expect(lists(server)[0]?.toString()).toBe('owner=me&limit=50&offset=0')
     expect(server.sent.filter((one) => one.method === 'POST')).toEqual([])
   })
 
-  it('on a phone the rows keep the deal and its rating; the rest is on the deal page', async () => {
+  it('each date in words shows its exact date on hover', async () => {
+    size()
+    dealServer({ deals: [RED, AMBER, GREEN, OVERDUE] })
+    const { user } = renderDeals()
+    const list = await dealsList()
+    const red = rowNamed(list, 'Northwind fitout')
+    const overdue = rowNamed(list, 'Sample Freight relocation')
+    const hover = async (row: HTMLElement, words: string, exact: string): Promise<void> => {
+      await user.hover(within(row).getByText(words))
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(exact)
+      // Esc closes it (a test page has no room for the pointer to leave by).
+      await user.keyboard('{Escape}')
+      await waitFor(() => {
+        expect(screen.queryByRole('tooltip')).toBeNull()
+      })
+    }
+    await hover(overdue, 'Overdue 19 days', 'Close date 11 Nov 2026')
+    await hover(red, 'Closes in 15 days', 'Close date 15 Dec 2026')
+    await hover(red, 'Created 3 days ago', 'Created 27 Nov 2026')
+    await hover(red, 'Last contact 3 months ago', 'Last contact 28 Aug 2026')
+    await hover(red, '52 days in stage', 'In this stage since 9 Oct 2026')
+    // The machine-readable day is on each one too.
+    expect(within(overdue).getByText('Overdue 19 days').closest('time')).toHaveAttribute(
+      'datetime',
+      '2026-11-11',
+    )
+  })
+
+  it('a deal with no close date, amount or created date says so, and goes last', async () => {
+    size()
+    dealServer({ deals: [RED, AMBER, { ...GREEN, created_in_hubspot: null }] })
+    renderDeals('/deals?owner=everyone')
+    const list = await dealsList()
+    expect(names(list)).toEqual([
+      'Northwind fitout',
+      'Sample Logistics new office',
+      'Sample Foods refit',
+    ])
+    const green = rowNamed(list, 'Sample Foods refit')
+    expect(within(green).getByText('No close date')).toBeInTheDocument()
+    expect(within(green).getByText('No amount')).toBeInTheDocument()
+    expect(within(green).getByText('No created date')).toBeInTheDocument()
+    // No date: nothing to point at.
+    expect(within(green).getByText('No close date').closest('time')).toBeNull()
+    // No flag: the rating says it all.
+    expect(within(green).getByText('Green')).toHaveAttribute('data-rating', 'green')
+  })
+
+  it('on a phone the two lines stack; from 768px each sits on one line', async () => {
     size()
     dealServer()
     renderDeals()
-    const table = await dealsTable()
-    // What tells the rows apart stays at every width.
-    expect(header(table, 'Deal')).not.toHaveClass('max-sm:hidden')
-    expect(header(table, 'Rating')).not.toHaveClass('max-sm:hidden', 'max-md:hidden')
-    // The rest folds away under 640px, 768px and 1024px.
-    expect(header(table, 'Top flag')).toHaveClass('max-sm:hidden')
-    expect(header(table, 'Stage')).toHaveClass('max-md:hidden')
-    expect(header(table, 'Amount')).toHaveClass('max-md:hidden')
-    expect(header(table, 'Close date')).toHaveClass('max-md:hidden')
-    expect(header(table, 'Last contact')).toHaveClass('max-lg:hidden')
-    // One owner's list has no owner column.
-    expect(within(table).queryByRole('columnheader', { name: 'Owner' })).toBeNull()
+    const red = rowNamed(await dealsList(), 'Northwind fitout')
+    for (const which of [1, 2] as const) {
+      // Under 768px the halves of a line go one under the other; from 768px, side by side.
+      expect(line(red, which)).toHaveClass('flex-col', 'md:flex-row')
+    }
+    // From 1280px the rating marks line up, one under the other.
+    expect(within(red).getByText('Red').parentElement).toHaveClass('xl:w-md')
+    // Nothing is hidden on a phone: every part of the deal is still there.
+    expect(within(red).getByText('Last contact 3 months ago')).toBeVisible()
+    expect(within(red).getByText('Closes in 15 days')).toBeVisible()
   })
 
-  it('Whose deals: Me first, then each teammate, then everyone, each with a count', async () => {
+  it('Whose deals: Me first, then each teammate, then everyone, with initials on each row', async () => {
     size()
     const server = dealServer()
     const { user, router } = renderDeals()
-    const table = await dealsTable()
+    const list = await dealsList()
 
     await user.click(screen.getByRole('button', { name: 'Whose deals: Me' }))
     const picker = await screen.findByRole('listbox', { name: 'Whose deals' })
@@ -143,6 +253,8 @@ describe.each([
       'data-checked',
       'true',
     )
+    // One owner's list says nothing of whose each deal is.
+    expect(list.querySelector('[data-slot="owner-initials"]')).toBeNull()
 
     // A teammate: their deals, their counts, and the address keeps them.
     await user.click(within(picker).getByRole('option', { name: 'Sam Sample, 1 active deal' }))
@@ -150,7 +262,7 @@ describe.each([
       expect(router.state.location.search).toBe('?owner=88')
     })
     await waitFor(() => {
-      expect(names(table)).toEqual(['Sample Foods refit'])
+      expect(names(screen.getByRole('list', { name: 'Deals' }))).toEqual(['Sample Foods refit'])
     })
     expect(lists(server).at(-1)?.get('owner')).toBe('88')
     expect(
@@ -158,22 +270,26 @@ describe.each([
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Whose deals: Sam Sample' })).toBeInTheDocument()
 
-    // Everyone: every deal, red first, with whose it is.
+    // Everyone: every deal, newest first, each with its owner's initials.
     await user.click(screen.getByRole('button', { name: 'Whose deals: Sam Sample' }))
     await user.click(await screen.findByRole('option', { name: 'Everyone, 3 active deals' }))
     await waitFor(() => {
-      expect(names(table)).toEqual([
+      expect(names(screen.getByRole('list', { name: 'Deals' }))).toEqual([
         'Northwind fitout',
         'Sample Logistics new office',
         'Sample Foods refit',
       ])
     })
+    const everyone = screen.getByRole('list', { name: 'Deals' })
     expect(router.state.location.search).toBe('?owner=everyone')
     expect(screen.getByText('3 active deals: 1 red, 1 amber and 1 green.')).toBeInTheDocument()
-    const owner = header(table, 'Owner')
-    // The owner's column is the first to fold away, under 1024px.
-    expect(owner).toHaveClass('max-lg:hidden')
-    expect(within(bodyRows(table)[2] ?? table).getByText('Sam Sample')).toBeInTheDocument()
+    const green = rowNamed(everyone, 'Sample Foods refit')
+    const initials = within(line(green, 2)).getByText('Owner: Sam Sample').parentElement
+    expect(initials).toHaveAttribute('data-slot', 'owner-initials')
+    expect(initials).toHaveTextContent('SS')
+    // A square with the 10px family's corner, never a pill.
+    expect(initials).toHaveClass('rounded-md')
+    expect(within(rowNamed(everyone, 'Northwind fitout')).getByText('JS')).toBeInTheDocument()
 
     // Back to Me: the default stays out of the address.
     await user.click(screen.getByRole('button', { name: 'Whose deals: Everyone' }))
@@ -182,7 +298,10 @@ describe.each([
       expect(router.state.location.search).toBe('')
     })
     await waitFor(() => {
-      expect(names(table)).toEqual(['Northwind fitout', 'Sample Logistics new office'])
+      expect(names(screen.getByRole('list', { name: 'Deals' }))).toEqual([
+        'Northwind fitout',
+        'Sample Logistics new office',
+      ])
     })
   })
 
@@ -201,12 +320,12 @@ describe.each([
     })
     expect(screen.queryByText('No active deals.')).toBeNull()
     expect(screen.queryByText(/You have 0 active deals/)).toBeNull()
-    expect(screen.getByText('Counting the deals.')).toBeInTheDocument()
+    expect(screen.getByText('Loading the deals.')).toBeInTheDocument()
 
     server.release?.()
     expect(await screen.findByText(NO_ME.me_sentence ?? '')).toBeInTheDocument()
-    const table = await dealsTable()
-    expect(names(table)).toEqual([
+    const list = await dealsList()
+    expect(names(list)).toEqual([
       'Northwind fitout',
       'Sample Logistics new office',
       'Sample Foods refit',
@@ -227,66 +346,205 @@ describe.each([
     ])
   })
 
-  it('the rating narrows the list, and the address keeps it', async () => {
+  it('the rating narrows the list; its switch shows each count, and the address keeps it', async () => {
     size()
     const server = dealServer()
     const { user, router } = renderDeals('/deals?owner=everyone')
-    const table = await dealsTable()
-    const rating = screen.getByRole('radiogroup', { name: 'Rating' })
-    expect(
-      within(rating)
-        .getAllByRole('radio')
-        .map((radio) => radio.textContent),
-    ).toEqual(['All', 'Red', 'Amber', 'Green'])
+    await dealsList()
+    // The whole list's counts, from the server's groups.
+    expect(choices('Rating')).toEqual(['All 3', 'Red 1', 'Amber 1', 'Green 1'])
 
-    await user.click(within(rating).getByRole('radio', { name: 'Green' }))
+    const rating = screen.getByRole('radiogroup', { name: 'Rating' })
+    await user.click(within(rating).getByRole('radio', { name: 'Green 1' }))
     await waitFor(() => {
       expect(router.state.location.search).toBe('?owner=everyone&rating=green')
     })
     await waitFor(() => {
-      expect(names(table)).toEqual(['Sample Foods refit'])
+      expect(names(screen.getByRole('list', { name: 'Deals' }))).toEqual(['Sample Foods refit'])
     })
     expect(lists(server).at(-1)?.get('rating')).toBe('green')
-    // The counts stay the owner's, before the rating.
-    expect(screen.getByText('3 active deals: 1 red, 1 amber and 1 green.')).toBeInTheDocument()
+    // The counts are counted before the rating, so the switch still says them all.
+    expect(choices('Rating')).toEqual(['All 3', 'Red 1', 'Amber 1', 'Green 1'])
+    expect(within(rating).getByRole('radio', { name: 'Green 1' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    // A screen reader still hears the owner's counts in one sentence.
+    expect(screen.getByText('3 active deals: 1 red, 1 amber and 1 green.')).toHaveClass('sr-only')
 
-    await user.click(within(rating).getByRole('radio', { name: 'All' }))
+    await user.click(within(rating).getByRole('radio', { name: 'All 3' }))
     await waitFor(() => {
       expect(router.state.location.search).toBe('?owner=everyone')
     })
   })
 
+  it('By rating groups the deals under Red, Amber and Green, and the address keeps it', async () => {
+    size()
+    // An old red deal: newest first moves it down, and never hides it (choice 39).
+    const oldRed = { ...RED, created_in_hubspot: '2026-08-01' }
+    const server = dealServer({ deals: [oldRed, AMBER, GREEN] })
+    const { user, router } = renderDeals('/deals?owner=everyone')
+    expect(names(await dealsList())).toEqual([
+      'Sample Logistics new office',
+      'Sample Foods refit',
+      'Northwind fitout',
+    ])
+    expect(choices('Order')).toEqual(['Newest first', 'By rating'])
+    const order = screen.getByRole('radiogroup', { name: 'Order' })
+    expect(within(order).getByRole('radio', { name: 'Newest first' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+
+    await user.click(within(order).getByRole('radio', { name: 'By rating' }))
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('?owner=everyone&sort=rating')
+    })
+    await waitFor(() => {
+      expect(lists(server).at(-1)?.get('sort')).toBe('rating')
+    })
+    // Each group under a heading with its count and open value, for the whole list.
+    expect(names(await dealsList('Red deals'))).toEqual(['Northwind fitout'])
+    expect(names(await dealsList('Amber deals'))).toEqual(['Sample Logistics new office'])
+    expect(names(await dealsList('Green deals'))).toEqual(['Sample Foods refit'])
+    expect(screen.getAllByRole('heading', { level: 2 }).map((head) => head.textContent)).toEqual([
+      'Red 1 deal worth A$450K',
+      'Amber 1 deal worth A$180K',
+      'Green 1 deal',
+    ])
+    expect(screen.queryByRole('list', { name: 'Deals' })).toBeNull()
+
+    // A row opens its deal in the same order, so its page's Next deal follows it.
+    expect(
+      within(await dealsList('Red deals')).getByRole('link', { name: 'Northwind fitout' }),
+    ).toHaveAttribute('href', `/deals/${RED_ID}?owner=everyone&sort=rating`)
+
+    // Back to newest first: the default leaves the address.
+    await user.click(within(order).getByRole('radio', { name: 'Newest first' }))
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('?owner=everyone')
+    })
+    expect(names(await dealsList())).toEqual([
+      'Sample Logistics new office',
+      'Sample Foods refit',
+      'Northwind fitout',
+    ])
+  })
+
+  it('newest first still finds an old red deal with the Red filter', async () => {
+    size()
+    dealServer({ deals: [{ ...RED, created_in_hubspot: '2026-08-01' }, AMBER, GREEN] })
+    renderDeals('/deals?owner=everyone&rating=red')
+    const list = await dealsList()
+    expect(names(list)).toEqual(['Northwind fitout'])
+    expect(within(list).getByText('Created 3 months ago')).toBeInTheDocument()
+  })
+
+  it('a group folds shut with a click, and J and K skip its rows', async () => {
+    size()
+    dealServer()
+    const { user, router } = renderDeals('/deals?owner=everyone&sort=rating')
+    await dealsList('Red deals')
+    const redHead = screen.getByRole('button', { name: 'Red 1 deal worth A$450K' })
+    expect(redHead).toHaveAttribute('aria-expanded', 'true')
+
+    await user.click(redHead)
+    expect(redHead).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('list', { name: 'Red deals' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Northwind fitout' })).toBeNull()
+    // The fold is the page's own: the address keeps only the list's choices.
+    expect(router.state.location.search).toBe('?owner=everyone&sort=rating')
+
+    // J starts on the first row on screen: Amber's.
+    await user.keyboard('j')
+    const amber = rowNamed(await dealsList('Amber deals'), 'Sample Logistics new office')
+    expect(amber).toHaveAttribute('aria-current', 'true')
+
+    // Again, and it opens.
+    await user.click(redHead)
+    expect(redHead).toHaveAttribute('aria-expanded', 'true')
+    expect(names(await dealsList('Red deals'))).toEqual(['Northwind fitout'])
+  })
+
   it('the search asks once typing pauses; no match says so, with Clear the filters', async () => {
     size()
     const server = dealServer()
-    const { user, router } = renderDeals('/deals?owner=everyone')
-    await dealsTable()
+    const { user, router } = renderDeals('/deals?owner=everyone&sort=rating')
+    await dealsList('Red deals')
     const search = screen.getByRole('searchbox', { name: 'Search deals by deal or company name' })
     // As many characters as the route takes.
     expect(search).toHaveAttribute('maxlength', '100')
 
     await user.type(search, 'logistics')
     await waitFor(() => {
-      expect(router.state.location.search).toBe('?owner=everyone&q=logistics')
+      expect(router.state.location.search).toBe('?owner=everyone&sort=rating&q=logistics')
     })
-    const table = await dealsTable()
+    // The switch counts what the words found (the list shown until then is the last one, whose
+    // Amber group looks the same), and only that deal's group is left.
     await waitFor(() => {
-      expect(names(table)).toEqual(['Sample Logistics new office'])
+      expect(choices('Rating')).toEqual(['All 1', 'Red 0', 'Amber 1', 'Green 0'])
     })
+    expect(screen.getAllByRole('heading', { level: 2 }).map((head) => head.textContent)).toEqual([
+      'Amber 1 deal worth A$180K',
+    ])
+    expect(names(screen.getByRole('list', { name: 'Amber deals' }))).toEqual([
+      'Sample Logistics new office',
+    ])
     expect(lists(server).at(-1)?.get('q')).toBe('logistics')
 
     await user.clear(search)
     await user.type(search, 'vitera')
     expect(await screen.findByRole('heading', { name: 'No deals match.' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Clear the filters' }))
-    // The owner stays: only the rating and the words go.
+    // The owner and the order stay: only the rating, the flag and the words go.
     await waitFor(() => {
-      expect(router.state.location.search).toBe('?owner=everyone')
+      expect(router.state.location.search).toBe('?owner=everyone&sort=rating')
     })
     expect(search).toHaveValue('')
     await waitFor(() => {
-      expect(names(table)).toHaveLength(3)
+      expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(3)
     })
+  })
+
+  it('Fix close dates: a flag in the address keeps only its deals, and says so with a way back', async () => {
+    size()
+    const server = dealServer({ deals: [RED, AMBER, GREEN, OVERDUE] })
+    const { user, router } = renderDeals('/deals?flag=close_date_passed')
+    const list = await dealsList()
+    expect(names(list)).toEqual(['Sample Freight relocation'])
+    expect(lists(server)[0]?.get('flag')).toBe('close_date_passed')
+    expect(within(list).getByText('Overdue 19 days')).toBeInTheDocument()
+    expect(screen.getByText('Only deals whose close date passed.')).toBeInTheDocument()
+    expect(choices('Rating')).toEqual(['All 1', 'Red 0', 'Amber 1', 'Green 0'])
+
+    // A row carries the flag, so its page's Next deal stays in the same list.
+    expect(within(list).getByRole('link', { name: 'Sample Freight relocation' })).toHaveAttribute(
+      'href',
+      '/deals/504?owner=me&flag=close_date_passed',
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Show all deals' }))
+    await waitFor(() => {
+      expect(router.state.location.search).toBe('')
+    })
+    await waitFor(() => {
+      expect(names(screen.getByRole('list', { name: 'Deals' }))).toEqual([
+        'Northwind fitout',
+        'Sample Logistics new office',
+        'Sample Freight relocation',
+      ])
+    })
+    expect(screen.queryByText('Only deals whose close date passed.')).toBeNull()
+    expect(lists(server).at(-1)?.has('flag')).toBe(false)
+  })
+
+  it("a link with a flag the checks don't have opens every deal", async () => {
+    size()
+    const server = dealServer()
+    renderDeals('/deals?flag=bogus')
+    expect(names(await dealsList())).toEqual(['Northwind fitout', 'Sample Logistics new office'])
+    expect(lists(server)[0]?.has('flag')).toBe(false)
+    expect(screen.queryByText(/^Only deals/)).toBeNull()
   })
 
   it('an owner with no active deals: the empty list says so, in the words the server gives', async () => {
@@ -295,27 +553,31 @@ describe.each([
     renderDeals()
     expect(await screen.findByRole('heading', { name: 'No active deals.' })).toBeInTheDocument()
     expect(screen.getByText(/after its next sync/)).toBeInTheDocument()
-    expect(
-      screen.getByText('You have 0 active deals: 0 red, 0 amber and 0 green.'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('You have 0 active deals: 0 red, 0 amber and 0 green.')).toHaveClass(
+      'sr-only',
+    )
+    expect(choices('Rating')).toEqual(['All 0', 'Red 0', 'Amber 0', 'Green 0'])
     expect(screen.queryByRole('button', { name: 'Clear the filters' })).toBeNull()
+    // Nothing to page through.
+    expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull()
   })
 
   it('J and K move through the rows, each loaded first for free, and Enter opens one', async () => {
     size()
     const server = dealServer()
     const { user, router } = renderDeals()
-    const table = await dealsTable()
-    const [red, amber] = bodyRows(table)
+    const list = await dealsList()
+    const [red, amber] = rowsOf(list)
     if (!red || !amber) throw new Error('Two rows expected')
 
     await user.keyboard('j')
-    expect(red).toHaveAttribute('aria-selected', 'true')
+    expect(red).toHaveAttribute('aria-current', 'true')
+    expect(red).toHaveAttribute('data-state', 'selected')
     await user.keyboard('j')
-    expect(amber).toHaveAttribute('aria-selected', 'true')
-    expect(red).toHaveAttribute('aria-selected', 'false')
+    expect(amber).toHaveAttribute('aria-current', 'true')
+    expect(red).not.toHaveAttribute('aria-current')
     await user.keyboard('k')
-    expect(red).toHaveAttribute('aria-selected', 'true')
+    expect(red).toHaveAttribute('aria-current', 'true')
 
     // Each row the keys landed on was loaded ahead, with the list it sits in; none was reviewed.
     await waitFor(() => {
@@ -329,16 +591,27 @@ describe.each([
     expect(router.state.location.pathname).toBe(`/deals/${RED_ID}`)
   })
 
-  it("a click opens the deal's page, carrying the list it came from", async () => {
+  it("a click on a deal's name opens its page, carrying the list it came from", async () => {
     size()
     dealServer()
-    const { user } = renderDeals('/deals?owner=everyone&rating=amber&page=1')
-    const table = await dealsTable()
-    await user.click(within(table).getByRole('button', { name: 'Sample Logistics new office' }))
+    const { user } = renderDeals('/deals?owner=everyone&sort=rating&rating=amber&page=1')
+    const list = await dealsList('Amber deals')
+    await user.click(within(list).getByRole('link', { name: 'Sample Logistics new office' }))
     expect(
       await screen.findByRole('heading', {
-        name: `Deal ${AMBER_ID}?owner=everyone&rating=amber`,
+        name: `Deal ${AMBER_ID}?owner=everyone&sort=rating&rating=amber`,
       }),
+    ).toBeVisible()
+  })
+
+  it('a click anywhere else on the row opens it too', async () => {
+    size()
+    dealServer()
+    const { user } = renderDeals('/deals?owner=everyone')
+    const amber = rowNamed(await dealsList(), 'Sample Logistics new office')
+    await user.click(within(amber).getByText('Strategy Proposal Request'))
+    expect(
+      await screen.findByRole('heading', { name: `Deal ${AMBER_ID}?owner=everyone` }),
     ).toBeVisible()
   })
 
@@ -346,9 +619,7 @@ describe.each([
     size()
     const server = dealServer()
     const { user } = renderDeals()
-    const table = await dealsTable()
-    const [, amber] = bodyRows(table)
-    if (!amber) throw new Error('Two rows expected')
+    const amber = rowNamed(await dealsList(), 'Sample Logistics new office')
     await user.hover(within(amber).getByText('No next step'))
     await waitFor(() => {
       expect(sentTo(server, 'GET', `${DEALS_PATH}/${AMBER_ID}`)).toHaveLength(1)
@@ -364,16 +635,14 @@ describe.each([
     expect(screen.queryByText(/active deals:/)).toBeNull()
     server.failList = false
     await user.click(screen.getByRole('button', { name: 'Try again' }))
-    const table = await dealsTable()
-    expect(names(table)).toEqual(['Northwind fitout', 'Sample Logistics new office'])
+    expect(names(await dealsList())).toEqual(['Northwind fitout', 'Sample Logistics new office'])
   })
 
-  it('a link with an owner that cannot be read opens on Me', async () => {
+  it('a link with an owner, an order or a rating that cannot be read opens on Me', async () => {
     size()
     const server = dealServer()
-    renderDeals('/deals?owner=bad%20owner!&rating=purple')
-    const table = await dealsTable()
-    expect(names(table)).toHaveLength(2)
+    renderDeals('/deals?owner=bad%20owner!&sort=oldest&rating=purple')
+    expect(names(await dealsList())).toHaveLength(2)
     expect(lists(server)[0]?.toString()).toBe('owner=me&limit=50&offset=0')
   })
 })
