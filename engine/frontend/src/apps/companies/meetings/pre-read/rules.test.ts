@@ -11,7 +11,7 @@ import {
   addressKey,
   countSendRecipients,
   DRAFT_STEP_COUNT,
-  draftReached,
+  draftStage,
   hasSummaries,
   isTicked,
   personKey,
@@ -462,18 +462,25 @@ describe('asking again while it drafts', () => {
   })
 })
 
-describe('draftReached (PLAN-V18 T2-4)', () => {
+describe('draftStage (PLAN-V18 T2-4, PLAN-V31 T2-3)', () => {
   const facts = [{ label: 'Staff', value: 'About 300', source: 'HubSpot company' }]
 
-  it('moves on only with what the server says: the facts, then the draft', () => {
-    expect(draftReached({ status: 'drafting', facts: [] })).toBe(1)
-    expect(draftReached({ status: 'drafting', facts })).toBe(2)
-    expect(draftReached({ status: 'draft', facts })).toBe(DRAFT_STEP_COUNT)
-    expect(draftReached({ status: 'sent', facts })).toBe(DRAFT_STEP_COUNT)
+  it("follows the server's stage: HubSpot, then the summaries, then the draft", () => {
+    expect(draftStage({ status: 'drafting', facts: [], stage: 0 })).toBe(0)
+    expect(draftStage({ status: 'drafting', facts, stage: 1 })).toBe(1)
+    expect(draftStage({ status: 'draft', facts, stage: 3 })).toBe(DRAFT_STEP_COUNT)
+    expect(draftStage({ status: 'failed', facts, stage: 1 })).toBe(1)
   })
 
-  it('a failure stops at the step it reached', () => {
-    expect(draftReached({ status: 'failed', facts: [] })).toBe(1)
-    expect(draftReached({ status: 'failed', facts })).toBe(2)
+  it('with no stage from the server, moves on only with the facts, then the draft', () => {
+    expect(draftStage({ status: 'drafting', facts: [] })).toBe(0)
+    expect(draftStage({ status: 'drafting', facts })).toBe(1)
+    expect(draftStage({ status: 'draft', facts })).toBe(DRAFT_STEP_COUNT)
+    expect(draftStage({ status: 'sent', facts })).toBe(DRAFT_STEP_COUNT)
+  })
+
+  it('a failure stops at the step it was on', () => {
+    expect(draftStage({ status: 'failed', facts: [] })).toBe(0)
+    expect(draftStage({ status: 'failed', facts })).toBe(1)
   })
 })

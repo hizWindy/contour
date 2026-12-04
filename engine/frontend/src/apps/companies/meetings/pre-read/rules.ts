@@ -219,13 +219,15 @@ export function countSendRecipients(
 export const DRAFT_STEP_COUNT = 3
 
 /**
- * How many of the draft's steps have arrived, from what the server says, never from a timer.
- * Drafting with no facts yet: HubSpot is being read. The facts are there: the summaries are being
- * written. A draft, or sent: ready for the rep. A failure stops at the step it reached.
+ * How many of the draft's steps are done, from what the server says, never from a timer
+ * (PLAN-V31 T2-3): its `stage`, 0 while HubSpot is read, 1 once the facts are in and the summaries
+ * are being written, 3 for a draft or a sent one. A failure stops at the step it was on. A server
+ * that sends no stage: the facts tell, as they did before (PLAN-V18 T2-4).
  */
-export function draftReached(form: Pick<MeetingFormOut, 'status' | 'facts'>): number {
+export function draftStage(form: Pick<MeetingFormOut, 'status' | 'facts' | 'stage'>): number {
+  if (typeof form.stage === 'number' && Number.isFinite(form.stage)) return form.stage
   if (form.status === 'drafting' || form.status === 'failed') {
-    return form.facts.length > 0 ? 2 : 1
+    return form.facts.length > 0 ? 1 : 0
   }
   return DRAFT_STEP_COUNT
 }
