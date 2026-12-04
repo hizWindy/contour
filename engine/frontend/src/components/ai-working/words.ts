@@ -204,3 +204,96 @@ export function readingNow(count: StageCount | null | undefined): string | null 
 export const WRITTEN_BY_AI = 'Written by AI'
 export const AI_MADE = `${WRITTEN_BY_AI}. Check it before you send it.`
 export const EDITED_BY_YOU = 'Edited by you'
+
+// ------------------------------------------------------------------------------------------------
+// The top bar's sign and the "done" notice (PLAN-V31 T2-4, choices 19 and 20). A section of its
+// own, apart from `AI_TASKS` above. It names the server's kinds of AI work (`GET /ai/work`): the
+// six in `AI_TASKS`, whose verbs and steps it uses.
+// ------------------------------------------------------------------------------------------------
+
+/** What each kind of AI work is called in a notice: "Deal review ready: Northwind". */
+export const AI_WORK_NAMES = {
+  deal_review: 'Deal review',
+  call_prep: 'Call prep',
+  pre_read: 'Pre-read',
+  call_notes: 'Call note',
+  research: 'Research report',
+  lead_finder_run: 'Lead Finder run',
+} as const
+
+/** The server's kinds of AI work. */
+export type AiWorkKind = keyof typeof AI_WORK_NAMES
+
+/** For a kind the website doesn't know yet: the verb and the server's own subject. */
+const PLAIN_TASK: AiTask = { verb: 'Researching', steps: [], subject: (name: string) => name }
+
+function isTaskKind(kind: string): kind is AiTaskKind {
+  return Object.hasOwn(AI_TASKS, kind)
+}
+
+function taskOf(kind: AiWorkKind): AiTask {
+  return isTaskKind(kind) ? AI_TASKS[kind] : PLAIN_TASK
+}
+
+/** "AI working: 2": the top bar's sign, and what a screen reader hears on it. */
+export function aiWorkingWords(running: number): string {
+  return `AI working: ${String(running)}`
+}
+
+/** The list's title. The sign says it too while the list is open and nothing runs any more. */
+export const AI_WORK_TITLE = 'AI work'
+
+/** The list's two parts: what runs now, then what ended lately. */
+export const RUNNING_NOW = 'Running now'
+export const NOTHING_RUNNING = 'Nothing is running now.'
+export const ENDED_LATELY = 'Ended in the last 10 minutes'
+
+/** The notice's button: it opens the task's page. */
+export const OPEN_WORK = 'Open'
+
+/** A running task, with its verb: "Reviewing Northwind's deal". */
+export function runningTitle(kind: AiWorkKind, name: string): string {
+  const task = taskOf(kind)
+  return aiTitle('working', task.verb, task.subject(name.trim()))
+}
+
+/**
+ * The step under way, when the server counts them: "Step 2 of 3: Checking HubSpot". `stage` is
+ * how many steps are done. The step's name shows when the server's count matches the task's.
+ */
+export function stepWords(
+  kind: AiWorkKind,
+  stage: number | null,
+  steps: number | null,
+): string | null {
+  if (stage === null || steps === null || !Number.isFinite(stage) || !Number.isFinite(steps)) {
+    return null
+  }
+  const count = Math.floor(steps)
+  if (count < 1) return null
+  const at = Math.min(Math.max(Math.floor(stage), 0) + 1, count)
+  const names = taskOf(kind).steps
+  const name = names.length === count ? names[at - 1] : undefined
+  const step = `Step ${String(at)} of ${String(count)}`
+  return name ? `${step}: ${name}` : step
+}
+
+/** When it started, from "just now" or "3 minutes ago": "Started 3 minutes ago". */
+export function startedWords(when: string): string {
+  return `Started ${when}`
+}
+
+/** When it ended: "Ended 3 minutes ago". */
+export function endedWords(when: string): string {
+  return `Ended ${when}`
+}
+
+/** The notice, and the list's line for a task that ended: "Deal review ready: Northwind". */
+export function doneWords(kind: AiWorkKind, status: 'ready' | 'failed', name: string): string {
+  return `${AI_WORK_NAMES[kind]} ${status === 'ready' ? 'ready' : 'failed'}: ${name.trim()}`
+}
+
+/** Why a task failed: the server's plain words, else the general ones. */
+export function failedWords(error: string | null | undefined): string {
+  return error?.trim() || FAILED_FALLBACK
+}
