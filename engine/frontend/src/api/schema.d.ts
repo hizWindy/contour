@@ -8020,6 +8020,12 @@ export interface components {
              * @enum {string}
              */
             kind: "funnel";
+            /**
+             * Note
+             * @description One line under the funnel (PLAN-V31 choice 30, TBC): the median days from a lead's first call to its first meeting, over the first meetings of the last 90 days. Empty with fewer than 5 leads, or while the BD setting for it is off
+             * @example 9 days from first call to first meeting, the median of the last 90 days.
+             */
+            note?: string | null;
             /** Steps */
             steps: components["schemas"]["FunnelStep"][];
             /** Title */
@@ -8772,6 +8778,18 @@ export interface components {
              * @example Last 30 days
              */
             period: string | null;
+            /**
+             * Risk Line
+             * @description The card's main line in place of its count, with `value_text` kept beside it. Empty: no deal is at risk, it isn't Deals gone quiet, or its setting is off
+             * @example A$240K at risk in 2 quiet deals
+             */
+            risk_line?: string | null;
+            /**
+             * Risk Value
+             * @description Deals gone quiet only (PLAN-V31 choice 30, TBC): the A$ in open deals that have gone quiet or are past their close date, each deal once. Empty on every other card, and while the Sales setting for it is off
+             * @example 240000.00
+             */
+            risk_value?: string | null;
             /**
              * Status
              * @description on_track, watch, behind or needs_you. Empty: no status, like a KPI whose target is blank. Amber only for behind and needs_you

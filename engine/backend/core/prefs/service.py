@@ -415,6 +415,19 @@ TEXT: dict[str, tuple[str, str]] = {
         "quarter's forecast, when it is due to close by the quarter's end. A deal On Hold counts "
         "nothing. 80% to start, TBC with Levi.",
     ),
+    # PLAN-V31 choice 30: two more numbers, each TBC with Levi (L2).
+    "sales_show_value_at_risk": (
+        "Sales: show the value at risk",
+        "The main line of Deals gone quiet: the money in open deals that have gone quiet or are "
+        'past their close date, each deal counted once, like "A$240K at risk in 2 quiet '
+        'deals". Off: the card shows its count only. On to start, TBC with Levi.',
+    ),
+    "bd_show_days_to_first_meeting": (
+        "BD: show days to first meeting",
+        "A note under the funnel: the median days from a lead's first call to its first meeting, "
+        "over the first meetings of the last 90 days. It shows from 5 leads. On to start, TBC "
+        "with Levi.",
+    ),
     "live_voice_month_cap_usd": (
         "Live voice: monthly limit (US$)",
         "The most every live voice talk together may cost in a month (Melbourne months). At the "

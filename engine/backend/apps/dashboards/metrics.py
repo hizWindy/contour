@@ -38,6 +38,11 @@ status: no target, or a pace still at 0.
 
 **The BD pipeline's KPIs** (T4-1, choice 24) and **the Sales pipeline's** (T4-2, choice 25) are at
 the end, with how each is counted.
+
+**Two more numbers** (PLAN-V31 T4-3, choice 30), each TBC with Levi (L2) and left out while its
+setting is off: BD's days to first meeting (`days_to_first_meeting`), a note under the funnel
+from 5 leads; and Sales' value at risk (`value_at_risk`), the main line of "Deals gone quiet"
+(`risk_line`), while the card keeps its count.
 """
 
 import bisect
@@ -96,6 +101,16 @@ class Measure:
 
 
 @dataclass(frozen=True)
+class AtRisk:
+    """The open deals at risk, each once, and the money in them (`value_at_risk`)."""
+
+    value: Decimal  # their amounts added up; a deal with no amount adds nothing
+    deals: tuple[str, ...]  # their ids, the biggest first
+    quiet: int  # how many of them have gone quiet
+    late: int  # how many of them are past their close date
+
+
+@dataclass(frozen=True)
 class KpiSpec[F]:
     """One KPI (see the module text). `F` is what it counts from, like `BdIndex`."""
 
@@ -126,6 +141,9 @@ class KpiSpec[F]:
     # The moment the change compares with, for a calendar period (the same point last quarter).
     # None: `change_days` before now.
     change_at: Callable[[datetime], datetime] | None = None
+    # The money at risk behind the card, as of now, for its main line (Sales' quiet deals,
+    # PLAN-V31 choice 30). None from it: its setting is off.
+    risk: Callable[[F, Who, Settings], AtRisk | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -293,6 +311,7 @@ def evaluate[F](
     )
     if current.met and target is not None:
         status = "on_track"
+    risk = spec.risk(facts, who, settings) if spec.risk is not None else None
     if current.words is not None:
         value_text = current.words
     elif current.value is not None:
@@ -326,6 +345,8 @@ def evaluate[F](
         amber=status in AMBER,
         note=spec.note(current, facts, who) if spec.note is not None else None,
         headline=headline,
+        risk_value=risk.value if risk is not None else None,
+        risk_line=risk_line(risk) if risk is not None else None,
     )
     return Evaluated(card, current)
 
@@ -528,6 +549,71 @@ BD_KPIS: Final[tuple[KpiSpec[BdIndex], ...]] = (
 )
 
 
+# --- Days to first meeting (PLAN-V31 T4-3, choice 30), TBC with Levi (L2) ----------------------
+# A note under the BD funnel, not a KPI: it has no target and no status.
+
+MEETING_DAYS: Final = 90  # the first meetings it looks at: those of the last 90 days
+FIRST_CALL_DAYS: Final = 90  # how far before its meeting a lead's first call is looked for
+MEETING_MIN_SAMPLE: Final = 5  # leads before the note shows: fewer is too few to judge
+WHOLE: Final = Decimal(1)
+
+
+@dataclass(frozen=True)
+class DaysToMeeting:
+    """The median days from a lead's first call to its first meeting, and how many leads."""
+
+    days: Decimal | None  # whole days; None with no lead
+    leads: int
+
+
+def median_of(values: Sequence[int]) -> Decimal | None:
+    """The middle value, or the mean of the middle two rounded half up to a whole number; None
+    for none. Example: 3, 9, 12 and 40 give 11 (10.5, rounded up)."""
+    if not values:
+        return None
+    ordered = sorted(values)
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return Decimal(ordered[middle])
+    pair = Decimal(ordered[middle - 1] + ordered[middle]) / 2
+    return pair.quantize(WHOLE, rounding=ROUND_HALF_UP)
+
+
+def days_to_first_meeting(index: BdIndex, who: Who, as_of: datetime) -> DaysToMeeting:
+    """The median days from a lead's first call to its first meeting, over the first meetings
+    with new leads that started in the 90 days to `as_of`, as "First meetings booked" counts them
+    (`first_meetings_in`: not cancelled, owned by someone counted here, with a company that had
+    no deal before it). A lead's first call is its first call by anyone in the 90 days before the
+    meeting. A lead with none there is left out: it was met before it was called, or called
+    longer ago. Days are Melbourne days, so a call and a meeting on the same day are 0 apart."""
+    spans: list[int] = []
+    for meeting in first_meetings_in(index, who, as_of - timedelta(days=MEETING_DAYS), as_of):
+        if meeting.company_id is None:
+            continue
+        looked_from = meeting.starts_at - timedelta(days=FIRST_CALL_DAYS)
+        call = index.first_call_since(meeting.company_id, looked_from, meeting.starts_at)
+        if call is not None:
+            spans.append((melbourne_day(meeting.starts_at) - melbourne_day(call.at)).days)
+    return DaysToMeeting(median_of(spans), len(spans))
+
+
+def days_to_meeting_note(found: DaysToMeeting) -> str | None:
+    """The funnel's note: "9 days from first call to first meeting, the median of the last 90
+    days." None with fewer than 5 leads: too few to judge."""
+    if found.days is None or found.leads < MEETING_MIN_SAMPLE:
+        return None
+    days = int(found.days)
+    span = "Under a day" if days == 0 else f"{days} {plural(days, 'day', 'days')}"
+    return f"{span} from first call to first meeting, the median of the last 90 days."
+
+
+def funnel_note(index: BdIndex, who: Who, settings: Settings) -> str | None:
+    """The funnel's note as of now, while its setting is on (`bd_show_days_to_first_meeting`)."""
+    if not settings.bd_show_days_to_first_meeting:
+        return None
+    return days_to_meeting_note(days_to_first_meeting(index, who, index.now))
+
+
 # --- The Sales pipeline's KPIs (T4-2, choice 25) -------------------------------------------------
 # How each deal counts is in `facts.py` (the day it was won or lost, due this quarter, quiet) and
 # `stages.py` (won, lost, open, and the forecast's weights). All TBC with Levi (L2).
@@ -678,6 +764,51 @@ def _quiet_note(measure: Measure, index: SalesIndex, who: Who) -> str | None:
     return f"Worth {money_text(worth)} in all." if worth else None
 
 
+# --- Value at risk (PLAN-V31 T4-3, choice 30), TBC with Levi (L2) ------------------------------
+# The main line of "Deals gone quiet"; the card keeps its own count.
+
+
+def value_at_risk(index: SalesIndex, who: Who) -> AtRisk:
+    """The open deals of someone counted here that have gone quiet (as "Deals gone quiet" counts
+    them) or whose close date has passed (as Do next's "Move the date" counts them), each deal
+    counted once, and the money in them. Only today's is known, as for quiet deals: our copy
+    keeps how a deal stands now. Example: A$2.5M gone quiet, and A$250K both quiet and overdue,
+    is A$2.75M in 2 deals, not A$3M in 3."""
+    found = biggest_first(
+        index,
+        (deal for deal in index.open_for(who) if index.is_quiet(deal) or index.is_late(deal)),
+    )
+    return AtRisk(
+        value=amount_of(found),
+        deals=tuple(deal.id for deal in found),
+        quiet=sum(1 for deal in found if index.is_quiet(deal)),
+        late=sum(1 for deal in found if index.is_late(deal)),
+    )
+
+
+def risk_line(risk: AtRisk) -> str | None:
+    """The card's main line: "A$240K at risk in 2 quiet deals", "... in 1 overdue deal" or "...
+    in 3 quiet or overdue deals". With no amount on any of them: "2 quiet deals at risk, with no
+    amount in HubSpot". None when no deal is at risk."""
+    count = len(risk.deals)
+    if not count:
+        return None
+    if risk.quiet == count:
+        kind = "quiet"
+    elif risk.late == count:
+        kind = "overdue"
+    else:
+        kind = "quiet or overdue"
+    deals = f"{count} {kind} {plural(count, 'deal', 'deals')}"
+    if risk.value <= 0:
+        return f"{deals} at risk, with no amount in HubSpot"
+    return f"{money_text(risk.value)} at risk in {deals}"
+
+
+def _quiet_risk(index: SalesIndex, who: Who, settings: Settings) -> AtRisk | None:
+    return value_at_risk(index, who) if settings.sales_show_value_at_risk else None
+
+
 WON_QUARTER: Final = KpiSpec[SalesIndex](
     key="won_quarter",
     name="Won this quarter",
@@ -734,6 +865,7 @@ QUIET_DEALS: Final = KpiSpec[SalesIndex](
     change_words="a week ago",
     meaning_for=_quiet_meaning,
     note=_quiet_note,
+    risk=_quiet_risk,
 )
 # In the order the cards show. The first is the headline: the answer line rests on it.
 SALES_KPIS: Final[tuple[KpiSpec[SalesIndex], ...]] = (

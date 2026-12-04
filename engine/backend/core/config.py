@@ -149,6 +149,9 @@ EDITABLE_KEYS: Final[list[str]] = [
     "sales_weight_early_pct",
     "sales_weight_proposal_pct",
     "sales_weight_negotiation_pct",
+    # Two more numbers, each can be hidden (PLAN-V31 choice 30), TBC with Levi (L2)
+    "sales_show_value_at_risk",
+    "bd_show_days_to_first_meeting",
 ]
 
 # Which env-only ceiling caps each editable key.
@@ -695,6 +698,11 @@ class Settings(BaseSettings):
     sales_weight_early_pct: int = Field(20, ge=0, le=100)
     sales_weight_proposal_pct: int = Field(50, ge=0, le=100)
     sales_weight_negotiation_pct: int = Field(80, ge=0, le=100)
+    # Two more numbers (PLAN-V31 choice 30), each TBC with Levi (L2) and on to start: Sales' value
+    # at risk, the main line of "Deals gone quiet"; and BD's days from a lead's first call to its
+    # first meeting, a note under the funnel. Off: the number is left out.
+    sales_show_value_at_risk: StrictBool = True
+    bd_show_days_to_first_meeting: StrictBool = True
 
     # --- Live voice (PLAN-V28). Off until Levi's OK and Al-khair's switch. ----------------------
     # Gemini 3.8 Live talks with the rep; our server carries the sound, so the key never leaves

@@ -30,9 +30,10 @@ import pytest
 from sqlalchemy import select
 
 from apps.companies.tables import CallNote, MeetingForm
-from apps.dashboards import store
+from apps.dashboards import gather, store
 from core.auth import admin
 from core.auth.models import User
+from core.config import Settings
 from core.coresignal.changes import ChangeCompany, save_change
 from core.coresignal.moves import Move
 from core.hubspot.models import (
@@ -381,6 +382,23 @@ async def a_bd_week(world: World) -> User:
 
 def kpi(body: dict[str, Any], key: str) -> dict[str, Any]:
     return next(card for card in body["kpis"] if card["key"] == key)
+
+
+async def test_the_bd_facts_read_calls_180_days_back_for_days_to_first_meeting(
+    world: World,
+) -> None:
+    """PLAN-V31 choice 30: a first meeting 90 days ago needs its lead's first call up to 90 days
+    before it. A company named by an old call only isn't read: nothing else needs it."""
+    await add(
+        world,
+        HubSpotCompany(hubspot_id="305", name="Faraway Foods", source="api"),
+        HubSpotCall(hubspot_id="k8", hubspot_company_id="305", owner_id="o1", called_at=days(-170)),
+        HubSpotCall(hubspot_id="k9", hubspot_company_id="305", owner_id="o1", called_at=days(-190)),
+    )
+    async with world.factory() as db:
+        found = await gather.bd_facts(db, [], Settings(_env_file=None), NOW)
+    assert [call.key for call in found.calls] == ["hubspot:k8"]
+    assert "305" not in found.companies
 
 
 async def test_the_bd_pipeline_counts_from_our_copy_and_each_projects_records(

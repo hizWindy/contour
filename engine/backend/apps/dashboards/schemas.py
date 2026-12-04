@@ -11,6 +11,9 @@ The Sales pipeline (T4-2) and the Overview (T4-3) only added: two chart kinds (`
 `big_move` and a company's `link`. The fields added to a model the website already had (`RowOut`,
 `KpiOut`, `CompanyRef`) are always sent, and the website's types leave them optional
 (`optional_in_types`), so its test data written before still type-checks.
+
+PLAN-V31 T4-3 only added a card's value at risk (`risk_value`, `risk_line`) and the funnel's
+`note`, in the same way.
 """
 
 from datetime import date, datetime
@@ -129,11 +132,11 @@ class TrendPoint(OutModel):
 class KpiOut(OutModel):
     """One KPI card (choice 4)."""
 
-    # Added in PLAN-V30 T4-3: the API always sends them, and the website's types leave them
-    # optional.
+    # Added in PLAN-V30 T4-3 (`module`, `why`) and PLAN-V31 T4-3 (`risk_value`, `risk_line`):
+    # the API always sends them, and the website's types leave them optional.
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
-        json_schema_extra=optional_in_types("module", "why"),
+        json_schema_extra=optional_in_types("module", "why", "risk_value", "risk_line"),
     )
 
     key: str = Field(examples=["first_meetings"])
@@ -183,6 +186,23 @@ class KpiOut(OutModel):
             "module's own page"
         ),
         examples=["Not yet. 12 of 16 first meetings booked. Leads stall after the first call."],
+    )
+    risk_value: Decimal | None = Field(
+        default=None,
+        description=(
+            "Deals gone quiet only (PLAN-V31 choice 30, TBC): the A$ in open deals that have gone "
+            "quiet or are past their close date, each deal once. Empty on every other card, and "
+            "while the Sales setting for it is off"
+        ),
+        examples=["240000.00"],
+    )
+    risk_line: str | None = Field(
+        default=None,
+        description=(
+            "The card's main line in place of its count, with `value_text` kept beside it. Empty: "
+            "no deal is at risk, it isn't Deals gone quiet, or its setting is off"
+        ),
+        examples=["A$240K at risk in 2 quiet deals"],
     )
 
 
@@ -342,6 +362,12 @@ class FunnelStep(OutModel):
 class FunnelChart(OutModel):
     """A funnel: each step's count, the share that went on, and who stopped there."""
 
+    # Added in PLAN-V31 T4-3: the API always sends it, and the website's types leave it optional.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("note"),
+    )
+
     kind: Literal["funnel"] = "funnel"
     key: str = Field(examples=["funnel"])
     title: str
@@ -350,6 +376,14 @@ class FunnelChart(OutModel):
     biggest_drop: StepKey | None = Field(description="Empty when nobody stopped")
     draft_all: BulkActionOut | None = Field(
         description="Draft all for the biggest drop, when its button drafts something"
+    )
+    note: str | None = Field(
+        description=(
+            "One line under the funnel (PLAN-V31 choice 30, TBC): the median days from a lead's "
+            "first call to its first meeting, over the first meetings of the last 90 days. Empty "
+            "with fewer than 5 leads, or while the BD setting for it is off"
+        ),
+        examples=["9 days from first call to first meeting, the median of the last 90 days."],
     )
 
 

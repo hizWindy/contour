@@ -4,12 +4,20 @@ once. Fast: pure code over made-up facts (`samples.py`).
 """
 
 import uuid
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal as D
 
 from apps.dashboards import actions, bd
 from apps.dashboards.facts import BdIndex, active_owners, me_who, team_who
-from apps.dashboards.gather import merge_calls, new_leads
+from apps.dashboards.gather import CALLS_LOOK_BACK, merge_calls, new_leads
+from apps.dashboards.metrics import (
+    DaysToMeeting,
+    days_to_first_meeting,
+    days_to_meeting_note,
+    median_of,
+)
+from apps.dashboards.modules import BD as BD_MODULE
 from apps.dashboards.schemas import BarsChart, DashboardOut, FunnelChart, RowOut
 from apps.dashboards.store import CopiedCall, CreatedCompany
 from core.auth.models import User, UserSession
@@ -469,6 +477,102 @@ def test_an_index_finds_a_companys_last_call_and_first_meeting() -> None:
     assert [found.id for found in index.first_meetings] == ["m7", "m5", "m4", "m6"]
     assert index.is_lead("n9", date(2026, 11, 29)) is False
     assert index.deal_by("n7", date(2026, 12, 2)) is True
+
+
+# --- Days to first meeting (PLAN-V31 T4-3, choice 30) ------------------------------------------
+
+LEADS = {f"a{n}": company(f"a{n}", f"Sample Lead {n}", JO) for n in range(1, 15)}
+MET = facts(
+    companies=LEADS,
+    calls=(
+        call("a1", JO, 12),  # met 3 days ago: 9 days
+        call("a2", SAM, 20),  # its first call: met 5 days ago, 15 days
+        call("a2", SAM, 10),
+        call("a3", JO, 2.1),  # the same Melbourne day as its meeting: 0 days
+        call("a4", KIM, 40),  # a call by anyone counts: met 33 days ago, 7 days
+        call("a5", JO, 100),  # met 60 days ago: 40 days
+        call("a6", JO, 150),  # 100 days before its meeting: too long ago, left out
+        call("a7", JO, 100),  # its meeting was 95 days ago: left out
+        call("a8", KIM, 15),  # Kim's meeting: not the BD team's
+        call("a9", JO, 20),  # a deal before its meeting: not a lead
+        call("a10", JO, 9),  # its meeting was cancelled
+        call("a11", JO, 1),  # its meeting is still to come
+        call("a13", JO, 4),  # called after its meeting: met before it was called
+    ),
+    meetings=(
+        meeting("b1", "a1", JO, -3),
+        meeting("b2", "a2", SAM, -5),
+        meeting("b3", "a3", JO, -2),
+        meeting("b4", "a4", SAM, -33),
+        meeting("b5", "a5", JO, -60),
+        meeting("b6", "a6", JO, -50),
+        meeting("b7", "a7", JO, -95),
+        meeting("b8", "a8", KIM, -10),
+        meeting("b9", "a9", JO, -10),
+        meeting("b10", "a10", JO, -8, cancelled=True),
+        meeting("b11", "a11", JO, 3),
+        meeting("b12", "a12", SAM, -6),  # never called
+        meeting("b13", "a13", JO, -8),
+    ),
+    deals=(deal("d9", "a9", 30),),
+)
+
+
+def test_days_to_first_meeting_is_the_median_from_the_first_call() -> None:
+    """a1 to a5 count: 0, 7, 9, 15 and 40 days. The median is 9."""
+    found = days_to_first_meeting(BdIndex(MET), team_who(MET), NOW)
+    assert (found.days, found.leads) == (D(9), 5)
+    funnel = funnel_of(bd.build(MET, team_who(MET), "team", settings()))
+    assert funnel.note == "9 days from first call to first meeting, the median of the last 90 days."
+    jos = days_to_first_meeting(BdIndex(MET), me_who(JO), NOW)
+    assert (jos.days, jos.leads) == (D(9), 3)  # a1, a3 and a5: 9, 0 and 40
+
+
+def test_an_even_count_takes_the_middle_two_rounded_half_up() -> None:
+    more = replace(
+        MET,
+        calls=(*MET.calls, call("a14", SAM, 26)),
+        meetings=(*MET.meetings, meeting("b14", "a14", SAM, -14)),  # 12 days
+    )
+    found = days_to_first_meeting(BdIndex(more), team_who(more), NOW)
+    assert (found.days, found.leads) == (D(11), 6)  # 9 and 12: 10.5
+    assert [median_of(values) for values in ([], [5], [3, 9, 12, 40], [1, 2])] == [
+        None,
+        D(5),
+        D(11),
+        D(2),  # 1.5, rounded up
+    ]
+    assert days_to_meeting_note(DaysToMeeting(D(1), 5)) == (
+        "1 day from first call to first meeting, the median of the last 90 days."
+    )
+    assert days_to_meeting_note(DaysToMeeting(D(0), 7)) == (
+        "Under a day from first call to first meeting, the median of the last 90 days."
+    )
+
+
+def test_days_to_first_meeting_needs_5_leads_and_hides_when_its_setting_is_off() -> None:
+    four = replace(MET, meetings=tuple(m for m in MET.meetings if m.id != "b5"))
+    assert days_to_first_meeting(BdIndex(four), team_who(four), NOW).leads == 4
+    assert funnel_of(bd.build(four, team_who(four), "team", settings())).note is None
+    assert funnel_of(team()).note is None  # the pipeline's sample has 2 leads met
+    off = bd.build(MET, team_who(MET), "team", settings(bd_show_days_to_first_meeting=False))
+    assert funnel_of(off).note is None
+    on = bd.build(MET, team_who(MET), "team", settings())
+    assert off.kpis == on.kpis  # nothing else changes
+    assert "bd_show_days_to_first_meeting" in BD_MODULE.settings_used  # a change counts again
+
+
+def test_older_calls_change_no_other_bd_number() -> None:
+    """The BD facts read calls 180 days back for days to first meeting (`gather.py`); the rest is
+    counted as before."""
+    assert CALLS_LOOK_BACK.days == 180
+    older = replace(
+        PIPELINE,
+        calls=(*PIPELINE.calls, call("n2", SAM, 120), call("n3", JO, 170), call("n6", JO, 100)),
+    )
+    before = bd.build(PIPELINE, team_who(PIPELINE), "team", settings())
+    after = bd.build(older, team_who(older), "team", settings())
+    assert after == before
 
 
 # --- The side chart's click lists, and the person's own bar ------------------------------------

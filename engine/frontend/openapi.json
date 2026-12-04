@@ -11076,6 +11076,21 @@
             "title": "Kind",
             "type": "string"
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One line under the funnel (PLAN-V31 choice 30, TBC): the median days from a lead's first call to its first meeting, over the first meetings of the last 90 days. Empty with fewer than 5 leads, or while the BD setting for it is off",
+            "examples": [
+              "9 days from first call to first meeting, the median of the last 90 days."
+            ],
+            "title": "Note"
+          },
           "steps": {
             "items": {
               "$ref": "#/components/schemas/FunnelStep"
@@ -12736,6 +12751,36 @@
               "Last 30 days"
             ],
             "title": "Period"
+          },
+          "risk_line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The card's main line in place of its count, with `value_text` kept beside it. Empty: no deal is at risk, it isn't Deals gone quiet, or its setting is off",
+            "examples": [
+              "A$240K at risk in 2 quiet deals"
+            ],
+            "title": "Risk Line"
+          },
+          "risk_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Deals gone quiet only (PLAN-V31 choice 30, TBC): the A$ in open deals that have gone quiet or are past their close date, each deal once. Empty on every other card, and while the Sales setting for it is off",
+            "examples": [
+              "240000.00"
+            ],
+            "title": "Risk Value"
           },
           "status": {
             "anyOf": [

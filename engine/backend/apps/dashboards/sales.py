@@ -3,7 +3,8 @@ which deals need a push?" For Sales reps every day, and Levi on Mondays.
 
 - **The four KPIs** are in `metrics.py` (`SALES_KPIS`): won this quarter (against its pace),
   pipeline cover, win rate and deals gone quiet. How each deal counts is in `facts.py` and
-  `stages.py`.
+  `stages.py`. Deals gone quiet leads with the value at risk (`metrics.value_at_risk`, PLAN-V31
+  choice 30): "A$240K at risk in 2 quiet deals", quiet or overdue deals, each once.
 - **The main chart** (`pace`): the money won so far this quarter, day by day from its first day,
   against the target's pace, with a Today line and the forecast to the quarter's end: won plus
   the weighted open deals due by then. A click lists the deals won this quarter, the newest first.

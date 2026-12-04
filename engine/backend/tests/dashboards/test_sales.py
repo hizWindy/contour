@@ -24,7 +24,9 @@ from apps.dashboards.metrics import (
     WON_QUARTER,
     KpiSpec,
     evaluate,
+    value_at_risk,
 )
+from apps.dashboards.modules import SALES as SALES_MODULE
 from apps.dashboards.quarters import (
     days_gone,
     quarter_days,
@@ -406,6 +408,75 @@ def test_deals_gone_quiet_are_open_deals_with_no_contact_for_14_days_the_biggest
     assert card(QUIET_DEALS, today_quiet_days=8).meaning == (
         "Open deals with no contact for 8 days or more"
     )
+
+
+# --- Value at risk (PLAN-V31 T4-3, choice 30) -------------------------------------------------
+
+
+def test_the_value_at_risk_is_the_quiet_or_overdue_deals_each_once() -> None:
+    """o8, o4 and o7 have gone quiet; o6's close date passed (20 Nov). A$2.5M + A$700K + A$400K +
+    A$250K. The card keeps its own count: 3 quiet."""
+    risk = value_at_risk(index_of(), whole_team())
+    assert (risk.value, risk.deals, risk.quiet, risk.late) == (
+        D(3_850_000),
+        ("o8", "o4", "o7", "o6"),  # the biggest first
+        3,
+        1,
+    )
+    quiet = card(QUIET_DEALS)
+    assert (quiet.value, quiet.value_text) == (D(3), "3")
+    assert (quiet.risk_value, quiet.risk_line) == (
+        D(3_850_000),
+        "A$3.85M at risk in 4 quiet or overdue deals",
+    )
+    # At 7 quiet days o6 (7 days) is quiet too, and still counted once; o3 (9 days) joins.
+    week = card(QUIET_DEALS, today_quiet_days=7)
+    assert (week.value, week.risk_value, week.risk_line) == (
+        D(5),
+        D(4_350_000),
+        "A$4.35M at risk in 5 quiet deals",
+    )
+    assert all(other.risk_value is None and other.risk_line is None for other in team().kpis[:3])
+
+
+def test_the_value_at_risk_for_just_me_and_its_words() -> None:
+    kims = card(QUIET_DEALS, me_who(KIM))
+    assert (kims.risk_value, kims.risk_line) == (D(400_000), "A$400K at risk in 1 quiet deal")
+    late = sales_facts(
+        deals=(
+            sales_deal("x1", "s1", KIM, "Qualified Deal", amount=120_000,
+                       close=date(2026, 11, 1), contact=date(2026, 12, 1)),
+        )
+    )  # fmt: skip
+    found = evaluate(QUIET_DEALS, SalesIndex(late, settings()), whole_team(), NOW, settings())
+    assert (found.card.value, found.card.risk_line) == (D(0), "A$120K at risk in 1 overdue deal")
+    unpriced = sales_facts(
+        deals=(
+            sales_deal("x2", "s1", KIM, "Qualified Deal", close=date(2027, 2, 1)),
+            sales_deal("x3", "s2", KIM, "Qualified Deal", close=date(2026, 11, 1)),
+        )
+    )  # fmt: skip
+    found = evaluate(QUIET_DEALS, SalesIndex(unpriced, settings()), whole_team(), NOW, settings())
+    assert (found.card.risk_value, found.card.risk_line) == (
+        D(0),
+        "2 quiet deals at risk, with no amount in HubSpot",
+    )
+    calm = sales_facts(
+        deals=(
+            sales_deal("x4", "s1", KIM, "Qualified Deal", amount=90_000,
+                       close=date(2027, 2, 1), contact=date(2026, 12, 1)),
+        )
+    )  # fmt: skip
+    found = evaluate(QUIET_DEALS, SalesIndex(calm, settings()), whole_team(), NOW, settings())
+    assert (found.card.risk_value, found.card.risk_line) == (D(0), None)
+
+
+def test_the_value_at_risk_hides_when_its_setting_is_off() -> None:
+    off = card(QUIET_DEALS, sales_show_value_at_risk=False)
+    assert (off.value, off.risk_value, off.risk_line) == (D(3), None, None)
+    assert off.note == "Worth A$3.6M in all."  # the card is as it was
+    assert QUIET_DEALS.risk is not None
+    assert "sales_show_value_at_risk" in SALES_MODULE.settings_used  # a change counts again
 
 
 def test_a_deals_last_contact_is_counted_as_today_and_the_deals_tab_count_it() -> None:
