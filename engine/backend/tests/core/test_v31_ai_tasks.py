@@ -1,9 +1,11 @@
-"""PLAN-V31 T1-2: the request log keeps each request's time and effort. Migration 0039 goes up and
-down on a throwaway database, so the shared test database is never rolled back."""
+"""PLAN-V31 T1-2: the request log keeps each request's time and effort, and reads back each step's
+usual time and failures. Migration 0039 goes up and down on a throwaway database, so the shared
+test database is never rolled back."""
 
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 import psycopg
 import pytest
@@ -11,14 +13,14 @@ from alembic import command
 from alembic.script import ScriptDirectory
 from psycopg import sql
 from pydantic import BaseModel
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import event, select
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from core.claude.client import Reply
 from core.claude.pricing import Usage
 from core.config import get_settings
 from core.searches.models import SearchLog
-from core.searches.service import log_reply
+from core.searches.service import StepTimes, log_reply, step_times
 from tests.conftest import alembic_config, server_conninfo
 
 MIGRATION = "0039_v31_ai_tasks"
@@ -75,6 +77,78 @@ async def test_the_time_and_the_effort_are_saved_with_the_request(session: Async
     await session.commit()
     saved = (await session.scalars(select(SearchLog))).one()
     assert (saved.step, saved.duration_ms, saved.effort) == ("deal:review", 4_250, "low")
+
+
+# --- The usual time and the failures ----------------------------------------------------------
+
+
+def logged(step: str, ms: int | None, *, ok: bool = True, days_ago: float = 1) -> SearchLog:
+    return SearchLog(
+        app="companies",
+        step=step,
+        model="claude-sonnet-5-5",
+        cost_usd=Decimal("0.02"),
+        answer_ok=ok,
+        stop_reason="end_turn" if ok else "max_tokens",
+        duration_ms=ms,
+        effort=None if ms is None else "medium",
+        created_at=datetime.now(UTC) - timedelta(days=days_ago),
+    )
+
+
+@pytest.mark.integration
+async def test_each_step_has_its_median_time_and_its_failures_in_one_query(
+    engine: AsyncEngine, session: AsyncSession
+) -> None:
+    session.add_all(
+        [
+            *(logged("deal_review", ms) for ms in (12_000, 30_000, 18_000, 400_000)),
+            logged("deal_review", 20_000, ok=False),  # a cut-off counts, its time too
+            logged("deal_review", None),  # logged before migration 0039: no time
+            logged("deal_review", 9_000, ok=False, days_ago=31),  # too old
+            *(logged("prep:web", ms) for ms in (40_000, 50_000, 60_000, 70_000)),
+            logged("prep:script", 5_000, days_ago=40),  # too old
+            logged("notes:sort", 2_000),  # not asked for
+        ]
+    )
+    await session.commit()
+    statements: list[str] = []
+
+    def count(*args: Any) -> None:
+        statements.append(str(args[2]))
+
+    event.listen(engine.sync_engine, "before_cursor_execute", count)
+    try:
+        times = await step_times(session, ["deal_review", "prep:web", "prep:script", "why"])
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", count)
+    assert len(statements) == 1
+    assert times == {
+        "deal_review": StepTimes("deal_review", requests=6, timed=5, usual_ms=20_000, failures=1),
+        "prep:web": StepTimes("prep:web", requests=4, timed=4, usual_ms=None, failures=0),
+        "prep:script": StepTimes("prep:script", requests=0, timed=0, usual_ms=None, failures=0),
+        "why": StepTimes("why", requests=0, timed=0, usual_ms=None, failures=0),
+    }
+
+
+@pytest.mark.integration
+async def test_one_step_reads_the_same_and_an_even_count_takes_the_middle_two(
+    session: AsyncSession,
+) -> None:
+    times = (10_000, 20_000, 30_000, 40_000, 50_000, 61_001)
+    session.add_all(logged("meetings:form", ms, days_ago=2) for ms in times)
+    await session.commit()
+    [one] = (await step_times(session, ["meetings:form"])).values()
+    assert (one.timed, one.usual_ms) == (6, 35_000)  # halfway between 30,000 and 40,000
+    assert (await step_times(session, ["meetings:form"], days=1)) == {
+        "meetings:form": StepTimes("meetings:form", 0, 0, None, 0)  # every row is 2 days old
+    }
+    assert await step_times(session, []) == {}
+
+
+async def test_a_look_back_of_less_than_a_day_is_a_mistake() -> None:
+    with pytest.raises(ValueError, match="days must be 1 or more"):
+        await step_times(cast(AsyncSession, None), ["deal_review"], days=0)
 
 
 # --- Migration 0039 ------------------------------------------------------------------------------
