@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 
     # Only for the type. Importing it would load the Claude client into every migration.
     from core.activity import ActivityPart
+    from core.ai_check import AICheck
     from core.ai_tasks import AITask
     from core.company_leads import CompanyLeads
     from core.config import Settings
@@ -114,6 +115,9 @@ class AppSpec:
     # PLAN-V31 choice 11: its rows in Admin's AI tasks (core/ai_tasks.py), one for each kind of
     # request it sends to Claude, with the request log's steps and the settings each reads.
     ai_tasks: "tuple[AITask, ...]" = ()
+    # PLAN-V31 choice 13: the tasks `engine ai-check` tries (core/ai_check.py), each with a free
+    # way to build sample requests from the local HubSpot copy, as the task builds them.
+    ai_checks: "tuple[AICheck, ...]" = ()
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

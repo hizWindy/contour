@@ -30,6 +30,7 @@ from sqlalchemy import (
     union,
     union_all,
 )
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import ColumnElement
 
@@ -416,6 +417,43 @@ async def people_of(session: AsyncSession, hubspot_id: str) -> list[CompanyPerso
         )
         for person in rows
     ]
+
+
+async def called_last(session: AsyncSession, limit: int) -> list[tuple[str, str | None]]:
+    """The HubSpot companies called last, newest first, each with the person on its last call
+    (None: the call named nobody), at most `limit`: the call preps `engine ai-check` tries
+    (PLAN-V31 T1-6). With too few calls, the companies with the latest activity fill the rest."""
+    last = (
+        select(
+            HubSpotCall.hubspot_company_id.label("company"),
+            HubSpotCall.hubspot_contact_id.label("contact"),
+            HubSpotCall.called_at.label("called_at"),
+        )
+        .join(HubSpotCompany, HubSpotCompany.hubspot_id == HubSpotCall.hubspot_company_id)
+        .where(HubSpotCall.called_at.is_not(None))
+        .ext(distinct_on(HubSpotCall.hubspot_company_id))
+        .order_by(
+            HubSpotCall.hubspot_company_id, HubSpotCall.called_at.desc(), HubSpotCall.hubspot_id
+        )
+        .subquery()
+    )
+    rows = await session.execute(
+        select(last.c.company, last.c.contact)
+        .order_by(last.c.called_at.desc(), last.c.company)
+        .limit(limit)
+    )
+    picked: list[tuple[str, str | None]] = [(company, contact) for company, contact in rows]
+    if len(picked) < limit:
+        more = select(HubSpotCompany.hubspot_id)
+        if picked:
+            more = more.where(HubSpotCompany.hubspot_id.not_in([key for key, _ in picked]))
+        found = await session.scalars(
+            more.order_by(
+                HubSpotCompany.last_activity.desc().nulls_last(), HubSpotCompany.hubspot_id
+            ).limit(limit - len(picked))
+        )
+        picked += [(key, None) for key in found]
+    return picked
 
 
 async def calls_of(

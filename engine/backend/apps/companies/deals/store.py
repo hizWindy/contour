@@ -107,6 +107,17 @@ def _active(owner_id: str | None) -> Select[str]:
     return found.where(HubSpotDeal.owner_id == owner_id) if owner_id is not None else found
 
 
+async def latest_active(session: AsyncSession, limit: int) -> list[str]:
+    """The ids of the active deals changed last in HubSpot, newest first, at most `limit`: the
+    deal reviews `engine ai-check` tries (PLAN-V31 T1-6)."""
+    found = await session.scalars(
+        _active(None)
+        .order_by(HubSpotDeal.hubspot_updated_at.desc().nulls_last(), HubSpotDeal.hubspot_deal_id)
+        .limit(limit)
+    )
+    return list(found)
+
+
 async def active_records(
     session: AsyncSession,
     *,

@@ -21,3 +21,5 @@ dist/
 
 # Answers saved by backend/scripts (they can hold client data)
 backend/scripts/out/
+# engine ai-check's samples, answers and grades: they hold company names (PLAN-V31 T1-6)
+backend/ai-check/

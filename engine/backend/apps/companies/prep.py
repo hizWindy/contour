@@ -346,6 +346,18 @@ def _prompt(
     )
 
 
+def script_prompt(
+    pack: FactsPack,
+    context: PrepContext,
+    *,
+    style: StyleNotes | None = None,
+    tone: ToneKey = TONE_DEFAULT,
+) -> str:
+    """The prompt of a call prep's request without the web, as `PrepRunner` sends it: for
+    `engine ai-check`'s samples (PLAN-V31 T1-6)."""
+    return _prompt(pack, context, web=False, style=style, tone=tone)
+
+
 # --- Checking the answer ------------------------------------------------------------------------
 
 
