@@ -512,7 +512,9 @@ def build_reply[T: BaseModel](
     parsed: T | None = None
     # Check why Claude stopped before reading the answer.
     if last.stop_reason == "refusal":
-        log.warning("claude_declined", extra={"model": last.model, "request_id": request_id})
+        # Not `request_id`: inside a request every log line already has the app's own, and a
+        # second one would raise (PLAN-V15 T1-2's record factory).
+        log.warning("claude_declined", extra={"model": last.model, "claude_request_id": request_id})
     elif last.stop_reason in ("end_turn", "stop_sequence") and texts:
         try:
             parsed = form.model_validate_json(texts[-1])  # the answer is the last text block

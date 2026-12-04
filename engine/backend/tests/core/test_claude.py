@@ -5,7 +5,8 @@ does: a stream of events (`streamed`)."""
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+import logging
+from collections.abc import AsyncIterator, Iterator
 from decimal import Decimal
 from typing import Any
 
@@ -16,6 +17,8 @@ from anthropic.types.beta import BetaMessage
 from pydantic import BaseModel
 
 from apps.lead_finder.fields import AngleNotes
+from core.api import request_id as request_ids
+from core.api.request_id import install_log_ids
 from core.claude.budget import Budget, BudgetSpent
 from core.claude.client import (
     FETCH_MAX_CONTENT_TOKENS,
@@ -481,6 +484,31 @@ async def test_a_cut_off_answer_says_so_with_its_limit() -> None:
     )
     assert (reply.stop_reason, reply.parsed) == ("max_tokens", None)
     assert (reply.effort, reply.max_tokens) == ("medium", 32_000)
+
+
+@pytest.fixture
+def inside_a_request() -> Iterator[None]:
+    """As in a request to the app: every log line gets the request's own id (PLAN-V15 T1-2)."""
+    install_log_ids()
+    token = request_ids._request_id.set("rq_northwind")
+    try:
+        yield
+    finally:
+        request_ids._request_id.reset(token)
+
+
+@pytest.mark.usefixtures("inside_a_request")
+def test_a_refusal_logs_claudes_request_id_inside_a_request(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A refusal logs Claude's request id under its own name. Under `request_id` it raised inside
+    a request, where every log line already has the app's id, so a refused deal review failed as
+    our fault instead of trying again."""
+    caplog.set_level(logging.INFO, logger="core.claude.client")
+    refused = message([{"type": "text", "text": "No."}], stop_reason="refusal")
+    assert build_reply([refused], Answer, request_id="req_declined").parsed is None
+    [line] = [item.__dict__ for item in caplog.records if item.message == "claude_declined"]
+    assert (line["request_id"], line["claude_request_id"]) == ("rq_northwind", "req_declined")
 
 
 # --- A stream that stalls or breaks ends in plain words ----------------------------------------
