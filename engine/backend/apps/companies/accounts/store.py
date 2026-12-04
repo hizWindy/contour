@@ -10,7 +10,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Final
 
-from sqlalchemy import Date, cast, delete, func, select
+from sqlalchemy import Date, and_, cast, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -341,3 +341,31 @@ async def pick_ids(session: AsyncSession, *, owner_id: str, month: date) -> list
         .order_by(AccountPick.rank)
     )
     return list(rows)
+
+
+async def newest_picks(session: AsyncSession, *, limit: int) -> list[tuple[str, str]]:
+    """Every owner's newest picks, as (HubSpot id, our copy's name), for the morning search ahead
+    (PLAN-V31 T1-4): each owner's best first (every owner's first pick, then every owner's second,
+    and so on), each company once, and only companies still in our copy."""
+    if limit <= 0:
+        return []
+    newest = (
+        select(AccountPick.owner_id, func.max(AccountPick.month).label("month"))
+        .group_by(AccountPick.owner_id)
+        .subquery("newest")
+    )
+    rows = await session.execute(
+        select(AccountPick.hubspot_id, HubSpotCompany.name)
+        .join(
+            newest,
+            and_(AccountPick.owner_id == newest.c.owner_id, AccountPick.month == newest.c.month),
+        )
+        .join(HubSpotCompany, HubSpotCompany.hubspot_id == AccountPick.hubspot_id)
+        .order_by(AccountPick.rank, AccountPick.owner_id, AccountPick.hubspot_id)
+    )
+    found: dict[str, str] = {}
+    for hubspot_id, name in rows:
+        found.setdefault(hubspot_id, name)
+        if len(found) >= limit:
+            break
+    return list(found.items())

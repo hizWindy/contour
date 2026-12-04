@@ -15,6 +15,11 @@
  *   yet" and its outcome, and in full its summary. Otherwise HubSpot's last call, as before.
  * - **Connections** waits for Levi's customer list (PREP.md, **TBC**). Its answer is here, ready,
  *   and shows with `connections`.
+ * - **While call prep checks the web** (PLAN-V31 T1-3, no blank waits): Still there? and News
+ *   say "Checking the web" in words, never a grey box, with what we already know: the person's
+ *   last HubSpot activity, or the Lead Finder's saved note in News. Call prep's answer takes their
+ *   place when it is ready. With names off there is no web check, so they give the answer they
+ *   will keep.
  *
  * Colour only where something needs attention: Ochre for no talk in 6 months or nobody named,
  * Terracotta for a person who has left. Every status has an icon and words.
@@ -35,7 +40,6 @@ import {
 import { useContext, type ReactNode } from 'react'
 import type { CompanyDetail, CompanyNote, PrepFacts, PrepScript, MyLastNote } from '@/api/types'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Skeleton } from '@/components/ui/skeleton'
 import { formatDate, melbourneDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { agoWords, talkStale } from './dates'
@@ -44,6 +48,9 @@ import { SourcesContext } from './guide-sources'
 import { STILL_WORDS } from './script-text'
 
 type Tone = 'quiet' | 'attention' | 'alert'
+
+/** Still there? and News while call prep checks the web. */
+const CHECKING_WEB = 'Checking the web'
 
 const ICON_TONES: Record<Tone, string> = {
   quiet: 'text-muted-foreground',
@@ -66,8 +73,6 @@ interface Answer {
    * takes the place of both (News, with every item).
    */
   full?: { value?: ReactNode; detail?: ReactNode; body?: ReactNode }
-  /** Call prep is still looking. */
-  loading?: boolean
   /** News gets two lines for its value, and on a phone its detail keeps a line of its own. */
   lines?: 1 | 2
 }
@@ -92,35 +97,11 @@ function Marks({ ids }: { ids: string[] | undefined }) {
   )
 }
 
-/** One answer: a button that opens it in full. While call prep looks, a still grey line. */
+/** One answer: a button that opens it in full. */
 function AnswerItem({ answer }: { answer: Answer }) {
-  const {
-    label,
-    icon: Icon,
-    tone = 'quiet',
-    value,
-    detail,
-    sources,
-    full,
-    loading,
-    lines = 1,
-  } = answer
+  const { label, icon: Icon, tone = 'quiet', value, detail, sources, full, lines = 1 } = answer
   const box =
     'flex w-full min-w-0 rounded-lg border p-2.5 text-left max-sm:min-h-11 max-sm:items-center max-sm:gap-3 sm:flex-col sm:gap-1 sm:p-3'
-  if (loading) {
-    return (
-      <div className={cn(box, 'bg-card')}>
-        <span className="text-caption text-muted-foreground max-sm:w-20 max-sm:shrink-0">
-          {label}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-1.5 sm:w-full" aria-hidden="true">
-          <Skeleton className="h-4 w-4/5" />
-          <Skeleton className="h-3 w-1/2 max-sm:hidden" />
-        </span>
-        <span className="sr-only">Call prep is checking.</span>
-      </div>
-    )
-  }
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -244,14 +225,29 @@ function stillAnswer({ facts, script, checking, person, company }: BeforeYouDial
       detail: 'The web check found nothing sure.',
     }
   }
-  if (checking) return { label: 'Still there?', icon: CircleDashed, value: '', loading: true }
   const activity = company?.people.find((item) => item.id === person.id)?.last_activity
-  if (activity) {
+  const lastSeen = activity ? `Last HubSpot activity ${formatDate(activity)}.` : undefined
+  // The web check is running: say so, with what HubSpot knows meanwhile. Names off means no web
+  // check, so the answer below is the one it keeps.
+  if (checking && facts?.names_ok !== false) {
+    return {
+      label: 'Still there?',
+      icon: CircleDashed,
+      value: CHECKING_WEB,
+      detail: lastSeen,
+      full: {
+        detail: lastSeen
+          ? `Call prep is checking the web. ${lastSeen}`
+          : 'Call prep is checking the web.',
+      },
+    }
+  }
+  if (lastSeen) {
     return {
       label: 'Still there?',
       icon: CircleDashed,
       value: STILL_WORDS.not_checked,
-      detail: `Last HubSpot activity ${formatDate(activity)}.`,
+      detail: lastSeen,
     }
   }
   if (facts?.names_ok === false) {
@@ -383,10 +379,29 @@ function NewsList({ items, today }: { items: NewsItem[]; today: string }) {
   )
 }
 
-/** The Lead Finder's newest saved note, when the web has nothing (or isn't checked). */
-function noteAnswer(note: CompanyNote): Answer {
+/**
+ * The Lead Finder's newest saved note, when the web has nothing, isn't checked, or is being
+ * checked now: then the popover says so.
+ */
+function noteAnswer(note: CompanyNote, checking: boolean): Answer {
   const saved = `Saved research${note.date ? `, ${formatDate(note.date)}` : ''}`
-  return { label: 'News', icon: Newspaper, value: note.text, lines: 2, detail: saved }
+  return {
+    label: 'News',
+    icon: Newspaper,
+    value: note.text,
+    lines: 2,
+    detail: saved,
+    ...(checking ? { full: { detail: `${saved}. Call prep is checking the web for news.` } } : {}),
+  }
+}
+
+/** Names don't go to Claude, so there is no web check: News isn't checked (as Still there?). */
+const NEWS_NAMES_OFF: Answer = {
+  label: 'News',
+  icon: Newspaper,
+  value: 'Not checked',
+  detail: "Names don't go to Claude yet.",
+  full: { detail: "Names don't go to Claude yet, so there is no web check." },
 }
 
 function newsAnswer({ company, facts, script, checking, today }: BeforeYouDialProps): Answer {
@@ -404,9 +419,20 @@ function newsAnswer({ company, facts, script, checking, today }: BeforeYouDialPr
       full: { body: <NewsList items={items} today={today} /> },
     }
   }
-  if (checking) return { label: 'News', icon: Newspaper, value: '', loading: true }
+  const namesOff = facts?.names_ok === false
+  // The web check is running: the saved note meanwhile, else words that say so.
+  const web = checking && !namesOff
   const note = company?.notes[0]
-  if (note) return noteAnswer(note)
+  if (note) return noteAnswer(note, web)
+  if (web) {
+    return {
+      label: 'News',
+      icon: Newspaper,
+      value: CHECKING_WEB,
+      full: { detail: 'Call prep is checking the web for news.' },
+    }
+  }
+  if (namesOff) return NEWS_NAMES_OFF
   if (script) {
     return {
       label: 'News',

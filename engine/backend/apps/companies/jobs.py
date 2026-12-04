@@ -3,14 +3,17 @@ companies most likely to be called.
 
 - **When:** every day at 6:30 am Melbourne time, after the 6:00 HubSpot sync. On a Saturday or a
   Sunday it skips itself. It is off until Al-khair switches it on (Admin, Schedules).
-- **Which companies:** those with an open deal, then the Lead Finder's good leads. Each prep is
-  for the person on the last logged call, or a cold call when nobody is named.
+- **Which companies:** those with an open deal, then the Lead Finder's good leads, then each
+  person's My accounts picks (PLAN-V31 T1-4), up to `MAX_COMPANIES`. Each prep is for the person
+  on the last logged call, or a cold call when nobody is named.
 - **Skips** a company with a prep, or saved news, under 7 days old (`prep_reuse_days`).
 - **Stops** at its own daily cap (`search_ahead_cap_usd`, US$5 TBC), and at the daily limit for
   all Claude spending. Each prep also keeps to its own cap.
 
 Its preps show "Ready. Searched ahead at 6:30." They are made without the Lead Finder's facts
 for HubSpot companies, so everyone with the Companies tick may reuse them.
+
+The morning deal reviews (PLAN-V31 T1-4) run at 6:15, before it: `deals/ahead.py`.
 """
 
 import asyncio
@@ -23,11 +26,22 @@ from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI
 from sqlalchemy import exists, func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from apps.companies.accounts import store as accounts
 from apps.companies.accounts.job import JOB as ACCOUNT_SCAN_JOB
 from apps.companies.calls_nudge import JOB as CALLS_NUDGE_JOB
+from apps.companies.deals.ahead import (
+    DEAL_REVIEWS_AHEAD,
+    check_deal_reviews_ahead_settings,
+    deal_reviews_ahead_running,
+    describe_deal_reviews_ahead,
+    estimate_deal_reviews_ahead,
+    start_deal_reviews_ahead,
+)
+from apps.companies.deals.ahead import DEFAULT as DEAL_REVIEWS_AHEAD_DEFAULT
 from apps.companies.deals.stages import CLOSED_STAGES
 from apps.companies.meeting_job import DEFAULT as MEETING_FORMS_DEFAULT
 from apps.companies.meeting_job import (
@@ -65,7 +79,10 @@ log = logging.getLogger(__name__)
 
 SEARCH_AHEAD = "companies.search_ahead"
 MELBOURNE = ZoneInfo("Australia/Melbourne")
-MAX_COMPANIES = 60  # the most one morning looks at; the cap usually stops it first
+# The most one morning looks at; the cap usually stops it first. A prep is reused for a week, so
+# 5 weekday mornings at the US$5 cap (about 50 preps each) can reach about 250 companies. It was
+# 60 before My accounts' picks joined the list (PLAN-V31 T1-4, TBC A3).
+MAX_COMPANIES = 250
 TYPICAL_PREP_USD = Decimal("0.10")  # TBC: E3 measures real preps
 NOTE = "search ahead"
 
@@ -146,11 +163,31 @@ async def fresh(session: AsyncSession, target: Target, *, days: int, now: dateti
     return news is not None
 
 
+async def last_called(session: AsyncSession, keys: list[str]) -> dict[str, str]:
+    """HubSpot company id -> the person on its last logged call, for the companies that have one
+    our copy knows. One query for them all."""
+    if not keys:
+        return {}
+    rows = await session.execute(
+        select(HubSpotCall.hubspot_company_id, HubSpotCall.hubspot_contact_id)
+        .ext(distinct_on(HubSpotCall.hubspot_company_id))
+        .where(
+            HubSpotCall.hubspot_company_id.in_(keys),
+            HubSpotCall.hubspot_contact_id.is_not(None),
+            exists().where(HubSpotContact.hubspot_id == HubSpotCall.hubspot_contact_id),
+        )
+        .order_by(HubSpotCall.hubspot_company_id, HubSpotCall.called_at.desc().nulls_last())
+    )
+    return {key: contact for key, contact in rows if key is not None and contact is not None}
+
+
 async def pick_targets(
     session: AsyncSession, hooks: list[CompanyLeads], limit: int = MAX_COMPANIES
 ) -> list[Target]:
     """Companies with an open deal (the soonest close date first), then good leads not in
-    HubSpot (the newest first). Each with the person on its last logged call, if any."""
+    HubSpot (the newest first), then each person's My accounts picks (every person's best first,
+    PLAN-V31 T1-4). Each company once. A HubSpot company's prep is for the person on its last
+    logged call, if any."""
     deal = HubSpotDeal
     open_deal = func.lower(func.coalesce(deal.stage, "")).not_in(sorted(CLOSED_STAGES))
     rows = await session.execute(
@@ -161,28 +198,25 @@ async def pick_targets(
         .order_by(func.min(deal.close_date).asc().nulls_last(), HubSpotCompany.name)
         .limit(limit)
     )
-    targets: list[Target] = []
-    for key, name, _ in rows:
-        contact = await session.scalar(
-            select(HubSpotCall.hubspot_contact_id)
-            .where(
-                HubSpotCall.hubspot_company_id == key,
-                HubSpotCall.hubspot_contact_id.is_not(None),
-                exists().where(HubSpotContact.hubspot_id == HubSpotCall.hubspot_contact_id),
-            )
-            .order_by(HubSpotCall.called_at.desc().nulls_last())
-            .limit(1)
-        )
-        targets.append(Target(key, name, contact, lead_only=False))
+    found: list[tuple[str, str, bool]] = [(key, name, False) for key, name, _ in rows]
     for hook in hooks:
         leads = hook.lead_only().subquery("lead_only")
-        found = await session.execute(
+        more = await session.execute(
             select(leads.c.key, leads.c.name)
             .order_by(leads.c.found_at.desc())
-            .limit(max(0, limit - len(targets)))
+            .limit(max(0, limit - len(found)))
         )
-        targets += [Target(key, name, None, lead_only=True) for key, name in found]
-    return targets[:limit]
+        found += [(key, name, True) for key, name in more]
+    seen = {key for key, _, _ in found}
+    for key, name in await accounts.newest_picks(session, limit=limit):
+        if len(found) >= limit:
+            break
+        if key not in seen:
+            found.append((key, name, False))
+            seen.add(key)
+    found = found[:limit]
+    contacts = await last_called(session, [key for key, _, lead in found if not lead])
+    return [Target(key, name, contacts.get(key), lead_only=lead) for key, name, lead in found]
 
 
 @dataclass
@@ -324,8 +358,8 @@ async def estimate_search_ahead(context: JobContext) -> JobEstimate:
 
 def describe_search_ahead(settings: dict[str, Any]) -> str:
     return (
-        "Preps calls for companies with an open deal and the Lead Finder's good leads, on "
-        "weekdays, within its own daily cap."
+        "Preps calls for companies with an open deal, the Lead Finder's good leads and each "
+        "person's My accounts picks, on weekdays, within its own daily cap."
     )
 
 
@@ -336,6 +370,19 @@ def check_search_ahead_settings(settings: dict[str, Any]) -> dict[str, Any]:
 
 
 JOBS = (
+    # The morning deal reviews (PLAN-V31 T1-4), after the 6:00 sync and before search ahead:
+    # deals/ahead.py. Off until switched on.
+    JobSpec(
+        key=DEAL_REVIEWS_AHEAD,
+        project="companies",
+        title="Deals: morning reviews",
+        start=start_deal_reviews_ahead,
+        running=deal_reviews_ahead_running,
+        default=DEAL_REVIEWS_AHEAD_DEFAULT,
+        estimate=estimate_deal_reviews_ahead,
+        describe=describe_deal_reviews_ahead,
+        check_settings=check_deal_reviews_ahead_settings,
+    ),
     JobSpec(
         key=SEARCH_AHEAD,
         project="companies",

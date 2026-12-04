@@ -53,6 +53,10 @@ OUTPUT_LIMITS: Final[dict[str, int]] = {
 }
 LOW: Final = "low"
 MAX_OUTPUT_TOKENS: Final = 128_000  # the most Opus, Sonnet and Haiku 5.5 write in one answer
+# The output limit `claude_timeout_seconds` is set for. A request with a bigger limit gets more
+# time in step (48,000 tokens: half as much again), so a long answer at high effort can finish
+# (about 139 tokens a second: 48,000 take some 345 seconds). TBC with Al-khair (A3).
+DEADLINE_TOKENS: Final = 32_000
 # How Claude thinks (PLAN-V31 choice 11): adaptive (it decides when and how much; the default) or
 # between_tools (no thinking before it answers, only short notes between tool calls). The API
 # takes between_tools from Claude Sonnet 5.5 only, at high effort or below; Opus 5.5 can't turn
@@ -147,6 +151,13 @@ class Claude(Protocol):
         max_tokens: int | None = None,
         thinking: Thinking | None = None,
     ) -> Reply[T]: ...
+
+
+def deadline_seconds(timeout: float, max_tokens: int) -> float:
+    """The most one streamed request may take: `timeout` (`claude_timeout_seconds`) up to an
+    output limit of `DEADLINE_TOKENS`, and more in step above it. 300 seconds stay 300 at low
+    and medium effort, and become 450 at high and 600 at xhigh and max."""
+    return timeout * max(1.0, max_tokens / DEADLINE_TOKENS)
 
 
 def output_limit(effort: str) -> int:
@@ -408,10 +419,11 @@ class AnthropicClaude:
         """One request, streamed and read whole, and its request id.
 
         Streaming keeps a long answer safe from the HTTP time-outs (PLAN-V31 choice 6). Two limits
-        end a request that stalls, both `claude_timeout_seconds` (300 by default): nothing at all
-        arrives for that long (the SDK's own time-out; the API sends a ping now and then while
-        Claude thinks), or the answer isn't finished that long after the send. Either way it ends
-        as "Claude took too long to answer", like a request that timed out before streaming.
+        end a request that stalls: nothing at all arrives for `claude_timeout_seconds` (300 by
+        default; the SDK's own time-out, and the API sends a ping now and then while Claude
+        thinks), or the answer isn't finished by its deadline after the send: the same 300
+        seconds, and more for an output limit above 32,000 (`deadline_seconds`). Either way it
+        ends as "Claude took too long to answer", like a request that timed out before streaming.
 
         A busy answer (429, or 529 overloaded) is tried again `BUSY_RETRIES` times after the wait
         Claude asks for: it isn't billed (PLAN-V15 T1-6). Every other error becomes a plain
@@ -421,7 +433,9 @@ class AnthropicClaude:
         for retry in range(BUSY_RETRIES + 1):
             try:
                 async with (
-                    asyncio.timeout(self._timeout_seconds),
+                    asyncio.timeout(
+                        deadline_seconds(self._timeout_seconds, int(params["max_tokens"]))
+                    ),
                     self._client.beta.messages.stream(**params) as stream,
                 ):
                     response: BetaMessage = await stream.get_final_message()

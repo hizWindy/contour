@@ -5,6 +5,8 @@
  * - what HubSpot has, every check, the contacts and the playbook's steps;
  * - the review's states: a moment's wait, reviewing with the wait at Claude, ready, failed,
  *   refused, none that may start, and one already running;
+ * - the quick review (PLAN-V31 T1-3): at once with no request of its own, Claude's review in its
+ *   place once ready, kept when Claude fails, and marked as the checks' alone when none will come;
  * - Update HubSpot: the preview, the 5-second hold with Undo, then the send, once;
  * - Make it a task: the preview and the send with one Idempotency-Key;
  * - Next deal, J and K, in this page's place in the history, in the list's order and with its
@@ -30,6 +32,7 @@ import {
   STARTED_ID,
   TASKS_PATH,
   WORDS,
+  type DealServer,
 } from './fake-server'
 import {
   AMBER,
@@ -46,6 +49,7 @@ import {
   REVIEW_ID,
   WRITE_ID,
 } from './fixtures'
+import { BY_CLAUDE, QUICK_COMING, QUICK_NOTHING, QUICK_ONLY } from './words'
 
 /** 12:00 pm on Monday 30 Nov 2026 in Melbourne (+11:00). */
 const NOW = new Date('2026-11-30T01:00:00Z')
@@ -120,6 +124,16 @@ function reviewPart(): HTMLElement {
 
 function about(): HTMLElement {
   return screen.getByRole('complementary', { name: 'About the deal' })
+}
+
+/** The quick review's "This week" for the red deal: its top flag's action. */
+const QUICK_WEEK = 'Call the main contact this week'
+
+/** A list's items, as their text. */
+function itemsOf(part: HTMLElement, name: string): (string | null)[] {
+  return within(within(part).getByRole('region', { name }))
+    .getAllByRole('listitem')
+    .map((item) => item.textContent)
 }
 
 /** One line of what HubSpot has, by its label. */
@@ -359,6 +373,9 @@ describe.each([
     const part = reviewPart()
     expect(within(part).getByText("The review didn't finish.")).toBeInTheDocument()
     expect(within(part).getByText(WORDS.claudeBusy)).toBeInTheDocument()
+    // The quick review in its place, from the deal's checks.
+    expect(within(part).getByText(QUICK_WEEK)).toBeInTheDocument()
+    expect(within(part).getByText(QUICK_ONLY)).toBeInTheDocument()
     await wait(3000)
     expect(posts(server)).toEqual([])
 
@@ -398,6 +415,10 @@ describe.each([
     // A 409 is a firm no for today: asking again wouldn't change it.
     expect(within(part).queryByRole('button', { name: 'Try again' })).toBeNull()
     expect(within(about()).getByRole('list', { name: 'What the checks found' })).toBeVisible()
+    // The quick review stays under the refusal, and says no review of Claude's is coming.
+    expect(within(part).getByText(QUICK_WEEK)).toBeInTheDocument()
+    expect(within(part).getByText(QUICK_ONLY)).toBeInTheDocument()
+    expect(within(part).queryByText(QUICK_COMING)).toBeNull()
     // Asked once: the page doesn't keep trying.
     await wait(5000)
     expect(sentTo(server, 'POST', START)).toHaveLength(1)
@@ -429,6 +450,150 @@ describe.each([
       await within(part).findByText('Call the CFO before the board meets on Friday.'),
     ).toBeInTheDocument()
     expect(posts(server)).toEqual([])
+  })
+
+  it("opens on a quick review at once, from the deal's checks, with no request of its own (PLAN-V31 T1-3)", async () => {
+    size()
+    exactClock()
+    const server = dealServer()
+    renderDeal()
+    await opened()
+    const part = reviewPart()
+    // At once, in the shape of Claude's review: what to do this week, the next steps (the other
+    // flags' actions, then the playbook's) and what's missing. Never grey lines.
+    expect(within(part).getByText(QUICK_COMING)).toBeInTheDocument()
+    expect(within(part).getByText('Reviewing this deal in a moment.')).toBeInTheDocument()
+    expect(within(part).getByText('This week on this deal:')).toBeInTheDocument()
+    expect(within(part).getByText(QUICK_WEEK)).toBeInTheDocument()
+    expect(itemsOf(part, 'Next steps')).toEqual(['Confirm the budget holder', 'Book a site visit'])
+    expect(itemsOf(part, "What's missing")).toEqual(['Amount', 'Close date'])
+    expect(part.querySelector('[data-slot=skeleton]')).toBeNull()
+    expect(within(part).queryByText(BY_CLAUDE)).toBeNull()
+    // It asked for nothing of its own: only reads, of who is signed in and of the deal's page
+    // (and the next deal's, fetched ahead as before), and no review yet.
+    expect(sentTo(server, 'GET', RED_PAGE)).toHaveLength(1)
+    const reads = ['GET /api/v1/auth/me', `GET ${RED_PAGE}`, `GET ${DEALS_PATH}/${AMBER_ID}`]
+    for (const one of server.sent) expect(reads).toContain(`${one.method} ${one.path}`)
+  })
+
+  it("Claude's review takes the quick review's place once it is ready", async () => {
+    size()
+    exactClock()
+    dealServer({ reads: 1, ahead: null })
+    renderDeal()
+    await opened()
+    const part = reviewPart()
+    await wait(2100)
+    // Reviewing: the line says so, and the quick review stays in view meanwhile.
+    expect(await within(part).findByText('Reviewing this deal.')).toBeInTheDocument()
+    expect(within(part).getByText(QUICK_COMING)).toBeInTheDocument()
+    expect(within(part).getByText(QUICK_WEEK)).toBeInTheDocument()
+    expect(part.querySelector('[data-slot=skeleton]')).toBeNull()
+
+    await wait(2000)
+    expect(within(part).getByText(QUICK_WEEK)).toBeInTheDocument()
+    await wait(2000)
+    expect(
+      await within(part).findByText('Call the CFO before the board meets on Friday.'),
+    ).toBeInTheDocument()
+    expect(within(part).queryByText(QUICK_WEEK)).toBeNull()
+    expect(within(part).queryByText(QUICK_COMING)).toBeNull()
+    expect(within(part).queryByText(QUICK_ONLY)).toBeNull()
+    expect(part.querySelector('[data-slot=quick-review]')).toBeNull()
+    expect(within(part).getByText(BY_CLAUDE)).toBeInTheDocument()
+    expect(itemsOf(part, 'Next steps')).toEqual([
+      'Book a site walk with the CFO.C1Source: Call with the CFO, 12 Nov 2026',
+      'Send the revised floor plan.F5Source: Deal playbook',
+    ])
+  })
+
+  it('a review that fails keeps the quick review, with why and Review again', async () => {
+    size()
+    exactClock()
+    const server = dealServer({ reads: 0, ends: 'failed' })
+    const { user } = renderDeal()
+    await opened()
+    const part = reviewPart()
+    await wait(2100)
+    expect(await within(part).findByText('Reviewing this deal.')).toBeInTheDocument()
+    await wait(2000)
+    expect(await within(part).findByText("The review didn't finish.")).toBeInTheDocument()
+    expect(within(part).getByText(WORDS.claudeBusy)).toBeInTheDocument()
+    // The quick review stays, and no longer says Claude's is on its way.
+    expect(within(part).getByText(QUICK_WEEK)).toBeInTheDocument()
+    expect(itemsOf(part, "What's missing")).toEqual(['Amount', 'Close date'])
+    expect(within(part).getByText(QUICK_ONLY)).toBeInTheDocument()
+    expect(within(part).queryByText(QUICK_COMING)).toBeNull()
+    expect(within(part).queryByText('Reviewing this deal.')).toBeNull()
+
+    await user.click(within(part).getByRole('button', { name: 'Review again' }))
+    await waitFor(() => {
+      expect(sentTo(server, 'POST', START)).toHaveLength(2)
+    })
+    expect(sentTo(server, 'POST', START)[1]?.body).toEqual({ again: true })
+    expect(await within(part).findByText('Reviewing this deal.')).toBeInTheDocument()
+    expect(within(part).getByText(QUICK_COMING)).toBeInTheDocument()
+    expect(within(part).getByText(QUICK_WEEK)).toBeInTheDocument()
+  })
+
+  it.each<[string, Partial<DealServer>, string]>([
+    [
+      'reviews are off',
+      { pages: { [RED_ID]: { review_can_start: false, review_note: WORDS.reviewsOff } } },
+      WORDS.reviewsOff,
+    ],
+    [
+      "the day's limit is reached",
+      { pages: { [RED_ID]: { review_can_start: false, review_note: WORDS.dayCap } } },
+      WORDS.dayCap,
+    ],
+    ['a Viewer opens it', { signIn: 'viewer' }, WORDS.viewerNote],
+  ])(
+    'when no review will come (%s), the quick review says only where it comes from, and why',
+    async (_why, changes, note) => {
+      size()
+      exactClock()
+      const server = dealServer(changes)
+      renderDeal()
+      await opened()
+      const part = reviewPart()
+      expect(within(part).getByText(QUICK_ONLY)).toBeInTheDocument()
+      expect(within(part).queryByText(QUICK_COMING)).toBeNull()
+      expect(within(part).getByText(note)).toBeInTheDocument()
+      expect(within(part).getByText(QUICK_WEEK)).toBeInTheDocument()
+      expect(itemsOf(part, 'Next steps')).toEqual([
+        'Confirm the budget holder',
+        'Book a site visit',
+      ])
+      expect(within(part).queryByText(/^Reviewing this deal/)).toBeNull()
+      expect(within(part).queryByRole('button', { name: 'Review again' })).toBeNull()
+      await wait(3000)
+      expect(posts(server)).toEqual([])
+    },
+  )
+
+  it('a deal whose checks find nothing to act on says so', async () => {
+    size()
+    exactClock()
+    dealServer({
+      pages: {
+        [GREEN_ID]: {
+          checks: [{ id: 'no_contact', state: 'clear', words: null, action: null }],
+          missing: [],
+          missing_words: null,
+          next_steps: [],
+          stage_listed: false,
+          review_can_start: false,
+          review_note: WORDS.reviewsOff,
+        },
+      },
+    })
+    renderDeal(`/deals/${GREEN_ID}?owner=everyone`)
+    await opened('Sample Foods refit')
+    const part = reviewPart()
+    expect(within(part).getByText(QUICK_NOTHING)).toBeInTheDocument()
+    expect(within(part).getByText(QUICK_ONLY)).toBeInTheDocument()
+    expect(within(part).queryByRole('region', { name: 'Next steps' })).toBeNull()
   })
 
   it('Update HubSpot: the preview, 5 seconds with Undo, and Undo sends nothing; then one send', async () => {

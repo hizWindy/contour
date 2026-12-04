@@ -118,6 +118,8 @@ const GROUP_OF: Record<string, GroupId> = {
   deal_review_enabled: 'deals',
   deal_review_cap_usd: 'money',
   deal_review_reuse_days: 'deals',
+  deal_reviews_ahead_cap_usd: 'money', // PLAN-V31 T1-4: the morning deal reviews' own cap
+  deal_reviews_ahead_at_once: 'deals',
   // PLAN-V30 choice 5: Reporting's targets, each TBC with Levi (L2). The BD team's name is the
   // first text setting: a normal text box.
   bd_team_name: 'dashboards',

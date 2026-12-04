@@ -120,6 +120,9 @@ EDITABLE_KEYS: Final[list[str]] = [
     "deal_review_enabled",
     "deal_review_cap_usd",
     "deal_review_reuse_days",
+    # Deal reviews made each morning (PLAN-V31 T1-4)
+    "deal_reviews_ahead_cap_usd",
+    "deal_reviews_ahead_at_once",
     # Property Daily (PLAN-V16)
     "property_daily_enabled",
     "source_pages_per_day",
@@ -166,6 +169,8 @@ CEILINGS: Final[dict[str, str]] = {
     "prep_cap_usd": "hard_company_cap_usd",
     "search_ahead_cap_usd": "hard_daily_cap_usd",
     "deal_review_cap_usd": "hard_daily_cap_usd",  # PLAN-V29 T5-3
+    "deal_reviews_ahead_cap_usd": "hard_daily_cap_usd",  # PLAN-V31 T1-4
+    "deal_reviews_ahead_at_once": "hard_concurrency",
     "run_company_concurrency": "hard_concurrency",
     "run_discover_concurrency": "hard_concurrency",
     "max_concurrent_runs": "hard_concurrency",
@@ -605,10 +610,19 @@ class Settings(BaseSettings):
 
     # --- Deal reviews (PLAN-V29 T5-3, choice 33). Off until Al-khair switches them on (A2). ---
     # One small Claude request on model_prep when a deal is opened (about US$0.02, TBC). The day
-    # cap counts every deal review since midnight in Melbourne: US$5 to start (TBC, A2).
+    # cap counts every deal review people start since midnight in Melbourne: US$5 to start (TBC,
+    # A2).
     deal_review_enabled: StrictBool = False
     deal_review_cap_usd: Decimal = Field(Decimal("5"), ge=Decimal("1"), le=Decimal("100"))
     deal_review_reuse_days: int = Field(7, ge=1, le=30)  # a ready review is reused this long, free
+    # Made ahead each morning (PLAN-V31 T1-4, choice 10): the job `companies.deal_reviews_ahead`,
+    # off until a person switches it on in Schedules. Its own day cap, apart from the cap above:
+    # neither counts the other's reviews. US$5 is about 100 reviews at US$0.05 (TBC, A3). It
+    # writes up to `deal_reviews_ahead_at_once` reviews at a time (3, TBC, A3), but each request
+    # still waits for a place in the Jobs lane (`claude_jobs_concurrency`, 1 today), so 3 at once
+    # needs that lane at 3 too.
+    deal_reviews_ahead_cap_usd: Decimal = Field(Decimal("5"), ge=Decimal("1"), le=Decimal("100"))
+    deal_reviews_ahead_at_once: int = Field(3, ge=1, le=4)
 
     # --- Property Daily and Arealytics (PLAN-V16). Each is off until Al-khair switches it on. ---
     # Our connectors read each tool in a browser of their own (core/browser, core/sources), at a

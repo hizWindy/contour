@@ -105,5 +105,8 @@ describe('the Deals group', () => {
   it("holds the deal review's switch and reuse days, and its cap is under Money", () => {
     expect(DEAL_SETTINGS.map((field) => groupOf(field.key))).toEqual(['deals', 'money', 'deals'])
     expect(groupOf('today_quiet_days')).toBe('notes')
+    // PLAN-V31 T1-4: the morning reviews' cap sits with the other caps, their at-once with Deals
+    expect(groupOf('deal_reviews_ahead_cap_usd')).toBe('money')
+    expect(groupOf('deal_reviews_ahead_at_once')).toBe('deals')
   })
 })

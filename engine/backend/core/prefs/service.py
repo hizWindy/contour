@@ -261,8 +261,8 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "claude_jobs_concurrency": (
         "Claude requests at once for scheduled work",
-        "The morning search ahead, the morning's meeting forms and other work that starts on "
-        "its own.",
+        "The morning deal reviews, the morning search ahead, the morning's meeting forms and "
+        "other work that starts on its own.",
     ),
     "prep_enabled": (
         "Call prep is on",
@@ -301,13 +301,27 @@ TEXT: dict[str, tuple[str, str]] = {
     ),
     "deal_review_cap_usd": (
         "Cap for deal reviews, per day (US$)",
-        "The most all deal reviews together may spend in one day, from midnight in Melbourne. "
-        "It also counts in the cap for one day. US$5 to start, TBC.",
+        "The most the deal reviews people start may spend in one day, from midnight in "
+        "Melbourne. The morning reviews have their own cap. It also counts in the cap for one "
+        "day. US$5 to start, TBC.",
     ),
     "deal_review_reuse_days": (
         "Days a deal review is reused",
         "A ready review of the same deal is shown again for free this long. Review again makes "
-        "a new one.",
+        "a new one. The morning reviews make a deal's review again before it gets this old.",
+    ),
+    # PLAN-V31 T1-4: deal reviews made each morning, by a job in Admin, Schedules.
+    "deal_reviews_ahead_cap_usd": (
+        "Cap for the morning deal reviews, per day (US$)",
+        "The most the morning deal reviews may spend in one day, from midnight in Melbourne. "
+        "It is apart from the cap for the reviews people start. It also counts in the cap for "
+        "one day. US$5 to start, TBC.",
+    ),
+    "deal_reviews_ahead_at_once": (
+        "Morning deal reviews at once",
+        "How many deal reviews the morning job writes at the same time, 1 to 4. Each still waits "
+        "for a place among Claude's requests at once for scheduled work, so 3 at once needs that "
+        "set to 3 too. 3 to start, TBC.",
     ),
     "call_notes_enabled": (
         "Call notes are on",

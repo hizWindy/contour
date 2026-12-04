@@ -32,6 +32,7 @@ from core.claude.client import (
     WebTools,
     after_cut_off,
     build_reply,
+    deadline_seconds,
     next_limit_up,
     output_limit,
 )
@@ -623,6 +624,30 @@ async def test_a_stream_that_stalls_ends_at_the_time_limit_as_too_slow() -> None
     )
     assert isinstance(caught.value.__cause__, anthropic.APITimeoutError)  # what tasks read
     assert not isinstance(caught.value, ClaudeUnavailable)  # one slow answer stops no run
+
+
+def test_a_bigger_output_limit_gets_more_time_to_finish() -> None:
+    """300 seconds stay 300 up to a 32,000-token limit, and grow in step above it, so a long
+    answer at high effort isn't cut off by the clock (PLAN-V31 choice 6, TBC A3)."""
+    assert deadline_seconds(300, output_limit("low")) == 300
+    assert deadline_seconds(300, output_limit("medium")) == 300
+    assert deadline_seconds(300, output_limit("high")) == 450
+    assert deadline_seconds(300, output_limit("max")) == 600
+    assert deadline_seconds(300, 1_000) == 300  # a small limit never gets less time
+
+
+async def test_a_stream_with_a_bigger_limit_may_take_longer() -> None:
+    """A slow answer that a 32,000-token limit would end at 0.2 seconds finishes with the most a
+    model writes, 128,000, whose deadline is four times as long."""
+
+    async def slow() -> AsyncIterator[bytes]:
+        yield sse(events(FINAL)[:2])
+        await asyncio.sleep(0.3)  # past 0.2 seconds, well within 0.8
+        yield sse(events(FINAL)[2:])
+
+    claude = claude_on_a_stream(slow(), timeout=0.2)
+    reply = await claude.ask(system="s", prompt="p", form=Answer, max_tokens=128_000)
+    assert reply.parsed is not None
 
 
 async def test_a_stream_that_goes_quiet_past_the_read_time_out_is_too_slow() -> None:

@@ -183,12 +183,93 @@ describe('the answers in the card header', () => {
     ).toBeInTheDocument()
   })
 
-  it('shows still grey lines while call prep checks the web, and nothing to press', () => {
-    renderAnswers({ script: null, checking: true })
-    expect(screen.queryByRole('button', { name: /^Still there\?/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^News/ })).not.toBeInTheDocument()
-    expect(screen.getAllByText('Call prep is checking.')).toHaveLength(2)
-    expect(screen.getByRole('button', { name: /^Last talk/ })).toBeInTheDocument()
+  it('while call prep checks the web, says so in words, with what we already know (PLAN-V31 T1-3)', async () => {
+    const { user } = renderAnswers({
+      script: null,
+      checking: true,
+      company: company({
+        people: [
+          { id: '201', name: 'Jo Sample', title: null, phone: null, last_activity: '2026-10-12' },
+        ],
+        notes: [
+          {
+            text: 'Northwind opened a second warehouse in Perth.',
+            date: '2026-10-03',
+            found_by: 'lead_finder',
+            url: null,
+          },
+        ],
+      }),
+    })
+    // No grey box: each answer has words, and opens in full like any other.
+    expect(document.querySelector('[data-slot=skeleton]')).toBeNull()
+    const still = screen.getByRole('button', { name: /^Still there\?/ })
+    expect(still).toHaveTextContent('Checking the web')
+    expect(still).toHaveTextContent('Last HubSpot activity 12 Oct 2026.')
+    // News: the Lead Finder's saved note meanwhile, as when there is no web check.
+    const news = screen.getByRole('button', { name: /^News/ })
+    expect(news).toHaveTextContent('Northwind opened a second warehouse in Perth.')
+    expect(news).toHaveTextContent('Saved research, 3 Oct 2026')
+    expect(screen.getByRole('button', { name: /^Last talk/ })).toHaveTextContent('1 Oct 2026')
+
+    await user.click(news)
+    expect(
+      await screen.findByText(
+        'Saved research, 3 Oct 2026. Call prep is checking the web for news.',
+      ),
+    ).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await user.click(still)
+    expect(
+      await screen.findByText('Call prep is checking the web. Last HubSpot activity 12 Oct 2026.'),
+    ).toBeInTheDocument()
+  })
+
+  it('while call prep checks the web with nothing saved, both answers say it is checking', async () => {
+    const { user } = renderAnswers({ script: null, checking: true })
+    expect(document.querySelector('[data-slot=skeleton]')).toBeNull()
+    expect(screen.getByRole('button', { name: /^Still there\?/ })).toHaveTextContent(
+      /^Still there\?Checking the web$/,
+    )
+    const news = screen.getByRole('button', { name: /^News/ })
+    expect(news).toHaveTextContent(/^NewsChecking the web$/)
+    await user.click(news)
+    expect(await screen.findByText('Call prep is checking the web for news.')).toBeInTheDocument()
+  })
+
+  it('with names off, call prep checks no web, so the answers say not checked while it writes', () => {
+    renderAnswers({ script: null, checking: true, facts: facts({ names_ok: false }) })
+    expect(screen.queryByText('Checking the web')).toBeNull()
+    for (const name of [/^Still there\?/, /^News/]) {
+      const answer = screen.getByRole('button', { name })
+      expect(answer).toHaveTextContent('Not checked')
+      expect(answer).toHaveTextContent("Names don't go to Claude yet.")
+    }
+  })
+
+  it("once call prep's script is ready, its answers take the place of the checking words", () => {
+    const sources = new Map(SOURCES.map((source) => [source.id, source]))
+    const answers = (changes: Partial<BeforeYouDialProps>) => (
+      <SourcesContext.Provider value={sources}>
+        <BeforeYouDial
+          company={company()}
+          facts={facts()}
+          script={null}
+          checking
+          person={{ id: '201', name: 'Jason Reeds' }}
+          today={TODAY}
+          {...changes}
+        />
+      </SourcesContext.Provider>
+    )
+    const { rerender } = renderWithProviders(answers({}))
+    expect(screen.getAllByText('Checking the web')).toHaveLength(2)
+    rerender(answers({ script: script(), checking: false }))
+    expect(screen.queryByText('Checking the web')).toBeNull()
+    expect(screen.getByRole('button', { name: /^Still there\?/ })).toHaveTextContent('Still there')
+    expect(screen.getByRole('button', { name: /^News/ })).toHaveTextContent(
+      'ABC Logistics won a A$40M contract.',
+    )
   })
 
   it('asks for the switchboard on a cold call', () => {

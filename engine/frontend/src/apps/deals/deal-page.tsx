@@ -7,7 +7,8 @@
  *   missing ("Missing: amount, close date").
  * - **The review** (`review.tsx`): what to do this week, next steps, what's missing, the fields
  *   the calls can fill with Update HubSpot, and the suggested email with Copy and Make it a task.
- *   It starts once the page has been open a moment, never on a fetch ahead.
+ *   It starts once the page has been open a moment, never on a fetch ahead. Until it is ready, a
+ *   quick review from the deal's checks shows in its place, at once (PLAN-V31 T1-3).
  * - **Beside it:** what HubSpot has (stage, days in it, amount, dates, next step, Contour's own
  *   fields), every check, the contacts, and the stage's good next steps from the playbook.
  * - **Next deal** (and J), and the previous one (K), in the same list. The next deal is fetched
@@ -52,7 +53,7 @@ import {
 } from './params'
 import { RatingMark } from './rating'
 import { ReviewSection } from './review'
-import { ME_ID, NEXT_DEAL, placeWords, PREVIOUS_DEAL } from './words'
+import { firstUpper, ME_ID, NEXT_DEAL, placeWords, PREVIOUS_DEAL } from './words'
 
 function Facts({ lines }: { lines: { label: string; value: ReactNode }[] }) {
   return (
@@ -65,11 +66,6 @@ function Facts({ lines }: { lines: { label: string; value: ReactNode }[] }) {
       ))}
     </dl>
   )
-}
-
-/** Sentence case for a field's label: Contour's own HubSpot fields come as "strong incumbent". */
-function firstUpper(label: string): string {
-  return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
 const notSet = <span className="text-muted-foreground">Not set</span>
