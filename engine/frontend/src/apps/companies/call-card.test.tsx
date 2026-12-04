@@ -13,7 +13,7 @@ import type {
   PrepSource,
   MyLastNote,
 } from '@/api/types'
-import { CAN_LEAVE } from '@/components/ai-working'
+import { AI_MADE, CAN_LEAVE, EDITED_BY_YOU } from '@/components/ai-working'
 import { renderWithProviders } from '@/test/render'
 import { BeforeYouDial, type BeforeYouDialProps } from './before-you-dial'
 import { SourcesContext } from './guide-sources'
@@ -631,6 +631,20 @@ describe('"Research again" in the script header', () => {
   it('leaves out the web check while names stay off: the stage counts past it', () => {
     renderHeader({ madeFrom: 'hubspot', prep: undefined, namesOk: false, running: true, stage: 2 })
     expect(prepSteps()).toEqual(['Reading HubSpot, done', 'Writing the script, in progress'])
+  })
+
+  it("marks Claude's script as AI's, or as yours once you changed a line (PLAN-V31 T2-5)", () => {
+    const { unmount } = renderHeader()
+    expect(screen.getByText(AI_MADE)).toBeInTheDocument()
+    unmount()
+    renderHeader({ edited: true })
+    expect(screen.getByText(EDITED_BY_YOU)).toBeInTheDocument()
+    expect(screen.queryByText(AI_MADE)).not.toBeInTheDocument()
+  })
+
+  it('puts no AI-made mark on the script written from our HubSpot copy', () => {
+    renderHeader({ madeFrom: 'hubspot', prep: undefined })
+    expect(document.querySelector('[data-slot=ai-made]')).toBeNull()
   })
 
   it('shows no piece once call prep is done', () => {

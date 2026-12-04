@@ -13,6 +13,8 @@
  *   and how many are ahead at Claude (PLAN-V26 T1-2). With names off there is no web check, so
  *   its step isn't shown.
  * - **On a phone** the button is full width under the title.
+ * - **Claude's script carries the AI-made mark** (PLAN-V31 T2-5): "Written by AI. Check it before
+ *   you send it.", and "Edited by you" once the person changed a line of it (`scriptEdited`).
  * - **Written before the research report** (PLAN-V29 T3-4): a prep older than the company's fresh
  *   research report says so, as the tone hint does, and Research again writes one with it. It is
  *   never made again by itself (TBC with Al-khair: reuse the older one for free, or not).
@@ -21,7 +23,7 @@ import { RefreshCw } from 'lucide-react'
 import { useId } from 'react'
 import type { ToneKey } from '@/api/hooks/script'
 import type { PrepOut, StyleUsed } from '@/api/types'
-import { AiWorking, aiTask, readingNow } from '@/components/ai-working'
+import { AiMadeMark, AiWorking, aiTask, readingNow } from '@/components/ai-working'
 import { Button } from '@/components/ui/button'
 import { formatRelative, formatTime } from '@/lib/format'
 import { formatMoney } from '@/lib/money'
@@ -73,6 +75,8 @@ function madeWords(prep: PrepOut, now: Date = new Date()): string {
 
 export interface ScriptHeaderProps {
   madeFrom: CallGuide['madeFrom']
+  /** The person changed a line of Claude's script: its mark says "Edited by you". */
+  edited?: boolean
   /** The company's name, for "Researching Northwind". */
   company: string
   /** Call prep's prep for this call, once there is one. */
@@ -142,6 +146,9 @@ export function ScriptHeader(props: ScriptHeaderProps) {
           <p role="status" className="text-caption text-muted-foreground">
             {statusWords(props)}
           </p>
+          {props.madeFrom === 'claude' ? (
+            <AiMadeMark edited={props.edited} className="basis-full" />
+          ) : null}
           {copy ? <p className="basis-full text-caption text-foreground">{copy}</p> : null}
           {tone ? <p className="basis-full text-caption text-foreground">{tone}</p> : null}
           {before ? <p className="basis-full text-caption text-foreground">{before}</p> : null}

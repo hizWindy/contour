@@ -80,6 +80,7 @@ import { guideText } from './playbook'
 import { CallingRow, QuickLook } from './quick-look'
 import { SalesScript, SalesScriptPending } from './sales-script'
 import { SCRIPT_TITLE_ID, ScriptHeader } from './script-header'
+import { scriptEdited } from './script-layers'
 import { useGuide } from './use-guide'
 
 const COPIED_MS = 2000
@@ -623,6 +624,7 @@ export function PrepSheet({ target, onClose, onChangeTarget, onOpenCompany }: Pr
                     >
                       <ScriptHeader
                         madeFrom={guide.madeFrom}
+                        edited={scriptEdited(guide)}
                         company={companyName}
                         prep={prep.data}
                         enabled={enabled}
