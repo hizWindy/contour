@@ -1,8 +1,7 @@
 /**
  * Reporting on Home (PLAN-V31 T3-2, choice 25): a slim card for "how are we doing", after the
  * Lead Finder's and Companies' cards. One line for each module this person may open, with its
- * status in its word and icon, each a link into the module (whole team). Its headline number joins
- * the line once the server sends it (TBC: the backend lane's `headline_name` and `headline_value`).
+ * status in its word and icon and its headline number, each a link into the module (whole team).
  *
  * - **In the first visit:** only this frame: the title and "Open", drawn at once. The lines load
  *   late (`home-lines.tsx`), so the Reporting hooks stay out of the first visit, as the tab's own
@@ -39,7 +38,10 @@ function ReportingPending() {
       <span className="sr-only">{LOADING_REPORTING}</span>
       {Array.from({ length: count }, (_, index) => (
         <span key={index} aria-hidden="true" className={LINE}>
-          <span className={cn('block h-5 w-1/2 rounded-sm', shown ? 'bg-muted' : 'invisible')} />
+          <span className={cn('flex flex-1 flex-col gap-1', !shown && 'invisible')}>
+            <span className="block h-5 w-1/2 rounded-sm bg-muted" />
+            <span className="block h-4 w-1/3 rounded-sm bg-muted" />
+          </span>
         </span>
       ))}
     </div>

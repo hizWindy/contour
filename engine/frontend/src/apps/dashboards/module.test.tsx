@@ -264,7 +264,7 @@ describe('Home (PLAN-V31 T3-2, choice 25)', () => {
     })
   }
 
-  it('has a slim Reporting card: a line for each module with its status, each opening it', async () => {
+  it('has a slim Reporting card: a line for each module with its headline and status, each opening it', async () => {
     asLaptop()
     dashboardServer({
       me: meAs('admin', []),
@@ -276,13 +276,31 @@ describe('Home (PLAN-V31 T3-2, choice 25)', () => {
       'href',
       '/reporting',
     )
-    // The server's order, whole team, each with its status in its word (and its icon).
+    // The server's order, whole team, each with its headline number, what that counts, and its
+    // status in its word (and its icon).
     expect(await linesOf(card)).toEqual([
-      ['/reporting/overview', 'OverviewOn track'],
-      ['/reporting/bd', 'BD pipelineBehind'],
-      ['/reporting/sales', 'Sales pipelineWatch'],
+      ['/reporting/overview', 'Overview, First meetings booked: 3, On track'],
+      ['/reporting/bd', 'BD pipeline, First meetings booked: 3, Behind'],
+      ['/reporting/sales', 'Sales pipeline, Won this quarter: A$900K, Watch'],
     ])
     expect(within(card).getAllByRole('listitem')[1]?.querySelector('svg')).not.toBeNull()
+  })
+
+  it('shows no number on a line whose headline couldn’t be counted just now', async () => {
+    asLaptop()
+    dashboardServer({
+      me: meAs('admin', []),
+      list: listOf([
+        { ...BD_MODULE, headline_name: null, headline_value: null },
+        { ...SALES_MODULE, status: null, status_word: null },
+      ]),
+    })
+    renderAt('/')
+    const card = await reportingCard()
+    expect(await linesOf(card)).toEqual([
+      ['/reporting/bd', 'BD pipeline, Behind'],
+      ['/reporting/sales', 'Sales pipeline, Won this quarter: A$900K'],
+    ])
   })
 
   it('shows only the modules the person may see, and asks for the whole team’s list', async () => {
@@ -294,7 +312,9 @@ describe('Home (PLAN-V31 T3-2, choice 25)', () => {
     })
     renderAt('/')
     const card = await reportingCard()
-    expect(await linesOf(card)).toEqual([['/reporting/bd', 'BD pipelineBehind']])
+    expect(await linesOf(card)).toEqual([
+      ['/reporting/bd', 'BD pipeline, First meetings booked: 3, Behind'],
+    ])
     expect(asked(server, 'GET', '/dashboards').map((one) => one.search)).toEqual(['?scope=team'])
     // Home asks for no module's numbers: only the tab does.
     expect(asked(server, 'GET', '/dashboards/bd')).toEqual([])

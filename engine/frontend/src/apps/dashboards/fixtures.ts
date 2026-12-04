@@ -390,6 +390,8 @@ export const BD_MODULE: DashboardModule = {
   status_word: 'Behind',
   amber: 2,
   starred: false,
+  headline_name: 'First meetings booked',
+  headline_value: '3',
 }
 
 export const OVERVIEW_MODULE: DashboardModule = {
@@ -400,6 +402,9 @@ export const OVERVIEW_MODULE: DashboardModule = {
   status_word: 'On track',
   amber: 0,
   starred: false,
+  // The headline of the module to look at first (the backend's words).
+  headline_name: 'First meetings booked',
+  headline_value: '3',
 }
 
 export const SALES_MODULE: DashboardModule = {
@@ -410,6 +415,8 @@ export const SALES_MODULE: DashboardModule = {
   status_word: 'Watch',
   amber: 1,
   starred: false,
+  headline_name: 'Won this quarter',
+  headline_value: 'A$900K',
 }
 
 /** The list with BD only: one module, so no switcher. */
