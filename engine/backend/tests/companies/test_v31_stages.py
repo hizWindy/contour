@@ -15,6 +15,7 @@ where it failed, with the error words. Also here: the numbers for "what it's doi
 own test, in test_v31_stages_table.py.
 """
 
+import asyncio
 import uuid
 from collections.abc import Awaitable, Callable, Iterator
 from dataclasses import dataclass
@@ -39,15 +40,20 @@ from apps.companies.deals.review import (
     start_review,
 )
 from apps.companies.deals.service import review_now
+from apps.companies.meeting_form import MeetingFormRunner
+from apps.companies.meeting_store import FORM_STEPS, form_stage
 from apps.companies.prep import PrepRunner
 from apps.companies.tables import Prep
 from core.ai_work import StageCount
 from core.api.deps import settings_dependency
-from core.claude.client import Claude, Reply, Thinking, WebTools
+from core.claude.client import Claude, ClaudeError, Reply, Thinking, WebTools
+from core.config import Settings
 from core.hubspot.models import HubSpotCompany
 from core.memory.models import EMBEDDING_DIM, MemoryItem
 from tests.companies.helpers import add, signed_in_as
+from tests.companies.test_call_notes_api import notes_settings
 from tests.companies.test_deal_review import ON, northwind
+from tests.companies.test_meeting_form import FormClaude, Meetings, a_client, form_of, started
 from tests.companies.test_prep import (
     NEWS_URL,
     PREPS,
@@ -349,3 +355,79 @@ async def test_a_prep_stopped_by_its_cap_stops_at_the_web_check_with_its_words(
     done = run.done
     assert (done["status"], done["stage"], done["usual_seconds"]) == ("failed", 1, None)
     assert "US$0.10 cap" in done["error"]
+
+
+# --- The pre-read --------------------------------------------------------------------------------
+
+
+@dataclass
+class Drafts:
+    runner: MeetingFormRunner
+    claude: FormClaude
+
+
+@pytest.fixture
+def drafts(world: World) -> Drafts:
+    """Meetings on, made-up meetings, and a pre-read runner with a fake Claude."""
+    world.app.dependency_overrides[settings_dependency] = lambda: notes_settings(
+        meeting_forms_enabled=True
+    )
+    meetings = Meetings()
+    world.app.state.meeting_source = meetings.source()
+    claude = FormClaude()
+
+    async def settings_now(_: AsyncSession) -> Settings:
+        return Settings(_env_file=None, meeting_form_cap_usd=Decimal("0.10"))
+
+    runner = MeetingFormRunner(
+        sessions=world.factory,
+        claude=lambda: claude,
+        meetings=meetings.source(),
+        settings=settings_now,
+        clock=lambda: world.clock.now,
+    )
+    world.app.state.meeting_form_runner = runner
+    return Drafts(runner, claude)
+
+
+@pytest.mark.integration
+async def test_a_pre_read_saves_each_step_as_it_starts_with_its_usual_time(
+    world: World, drafts: Drafts
+) -> None:
+    await a_client(world)
+    await add_logged(world.factory, "meetings:form", (9_000, 11_000, 12_000, 13_000, 14_000))
+    drafts.claude.gate = asyncio.Event()
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        form = await started(client, meeting_id="9101")
+        await asyncio.wait_for(drafts.claude.waiting.wait(), timeout=10)
+        writing = await form_of(client, form)
+        drafts.claude.gate.set()
+        await drafts.runner.wait()
+        ready = await form_of(client, form)
+    assert (form["status"], form["stage"]) == ("drafting", 0)  # reading HubSpot
+    assert (writing["status"], writing["stage"]) == ("drafting", 1)  # writing the summaries
+    assert writing["facts"] and writing["usual_seconds"] == 12
+    assert (ready["status"], ready["stage"], ready["usual_seconds"]) == ("draft", 3, None)
+
+
+@pytest.mark.integration
+async def test_a_failed_pre_read_stops_at_the_summaries_with_its_words(
+    world: World, drafts: Drafts
+) -> None:
+    await a_client(world)
+    drafts.claude.answers = [ClaudeError("Claude failed", "A made-up error.")]
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        form = await started(client, meeting_id="9101")
+        await drafts.runner.wait()
+        failed = await form_of(client, form)
+    assert (failed["status"], failed["stage"], failed["usual_seconds"]) == ("failed", 1, None)
+    assert failed["error"].startswith("The summaries weren't written: the AI service")
+
+
+def test_a_pre_reads_stage_lines_up_with_what_the_website_read_before() -> None:
+    assert form_stage("drafting", has_facts=False) == 0  # reading HubSpot
+    assert form_stage("drafting", has_facts=True) == 1  # writing the summaries
+    assert form_stage("failed", has_facts=False) == 0  # stopped at reading HubSpot
+    assert form_stage("failed", has_facts=True) == 1  # stopped at writing the summaries
+    assert form_stage("draft", has_facts=True) == FORM_STEPS == 3  # ready for you to check
+    assert form_stage("sent", has_facts=True) == 3

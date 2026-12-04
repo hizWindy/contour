@@ -1214,6 +1214,10 @@ class MeetingFormOut(Out):
     """A pre-read: the meeting, the facts, the three summaries, the rep's two blanks, and who it
     went to."""
 
+    # PLAN-V31 T2-2's two are left out of `required` in the website's types, so its pre-read data
+    # written before them still type-checks. The API always sends them.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("stage", "usual_seconds"))
+
     id: uuid.UUID
     meeting: FormMeeting
     status: FormStatus
@@ -1227,6 +1231,19 @@ class MeetingFormOut(Out):
     hubspot_copy: HubSpotCopy | None = Field(description="None until it is sent")
     cost_usd: Decimal
     error: str | None = Field(description="Why the draft failed, in plain words")
+    stage: int = Field(
+        0,
+        description="How many of its 3 steps are done (PLAN-V31): reading HubSpot, writing the "
+        "summaries, ready for you to check. 0 while drafting with no facts yet, 1 once the facts "
+        "are in, 3 for a draft or a sent one. A failed draft stops at the step it reached",
+        json_schema_extra=no_default_in_types,
+    )
+    usual_seconds: int | None = Field(
+        None,
+        description="While it drafts: how long a draft usually takes, in seconds (the median of "
+        "the last 30 days). None with fewer than 5 timed drafts, and once it ends",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 FORM_SUMMARY_MAX_CHARS = 2_000

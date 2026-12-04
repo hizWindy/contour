@@ -10163,11 +10163,21 @@ export interface components {
             /** Sent To */
             sent_to: components["schemas"]["FormRecipient"][];
             /**
+             * Stage
+             * @description How many of its 3 steps are done (PLAN-V31): reading HubSpot, writing the summaries, ready for you to check. 0 while drafting with no facts yet, 1 once the facts are in, 3 for a draft or a sent one. A failed draft stops at the step it reached
+             */
+            stage?: number;
+            /**
              * Status
              * @enum {string}
              */
             status: "drafting" | "draft" | "sent" | "failed";
             summaries: components["schemas"]["FormSummaries"];
+            /**
+             * Usual Seconds
+             * @description While it drafts: how long a draft usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed drafts, and once it ends
+             */
+            usual_seconds?: number | null;
         };
         /**
          * MeetingFormPatch
