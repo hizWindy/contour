@@ -4848,6 +4848,11 @@ export interface components {
              */
             source: "mic" | "typed" | "transcript";
             /**
+             * Stage
+             * @description How many of Claude's 2 steps are done (PLAN-V31): reading the note, sorting it. The step after them is under way, while the status is `sorting`. A failed sort stops at the step it failed at, with why in `unsure`. None when Claude never sorted it: the AI was off, or the call has no company yet
+             */
+            stage?: number | null;
+            /**
              * Status
              * @enum {string}
              */
@@ -4866,6 +4871,11 @@ export interface components {
              * @description When something needs a look before sending, in plain words. These notes sort first
              */
             unsure: string | null;
+            /**
+             * Usual Seconds
+             * @description While it is sorted: how long a sort usually takes, in seconds (the median of the last 30 days). None with fewer than 5 timed sorts, and once it ends
+             */
+            usual_seconds?: number | null;
         };
         /** CallNotePage */
         CallNotePage: {

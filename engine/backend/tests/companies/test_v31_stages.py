@@ -42,6 +42,8 @@ from apps.companies.deals.review import (
 from apps.companies.deals.service import review_now
 from apps.companies.meeting_form import MeetingFormRunner
 from apps.companies.meeting_store import FORM_STEPS, form_stage
+from apps.companies.note_store import notes_out
+from apps.companies.notes import SORT_FAILED, NoteSorter
 from apps.companies.prep import PrepRunner
 from apps.companies.tables import Prep
 from core.ai_work import StageCount
@@ -51,9 +53,13 @@ from core.config import Settings
 from core.hubspot.models import HubSpotCompany
 from core.memory.models import EMBEDDING_DIM, MemoryItem
 from tests.companies.helpers import add, signed_in_as
-from tests.companies.test_call_notes_api import notes_settings
+from tests.companies.test_call_notes_api import NOT_REAL_KEY, log_call, notes_settings
+from tests.companies.test_call_notes_api import a_company as a_call_company
 from tests.companies.test_deal_review import ON, northwind
 from tests.companies.test_meeting_form import FormClaude, Meetings, a_client, form_of, started
+from tests.companies.test_notes import NOTE, a_note, sorter_for, the_note
+from tests.companies.test_notes import FakeClaude as NoteClaude
+from tests.companies.test_notes import a_company as a_notes_company
 from tests.companies.test_prep import (
     NEWS_URL,
     PREPS,
@@ -431,3 +437,87 @@ def test_a_pre_reads_stage_lines_up_with_what_the_website_read_before() -> None:
     assert form_stage("failed", has_facts=True) == 1  # stopped at writing the summaries
     assert form_stage("draft", has_facts=True) == FORM_STEPS == 3  # ready for you to check
     assert form_stage("sent", has_facts=True) == 3
+
+
+# --- Call notes ----------------------------------------------------------------------------------
+
+
+@pytest.mark.integration
+async def test_a_call_note_saves_each_step_as_it_starts(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    await a_notes_company(session_factory)
+    await add_logged(session_factory, "notes:sort", (3_000, 4_000, 4_400, 5_000, 6_000))
+    claude = NoteClaude()
+    claude.gate = asyncio.Event()
+    sorter = sorter_for(session_factory, claude)
+    note_id = await a_note(session_factory, NOTE, stage=0)  # as a new note starts its sort
+    sorter.start(note_id)
+    await asyncio.wait_for(claude.waiting.wait(), timeout=10)
+    sorting = await the_note(session_factory, note_id)
+    async with session_factory() as db:
+        (answer,) = await notes_out(db, [sorting])
+    claude.gate.set()
+    await sorter.wait()
+    done = await the_note(session_factory, note_id)
+
+    assert (sorting.status, sorting.stage) == ("sorting", 1)  # read: Claude sorts it
+    assert (answer.stage, answer.usual_seconds) == (1, 4)
+    assert (done.status, done.sorted_by, done.stage) == ("to_confirm", "ai", 2)
+    async with session_factory() as db:
+        (sorted_answer,) = await notes_out(db, [done])
+    assert (sorted_answer.stage, sorted_answer.usual_seconds) == (2, None)
+
+
+@pytest.mark.integration
+async def test_a_failed_sort_stops_at_sorting_with_its_words(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    await a_notes_company(session_factory)
+    note_id = await a_note(session_factory, NOTE, stage=0)
+    failing = NoteClaude(ClaudeError("Claude is busy", "A made-up error."))
+    await sorter_for(session_factory, failing).run(note_id)
+    note = await the_note(session_factory, note_id)
+    assert (note.status, note.sorted_by, note.stage) == ("to_confirm", "person", 1)
+    async with session_factory() as db:
+        (answer,) = await notes_out(db, [note])
+    assert (answer.stage, answer.unsure) == (1, SORT_FAILED)
+
+
+@pytest.mark.integration
+async def test_a_note_claude_never_sorts_has_no_stage(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    await a_notes_company(session_factory)
+    note_id = await a_note(session_factory, NOTE, stage=0)
+    claude = NoteClaude()
+    # The AI was switched off between the save and the sort: the rep sorts it, free.
+    await sorter_for(session_factory, claude, call_notes_ai_enabled=False).run(note_id)
+    note = await the_note(session_factory, note_id)
+    assert (note.status, note.sorted_by, note.stage) == ("to_confirm", "person", None)
+    assert claude.asked == []
+
+
+@pytest.mark.integration
+async def test_logging_a_call_starts_its_stage_only_when_claude_sorts_it(world: World) -> None:
+    await a_call_company(world)
+    chosen: dict[str, Any] = {}
+    world.app.dependency_overrides[settings_dependency] = lambda: notes_settings(**chosen)
+    claude = NoteClaude()
+    claude.gate = asyncio.Event()
+
+    async def ai_on(_: Any) -> Settings:
+        return notes_settings(call_notes_ai_enabled=True, anthropic_api_key=NOT_REAL_KEY)
+
+    sorter = NoteSorter(
+        sessions=world.factory, claude=lambda: claude, settings=ai_on, clock=lambda: world.clock.now
+    )
+    world.app.state.note_sorter = sorter
+    async with signed_in_as(world, "mia", ["companies"]) as client:
+        by_hand = await log_call(client)  # the AI is off
+        chosen.update(call_notes_ai_enabled=True, anthropic_api_key=NOT_REAL_KEY)
+        saved = await log_call(client, contact_id="c202", outcome=None)
+        claude.gate.set()
+        await sorter.wait()
+    assert (by_hand["status"], by_hand["stage"]) == ("to_confirm", None)
+    assert (saved["status"], saved["stage"]) == ("sorting", 0)  # reading the note

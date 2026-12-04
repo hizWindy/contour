@@ -770,9 +770,11 @@ class CallNoteStep(Out):
 
 
 class CallNoteOut(Out):
-    # company_heard was added in PLAN-V24: the API always sends it, and the website's types leave
-    # it optional.
-    model_config = ConfigDict(json_schema_extra=optional_in_types("company_heard"))
+    # company_heard was added in PLAN-V24, and stage and usual_seconds in PLAN-V31: the API always
+    # sends them, and the website's types leave them optional.
+    model_config = ConfigDict(
+        json_schema_extra=optional_in_types("company_heard", "stage", "usual_seconds")
+    )
 
     id: uuid.UUID
     company_key: str | None = Field(
@@ -807,6 +809,20 @@ class CallNoteOut(Out):
     made_by: str | None = Field(description="Who logged it. None with sign-in off")
     created_at: datetime
     confirmed_at: datetime | None
+    stage: int | None = Field(
+        None,
+        description="How many of Claude's 2 steps are done (PLAN-V31): reading the note, sorting "
+        "it. The step after them is under way, while the status is `sorting`. A failed sort stops "
+        "at the step it failed at, with why in `unsure`. None when Claude never sorted it: the AI "
+        "was off, or the call has no company yet",
+        json_schema_extra=no_default_in_types,
+    )
+    usual_seconds: int | None = Field(
+        None,
+        description="While it is sorted: how long a sort usually takes, in seconds (the median of "
+        "the last 30 days). None with fewer than 5 timed sorts, and once it ends",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class CallNotePage(Out):
