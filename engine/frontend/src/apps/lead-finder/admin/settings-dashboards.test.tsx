@@ -29,12 +29,15 @@ const RUN_CAP: SettingField = {
   nullable: false,
 }
 
-/** A model left blank: the main model. */
-const MODEL_WHY: SettingField = {
+/**
+ * A model left blank: the main model. The model for call prep, a shared one that stays in its
+ * group (Why now's own model is its row in the AI tasks since PLAN-V31 T1-5).
+ */
+const MODEL_PREP: SettingField = {
   ...RUN_CAP,
-  key: 'model_why',
-  label: 'Model for Why now',
-  description: 'The model that writes Why now.',
+  key: 'model_prep',
+  label: 'Model for call prep',
+  description: 'The model that writes call prep.',
   type: 'choice_or_null',
   min: null,
   max: null,
@@ -112,7 +115,7 @@ const WEIGHT: SettingField = {
   value: 20,
 }
 
-const FIELDS = [RUN_CAP, MODEL_WHY, TEAM_NAME, FIRST_MEETINGS, CALLS, QUARTER, WEIGHT]
+const FIELDS = [RUN_CAP, MODEL_PREP, TEAM_NAME, FIRST_MEETINGS, CALLS, QUARTER, WEIGHT]
 
 function server(): Call[] {
   return mockApi({
@@ -165,7 +168,7 @@ describe.each([
       within(groups)
         .getAllByRole('radio')
         .map((radio) => radio.textContent),
-    ).toEqual(['Money', 'Why now', 'Dashboards targets'])
+    ).toEqual(['Money', 'Call prep', 'Dashboards targets'])
     expect(list.getByLabelText('BD target: calls a rep a week')).toHaveValue('14')
     expect(list.queryByLabelText('Cap for one run (US$)')).toBeNull()
     expect(screen.getByText(/^Targets show on the dashboards at once\./)).toBeInTheDocument()
@@ -256,9 +259,9 @@ describe.each([
     width()
     server()
     const { user, groups } = await openTargets()
-    await user.click(within(groups).getByRole('radio', { name: 'Why now' }))
-    const why = within(await screen.findByRole('list', { name: 'Why now' }))
-    expect(why.getByText('Model for Why now').closest('li')).toHaveTextContent(
+    await user.click(within(groups).getByRole('radio', { name: 'Call prep' }))
+    const prep = within(await screen.findByRole('list', { name: 'Call prep' }))
+    expect(prep.getByText('Model for call prep').closest('li')).toHaveTextContent(
       'Default The main model',
     )
   })
