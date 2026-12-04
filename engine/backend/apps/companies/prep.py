@@ -78,7 +78,9 @@ from core.claude.client import (
     ClaudeRefused,
     ClaudeUnavailable,
     Reply,
+    SecondTry,
     WebTools,
+    after_cut_off,
     claude_holder,
 )
 from core.company_leads import CompanyLeads
@@ -94,6 +96,9 @@ APP = "companies"
 # prep-5 (12 Nov): the relationship stage sets the opener (PLAN-V15 T3-3), and the tone preset
 # starts the style notes, with Claude's own tone line in the answer (T3-5).
 PROMPT_VERSION = "prep-6"  # prep-6: the research report's facts, R1, R2 ... (PLAN-V29)
+# Added to the prompt of the second try after a form miss. A cut-off's second try sends the
+# same prompt at low effort instead (PLAN-V31 choice 7).
+FORM_MISS = "\n\nYour last answer didn't fit the form. Answer in the form."
 LINE_CHARS = 400
 FOLLOW_UP_CHARS = 200
 MAX_FOLLOW_UPS = 3
@@ -730,7 +735,9 @@ class PrepRunner:
         web: bool,
         context: PrepContext,
         subject: str | None,
+        again: SecondTry | None = None,
     ) -> Reply[PrepAnswer]:
+        """One request. `again` holds a cut-off's second try settings (PLAN-V31 choice 7)."""
         if web:
             granted = budget.reserve_request(context.max_searches)
         else:
@@ -745,7 +752,9 @@ class PrepRunner:
                     form=PrepAnswer,
                     web=_web_tools(granted) if web else None,
                     model=context.model,
+                    effort=again.effort if again is not None else None,
                     max_continues=1,
+                    max_tokens=again.max_tokens if again is not None else None,
                 )
         except BaseException:
             if granted:
@@ -818,14 +827,19 @@ class PrepRunner:
             web_checked = web and reply.usage.web_searches > 0
             if reply.parsed is None:
                 # One more try without the web, if the cap allows. The pages found stay valid.
+                # A cut-off sends the same prompt at low effort (`after_cut_off`, PLAN-V31
+                # choice 7). A form miss or a refusal keeps the second try it always had, which
+                # asks for the form.
+                again = after_cut_off(reply)
                 reply = await self._ask(
                     session,
                     prep,
                     budget,
-                    prompt=prompt + "\n\nYour last answer didn't fit the form. Answer in the form.",
+                    prompt=prompt if again is not None else prompt + FORM_MISS,
                     web=False,
                     context=context,
                     subject=subject,
+                    again=again,
                 )
             if reply.parsed is None:
                 raise _Plain(INCOMPLETE, code="incomplete")

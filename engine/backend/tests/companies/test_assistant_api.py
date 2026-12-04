@@ -39,7 +39,7 @@ from core.api.deps import settings_dependency
 from core.auth import admin
 from core.auth.features import Feature
 from core.auth.models import User
-from core.claude.client import ClaudeError, Reply, WebTools
+from core.claude.client import ClaudeError, Reply, Thinking, WebTools
 from core.claude.daily import DailyLimitReached
 from core.claude.pricing import Usage
 from core.hubspot.matching import forget_loaded_copy
@@ -94,6 +94,8 @@ class CommandClaude:
         model: str | None = None,
         effort: str | None = None,
         max_continues: int | None = None,
+        max_tokens: int | None = None,
+        thinking: Thinking | None = None,
     ) -> Reply[T]:
         self.asked.append(
             {

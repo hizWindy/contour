@@ -28,7 +28,7 @@ from core.runs.manager import RunManager, run_key
 from core.schedules.jobs import JobContext, JobResult, JobSpec
 from core.schedules.runner import Scheduler
 from core.work import LANES, Lane, Work
-from tests.core.test_claude import FINAL, Answer
+from tests.core.test_claude import FINAL, Answer, streamed
 
 KEYS = tuple(f"claude_{lane}_concurrency" for lane in LANES)
 SOMEONE = uuid.UUID(int=7)
@@ -48,7 +48,7 @@ class Network:
             self.started.append(name)
             self.one_more.set()
             await self.go.setdefault(name, asyncio.Event()).wait()
-            return httpx2.Response(200, json=FINAL.to_dict())
+            return streamed(FINAL)
 
         transport = httpx2.MockTransport(handler)
         sdk = anthropic.AsyncAnthropic(

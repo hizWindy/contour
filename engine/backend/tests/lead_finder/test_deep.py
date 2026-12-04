@@ -18,7 +18,7 @@ from apps.lead_finder.deep import (
 )
 from apps.lead_finder.fields import Note
 from core.claude.budget import Budget
-from core.claude.client import ClaudeError, ClaudeUnavailable, Reply, Source, WebTools
+from core.claude.client import ClaudeError, ClaudeUnavailable, Reply, Source, Thinking, WebTools
 from core.claude.pricing import Usage
 
 DEEP_MODEL = "claude-sonnet-5-5"
@@ -95,6 +95,8 @@ class DeepClaude:
         model: str | None = None,
         effort: str | None = None,
         max_continues: int | None = None,
+        max_tokens: int | None = None,
+        thinking: Thinking | None = None,
     ) -> Reply[T]:
         assert form is DeepAnswer
         assert web is not None

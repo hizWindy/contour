@@ -26,6 +26,7 @@ from core.claude.client import (
     ClaudeRefused,
     ClaudeUnavailable,
     Reply,
+    WebTools,
 )
 from core.claude.daily import (
     NO_ID_SECONDS,
@@ -256,16 +257,6 @@ async def test_remaining_is_the_cap_less_spent_and_held_and_never_negative(
     assert whole_cents(D("4.749")) == D("4.74")  # rounded down: never more than is left
 
 
-async def test_has_room_counts_the_holds_already_taken(log: Log, clock: Clock) -> None:
-    log.total = D("8")
-    limit = cap(clock)
-    async with limit.reserve():  # 8 spent + 1 held
-        assert await limit.has_room()
-        log.total = D("9.5")
-        assert await limit.remaining(fresh=True) == D("0")  # the log moved on
-        assert not await limit.has_room()  # 9.5 spent + 1 held is over 10
-
-
 async def test_configure_changes_the_cap_and_the_hold_for_the_next_request(
     log: Log, clock: Clock
 ) -> None:
@@ -293,10 +284,54 @@ async def test_the_client_checks_the_limit_before_it_sends(log: Log, clock: Cloc
     shared = cap(clock, limit="50", reserve="0.80")
     claude = claude_that_answers(sent, FINAL, daily=shared)
 
-    with pytest.raises(DailyLimitReached):
+    with pytest.raises(DailyLimitReached) as caught:
         await claude.ask(system="s", prompt="p", form=Answer)
     assert sent == []  # refused before anything was sent (or billed)
     assert shared.held_usd == 0
+    assert (caught.value.title, caught.value.detail) == (
+        "Today's Claude limit is reached",
+        "Nothing was sent. It frees up as older spending passes 24 hours. An admin can raise "
+        "the limit.",
+    )
+
+
+async def test_a_started_answer_finishes_even_when_the_daily_limit_fills_during_it(
+    log: Log, clock: Clock
+) -> None:
+    """PLAN-V31 choice 8: a limit refuses a request before it starts, never half-way. Here other
+    spending fills the day while a paused turn waits: the turn is still sent on and finishes, its
+    cost is counted after, and the next request can't start, with the limit's words."""
+    import anthropic
+
+    from tests.core.test_claude import PAUSED, streamed
+
+    sent: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request)
+        if len(sent) == 1:
+            log.total = D("60")  # someone else's research filled the US$50 day meanwhile
+            return streamed(PAUSED, request_id="req_part_1")
+        return streamed(FINAL, request_id="req_part_2")
+
+    sdk = anthropic.AsyncAnthropic(
+        api_key="test-key", http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
+    )
+    shared = cap(clock, limit="50", reserve="0.80", cache_seconds=0)
+    claude = AnthropicClaude(client=sdk, daily=shared)
+
+    reply = await claude.ask(
+        system="s", prompt="p", form=Answer, web=WebTools(3, 2), max_continues=1
+    )
+    assert reply.parsed == Answer(city="Perth")
+    assert len(sent) == 2  # the paused turn went on past the full limit
+    assert await shared.spent_usd() == D("60") + reply.cost_usd  # and its cost is counted
+    assert shared.held_usd == 0
+
+    with pytest.raises(DailyLimitReached) as caught:
+        await claude.ask(system="s", prompt="p", form=Answer)
+    assert caught.value.title == "Today's Claude limit is reached"
+    assert len(sent) == 2  # the next request never started
 
 
 async def test_the_client_notes_what_a_request_cost_until_it_is_logged(
@@ -337,13 +372,11 @@ def busy(status: int = 529, retry_after: str | None = None) -> httpx2.Response:
 
 
 def answered(stop_reason: str = "end_turn") -> httpx2.Response:
-    from tests.core.test_claude import SEARCH, message
+    from tests.core.test_claude import SEARCH, message, streamed
 
     text = [{"type": "text", "text": '{"city": "Perth"}'}]
     content = SEARCH if stop_reason == "pause_turn" else text
-    return httpx2.Response(
-        200, json=message(content, stop_reason=stop_reason).model_dump(mode="json")
-    )
+    return streamed(message(content, stop_reason=stop_reason))
 
 
 async def test_a_busy_answer_is_tried_twice_more_then_said_plainly(

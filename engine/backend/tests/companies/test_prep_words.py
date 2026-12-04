@@ -21,7 +21,14 @@ from apps.companies import api_preps, prep, script_notes
 from apps.companies.prep import PrepRunner, claude_words
 from apps.companies.tables import Prep
 from core.api.deps import settings_dependency
-from core.claude.client import ClaudeError, ClaudeRefused, ClaudeUnavailable, Reply, WebTools
+from core.claude.client import (
+    ClaudeError,
+    ClaudeRefused,
+    ClaudeUnavailable,
+    Reply,
+    Thinking,
+    WebTools,
+)
 from core.claude.daily import DailyLimitReached
 from core.hubspot.models import HubSpotSync
 from tests.companies.helpers import API, add, signed_in_as
@@ -160,6 +167,8 @@ class FailingClaude(FakeClaude):
         model: str | None = None,
         effort: str | None = None,
         max_continues: int | None = None,
+        max_tokens: int | None = None,
+        thinking: Thinking | None = None,
     ) -> Reply[T]:
         if self.error is not None:
             raise self.error
@@ -172,6 +181,8 @@ class FailingClaude(FakeClaude):
             model=model,
             effort=effort,
             max_continues=max_continues,
+            max_tokens=max_tokens,
+            thinking=thinking,
         )
 
 

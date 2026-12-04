@@ -9,7 +9,9 @@ Before every Claude request, `DailyCap.reserve()` adds up
 
 and refuses (`DailyLimitReached`) when the total would pass the cap. The cap is `daily_cap_usd`,
 which only .env can change. Every road to Claude goes through the shared client, so runs, the
-`/research` endpoint, re-checks and the command line are all covered.
+`/research` endpoint, re-checks and the command line are all covered. The cap only refuses a
+request before it starts: one that has started finishes, paused turns included, and what it cost
+is counted after (PLAN-V31 choice 8).
 
 Two details keep the sum honest:
 - A request's cost is known only when it ends, and the caller writes it to the search log some
@@ -202,15 +204,6 @@ class DailyCap:
         finally:
             self._held -= amount
             self._in_flight -= 1
-
-    async def has_room(self) -> bool:
-        """True when what is spent and held (this request's hold included) is within the cap.
-
-        For a request that is already running and wants to go on (a paused turn): it asks
-        whether another round is still allowed. It does not hold anything.
-        """
-        await self._refresh(None, False)
-        return self._spent_now() + self._held <= self._cap_usd
 
     def note_spent(self, cost: Decimal, request_id: str | None) -> None:
         """Records what a finished request cost, until its row shows up in the search log.

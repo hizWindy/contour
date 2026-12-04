@@ -1,8 +1,10 @@
 """Write and read the search log."""
 
 import uuid
-from collections.abc import Sequence
-from typing import Any
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Any, Final
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core import work
 from core.claude.client import Reply
 from core.searches.models import SearchLog
+
+USUAL_DAYS: Final = 30  # the usual time and the failures look back this far (PLAN-V31 choice 11)
+USUAL_MIN_TIMED: Final = 5  # fewer timed requests than this: no usual time yet
 
 
 def log_reply(
@@ -28,7 +33,8 @@ def log_reply(
 
     `job_id` is the lead (research) or the slice (discovery). `run_id` is the run that asked,
     if any, so the run's cost and its Searches page rows can be found again. Who asked comes
-    from the work that is running (`core.work`), so no caller passes it.
+    from the work that is running (`core.work`), so no caller passes it. How long it took and
+    its effort come from the reply (PLAN-V31 T1-2).
     """
     row = SearchLog(
         app=app,
@@ -52,6 +58,8 @@ def log_reply(
         request_id=reply.request_id,
         note=note,
         user_id=work.current().user_id,
+        duration_ms=reply.duration_ms,
+        effort=reply.effort,
     )
     session.add(row)
     return row
@@ -90,3 +98,57 @@ async def list_searches(
     total = await session.scalar(select(func.count()).select_from(statement.subquery()))
     page = statement.order_by(SearchLog.created_at.desc()).limit(limit).offset(offset)
     return list((await session.scalars(page)).all()), total or 0
+
+
+@dataclass(frozen=True)
+class StepTimes:
+    """One step in the request log over the look-back, 30 days unless asked otherwise (PLAN-V31
+    choices 11 and 12)."""
+
+    step: str
+    requests: int  # every request logged
+    timed: int  # those with a time: the requests logged since migration 0039
+    usual_ms: int | None  # the median time, or None with fewer than 5 timed requests
+    failures: int  # answers that didn't fit the form: cut off, refused or off the form
+
+
+async def step_times(
+    session: AsyncSession, steps: Iterable[str], *, days: int = USUAL_DAYS
+) -> dict[str, StepTimes]:
+    """Each step's usual time (the median `duration_ms`) and its failures over the last `days`
+    days, in one query. Steps match exactly, like "deal_review" or "prep:web".
+
+    Every step asked for is in the answer, with zeros when nothing was logged. One step:
+    `(await step_times(session, ["deal_review"]))["deal_review"]`. A request that failed before
+    Claude answered (busy, too slow, a cap) has no row, so it isn't a failure here.
+    """
+    if days < 1:
+        raise ValueError(f"days must be 1 or more, not {days}")
+    wanted = list(dict.fromkeys(steps))
+    if not wanted:
+        return {}
+    statement = (
+        select(
+            SearchLog.step,
+            func.count(),
+            func.count(SearchLog.duration_ms),
+            func.percentile_cont(0.5).within_group(SearchLog.duration_ms),
+            func.count().filter(SearchLog.answer_ok.is_(False)),
+        )
+        .where(
+            SearchLog.step.in_(wanted),
+            SearchLog.created_at >= func.now() - timedelta(days=days),
+        )
+        .group_by(SearchLog.step)
+    )
+    found = {row[0]: row for row in (await session.execute(statement)).all()}
+    times: dict[str, StepTimes] = {}
+    for step in wanted:
+        row = found.get(step)
+        if row is None:
+            times[step] = StepTimes(step, requests=0, timed=0, usual_ms=None, failures=0)
+            continue
+        _, requests, timed, median, failures = row
+        usual = round(median) if timed >= USUAL_MIN_TIMED and median is not None else None
+        times[step] = StepTimes(step, requests, timed, usual, failures)
+    return times

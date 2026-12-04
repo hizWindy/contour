@@ -114,6 +114,8 @@ async def test_a_prep_a_note_and_the_assistant_save_the_person(team: Team, step:
             stop_reason="end_turn",
             parsed=object(),
             request_id=f"req-{step}",
+            effort="medium",
+            duration_ms=12_000,
         ),
     )
     async with team.world.factory() as db:

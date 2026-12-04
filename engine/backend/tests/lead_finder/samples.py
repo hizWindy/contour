@@ -66,7 +66,15 @@ from apps.lead_finder.rivals import RivalCandidate, RivalCandidates
 from apps.lead_finder.rules import LeadFinderRules
 from apps.lead_finder.signalhire_company import build_details
 from apps.lead_finder.why import WhyNowAnswer
-from core.claude.client import ClaudeError, ClaudeUnavailable, Reply, Source, WebTools
+from core.claude.client import (
+    ClaudeError,
+    ClaudeUnavailable,
+    Reply,
+    Source,
+    Thinking,
+    WebTools,
+    output_limit,
+)
 from core.claude.pricing import Usage
 from core.signalhire.client import (
     CompanyInfo,
@@ -83,6 +91,7 @@ ASX = "https://www.asx.com.au/announcements/acme-contract"
 SITE = "https://acme.com.au/about"
 
 DEFAULT_MODEL = "claude-opus-5-5"  # `Reply.model` when the request names no model
+DEFAULT_EFFORT = "medium"  # `Reply.effort` when the request names none, as `claude_effort`
 SEARCH_COST = Decimal("0.10")  # a search angle, before its web searches
 EXTRACT_COST = Decimal("0.04")
 EXTRAS_COST = Decimal("0.01")  # the second answer form (PLAN-V20): six facts, a short answer
@@ -434,6 +443,8 @@ class Call:
     web: WebTools | None
     prompt: str
     system: str = ""
+    max_tokens: int | None = None  # what the caller passed (None: the effort's own limit)
+    thinking: Thinking | None = None
 
     @property
     def key(self) -> tuple[str | None, str, str | None, str | None, int | None]:
@@ -479,7 +490,12 @@ class FakeClaude:
     - Why now (PLAN-V12): `why_answer` is the answer (else `sample_why`), `why_off_form` makes
       that many Why now answers miss the form first, and `why_error` makes the Why now raise.
     - A deal review (PLAN-V29 T5-3): `review_answer` is the answer (else `sample_review`);
-      `off_form` and `error` work as for every request.
+      `off_form` and `error` work as for every request. `review_cut_offs` makes that many deal
+      reviews come back cut off first (`stop_reason` max_tokens, PLAN-V31 T1-1), and
+      `review_off_form` makes that many more miss the form.
+
+    Like the real client, each reply carries the effort and the output limit it was asked with
+    (the defaults when none was passed). It has no time (`duration_ms`).
 
     The record: `calls` (`"search:property"`, `"extract"`, `"discover"`, `"why"`, the old list of
     text) and `requests` (a `Call` for each request, with the company, model, effort and prompt).
@@ -512,6 +528,8 @@ class FakeClaude:
     why_cost: Decimal = WHY_COST
     review_answer: DealReviewAnswer | None = None  # PLAN-V29 T5-3: else `sample_review()`
     review_cost: Decimal = REVIEW_COST
+    review_cut_offs: int = 0  # PLAN-V31 T1-1: this many deal reviews are cut off first
+    review_off_form: int = 0  # then this many miss the form
     calls: list[str] = field(default_factory=list)
     requests: list[Call] = field(default_factory=list)
     _holds: dict[str, asyncio.Event] = field(default_factory=dict, init=False, repr=False)
@@ -520,6 +538,7 @@ class FakeClaude:
     _order: dict[str, int] = field(default_factory=dict, init=False, repr=False)
     _extracts: int = field(default=0, init=False, repr=False)
     _whys: int = field(default=0, init=False, repr=False)
+    _reviews: int = field(default=0, init=False, repr=False)
 
     # --- For tests ---
 
@@ -553,11 +572,26 @@ class FakeClaude:
         model: str | None = None,
         effort: str | None = None,
         max_continues: int | None = None,
+        max_tokens: int | None = None,
+        thinking: Thinking | None = None,
     ) -> Reply[T]:
         company = company_of(prompt)
         step = self._step(form, prompt)
         self.calls.append(step)
-        self.requests.append(Call(company, step, model, effort, max_continues, web, prompt, system))
+        self.requests.append(
+            Call(
+                company,
+                step,
+                model,
+                effort,
+                max_continues,
+                web,
+                prompt,
+                system,
+                max_tokens,
+                thinking,
+            )
+        )
         key = (company or "").casefold()
         if company is not None:
             index = self._order.setdefault(key, len(self._order))
@@ -587,7 +621,7 @@ class FakeClaude:
             await asyncio.sleep(self.delay_seconds)
 
         parsed: Any
-        missed = False
+        missed = cut_off = False
         if form is Candidates:
             parsed, sources, queries, usage, cost = self._discover(prompt, web)
         elif form is RivalCandidates:
@@ -606,25 +640,33 @@ class FakeClaude:
             parsed = self.review_answer or sample_review()
             sources, queries = (), ()
             usage, cost = Usage(input_tokens=4_000, output_tokens=600), self.review_cost
+            self._reviews += 1
+            cut_off = self._reviews <= self.review_cut_offs
+            missed = self._reviews <= self.review_cut_offs + self.review_off_form
         else:
             parsed, sources, queries, usage, cost = self._extract(company, form)
             if form is CompanyExtrasForm or form is CompanyFacts:
                 # An answer form is counted when its last request is answered: the second of the
                 # two forms, or the whole `CompanyFacts` a test asks for in one request.
                 self._extracts += 1
-        if self.off_form or missed:
+        level = effort or DEFAULT_EFFORT
+        if cut_off:  # half an answer: it hit its output limit
+            parsed, text = None, parsed.model_dump_json()[:40]
+        elif self.off_form or missed:
             parsed, text = None, "this is not the form"
         else:
             text = parsed.model_dump_json()
         return Reply(
             model=model or DEFAULT_MODEL,
-            stop_reason="end_turn",
+            stop_reason="max_tokens" if cut_off else "end_turn",
             parsed=parsed,
             text=text,
             sources=sources,
             queries=queries,
             usage=usage,
             cost_usd=cost,
+            effort=level,
+            max_tokens=max_tokens or output_limit(level),
         )
 
     @staticmethod
