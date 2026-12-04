@@ -456,6 +456,155 @@
         "title": "ActivityItems",
         "type": "object"
       },
+      "AiWorkItem": {
+        "description": "One AI task the person started.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed, in plain words. None otherwise",
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it ended. None while it runs",
+            "title": "Finished At"
+          },
+          "id": {
+            "description": "Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's",
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run",
+            "enum": [
+              "deal_review",
+              "call_prep",
+              "pre_read",
+              "call_notes",
+              "research",
+              "lead_finder_run"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "link": {
+            "description": "The website page that shows it, like '/deals/501'",
+            "examples": [
+              "/deals/501",
+              "/assistant/call-logs"
+            ],
+            "title": "Link",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many of its steps are done, as its own answer counts them. None for a kind with no steps here: research and Lead Finder runs",
+            "examples": [
+              2
+            ],
+            "title": "Stage"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "description": "`running`, `ready`, or `failed`",
+            "enum": [
+              "running",
+              "ready",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many steps it has: 3, or 2 for call notes",
+            "examples": [
+              3
+            ],
+            "title": "Steps"
+          },
+          "subject": {
+            "description": "What it works on, to read after a verb: 'Northwind', or for a run 'new leads in Perth'",
+            "examples": [
+              "Northwind",
+              "new leads in Perth"
+            ],
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "subject",
+          "stage",
+          "steps",
+          "status",
+          "started_at",
+          "finished_at",
+          "error",
+          "link"
+        ],
+        "title": "AiWorkItem",
+        "type": "object"
+      },
+      "AiWorkOut": {
+        "properties": {
+          "items": {
+            "description": "The running ones first, then those that ended in the last 10 minutes, each newest first. At most 20",
+            "items": {
+              "$ref": "#/components/schemas/AiWorkItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "running": {
+            "description": "How many are running, for 'AI working: 2'",
+            "title": "Running",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "running"
+        ],
+        "title": "AiWorkOut",
+        "type": "object"
+      },
       "AlertsReceived": {
         "properties": {
           "saved": {
@@ -31211,6 +31360,143 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/ai/work": {
+      "get": {
+        "description": "The AI tasks the signed-in person started: deal reviews, call preps, pre-reads, call note sorts, research and Lead Finder runs, each kind only with a tick that opens it. Never anyone else's, and never a schedule's or a morning job's. With sign-in off, the tasks nobody signed in started. A task a restart left running shows as failed. Free: it reads our own tables only.",
+        "operationId": "my_ai_work",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiWorkOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "My AI work: running now, or ended in the last 10 minutes",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/auth/log": {
       "get": {
         "description": "Every sign-in, failure, lock, sign-out and password change, with the time and the IP\naddress. Never a password or a token. Admin only.",

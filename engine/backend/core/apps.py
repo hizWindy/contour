@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 
     # Only for the type. Importing it would load the Claude client into every migration.
     from core.activity import ActivityPart
+    from core.ai_work import AiWorkPart
     from core.company_leads import CompanyLeads
     from core.config import Settings
     from core.coresignal.growth import GrowthMarks
@@ -110,6 +111,10 @@ class AppSpec:
     # Lead Finder's open leads and Companies' My accounts picks (core/coresignal/tracked.py). An
     # async function of a session, read free from its own tables when a tracking start begins.
     coresignal_tracked: "TrackedSource | None" = None
+    # PLAN-V31 T2-4: its kinds of AI work, for the top bar's "AI working: 2" (core/ai_work.py),
+    # like Companies' deal reviews and the Lead Finder's runs: one part a kind, each reading the
+    # person's own tasks running now or finished in the last 10 minutes, in one small query.
+    ai_work: "tuple[AiWorkPart, ...]" = ()
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

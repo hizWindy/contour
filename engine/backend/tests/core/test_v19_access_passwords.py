@@ -59,7 +59,9 @@ SELF_AUTH_ROUTES = {
     ("GET", "/api/v1/auth/me"),
     ("GET", "/api/v1/auth/sessions"),
 }
-SHARED_SIGNED_IN_READS = {("GET", "/api/v1/schedules")}
+# Any signed-in person may read these. My AI work (PLAN-V31 T2-4) holds only their own tasks,
+# each kind behind its ticks.
+SHARED_SIGNED_IN_READS = {("GET", "/api/v1/schedules"), ("GET", "/api/v1/ai/work")}
 
 ALL_EIGHT = set(FEATURES)
 

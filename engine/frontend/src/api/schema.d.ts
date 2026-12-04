@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/ai/work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My AI work: running now, or ended in the last 10 minutes
+         * @description The AI tasks the signed-in person started: deal reviews, call preps, pre-reads, call note sorts, research and Lead Finder runs, each kind only with a tick that opens it. Never anyone else's, and never a schedule's or a morning job's. With sign-in off, the tasks nobody signed in started. A task a restart left running shows as failed. Free: it reads our own tables only.
+         */
+        get: operations["my_ai_work"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/log": {
         parameters: {
             query?: never;
@@ -3363,6 +3383,84 @@ export interface components {
             items: components["schemas"]["ActivityItem"][];
             /** Total */
             total: number;
+        };
+        /**
+         * AiWorkItem
+         * @description One AI task the person started.
+         */
+        AiWorkItem: {
+            /**
+             * Error
+             * @description Why it failed, in plain words. None otherwise
+             */
+            error: string | null;
+            /**
+             * Finished At
+             * @description When it ended. None while it runs
+             */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             * @description Its own id: the review's, the prep's, the pre-read's, the call note's, the research report's or the run's
+             */
+            id: string;
+            /**
+             * Kind
+             * @description What it is: a deal review, a call prep, a pre-read, a call note's sort, a research of one company (from the Research tab or the Assistant), or a Lead Finder run
+             * @enum {string}
+             */
+            kind: "deal_review" | "call_prep" | "pre_read" | "call_notes" | "research" | "lead_finder_run";
+            /**
+             * Link
+             * @description The website page that shows it, like '/deals/501'
+             * @example /deals/501
+             * @example /assistant/call-logs
+             */
+            link: string;
+            /**
+             * Stage
+             * @description How many of its steps are done, as its own answer counts them. None for a kind with no steps here: research and Lead Finder runs
+             * @example 2
+             */
+            stage: number | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Status
+             * @description `running`, `ready`, or `failed`
+             * @enum {string}
+             */
+            status: "running" | "ready" | "failed";
+            /**
+             * Steps
+             * @description How many steps it has: 3, or 2 for call notes
+             * @example 3
+             */
+            steps: number | null;
+            /**
+             * Subject
+             * @description What it works on, to read after a verb: 'Northwind', or for a run 'new leads in Perth'
+             * @example Northwind
+             * @example new leads in Perth
+             */
+            subject: string;
+        };
+        /** AiWorkOut */
+        AiWorkOut: {
+            /**
+             * Items
+             * @description The running ones first, then those that ended in the last 10 minutes, each newest first. At most 20
+             */
+            items: components["schemas"]["AiWorkItem"][];
+            /**
+             * Running
+             * @description How many are running, for 'AI working: 2'
+             */
+            running: number;
         };
         /** AlertsReceived */
         AlertsReceived: {
@@ -17157,6 +17255,125 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    my_ai_work: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiWorkOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     sign_in_log: {
         parameters: {
             query?: {
