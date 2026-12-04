@@ -3,7 +3,7 @@
  * that keeps failing stops on "Lost touch with the server", a script with nothing sure enough falls
  * back to the free one, edits that fail to load say so, and an old HubSpot copy says how old.
  */
-import { render, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { PREP_MISSES, PREP_POLL_MS, prepLost, prepPollMs } from '@/api/hooks/companies'
 import type { PrepScript } from '@/api/types'
@@ -103,7 +103,7 @@ describe('the script header', () => {
   const daysAgo = (days: number): string => new Date(Date.now() - days * 86_400_000).toISOString()
 
   it(`says the HubSpot copy is old once it is over ${String(COPY_OLD_DAYS)} days old`, () => {
-    const { rerender } = render(<ScriptHeader {...props({ copyAt: daysAgo(3) })} />)
+    const { rerender } = renderWithProviders(<ScriptHeader {...props({ copyAt: daysAgo(3) })} />)
     expect(screen.getByText('HubSpot copy from 3 days ago.')).toBeInTheDocument()
     rerender(<ScriptHeader {...props({ copyAt: daysAgo(1) })} />)
     expect(screen.queryByText(/^HubSpot copy from/)).not.toBeInTheDocument()

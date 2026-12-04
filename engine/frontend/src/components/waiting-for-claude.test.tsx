@@ -3,6 +3,7 @@ import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { PrepOut } from '@/api/types'
 import { ScriptHeader } from '@/apps/companies/script-header'
+import { renderWithProviders } from '@/test/render'
 import { WaitingForClaude } from './waiting-for-claude'
 
 const said = () =>
@@ -64,12 +65,12 @@ describe('the prep header', () => {
   )
 
   it('shows the wait while the prep runs', () => {
-    const { container } = render(header(true, 1))
+    const { container } = renderWithProviders(header(true, 1))
     expect(container.textContent).toContain('Waiting for Claude: 1 ahead of you.')
   })
 
   it('never shows it for a prep that is over, or one that began at once', () => {
-    const { container, rerender } = render(header(false, 1))
+    const { container, rerender } = renderWithProviders(header(false, 1))
     expect(container.textContent).not.toContain('Waiting for Claude')
     rerender(header(true, null))
     expect(container.textContent).not.toContain('Waiting for Claude')
