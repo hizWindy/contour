@@ -1,0 +1,44 @@
+/**
+ * The AI-made mark (PLAN-V31 T2-5, choice 21): one quiet label on what AI wrote, built from the
+ * pre-read's. The Cpu icon and "Written by AI. Check it before you send it." It goes on the deal
+ * review, the call prep script, the Research report, the Assistant's drafts and the pre-read.
+ *
+ * - **An edit changes it** to the pen and "Edited by you" (`edited`), where people can change the
+ *   words: the pre-read, the call prep script and the Assistant's drafts.
+ * - **`brief` says only "Written by AI",** for a part whose page already says to check it, like each
+ *   of the pre-read's summaries.
+ * - **No motion of its own.** A page that fades one mark into the other wraps it, as the pre-read
+ *   does with `FadeSwap`. No sparkles and no "AI-powered" (DESIGN.md).
+ *
+ *   <AiMadeMark edited={scriptEdited(guide)} />
+ */
+import { Cpu, PenLine } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { AI_MADE, EDITED_BY_YOU, WRITTEN_BY_AI } from './words'
+
+export interface AiMadeMarkProps {
+  /** The person changed the words: "Edited by you", with the pen. */
+  edited?: boolean
+  /** Only "Written by AI", where the page already says to check it. */
+  brief?: boolean
+  className?: string
+}
+
+export function AiMadeMark({ edited = false, brief = false, className }: AiMadeMarkProps) {
+  const Icon = edited ? PenLine : Cpu
+  return (
+    <span
+      data-slot="ai-made"
+      data-by={edited ? 'you' : 'ai'}
+      className={cn(
+        'inline-flex items-start gap-1.5 text-caption text-muted-foreground',
+        className,
+      )}
+    >
+      <Icon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+      <span className="text-pretty">
+        {edited ? EDITED_BY_YOU : brief ? WRITTEN_BY_AI : AI_MADE}
+      </span>
+    </span>
+  )
+}

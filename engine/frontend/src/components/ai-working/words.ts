@@ -195,3 +195,12 @@ export function readingNow(count: StageCount | null | undefined): string | null 
   const [one, many] = READ_WORDS[count.what]
   return doingCount('Reading', count.count, one, many)
 }
+
+/**
+ * The AI-made mark (T2-5, choice 21), on what AI wrote, until the person changes the words. Built
+ * from the pre-read's marks. `WRITTEN_BY_AI` alone is for a part whose page already says to check
+ * it, like each of the pre-read's summaries.
+ */
+export const WRITTEN_BY_AI = 'Written by AI'
+export const AI_MADE = `${WRITTEN_BY_AI}. Check it before you send it.`
+export const EDITED_BY_YOU = 'Edited by you'
