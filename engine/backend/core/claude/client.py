@@ -7,16 +7,22 @@ The real client (`AnthropicClaude`) is shared by the whole process, so its limit
 run and request at once: the Claude lanes (how many requests run together in each) and the daily
 cap (how much Claude may cost in 24 hours, every lane together). `claude_holder` keeps the shared
 one.
+
+Every request is streamed and read whole, so a big output limit is safe from the HTTP time-outs
+(PLAN-V31 T1-1). The output limit follows the effort (`OUTPUT_LIMITS`), and a caller can choose
+its own (`max_tokens`).
 """
 
 import asyncio
 import logging
+import time
 from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Final, Literal, Protocol
 
 import anthropic
+import httpx2
 from anthropic.types.beta import BetaMessage
 from pydantic import BaseModel, ValidationError
 
@@ -35,7 +41,25 @@ log = logging.getLogger(__name__)
 # Server-side fallback: if the model declines, the API retries on the model Anthropic
 # recommends for that kind of decline, inside the same request.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
-MAX_TOKENS = 16_000
+# The most Claude may write in one answer at each effort, thinking included (PLAN-V31 choice 6,
+# TBC A3). Thinking counts toward it, so a harder think needs more room. Before PLAN-V31 every
+# request had 16,000.
+OUTPUT_LIMITS: Final[dict[str, int]] = {
+    "low": 16_000,
+    "medium": 32_000,
+    "high": 48_000,
+    "xhigh": 64_000,
+    "max": 64_000,
+}
+LOW: Final = "low"
+MAX_OUTPUT_TOKENS: Final = 128_000  # the most Opus, Sonnet and Haiku 5.5 write in one answer
+# How Claude thinks (PLAN-V31 choice 11): adaptive (it decides when and how much; the default) or
+# between_tools (no thinking before it answers, only short notes between tool calls). The API
+# takes between_tools from Claude Sonnet 5.5 only, at high effort or below; Opus 5.5 can't turn
+# thinking off. So anything else stays adaptive.
+Thinking = Literal["adaptive", "between_tools"]
+BETWEEN_TOOLS_MODEL: Final = "claude-sonnet-5-5"
+BETWEEN_TOOLS_EFFORTS: Final = frozenset({"low", "medium", "high"})
 MAX_CONTINUES = 3  # a long web-tool turn can pause; we resume it at most this many times
 # A busy answer (429 rate limit, 529 overloaded) is tried again at most this many times, after the
 # wait Claude asks for (`retry-after`), within limits. A busy answer isn't billed (PLAN-V15 T1-6).
@@ -88,7 +112,7 @@ class Source:
 @dataclass(frozen=True)
 class Reply[T: BaseModel]:
     model: str  # the model that really answered, which the cost and the search log use
-    stop_reason: str | None
+    stop_reason: str | None  # "max_tokens" is a cut-off: the answer hit its output limit
     parsed: T | None  # None when the answer didn't fit the form
     text: str
     sources: tuple[Source, ...]  # every page the web tools returned
@@ -96,10 +120,19 @@ class Reply[T: BaseModel]:
     usage: Usage
     cost_usd: Decimal
     request_id: str | None = None
+    # What the request was sent with, and how long it took (PLAN-V31 T1-1): the effort and the
+    # output limit really used, and the time from the first send to the answer, paused turns and
+    # busy waits included, never the wait for a lane place. The search log keeps the effort and
+    # the time. The real client always fills them; a test's fake may not.
+    effort: str | None = None
+    max_tokens: int | None = None
+    duration_ms: int | None = None
 
 
 class Claude(Protocol):
-    """`model`, `effort` and `max_continues` are per call. None means the default."""
+    """`model`, `effort`, `max_continues`, `max_tokens` (the output limit) and `thinking` are per
+    call. None means the default: the settings' model and effort, an output limit that follows
+    the effort (`OUTPUT_LIMITS`), and adaptive thinking."""
 
     async def ask[T: BaseModel](
         self,
@@ -111,7 +144,71 @@ class Claude(Protocol):
         model: str | None = None,
         effort: str | None = None,
         max_continues: int | None = None,
+        max_tokens: int | None = None,
+        thinking: Thinking | None = None,
     ) -> Reply[T]: ...
+
+
+def output_limit(effort: str) -> int:
+    """The output limit for this effort. An effort the table doesn't know gets low's limit."""
+    return OUTPUT_LIMITS.get(effort, OUTPUT_LIMITS[LOW])
+
+
+def thinking_for(model: str, effort: str, wanted: Thinking | None) -> dict[str, str]:
+    """What the request's `thinking` says: between_tools only where the API takes it (see
+    `Thinking`), and adaptive everywhere else."""
+    if (
+        wanted == "between_tools"
+        and model == BETWEEN_TOOLS_MODEL
+        and effort in BETWEEN_TOOLS_EFFORTS
+    ):
+        return {"type": "between_tools"}
+    return {"type": "adaptive"}
+
+
+def next_limit_up(limit: int) -> int:
+    """The next output limit above `limit` in the table, or the most a model may write."""
+    return min((size for size in OUTPUT_LIMITS.values() if size > limit), default=MAX_OUTPUT_TOKENS)
+
+
+@dataclass(frozen=True)
+class SecondTry:
+    """The settings of one more try after a cut-off answer (PLAN-V31 choice 7)."""
+
+    effort: str
+    max_tokens: int | None  # None: the effort's own limit (a first try the reply says nothing of)
+
+
+def after_cut_off(reply: Reply[Any]) -> SecondTry | None:
+    """How to try a cut-off answer again, or None when the answer wasn't cut off.
+
+    A cut-off hit its output limit (`stop_reason` max_tokens), mostly by thinking, so the same
+    request would be cut off again. It is tried once more at low effort, which thinks less, with
+    the same output limit. A first try already at low effort gets the next limit up instead (TBC),
+    so the second try differs from the first unless it already had the most a model writes. A
+    form miss or a refusal (None here) keeps each task's own second try.
+
+    The log keeps both tries' settings: the search log has each request's effort, and this logs
+    the second try's output limit next to the first's (`claude_second_try`).
+    """
+    if reply.stop_reason != "max_tokens":
+        return None
+    if reply.effort == LOW:
+        again = SecondTry(LOW, next_limit_up(reply.max_tokens or output_limit(LOW)))
+    else:
+        again = SecondTry(LOW, reply.max_tokens)
+    log.info(
+        "claude_second_try",
+        extra={
+            "claude_request_id": reply.request_id,
+            "model": reply.model,
+            "effort": reply.effort,
+            "max_tokens": reply.max_tokens,
+            "again_effort": again.effort,
+            "again_max_tokens": again.max_tokens or output_limit(again.effort),
+        },
+    )
+    return again
 
 
 class AnthropicClaude:
@@ -154,6 +251,9 @@ class AnthropicClaude:
         self._client = client
         self._model = settings.claude_model
         self._effort = settings.claude_effort
+        # The most one streamed request may take, from the send to the end of its answer. The SDK
+        # client's own time-out (the same number) ends one that goes quiet for that long.
+        self._timeout_seconds = settings.claude_timeout_seconds
         self._lanes = lanes or ClaudeLanes(**lane_sizes(settings))
         self._daily = daily
 
@@ -190,14 +290,27 @@ class AnthropicClaude:
         model: str | None = None,
         effort: str | None = None,
         max_continues: int | None = None,
+        max_tokens: int | None = None,
+        thinking: Thinking | None = None,
     ) -> Reply[T]:
         """One question, one checked answer.
 
         The request waits for a place in its lane, then the daily limit is checked and money is
         held (`DailyLimitReached` if it would pass the cap, before anything is sent). A paused
         turn is sent again at most `max_continues` times, and each time with the searches and
-        page reads left (the paused turn's own use is taken off).
+        page reads left (the paused turn's own use is taken off). Once the request has started,
+        its paused turns finish even if the daily limit fills meanwhile, and what they cost is
+        counted after (PLAN-V31 choice 8): a limit refuses a request before it starts, and never
+        stops one half-way, which would throw away what was already paid for.
+
+        `max_tokens` is the output limit (1 to 128,000), and None follows the effort. `thinking`
+        between_tools is sent only where the API takes it (see `Thinking`).
         """
+        chosen = model or self._model
+        level = effort or self._effort
+        limit = output_limit(level) if max_tokens is None else max_tokens
+        if not 1 <= limit <= MAX_OUTPUT_TOKENS:
+            raise ValueError(f"max_tokens must be 1 to {MAX_OUTPUT_TOKENS}, not {limit}")
         tools: list[Any] = []
         search: dict[str, Any] = {}
         fetch: dict[str, Any] = {}
@@ -221,15 +334,14 @@ class AnthropicClaude:
             # since PLAN-V20 a refusal stops the whole run.
             tools = [search, fetch] if web.max_fetches > 0 else [search]
         messages: list[Any] = [{"role": "user", "content": prompt}]
-        chosen = model or self._model
         params: dict[str, Any] = {
             "model": chosen,
-            "max_tokens": MAX_TOKENS,
+            "max_tokens": limit,
             # The fixed instructions come first and are cached. Too-short ones just aren't.
             "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-            "thinking": {"type": "adaptive"},
+            "thinking": thinking_for(chosen, level, thinking),
             "output_config": {
-                "effort": effort or self._effort,
+                "effort": level,
                 "format": {
                     "type": "json_schema",
                     "schema": form_schema(form),
@@ -243,21 +355,19 @@ class AnthropicClaude:
 
         continues = MAX_CONTINUES if max_continues is None else max(0, max_continues)
         responses: list[BetaMessage] = []
+        request_id: str | None = None
         async with self._lanes.acquire(), self._hold():
+            started = time.monotonic()  # the wait for a lane place is not the request's time
             try:
                 for attempt in range(continues + 1):
-                    if attempt > 0:
-                        if self._daily is not None and not await self._daily.has_room():
-                            log.warning("claude_continue_stopped", extra={"why": "daily limit"})
-                            break
-                        if web is not None:
-                            # The turn's earlier searches count against the request's limits.
-                            # The API wants at least 1, so the last round may search once more.
-                            used = sum((_usage(r) for r in responses), Usage())
-                            search["max_uses"] = max(1, web.max_searches - used.web_searches)
-                            if web.max_fetches > 0:
-                                fetch["max_uses"] = max(1, web.max_fetches - used.web_fetches)
-                    response = await self._send(messages=messages, **params)
+                    if attempt > 0 and web is not None:
+                        # The turn's earlier searches count against the request's limits.
+                        # The API wants at least 1, so the last round may search once more.
+                        used = sum((_usage(r) for r in responses), Usage())
+                        search["max_uses"] = max(1, web.max_searches - used.web_searches)
+                        if web.max_fetches > 0:
+                            fetch["max_uses"] = max(1, web.max_fetches - used.web_fetches)
+                    response, request_id = await self._send(messages=messages, **params)
                     responses.append(response)
                     if response.stop_reason != "pause_turn":
                         break
@@ -268,7 +378,14 @@ class AnthropicClaude:
                 # so the daily limit never counts less than was spent (PLAN-V15 T1-6).
                 self._note_parts(responses)
                 raise
-            reply = build_reply(responses, form)
+            reply = build_reply(
+                responses,
+                form,
+                request_id=request_id,
+                effort=level,
+                max_tokens=limit,
+                duration_ms=round((time.monotonic() - started) * 1000),
+            )
             if self._daily is not None:
                 self._daily.note_spent(reply.cost_usd, reply.request_id)
         if reply.model != chosen:
@@ -287,14 +404,29 @@ class AnthropicClaude:
         """The daily limit's check and hold for one request, or nothing without a daily limit."""
         return self._daily.reserve() if self._daily is not None else nullcontext()
 
-    async def _send(self, **params: Any) -> BetaMessage:
-        """One request. A busy answer (429, or 529 overloaded) is tried again `BUSY_RETRIES`
-        times after the wait Claude asks for: it isn't billed (PLAN-V15 T1-6). Every other error
-        becomes a plain `ClaudeError`, and what Claude said goes to the log."""
+    async def _send(self, **params: Any) -> tuple[BetaMessage, str | None]:
+        """One request, streamed and read whole, and its request id.
+
+        Streaming keeps a long answer safe from the HTTP time-outs (PLAN-V31 choice 6). Two limits
+        end a request that stalls, both `claude_timeout_seconds` (300 by default): nothing at all
+        arrives for that long (the SDK's own time-out; the API sends a ping now and then while
+        Claude thinks), or the answer isn't finished that long after the send. Either way it ends
+        as "Claude took too long to answer", like a request that timed out before streaming.
+
+        A busy answer (429, or 529 overloaded) is tried again `BUSY_RETRIES` times after the wait
+        Claude asks for: it isn't billed (PLAN-V15 T1-6). Every other error becomes a plain
+        `ClaudeError`, and what Claude said goes to the log. An error in the middle of an answer is
+        never sent again, since what was written so far may be billed.
+        """
         for retry in range(BUSY_RETRIES + 1):
             try:
-                response: BetaMessage = await self._client.beta.messages.create(**params)
-                return response
+                async with (
+                    asyncio.timeout(self._timeout_seconds),
+                    self._client.beta.messages.stream(**params) as stream,
+                ):
+                    response: BetaMessage = await stream.get_final_message()
+                    # A streamed answer doesn't carry its request id: the response's header has it.
+                    return response, stream.request_id
             except anthropic.APIStatusError as error:
                 busy = isinstance(error, anthropic.RateLimitError) or error.status_code == 529
                 if not busy or retry == BUSY_RETRIES:
@@ -306,6 +438,11 @@ class AnthropicClaude:
                 await asyncio.sleep(wait)
             except anthropic.APIError as error:
                 raise plain_error(error) from error
+            except (TimeoutError, httpx2.TransportError) as error:
+                # The SDK turns a time-out or a lost connection into its own error only before the
+                # answer starts. The same happens here when one comes later, or at the deadline.
+                failed = _sdk_error(error, self._client.base_url)
+                raise plain_error(failed) from failed
             except TypeError as error:
                 # The SDK finds no key only when it sends, and says so with a TypeError.
                 if "authentication" not in str(error):
@@ -315,6 +452,28 @@ class AnthropicClaude:
                     "Claude isn't set up yet", "An admin needs to add the Claude key."
                 ) from error
         raise AssertionError("unreachable")  # pragma: no cover - the loop returns or raises
+
+
+def _sdk_error(error: Exception, base_url: httpx2.URL) -> anthropic.APIConnectionError:
+    """A stream that stalled or broke, as the SDK's own error, so the plain words and every
+    caller that reads the cause (like call prep's `claude_words`) treat it as before streaming:
+    a time-out is `APITimeoutError`, anything else a lost connection."""
+    request: httpx2.Request | None = None
+    if isinstance(error, httpx2.RequestError):
+        try:
+            request = error.request
+        except RuntimeError:  # httpx2 says so when the error has no request
+            request = None
+    request = request or httpx2.Request("POST", base_url)
+    log.warning("claude_stream_stopped", extra={"kind": type(error).__name__})
+    timed_out = isinstance(error, TimeoutError | httpx2.TimeoutException)
+    made = (
+        anthropic.APITimeoutError(request=request)
+        if timed_out
+        else anthropic.APIConnectionError(request=request)
+    )
+    made.__cause__ = error
+    return made
 
 
 def _retry_after(error: anthropic.APIStatusError) -> float:
@@ -358,9 +517,21 @@ def plain_error(error: anthropic.APIError) -> ClaudeError:
     return ClaudeError("Claude couldn't answer", "Try again in a minute.")
 
 
-def build_reply[T: BaseModel](responses: list[BetaMessage], form: type[T]) -> Reply[T]:
-    """Adds up a request's responses, and reads the answer only if Claude finished."""
+def build_reply[T: BaseModel](
+    responses: list[BetaMessage],
+    form: type[T],
+    *,
+    request_id: str | None = None,
+    effort: str | None = None,
+    max_tokens: int | None = None,
+    duration_ms: int | None = None,
+) -> Reply[T]:
+    """Adds up a request's responses, and reads the answer only if Claude finished.
+
+    `request_id` is the last response's (a message read whole carries its own). The effort, the
+    output limit and the time go on the reply as they are."""
     last = responses[-1]
+    request_id = request_id or getattr(last, "_request_id", None)
     usage = sum((_usage(r) for r in responses), Usage())
     cost = sum((cost_usd(r.model, _usage(r)) for r in responses), Decimal(0))
     sources: dict[str, Source] = {}
@@ -386,17 +557,19 @@ def build_reply[T: BaseModel](responses: list[BetaMessage], form: type[T]) -> Re
     parsed: T | None = None
     # Check why Claude stopped before reading the answer.
     if last.stop_reason == "refusal":
-        log.warning(
-            "claude_declined",
-            extra={"model": last.model, "request_id": getattr(last, "_request_id", None)},
-        )
+        # Not `request_id`: inside a request every log line already has the app's own, and a
+        # second one would raise (PLAN-V15 T1-2's record factory).
+        log.warning("claude_declined", extra={"model": last.model, "claude_request_id": request_id})
     elif last.stop_reason in ("end_turn", "stop_sequence") and texts:
         try:
             parsed = form.model_validate_json(texts[-1])  # the answer is the last text block
         except ValidationError:
             log.warning("claude_answer_off_form", extra={"form": form.__name__})
     else:
-        log.warning("claude_stopped_early", extra={"stop_reason": last.stop_reason})
+        log.warning(
+            "claude_stopped_early",
+            extra={"stop_reason": last.stop_reason, "max_tokens": max_tokens, "effort": effort},
+        )
     return Reply(
         model=last.model,
         stop_reason=last.stop_reason,
@@ -406,7 +579,10 @@ def build_reply[T: BaseModel](responses: list[BetaMessage], form: type[T]) -> Re
         queries=tuple(queries),
         usage=usage,
         cost_usd=cost,
-        request_id=getattr(last, "_request_id", None),
+        request_id=request_id,
+        effort=effort,
+        max_tokens=max_tokens,
+        duration_ms=duration_ms,
     )
 
 

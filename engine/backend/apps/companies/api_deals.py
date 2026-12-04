@@ -4,9 +4,9 @@ Behind the Deals tick (`companies.deals`): a Viewer may read, but never starts a
 updates HubSpot. Whose deals a person may see is one check, `deals/visibility.may_see_deal`
 (everyone's for now, TBC with Levi, L10).
 
-- T5-5, the tab (deals/service.py): the owner picker, the list (red, then amber, then green), one
-  deal's page (free, so the website may fetch it ahead), and its review: started once the page is
-  open (POST), then read every 2 seconds until it is ready (GET).
+- T5-5, the tab (deals/service.py): the owner picker, the list (newest first, or by rating:
+  PLAN-V31 T5-1), one deal's page (free, so the website may fetch it ahead), and its review:
+  started once the page is open (POST), then read every 2 seconds until it is ready (GET).
 - T5-4, "Update HubSpot" for a review's fills (deals/update.py): the preview, the send after the
   website's 5-second hold with Undo, and the review's write as our log has it. "Make it a task" is
   Today's task route (`POST /companies/assistant/tasks`, with the deal's `deal_id`).
@@ -30,6 +30,8 @@ from apps.companies.deals.schemas import (
     DealOwners,
     DealPage,
     DealReviewIn,
+    DealSort,
+    FlagKey,
     OwnerKey,
     Search,
 )
@@ -61,6 +63,27 @@ Owner = Annotated[
 ]
 RatingFilter = Annotated[Rating | None, Query(description="Only red, amber or green deals")]
 Words = Annotated[Search | None, Query(description="Words in the deal's or company's name")]
+Sort = Annotated[
+    DealSort,
+    Query(
+        description=(
+            "newest (the default, left out of the address): HubSpot's created date, newest "
+            "first, deals with none last. rating: red, then amber, then green, newest first "
+            "inside each. Then the name and the id"
+        )
+    ),
+]
+Flag = Annotated[
+    FlagKey | None,
+    Query(
+        description=(
+            "Only deals with this flag among their flags, like close_date_passed (Reporting's "
+            "Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, "
+            "no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, "
+            "incumbent_or_competitor, few_contacts. Any other is a 422 `unknown_flag`"
+        )
+    ),
+]
 READS = need("companies.deals")
 CHANGES = need("companies.deals", write=True)
 
@@ -102,19 +125,23 @@ RunnerDep = Annotated[ReviewRunner, Depends(deal_review_runner)]
     "",
     response_model=DealPage,
     dependencies=[Depends(READS)],
-    summary="The active deals, red first",
+    summary="The active deals, newest first",
     description=(
         "The active deals (HubSpot doesn't mark their stage closed) of one owner: `me` (the "
         "default), `everyone`, or an owner id from /deals/owners. Each row has the deal, its "
-        "company, stage, days in stage, amount, close date, last contact, its rating from the "
-        "free checks and its top flag. Red first, then amber, then green; then more flags first, "
-        "the more important top flag first, the sooner close date (none last) and the name: "
-        "the order Next deal (J and K) follows. `rating` and `q` (words in the deal's or "
-        "company's name) narrow it; `counts` are this owner's before them. Paged with `limit` "
-        "(1 to 200) and `offset`. With `me` and an account not linked to a HubSpot owner, the "
-        "list is empty and `sentence` says why. With sign-in off, `me` is everyone. It reads our "
-        "HubSpot copy only, so it is free. Behind the Deals tick (403 `feature_not_allowed`); a "
-        "Viewer may read it."
+        "company, stage, days in stage and the day it entered it, amount, close date, last "
+        "contact, HubSpot's created date, its rating from the free checks, its flags, its top "
+        "flag and its next-step button (`next_step`). `sort`: `newest` (the default) is "
+        "HubSpot's created date, newest first, deals with none last; `rating` is red, then "
+        "amber, then green, newest first inside each; then the name and the id: the order Next "
+        "deal (J and K) follows. `q` (words in the deal's or company's name), `flag` (one of the "
+        "checks' ids, like close_date_passed) and `rating` narrow it. `groups` are each rating "
+        "group's count and open value for the whole list after `q` and `flag`, before `rating`; "
+        "`counts` are this owner's before all three. Paged with `limit` (1 to 200) and `offset`. "
+        "With `me` and an account not linked to a HubSpot owner, the list is empty and "
+        "`sentence` says why. With sign-in off, `me` is everyone. It reads our HubSpot copy "
+        "only, so it is free. 422 `unknown_flag` for a flag the checks don't have. Behind the "
+        "Deals tick (403 `feature_not_allowed`); a Viewer may read it."
     ),
 )
 async def list_deals(
@@ -125,6 +152,8 @@ async def list_deals(
     owner: Owner = "me",
     rating: RatingFilter = None,
     q: Words = None,
+    sort: Sort = "newest",
+    flag: Flag = None,
     limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
     offset: Annotated[int, Query(ge=0, le=OFFSET_MAX)] = 0,
 ) -> DealPage:
@@ -138,6 +167,8 @@ async def list_deals(
         offset=offset,
         settings=settings,
         now=now,
+        sort=sort,
+        flag=service.known_flag(flag),
     )
 
 
@@ -171,11 +202,12 @@ async def list_deal_owners(session: SessionDep, access: AccessDep) -> DealOwners
         "starts a review, so the website may fetch it ahead. `review` is the one running, else a "
         "ready one from the last 7 days, else one that failed then, else null. "
         "`review_can_start` says whether POST /deals/{deal_id}/review may start one now, and "
-        "`review_note` why not. `owner`, `rating` and `q` are the list's: `position`, `total`, "
-        "`previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in "
-        "that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot "
-        "copy) or `deal_not_active` (HubSpot marks its stage closed now). Behind the Deals tick; "
-        "a Viewer may read it."
+        "`review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: "
+        "`position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits "
+        "in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` "
+        "(not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). "
+        "422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer "
+        "may read it."
     ),
 )
 async def read_deal(
@@ -189,6 +221,8 @@ async def read_deal(
     owner: Owner = "me",
     rating: RatingFilter = None,
     q: Words = None,
+    sort: Sort = "newest",
+    flag: Flag = None,
 ) -> DealOut:
     return await service.deal_page(
         session,
@@ -201,6 +235,8 @@ async def read_deal(
         settings=settings,
         runner=runner,
         now=now,
+        sort=sort,
+        flag=service.known_flag(flag),
     )
 
 

@@ -1,5 +1,6 @@
 """PLAN-V30 T3-2: the metrics file. Each KPI's value, change, 8-week trend and status with fixed
 sample data; the status rules; each answer line; and a blank target's card (no line, no status).
+PLAN-V31 T4-4: the nudges (the one lit number, "4 to go" and "Target hit").
 
 Fast: pure code over made-up facts (`samples.py`). The sample week ends are 7 days apart, from 49
 days back to now, so each trend below is worked out by hand from the dates in its facts.
@@ -15,17 +16,23 @@ from apps.dashboards.metrics import (
     CALLS_MADE,
     CALLS_THIN_NOTE,
     FIRST_MEETINGS,
+    PIPELINE_COVER,
     WAITING,
+    WON_QUARTER,
     KpiSpec,
     Measure,
     answer_of,
     change_line,
     evaluate,
+    light,
     pace_of,
+    shortfall,
     status_of,
+    target_hit,
+    to_go_line,
     verdict_of,
 )
-from apps.dashboards.schemas import KpiOut
+from apps.dashboards.schemas import KpiOut, Status, Unit
 from apps.dashboards.words import count_text, money_text, on_day, percent_text
 from tests.dashboards.samples import (
     JO,
@@ -361,3 +368,103 @@ def test_a_meeting_day_reads_from_today() -> None:
 
 def test_a_measure_holds_what_it_rests_on() -> None:
     assert Measure(D(1)).items == () and Measure(D(1)).ahead == 0
+
+
+# --- Nudges (PLAN-V31 T4-4, choice 31) -----------------------------------------------------------
+
+
+def kpi_card(
+    key: str,
+    status: Status | None,
+    value: D | None,
+    target: D | None,
+    *,
+    pace: D | None = None,
+    unit: Unit = "count",
+) -> KpiOut:
+    return KpiOut(
+        key=key,
+        name=key,
+        meaning="A made-up KPI",
+        period=None,
+        unit=unit,
+        value=value,
+        value_text="-",
+        target=target,
+        target_line=None,
+        pace=pace,
+        pace_line=None,
+        change=None,
+        change_line=None,
+        trend=[],
+        status=status,
+        status_word=None,
+        amber=status in ("behind", "needs_you"),
+        note=None,
+        headline=False,
+    )
+
+
+def lit(cards: list[KpiOut]) -> list[str]:
+    return [card.key for card in light(cards) if card.lit]
+
+
+def test_the_lit_number_is_the_furthest_behind_as_a_share_of_its_target() -> None:
+    cards = [
+        kpi_card("meetings", "behind", D(2), D(8)),  # 6 short of 8: 0.75
+        kpi_card("calls", "behind", D(1), D(28)),  # 27 short of 28: 0.96
+        kpi_card("rate", "behind", D(20), D(40), unit="percent"),  # 0.5
+        kpi_card("waiting", "needs_you", D(9), D(0)),  # no target: no gap to measure
+    ]
+    assert [shortfall(card) for card in cards] == [D("0.75"), D(27) / D(28), D("0.5"), None]
+    assert lit(cards) == ["calls"]
+    assert [card.lit for card in light(cards)] == [False, True, False, False]  # exactly one
+
+
+def test_the_pace_is_the_reference_when_time_matters() -> None:
+    won = kpi_card("won", "watch", D(900_000), D(1_500_000), pace=D("1010869.57"), unit="aud")
+    gap = shortfall(won)
+    assert gap is not None and gap.quantize(D("0.01")) == D("0.11")  # not 0.4 against the target
+    rate = kpi_card("rate", "watch", D(36), D(40), unit="percent")  # 0.1
+    assert lit([rate, won]) == ["won"]
+
+
+def test_none_is_lit_when_all_are_on_track_or_none_has_a_target() -> None:
+    calm = [
+        kpi_card("meetings", "on_track", D(9), D(8)),
+        kpi_card("calls", None, D(3), None),  # no target
+        kpi_card("rate", None, D(10), D(40), unit="percent"),  # too few to judge
+        kpi_card("waiting", "needs_you", D(2), D(0)),  # its Needs you shows it
+    ]
+    assert lit(calm) == [] and light([]) == []
+    stale = [calm[0].model_copy(update={"lit": True})]
+    assert [card.lit for card in light(stale)] == [False]  # a page is lit afresh
+
+
+def test_a_tie_lights_the_first_in_the_cards_order() -> None:
+    cards = [
+        kpi_card("calls", "behind", D(0), D(28)),  # 1
+        kpi_card("meetings", "behind", D(0), D(8)),  # 1
+        kpi_card("odd", "behind", D(-5), D(8)),  # capped at 1
+    ]
+    assert lit(cards) == ["calls"]
+
+
+def test_the_to_go_line_is_for_a_count_or_money_short_of_its_target() -> None:
+    assert to_go_line(FIRST_MEETINGS, D(2), D(8)) == "6 to go"
+    assert to_go_line(WON_QUARTER, D(900_000), D(1_500_000)) == "A$600K to go"  # not the pace
+    assert to_go_line(FIRST_MEETINGS, D(8), D(8)) is None  # hit
+    assert to_go_line(FIRST_MEETINGS, D(2), None) is None  # no target
+    assert to_go_line(CALL_TO_MEETING, D(20), D(40)) is None  # a rate doesn't add up
+    assert to_go_line(PIPELINE_COVER, D("0.5"), D(1)) is None  # nor does a ratio
+    assert to_go_line(WAITING, D(3), D(0)) is None  # a problem count
+
+
+def test_target_hit_is_a_count_or_money_at_its_target_and_on_track() -> None:
+    assert target_hit(FIRST_MEETINGS, "on_track", D(8), D(8))
+    assert target_hit(WON_QUARTER, "on_track", D(1_600_000), D(1_500_000))
+    assert not target_hit(WON_QUARTER, "on_track", D(900_000), D(1_500_000))  # on pace only
+    assert not target_hit(FIRST_MEETINGS, "on_track", D(0), D(0))  # nothing to reach
+    assert not target_hit(FIRST_MEETINGS, None, D(8), None)
+    assert not target_hit(CALL_TO_MEETING, "on_track", D(60), D(40))  # its On track says it
+    assert not target_hit(WAITING, "on_track", D(0), D(0))

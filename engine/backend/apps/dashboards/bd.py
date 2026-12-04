@@ -9,9 +9,12 @@ leads stall?" For BD reps every morning, and Levi on Mondays.
   Each step has its count, the share that went on, and how many stopped there. The step where
   most stopped is the biggest drop (the earlier step on a tie). A click on a step lists who
   stopped there: 25 at most, the most urgent first, with the full count. "Draft all" goes with
-  the biggest drop when its rows' button drafts something (a follow-up or a pre-read).
-- **The side chart**: first meetings by rep against each rep's target (whole team), or week by
-  week for 8 weeks against a week's share of the monthly target (just me). A click on a bar
+  the biggest drop when its rows' button drafts something (a follow-up or a pre-read). Its note
+  is the median days from a lead's first call to its first meeting over the last 90 days
+  (`metrics.days_to_first_meeting`, PLAN-V31 choice 30), from 5 leads, while its setting is on.
+- **The side chart**: first meetings by rep against each rep's target (whole team), the reps by
+  name, never ranked (PLAN-V31 choice 31), or week by week for 8 weeks against a week's share of
+  the monthly target (just me). A click on a bar
   lists the first meetings it counts: 25 at most, those with no deal yet first (Open a deal),
   the oldest first, with the full count. The person's own bar is marked (`you`) as each person
   reads it (`service.marked_for`): the chart is counted once for everyone.
@@ -57,6 +60,8 @@ from apps.dashboards.metrics import (
     answer_of,
     evaluate,
     first_meetings_in,
+    funnel_note,
+    light,
     status_of,
     verdict_of,
     week_ends,
@@ -437,8 +442,10 @@ def _held_first(meeting: Meeting | None, now: datetime) -> tuple[int, datetime]:
     return (1, meeting.starts_at) if meeting.starts_at > now else (0, meeting.starts_at)
 
 
-def funnel_chart(index: BdIndex, paths: Sequence[LeadPath]) -> FunnelChart:
-    """The funnel (see the module text)."""
+def funnel_chart(
+    index: BdIndex, paths: Sequence[LeadPath], *, note: str | None = None
+) -> FunnelChart:
+    """The funnel (see the module text), with its note (`metrics.funnel_note`)."""
     counts = [sum(1 for path in paths if path.step >= step) for step in range(len(STEPS))]
     stopped = [sum(1 for path in paths if path.step == step) for step in range(LAST_STEP)]
     biggest = max(range(LAST_STEP), key=lambda step: (stopped[step], -step))
@@ -476,6 +483,7 @@ def funnel_chart(index: BdIndex, paths: Sequence[LeadPath]) -> FunnelChart:
         steps=steps,
         biggest_drop=STEPS[biggest][0] if biggest >= 0 else None,
         draft_all=draft_all,
+        note=note,
     )
 
 
@@ -524,7 +532,7 @@ def _reps_chart(index: BdIndex, who: Who, each: int | None) -> BarsChart:
                 rows_total=total,
             )
         )
-    bars.sort(key=lambda bar: (-bar.value, bar.label.lower(), bar.key))
+    bars.sort(key=lambda bar: (bar.label.casefold(), bar.key))  # by name, never ranked
     return BarsChart(
         key=REPS_KEY,
         title=REPS_TITLE,
@@ -671,7 +679,7 @@ def build(facts: BdFacts, who: Who, scope: Scope, settings: Settings) -> Dashboa
         for number, spec in enumerate(BD_KPIS)
     ]
     paths = paths_of(index, who)
-    funnel = funnel_chart(index, paths)
+    funnel = funnel_chart(index, paths, note=funnel_note(index, who, settings))
     headline = cards[0]
     return DashboardOut(
         key="bd",
@@ -683,7 +691,7 @@ def build(facts: BdFacts, who: Who, scope: Scope, settings: Settings) -> Dashboa
         status=headline.status,
         status_word=STATUS_WORDS[headline.status] if headline.status is not None else None,
         amber=sum(1 for card in cards if card.card.amber),
-        kpis=[card.card for card in cards],
+        kpis=light([card.card for card in cards]),
         charts=[funnel, side_chart(index, who, settings)],
         do_next=do_next(index, who, paths, cards[3].measure.items),
         notices=notices(facts, who),

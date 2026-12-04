@@ -27,7 +27,7 @@ from apps.companies import prep as prep_module
 from apps.companies.prep import STUCK_ERROR, PrepRunner
 from apps.companies.tables import Prep, ScriptEdit, ScriptStyle
 from core.api.deps import settings_dependency
-from core.claude.client import Reply, WebTools
+from core.claude.client import Reply, Thinking, WebTools
 from tests.companies.helpers import API, signed_in_as
 from tests.companies.test_prep import FakeClaude, people_and_calls, prep_settings
 from tests.companies.test_script_notes import as_admin
@@ -58,6 +58,8 @@ class GatedClaude(FakeClaude):
         model: str | None = None,
         effort: str | None = None,
         max_continues: int | None = None,
+        max_tokens: int | None = None,
+        thinking: Thinking | None = None,
     ) -> Reply[T]:
         if not self.waiting.is_set():
             self.waiting.set()
@@ -70,6 +72,8 @@ class GatedClaude(FakeClaude):
             model=model,
             effort=effort,
             max_continues=max_continues,
+            max_tokens=max_tokens,
+            thinking=thinking,
         )
 
 

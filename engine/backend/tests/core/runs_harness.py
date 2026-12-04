@@ -31,7 +31,7 @@ from typing import Any, NoReturn, cast
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from core.claude.client import Claude, Reply, WebTools
+from core.claude.client import Claude, Reply, Thinking, WebTools
 from core.config import Settings
 from core.memory.embedder import Embedder
 from core.runs.budget import RunBudget
@@ -74,6 +74,8 @@ class UnusedClaude:
         model: str | None = None,
         effort: str | None = None,
         max_continues: int | None = None,
+        max_tokens: int | None = None,
+        thinking: Thinking | None = None,
     ) -> Reply[T]:
         _unused("Claude (ctx.claude.ask)")
 

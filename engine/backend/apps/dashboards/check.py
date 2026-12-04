@@ -1,4 +1,4 @@
-"""The laptop's check of the Dashboards' numbers (PLAN-V30 T4-4): `engine dashboards check`.
+"""The laptop's check of Reporting's numbers (PLAN-V30 T4-4): `engine dashboards check`.
 
 From engine/backend, at the laptop, after a HubSpot sync:
 
@@ -15,12 +15,12 @@ differences.
   another.
 - **BD pipeline**, in the week: the calls made by the BD team and by everyone (from our HubSpot
   copy, and from Contour's call logs that never reached it), the team's meetings held, its first
-  meetings, and the new leads; then its KPIs at the week's end, as the dashboard would have shown
+  meetings, and the new leads; then its KPIs at the week's end, as Reporting would have shown
   them.
 - **Sales pipeline**, in the week: the deals won, lost and made, with their money; then won this
   quarter and the win rate at the week's end. (Pipeline cover and quiet deals can't be known for
   a past day: our copy keeps a deal as it is now.)
-- **Today**, as the dashboards show them now: each KPI, and the open deals by stage.
+- **Today**, as Reporting shows them now: each KPI, and the open deals by stage.
 - **How each number is counted**, in plain words, and how each Sales and Whales stage counts.
 - **The thin spots in our copy**: how many HubSpot calls, meetings, companies and deals it holds,
   and what they lack (like won deals with no close date and no stage day, which fall in no
@@ -337,7 +337,7 @@ def describe(report: Report) -> list[str]:
     week, copy = report.week, report.copy
     first, last = week.first, week.last
     lines = [
-        f"The Dashboards' numbers for the week of Mon {short_day(first)} to Sun "
+        f"Reporting's numbers for the week of Mon {short_day(first)} to Sun "
         f"{short_day(last)} {last.year} (Melbourne), from our HubSpot copy.",
         "Free and read only. Numbers only: no company or person is named.",
         "Compare each one with HubSpot's own report for the same week.",
@@ -353,7 +353,7 @@ def describe(report: Report) -> list[str]:
         f"  New leads: {_n(report.leads_hubspot + report.leads_lead_finder)} (companies HubSpot "
         f"got with an owner: {_n(report.leads_hubspot)}; sent by the Lead Finder: "
         f"{_n(report.leads_lead_finder)})",
-        "  At the week's end, as the dashboard would have shown them:",
+        "  At the week's end, as Reporting would have shown them:",
         *(f"    {_kpi(card, then=True)}" for card in report.bd_week_end),
         "",
         "Sales pipeline. The whole team: every owner's deals in the Sales and Whales Pipelines.",
@@ -363,7 +363,7 @@ def describe(report: Report) -> list[str]:
         "  At the week's end:",
         *(f"    {_kpi(card, then=True)}" for card in report.sales_week_end),
         "",
-        "Today, as the dashboards show them:",
+        "Today, as Reporting shows them:",
         "  BD pipeline:",
         *(f"    {_kpi(card)}" for card in report.bd_today),
         "  Sales pipeline:",

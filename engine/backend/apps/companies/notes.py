@@ -62,7 +62,7 @@ from apps.companies.schemas import CompanyPerson
 from apps.companies.store import people_of
 from apps.companies.tables import CallNote
 from core.claude.budget import Budget, BudgetSpent
-from core.claude.client import Claude, ClaudeError, Reply
+from core.claude.client import Claude, ClaudeError, Reply, SecondTry, after_cut_off
 from core.config import Settings
 from core.hubspot.activities import CALL_TYPES, DEFAULT_CALL_TYPE, OUTCOME_NAMES, TaskKind
 from core.hubspot.models import HubSpotOffice
@@ -101,6 +101,8 @@ SORT_STOPPED = (
 )
 NOT_IN_HUBSPOT = "this company isn't in HubSpot yet"
 TWO_VALUES = "two different values were said"
+# Added to the prompt of the second try after a form miss. A cut-off's second try sends the same
+# prompt at low effort instead (PLAN-V31 choice 7).
 RETRY = "\n\nYour last answer didn't fit the form. Answer in the form."
 
 NoteFieldId = Literal["lease_end", "last_move", "staff"]  # note_fields.yaml's ids (a test checks)
@@ -804,7 +806,9 @@ class NoteSorter:
             model = settings.model_notes
             reply = await self._ask(session, note_id, budget, prompt, model)
             if reply.parsed is None:  # one more try, if the cap allows
-                reply = await self._ask(session, note_id, budget, prompt + RETRY, model)
+                again = after_cut_off(reply)  # a cut-off: the same prompt at low effort
+                retry = prompt if again is not None else prompt + RETRY
+                reply = await self._ask(session, note_id, budget, retry, model, again=again)
             if reply.parsed is None:
                 raise ClaudeError("Claude's answer didn't fit the form", "It was tried twice.")
             made = sort_answer(reply.parsed, today=today, offices=offices, in_hubspot=in_hubspot)
@@ -833,15 +837,19 @@ class NoteSorter:
         budget: Budget,
         prompt: str,
         model: str,
+        *,
+        again: SecondTry | None = None,
     ) -> Reply[NoteAnswer]:
+        """One request. `again` holds a cut-off's second try settings (PLAN-V31 choice 7)."""
         budget.check()  # the note's own cap. The shared client checks the daily limit.
         reply = await self._claude().ask(
             system=SYSTEM,
             prompt=prompt,
             form=NoteAnswer,
             model=model,
-            effort=EFFORT,
+            effort=again.effort if again is not None else EFFORT,
             max_continues=0,  # no web tools, so no paused turn to resume
+            max_tokens=again.max_tokens if again is not None else None,
         )
         budget.record(reply, 0)
         log_reply(session, reply, app=APP, step=STEP, job_id=note_id, prompt_version=PROMPT_VERSION)

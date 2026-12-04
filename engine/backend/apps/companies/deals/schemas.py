@@ -1,22 +1,39 @@
 """What the Deals tab's routes take and give (PLAN-V29 T5-5, choice 36). Every answer field is
-always sent (`OutModel`), so the website reads each answer as complete."""
+always sent (`OutModel`), so the website reads each answer as complete.
+
+PLAN-V31 T5-1 only added: a row's created date, its next-step button, its flags and the day it
+entered its stage (`DealRow`), and each rating group's count and open value (`DealPage.groups`).
+They are always sent, and the website's types leave them optional (`optional_in_types`), so its
+test data written before still type-checks."""
 
 from datetime import date
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from apps.companies.deals.checks import CheckId, CheckState, Rating
 from apps.companies.deals.review import DealReviewOut
 from apps.companies.deals.update import DealFillOut
-from core.api.models import OutModel
+from core.api.models import OutModel, optional_in_types
 
 # The list's owner: "me" (the person's own deals), "everyone", or one owner's HubSpot id.
 OwnerKey = Annotated[str, StringConstraints(pattern=r"^(?:me|everyone|[A-Za-z0-9_-]{1,32})$")]
 Search = Annotated[str, StringConstraints(max_length=100, pattern=r"^[^\x00]*$")]
+# A flag to filter by (PLAN-V31 T4-2). Any short text here: the service checks it against the
+# rules' flags, so an unknown one gets plain words, not a list of codes.
+FlagKey = Annotated[str, StringConstraints(max_length=40)]
 PAGE_SIZE = 50
 PAGE_MAX = 200
+
+# The list's order (PLAN-V31 choice 32). newest: HubSpot's created date, newest first (the
+# default). rating: red, then amber, then green, newest first inside each.
+DealSort = Literal["newest", "rating"]
+# The button each row offers, from its top flag (PLAN-V31 choice 35). The website maps each to a
+# flow it has: call_now opens call prep, set_next_step the fill for an empty next step,
+# fix_close_date the deal (until a close date can be changed, A7), add_contact the deal in
+# HubSpot (A8), and open the deal.
+NextStep = Literal["call_now", "set_next_step", "fix_close_date", "add_contact", "open"]
 
 
 class DealFlag(OutModel):
@@ -49,6 +66,15 @@ class DealCheck(OutModel):
 class DealRow(OutModel):
     """One active deal on the list, as the checks rate it."""
 
+    # Added in PLAN-V31 T5-1: the API always sends them, and the website's types leave them
+    # optional.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types(
+            "created_in_hubspot", "next_step", "flag_ids", "stage_entered"
+        ),
+    )
+
     deal_id: str = Field(description="HubSpot's deal id")
     name: str
     company_key: str = Field(description="Its company's HubSpot id, for the Companies page")
@@ -68,6 +94,35 @@ class DealRow(OutModel):
     owner_id: str | None
     owner: str | None = Field(description="The owner's name, from our copy of HubSpot")
     hubspot_url: str | None
+    created_in_hubspot: date | None = Field(
+        description=(
+            "The day HubSpot created the deal (its createdate), for 'Created 3 days ago' and the "
+            "newest-first order. null: our copy doesn't know it (an export's row)"
+        ),
+        examples=["2026-11-30"],
+    )
+    next_step: NextStep = Field(
+        description=(
+            "The row's next-step button, from its top flag (PLAN-V31 choice 35): call_now for "
+            "no_contact and stuck_in_stage; set_next_step for no_next_step; fix_close_date for "
+            "close_date_passed; add_contact for few_contacts, no_decision_maker and "
+            "senior_not_contacted; open for incumbent_or_competitor and a deal with no flag. Not "
+            "the deal's own next step text (that is the deal page's `next_step`)"
+        ),
+    )
+    flag_ids: list[CheckId] = Field(
+        description=(
+            "Every check that flags the deal, most important first (the first is `top_flag`). "
+            "stuck_in_stage among them: in this stage for the rule's days (45, TBC) or more, the "
+            "stale badge. close_date_passed: the close date has passed"
+        ),
+    )
+    stage_entered: date | None = Field(
+        description=(
+            "The day it entered its stage (Melbourne day), the exact date behind "
+            "`days_in_stage`. null: our copy doesn't know it yet"
+        ),
+    )
 
 
 class RatingCounts(OutModel):
@@ -76,8 +131,33 @@ class RatingCounts(OutModel):
     green: int
 
 
+class GroupTotal(OutModel):
+    """A group of deals on the list: how many, and their open value."""
+
+    count: int
+    value_aud: Decimal = Field(
+        description="The sum of their amounts, A$. A deal with no amount adds nothing",
+        examples=["1250000.00"],
+    )
+
+
+class RatingGroups(OutModel):
+    """The whole list's deals by rating, for the rating switch's counts and the groups' heads."""
+
+    all: GroupTotal
+    red: GroupTotal
+    amber: GroupTotal
+    green: GroupTotal
+
+
 class DealPage(OutModel):
-    """One page of the active deals, red first, then amber, then green."""
+    """One page of the active deals, newest first, or red, then amber, then green."""
+
+    # Added in PLAN-V31 T5-1: the API always sends it, and the website's types leave it optional.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("groups"),
+    )
 
     owner: str = Field(description="The owner asked for: me, everyone or a HubSpot owner id")
     owner_name: str | None = Field(description="Whose deals these are; null for everyone")
@@ -86,8 +166,17 @@ class DealPage(OutModel):
         "account not linked to a HubSpot owner yet, for Me)"
     )
     items: list[DealRow]
-    total: int = Field(description="Deals in this list, after `rating` and `q`")
-    counts: RatingCounts = Field(description="This owner's deals by rating, before `rating`, `q`")
+    total: int = Field(description="Deals in this list, after `rating`, `q` and `flag`")
+    counts: RatingCounts = Field(
+        description="This owner's deals by rating, before `rating`, `q` and `flag`"
+    )
+    groups: RatingGroups = Field(
+        description=(
+            "Each rating group's count and open value, and all of them together, for the whole "
+            "list, not just this page: after `q` and `flag`, before `rating`, so the rating "
+            "switch can say 'All 12, Red 3, Amber 4, Green 5'"
+        ),
+    )
     limit: int
     offset: int
     checked_on: date = Field(description="The day the checks were made, Melbourne time")

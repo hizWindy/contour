@@ -11,6 +11,10 @@ The Sales pipeline (T4-2) and the Overview (T4-3) only added: two chart kinds (`
 `big_move` and a company's `link`. The fields added to a model the website already had (`RowOut`,
 `KpiOut`, `CompanyRef`) are always sent, and the website's types leave them optional
 (`optional_in_types`), so its test data written before still type-checks.
+
+PLAN-V31 T3-2, T4-3 and T4-4 only added a module's headline (`headline_name`,
+`headline_value`), a card's value at risk (`risk_value`, `risk_line`), the funnel's `note`, and a
+card's nudges (`lit`, `to_go_line`, `target_hit`), in the same way.
 """
 
 from datetime import date, datetime
@@ -73,7 +77,14 @@ STATUS_HELP = (
 
 
 class ModuleOut(OutModel):
-    """One module on the switcher."""
+    """One module on the switcher, and on Home's Reporting card."""
+
+    # Added in PLAN-V31 T3-2: the API always sends them, and the website's types leave them
+    # optional.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("headline_name", "headline_value"),
+    )
 
     key: ModuleKey
     title: str = Field(examples=["BD pipeline"])
@@ -86,6 +97,21 @@ class ModuleOut(OutModel):
     )
     amber: int = Field(description="How many of its KPIs are Behind or Needs you", examples=[2])
     starred: bool = Field(description="This person starred it, so it opens first")
+    headline_name: str | None = Field(
+        description=(
+            "Its headline KPI's name, for Home's Reporting card (PLAN-V31 choice 25). On the "
+            "Overview: the headline of the module to look at first. Empty: it couldn't be "
+            "counted just now, it has no KPI, or it has no such scope"
+        ),
+        examples=["First meetings booked"],
+    )
+    headline_value: str | None = Field(
+        description=(
+            "That KPI's value as its card shows it (its `value_text`), ready to show. Empty "
+            "when `headline_name` is"
+        ),
+        examples=["12"],
+    )
 
 
 class DashboardsOut(OutModel):
@@ -129,11 +155,14 @@ class TrendPoint(OutModel):
 class KpiOut(OutModel):
     """One KPI card (choice 4)."""
 
-    # Added in PLAN-V30 T4-3: the API always sends them, and the website's types leave them
-    # optional.
+    # Added in PLAN-V30 T4-3 (`module`, `why`), PLAN-V31 T4-3 (`risk_value`, `risk_line`) and
+    # PLAN-V31 T4-4 (`lit`, `to_go_line`, `target_hit`): the API always sends them, and the
+    # website's types leave them optional.
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
-        json_schema_extra=optional_in_types("module", "why"),
+        json_schema_extra=optional_in_types(
+            "module", "why", "risk_value", "risk_line", "lit", "to_go_line", "target_hit"
+        ),
     )
 
     key: str = Field(examples=["first_meetings"])
@@ -183,6 +212,52 @@ class KpiOut(OutModel):
             "module's own page"
         ),
         examples=["Not yet. 12 of 16 first meetings booked. Leads stall after the first call."],
+    )
+    risk_value: Decimal | None = Field(
+        default=None,
+        description=(
+            "Deals gone quiet only (PLAN-V31 choice 30, TBC): the A$ in open deals that have gone "
+            "quiet or are past their close date, each deal once. Empty on every other card, and "
+            "while the Sales setting for it is off"
+        ),
+        examples=["240000.00"],
+    )
+    risk_line: str | None = Field(
+        default=None,
+        description=(
+            "The card's main line in place of its count, with `value_text` kept beside it. Empty: "
+            "no deal is at risk, it isn't Deals gone quiet, or its setting is off"
+        ),
+        examples=["A$240K at risk in 2 quiet deals"],
+    )
+    lit: bool = Field(
+        default=False,
+        description=(
+            "PLAN-V31 choice 31: the one number shown in the accent, the KPI furthest behind its "
+            "pace or target, as a share of it. At most one on a page (the Overview's too); none "
+            "when every KPI with a target is on track, or none has a target. A count with no "
+            "target (like Deals gone quiet) is never lit: its Needs you mark shows it. False "
+            "when left out"
+        ),
+        json_schema_extra=no_default_in_types,
+    )
+    to_go_line: str | None = Field(
+        default=None,
+        description=(
+            "What is left to reach the period's target, for a count or money: '4 to go' or "
+            "'A$120K to go'. Empty: no target, the target is hit, or a rate or a ratio (a share "
+            "doesn't add up toward its target)"
+        ),
+        examples=["4 to go"],
+    )
+    target_hit: bool = Field(
+        default=False,
+        description=(
+            "A count or money has reached the period's target itself, not just its pace, and is "
+            "On track: the card says 'Target hit' once, in place of `to_go_line`. False when "
+            "left out"
+        ),
+        json_schema_extra=no_default_in_types,
     )
 
 
@@ -342,6 +417,12 @@ class FunnelStep(OutModel):
 class FunnelChart(OutModel):
     """A funnel: each step's count, the share that went on, and who stopped there."""
 
+    # Added in PLAN-V31 T4-3: the API always sends it, and the website's types leave it optional.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("note"),
+    )
+
     kind: Literal["funnel"] = "funnel"
     key: str = Field(examples=["funnel"])
     title: str
@@ -350,6 +431,14 @@ class FunnelChart(OutModel):
     biggest_drop: StepKey | None = Field(description="Empty when nobody stopped")
     draft_all: BulkActionOut | None = Field(
         description="Draft all for the biggest drop, when its button drafts something"
+    )
+    note: str | None = Field(
+        description=(
+            "One line under the funnel (PLAN-V31 choice 30, TBC): the median days from a lead's "
+            "first call to its first meeting, over the first meetings of the last 90 days. Empty "
+            "with fewer than 5 leads, or while the BD setting for it is off"
+        ),
+        examples=["9 days from first call to first meeting, the median of the last 90 days."],
     )
 
 

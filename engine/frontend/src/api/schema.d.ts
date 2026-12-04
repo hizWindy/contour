@@ -749,8 +749,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The active deals, red first
-         * @description The active deals (HubSpot doesn't mark their stage closed) of one owner: `me` (the default), `everyone`, or an owner id from /deals/owners. Each row has the deal, its company, stage, days in stage, amount, close date, last contact, its rating from the free checks and its top flag. Red first, then amber, then green; then more flags first, the more important top flag first, the sooner close date (none last) and the name: the order Next deal (J and K) follows. `rating` and `q` (words in the deal's or company's name) narrow it; `counts` are this owner's before them. Paged with `limit` (1 to 200) and `offset`. With `me` and an account not linked to a HubSpot owner, the list is empty and `sentence` says why. With sign-in off, `me` is everyone. It reads our HubSpot copy only, so it is free. Behind the Deals tick (403 `feature_not_allowed`); a Viewer may read it.
+         * The active deals, newest first
+         * @description The active deals (HubSpot doesn't mark their stage closed) of one owner: `me` (the default), `everyone`, or an owner id from /deals/owners. Each row has the deal, its company, stage, days in stage and the day it entered it, amount, close date, last contact, HubSpot's created date, its rating from the free checks, its flags, its top flag and its next-step button (`next_step`). `sort`: `newest` (the default) is HubSpot's created date, newest first, deals with none last; `rating` is red, then amber, then green, newest first inside each; then the name and the id: the order Next deal (J and K) follows. `q` (words in the deal's or company's name), `flag` (one of the checks' ids, like close_date_passed) and `rating` narrow it. `groups` are each rating group's count and open value for the whole list after `q` and `flag`, before `rating`; `counts` are this owner's before all three. Paged with `limit` (1 to 200) and `offset`. With `me` and an account not linked to a HubSpot owner, the list is empty and `sentence` says why. With sign-in off, `me` is everyone. It reads our HubSpot copy only, so it is free. 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick (403 `feature_not_allowed`); a Viewer may read it.
          */
         get: operations["list_deals"];
         put?: never;
@@ -790,7 +790,7 @@ export interface paths {
         };
         /**
          * One deal
-         * @description One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. Free: it never starts a review, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating` and `q` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). Behind the Deals tick; a Viewer may read it.
+         * @description One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. Free: it never starts a review, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer may read it.
          */
         get: operations["read_deal"];
         put?: never;
@@ -6872,7 +6872,7 @@ export interface components {
         };
         /**
          * DealPage
-         * @description One page of the active deals, red first, then amber, then green.
+         * @description One page of the active deals, newest first, or red, then amber, then green.
          */
         DealPage: {
             /**
@@ -6881,8 +6881,10 @@ export interface components {
              * @description The day the checks were made, Melbourne time
              */
             checked_on: string;
-            /** @description This owner's deals by rating, before `rating`, `q` */
+            /** @description This owner's deals by rating, before `rating`, `q` and `flag` */
             counts: components["schemas"]["RatingCounts"];
+            /** @description Each rating group's count and open value, and all of them together, for the whole list, not just this page: after `q` and `flag`, before `rating`, so the rating switch can say 'All 12, Red 3, Amber 4, Green 5' */
+            groups?: components["schemas"]["RatingGroups"];
             /** Items */
             items: components["schemas"]["DealRow"][];
             /** Limit */
@@ -6906,7 +6908,7 @@ export interface components {
             sentence: string | null;
             /**
              * Total
-             * @description Deals in this list, after `rating` and `q`
+             * @description Deals in this list, after `rating`, `q` and `flag`
              */
             total: number;
         };
@@ -7052,6 +7054,12 @@ export interface components {
             /** Company Name */
             company_name: string;
             /**
+             * Created In Hubspot
+             * @description The day HubSpot created the deal (its createdate), for 'Created 3 days ago' and the newest-first order. null: our copy doesn't know it (an export's row)
+             * @example 2026-11-30
+             */
+            created_in_hubspot?: string | null;
+            /**
              * Days In Stage
              * @description null: our copy doesn't know it yet
              */
@@ -7061,6 +7069,11 @@ export interface components {
              * @description HubSpot's deal id
              */
             deal_id: string;
+            /**
+             * Flag Ids
+             * @description Every check that flags the deal, most important first (the first is `top_flag`). stuck_in_stage among them: in this stage for the rule's days (45, TBC) or more, the stale badge. close_date_passed: the close date has passed
+             */
+            flag_ids?: ("close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts")[];
             /** Flags */
             flags: number;
             /** Hubspot Url */
@@ -7072,6 +7085,12 @@ export interface components {
             last_contact: string | null;
             /** Name */
             name: string;
+            /**
+             * Next Step
+             * @description The row's next-step button, from its top flag (PLAN-V31 choice 35): call_now for no_contact and stuck_in_stage; set_next_step for no_next_step; fix_close_date for close_date_passed; add_contact for few_contacts, no_decision_maker and senior_not_contacted; open for incumbent_or_competitor and a deal with no flag. Not the deal's own next step text (that is the deal page's `next_step`)
+             * @enum {string}
+             */
+            next_step?: "call_now" | "set_next_step" | "fix_close_date" | "add_contact" | "open";
             /**
              * Owner
              * @description The owner's name, from our copy of HubSpot
@@ -7095,6 +7114,11 @@ export interface components {
              * @description The stage's label, like 'Qualified Deal'
              */
             stage: string | null;
+            /**
+             * Stage Entered
+             * @description The day it entered its stage (Melbourne day), the exact date behind `days_in_stage`. null: our copy doesn't know it yet
+             */
+            stage_entered?: string | null;
             /** @description The most important flag, if any */
             top_flag: components["schemas"]["DealFlag"] | null;
         };
@@ -7996,6 +8020,12 @@ export interface components {
              * @enum {string}
              */
             kind: "funnel";
+            /**
+             * Note
+             * @description One line under the funnel (PLAN-V31 choice 30, TBC): the median days from a lead's first call to its first meeting, over the first meetings of the last 90 days. Empty with fewer than 5 leads, or while the BD setting for it is off
+             * @example 9 days from first call to first meeting, the median of the last 90 days.
+             */
+            note?: string | null;
             /** Steps */
             steps: components["schemas"]["FunnelStep"][];
             /** Title */
@@ -8051,6 +8081,20 @@ export interface components {
              * @example 40% went on
              */
             went_on_line: string | null;
+        };
+        /**
+         * GroupTotal
+         * @description A group of deals on the list: how many, and their open value.
+         */
+        GroupTotal: {
+            /** Count */
+            count: number;
+            /**
+             * Value Aud
+             * @description The sum of their amounts, A$. A deal with no amount adds nothing
+             * @example 1250000.00
+             */
+            value_aud: string;
         };
         /**
          * GrowthFacts
@@ -8698,6 +8742,11 @@ export interface components {
              */
             key: string;
             /**
+             * Lit
+             * @description PLAN-V31 choice 31: the one number shown in the accent, the KPI furthest behind its pace or target, as a share of it. At most one on a page (the Overview's too); none when every KPI with a target is on track, or none has a target. A count with no target (like Deals gone quiet) is never lit: its Needs you mark shows it. False when left out
+             */
+            lit?: boolean;
+            /**
              * Meaning
              * @description The one line under the name
              * @example First meetings with new leads
@@ -8735,6 +8784,18 @@ export interface components {
              */
             period: string | null;
             /**
+             * Risk Line
+             * @description The card's main line in place of its count, with `value_text` kept beside it. Empty: no deal is at risk, it isn't Deals gone quiet, or its setting is off
+             * @example A$240K at risk in 2 quiet deals
+             */
+            risk_line?: string | null;
+            /**
+             * Risk Value
+             * @description Deals gone quiet only (PLAN-V31 choice 30, TBC): the A$ in open deals that have gone quiet or are past their close date, each deal once. Empty on every other card, and while the Sales setting for it is off
+             * @example 240000.00
+             */
+            risk_value?: string | null;
+            /**
              * Status
              * @description on_track, watch, behind or needs_you. Empty: no status, like a KPI whose target is blank. Amber only for behind and needs_you
              */
@@ -8750,11 +8811,22 @@ export interface components {
              */
             target: string | null;
             /**
+             * Target Hit
+             * @description A count or money has reached the period's target itself, not just its pace, and is On track: the card says 'Target hit' once, in place of `to_go_line`. False when left out
+             */
+            target_hit?: boolean;
+            /**
              * Target Line
              * @description The target in words. Empty: no target, so no line
              * @example Target 16: 4 a rep, 4 reps
              */
             target_line: string | null;
+            /**
+             * To Go Line
+             * @description What is left to reach the period's target, for a count or money: '4 to go' or 'A$120K to go'. Empty: no target, the target is hit, or a rate or a ratio (a share doesn't add up toward its target)
+             * @example 4 to go
+             */
+            to_go_line?: string | null;
             /**
              * Trend
              * @description 8 weeks, oldest first: the last is today's
@@ -10483,7 +10555,7 @@ export interface components {
         };
         /**
          * ModuleOut
-         * @description One module on the switcher.
+         * @description One module on the switcher, and on Home's Reporting card.
          */
         ModuleOut: {
             /**
@@ -10492,6 +10564,18 @@ export interface components {
              * @example 2
              */
             amber: number;
+            /**
+             * Headline Name
+             * @description Its headline KPI's name, for Home's Reporting card (PLAN-V31 choice 25). On the Overview: the headline of the module to look at first. Empty: it couldn't be counted just now, it has no KPI, or it has no such scope
+             * @example First meetings booked
+             */
+            headline_name?: string | null;
+            /**
+             * Headline Value
+             * @description That KPI's value as its card shows it (its `value_text`), ready to show. Empty when `headline_name` is
+             * @example 12
+             */
+            headline_value?: string | null;
             /**
              * Key
              * @enum {string}
@@ -11772,6 +11856,16 @@ export interface components {
             green: number;
             /** Red */
             red: number;
+        };
+        /**
+         * RatingGroups
+         * @description The whole list's deals by rating, for the rating switch's counts and the groups' heads.
+         */
+        RatingGroups: {
+            all: components["schemas"]["GroupTotal"];
+            amber: components["schemas"]["GroupTotal"];
+            green: components["schemas"]["GroupTotal"];
+            red: components["schemas"]["GroupTotal"];
         };
         /** RebuildResult */
         RebuildResult: {
@@ -22083,6 +22177,10 @@ export interface operations {
                 rating?: ("green" | "amber" | "red") | null;
                 /** @description Words in the deal's or company's name */
                 q?: string | null;
+                /** @description newest (the default, left out of the address): HubSpot's created date, newest first, deals with none last. rating: red, then amber, then green, newest first inside each. Then the name and the id */
+                sort?: "newest" | "rating";
+                /** @description Only deals with this flag among their flags, like close_date_passed (Reporting's Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, incumbent_or_competitor, few_contacts. Any other is a 422 `unknown_flag` */
+                flag?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -22330,6 +22428,10 @@ export interface operations {
                 rating?: ("green" | "amber" | "red") | null;
                 /** @description Words in the deal's or company's name */
                 q?: string | null;
+                /** @description newest (the default, left out of the address): HubSpot's created date, newest first, deals with none last. rating: red, then amber, then green, newest first inside each. Then the name and the id */
+                sort?: "newest" | "rating";
+                /** @description Only deals with this flag among their flags, like close_date_passed (Reporting's Fix close dates). One of the deal checks' ids: close_date_passed, no_next_step, no_contact, stuck_in_stage, senior_not_contacted, no_decision_maker, incumbent_or_competitor, few_contacts. Any other is a 422 `unknown_flag` */
+                flag?: string | null;
             };
             header?: never;
             path: {

@@ -2,7 +2,11 @@
 gives through core's hook (`core/dashboard_facts.py`): the calls logged in Contour, the
 pre-reads, and the leads the Lead Finder sent to HubSpot.
 
-- **How far back:** `LOOK_BACK` (12 weeks) covers the 8-week trend of a 30-day count.
+- **How far back:** `LOOK_BACK` (12 weeks) covers the 8-week trend of a 30-day count. Calls go
+  further (`CALLS_LOOK_BACK`, 180 days): days to first meeting looks for a lead's first call up
+  to 90 days before a first meeting of the last 90 days (PLAN-V31 choice 30). An older call
+  changes no other count, and its company is read only when a newer call, a meeting, a lead or a
+  pre-read names it, as before.
 - **Each call once** (`merge_calls`): our copy's calls, then each call logged in Contour whose
   call isn't in our copy. Contour puts a call it sends into our copy at once (`activities.py`),
   so that one is counted from the copy. A meeting's notes logged as a call (Log meeting) are
@@ -47,7 +51,7 @@ from apps.dashboards.facts import (
     PreReadFact,
     SalesFacts,
 )
-from apps.dashboards.metrics import WINDOW_DAYS
+from apps.dashboards.metrics import FIRST_CALL_DAYS, MEETING_DAYS, WINDOW_DAYS
 from apps.dashboards.schemas import Scope
 from apps.dashboards.words import day_start, melbourne_day
 from core.apps import AppSpec
@@ -57,6 +61,7 @@ from core.coresignal.moves import MOVE_DAYS
 from core.dashboard_facts import DashboardFacts, FactsReader, LoggedCall, PreRead, SentLead
 
 LOOK_BACK: Final = timedelta(weeks=12)
+CALLS_LOOK_BACK: Final = max(LOOK_BACK, timedelta(days=MEETING_DAYS + FIRST_CALL_DAYS))
 SALES_LOOK_BACK: Final = timedelta(days=200)
 # The Overview shows one big move, the newest; a few are read, so a saved row whose moves no
 # longer read (`changes._read_moves` leaves it out) never hides an older one.
@@ -148,8 +153,9 @@ async def bd_facts(
 ) -> BdFacts:
     """Everything the BD pipeline counts from, as of `now` (see the module text)."""
     since = now - LOOK_BACK
-    copied = await store.hubspot_calls(session, since, now)
-    logged = await _read_all(specs, lambda hook: hook.calls, session, since, now)
+    calls_since = now - CALLS_LOOK_BACK
+    copied = await store.hubspot_calls(session, calls_since, now)
+    logged = await _read_all(specs, lambda hook: hook.calls, session, calls_since, now)
     forms = await _read_all(specs, lambda hook: hook.pre_reads, session, since, now + BOOKED_AHEAD)
     window = now - timedelta(days=WINDOW_DAYS + 1)
     sent = await _read_all(specs, lambda hook: hook.sent_leads, session, window, now)
@@ -159,7 +165,7 @@ async def bd_facts(
     calls, thin = merge_calls(copied, logged, links, now)
     leads = new_leads(created, sent)
     pre_reads = [_pre_read(form) for form in forms]
-    ids = {call.company_id for call in calls if call.company_id}
+    ids = {call.company_id for call in calls if call.company_id and call.at > since}
     ids |= {meeting.company_id for meeting in meetings if meeting.company_id}
     ids |= {lead.company_id for lead in leads}
     ids |= {form.company_id for form in pre_reads if form.company_id}
