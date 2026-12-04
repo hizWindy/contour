@@ -20,7 +20,7 @@ import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { todayKey } from '@/api/hooks/assistant'
 import { queryKeys } from '@/api/query'
-import { CAN_LEAVE } from '@/components/ai-working'
+import { AI_MADE, CAN_LEAVE } from '@/components/ai-working'
 import { renderWithProviders, startManualClock } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import DealPage from './deal-page'
@@ -50,7 +50,7 @@ import {
   REVIEW_ID,
   WRITE_ID,
 } from './fixtures'
-import { BY_CLAUDE, QUICK_COMING, QUICK_NOTHING, QUICK_ONLY } from './words'
+import { QUICK_COMING, QUICK_NOTHING, QUICK_ONLY } from './words'
 
 /** 12:00 pm on Monday 30 Nov 2026 in Melbourne (+11:00). */
 const NOW = new Date('2026-11-30T01:00:00Z')
@@ -525,7 +525,7 @@ describe.each([
     expect(itemsOf(part, 'Next steps')).toEqual(['Confirm the budget holder', 'Book a site visit'])
     expect(itemsOf(part, "What's missing")).toEqual(['Amount', 'Close date'])
     expect(part.querySelector('[data-slot=skeleton]')).toBeNull()
-    expect(within(part).queryByText(BY_CLAUDE)).toBeNull()
+    expect(within(part).queryByText(AI_MADE)).toBeNull()
     // It asked for nothing of its own: only reads, of who is signed in and of the deal's page
     // (and the next deal's, fetched ahead as before), and no review yet.
     expect(sentTo(server, 'GET', RED_PAGE)).toHaveLength(1)
@@ -557,7 +557,8 @@ describe.each([
     expect(within(part).queryByText(QUICK_COMING)).toBeNull()
     expect(within(part).queryByText(QUICK_ONLY)).toBeNull()
     expect(part.querySelector('[data-slot=quick-review]')).toBeNull()
-    expect(within(part).getByText(BY_CLAUDE)).toBeInTheDocument()
+    // The AI-made mark (PLAN-V31 T2-5): the review can't be edited, so it stays the AI's.
+    expect(within(part).getByText(AI_MADE)).toBeInTheDocument()
     expect(itemsOf(part, 'Next steps')).toEqual([
       'Book a site walk with the CFO.C1Source: Call with the CFO, 12 Nov 2026',
       'Send the revised floor plan.F5Source: Deal playbook',

@@ -11,8 +11,8 @@
  *   "Reviewing Northwind's deal", with its steps from the server's `stage`, the calls it reads,
  *   the usual time and how many requests are ahead of it at Claude. Then the quick review, marked
  *   "From the deal's checks. Claude's review is on its way." Nothing moves or spins.
- * - **Ready:** Claude's review takes the quick review's place, with when it was made and Review
- *   again.
+ * - **Ready:** Claude's review takes the quick review's place, with the AI-made mark (T2-5), when
+ *   it was made and Review again.
  * - **Failed:** the piece says it couldn't finish, why in the server's words, with Review again
  *   when one may start. The quick review stays under it, marked "From the deal's checks."
  * - **None, and none may start:** the quick review, marked "From the deal's checks.", and why
@@ -24,7 +24,7 @@
 import { RefreshCw, RotateCcw } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { DealOut, DealReviewOut, ReviewLine } from '@/api/types'
-import { AiWorking, aiTask, readingNow } from '@/components/ai-working'
+import { AiMadeMark, AiWorking, aiTask, readingNow } from '@/components/ai-working'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { formatDateTime, pluralise } from '@/lib/format'
@@ -35,7 +35,6 @@ import { sourceMapOf, type SourceMap } from './review-data'
 import { Sourced } from './sources'
 import { useReviewFlow } from './use-review'
 import {
-  BY_CLAUDE,
   NOT_REVIEWED,
   QUICK_COMING,
   QUICK_NOTHING,
@@ -238,11 +237,11 @@ export function ReviewSection({
   let lead: ReactNode = null
   let content: ReactNode
   let note: string | null = null
-  let mark: string
+  let mark: ReactNode
   if (ready) {
     content = <ReadyReview deal={deal} review={review} canAct={canAct} holdMs={holdMs} />
     note = `Reviewed ${formatDateTime(review.finished_at ?? review.created_at)}.${review.report_used ? " It used the company's research report." : ''}`
-    mark = BY_CLAUDE
+    mark = <AiMadeMark />
   } else {
     content = <QuickReviewPart deal={deal} />
     mark = running || waiting ? QUICK_COMING : QUICK_ONLY
