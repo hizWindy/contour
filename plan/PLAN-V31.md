@@ -14,7 +14,7 @@ Part 1 fixes a live failure, so it ships first, on its own. One Claude Code sess
 - **Status:** drafted on 4 Dec 2026 at the laptop. It comes from the five AI Brain notes of 4 Dec (Al-khair's chat) and was checked against the code on `master` (`c99b5ad1`). Nothing is built.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V30 (A1). **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 4 Dec 2026.
-- **Progress:** Before the build: 1 of 2 (S0; S1 waits for Al-khair). Parts 1 to 5: 4 of 23 (T1-1 to T1-4). M1 to M6: 0 of 6.
+- **Progress:** Before the build: 1 of 2 (S0; S1 waits for Al-khair). Parts 1 to 5: 5 of 23 (T1-1 to T1-5; T1-6's script is built, and its paid run waits for Al-khair). M1 to M6: 0 of 6. Part 1 ends at `b012521` (see the Log).
 - **Sources:**
   - The AI Brain's notes of 4 Dec 2026, in `ideas/`. One note for each change:
     - `ai-never-a-bottleneck-fast-answers-never-empty`
@@ -479,18 +479,20 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
     - A deal opened after the job shows the saved review at once.
     - The job is off by default.
   - **Done on 4 Dec 2026** (`ab5ab55` to `b9d0838`, and `ac2748a`). The job is off. See the Log.
-- [ ] **T1-5. Admin, Settings, "AI tasks".** (New setting keys; F the Admin settings page.) Choice 11.
+- [x] **T1-5. Admin, Settings, "AI tasks".** (New setting keys; F the Admin settings page.) Choice 11.
   - **Done when** tests pass for each of these:
     - Each row changes only its own task, and Reset goes back to the default.
     - "Think first" shows only for Sonnet 5.5, and it limits effort to high or below.
     - The usual time and the failures come from the log.
     - Only the Platform admin can change a row.
   - Built, waiting for a look.
+  - **Done on 4 Dec 2026** (`0b4c1ef` and `3f74985`, then the website `2655ee1` to `f211af1`), built, waiting for a look. See the Log.
 - [ ] **T1-6. The quality test (at the laptop, paid).** A script, `engine ai-check`. Its free part builds the samples, and its paid part needs `--yes`. Choice 13.
   - **Done when:**
     - Al-khair has run it and graded the answers.
     - The Log has each setup's grades, median time, cost and cut-offs, with no company names.
     - Each task's default in Admin is set to the setup picked.
+  - **The script is built** (`e173d84`, 4 Dec 2026). The paid run and the grades wait for Al-khair at the laptop. See the Log.
 
 ## Part 2: AI work you can see
 
@@ -692,3 +694,23 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v31` f
     - If HubSpot moves "Last modified date" every day for calculated fields, every deal is out of date each morning. The cap limits the spend.
     - A call logged only on the company doesn't change the deal's date.
     - Until the day has an average, the job guesses US$0.05 a review. T1-6 measures it.
+- 4 Dec 2026, **T1-5 and T1-6's script**, in the cloud session. T1-5 is built, waiting for a look.
+  - **AI tasks:** Admin, Settings has an "AI tasks" group, for the Platform admin only, right after Claude. It has one row for each kind of request to Claude:
+    - the deal review, call prep with and without the web, the pre-read, call notes, the Assistant's command and account news;
+    - the Lead Finder's discover, research, extract and Why now.
+  - **Each row** has its own model, effort, Think first (Sonnet 5.5 only) and output limit. It shows its usual time and its failures in the last 30 days, from the request log.
+  - **Nothing changes until someone sets a row.** An empty key follows the shared setting the task read before. The efforts that were fixed in code are settings now, with the same values: pre-read medium, call notes medium, the Assistant low.
+  - **Saving:** each change saves at once, with Undo. Reset puts the row back to its defaults. The settings routes refuse Think first off at Extra high or Max, and the row says why.
+  - **The routes:** `GET /api/v1/ai/tasks` and `POST /api/v1/ai/tasks/{key}/reset`, for the Platform admin only. Anyone else gets a 403, on the settings too.
+  - **Moved:** `model_discover`, `claude_effort_discover`, `model_search`, `model_extract` and `model_why` moved from the Claude and Why now groups into their rows. Why now's group now holds only its switch. Models and efforts read as words on the whole page, like "Claude Sonnet 5.5" and "Extra high".
+  - **`engine ai-check` (T1-6's script):**
+    - Its free part builds 10 deal review and 10 call prep samples from the local HubSpot copy, into `backend/ai-check/`. Git ignores that folder, because the samples hold company names. It says how many requests there are and the most they could cost, and sends nothing.
+    - `--yes` sends them through the usual client, so the daily cap and the request log apply. The four setups are Sonnet 5.5 at low and at medium (Think first off), and Opus 5.5 at low and at medium, hidden behind A to D.
+    - `--score` gives each setup's mean grade, median time, cost and cut-offs for each task, with no names.
+    - The paid run and the grades wait for Al-khair at the laptop.
+  - **Checks:** backend ruff, the format check and mypy clean (672 files). The deal review, AI task and Claude tests: 410 passed. Website lint and types clean, and its full tests on the plan branch passed: 4,457 in 275 files.
+  - **TBC, for the look:**
+    - Each change in AI tasks saves at once, while the rest of Settings waits for Save.
+    - On rows that aren't Sonnet 5.5, Think first's place stays empty so the columns line up. A changed row shows a "Changed" label next to Reset.
+    - After "Follow the effort", the output limit shows the old number for a moment, until the server answers.
+- 4 Dec 2026, **Part 1 is built.** Its last commit is `b012521`, the merge of T1-5's website. The plan commit right after it only ticks this plan, so `merge v31 ai` can move `master` to either. T1-6's paid run doesn't hold it up. Parts 2 to 5 join after this commit.
