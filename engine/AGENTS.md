@@ -63,6 +63,7 @@ From `engine/frontend/`:
 | Lint, types, tests, build | `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` |
 | Format | `npm run format` |
 | Where the bytes go: the first visit and each page, in gzip (builds in memory, adds no package) | `node scripts/bundle-report.js` |
+| Each report fits a laptop's screen (PLAN-V31 T4-1): BD and Sales in Chromium at 1280 by 800, 1440 by 900 and on a phone, with made-up data and no backend | `node scripts/one-screen.js` |
 
 **If Windows App Control blocks a command** (`engine.exe` and `mypy.exe` were blocked on 8 Nov, os error 4551): run the same code through Python, as Al-khair agreed then. `uv run --no-sync python -m core.cli <command>` instead of `uv run engine <command>` (like `python -m core.cli serve`), and `uv run --no-sync python -m mypy`. The commit hook already uses `python -m mypy`.
 
@@ -152,7 +153,8 @@ backend/
       tables.py        the leads table
       cli.py           the `lead-finder` command
       testset.yaml     the 10 test companies
-    dashboards/        the Dashboards tab's modules (PLAN-V30): see "The Dashboards" below
+    dashboards/        the Dashboards tab's modules (PLAN-V30; Reporting on screen since PLAN-V31): see
+                       "The Dashboards" below
   tests/               fast tests, and integration tests marked `integration`
                        tests/lead_finder/samples.py holds the fake Claude
                        tests/e2e/serve.py is the fake backend for the website
@@ -162,19 +164,27 @@ deploy/                the server files: docker-compose.prod.yml, Caddyfile, .en
 ../.do/app.yaml        the DigitalOcean App Platform app (PLAN-V8); its run book is deploy/README.md, "On App Platform"
 frontend/
   openapi.json         the API contract, written by `uv run engine openapi`
-  src/api/             the typed API client and the data hooks
+  src/api/             the typed API client and the data hooks; the client's `onWriteDone` hears each
+                       write the server took, so the top bar's AI work asks again (PLAN-V31 T2-4)
   src/modules.ts       the projects on the website (MODULES) and the ones still to be developed
                        (PLANNED); the menu, Home, Ctrl+K and routes read both
   src/shell/           the app frame: sidebar, Home, breadcrumbs, Ctrl+K menu, the shared page list (nav.ts);
                        warm.ts and warm-module.ts quietly fetch what someone is likely to switch to next
-                       (Improvements 1, #10); theme.ts light and dark, and the browser bar's colour
+                       (Improvements 1, #10); theme.ts light and dark, and the browser bar's colour;
+                       ai-work.tsx is the top bar's "AI working: 2" and its "done" notice, with
+                       ai-work-memory.ts (what was told, kept for a reload; PLAN-V31 T2-4). Home is
+                       "my day" (PLAN-V31 T3-2): its Needs you today is the Assistant's
+                       (apps/assistant/needs-you.tsx, home-prefetch.ts)
   src/pwa/             the website as an installable app (Improvements 1, #9): sw.js is the service
                        worker (vite-pwa.ts writes it into dist/ with the list of files), register.ts
                        registers it and shows "A new version is ready", install.ts is Ctrl+K's Install
   src/components/      shared parts: table, map, badges, money; ui/ is shadcn, restyled; motion/ is the
                        motion kit (springs, Segmented, ChipGroup, the glass on the menu); growth/ is
                        the Growth part (PLAN-V30 T1-1): Core Signal's numbers and 36-month line, for
-                       the lead card, the company page and call prep
+                       the lead card, the company page and call prep; ai-working/ is the "AI is
+                       working" piece, its words (words.ts: the five verbs, each task's steps) and
+                       the AI-made mark (ai-made.tsx; PLAN-V31 T2-1, T2-5); next-step/ is the next
+                       step Reporting's Do next and the Deals list share (PLAN-V31 T4-2)
   public/              manifest.webmanifest and icons/ (drawn by scripts/make-icons.py, needs Pillow, run
                        only if the mark changes; the files are in git)
   src/apps/lead-finder/ module.tsx (its menu pages and addresses), then one folder per page:
@@ -182,15 +192,24 @@ frontend/
   src/apps/research/   the Research tab (PLAN-V29 T3-3): box.tsx (Research a company), reports.tsx,
                        report.tsx (one report; running.tsx and use-findings.ts while it runs),
                        accounts.tsx (My accounts, T4-2) and reason.tsx (a pick's reasons and badge)
-  src/apps/deals/      the Deals tab (PLAN-V29 T5-5): index.tsx (the list), deal-page.tsx, review.tsx,
-                       fills.tsx, email.tsx, task-dialog.tsx and hold-dialog.tsx (the 5-second hold)
-  src/apps/dashboards/ the Dashboards tab (PLAN-V30 T3-1, T4-1 to T4-3), first in the menu: index.tsx
+  src/apps/deals/      the Deals tab (PLAN-V29 T5-5): index.tsx (the page), list.tsx and row.tsx (two
+                       lines a deal, the sort and the rating groups; PLAN-V31 T5-2 to T5-5),
+                       deal-page.tsx, review.tsx with quick-review.ts (the quick review made from the
+                       checks, PLAN-V31 T1-3), fills.tsx, email.tsx, task-dialog.tsx and
+                       hold-dialog.tsx (the 5-second hold). A row loads first when a pointer rests on
+                       it (hooks/useRowIntent.ts, shared with the tables)
+  src/apps/dashboards/ the Reporting tab (PLAN-V30 T3-1, T4-1 to T4-3; named Reporting and second in the
+                       menu, after Home, since PLAN-V31 T3-1; the folder keeps its name): index.tsx
                        (the page), views.tsx (each built module's view), standard-view.tsx (BD
                        pipeline), sales-view.tsx with pace-chart.tsx and pace.ts (Sales pipeline),
                        overview-view.tsx, use-view.ts (what the views share), map.ts (the server's JSON
                        for the shared pieces in src/components/dashboards/), actions.ts and
                        use-row-actions.ts (where each row's button goes), drafts.ts (the task cards),
-                       draft-queue.ts ("Draft all" for follow-ups), test-page.tsx (the page in a test)
+                       draft-queue.ts ("Draft all" for follow-ups), test-page.tsx (the page in a test).
+                       PLAN-V31: report-layout.tsx and one-screen.ts (a report fits a laptop's screen,
+                       T4-1; scripts/one-screen.js checks it in Chromium), quick-actions.tsx (T4-2),
+                       target-hit.ts ("Target hit" once, T4-4), and home-card.tsx, home-lines.tsx and
+                       home-shape.ts (Home's slim Reporting card, T3-2)
   src/test/            test helpers, and the design and contrast checks
 ```
 
