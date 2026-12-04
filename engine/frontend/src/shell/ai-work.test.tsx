@@ -1,17 +1,19 @@
 /**
- * The top bar's sign of AI work (PLAN-V31 T2-4, choice 19): what it shows and when it asks the
- * server. A made-up backend answers `GET /ai/work` with what `server.answer` holds at the time,
- * and counts each ask. Made-up names only.
+ * The top bar's sign of AI work and the "done" notice (PLAN-V31 T2-4, choices 19 and 20): what it
+ * shows, when it asks the server, and when it tells. A made-up backend answers `GET /ai/work`
+ * with what `server.answer` holds at the time, and counts each ask. Made-up names only.
  */
 import { act, screen, within } from '@testing-library/react'
 import { MutationObserver, type QueryClient } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AiWorkItem, AiWorkOut } from '@/api/hooks/ai-work'
 import { SAMPLE_USER, signInOff, stubAuthBackend } from '@/test/fake-auth'
 import { mockApi, type Call } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders, startManualClock } from '@/test/render'
 import { AiWorkSign } from './ai-work'
+import { MISSING_FOR_MS, onItsPage } from './ai-work-memory'
 import { AppFrame } from './app-frame'
 
 const WORK = '/api/v1/ai/work'
@@ -148,6 +150,15 @@ function exactClock(): void {
   startManualClock()
   vi.setSystemTime(NOW)
 }
+
+beforeEach(() => {
+  window.sessionStorage.clear()
+})
+
+afterEach(() => {
+  // Sonner keeps toasts in one store for the whole file.
+  toast.dismiss()
+})
 
 describe('the sign: "AI working: 2" (choice 19)', () => {
   it('shows how many are running, from the server, and again after a reload', async () => {
@@ -357,6 +368,165 @@ describe('the list behind the sign', () => {
 
     await user.keyboard('{Escape}')
     expect(sign()).toBeNull()
+  })
+})
+
+describe('the "done" notice (choice 20)', () => {
+  it('says a task is ready when it ends on another page, and Open goes to it', async () => {
+    exactClock()
+    const server = workServer(answerOf(review()))
+    const { user, router } = renderSign('/companies')
+    await settled()
+
+    server.answer = answerOf(ready(review()))
+    await wait(5_000)
+    expect(await screen.findByText('Deal review ready: Northwind')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Open' }))
+    expect(router.state.location.pathname).toBe('/deals/501')
+    expect(screen.getByTestId('where')).toHaveTextContent('/deals/501')
+  })
+
+  it('says a failure in plain words, with the server’s words for why', async () => {
+    exactClock()
+    const server = workServer(answerOf(review()))
+    renderSign('/assistant')
+    await settled()
+
+    server.answer = answerOf(
+      failed(review(), 'Contour restarted while this review was running. Review it again.'),
+    )
+    await wait(5_000)
+    expect(await screen.findByText('Deal review failed: Northwind')).toBeInTheDocument()
+    expect(
+      screen.getByText('Contour restarted while this review was running. Review it again.'),
+    ).toBeInTheDocument()
+  })
+
+  it('says nothing on the task’s own page, and nothing later on another page', async () => {
+    exactClock()
+    const server = workServer(answerOf(review()))
+    const { router } = renderSign('/deals/501')
+    await settled()
+
+    server.answer = answerOf(ready(review()))
+    await wait(5_000)
+    expect(asks(server)).toBe(2)
+    expect(screen.queryByText('Deal review ready: Northwind')).toBeNull()
+
+    await act(async () => {
+      await router.navigate('/companies')
+      window.dispatchEvent(new FocusEvent('focus'))
+      await vi.advanceTimersByTimeAsync(10)
+    })
+    expect(asks(server)).toBe(3)
+    expect(screen.queryByText('Deal review ready: Northwind')).toBeNull()
+  })
+
+  it('says it once for each task, even after a reload', async () => {
+    exactClock()
+    const told = vi.spyOn(toast, 'success')
+    const server = workServer(answerOf(review(), prep()))
+    const first = renderSign('/research')
+    await settled()
+
+    server.answer = answerOf(prep(), ready(review()))
+    await wait(5_000)
+    expect(await screen.findByText('Deal review ready: Northwind')).toBeInTheDocument()
+    await wait(15_000) // call prep still runs, so the list is read three more times
+    expect(asks(server)).toBe(5)
+    expect(told).toHaveBeenCalledTimes(1)
+    expect(told).toHaveBeenCalledWith('Deal review ready: Northwind', expect.anything())
+
+    // A reload: the review is still in the list as ready, and is never told again.
+    first.unmount()
+    renderSign('/research')
+    await settled()
+    await wait(5_000)
+    expect(asks(server)).toBe(7)
+    expect(told).toHaveBeenCalledTimes(1)
+  })
+
+  it('never tells about work it never saw running', async () => {
+    exactClock()
+    workServer(answerOf(ready(review()), failed(prep(), 'Try again.')))
+    renderSign('/companies/hubspot%3A999')
+    await settled()
+    await wait(5_000)
+    expect(screen.queryByText('Deal review ready: Northwind')).toBeNull()
+    expect(screen.queryByText('Call prep failed: Sample Logistics Pty Ltd')).toBeNull()
+  })
+
+  it('tells about a task that ended while the page reloaded', async () => {
+    exactClock()
+    const server = workServer(answerOf(review()))
+    const first = renderSign('/companies')
+    await settled()
+    first.unmount()
+
+    server.answer = answerOf(ready(review()))
+    renderSign('/companies')
+    await settled()
+    expect(await screen.findByText('Deal review ready: Northwind')).toBeInTheDocument()
+  })
+
+  it('keeps asking a while for a task that drops out of the list, as a research between its run and its report', async () => {
+    exactClock()
+    const server = workServer(answerOf(research()))
+    renderSign('/companies')
+    await settled()
+
+    // The run has ended and the report isn't filled yet: the list doesn't hold it.
+    server.answer = answerOf()
+    await wait(5_000)
+    expect(asks(server)).toBe(2)
+    expect(sign()).toBeNull()
+    await wait(5_000)
+    expect(asks(server)).toBe(3)
+
+    server.answer = answerOf(ready(research()))
+    await wait(5_000)
+    expect(asks(server)).toBe(4)
+    expect(
+      await screen.findByText('Research report ready: Sample Logistics Pty Ltd'),
+    ).toBeInTheDocument()
+    await wait(60_000)
+    expect(asks(server)).toBe(4)
+  })
+
+  it('lets a missing task go after a while, and stops asking', async () => {
+    exactClock()
+    const server = workServer(answerOf(research()))
+    renderSign('/companies')
+    await settled()
+    server.answer = answerOf()
+    await wait(MISSING_FOR_MS + 10_000)
+    const asked = asks(server)
+    expect(asked).toBeGreaterThan(2)
+    await wait(60_000)
+    expect(asks(server)).toBe(asked)
+  })
+})
+
+describe('a task’s own page', () => {
+  it.each([
+    ['/deals/501', review(), true],
+    ['/deals/502', review(), false],
+    ['/deals', review(), false],
+    ['/deals/501/', review(), true],
+    ['/companies/hubspot%3A301', prep(), true],
+    ['/companies/hubspot:301', prep(), true],
+    // Call prep opens in a panel beside the Companies list too.
+    ['/companies', prep(), true],
+    ['/companies', review(), false],
+    [
+      '/assistant/call-logs',
+      { ...review(), kind: 'call_notes', link: '/assistant/call-logs' },
+      true,
+    ],
+    ['/assistant', { ...review(), kind: 'call_notes', link: '/assistant/call-logs' }, false],
+  ] as const)('%s', (pathname, item, here) => {
+    expect(onItsPage(item, pathname)).toBe(here)
   })
 })
 

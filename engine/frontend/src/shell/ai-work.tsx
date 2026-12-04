@@ -1,5 +1,5 @@
 /**
- * The top bar's sign of AI work (PLAN-V31 T2-4, choice 19).
+ * The top bar's sign of AI work (PLAN-V31 T2-4, choice 19), and the "done" notice (choice 20).
  *
  * - **The sign** says "AI working: 2" while the person's own AI work runs, and nothing shows while
  *   none does. It is still: nothing pulses, spins or loops (DESIGN.md "Motion"). It is drawn from
@@ -9,6 +9,10 @@
  *   when it started, and a link to its page. Below them, what ended in the last 10 minutes, ready
  *   or failed, each with an icon and the word. While the list is open it stays, even when the last
  *   task ends.
+ * - **The notice:** a task this tab saw running that turns ready or failed while the person is on
+ *   another page says so in a toast, with Open: "Deal review ready: Northwind". A failure says it
+ *   failed, with the server's plain words for why. Once per task, even after a reload
+ *   (`./ai-work-memory.ts`).
  * - **When it asks** is in `useAiWork`: once at the start, again when the window gets focus, every
  *   5 seconds while something runs, and after any change that worked.
  * - **Only for someone the app knows:** signed in, or sign-in off. Signed out, it asks nothing.
@@ -17,9 +21,11 @@
  * late, so the first visit stays as it was. It is a button with its words as its name ("AI
  * working: 2"); on a phone it shows the count beside the AI icon.
  */
+import { useQueryClient } from '@tanstack/react-query'
 import { CircleCheck, Cpu, TriangleAlert } from 'lucide-react'
-import { useId, useState } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useId, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { toast } from 'sonner'
 import { useMe, type SignIn } from '@/api/hooks'
 import { useAiWork, type AiWorkItem } from '@/api/hooks/ai-work'
 import {
@@ -31,6 +37,7 @@ import {
   endedWords,
   failedWords,
   NOTHING_RUNNING,
+  OPEN_WORK,
   RUNNING_NOW,
   runningTitle,
   startedWords,
@@ -41,6 +48,11 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/compone
 import { formatRelative } from '@/lib/format'
 import { appPath } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
+import { missingYet, settleAnswer } from './ai-work-memory'
+
+/** How long a notice stays: long enough to read it and reach Open. A failure has more to read. */
+const READY_MS = 10_000
+const FAILED_MS = 15_000
 
 /** Whose work this is: the account's id, "everyone" with sign-in off, or null when signed out. */
 function whoseWork(signIn: SignIn | undefined): string | null {
@@ -55,6 +67,27 @@ function ago(at: string | null): string | null {
   const time = Date.parse(at)
   if (Number.isNaN(time)) return null
   return formatRelative(time, Math.max(Date.now(), time))
+}
+
+/** The notice for a task that ended: ready, or failed with why. Open goes to its page. */
+function tellDone(item: AiWorkItem, open: (to: string) => void): void {
+  const to = appPath(item.link)
+  const action = to ? { action: { label: OPEN_WORK, onClick: () => open(to) } } : {}
+  const id = `ai-work-${item.id}`
+  if (item.status === 'failed') {
+    toast.error(doneWords(item.kind, 'failed', item.subject), {
+      id,
+      description: failedWords(item.error),
+      duration: FAILED_MS,
+      ...action,
+    })
+  } else {
+    toast.success(doneWords(item.kind, 'ready', item.subject), {
+      id,
+      duration: READY_MS,
+      ...action,
+    })
+  }
 }
 
 /** Where a task stands, for the eye: a still dot while it runs, a tick, or a warning. */
@@ -149,11 +182,28 @@ function WorkPart({
 }
 
 export function AiWorkSign() {
+  const client = useQueryClient()
   const who = whoseWork(useMe().data)
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const titleId = useId()
-  const work = useAiWork({ enabled: who !== null })
+  const work = useAiWork({
+    enabled: who !== null,
+    keepAsking: (answer) => who !== null && missingYet(client, who, answer.items, Date.now()),
+  })
   const answer = work.data
+  const seenAt = work.dataUpdatedAt
+
+  // Each answer (and each page change): what ended since it was seen running, told once.
+  useEffect(() => {
+    if (who === null || answer === undefined) return
+    for (const item of settleAnswer(client, who, answer.items, seenAt, pathname)) {
+      tellDone(item, (to) => {
+        void navigate(to)
+      })
+    }
+  }, [client, who, answer, seenAt, pathname, navigate])
 
   const running = answer?.running ?? 0
   if (who === null || answer === undefined || (running === 0 && !open)) return null
