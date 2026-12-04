@@ -121,7 +121,8 @@ def _kept(items: list[WorkItem | None]) -> list[WorkItem]:
 
 
 async def deal_reviews(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
-    """The person's deal reviews running now or ended since `ask.since`. The subject is the
+    """The person's deal reviews running now or ended since `ask.since`. With sign-in off this
+    includes the morning job's (`made_by` None too; see `core.ai_work`, TBC). The subject is the
     deal's company, else the deal's name."""
     running = _running(ask.app, "deal_review_runner")
     rows = await session.execute(

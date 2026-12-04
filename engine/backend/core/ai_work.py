@@ -10,8 +10,10 @@ runs. Each part reads its own rows in one small query, so the route stays cheap 
 asks every 5 seconds.
 
 - **Own only.** Signed in: what the person started (a row's `made_by`, a run's `started_by`).
-  With sign-in off nobody is signed in: what nobody signed in started, never a schedule's or a
-  morning job's.
+  With sign-in off nobody is signed in: what nobody signed in started, never a schedule's run or
+  the morning search ahead's preps and pre-reads. The morning deal reviews (PLAN-V31 T1-4, off by
+  default) are the one exception: a review keeps no trigger, so with sign-in off they show too
+  (TBC). Signed in, no morning job's work ever shows.
 - **Ticks.** A kind is read only for someone with one of its ticks, as the page its link opens
   needs one. Sign-in off and admins have them all.
 - **Read only.** A task a restart left running shows as failed, with its kind's own words, as its
