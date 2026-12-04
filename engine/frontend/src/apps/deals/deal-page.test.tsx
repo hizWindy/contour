@@ -20,6 +20,7 @@ import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { todayKey } from '@/api/hooks/assistant'
 import { queryKeys } from '@/api/query'
+import { AI_MADE, CAN_LEAVE } from '@/components/ai-working'
 import { renderWithProviders, startManualClock } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import DealPage from './deal-page'
@@ -49,7 +50,7 @@ import {
   REVIEW_ID,
   WRITE_ID,
 } from './fixtures'
-import { BY_CLAUDE, QUICK_COMING, QUICK_NOTHING, QUICK_ONLY } from './words'
+import { QUICK_COMING, QUICK_NOTHING, QUICK_ONLY } from './words'
 
 /** 12:00 pm on Monday 30 Nov 2026 in Melbourne (+11:00). */
 const NOW = new Date('2026-11-30T01:00:00Z')
@@ -120,6 +121,23 @@ async function opened(name = 'Northwind fitout'): Promise<void> {
 
 function reviewPart(): HTMLElement {
   return screen.getByRole('region', { name: 'The review' })
+}
+
+/** The shared "AI is working" piece's titles for the red deal's review (PLAN-V31 T2-3). */
+const WAITING_TO_START = "Waiting to start reviewing Northwind's deal"
+const REVIEWING = "Reviewing Northwind's deal"
+const NOT_FINISHED = "Couldn't finish reviewing Northwind's deal"
+
+/** The shared piece in the review, or null when no review of Claude's is on its way. */
+function working(part: HTMLElement): HTMLElement | null {
+  return part.querySelector<HTMLElement>('[data-slot=ai-working]')
+}
+
+/** The piece's steps, as their states: done, now, waiting or stopped. */
+function stepStates(part: HTMLElement): (string | undefined)[] {
+  return within(within(part).getByRole('list', { name: "How reviewing Northwind's deal is going" }))
+    .getAllByRole('listitem')
+    .map((item) => item.dataset.state)
 }
 
 function about(): HTMLElement {
@@ -222,7 +240,8 @@ describe.each([
     renderDeal()
     await opened()
     const part = reviewPart()
-    expect(within(part).getByText('Reviewing this deal in a moment.')).toBeInTheDocument()
+    expect(within(part).getByText(WAITING_TO_START)).toBeInTheDocument()
+    expect(stepStates(part)).toEqual(['waiting', 'waiting', 'waiting'])
 
     // Not before 2 seconds: J and K through deals pay for none.
     await wait(1500)
@@ -233,23 +252,20 @@ describe.each([
     })
     expect(sentTo(server, 'POST', START)[0]?.body).toEqual({ again: false })
 
-    // Reviewing, with the wait at Claude, and the shape of what is coming.
-    expect(await within(part).findByText('Reviewing this deal.')).toBeInTheDocument()
-    // The line you see follows the count; a screen reader hears the first one only.
-    expect(
-      within(part).getByText('Waiting for Claude: 2 ahead of you.', { selector: '[aria-hidden]' }),
-    ).toBeInTheDocument()
+    // Reviewing, at its first step, with the wait at Claude, and the shape of what is coming.
+    expect(await within(part).findByText(REVIEWING)).toBeInTheDocument()
+    expect(stepStates(part)).toEqual(['now', 'waiting', 'waiting'])
+    // The line you see follows the count; the piece says its own one line for each change.
+    expect(within(part).getByText('Waiting for Claude: 2 ahead of you.')).toBeInTheDocument()
     expect(sentTo(server, 'GET', READS)).toHaveLength(0)
 
     await wait(2000)
     await waitFor(() => {
       expect(sentTo(server, 'GET', READS)).toHaveLength(1)
     })
-    expect(
-      await within(part).findByText('Waiting for Claude: 1 ahead of you.', {
-        selector: '[aria-hidden]',
-      }),
-    ).toBeVisible()
+    expect(await within(part).findByText('Waiting for Claude: 1 ahead of you.')).toBeVisible()
+    // The server's stage moved on: the deal is read, and HubSpot is checked now.
+    expect(stepStates(part)).toEqual(['done', 'now', 'waiting'])
 
     await wait(2000)
     await waitFor(() => {
@@ -258,13 +274,57 @@ describe.each([
     expect(
       await within(part).findByText('Call the CFO before the board meets on Friday.'),
     ).toBeInTheDocument()
-    expect(within(part).queryByText('Reviewing this deal.')).toBeNull()
+    expect(working(part)).toBeNull()
 
     // Over: no more reads, and the deal's page was read once more.
     await wait(6000)
     expect(sentTo(server, 'GET', READS)).toHaveLength(2)
     expect(sentTo(server, 'GET', RED_PAGE)).toHaveLength(2)
     expect(sentTo(server, 'POST', START)).toHaveLength(1)
+  })
+
+  it("the piece follows the server's steps: the calls it reads, the usual time, and that you can leave (PLAN-V31 T2-3)", async () => {
+    size()
+    exactClock()
+    dealServer({ reads: 2, ahead: null, calls: 8, usual: 20 })
+    renderDeal()
+    await opened()
+    const part = reviewPart()
+    await wait(2100)
+    expect(await within(part).findByText(REVIEWING)).toBeInTheDocument()
+    expect(within(part).getByText('Usually about 20 seconds.')).toBeInTheDocument()
+    expect(within(part).getByText(CAN_LEAVE)).toBeInTheDocument()
+    expect(within(part).queryByText(/Waiting for Claude/)).toBeNull()
+    expect(stepStates(part)).toEqual(['now', 'waiting', 'waiting'])
+    // The piece grows as the server answers, so it sits under the quick review: what the rep
+    // reads never moves.
+    const quick = part.querySelector('[data-slot=quick-review]')
+    const piece = working(part)
+    expect(quick).not.toBeNull()
+    expect(piece).not.toBeNull()
+    expect(quick?.compareDocumentPosition(piece as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+
+    await wait(2000)
+    await waitFor(() => {
+      expect(stepStates(part)).toEqual(['done', 'now', 'waiting'])
+    })
+    await wait(2000)
+    // Writing the review, from the calls it reads: "Reading 8 calls".
+    await waitFor(() => {
+      expect(stepStates(part)).toEqual(['done', 'done', 'now'])
+    })
+    expect(
+      within(part).getByText('Reading 8 calls', { selector: '[data-slot=ai-working-now]' }),
+    ).toBeInTheDocument()
+    // No AI work here says "Loading".
+    expect(working(part)?.textContent).not.toMatch(/loading/i)
+
+    await wait(2000)
+    expect(
+      await within(part).findByText('Call the CFO before the board meets on Friday.'),
+    ).toBeInTheDocument()
+    expect(working(part)).toBeNull()
+    expect(within(part).queryByText(CAN_LEAVE)).toBeNull()
   })
 
   it('a deal left within 2 seconds is never reviewed', async () => {
@@ -347,10 +407,10 @@ describe.each([
       expect(sentTo(server, 'POST', START)).toHaveLength(1)
     })
     expect(sentTo(server, 'POST', START)[0]?.body).toEqual({ again: true })
-    expect(await within(part).findByText('Reviewing this deal.')).toBeInTheDocument()
+    expect(await within(part).findByText(REVIEWING)).toBeInTheDocument()
     await wait(2100)
     await waitFor(() => {
-      expect(within(part).queryByText('Reviewing this deal.')).toBeNull()
+      expect(working(part)).toBeNull()
     })
     expect(within(part).getByText('Call the CFO before the board meets on Friday.')).toBeVisible()
   })
@@ -371,7 +431,7 @@ describe.each([
     const { user } = renderDeal()
     await opened()
     const part = reviewPart()
-    expect(within(part).getByText("The review didn't finish.")).toBeInTheDocument()
+    expect(within(part).getByText(NOT_FINISHED)).toBeInTheDocument()
     expect(within(part).getByText(WORDS.claudeBusy)).toBeInTheDocument()
     // The quick review in its place, from the deal's checks.
     expect(within(part).getByText(QUICK_WEEK)).toBeInTheDocument()
@@ -379,7 +439,11 @@ describe.each([
     await wait(3000)
     expect(posts(server)).toEqual([])
 
-    await user.click(await within(part).findByRole('button', { name: 'Review again' }))
+    // Review again is with why, in the piece, and only there.
+    const piece = working(part)
+    if (!piece) throw new Error('No piece')
+    expect(within(part).getAllByRole('button', { name: 'Review again' })).toHaveLength(1)
+    await user.click(await within(piece).findByRole('button', { name: 'Review again' }))
     await waitFor(() => {
       expect(sentTo(server, 'POST', START)[0]?.body).toEqual({ again: true })
     })
@@ -410,7 +474,7 @@ describe.each([
     const part = reviewPart()
     expect(await within(part).findByText(WORDS.dayCap)).toBeInTheDocument()
     expect(within(part).getByText("Deal reviews have reached today's limit.")).toBeInTheDocument()
-    expect(within(part).queryByText('Reviewing this deal.')).toBeNull()
+    expect(working(part)).toBeNull()
     expect(within(part).queryByRole('button', { name: 'Review again' })).toBeNull()
     // A 409 is a firm no for today: asking again wouldn't change it.
     expect(within(part).queryByRole('button', { name: 'Try again' })).toBeNull()
@@ -441,7 +505,7 @@ describe.each([
     renderDeal()
     await opened()
     const part = reviewPart()
-    expect(within(part).getByText('Reviewing this deal.')).toBeInTheDocument()
+    expect(within(part).getByText(REVIEWING)).toBeInTheDocument()
     await wait(2100)
     await waitFor(() => {
       expect(sentTo(server, 'GET', READS_HELD)).toHaveLength(1)
@@ -462,13 +526,13 @@ describe.each([
     // At once, in the shape of Claude's review: what to do this week, the next steps (the other
     // flags' actions, then the playbook's) and what's missing. Never grey lines.
     expect(within(part).getByText(QUICK_COMING)).toBeInTheDocument()
-    expect(within(part).getByText('Reviewing this deal in a moment.')).toBeInTheDocument()
+    expect(within(part).getByText(WAITING_TO_START)).toBeInTheDocument()
     expect(within(part).getByText('This week on this deal:')).toBeInTheDocument()
     expect(within(part).getByText(QUICK_WEEK)).toBeInTheDocument()
     expect(itemsOf(part, 'Next steps')).toEqual(['Confirm the budget holder', 'Book a site visit'])
     expect(itemsOf(part, "What's missing")).toEqual(['Amount', 'Close date'])
     expect(part.querySelector('[data-slot=skeleton]')).toBeNull()
-    expect(within(part).queryByText(BY_CLAUDE)).toBeNull()
+    expect(within(part).queryByText(AI_MADE)).toBeNull()
     // It asked for nothing of its own: only reads, of who is signed in and of the deal's page
     // (and the next deal's, fetched ahead as before), and no review yet.
     expect(sentTo(server, 'GET', RED_PAGE)).toHaveLength(1)
@@ -484,8 +548,8 @@ describe.each([
     await opened()
     const part = reviewPart()
     await wait(2100)
-    // Reviewing: the line says so, and the quick review stays in view meanwhile.
-    expect(await within(part).findByText('Reviewing this deal.')).toBeInTheDocument()
+    // Reviewing: the piece says so, and the quick review stays in view meanwhile.
+    expect(await within(part).findByText(REVIEWING)).toBeInTheDocument()
     expect(within(part).getByText(QUICK_COMING)).toBeInTheDocument()
     expect(within(part).getByText(QUICK_WEEK)).toBeInTheDocument()
     expect(part.querySelector('[data-slot=skeleton]')).toBeNull()
@@ -500,7 +564,8 @@ describe.each([
     expect(within(part).queryByText(QUICK_COMING)).toBeNull()
     expect(within(part).queryByText(QUICK_ONLY)).toBeNull()
     expect(part.querySelector('[data-slot=quick-review]')).toBeNull()
-    expect(within(part).getByText(BY_CLAUDE)).toBeInTheDocument()
+    // The AI-made mark (PLAN-V31 T2-5): the review can't be edited, so it stays the AI's.
+    expect(within(part).getByText(AI_MADE)).toBeInTheDocument()
     expect(itemsOf(part, 'Next steps')).toEqual([
       'Book a site walk with the CFO.C1Source: Call with the CFO, 12 Nov 2026',
       'Send the revised floor plan.F5Source: Deal playbook',
@@ -515,23 +580,25 @@ describe.each([
     await opened()
     const part = reviewPart()
     await wait(2100)
-    expect(await within(part).findByText('Reviewing this deal.')).toBeInTheDocument()
+    expect(await within(part).findByText(REVIEWING)).toBeInTheDocument()
     await wait(2000)
-    expect(await within(part).findByText("The review didn't finish.")).toBeInTheDocument()
+    expect(await within(part).findByText(NOT_FINISHED)).toBeInTheDocument()
     expect(within(part).getByText(WORDS.claudeBusy)).toBeInTheDocument()
+    // The steps stop at the one it was on.
+    expect(stepStates(part)).toEqual(['stopped', 'waiting', 'waiting'])
     // The quick review stays, and no longer says Claude's is on its way.
     expect(within(part).getByText(QUICK_WEEK)).toBeInTheDocument()
     expect(itemsOf(part, "What's missing")).toEqual(['Amount', 'Close date'])
     expect(within(part).getByText(QUICK_ONLY)).toBeInTheDocument()
     expect(within(part).queryByText(QUICK_COMING)).toBeNull()
-    expect(within(part).queryByText('Reviewing this deal.')).toBeNull()
+    expect(within(part).queryByText(REVIEWING)).toBeNull()
 
     await user.click(within(part).getByRole('button', { name: 'Review again' }))
     await waitFor(() => {
       expect(sentTo(server, 'POST', START)).toHaveLength(2)
     })
     expect(sentTo(server, 'POST', START)[1]?.body).toEqual({ again: true })
-    expect(await within(part).findByText('Reviewing this deal.')).toBeInTheDocument()
+    expect(await within(part).findByText(REVIEWING)).toBeInTheDocument()
     expect(within(part).getByText(QUICK_COMING)).toBeInTheDocument()
     expect(within(part).getByText(QUICK_WEEK)).toBeInTheDocument()
   })
@@ -565,7 +632,7 @@ describe.each([
         'Confirm the budget holder',
         'Book a site visit',
       ])
-      expect(within(part).queryByText(/^Reviewing this deal/)).toBeNull()
+      expect(working(part)).toBeNull()
       expect(within(part).queryByRole('button', { name: 'Review again' })).toBeNull()
       await wait(3000)
       expect(posts(server)).toEqual([])
@@ -958,7 +1025,7 @@ describe.each([
     })
     // The same start: one ready meanwhile would come back, free.
     expect(sentTo(server, 'POST', START)[1]?.body).toEqual({ again: false })
-    expect(await within(part).findByText('Reviewing this deal.')).toBeInTheDocument()
+    expect(await within(part).findByText(REVIEWING)).toBeInTheDocument()
     expect(within(part).queryByText('Contour is busy.')).toBeNull()
     await wait(2100)
     expect(

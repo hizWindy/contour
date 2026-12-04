@@ -19,7 +19,9 @@
  * state, a new step (or what AI is doing now), or a wait that begins. A count that only moves on
  * ("Reading 12 news items", then 13) and a falling queue are shown, not said again, as
  * `WaitingForClaude` does. The trail and the wait line keep quiet, and everything here can still
- * be read in order. A failure is said by its title; why is the next line.
+ * be read in order. A failure is said by its title; why is the next line. A page that already
+ * says its own line for the work, like the Research report's, turns the piece's off (`announce`,
+ * PLAN-V31 T2-3), so each change is heard once.
  *
  * Feed it from a task's status and `stage`, with the steps from `./words`:
  *
@@ -78,6 +80,18 @@ export interface AiWorkingProps {
   reason?: string | null
   /** Failed: the page's own retry button, like "Review again". */
   retry?: ReactNode
+  /**
+   * Says one sentence for each change, politely. False where the page says its own line for the
+   * work: then the piece has no live part, and every line in it is read like any other text.
+   */
+  announce?: boolean
+  /**
+   * The title as a heading of a part, where the piece is the part's own title, like the Research
+   * report's card while it runs (T2-3). It looks the same. Without it, a line.
+   */
+  titleAs?: 'h2' | 'h3'
+  /** The title's id, for the part it names (`aria-labelledby`). */
+  titleId?: string
   className?: string
 }
 
@@ -173,9 +187,13 @@ export function AiWorking({
   ahead,
   reason,
   retry,
+  announce = true,
+  titleAs,
+  titleId,
   className,
 }: AiWorkingProps) {
   const title = aiTitle(state, verb, subject)
+  const Title = titleAs ?? 'p'
   const live = state === 'waiting' || state === 'working'
   const done =
     typeof stage === 'number' && Number.isFinite(stage) ? Math.max(0, Math.floor(stage)) : 0
@@ -191,12 +209,13 @@ export function AiWorking({
       <div className="flex items-start gap-3">
         <Cpu aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <div className="flex min-w-0 flex-col gap-0.5">
-          <p
+          <Title
+            id={titleId}
             data-slot="ai-working-title"
             className="text-ui font-semibold text-balance text-foreground"
           >
             {title}
-          </p>
+          </Title>
           {doing ? (
             <p
               data-slot="ai-working-now"
@@ -241,9 +260,11 @@ export function AiWorking({
           <WaitingForClaude ahead={queue} announce={false} />
         </div>
       ) : null}
-      <p data-slot="ai-working-live" aria-live="polite" aria-atomic="true" className="sr-only">
-        {line}
-      </p>
+      {announce ? (
+        <p data-slot="ai-working-live" aria-live="polite" aria-atomic="true" className="sr-only">
+          {line}
+        </p>
+      ) : null}
     </div>
   )
 }

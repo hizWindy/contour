@@ -89,6 +89,7 @@ describe("the card's script", () => {
 describe('the script header', () => {
   const props = (changes: Partial<ScriptHeaderProps> = {}): ScriptHeaderProps => ({
     madeFrom: 'hubspot',
+    company: 'Northwind',
     prep: undefined,
     enabled: true,
     namesOk: true,

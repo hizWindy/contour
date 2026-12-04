@@ -51,6 +51,7 @@ describe('the prep header', () => {
   const header = (running: boolean, ahead: number | null) => (
     <ScriptHeader
       madeFrom="hubspot"
+      company="Northwind"
       prep={{ waiting_ahead: ahead } as PrepOut}
       enabled
       namesOk

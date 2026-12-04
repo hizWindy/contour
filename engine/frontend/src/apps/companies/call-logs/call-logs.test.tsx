@@ -1093,13 +1093,33 @@ describe('To confirm', () => {
     fakeIdle()
     const server = mockServer({
       notes: [
-        note('n1', { status: 'sorting', call: { summary: '', outcome: null, in_hubspot: false } }),
+        note('n1', {
+          status: 'sorting',
+          stage: 1,
+          usual_seconds: 8,
+          call: { summary: '', outcome: null, in_hubspot: false },
+        }),
       ],
     })
     renderCallLogs()
     const list = await toConfirmList()
     const sorting = card('Sample Logistics Pty Ltd')
-    expect(within(sorting).getByText('Sorting the note.')).toBeInTheDocument()
+    // The shared "AI is working" piece (PLAN-V31 T2-3), on the server's step: the note is read,
+    // and Claude sorts it now.
+    expect(
+      within(sorting).getByText('Reading your note on Sample Logistics Pty Ltd'),
+    ).toBeInTheDocument()
+    expect(
+      within(
+        within(sorting).getByRole('list', {
+          name: 'How reading your note on Sample Logistics Pty Ltd is going',
+        }),
+      )
+        .getAllByRole('listitem')
+        .map((item) => item.dataset.state),
+    ).toEqual(['done', 'now'])
+    expect(within(sorting).getByText('Usually a few seconds.')).toBeInTheDocument()
+    expect(sorting.textContent).not.toMatch(/loading/i)
     expect(screen.getByText('1 call still sorting.')).toBeInTheDocument()
     const readsWhileSorting = sent(server, 'GET', NOTES).length
 
@@ -1108,7 +1128,7 @@ describe('To confirm', () => {
     expect(
       await within(list).findByText('Lease end · Perth', {}, { timeout: 4000 }),
     ).toBeInTheDocument()
-    expect(within(card('Sample Logistics Pty Ltd')).queryByText('Sorting the note.')).toBeNull()
+    expect(card('Sample Logistics Pty Ltd').querySelector('[data-slot=ai-working]')).toBeNull()
     expect(sent(server, 'GET', NOTES).length).toBe(readsWhileSorting + 1)
 
     // Then it stops asking.

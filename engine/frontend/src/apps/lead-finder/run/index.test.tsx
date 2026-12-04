@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import type { Run, RunEvent } from '@/api/types'
+import { CAN_LEAVE } from '@/components/ai-working'
 import { FakeEventSource } from '@/test/fake-event-source'
 import { renderWithProviders } from '@/test/render'
 import RunPage from './index'
@@ -276,6 +277,54 @@ describe('the run page', () => {
     expect(await screen.findByRole('button', { name: 'Stop' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument()
     expect(screen.queryByText(/Something we send is not accepted/)).not.toBeInTheDocument()
+  })
+
+  it('opens its progress with the shared AI working piece, named as the top bar names it (PLAN-V31 T2-3)', async () => {
+    mockApi(() => run({ mode: 'discovery', params: { cities: ['Perth'] } }))
+    renderRun()
+    expect(await screen.findByText('Researching new leads in Perth')).toBeInTheDocument()
+    expect(screen.getByText(CAN_LEAVE)).toBeInTheDocument()
+    const piece = document.querySelector('[data-slot=ai-working]')
+    // No steps of its own: the run keeps its bar and its feed.
+    expect(piece?.querySelector('[data-slot=step-trail]')).toBeNull()
+    expect(piece?.textContent).not.toMatch(/loading/i)
+  })
+
+  it('waits to start while the run is queued', async () => {
+    mockApi(() => run({ status: 'queued', mode: 'discovery', params: { cities: ['Perth'] } }))
+    renderRun()
+    expect(
+      await screen.findByText('Waiting to start researching new leads in Perth'),
+    ).toBeInTheDocument()
+  })
+
+  it('says it finished while the page that watched it stays open', async () => {
+    let over = false
+    const asked = { mode: 'discovery', params: { cities: ['Perth'] } }
+    mockApi(() =>
+      over
+        ? run({ ...asked, status: 'done', finished_at: '2026-10-26T04:10:00Z' })
+        : run({ ...asked }),
+    )
+    renderRun()
+    expect(await screen.findByText('Researching new leads in Perth')).toBeInTheDocument()
+    const source = await waitFor(() => FakeEventSource.last())
+    over = true
+    act(() => {
+      source.emitOpen()
+      source.emitMessage(event(1, 'run_finished', { status: 'done', cost_usd: '0.40' }))
+    })
+    expect(await screen.findByText('Finished researching new leads in Perth')).toBeInTheDocument()
+    expect(screen.queryByText(CAN_LEAVE)).toBeNull()
+  })
+
+  it('shows no piece on a run opened after it ended: its own lines say how it ended', async () => {
+    mockApi(() =>
+      run({ status: 'interrupted', stop_reason: 'The backend stopped while this run was going' }),
+    )
+    renderRun()
+    expect(await screen.findByText(/Stopped early: The backend stopped/)).toBeInTheDocument()
+    expect(document.querySelector('[data-slot=ai-working]')).toBeNull()
   })
 
   it('shows a failed run in plain words with its error id', async () => {

@@ -3,6 +3,12 @@
  * the money went), the companies it researched, what it was asked to do, and the feed of events. Stop asks the run to stop (it says "Stopping." until it has). Resume continues an
  * interrupted or failed run. Nothing resumes by itself.
  *
+ * Its progress opens with the shared "AI is working" piece (PLAN-V31 T2-3): "Researching new leads
+ * in Perth", as the top bar names it (`runSubject`), "Waiting to start" while it is queued, that you
+ * can leave, and the wait at Claude for a Research again. A run counts no steps there: its own bar
+ * and feed say how far along it is. Once it is done, the piece says so while the page stays open;
+ * a run that ended any other way says why in its own lines (the error, "Stopped early").
+ *
  * The numbers come from the live events (`useRunEvents`). The run row (`useRun`) gives the start:
  * the kind of run, its caps and its status, and the final truth once the run has ended.
  */
@@ -27,13 +33,13 @@ import { queryKeys } from '@/api/query'
 import type { Run } from '@/api/types'
 import { useCan, useCanWrite, useIsPlatformAdmin } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
+import { AiWorking, aiTask, type AiWorkState } from '@/components/ai-working'
 import { CostMeter } from '@/components/cost-meter'
 import { PendingDetail } from '@/components/skeletons'
 import { ErrorState } from '@/components/error-state'
 import { PageHeader } from '@/components/page-header'
 import { ResultBadge } from '@/components/result-badge'
 import { StatusBadge } from '@/components/status-badge'
-import { WaitingForClaude } from '@/components/waiting-for-claude'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
@@ -45,6 +51,7 @@ import { cn } from '@/lib/utils'
 import { GoodLeadsLine } from '../good-leads'
 import { goodLeads } from '../good-leads-data'
 import { FunnelLine, RunCostSplit, RunLeads, RunSetupCard } from './details'
+import { runSubject } from './details-data'
 import { GoalBlock, LeadSourcesLine } from './goal'
 import { goalProgress } from './goal-data'
 
@@ -176,6 +183,18 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
     ? goalProgress({ ...final, status }, ended ? final.good_leads : goodLeads(counts), ended)
     : null
   const whyShown = goal?.state === 'short'
+  // The piece over the progress: waiting or working while the run goes, and done while the page
+  // that watched it stays open (as the pre-read's draft). Another end says why in its own lines.
+  const [sawLive, setSawLive] = useState(!ended)
+  if (!ended && !sawLive) setSawLive(true)
+  const work: AiWorkState | null =
+    status === 'queued'
+      ? 'waiting'
+      : !ended
+        ? 'working'
+        : status === 'done' && sawLive
+          ? 'done'
+          : null
 
   // A company finished: the list of companies and the cost split read it again.
   const researched = counts.researched
@@ -254,6 +273,15 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
               <CardTitle className="text-section font-semibold">Progress</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
+              {work ? (
+                <AiWorking
+                  {...aiTask('lead_finder_run', runSubject(final))}
+                  state={work}
+                  canLeave
+                  // The stream doesn't carry the wait: only a Research again is read for it.
+                  ahead={watched ? run.waiting_ahead : null}
+                />
+              ) : null}
               {goal ? <GoalBlock progress={goal} /> : null}
               {progress ? (
                 <div className="flex flex-col gap-2">
@@ -263,7 +291,6 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
               ) : (
                 <p className="text-ui text-muted-foreground">Planning the run.</p>
               )}
-              {watched ? <WaitingForClaude ahead={run.waiting_ahead} /> : null}
               <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 {counts.slices > 0 ? (
                   <Stat

@@ -85,8 +85,7 @@ export const SUMMARY_TITLES = {
   talks_so_far: 'The talks so far',
 } as const
 
-export const WRITTEN_BY_AI = 'Written by AI'
-export const EDITED_BY_YOU = 'Edited by you'
+// Each summary's mark is the shared AI-made mark (PLAN-V31 T2-5): "Written by AI", "Edited by you".
 export const WRITING = 'Writing the summaries.'
 /** The box of a summary the AI found nothing for. */
 export const NOTHING_FROM_AI = 'Nothing in the facts for this yet. Write it here.'
@@ -98,16 +97,8 @@ export const FAILED_FALLBACK = 'Something went wrong while writing them. Try aga
 
 // --- While AI drafts it (PLAN-V18 T2-4) ---------------------------------------------------------
 
-/** The draft's steps, each filled when its real state arrives: the facts, the summaries, ready. */
-export const DRAFT_STEPS = [
-  'Reading HubSpot',
-  'Writing the summaries',
-  'Ready for you to check',
-] as const
-export const DRAFT_STEPS_LABEL = 'How the draft is going'
-export const DRAFTING_TITLE = 'AI is drafting this pre-read'
-export const DRAFTED_TITLE = 'AI drafted this pre-read'
-export const DRAFT_STOPPED = 'The draft stopped'
+// Its title and steps are the shared piece's (PLAN-V31 T2-3): "Writing the pre-read for Northwind",
+// with `AI_TASKS.pre_read` in `components/ai-working/words.ts`.
 export const CHECK_BEFORE_SENDING = 'You check it before anyone gets it.'
 
 /**

@@ -19,6 +19,7 @@ import {
   CAN_LEAVE,
   doingCount,
   FAILED_FALLBACK,
+  readingNow,
   usualTime,
 } from './words'
 
@@ -223,6 +224,34 @@ describe('what a screen reader hears', () => {
     expect(liveLine()).toBe('Writing the review.')
   })
 
+  it('has no live part where the page says its own line for the work', () => {
+    const { container } = show({ state: 'working', stage: 1, ahead: 2, announce: false })
+    const work = container.querySelector('[data-slot=ai-working]')
+    expect(work?.querySelectorAll('[aria-live], [role=status], [role=alert]')).toHaveLength(0)
+    // Everything is still there to read, in order.
+    expect(titleText()).toBe("Reviewing Northwind's deal")
+    expect(screen.getByText('Waiting for Claude: 2 ahead of you.')).toBeInTheDocument()
+  })
+
+  it("can be a part's own heading, and name it", () => {
+    const { container } = renderWithProviders(
+      <section aria-labelledby="research-title">
+        <AiWorking
+          {...aiTask('research', 'Northwind')}
+          state="working"
+          titleAs="h2"
+          titleId="research-title"
+        />
+      </section>,
+    )
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Researching Northwind' }),
+    ).toHaveAttribute('data-slot', 'ai-working-title')
+    expect(screen.getByRole('region', { name: 'Researching Northwind' })).toBe(
+      container.querySelector('section'),
+    )
+  })
+
   it('says nothing new when nothing changed', () => {
     const { rerender } = show({ state: 'working', stage: 1, now: 'Reading 12 news items' })
     rerender(piece({ state: 'working', stage: 1, now: 'Reading 13 news items' }))
@@ -285,6 +314,28 @@ describe('the words', () => {
     ])
     expect(aiTask('call_notes', 'Northwind').steps).toEqual(['Reading the note', 'Sorting it'])
   })
+
+  it('names research and Lead Finder runs, which count no steps (T2-3)', () => {
+    expect(aiTask('research', 'Northwind')).toEqual({
+      verb: 'Researching',
+      subject: 'Northwind',
+      steps: [],
+    })
+    expect(aiTask('lead_finder_run', 'new leads in Perth')).toEqual({
+      verb: 'Researching',
+      subject: 'new leads in Perth',
+      steps: [],
+    })
+  })
+
+  it("says what AI reads now from a task's count, or nothing", () => {
+    expect(readingNow({ what: 'calls', count: 8 })).toBe('Reading 8 calls')
+    expect(readingNow({ what: 'calls', count: 1 })).toBe('Reading 1 call')
+    expect(readingNow({ what: 'news_items', count: 12 })).toBe('Reading 12 news items')
+    for (const none of [null, undefined, { what: 'calls', count: 0 } as const]) {
+      expect(readingNow(none)).toBeNull()
+    }
+  })
 })
 
 describe('no motion of its own (choice 16)', () => {
@@ -293,7 +344,9 @@ describe('no motion of its own (choice 16)', () => {
   )
 
   it('reads its own files', () => {
-    expect(files).toEqual(expect.arrayContaining(['ai-working.tsx', 'words.ts', 'index.ts']))
+    expect(files).toEqual(
+      expect.arrayContaining(['ai-working.tsx', 'ai-made.tsx', 'words.ts', 'index.ts']),
+    )
   })
 
   it.each(files)('%s moves nothing: only the trail fills and the words change', (name) => {

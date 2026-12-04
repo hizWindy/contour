@@ -137,6 +137,24 @@ export const AI_TASKS = {
     steps: ['Reading the note', 'Sorting it'],
     subject: (name: string) => `your note on ${name}`,
   },
+  /**
+   * "Researching Northwind": one company's research, from the Research tab or the Assistant (T2-3).
+   * The server counts no steps for it: its findings show as they arrive.
+   */
+  research: {
+    verb: 'Researching',
+    steps: [],
+    subject: (name: string) => name,
+  },
+  /**
+   * "Researching new leads in Perth": a Lead Finder run, named as the top bar names it (T2-3). The
+   * server counts no steps for it: its page keeps its progress bar and feed.
+   */
+  lead_finder_run: {
+    verb: 'Researching',
+    steps: [],
+    subject: (name: string) => name,
+  },
 } as const satisfies Record<string, AiTask>
 
 export type AiTaskKind = keyof typeof AI_TASKS
@@ -153,10 +171,44 @@ export function aiTask(
   return { verb: task.verb, subject: task.subject(name), steps: task.steps }
 }
 
+/**
+ * What a running task reads now, as the server counts it (`stage_count`, the contract's
+ * `StageCount`). A new kind of count on the server is a type error where a page passes it.
+ */
+export interface StageCount {
+  what: 'calls' | 'news_items'
+  count: number
+}
+
+/** What each count is, one and many. */
+const READ_WORDS: Readonly<Record<StageCount['what'], readonly [string, string?]>> = {
+  calls: ['call'],
+  news_items: ['news item'],
+}
+
+/**
+ * What AI is doing now, from a task's `stage_count` (T2-3): "Reading 8 calls" for a deal review,
+ * "Reading 12 news items" for call prep. Null when the server sent none.
+ */
+export function readingNow(count: StageCount | null | undefined): string | null {
+  if (!count || !Number.isFinite(count.count) || count.count < 1) return null
+  const [one, many] = READ_WORDS[count.what]
+  return doingCount('Reading', count.count, one, many)
+}
+
+/**
+ * The AI-made mark (T2-5, choice 21), on what AI wrote, until the person changes the words. Built
+ * from the pre-read's marks. `WRITTEN_BY_AI` alone is for a part whose page already says to check
+ * it, like each of the pre-read's summaries.
+ */
+export const WRITTEN_BY_AI = 'Written by AI'
+export const AI_MADE = `${WRITTEN_BY_AI}. Check it before you send it.`
+export const EDITED_BY_YOU = 'Edited by you'
+
 // ------------------------------------------------------------------------------------------------
 // The top bar's sign and the "done" notice (PLAN-V31 T2-4, choices 19 and 20). A section of its
 // own, apart from `AI_TASKS` above. It names the server's kinds of AI work (`GET /ai/work`): the
-// four in `AI_TASKS`, a research of one company and a Lead Finder run.
+// six in `AI_TASKS`, whose verbs and steps it uses.
 // ------------------------------------------------------------------------------------------------
 
 /** What each kind of AI work is called in a notice: "Deal review ready: Northwind". */
@@ -172,17 +224,7 @@ export const AI_WORK_NAMES = {
 /** The server's kinds of AI work. */
 export type AiWorkKind = keyof typeof AI_WORK_NAMES
 
-/**
- * The verb and subject of the kinds `AI_TASKS` doesn't hold: "Researching Northwind" and
- * "Researching new leads in Perth". Their pages show how they go, so no steps here. Where
- * `AI_TASKS` holds a kind, its words win.
- */
-const MORE_TASKS: Partial<Record<AiWorkKind, AiTask>> = {
-  research: { verb: 'Researching', steps: [], subject: (name: string) => name },
-  lead_finder_run: { verb: 'Researching', steps: [], subject: (name: string) => name },
-}
-
-/** For a kind no list here holds: the verb and the server's own subject. */
+/** For a kind the website doesn't know yet: the verb and the server's own subject. */
 const PLAIN_TASK: AiTask = { verb: 'Researching', steps: [], subject: (name: string) => name }
 
 function isTaskKind(kind: string): kind is AiTaskKind {
@@ -190,7 +232,7 @@ function isTaskKind(kind: string): kind is AiTaskKind {
 }
 
 function taskOf(kind: AiWorkKind): AiTask {
-  return isTaskKind(kind) ? AI_TASKS[kind] : (MORE_TASKS[kind] ?? PLAIN_TASK)
+  return isTaskKind(kind) ? AI_TASKS[kind] : PLAIN_TASK
 }
 
 /** "AI working: 2": the top bar's sign, and what a screen reader hears on it. */

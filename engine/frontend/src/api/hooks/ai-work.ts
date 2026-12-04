@@ -8,16 +8,16 @@
  *   view counts too);
  * - every 5 seconds while something runs (`running` above 0), or while `keepAsking` says so, and
  *   never while nothing does;
- * - again after any change that worked: one place for every page, so no page has to say it started
- *   a task. It listens to the query client's changes (its `MutationCache`). A task started without
- *   one (a plain request) can call `refreshAiWork`.
+ * - again after any write the server took: one place for every page, so no page has to say it
+ *   started a task. Every write goes through the API client (`onWriteDone` in `../client`), a
+ *   change in the query client's and a plain request's alike, like the Assistant's research.
  *
  * The answer holds only the person's own work, so nothing here filters it. The key sits here and
  * not in `query.ts`: only the sign uses it.
  */
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { api, unwrap } from '../client'
+import { api, onWriteDone, unwrap } from '../client'
 import type { Schemas } from '../types'
 
 export type AiWorkOut = Schemas['AiWorkOut']
@@ -38,7 +38,7 @@ export function aiWorkQueryOptions() {
   })
 }
 
-/** Asks again now, as after a change that worked: for a task started outside a change. */
+/** Asks again now, as after a write that worked. */
 export function refreshAiWork(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: aiWorkKey() })
 }
@@ -88,11 +88,12 @@ export function useAiWork({ enabled, keepAsking }: AiWorkOptions) {
     }
   }, [client, enabled])
 
-  // After any change that worked, like a review, a prep or a run started: the one place for all.
+  // After any write that worked, like a review, a prep, a research or a run started: the one place
+  // for all.
   useEffect(() => {
     if (!enabled) return undefined
-    return client.getMutationCache().subscribe((event) => {
-      if (event.type === 'updated' && event.action.type === 'success') refreshAiWork(client)
+    return onWriteDone(() => {
+      refreshAiWork(client)
     })
   }, [client, enabled])
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Run, SearchOut } from '@/api/types'
-import { costSplit, logIsPartial, setupLines, timingLines } from './details-data'
+import { costSplit, logIsPartial, runSubject, setupLines, timingLines } from './details-data'
 
 const COUNTS = {
   slices: 0,
@@ -239,5 +239,40 @@ describe('what a run across Australia was asked to do (PLAN-V16 T3-3)', () => {
     const lines = setupLines(run({ params: { cities: ['Perth'] } }), { triggers: TRIGGERS })
     expect(value(lines, 'How many leads')).toBeUndefined()
     expect(value(lines, 'Where to look')).toBeUndefined()
+  })
+})
+
+describe("what a run works on, after the AI working piece's verb (PLAN-V31 T2-3)", () => {
+  it('names it as the top bar does', () => {
+    expect(runSubject(run({ mode: 'discovery', params: { cities: ['Perth'] } }))).toBe(
+      'new leads in Perth',
+    )
+    expect(
+      runSubject(
+        run({ mode: 'discovery', params: { cities: ['Melbourne', 'Perth', 'Australia'] } }),
+      ),
+    ).toBe('new leads in Melbourne, Perth and the rest of Australia')
+    expect(runSubject(run({ mode: 'discovery', params: {} }))).toBe('new leads')
+    expect(
+      runSubject(
+        run({
+          mode: 'company',
+          params: { companies: [{ name: 'Northwind' }, { name: 'Sample Logistics Pty Ltd' }, {}] },
+        }),
+      ),
+    ).toBe('Northwind and 1 more')
+    expect(
+      runSubject(run({ mode: 'company', params: { companies: [{ name: ' Northwind ' }] } })),
+    ).toBe('Northwind')
+    expect(runSubject(run({ mode: 'company', params: {} }))).toBe('companies by name')
+    expect(runSubject(run({ mode: 'watchlist' }))).toBe('the HubSpot watchlist')
+    expect(runSubject(run({ mode: 'testset' }))).toBe('the test set')
+    expect(runSubject(run({ mode: 'something new' }))).toBe('a Lead Finder run')
+  })
+
+  it('says all of Australia for a search across Australia alone, as its setup does', () => {
+    expect(runSubject(run({ mode: 'discovery', params: { cities: ['Australia'] } }))).toBe(
+      'new leads in all of Australia',
+    )
   })
 })

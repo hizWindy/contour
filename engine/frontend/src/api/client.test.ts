@@ -7,6 +7,7 @@ import {
   hubspotUploadForm,
   isApiProblem,
   newIdempotencyKey,
+  onWriteDone,
   problemFromResponse,
   TIME_LIMITS,
   timeLimitFor,
@@ -81,6 +82,43 @@ describe('the client', () => {
 
     expect(first).toHaveBeenCalledTimes(1)
     expect(second).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells its listeners about each write the server took, and not about reads or refusals', async () => {
+    const heard = vi.fn()
+    const stop = onWriteDone(heard)
+    try {
+      mockFetch(() => Response.json({ status: 'ok' }))
+      await api.GET('/health')
+      expect(heard).not.toHaveBeenCalled()
+
+      mockFetch(() => new Response(null, { status: 204 }))
+      await api.POST('/auth/logout')
+      expect(heard).toHaveBeenCalledTimes(1)
+
+      mockFetch(() => problemJson(409, { title: 'Conflict', status: 409 }))
+      await api.POST('/auth/logout')
+      expect(heard).toHaveBeenCalledTimes(1)
+    } finally {
+      stop()
+    }
+
+    mockFetch(() => new Response(null, { status: 204 }))
+    await api.POST('/auth/logout')
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
+  it('never fails a write that worked because a listener failed', async () => {
+    const stop = onWriteDone(() => {
+      throw new Error('a broken listener')
+    })
+    try {
+      mockFetch(() => new Response(null, { status: 204 }))
+      const { response } = await api.POST('/auth/logout')
+      expect(response.status).toBe(204)
+    } finally {
+      stop()
+    }
   })
 
   it('makes an idempotency key that is a UUID', () => {

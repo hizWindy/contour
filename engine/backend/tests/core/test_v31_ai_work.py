@@ -170,6 +170,8 @@ def test_a_runs_subject_reads_after_a_verb() -> None:
     assert run_subject("discovery", {"cities": ["Perth", "Adelaide", "Australia"]}) == (
         "new leads in Perth, Adelaide and the rest of Australia"
     )
+    # Australia alone is the whole country, as the run's page says it.
+    assert run_subject("discovery", {"cities": ["Australia"]}) == "new leads in all of Australia"
     assert run_subject("discovery", {}) == "new leads"
     assert run_subject("company", {"companies": [{"name": "Northwind"}]}) == "Northwind"
     two = {"companies": [{"name": "Northwind"}, {"name": "Sample Logistics Pty Ltd"}]}

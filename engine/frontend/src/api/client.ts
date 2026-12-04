@@ -333,6 +333,36 @@ async function fetchWithLimit(fetchFn: typeof fetch, request: Request): Promise<
   }
 }
 
+/** The methods that only read. Every other one is a write. */
+const READS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+const writeListeners = new Set<() => void>()
+
+/**
+ * Hears each write the server took (an answer in the 200s to anything but a read), from any page
+ * and any client. The top bar's AI work asks again after one (PLAN-V31 T2-4), so a task started
+ * with a plain request, like the Assistant's research, shows at once. Gives the way to stop.
+ */
+export function onWriteDone(listener: () => void): () => void {
+  writeListeners.add(listener)
+  return () => {
+    writeListeners.delete(listener)
+  }
+}
+
+function tellWriteDone(request: Request, response: Response): void {
+  if (!response.ok || READS.has(request.method)) {
+    return
+  }
+  for (const listener of writeListeners) {
+    try {
+      listener()
+    } catch {
+      // A listener's own failure never fails the write that worked.
+    }
+  }
+}
+
 export interface ApiClientOptions {
   /** A fetch to use instead of the global one. For tests. */
   fetch?: typeof fetch
@@ -345,7 +375,11 @@ export interface ApiClientOptions {
 export function createApiClient(options: ApiClientOptions = {}) {
   return createClient<paths>({
     baseUrl: API_BASE_URL,
-    fetch: (request) => fetchWithLimit(options.fetch ?? globalThis.fetch, request),
+    fetch: async (request) => {
+      const response = await fetchWithLimit(options.fetch ?? globalThis.fetch, request)
+      tellWriteDone(request, response)
+      return response
+    },
   })
 }
 

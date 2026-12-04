@@ -6,9 +6,13 @@
  *               can leave, and the wait for Claude; with done and failed
  *   aiTask      a task's verb, subject and steps (`AI_TASKS`), to spread on the piece
  *   doingCount  "Reading 12 news items", from a count the server sends
+ *   readingNow  the same, from a task's `stage_count` (T2-3)
+ *   AiMadeMark  "Written by AI. Check it before you send it.", or "Edited by you" (T2-5)
  */
+export { AiMadeMark, type AiMadeMarkProps } from './ai-made'
 export { AiWorking, type AiWorkingProps } from './ai-working'
 export {
+  AI_MADE,
   AI_TASKS,
   AI_VERBS,
   AI_WORK_STATES,
@@ -16,9 +20,13 @@ export {
   aiTitle,
   CAN_LEAVE,
   doingCount,
+  EDITED_BY_YOU,
+  readingNow,
   usualTime,
+  WRITTEN_BY_AI,
   type AiTask,
   type AiTaskKind,
   type AiVerb,
   type AiWorkState,
+  type StageCount,
 } from './words'

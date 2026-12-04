@@ -1,11 +1,14 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { PrepScript, ScriptStyleOut } from '@/api/types'
+import { AI_MADE, EDITED_BY_YOU } from '@/components/ai-working'
 import { mockApi, type Call } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
 import { detail, JASON, TODAY } from './guide-fixtures'
 import { guideText } from './playbook'
 import { SalesScript } from './sales-script'
+import { ScriptHeader } from './script-header'
+import { scriptEdited } from './script-layers'
 import { useGuide } from './use-guide'
 
 const EDITS = '/api/v1/companies/script-edits'
@@ -111,6 +114,40 @@ function Card({ script = null }: { script?: PrepScript | null }) {
 
 const copied = (): string => screen.getByTestId('copied').textContent
 
+/** The script with its header above it, as the side panel draws them, for the AI-made mark. */
+function CardWithHeader({ script }: { script: PrepScript }) {
+  const guide = useGuide({
+    script,
+    labels: LABELS,
+    company: COMPANY,
+    picking: false,
+    person: JASON,
+    caller: 'Mia',
+    today: TODAY,
+    companyKey: '101',
+    contactId: '201',
+  })
+  if (!guide) return null
+  return (
+    <>
+      <ScriptHeader
+        madeFrom={guide.madeFrom}
+        edited={scriptEdited(guide)}
+        company="Northwind"
+        prep={undefined}
+        enabled
+        namesOk
+        capUsd="0.25"
+        running={false}
+        stage={0}
+        failed={false}
+        onResearch={() => undefined}
+      />
+      <SalesScript guide={guide} />
+    </>
+  )
+}
+
 describe('the line editor', () => {
   it('a pencil turns a line into a box; Save keeps it for this call, marked Yours', async () => {
     const { calls } = backend()
@@ -146,6 +183,26 @@ describe('the line editor', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Edit opener line 2' })).toHaveFocus()
     })
+  })
+
+  it('Claude\'s script says AI wrote it, then "Edited by you" after an edit, until Reset (PLAN-V31 T2-5)', async () => {
+    backend()
+    const { user } = renderWithProviders(
+      <CardWithHeader script={claudeScript(['Hi Jason.', 'About Perth.'])} />,
+    )
+    expect(await screen.findByText(AI_MADE)).toBeInTheDocument()
+
+    await user.click(await screen.findByRole('button', { name: 'Edit opener line 2' }))
+    const box = screen.getByRole('textbox', { name: 'Opener line 2, your wording' })
+    await user.clear(box)
+    await user.type(box, 'Calling about the Perth move.')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText(EDITED_BY_YOU)).toBeInTheDocument()
+    expect(screen.queryByText(AI_MADE)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Reset to the draft: About Perth.' }))
+    expect(await screen.findByText(AI_MADE)).toBeInTheDocument()
+    expect(screen.queryByText(EDITED_BY_YOU)).not.toBeInTheDocument()
   })
 
   it('Cancel and Esc close the box and change nothing', async () => {

@@ -30,7 +30,6 @@
 import {
   CircleAlert,
   CircleMinus,
-  Hourglass,
   Pencil,
   Send,
   Trash2,
@@ -55,9 +54,9 @@ import { useNoHubSpotUser } from '@/auth/hubspot-user'
 import { ChipGroup, Reveal, Segmented, TickIn } from '@/components/motion'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
-import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { NEW_PART, CardText, ChangeList, SummaryField, TaskList } from './note-parts'
+import { NoteSorting } from './note-sorting'
 import type { Landing } from './use-batch'
 import {
   CALL_TYPE,
@@ -82,7 +81,7 @@ import {
   removedChangeWords,
   removedTaskWords,
   SENDING,
-  SORTING,
+  sortingName,
   SUMMARY,
   UNDO,
 } from './words'
@@ -114,26 +113,6 @@ export interface NoteCardProps {
 function problemWords(note: CallNoteOut): string {
   return (
     note.steps.find((step) => step.status === 'failed' || step.status === 'uncertain')?.words ?? ''
-  )
-}
-
-/**
- * A note the server is still sorting. Sorting takes seconds, not a blink, so the word shows at
- * once, with the hourglass the app uses for waiting (DESIGN.md: every status has an icon and a
- * word). The still grey lines under it only show where the parts will be.
- */
-function SortingLine() {
-  return (
-    <div className="flex flex-col gap-3">
-      <p role="status" className="flex items-center gap-2 text-muted-foreground">
-        <Hourglass aria-hidden="true" className="size-4 shrink-0" />
-        {SORTING}
-      </p>
-      <div aria-hidden="true" className="flex flex-col gap-2">
-        <Skeleton className="h-4 w-11/12" />
-        <Skeleton className="h-4 w-2/3" />
-      </div>
-    </div>
   )
 }
 
@@ -539,7 +518,12 @@ export function NoteCard({
           <p className="text-caption text-muted-foreground">{noteLine(note, today)}</p>
         </header>
         {sorting ? (
-          <SortingLine />
+          // Sorting takes seconds, not a blink: the shared piece says so at once (PLAN-V31 T2-3).
+          <NoteSorting
+            company={sortingName(note)}
+            stage={note.stage}
+            usualSeconds={note.usual_seconds}
+          />
         ) : (
           parts.map(({ key, node }, index) =>
             revealParts ? (
