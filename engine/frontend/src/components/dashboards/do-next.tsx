@@ -18,6 +18,8 @@
  *   holds one row can leave its count out (`count: false`).
  * - **The page may draw a row's why** (`renderWhy`) where another page already says the same
  *   thing its own way: the Overview's big move is said as Today says a move.
+ * - **On one screen** a report shows its top rows instead (`DoNextGlance`, PLAN-V31 choice 28),
+ *   and the whole list, grouped as here (`DoNextGroups`), opens in a side panel.
  */
 import { useId, type ReactElement } from 'react'
 import { Link } from 'react-router'
@@ -104,6 +106,94 @@ function Row({
   )
 }
 
+export interface GroupHeadProps {
+  group: DoNextGroup
+  onGroupAction?: DoNextListProps['onGroupAction']
+  main?: string | null
+  /** The heading's level. */
+  level: 3 | 4
+  /** Shows the group's note ("The 25 most urgent of 40."). Default on. */
+  note?: boolean
+}
+
+/** A group's heading row: its title and count, its note, and its button for all its rows. */
+export function GroupHead({ group, onGroupAction, main, level, note = true }: GroupHeadProps) {
+  const Sub = `h${level.toString()}` as 'h3' | 'h4'
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-muted/40 px-(--card-spacing) py-2">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <Sub className="text-ui font-semibold text-foreground">
+          {group.title}
+          {group.count === false ? null : (
+            <>
+              <span className="sr-only">,</span>{' '}
+              <span className="font-normal text-muted-foreground tabular-nums">
+                {(group.total ?? group.items.length).toString()}
+              </span>
+            </>
+          )}
+        </Sub>
+        {note && group.note ? (
+          <p className="text-caption text-muted-foreground">{group.note}</p>
+        ) : null}
+      </div>
+      {group.bulk && onGroupAction ? (
+        <NextStepButton
+          action={group.bulk}
+          context={group.title}
+          main={main === group.key}
+          onClick={() => {
+            if (group.bulk) onGroupAction(group, group.bulk)
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+export type DoNextGroupsProps = Pick<
+  DoNextListProps,
+  'groups' | 'onAction' | 'onGroupAction' | 'renderWhy' | 'emptyText' | 'main'
+> & {
+  /** The groups' heading level: one under the list's title. */
+  level: 3 | 4
+}
+
+/**
+ * The list's groups, each under its heading, or the empty line in the serif voice: the body of
+ * `DoNextList`, and of the side panel that "See all 8" opens on one screen. It sits in a container
+ * (`@container`), whose width places the buttons.
+ */
+export function DoNextGroups({
+  groups,
+  onAction,
+  onGroupAction,
+  renderWhy,
+  emptyText = DO_NEXT_EMPTY,
+  main = null,
+  level,
+}: DoNextGroupsProps) {
+  const shown = groups.filter((group) => group.items.length > 0)
+  if (shown.length === 0) {
+    return (
+      <p className="border-t px-(--card-spacing) py-6 font-serif text-ui text-muted-foreground">
+        {emptyText}
+      </p>
+    )
+  }
+  return shown.map((group) => (
+    // A plain block under its heading: the list is one landmark, not one for each group.
+    <div key={group.key} data-group={group.key} className="border-t">
+      <GroupHead group={group} onGroupAction={onGroupAction} main={main} level={level} />
+      <ul className="divide-y">
+        {group.items.map((item) => (
+          <Row key={item.key} item={item} onAction={onAction} renderWhy={renderWhy} />
+        ))}
+      </ul>
+    </div>
+  ))
+}
+
 export function DoNextList({
   groups,
   onAction,
@@ -118,8 +208,6 @@ export function DoNextList({
 }: DoNextListProps) {
   const titleId = useId()
   const Heading = `h${headingLevel.toString()}` as 'h2' | 'h3'
-  const Sub = `h${(headingLevel + 1).toString()}` as 'h3' | 'h4'
-  const shown = groups.filter((group) => group.items.length > 0)
   return (
     <DashCard
       role="region"
@@ -133,50 +221,15 @@ export function DoNextList({
         </Heading>
         <p className="text-caption text-muted-foreground">{hint}</p>
       </div>
-      {shown.length === 0 ? (
-        <p className="border-t px-(--card-spacing) py-6 font-serif text-ui text-muted-foreground">
-          {emptyText}
-        </p>
-      ) : (
-        shown.map((group) => (
-          // A plain block under its heading: the list is one landmark, not one for each group.
-          <div key={group.key} data-group={group.key} className="border-t">
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-muted/40 px-(--card-spacing) py-2">
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <Sub className="text-ui font-semibold text-foreground">
-                  {group.title}
-                  {group.count === false ? null : (
-                    <>
-                      <span className="sr-only">,</span>{' '}
-                      <span className="font-normal text-muted-foreground tabular-nums">
-                        {(group.total ?? group.items.length).toString()}
-                      </span>
-                    </>
-                  )}
-                </Sub>
-                {group.note ? (
-                  <p className="text-caption text-muted-foreground">{group.note}</p>
-                ) : null}
-              </div>
-              {group.bulk && onGroupAction ? (
-                <NextStepButton
-                  action={group.bulk}
-                  context={group.title}
-                  main={main === group.key}
-                  onClick={() => {
-                    if (group.bulk) onGroupAction(group, group.bulk)
-                  }}
-                />
-              ) : null}
-            </div>
-            <ul className="divide-y">
-              {group.items.map((item) => (
-                <Row key={item.key} item={item} onAction={onAction} renderWhy={renderWhy} />
-              ))}
-            </ul>
-          </div>
-        ))
-      )}
+      <DoNextGroups
+        groups={groups}
+        onAction={onAction}
+        onGroupAction={onGroupAction}
+        renderWhy={renderWhy}
+        emptyText={emptyText}
+        main={main}
+        level={headingLevel === 2 ? 3 : 4}
+      />
     </DashCard>
   )
 }

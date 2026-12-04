@@ -15,6 +15,10 @@
  *    on a bar, the first meetings it counts. Again, or "Show all", goes back. When the list is
  *    wholly below the screen, it comes into view.
  *
+ * On a laptop's screen it all fits on one screen (PLAN-V31 choice 28, `report-layout.tsx`): the
+ * side chart is a tab beside the funnel, and Do next shows its top 3 rows with "See all 8". Opening
+ * the other chart's tab lets a pick go.
+ *
  * Each button goes to a flow the website already has (`actions.ts`, `use-row-actions.ts`), and
  * nothing is sent on its own.
  */
@@ -30,11 +34,7 @@ import {
   BarRows,
   ChartCard,
   dashboardWords,
-  DoNextList,
   FunnelChart,
-  KpiCard,
-  KpiGrid,
-  QuestionCard,
   type DoNextGroup,
 } from '@/components/dashboards'
 import { useNextStepAccess } from '@/components/next-step/access'
@@ -42,6 +42,7 @@ import { doNextGroups, DRAFT_ALL, listGroup, stepGroup } from './actions'
 import { answerOf, barsOf, barsPickable, isWeekly, kpiOf, stepsOf } from './map'
 import { quickActionsOf } from './quick'
 import { QuickActions } from './quick-actions'
+import { ReportLayout, type ReportChart } from './report-layout'
 import { useRowActions } from './use-row-actions'
 import { usePick } from './use-view'
 import {
@@ -82,15 +83,17 @@ function Funnel({
   funnel,
   picked,
   onPick,
+  compact,
 }: {
   funnel: DashboardFunnel
   picked: string | null
   onPick: (key: string | null) => void
+  compact: boolean
 }) {
   const first = funnel.steps[0]
   if (!first || first.count === 0) {
     return (
-      <ChartCard title={funnel.title} howToRead={funnel.how_to_read}>
+      <ChartCard title={funnel.title} howToRead={funnel.how_to_read} compact={compact}>
         <p className="font-serif text-ui text-muted-foreground">
           {first?.key === 'new' ? NO_NEW_LEADS : dashboardWords.NOTHING_YET}
         </p>
@@ -105,6 +108,7 @@ function Funnel({
       selected={picked}
       onSelect={onPick}
       unit={['lead', 'leads']}
+      compact={compact}
     />
   )
 }
@@ -117,10 +121,12 @@ function Bars({
   chart,
   picked,
   onPick,
+  compact,
 }: {
   chart: DashboardBars
   picked: string | null
   onPick: ((key: string | null) => void) | null
+  compact: boolean
 }) {
   const weekly = isWeekly(chart)
   const howToRead =
@@ -136,6 +142,7 @@ function Bars({
       }}
       selected={picked}
       onSelect={onPick}
+      compact={compact}
     />
   )
 }
@@ -191,74 +198,88 @@ export function StandardView({ dashboard, scope }: ViewProps) {
   const main = step && head?.bulk ? head.key : null
   const quick = quickActionsOf(dashboard, access, scope, actions.busy === DRAFT_ALL)
 
+  // The charts in the server's order, the funnel first. A kind this website doesn't know yet is
+  // left out, never a crash.
+  const charts = dashboard.charts.flatMap<ReportChart>((chart) => {
+    if (isFunnel(chart)) {
+      return [
+        {
+          key: chart.key,
+          title: chart.title,
+          draw: (compact) => (
+            <Funnel
+              funnel={chart}
+              picked={picked?.chart === 'step' ? picked.key : null}
+              onPick={(key) => {
+                pick(key === null ? null : { chart: 'step', key })
+              }}
+              compact={compact}
+            />
+          ),
+        },
+      ]
+    }
+    if (isBars(chart)) {
+      return [
+        {
+          key: chart.key,
+          title: chart.title,
+          draw: (compact) => (
+            <Bars
+              chart={chart}
+              picked={picked?.chart === 'bar' ? picked.key : null}
+              onPick={
+                barsPickable(chart)
+                  ? (key) => {
+                      pick(key === null ? null : { chart: 'bar', key })
+                    }
+                  : null
+              }
+              compact={compact}
+            />
+          ),
+        },
+      ]
+    }
+    return []
+  })
+
   return (
-    <>
-      <QuestionCard
-        question={dashboard.question}
-        answer={answerOf(dashboard.answer)}
-        asOf={countedWords(dashboard.counted_at)}
-        notes={dashboard.notices}
-      />
-      <QuickActions
-        actions={quick}
-        mainOff={main !== null}
-        onDraft={(action) => {
-          if (action.drafts) actions.draftEach(action.drafts.kind, action.drafts.rows)
-        }}
-      />
-      <KpiGrid>
-        {dashboard.kpis.map((kpi) => (
-          <KpiCard key={kpi.key} kpi={kpiOf(kpi)} />
-        ))}
-      </KpiGrid>
-      {dashboard.charts.length > 0 ? (
-        <div data-slot="dashboard-charts" className="@container">
-          <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            {dashboard.charts.map((chart) =>
-              isFunnel(chart) ? (
-                <Funnel
-                  key={chart.key}
-                  funnel={chart}
-                  picked={picked?.chart === 'step' ? picked.key : null}
-                  onPick={(key) => {
-                    pick(key === null ? null : { chart: 'step', key })
-                  }}
-                />
-              ) : isBars(chart) ? (
-                <Bars
-                  key={chart.key}
-                  chart={chart}
-                  picked={picked?.chart === 'bar' ? picked.key : null}
-                  onPick={
-                    barsPickable(chart)
-                      ? (key) => {
-                          pick(key === null ? null : { chart: 'bar', key })
-                        }
-                      : null
-                  }
-                />
-              ) : null,
-            )}
-          </div>
-        </div>
-      ) : null}
-      <div ref={list} className="flex flex-col">
-        <DoNextList
-          groups={groups}
-          main={main}
-          emptyText={empty}
-          onAction={(item, action) => {
-            const row = rows.find((one) => one.key === item.key)
-            if (row) actions.onRow(row, action.key)
-          }}
-          onGroupAction={(_group, action) => {
-            if (action.key === DRAFT_ALL && step) actions.draftAll(step)
+    <ReportLayout
+      question={{
+        question: dashboard.question,
+        answer: answerOf(dashboard.answer),
+        asOf: countedWords(dashboard.counted_at),
+        notes: dashboard.notices,
+      }}
+      quick={
+        <QuickActions
+          actions={quick}
+          mainOff={main !== null}
+          onDraft={(action) => {
+            if (action.drafts) actions.draftEach(action.drafts.kind, action.drafts.rows)
           }}
         />
-        <p className="sr-only" aria-live="polite" aria-atomic="true">
-          {said}
-        </p>
-      </div>
-    </>
+      }
+      kpis={dashboard.kpis.map((kpi) => kpiOf(kpi))}
+      charts={charts}
+      list={{
+        groups,
+        main,
+        emptyText: empty,
+        said,
+        onAction: (item, action) => {
+          const row = rows.find((one) => one.key === item.key)
+          if (row) actions.onRow(row, action.key)
+        },
+        onGroupAction: (_group, action) => {
+          if (action.key === DRAFT_ALL && step) actions.draftAll(step)
+        },
+      }}
+      listBox={list}
+      onTab={() => {
+        pick(null)
+      }}
+    />
   )
 }

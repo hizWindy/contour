@@ -7,10 +7,16 @@
  * A click, Enter or Space on a step picks it, so the list below shows who stopped there (`selected`
  * and `onSelect`, owned by the page); again, or "Show all", lets it go. The bars are one colour, the
  * muted ink, so the chart needs no key.
+ *
+ * **On one screen** (`compact`, PLAN-V31 choice 28) each step is two lines: its name, its words and
+ * the biggest drop's mark, with its count at the right, then its bar the whole width, so every bar
+ * keeps one scale. Words too long for the line end with "..." and show whole on hover; a screen
+ * reader hears them whole.
  */
 import { ChevronsDown } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { formatNumber, formatPercent, pluralise } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { ChartCard } from './chart-card'
 import { ChartRow, GrowBar } from './chart-row'
 import { biggestDropKey, scaleMax, shareOf } from './numbers'
@@ -32,7 +38,19 @@ export interface FunnelChartProps {
   /** The button that lets the picked step go. Default "Show all". */
   clearLabel?: string
   headingLevel?: 2 | 3 | 4
+  /** In a tab of one screen's chart card (`ChartCard`'s `compact`), two lines a step. */
+  compact?: boolean
   className?: string
+}
+
+/** "Biggest drop", with its icon. */
+function DropMark() {
+  return (
+    <Badge variant="outline" data-drop="" className="shrink-0">
+      <ChevronsDown aria-hidden="true" />
+      {BIGGEST_DROP}
+    </Badge>
+  )
 }
 
 /** "45% went on, 20 stopped here", or nothing on the last step. */
@@ -56,6 +74,7 @@ export function FunnelChart({
   unit,
   clearLabel = SHOW_ALL,
   headingLevel,
+  compact = false,
   className,
 }: FunnelChartProps) {
   const max = scaleMax(steps.map((step) => step.count))
@@ -71,9 +90,10 @@ export function FunnelChart({
           : null
       }
       headingLevel={headingLevel}
+      compact={compact}
       className={className}
     >
-      <ol data-slot="funnel" className="-mx-2 flex flex-col gap-1">
+      <ol data-slot="funnel" className={cn('-mx-2 flex flex-col', compact ? 'gap-0.5' : 'gap-1')}>
         {steps.map((step, index) => {
           const words = stepWords(step)
           const isDrop = step.key === drop
@@ -85,11 +105,21 @@ export function FunnelChart({
           ]
             .filter(Boolean)
             .join(' ')
+          const bar = (
+            <span className={cn('relative block w-full', compact ? 'h-1.5' : 'h-2.5')}>
+              <GrowBar
+                index={index}
+                share={Math.max(step.count > 0 ? 1 : 0, shareOf(step.count, max))}
+                className="bg-muted-foreground/70"
+              />
+            </span>
+          )
           return (
             <ChartRow
               key={step.key}
               label={label}
               picked={picked === step.key}
+              compact={compact}
               onToggle={
                 onSelect
                   ? () => {
@@ -98,32 +128,46 @@ export function FunnelChart({
                   : null
               }
             >
-              <span className="flex items-baseline justify-between gap-3 text-ui">
-                <span className="min-w-0 truncate text-foreground" title={step.label}>
-                  {step.label}
-                </span>
-                <span className="shrink-0 font-semibold text-foreground tabular-nums">
-                  {formatNumber(step.count)}
-                </span>
-              </span>
-              <span className="relative block h-2.5 w-full">
-                <GrowBar
-                  index={index}
-                  share={Math.max(step.count > 0 ? 1 : 0, shareOf(step.count, max))}
-                  className="bg-muted-foreground/70"
-                />
-              </span>
-              {words || isDrop ? (
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted-foreground">
-                  {words ? <span>{words}</span> : null}
-                  {isDrop ? (
-                    <Badge variant="outline" data-drop="">
-                      <ChevronsDown aria-hidden="true" />
-                      {BIGGEST_DROP}
-                    </Badge>
+              {compact ? (
+                <>
+                  <span className="flex items-center gap-3 text-ui">
+                    <span className="flex min-w-0 flex-1 items-center gap-3">
+                      <span className="shrink-0 text-foreground">{step.label}</span>
+                      {words ? (
+                        <span
+                          className="min-w-0 truncate text-caption text-muted-foreground"
+                          title={words}
+                        >
+                          {words}
+                        </span>
+                      ) : null}
+                      {isDrop ? <DropMark /> : null}
+                    </span>
+                    <span className="shrink-0 font-semibold text-foreground tabular-nums">
+                      {formatNumber(step.count)}
+                    </span>
+                  </span>
+                  {bar}
+                </>
+              ) : (
+                <>
+                  <span className="flex items-baseline justify-between gap-3 text-ui">
+                    <span className="min-w-0 truncate text-foreground" title={step.label}>
+                      {step.label}
+                    </span>
+                    <span className="shrink-0 font-semibold text-foreground tabular-nums">
+                      {formatNumber(step.count)}
+                    </span>
+                  </span>
+                  {bar}
+                  {words || isDrop ? (
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted-foreground">
+                      {words ? <span>{words}</span> : null}
+                      {isDrop ? <DropMark /> : null}
+                    </span>
                   ) : null}
-                </span>
-              ) : null}
+                </>
+              )}
             </ChartRow>
           )
         })}
