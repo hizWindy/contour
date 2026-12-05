@@ -9,6 +9,9 @@ import { goodLeads } from './good-leads-data'
 
 type TriggerFacet = Schemas['TriggerFacet']
 
+/** Its quick action on Home, its page's name in the menu, and its square on the phone Home. */
+export const START_A_RUN = 'Start a run'
+
 /** Where a run looked, for the kinds of run that have no cities. */
 const KIND_WORDS: Record<string, string> = {
   testset: 'the test set',

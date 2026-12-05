@@ -34,7 +34,7 @@ import { RESULT_ORDER, resultLabel } from '@/lib/labels'
 import { formatMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
 import { TONE_CLASSES } from '@/shell/tone'
-import { EVERY_LEAD, goodLine, runLine, topSigns, whereWords } from './home-words'
+import { EVERY_LEAD, goodLine, runLine, START_A_RUN, topSigns, whereWords } from './home-words'
 import { LAST_RUN, TOP_LEADS } from './prefetch'
 
 const TITLE_ID = 'home-lead-finder'
@@ -323,7 +323,7 @@ export function StartRunAction() {
     <Button asChild variant="outline" className="touch:h-11">
       <Link to="/start">
         <MapPinned aria-hidden="true" />
-        Start a run
+        {START_A_RUN}
       </Link>
     </Button>
   )

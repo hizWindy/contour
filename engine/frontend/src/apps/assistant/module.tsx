@@ -30,17 +30,27 @@ import { lateSummary } from '@/shell/late-summary'
 import type { AppModule } from '@/shell/nav'
 import { page } from '@/shell/page-route'
 import { AssistantFrame } from './frame'
-import { NeedsYouToday } from './needs-you'
+import { NeedsYouPhone, NeedsYouToday } from './needs-you'
 import { MovedAddress } from './old-route'
 import {
   AssistantAccountItems,
   AssistantCommands,
   AssistantHomeCard,
+  LogCallIcon,
   SpeakButton,
+  SpeakIcon,
   ToConfirmCount,
 } from './parts'
-import { CALL_LOGS_PATH, MEETINGS_PATH, TODAY_PATH } from './paths'
-import { ASSISTANT_KEYWORDS, ASSISTANT_NAME, TODAY, TODAY_PURPOSE } from './words'
+import { CALL_LOGS_PATH, LOG_A_CALL_HREF, MEETINGS_PATH, TODAY_PATH } from './paths'
+import { openVoiceBar } from './voice/store'
+import {
+  ASSISTANT_KEYWORDS,
+  ASSISTANT_NAME,
+  LOG_A_CALL,
+  SPEAK,
+  TODAY,
+  TODAY_PURPOSE,
+} from './words'
 
 type Prefetch = (args: PrefetchArgs) => void
 
@@ -88,6 +98,31 @@ export const ASSISTANT: AppModule = {
   // The top 3 of Today, first on Home (PLAN-V31 T3-2, choice 25): its frame is here, its rows load
   // late. Today's answer starts while Home's code downloads, from a small file of its own.
   homeToday: NeedsYouToday,
+  // On the phone Home, the same list as a big number with a sheet (PLAN-V33 T5-2, choices 31 and
+  // 32): its frame is here, its number and sheet load late.
+  phoneToday: NeedsYouPhone,
+  // The phone Home's quick actions (PLAN-V33 choice 34): Speak first, Navy, as V does (not for a
+  // Viewer, choice 18); Log a call takes Start a run's place when that is hidden (TBC, A3).
+  phoneActions: [
+    {
+      id: 'speak',
+      label: SPEAK,
+      icon: SpeakIcon,
+      features: ['companies.call_logs', 'companies.meetings'],
+      write: true,
+      primary: true,
+      run: openVoiceBar,
+    },
+    {
+      id: 'log-call',
+      label: LOG_A_CALL,
+      icon: LogCallIcon,
+      features: ['companies.call_logs'],
+      write: true,
+      inPlaceOf: 'start-run',
+      to: LOG_A_CALL_HREF,
+    },
+  ],
   prefetchSummary: (client) => {
     void import('./home-prefetch')
       .then(({ prefetchToday }) => {

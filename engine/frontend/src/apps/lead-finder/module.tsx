@@ -13,6 +13,7 @@ import { lateSummary } from '@/shell/late-summary'
 import type { AppModule } from '@/shell/nav'
 import { page } from '@/shell/page-route'
 import { LeadFinderHomeCard, LeadFinderHomeLine, StartRunAction } from './home-card'
+import { START_A_RUN } from './home-words'
 import {
   prefetchLead,
   prefetchLeadFinderSummary,
@@ -40,15 +41,30 @@ export const LEAD_FINDER: AppModule = {
       component: StartRunAction,
     },
   ],
+  // On the phone Home, a square that opens Start (PLAN-V33 choice 34). Hidden, the Assistant's Log
+  // a call takes its place (A3).
+  phoneActions: [
+    {
+      id: 'start-run',
+      label: START_A_RUN,
+      icon: MapPinned,
+      features: ['lead_finder.start_run'],
+      write: true,
+      to: '/start',
+    },
+  ],
   prefetchSummary: prefetchLeadFinderSummary,
   // Its status line on the phone Home's "Your work" (PLAN-V33 T5-1, choice 33), loaded late.
   summary: lateSummary(() => import('./summary')),
+  // Its row in the phone Home's "Your work" opens Results, where its status line's leads are
+  // (PLAN-V33 T5-2, TBC at the look), for someone who may see them.
+  mainPage: '/results',
   description:
     'Finds companies that fit Contour and show signs of an office change, and ranks them for sales.',
   pages: [
     {
       to: '/start',
-      label: 'Start a run',
+      label: START_A_RUN,
       icon: MapPinned,
       features: ['lead_finder.start_run'],
       keywords: ['new', 'discovery', 'map'],

@@ -24,27 +24,27 @@
  * The cards fade and rise once, one after another (Reveal), what needs you today first. With
  * reduced motion they are simply there. The contour lines behind the greeting are decoration only,
  * hidden on a phone.
+ *
+ * **On a phone** (under 640px, PLAN-V33 T5-2) the greeting stays, and the rest is the phone Home
+ * (`phone-home.tsx`): Needs you today as a big number, three quick actions, "Your work" and Runs
+ * and cost. "To be developed" is in the Menu at the bottom. From 640px up, Home is as above.
  */
 import { ChevronRight } from 'lucide-react'
 import { m } from 'motion/react'
 import { Suspense, useId, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useMe } from '@/api/hooks'
-import type { SignIn } from '@/api/hooks/auth'
-import {
-  canUse,
-  canWrite,
-  platformAdminAsker,
-  useIsPlatformAdmin,
-  usePlatformAdminName,
-} from '@/auth/can'
+import { platformAdminAsker, useIsPlatformAdmin, usePlatformAdminName } from '@/auth/can'
 import { EmptyState } from '@/components/empty-state'
 import { Reveal, springs, useStill } from '@/components/motion'
 import { Card } from '@/components/ui/card'
+import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import { HOME_ORDER, PLANNED } from '@/modules'
+import { canSeeAction } from './home-data'
 import { RunsCostCard } from './home-cost'
 import { firstName, greetingWord, longDate, QUICK_ACTIONS } from './home-words'
+import { PhoneHome } from './phone-home'
 import { useVisiblePages, visibleModules } from './visible-modules'
 import type { AppModule, HomeAction, HomeCard, NavItem, PlannedModule } from './nav'
 import { TONE_CLASSES } from './tone'
@@ -222,12 +222,6 @@ function placeCards(modules: readonly AppModule[], showRunsCost: boolean): Place
     : [...steady, ...late]
 }
 
-/** True when this person may use the quick action: one of its ticks, and never a Viewer's change. */
-function canSeeAction(signIn: SignIn | undefined, action: HomeAction): boolean {
-  const features = action.features ?? []
-  return action.write ? canWrite(signIn, ...features) : canUse(signIn, ...features)
-}
-
 /** The quick actions, under one title: a column beside what needs you, or a row on their own. */
 function QuickActions({ actions }: { actions: readonly HomeAction[] }) {
   return (
@@ -394,21 +388,28 @@ export default function HomePage() {
   // Home's own order of the projects (PLAN-V31 choice 25), only those this person may use.
   const modules = visibleModules(useMe().data, HOME_ORDER)
   const platformAdminName = usePlatformAdminName()
+  const phone = useMediaQuery(PHONE)
   return (
     <>
       <Greeting modules={modules} />
-      {modules.length > 0 ? (
-        <>
-          <MyDay modules={modules} />
-          <Cards modules={modules} first={DAY_PARTS} />
-        </>
-      ) : (
+      {modules.length === 0 ? (
         <EmptyState
           title="No projects are open to you yet."
           description={`Ask ${platformAdminAsker(platformAdminName)} to turn one on for you.`}
         />
+      ) : phone ? (
+        // The phone Home's cards wear the same faint glass as a laptop's.
+        <div className="glass-cards flex flex-col gap-6">
+          <PhoneHome modules={modules} />
+        </div>
+      ) : (
+        <>
+          <MyDay modules={modules} />
+          <Cards modules={modules} first={DAY_PARTS} />
+        </>
       )}
-      <Planned />
+      {/* On a phone, "To be developed" is in the Menu at the bottom (PLAN-V33 choice 31). */}
+      {phone ? null : <Planned />}
     </>
   )
 }

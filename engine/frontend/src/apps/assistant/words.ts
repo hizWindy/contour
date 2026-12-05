@@ -32,3 +32,13 @@ export const NEEDS_YOU_TODAY = 'Needs you today'
 export const SEE_ALL_IN_TODAY = 'See all in Today'
 /** For a screen reader while its rows come. */
 export const LOADING_NEEDS_YOU = 'Loading what needs you today.'
+
+// --- The phone Home (PLAN-V33 T5-2, choices 31, 32 and 34) ----------------------------------------
+
+/**
+ * The quick actions the Assistant brings: Speak, which opens the voice bar as V does (the top
+ * bar's button says the same, `voice/words.ts`), and Log a call, which opens Call logs with a new
+ * call (as Ctrl+K's entry, `apps/companies/words.ts`).
+ */
+export const SPEAK = 'Speak'
+export const LOG_A_CALL = 'Log a call'

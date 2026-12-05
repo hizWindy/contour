@@ -26,3 +26,10 @@ export interface NewPreReadState {
 
 /** Call logs: the calls a rep logged, to confirm, send to HubSpot and look back at. */
 export const CALL_LOGS_PATH = '/assistant/call-logs'
+
+/**
+ * Call logs with its company picker open, for a new call: the phone Home's "Log a call" (PLAN-V33
+ * choice 34). The same address as `callLogsHref('to_confirm', { log: true })`, which builds it
+ * apart from the first visit (a test keeps the two the same).
+ */
+export const LOG_A_CALL_HREF = `${CALL_LOGS_PATH}?log=1`
