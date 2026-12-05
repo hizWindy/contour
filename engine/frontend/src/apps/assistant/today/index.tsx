@@ -47,8 +47,10 @@
  *   coming moves nothing, and it shows nothing while that list is empty. Its rows are rows like
  *   the others: J and K reach them, Enter opens the company and L logs a call with it. "See all"
  *   opens My accounts in Research.
+ * - **"See all tasks"** (PLAN-V33 T3-4, choice 15), first in the header: the Tasks page, with every
+ *   open task of any date, and the ones done lately. Today stays the short "do now" list.
  */
-import { ChevronRight, ListPlus, ListTodo, Mail, RotateCcw } from 'lucide-react'
+import { ArrowRight, ChevronRight, ListPlus, ListTodo, Mail, RotateCcw } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -90,9 +92,10 @@ import { toastProblem } from '@/lib/problems'
 import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 import { openCard } from '../card/store'
+import { TASKS_PATH } from '../paths'
 import { showOnScreen } from '../voice/on-screen'
 import { useVKeyOn } from '../voice/v-switch'
-import { ADD_TASK, EMAIL_THE_TEAM, TODAY, TODAY_PURPOSE } from '../words'
+import { ADD_TASK, EMAIL_THE_TEAM, SEE_ALL_TASKS, TODAY, TODAY_PURPOSE } from '../words'
 import {
   callsRows,
   companyHref,
@@ -867,12 +870,17 @@ function TodayContent() {
       // Only the parts this person sees, once Today has said which (PLAN-V23 choice 16).
       description={(today.data && purposeWords(today.data.parts)) ?? TODAY_PURPOSE}
       actions={
-        canSend || syncs ? (
-          <>
-            {canSend ? <CardButtons /> : null}
-            {syncs ? <SyncButton sync={sync} note={SYNC_TASKS_NOTE} /> : null}
-          </>
-        ) : null
+        <>
+          {/* Whoever sees Today sees Tasks: the same ticks. */}
+          <Button asChild variant="outline" className="touch:h-11">
+            <Link to={TASKS_PATH}>
+              {SEE_ALL_TASKS}
+              <ArrowRight aria-hidden="true" />
+            </Link>
+          </Button>
+          {canSend ? <CardButtons /> : null}
+          {syncs ? <SyncButton sync={sync} note={SYNC_TASKS_NOTE} /> : null}
+        </>
       }
     />
   )
