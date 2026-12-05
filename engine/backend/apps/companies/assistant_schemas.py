@@ -679,9 +679,66 @@ TaskGroup = Literal["overdue", "today", "soon"]
 TaskPriorityName = Literal["low", "medium", "high"]
 MeetingDay = Literal["today", "tomorrow"]
 DealReason = Literal["close_date_passed", "quiet"]
+# Who is on a meeting (PLAN-V33 T4-1): contour, one of Contour's people (a HubSpot user); client,
+# one of the client's people (a HubSpot contact).
+AttendeeSide = Literal["contour", "client"]
+# A meeting's pre-read (PLAN-V33 choice 21): ready (a draft to check, or sent), drafting (being
+# written) or not_started (none yet, or its last try failed).
+PreReadState = Literal["ready", "drafting", "not_started"]
+
+
+class TodayAttendee(Out):
+    """Someone on a meeting, by name only: never an email address or a phone number."""
+
+    name: str
+    side: AttendeeSide = Field(description="contour: a HubSpot user. client: a HubSpot contact")
+
+
+class TodayLastCall(Out):
+    """A company's newest call with a note, from our HubSpot copy (PLAN-V33 T4-1)."""
+
+    called_at: datetime = Field(description="When the call was: it dates the note")
+    note: str = Field(
+        description="What was said: the call's note on one line, cut to 140 characters (TBC), "
+        "with email addresses and phone numbers left out",
+        examples=["Send the floor plan."],
+    )
+
+
+class TodayContextDeal(Out):
+    """The deal an item is about (PLAN-V33 T4-1): a deal's own, or its company's active deal."""
+
+    id: str = Field(description="HubSpot's deal id: its page on the Deals tab is /deals/<id>")
+    name: str
+    stage: str | None = Field(description="HubSpot's stage, like Proposal")
+    amount_aud: Decimal | None = Field(description="Its amount in Australian dollars, if set")
+
+
+class TodayContext(Out):
+    """What Next up says under an item (PLAN-V33 choice 22): when anyone last talked to the
+    company, what was said on its newest call, and the deal's value and stage, like "Last contact
+    3 weeks ago: 'Send the floor plan.'" and "$250,000, Proposal". From our HubSpot copy, one
+    query for all of Today's items; no AI."""
+
+    last_contact: date | None = Field(
+        description="When anyone last talked to the company, Melbourne time: the newest of its "
+        "last activity and last contacted (for a deal, the deal's last contacted too). It may be "
+        "newer than `last_call` (an email or a meeting). null: none on record"
+    )
+    last_call: TodayLastCall | None = Field(
+        description="Its newest call with a note. null: no call with a note in our copy"
+    )
+    deal: TodayContextDeal | None = Field(
+        description="For a deal or a deal step: the deal itself. For anything else: the "
+        "company's active deal (HubSpot doesn't mark its stage closed), mine first, then the "
+        "newest. null: none"
+    )
 
 
 class TodayTask(Out):
+    # Added in PLAN-V33 T4-1: the API always sends it, and the website's types leave it optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("context"))
+
     id: str = Field(description="HubSpot's task id")
     subject: str = Field(
         description="One line, with email addresses and phone numbers left out", max_length=300
@@ -696,9 +753,21 @@ class TodayTask(Out):
         description="Its company, when it is linked to one in our HubSpot copy"
     )
     hubspot_url: str | None = Field(description="The task in HubSpot, when HubSpot gave it")
+    context: TodayContext | None = Field(
+        None,
+        description="PLAN-V33 T4-1: its company's context for Next up. null: no company in our "
+        "copy, or the context couldn't be read",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class TodayMeeting(Out):
+    # Added in PLAN-V33 T4-1: the API always sends them, and the website's types leave them
+    # optional.
+    model_config = ConfigDict(
+        json_schema_extra=optional_in_types("attendees", "pre_read", "context")
+    )
+
     id: str | None = Field(
         description="HubSpot's meeting id. None for a meeting typed in for a pre-read"
     )
@@ -709,10 +778,35 @@ class TodayMeeting(Out):
     company: TodayCompany
     form: MeetingFormState | None = Field(description="Its pre-read, if it has one")
     hubspot_url: str | None
+    attendees: list[TodayAttendee] = Field(
+        default_factory=list,
+        description="PLAN-V33 T4-1: who is coming, by name: Contour's people first (the "
+        "meeting's owner, then the other HubSpot users on it, never me), then the client's "
+        "(HubSpot's contacts on it), each once, at most 20. Someone our copy has no name for is "
+        "left out. Empty for a meeting typed in, or when the names couldn't be read",
+        json_schema_extra=no_default_in_types,
+    )
+    pre_read: PreReadState = Field(
+        "not_started",
+        description="PLAN-V33 T4-1: its pre-read, from `form`: ready (a draft to check, or "
+        "sent), drafting (being written), or not_started (none, or its last try failed)",
+        json_schema_extra=no_default_in_types,
+    )
+    context: TodayContext | None = Field(
+        None,
+        description="PLAN-V33 T4-1: its company's context for Next up and Your day. Its deal's "
+        "value is `context.deal.amount_aud`: our copy doesn't link a meeting to a deal, so it is "
+        "the company's active deal, mine first. null: a company not in our HubSpot copy (a lead "
+        "typed in), or the context couldn't be read",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class TodayPreRead(Out):
     """A pre-read sent to me (PLAN-V23 T2-3, choice 9), with or without a HubSpot user."""
+
+    # Added in PLAN-V33 T4-1: the API always sends it, and the website's types leave it optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("context"))
 
     form_id: uuid.UUID = Field(
         description="The pre-read's id: its page is /assistant/meetings/<form_id>"
@@ -725,6 +819,12 @@ class TodayPreRead(Out):
     sent_by: str | None = Field(
         description="Who sent it, by name. None when that account is gone, or nobody signed in"
     )
+    context: TodayContext | None = Field(
+        None,
+        description="PLAN-V33 T4-1: its company's context for Next up. null: a Lead Finder "
+        "company, or the context couldn't be read",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class TodayCalls(Out):
@@ -733,6 +833,10 @@ class TodayCalls(Out):
 
 
 class TodayDeal(Out):
+    # Added in PLAN-V33 T4-1: the API always sends them, and the website's types leave them
+    # optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("amount_aud", "context"))
+
     id: str = Field(description="HubSpot's deal id")
     name: str
     company: TodayCompany
@@ -748,6 +852,17 @@ class TodayDeal(Out):
     )
     reasons: list[DealReason] = Field(description="close_date_passed, quiet, or both")
     hubspot_url: str | None
+    amount_aud: Decimal | None = Field(
+        None,
+        description="PLAN-V33 T4-1: its amount in Australian dollars. null: not set",
+        json_schema_extra=no_default_in_types,
+    )
+    context: TodayContext | None = Field(
+        None,
+        description="PLAN-V33 T4-1: its context (the deal itself as `deal`). null: it couldn't "
+        "be read",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 # A deal line's rating (PLAN-V29 choice 37): only a deal with a check to act on has one.
@@ -757,6 +872,10 @@ DealStepRating = Literal["red", "amber"]
 class TodayDealStep(Out):
     """One of my active deals with its top check and one suggested action (PLAN-V29 T5-6,
     choice 37), for "Make it a task", "Open deal" and "Not now"."""
+
+    # Added in PLAN-V33 T4-1: the API always sends them, and the website's types leave them
+    # optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("amount_aud", "context"))
 
     id: str = Field(
         description="HubSpot's deal id: its page on the Deals tab, the task's `deal_id`, and "
@@ -778,11 +897,25 @@ class TodayDealStep(Out):
         "make, else todo"
     )
     hubspot_url: str | None
+    amount_aud: Decimal | None = Field(
+        None,
+        description="PLAN-V33 T4-1: its amount in Australian dollars. null: not set",
+        json_schema_extra=no_default_in_types,
+    )
+    context: TodayContext | None = Field(
+        None,
+        description="PLAN-V33 T4-1: its context for Next up (the deal itself as `deal`). null: "
+        "it couldn't be read",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class TodayMove(Out):
     """A big move Core Signal saw at one of my companies in the last 31 days (PLAN-V30 T2-3):
     "Jump on this now". From the monthly tracking's comparison of two reads, or a change alert."""
+
+    # Added in PLAN-V33 T4-1: the API always sends it, and the website's types leave it optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("context"))
 
     id: int = Field(description="The saved change it is part of")
     name: str = Field(description="The company, as our HubSpot copy or its project has it")
@@ -802,6 +935,12 @@ class TodayMove(Out):
         "the read that saw a jump"
     )
     found_at: datetime = Field(description="When Core Signal's read or alert saw it")
+    context: TodayContext | None = Field(
+        None,
+        description="PLAN-V33 T4-1: its company's context. null: a company not in HubSpot (a "
+        "lead), or the context couldn't be read",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class Today(Out):

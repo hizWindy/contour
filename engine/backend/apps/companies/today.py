@@ -50,6 +50,7 @@ import logging
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from typing import Any, Final, Literal
 
 from fastapi import FastAPI
@@ -63,6 +64,8 @@ from apps.companies.assistant_schemas import (
     Today,
     TodayCalls,
     TodayCompany,
+    TodayContext,
+    TodayContextDeal,
     TodayDeal,
     TodayDealStep,
     TodayMeeting,
@@ -87,6 +90,15 @@ from apps.companies.meeting_store import (
 from apps.companies.notes import MELBOURNE
 from apps.companies.schemas import MeetingFormState
 from apps.companies.tables import MeetingForm
+from apps.companies.today_store import PeopleNames, people_names
+from apps.companies.today_tiles import (
+    attendees_of,
+    context_of,
+    deal_context,
+    meeting_people,
+    on_its_own,
+    pre_read_state,
+)
 from core.api.access import can_feature
 from core.auth import users
 from core.auth.features import is_viewer
@@ -404,7 +416,8 @@ async def my_meetings(
     now: datetime,
 ) -> list[TodayMeeting]:
     """My meetings today and tomorrow (Melbourne), soonest first: from our copy of HubSpot's
-    (with a client company, not cancelled), and my own typed-in pre-reads."""
+    (with a client company, not cancelled), and my own typed-in pre-reads. Each says who is
+    coming (one read of their names) and where its pre-read is (PLAN-V33 T4-1)."""
     today = day_of(now)
     days = {today: "today", today + timedelta(days=1): "tomorrow"}
     found: list[tuple[Meeting, str, MeetingFormState | None]] = []
@@ -422,6 +435,10 @@ async def my_meetings(
             if day_of(entry.meeting.starts_at) in days:
                 found.append((entry.meeting, entry.company_name, entry.typed))
     found.sort(key=lambda item: (item[0].starts_at, item[0].id))
+    owners, contacts = meeting_people([meeting for meeting, _, _ in found])
+    names = await on_its_own(
+        session, "attendees", lambda: people_names(session, owners, contacts), PeopleNames()
+    )
     return [
         TodayMeeting(
             id=meeting.id or None,
@@ -432,6 +449,8 @@ async def my_meetings(
             company=TodayCompany(key=meeting.company_id or "", name=name),
             form=form,
             hubspot_url=meeting.hubspot_url,
+            attendees=attendees_of(meeting, me, names),
+            pre_read=pre_read_state(form),
         )
         for meeting, name, form in found
     ]
@@ -518,9 +537,29 @@ async def my_deals(
                 why=why,
                 reasons=reasons,
                 hubspot_url=row.hubspot_url,
+                amount_aud=row.amount_aud,
+                context=own_context(
+                    row.deal_id, row.name, row.stage, row.amount_aud, row.last_contact
+                ),
             )
         )
     return deals, max(0, total - len(rows))
+
+
+def own_context(
+    deal_id: str,
+    name: str,
+    stage: str | None,
+    amount_aud: Decimal | None,
+    last_contact: date | None,
+) -> TodayContext:
+    """A deal's own context (PLAN-V33 T4-1): the deal itself, with its own last contact. Its
+    company's newest call is added once every item's context is read (`with_contexts`)."""
+    return TodayContext(
+        last_contact=last_contact,
+        last_call=None,
+        deal=TodayContextDeal(id=deal_id, name=name, stage=stage, amount_aud=amount_aud),
+    )
 
 
 def may_see_deal_steps(auth: AuthContext | None) -> bool:
@@ -558,6 +597,10 @@ async def my_deal_steps(
                 action=top.action or top.words,
                 task_kind="call" if top.id in CALL_CHECKS else "todo",
                 hubspot_url=row.hubspot_url,
+                amount_aud=row.amount_aud,
+                context=own_context(
+                    row.deal_id, row.name, row.stage, row.amount_aud, row.last_contact
+                ),
             )
         )
         if len(steps) == DEAL_STEPS_CAP:
@@ -602,6 +645,63 @@ async def my_moves(
                 )
             )
     return lines[:MOVES_CAP]
+
+
+@dataclass(frozen=True)
+class Listed:
+    """Today's items that carry a context (PLAN-V33 T4-1)."""
+
+    tasks: list[TodayTask]
+    meetings: list[TodayMeeting]
+    pre_reads: list[TodayPreRead]
+    deals: list[TodayDeal]
+    deal_steps: list[TodayDealStep]
+    moves: list[TodayMove]
+
+
+async def with_contexts(session: AsyncSession, me: str | None, listed: Listed) -> Listed:
+    """Every item with its company's context, from one read however many items there are
+    (PLAN-V33 T4-1, `store.today_context`). When the read fails, each item keeps what it had:
+    none, or a deal's own (without its company's newest call)."""
+    keys = [
+        *(task.company.key for task in listed.tasks if task.company is not None),
+        *(meeting.company.key for meeting in listed.meetings),
+        *(form.company.key for form in listed.pre_reads),
+        *(deal.company.key for deal in listed.deals),
+        *(step.company.key for step in listed.deal_steps),
+        *(move.hubspot_id for move in listed.moves if move.hubspot_id),
+    ]
+    nothing: dict[str, store.CompanyContext] = {}
+    found = await on_its_own(
+        session, "context", lambda: store.today_context(session, keys, me), nothing
+    )
+
+    def of(key: str | None) -> dict[str, TodayContext | None]:
+        return {"context": context_of(found.get(key)) if key else None}
+
+    return Listed(
+        tasks=[
+            task.model_copy(update=of(task.company.key if task.company else None))
+            for task in listed.tasks
+        ],
+        meetings=[
+            meeting.model_copy(update=of(meeting.company.key)) for meeting in listed.meetings
+        ],
+        pre_reads=[form.model_copy(update=of(form.company.key)) for form in listed.pre_reads],
+        deals=[
+            deal.model_copy(
+                update={"context": deal_context(deal.context, found.get(deal.company.key))}
+            )
+            for deal in listed.deals
+        ],
+        deal_steps=[
+            step.model_copy(
+                update={"context": deal_context(step.context, found.get(step.company.key))}
+            )
+            for step in listed.deal_steps
+        ],
+        moves=[move.model_copy(update=of(move.hubspot_id)) for move in listed.moves],
+    )
 
 
 async def tasks_sentence(
@@ -675,6 +775,9 @@ async def build_today(
     names = await company_names(session, (task.company_id for task in kept.tasks))
     today = day_of(now)
     tasks = in_order(task_out(task, names, today) for task in kept.tasks)
+    listed = await with_contexts(
+        session, me, Listed(tasks, meetings, pre_reads, deals, deal_steps, moves)
+    )
     sentence = await tasks_sentence(session, kept, auth, now)
     if session.in_transaction():
         await session.rollback()
@@ -692,17 +795,17 @@ async def build_today(
     )
     return Today(
         parts=parts,
-        tasks=tasks,
+        tasks=listed.tasks,
         tasks_state=kept.state,
         tasks_sentence=sentence,
         tasks_more=kept.more,
-        meetings=meetings,
-        pre_reads=pre_reads,
+        meetings=listed.meetings,
+        pre_reads=listed.pre_reads,
         calls=calls,
-        deals=deals,
+        deals=listed.deals,
         deals_more=deals_more,
-        deal_steps=deal_steps,
-        moves=moves,
+        deal_steps=listed.deal_steps,
+        moves=listed.moves,
         quiet_days=settings.today_quiet_days,
         checked_at=kept.read_at or now,
     )

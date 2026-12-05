@@ -29628,6 +29628,30 @@
         "title": "Today",
         "type": "object"
       },
+      "TodayAttendee": {
+        "description": "Someone on a meeting, by name only: never an email address or a phone number.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "side": {
+            "description": "contour: a HubSpot user. client: a HubSpot contact",
+            "enum": [
+              "contour",
+              "client"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "side"
+        ],
+        "title": "TodayAttendee",
+        "type": "object"
+      },
       "TodayCalls": {
         "properties": {
           "needs_look": {
@@ -29670,8 +29694,113 @@
         "title": "TodayCompany",
         "type": "object"
       },
+      "TodayContext": {
+        "description": "What Next up says under an item (PLAN-V33 choice 22): when anyone last talked to the\ncompany, what was said on its newest call, and the deal's value and stage, like \"Last contact\n3 weeks ago: 'Send the floor plan.'\" and \"$250,000, Proposal\". From our HubSpot copy, one\nquery for all of Today's items; no AI.",
+        "properties": {
+          "deal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayContextDeal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a deal or a deal step: the deal itself. For anything else: the company's active deal (HubSpot doesn't mark its stage closed), mine first, then the newest. null: none"
+          },
+          "last_call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayLastCall"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its newest call with a note. null: no call with a note in our copy"
+          },
+          "last_contact": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When anyone last talked to the company, Melbourne time: the newest of its last activity and last contacted (for a deal, the deal's last contacted too). It may be newer than `last_call` (an email or a meeting). null: none on record",
+            "title": "Last Contact"
+          }
+        },
+        "required": [
+          "last_contact",
+          "last_call",
+          "deal"
+        ],
+        "title": "TodayContext",
+        "type": "object"
+      },
+      "TodayContextDeal": {
+        "description": "The deal an item is about (PLAN-V33 T4-1): a deal's own, or its company's active deal.",
+        "properties": {
+          "amount_aud": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its amount in Australian dollars, if set",
+            "title": "Amount Aud"
+          },
+          "id": {
+            "description": "HubSpot's deal id: its page on the Deals tab is /deals/<id>",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HubSpot's stage, like Proposal",
+            "title": "Stage"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "stage",
+          "amount_aud"
+        ],
+        "title": "TodayContextDeal",
+        "type": "object"
+      },
       "TodayDeal": {
         "properties": {
+          "amount_aud": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its amount in Australian dollars. null: not set",
+            "title": "Amount Aud"
+          },
           "close_date": {
             "anyOf": [
               {
@@ -29686,6 +29815,17 @@
           },
           "company": {
             "$ref": "#/components/schemas/TodayCompany"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its context (the deal itself as `deal`). null: it couldn't be read"
           },
           "hubspot_url": {
             "anyOf": [
@@ -29772,6 +29912,18 @@
             "title": "Action",
             "type": "string"
           },
+          "amount_aud": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its amount in Australian dollars. null: not set",
+            "title": "Amount Aud"
+          },
           "check": {
             "description": "Its top check: the Deals tab's top flag",
             "enum": [
@@ -29789,6 +29941,17 @@
           },
           "company": {
             "$ref": "#/components/schemas/TodayCompany"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its context for Next up (the deal itself as `deal`). null: it couldn't be read"
           },
           "flags": {
             "description": "How many of the deal's checks flag it",
@@ -29868,10 +30031,54 @@
         "title": "TodayDealStep",
         "type": "object"
       },
+      "TodayLastCall": {
+        "description": "A company's newest call with a note, from our HubSpot copy (PLAN-V33 T4-1).",
+        "properties": {
+          "called_at": {
+            "description": "When the call was: it dates the note",
+            "format": "date-time",
+            "title": "Called At",
+            "type": "string"
+          },
+          "note": {
+            "description": "What was said: the call's note on one line, cut to 140 characters (TBC), with email addresses and phone numbers left out",
+            "examples": [
+              "Send the floor plan."
+            ],
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "called_at",
+          "note"
+        ],
+        "title": "TodayLastCall",
+        "type": "object"
+      },
       "TodayMeeting": {
         "properties": {
+          "attendees": {
+            "description": "PLAN-V33 T4-1: who is coming, by name: Contour's people first (the meeting's owner, then the other HubSpot users on it, never me), then the client's (HubSpot's contacts on it), each once, at most 20. Someone our copy has no name for is left out. Empty for a meeting typed in, or when the names couldn't be read",
+            "items": {
+              "$ref": "#/components/schemas/TodayAttendee"
+            },
+            "title": "Attendees",
+            "type": "array"
+          },
           "company": {
             "$ref": "#/components/schemas/TodayCompany"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its company's context for Next up and Your day. Its deal's value is `context.deal.amount_aud`: our copy doesn't link a meeting to a deal, so it is the company's active deal, mine first. null: a company not in our HubSpot copy (a lead typed in), or the context couldn't be read"
           },
           "day": {
             "description": "today or tomorrow, Melbourne time",
@@ -29928,6 +30135,16 @@
             "description": "HubSpot's meeting id. None for a meeting typed in for a pre-read",
             "title": "Id"
           },
+          "pre_read": {
+            "description": "PLAN-V33 T4-1: its pre-read, from `form`: ready (a draft to check, or sent), drafting (being written), or not_started (none, or its last try failed)",
+            "enum": [
+              "ready",
+              "drafting",
+              "not_started"
+            ],
+            "title": "Pre Read",
+            "type": "string"
+          },
           "starts_at": {
             "format": "date-time",
             "title": "Starts At",
@@ -29954,6 +30171,17 @@
       "TodayMove": {
         "description": "A big move Core Signal saw at one of my companies in the last 31 days (PLAN-V30 T2-3):\n\"Jump on this now\". From the monthly tracking's comparison of two reads, or a change alert.",
         "properties": {
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its company's context. null: a company not in HubSpot (a lead), or the context couldn't be read"
+          },
           "found_at": {
             "description": "When Core Signal's read or alert saw it",
             "format": "date-time",
@@ -30046,6 +30274,17 @@
             "$ref": "#/components/schemas/TodayCompany",
             "description": "The meeting's company. Its key is lead:<id> for a Lead Finder company"
           },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its company's context for Next up. null: a Lead Finder company, or the context couldn't be read"
+          },
           "form_id": {
             "description": "The pre-read's id: its page is /assistant/meetings/<form_id>",
             "format": "uuid",
@@ -30098,6 +30337,17 @@
               }
             ],
             "description": "Its company, when it is linked to one in our HubSpot copy"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its company's context for Next up. null: no company in our copy, or the context couldn't be read"
           },
           "due": {
             "description": "The day it is due, Melbourne time",

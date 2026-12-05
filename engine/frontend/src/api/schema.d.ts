@@ -16505,6 +16505,20 @@ export interface components {
              */
             tasks_state: "ok" | "no_owner" | "no_access" | "off" | "failed" | "none";
         };
+        /**
+         * TodayAttendee
+         * @description Someone on a meeting, by name only: never an email address or a phone number.
+         */
+        TodayAttendee: {
+            /** Name */
+            name: string;
+            /**
+             * Side
+             * @description contour: a HubSpot user. client: a HubSpot contact
+             * @enum {string}
+             */
+            side: "contour" | "client";
+        };
         /** TodayCalls */
         TodayCalls: {
             /**
@@ -16529,11 +16543,59 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * TodayContext
+         * @description What Next up says under an item (PLAN-V33 choice 22): when anyone last talked to the
+         *     company, what was said on its newest call, and the deal's value and stage, like "Last contact
+         *     3 weeks ago: 'Send the floor plan.'" and "$250,000, Proposal". From our HubSpot copy, one
+         *     query for all of Today's items; no AI.
+         */
+        TodayContext: {
+            /** @description For a deal or a deal step: the deal itself. For anything else: the company's active deal (HubSpot doesn't mark its stage closed), mine first, then the newest. null: none */
+            deal: components["schemas"]["TodayContextDeal"] | null;
+            /** @description Its newest call with a note. null: no call with a note in our copy */
+            last_call: components["schemas"]["TodayLastCall"] | null;
+            /**
+             * Last Contact
+             * @description When anyone last talked to the company, Melbourne time: the newest of its last activity and last contacted (for a deal, the deal's last contacted too). It may be newer than `last_call` (an email or a meeting). null: none on record
+             */
+            last_contact: string | null;
+        };
+        /**
+         * TodayContextDeal
+         * @description The deal an item is about (PLAN-V33 T4-1): a deal's own, or its company's active deal.
+         */
+        TodayContextDeal: {
+            /**
+             * Amount Aud
+             * @description Its amount in Australian dollars, if set
+             */
+            amount_aud: string | null;
+            /**
+             * Id
+             * @description HubSpot's deal id: its page on the Deals tab is /deals/<id>
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Stage
+             * @description HubSpot's stage, like Proposal
+             */
+            stage: string | null;
+        };
         /** TodayDeal */
         TodayDeal: {
+            /**
+             * Amount Aud
+             * @description PLAN-V33 T4-1: its amount in Australian dollars. null: not set
+             */
+            amount_aud?: string | null;
             /** Close Date */
             close_date: string | null;
             company: components["schemas"]["TodayCompany"];
+            /** @description PLAN-V33 T4-1: its context (the deal itself as `deal`). null: it couldn't be read */
+            context?: components["schemas"]["TodayContext"] | null;
             /** Hubspot Url */
             hubspot_url: string | null;
             /**
@@ -16576,12 +16638,19 @@ export interface components {
              */
             action: string;
             /**
+             * Amount Aud
+             * @description PLAN-V33 T4-1: its amount in Australian dollars. null: not set
+             */
+            amount_aud?: string | null;
+            /**
              * Check
              * @description Its top check: the Deals tab's top flag
              * @enum {string}
              */
             check: "close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts";
             company: components["schemas"]["TodayCompany"];
+            /** @description PLAN-V33 T4-1: its context for Next up (the deal itself as `deal`). null: it couldn't be read */
+            context?: components["schemas"]["TodayContext"] | null;
             /**
              * Flags
              * @description How many of the deal's checks flag it
@@ -16619,9 +16688,34 @@ export interface components {
              */
             words: string;
         };
+        /**
+         * TodayLastCall
+         * @description A company's newest call with a note, from our HubSpot copy (PLAN-V33 T4-1).
+         */
+        TodayLastCall: {
+            /**
+             * Called At
+             * Format: date-time
+             * @description When the call was: it dates the note
+             */
+            called_at: string;
+            /**
+             * Note
+             * @description What was said: the call's note on one line, cut to 140 characters (TBC), with email addresses and phone numbers left out
+             * @example Send the floor plan.
+             */
+            note: string;
+        };
         /** TodayMeeting */
         TodayMeeting: {
+            /**
+             * Attendees
+             * @description PLAN-V33 T4-1: who is coming, by name: Contour's people first (the meeting's owner, then the other HubSpot users on it, never me), then the client's (HubSpot's contacts on it), each once, at most 20. Someone our copy has no name for is left out. Empty for a meeting typed in, or when the names couldn't be read
+             */
+            attendees?: components["schemas"]["TodayAttendee"][];
             company: components["schemas"]["TodayCompany"];
+            /** @description PLAN-V33 T4-1: its company's context for Next up and Your day. Its deal's value is `context.deal.amount_aud`: our copy doesn't link a meeting to a deal, so it is the company's active deal, mine first. null: a company not in our HubSpot copy (a lead typed in), or the context couldn't be read */
+            context?: components["schemas"]["TodayContext"] | null;
             /**
              * Day
              * @description today or tomorrow, Melbourne time
@@ -16640,6 +16734,12 @@ export interface components {
              */
             id: string | null;
             /**
+             * Pre Read
+             * @description PLAN-V33 T4-1: its pre-read, from `form`: ready (a draft to check, or sent), drafting (being written), or not_started (none, or its last try failed)
+             * @enum {string}
+             */
+            pre_read?: "ready" | "drafting" | "not_started";
+            /**
              * Starts At
              * Format: date-time
              */
@@ -16653,6 +16753,8 @@ export interface components {
          *     "Jump on this now". From the monthly tracking's comparison of two reads, or a change alert.
          */
         TodayMove: {
+            /** @description PLAN-V33 T4-1: its company's context. null: a company not in HubSpot (a lead), or the context couldn't be read */
+            context?: components["schemas"]["TodayContext"] | null;
             /**
              * Found At
              * Format: date-time
@@ -16703,6 +16805,8 @@ export interface components {
         TodayPreRead: {
             /** @description The meeting's company. Its key is lead:<id> for a Lead Finder company */
             company: components["schemas"]["TodayCompany"];
+            /** @description PLAN-V33 T4-1: its company's context for Next up. null: a Lead Finder company, or the context couldn't be read */
+            context?: components["schemas"]["TodayContext"] | null;
             /**
              * Form Id
              * Format: uuid
@@ -16730,6 +16834,8 @@ export interface components {
         TodayTask: {
             /** @description Its company, when it is linked to one in our HubSpot copy */
             company: components["schemas"]["TodayCompany"] | null;
+            /** @description PLAN-V33 T4-1: its company's context for Next up. null: no company in our copy, or the context couldn't be read */
+            context?: components["schemas"]["TodayContext"] | null;
             /**
              * Due
              * Format: date
