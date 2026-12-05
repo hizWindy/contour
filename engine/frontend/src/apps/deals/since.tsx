@@ -53,7 +53,7 @@ export function SinceLast({ since, today }: { since: SinceLastContact; today: st
   return (
     <section aria-labelledby="deal-since" className="flex flex-col gap-1.5 text-ui">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 id="deal-since" className="font-semibold">
+        <h3 id="deal-since" className="font-semibold text-balance">
           {sinceTitle(since, today)}
         </h3>
         <Link

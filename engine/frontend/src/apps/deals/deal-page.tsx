@@ -365,7 +365,7 @@ function DealPageContent() {
   const place = data ? placeWords(data.position, data.total) : null
   const listSearch = writeDeals({ ...state, page: 0 }).toString()
   return (
-    <div data-slot="deal-page" className="flex min-w-0 flex-col gap-4">
+    <div data-slot="deal-page" className="flex min-w-0 flex-col gap-4 text-pretty">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <BackToDeals to={`/deals${listSearch ? `?${listSearch}` : ''}`} cameFromHere={!fromLink} />
         {data ? (

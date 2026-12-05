@@ -61,7 +61,7 @@ export function DoThisWeek({
       <div data-half="action" className="flex min-w-0 flex-col gap-3 p-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <RatingMark rating={deal.deal.rating} />
-          <h2 id="deal-week-title" className="text-section font-semibold">
+          <h2 id="deal-week-title" className="text-section font-semibold text-balance">
             {DO_THIS_WEEK}
           </h2>
         </div>

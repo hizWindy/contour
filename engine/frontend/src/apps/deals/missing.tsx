@@ -72,7 +72,7 @@ export function MissingPart({
   const hubspot = canAct && opens ? safeHref(deal.deal.hubspot_url) : null
   return (
     <section aria-labelledby="deal-missing" className="flex flex-col gap-2">
-      <h2 id="deal-missing" className="text-section font-semibold">
+      <h2 id="deal-missing" className="text-section font-semibold text-balance">
         {missingTitle(deal.deal.stage)}
       </h2>
       {rows.length > 0 ? (

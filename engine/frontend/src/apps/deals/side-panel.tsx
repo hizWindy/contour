@@ -35,7 +35,7 @@ import {
 function Part({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-2 px-4 py-4 sm:px-5">
-      <h2 id={id} className="text-ui font-semibold">
+      <h2 id={id} className="text-ui font-semibold text-balance">
         {title}
       </h2>
       {children}

@@ -50,7 +50,7 @@ export function NextSteps({
   if (steps.length === 0) return null
   return (
     <section aria-labelledby="deal-steps" className="flex flex-col gap-2">
-      <h2 id="deal-steps" className="text-section font-semibold">
+      <h2 id="deal-steps" className="text-section font-semibold text-balance">
         {NEXT_STEPS}
       </h2>
       <ul className="flex flex-col divide-y rounded-lg border bg-card">
@@ -89,7 +89,7 @@ export function AskNext({ view }: { view: ReviewView }) {
   if (questions.length === 0) return null
   return (
     <section aria-labelledby="deal-ask" className="flex flex-col gap-2">
-      <h2 id="deal-ask" className="text-section font-semibold">
+      <h2 id="deal-ask" className="text-section font-semibold text-balance">
         {ASK_NEXT}
       </h2>
       <ul className="flex list-disc flex-col gap-1.5 pl-5 text-ui">

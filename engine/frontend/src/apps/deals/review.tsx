@@ -134,7 +134,7 @@ export function WhereItStands({ view }: { view: ReviewView }) {
   if (points.length === 0) return null
   return (
     <section aria-labelledby="deal-stands" className="flex flex-col gap-2">
-      <h3 id="deal-stands" className="text-ui font-semibold">
+      <h3 id="deal-stands" className="text-ui font-semibold text-balance">
         {WHERE_IT_STANDS}
       </h3>
       <ul className="flex flex-col gap-2 text-ui">
