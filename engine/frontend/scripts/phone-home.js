@@ -13,7 +13,8 @@
  *
  * 1. the phone's parts are there: Home's top row, its big number, its quick actions and "Your
  *    work", and the Menu at the bottom; on the other three, the page's own bar, with the Menu
- *    hidden under it (A2);
+ *    hidden under it (A2). On Home, nothing moves when the big number comes: Today's answer is
+ *    held back a moment, and the parts are measured before and after;
  * 2. nothing scrolls sideways, and nothing runs past the screen's edge;
  * 3. nothing at the bottom covers a button: at the end of the page every control sits above the
  *    bar or the Menu, and so does each control the keyboard lands on (Tab, through the page);
@@ -653,6 +654,27 @@ async function tabThrough(page) {
   return { stops, under }
 }
 
+/** Holds Today's answer back until the returned function is called. */
+async function holdToday(page) {
+  let release = () => undefined
+  const held = new Promise((resolve) => {
+    release = resolve
+  })
+  // The last route added is asked first.
+  await page.route('**/api/v1/companies/assistant/today', async (route) => {
+    await held
+    await answer(route)
+  })
+  return release
+}
+
+/** Where Needs you today and the quick actions sit, and how tall the card is. */
+async function homeLayout(page) {
+  const card = await page.getByRole('region', { name: 'Needs you today' }).boundingBox()
+  const actions = await page.getByRole('region', { name: 'Quick actions' }).boundingBox()
+  return { top: card?.y ?? 0, height: card?.height ?? 0, actions: actions?.y ?? 0 }
+}
+
 /** Opens a sheet, measures inside it, then Back: it closes, and the page stays. */
 async function backCloses(page, at, name, openIt, path) {
   await openIt()
@@ -683,7 +705,25 @@ try {
   for (const where of PAGES) {
     const at = `${where.name} on a phone`
     const page = await newPage(browser, PHONE, true)
+    const release = where.bar === null ? await holdToday(page) : null
     await open(page, where, true)
+    if (release) {
+      // Nothing moves when the big number comes.
+      const before = await homeLayout(page)
+      release()
+      await page.getByRole('button', { name: /needs? you today$/ }).waitFor()
+      await page.waitForTimeout(SETTLE_MS)
+      const after = await homeLayout(page)
+      const moved = Math.max(
+        Math.abs(after.top - before.top),
+        Math.abs(after.height - before.height),
+        Math.abs(after.actions - before.actions),
+      )
+      check(
+        moved <= 1,
+        `${at}: nothing moves when the big number comes (the card ${before.height.toFixed(1)}px tall while it loads, ${after.height.toFixed(1)}px with it; the quick actions ${before.actions.toFixed(1)}px down, then ${after.actions.toFixed(1)}px)`,
+      )
+    }
     const shows = await page.evaluate(phoneParts, PHONE_PARTS)
     if (where.bar === null) {
       for (const { name } of PHONE_PARTS.slice(0, HOME_PARTS)) {
