@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
+import { queryKeys } from '@/api/query'
 import type { RunEstimate, RunOptions } from '@/api/types'
-import { renderWithProviders } from '@/test/render'
+import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asPhone } from '@/test/screen'
 import StartPage from './index'
 import { OPTIONS } from './test-options'
@@ -62,13 +63,19 @@ function mockApi(
   return seen
 }
 
-function renderStart() {
+/**
+ * `signInKnown`: who is signed in is known from the first frame (sign-in off), as it is inside
+ * the app's frame. Without it, it comes with the first answers.
+ */
+function renderStart({ signInKnown = false }: { signInKnown?: boolean } = {}) {
+  const queryClient = createTestQueryClient()
+  if (signInKnown) queryClient.setQueryData(queryKeys.auth.me(), { state: 'off' })
   return renderWithProviders(
     <Routes>
       <Route path="/start" element={<StartPage />} />
       <Route path="/runs/:runId" element={<p>The run page</p>} />
     </Routes>,
-    { route: '/start' },
+    { route: '/start', queryClient },
   )
 }
 
@@ -158,7 +165,9 @@ describe('the Start page', () => {
     const seen = mockApi(() => estimate())
     const { user } = renderStart()
 
-    const bar = await screen.findByRole('button', { name: 'Start run' })
+    // The form's own bar, once the choices are in (a greyed-out one holds its place until then).
+    await screen.findByRole('complementary', { name: 'Cost' })
+    const bar = screen.getByRole('button', { name: 'Start run' })
     // One Start button, in the bar. The cost card above no longer has its own.
     expect(screen.getAllByRole('button', { name: 'Start run' })).toHaveLength(1)
     const barBox = bar.closest('[data-slot=start-bar]') as HTMLElement
@@ -178,6 +187,25 @@ describe('the Start page', () => {
     expect(seen.starts).toHaveLength(1)
     // The bar went with the page, and so did its room.
     expect(document.documentElement.style.scrollPaddingBottom).toBe('')
+  })
+
+  it('has its bar on a phone from the first frame, while the choices load (PLAN-V33 T5-4)', async () => {
+    asPhone()
+    mockApi(() => estimate())
+    renderStart({ signInKnown: true })
+    // The choices aren't in yet, but the bar and its room are, so the phone's Menu never shows
+    // first and the page's top doesn't jump.
+    const waiting = screen.getByRole('button', { name: 'Start run' })
+    expect(waiting).toBeDisabled()
+    expect(waiting.closest('[data-slot=start-bar]')).toHaveClass('fixed', 'bottom-0')
+    expect(document.documentElement.style.getPropertyValue('--bottom-bar')).not.toBe('')
+
+    // Then the form's own bar takes its place: still one bar, and one Start button.
+    await screen.findByRole('complementary', { name: 'Cost' })
+    expect(document.querySelectorAll('[data-slot=start-bar]')).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Start run' })).toHaveLength(1)
+    expect(document.querySelector('[data-slot=start-bar]')).toHaveClass('sticky')
+    expect(document.documentElement.style.getPropertyValue('--bottom-bar')).not.toBe('')
   })
 
   it('has no bar on a laptop: the Start button is in the cost card', async () => {

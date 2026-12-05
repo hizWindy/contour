@@ -113,7 +113,8 @@ function SubLink({ item, pathname }: { item: NavItem; pathname: string }) {
  *
  * When the whole menu is folded to icons there is no room for the row, so the pages show as plain
  * icons (each with its name as a tooltip), and they can always be reached. The group's name is
- * still there for a screen reader, and takes no room.
+ * still there for a screen reader, with no box: the menu's folded label is a 32px box pulled 32px
+ * up, so it would sit over the row above and take its clicks, its tooltip and its glass.
  */
 function ModuleGroup({ group, pathname }: { group: MenuGroup; pathname: string }) {
   const { app, pages } = group
@@ -125,7 +126,9 @@ function ModuleGroup({ group, pathname }: { group: MenuGroup; pathname: string }
   if (state === 'collapsed' && !isMobile) {
     return (
       <SidebarGroup role="group" aria-labelledby={labelId} className="p-0">
-        <SidebarGroupLabel id={labelId}>{app.name}</SidebarGroupLabel>
+        <span id={labelId} className="sr-only">
+          {app.name}
+        </span>
         <SidebarGroupContent>
           <SidebarMenu>
             {pages.map((item) => (
@@ -178,6 +181,7 @@ function ModuleGroup({ group, pathname }: { group: MenuGroup; pathname: string }
  * It keeps the bigger gap above it (its own padding), as the menu's foot does: the two places the
  * menu's rhythm breaks on purpose (PLAN-V33 choice 7). Inside, its rows keep the menu's gap, and
  * its row is as tall as the others on touch, with its words where theirs start (past the icon).
+ * Folded to icons, its name is for a screen reader only, with no box, as a project's is.
  */
 function PlannedGroup({ items, pathname }: { items: readonly NavItem[]; pathname: string }) {
   const { state, isMobile } = useSidebar()
@@ -201,8 +205,10 @@ function PlannedGroup({ items, pathname }: { items: readonly NavItem[]; pathname
 
   if (state === 'collapsed' && !isMobile) {
     return (
-      <SidebarGroup role="group" aria-labelledby={PLANNED_LABEL_ID} className="gap-0.5 touch:gap-1">
-        <SidebarGroupLabel id={PLANNED_LABEL_ID}>To be developed</SidebarGroupLabel>
+      <SidebarGroup role="group" aria-labelledby={PLANNED_LABEL_ID}>
+        <span id={PLANNED_LABEL_ID} className="sr-only">
+          To be developed
+        </span>
         <SidebarGroupContent>{links}</SidebarGroupContent>
       </SidebarGroup>
     )

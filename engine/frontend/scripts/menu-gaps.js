@@ -15,8 +15,11 @@
  *
  * apart from the two bigger gaps the menu keeps on purpose: above "To be developed" and above its
  * foot (Admin and the account). It also checks that the words of "To be developed" start where
- * the rows' words start. It prints each gap, then "All checks passed." and code 0, or the failed
- * checks and code 1. The window is 1,600px tall, so the whole menu shows without scrolling.
+ * the rows' words start, and that each row takes its own clicks: in each of the four menus, what
+ * the browser finds at a row's middle, and 3px in from its top and its bottom, is that row (no
+ * invisible box over it, like a folded group's name). It prints each gap, then "All checks
+ * passed." and code 0, or the failed checks and code 1. The window is 1,600px tall, so the whole
+ * menu shows without scrolling.
  *
  * Nothing is sent anywhere: an API call it doesn't know gets a 404 here, and the dev server's own
  * `/api` proxy points at a closed port while it runs. Made-up names only.
@@ -86,7 +89,9 @@ async function answer(route) {
 
 /**
  * The menu's rows, top to bottom, each with its name, its top and bottom, and where it sits:
- * "planned" for "To be developed" and its projects, "foot" for Admin and the account.
+ * "planned" for "To be developed" and its projects, "foot" for Admin and the account. `covered`
+ * lists the points of the row where the browser finds something else on top (its middle, and 3px
+ * in from its top and its bottom, all halfway across), with what it finds there.
  */
 function rowsOf(page) {
   return page.evaluate(() => {
@@ -95,6 +100,13 @@ function rowsOf(page) {
     const found = menu.querySelectorAll(
       '[data-sidebar=menu-button], [data-sidebar=menu-sub-button], button#menu-planned',
     )
+    /** Something on the page, in a few words: its id, or its tag and its slot. */
+    const named = (element) => {
+      if (!element) return 'nothing'
+      if (element.id) return `#${element.id}`
+      const slot = element.getAttribute('data-sidebar') ?? element.getAttribute('data-slot')
+      return `${element.tagName.toLowerCase()}${slot ? `[${slot}]` : ''}`
+    }
     const rows = []
     for (const element of found) {
       const rect = element.getBoundingClientRect()
@@ -111,6 +123,16 @@ function rowsOf(page) {
         : element.closest('[aria-labelledby=menu-planned]')
           ? 'planned'
           : 'main'
+      const across = rect.left + rect.width / 2
+      const covered = []
+      for (const [point, down] of [
+        ['top', rect.top + 3],
+        ['middle', rect.top + rect.height / 2],
+        ['bottom', rect.bottom - 3],
+      ]) {
+        const hit = document.elementFromPoint(across, down)
+        if (!hit || !element.contains(hit)) covered.push(`its ${point} is under ${named(hit)}`)
+      }
       rows.push({
         name: name.replace(/\s+/g, ' ').slice(0, 40),
         top: rect.top,
@@ -119,6 +141,7 @@ function rowsOf(page) {
         where,
         planned: element.id === 'menu-planned',
         account: (element.getAttribute('aria-label') ?? '').startsWith('Account menu'),
+        covered,
       })
     }
     return rows.sort((one, other) => one.top - other.top)
@@ -141,9 +164,9 @@ function wordsOf(page) {
 }
 
 /**
- * Checks each gap from a row to the next, and each row's height. A gap into "To be developed"
- * and into the foot is the bigger gap on purpose: it only has to be bigger. Folded to icons, the
- * account is an icon like the others.
+ * Checks each gap from a row to the next, each row's height, and that each row takes its own
+ * clicks. A gap into "To be developed" and into the foot is the bigger gap on purpose: it only has
+ * to be bigger. Folded to icons, the account is an icon like the others.
  */
 function checkGaps(rows, sizes, at, folded = false) {
   check(rows.length > 10, `${at}: ${rows.length.toString()} rows in the menu`)
@@ -178,6 +201,15 @@ function checkGaps(rows, sizes, at, folded = false) {
   check(
     wrong.length === 0,
     `${at}: every row is ${sizes.row.toString()}px tall${wrong.length > 0 ? `, but ${wrong.map((row) => `${row.name} is ${row.height.toFixed(1)}px`).join(', ')}` : ''}`,
+  )
+  // Each row takes its own clicks: nothing sits over it, seen or not.
+  for (const row of rows) {
+    if (row.covered.length > 0) check(false, `${at}: ${row.name}: ${row.covered.join(', ')}`)
+  }
+  const clear = rows.filter((row) => row.covered.length === 0).length
+  check(
+    clear === rows.length,
+    `${at}: ${clear.toString()} of ${rows.length.toString()} rows take their own clicks (top, middle and bottom)`,
   )
 }
 

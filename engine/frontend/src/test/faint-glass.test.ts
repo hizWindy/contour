@@ -140,7 +140,15 @@ describe('the tighter sidebar', () => {
   it('gives "To be developed" the rows height on touch, their gap, and its words where theirs start', () => {
     const menu = read('shell/app-sidebar.tsx')
     expect(menu).toContain('<SidebarGroupLabel asChild className="pl-9 touch:h-11">')
-    // Open and folded to icons alike.
-    expect(menu.match(/className="(?:group\/planned )?gap-0\.5 touch:gap-1"/g)).toHaveLength(2)
+    expect(menu).toContain('className="group/planned gap-0.5 touch:gap-1"')
+  })
+
+  it('names a folded group for a screen reader only, with no box over the row above it', () => {
+    const menu = read('shell/app-sidebar.tsx')
+    // The folded label is a 32px box pulled 32px up, over the row above: it would take its clicks.
+    expect(
+      menu.match(/<span id=\{(?:labelId|PLANNED_LABEL_ID)\} className="sr-only">/g),
+    ).toHaveLength(2)
+    expect(menu).not.toMatch(/<SidebarGroupLabel id=/)
   })
 })

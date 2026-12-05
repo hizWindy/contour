@@ -141,7 +141,8 @@ describe('one rhythm in the menu (PLAN-V33 T1-1)', () => {
     // The bigger gap stays above "To be developed": a group of its own, with its own padding.
     const planned = mainMenu().getByRole('group', { name: 'To be developed' })
     expect(planned.parentElement).not.toBe(rows)
-    expect(planned).toHaveClass('p-2', 'gap-0.5', 'touch:gap-1')
+    expect(planned).toHaveClass('p-2')
+    return planned
   }
 
   it('puts the projects in the plain rows column, their pages 2px under their row', async () => {
@@ -149,7 +150,8 @@ describe('one rhythm in the menu (PLAN-V33 T1-1)', () => {
     renderAt('/runs')
     await screen.findByRole('heading', { level: 1, name: 'Runs' }, { timeout: LAZY })
     expect(document.querySelector('[data-slot=sidebar]')).toHaveAttribute('data-state', 'expanded')
-    expectOneColumn()
+    // "To be developed" and its rows: a column with the rows' gap.
+    expect(expectOneColumn()).toHaveClass('gap-0.5', 'touch:gap-1')
 
     // A project's row and its pages: one column with the rows' gap, and no padding round the pages.
     const row = mainMenu().getByRole('button', { name: LEAD_FINDER.name })
@@ -174,6 +176,20 @@ describe('one rhythm in the menu (PLAN-V33 T1-1)', () => {
     await screen.findByRole('heading', { level: 1, name: 'Runs' }, { timeout: LAZY })
     expect(document.querySelector('[data-slot=sidebar]')).toHaveAttribute('data-state', 'collapsed')
     expectOneColumn()
+  })
+
+  it('names each folded group for a screen reader only, with no box over the row above it', async () => {
+    // A tablet: the menu starts folded. The menu's folded label is a 32px box pulled 32px up, so
+    // it would sit over the row above the group and take its clicks.
+    renderAt('/runs')
+    await screen.findByRole('heading', { level: 1, name: 'Runs' }, { timeout: LAZY })
+    for (const name of [ASSISTANT.name, LEAD_FINDER.name, 'To be developed']) {
+      const group = mainMenu().getByRole('group', { name })
+      const label = document.getElementById(group.getAttribute('aria-labelledby') ?? '')
+      expect(label).toHaveClass('sr-only')
+      expect(label).toHaveTextContent(name)
+      expect(group.querySelector('[data-sidebar=group-label]')).toBeNull()
+    }
   })
 })
 

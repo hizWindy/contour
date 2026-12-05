@@ -15,6 +15,8 @@
  * - Levi's top industries (PLAN-V29 T2-2), an optional choice under the signs, are in
  *   `industries.tsx`. Industries the run's search cap would leave out are named in the estimate's
  *   notes, in the cost box beside Start.
+ * - Under 1024px the cost and Start follow you in a bar at the bottom. On a phone that bar is
+ *   there from the first frame, while the choices load too (PLAN-V33 T5-4), so nothing jumps.
  */
 import { CircleAlert, MapPinned, Play } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
@@ -33,7 +35,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { sinceDaysLabel } from '@/lib/labels'
 import { formatMoney } from '@/lib/money'
 import { useBarRoom } from '@/lib/use-bar-room'
-import { useMediaQuery } from '@/lib/use-media-query'
+import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
@@ -398,6 +400,45 @@ function StartFormView({ options }: { options: RunOptions }) {
   )
 }
 
+/**
+ * Start's bar on a phone while the choices load (PLAN-V33 T5-4). It is there from the first frame,
+ * so the Menu at the bottom never shows for a moment before the bar takes its place, and the top
+ * bar's menu button doesn't come in late and push the page's top along. It has the bar's height
+ * (its words, and Start greyed out), and the form's own bar takes its place. From 640px up there
+ * is no Menu to step aside, so the bar comes with the form, as before.
+ */
+function PendingStartBar() {
+  const phone = useMediaQuery(PHONE)
+  const canWrite = useCanWrite('lead_finder.start_run')
+  const platformAdminName = usePlatformAdminName()
+  const barRoom = useBarRoom(phone)
+  if (!phone) return null
+  return (
+    <div
+      ref={barRoom}
+      data-slot="start-bar"
+      className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t bg-background px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+    >
+      {canWrite ? (
+        <>
+          {/* The loading form says so to a screen reader already. */}
+          <p aria-hidden="true" className="min-w-0 flex-1 text-caption text-muted-foreground">
+            Loading the choices.
+          </p>
+          <Button type="button" size="lg" disabled>
+            <Play aria-hidden="true" />
+            Start run
+          </Button>
+        </>
+      ) : (
+        <p className="line-clamp-2 min-w-0 flex-1 text-caption text-muted-foreground">
+          {viewerReadOnlyWords(platformAdminName)}
+        </p>
+      )}
+    </div>
+  )
+}
+
 function StartContent() {
   const options = useRunOptions()
   return (
@@ -412,7 +453,10 @@ function StartContent() {
       ) : options.data ? (
         <StartFormView options={options.data} />
       ) : (
-        <PendingForm label="Loading the choices." />
+        <>
+          <PendingForm label="Loading the choices." />
+          <PendingStartBar />
+        </>
       )}
     </>
   )

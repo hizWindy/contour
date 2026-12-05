@@ -813,7 +813,6 @@ function TodayParts({
           />
         </Suspense>
       ) : null}
-      <SpeakBar />
     </>
   )
 }
@@ -910,6 +909,9 @@ export default function TodayPage() {
   return (
     <FeatureGuard feature={['companies.call_logs', 'companies.meetings']} page={TODAY}>
       <TodayContent />
+      {/* From the first frame, while Today loads too: pinned late, it would hide the phone's Menu
+          after the page had opened, and the top bar would jump (PLAN-V33 T5-4). */}
+      <SpeakBar />
     </FeatureGuard>
   )
 }

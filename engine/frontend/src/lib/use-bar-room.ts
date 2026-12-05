@@ -19,7 +19,10 @@
  * isn't a page's bar: while a page pins its own bar (the voice bar too), the Menu hides, so nothing
  * stacks at the bottom. `usePageBar()` says when one does, and the Menu's own room never counts.
  * The room is taken before the screen is drawn, so the Menu never shows for a moment on a page
- * that has its own bar.
+ * that has its own bar. That holds for a bar drawn in the page's first frame: a page whose bar is
+ * sure to come draws it while the page loads too, greyed out (the company page, Today's Speak and
+ * Start on a phone). Drawn late, the Menu would show first, and the top bar's menu button would
+ * come in and push the breadcrumbs along (PLAN-V33 T5-4).
  */
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 
