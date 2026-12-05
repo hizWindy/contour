@@ -1,11 +1,23 @@
 /**
  * The rows of Home's "Needs you today" in plain data (PLAN-V31 T3-2, choice 25): where each kind
- * of row goes, as Today's own button goes, and what it says, in Today's words. Made-up names only:
- * Sample Logistics Pty Ltd, Vitera Pty Ltd, Northwind Pty Ltd, Sam Sample.
+ * of row goes, as Today's own button goes, and what it says, in Today's words. Since PLAN-V33
+ * T4-2 they are the top 3 of Next up's list (`next-up.test.ts`). Made-up names only: Sample
+ * Logistics Pty Ltd, Vitera Pty Ltd, Northwind Pty Ltd, Northwind, Sam Sample.
  */
 import { describe, expect, it } from 'vitest'
+import { pick, THREE_PICKS } from '@/apps/research/test-accounts'
 import { lineOf, needsYouLines } from './needs-you-lines'
-import { amberStep, deal, meeting, move, SAMPLE, task, TEST_DAY, today } from './today/fixtures'
+import {
+  amberStep,
+  deal,
+  meeting,
+  move,
+  SAMPLE,
+  task,
+  TEST_DAY,
+  TEST_NOW,
+  today,
+} from './today/fixtures'
 import type { TodayRow } from './today/rows'
 
 const FORM_ID = '0f3c9a2e-1111-2222-3333-444444444444'
@@ -118,11 +130,27 @@ describe('a row of Needs you today', () => {
     expect(line({ kind: 'move', id: 'move:41:new_leader', move: away })?.to).toBe('/assistant')
   })
 
-  it('is at most three for a day', () => {
-    expect(needsYouLines(today(), TEST_DAY, true).map((one) => one.id)).toEqual([
-      'task:t1',
-      'task:t2',
-      'meeting:m1',
-    ])
+  it('opens a company worth a call, and says so with its strongest reason', () => {
+    expect(line({ kind: 'pick', id: 'pick:9001', pick: pick() })).toEqual({
+      to: '/companies/9001',
+      title: 'Northwind',
+      detail: ['Worth a call this month', 'A new chief executive started on 3 Nov.'],
+    })
+    expect(line({ kind: 'pick', id: 'pick:9001', pick: pick({ reasons: [] }) }, false)).toEqual({
+      to: '/assistant',
+      title: 'Northwind',
+      detail: ['Worth a call this month'],
+    })
+  })
+
+  it("is at most three for a day, in Next up's order", () => {
+    const ids = (options = {}) =>
+      needsYouLines(today(), TEST_DAY, true, { now: TEST_NOW, ...options }).map((one) => one.id)
+    expect(ids()).toEqual(['task:t1', 'meeting:m1', 'task:t2'])
+    expect(ids({ notNow: ['task:t1'] })).toEqual(['meeting:m1', 'task:t2', 'calls:to_confirm'])
+    const quiet = today({ tasks: [], meetings: [], calls: { to_confirm: 0, needs_look: 0 } })
+    expect(
+      needsYouLines(quiet, TEST_DAY, true, { picks: THREE_PICKS }).map((one) => one.id),
+    ).toEqual(['pick:9001'])
   })
 })

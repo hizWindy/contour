@@ -6,7 +6,9 @@ import { PLANNED } from '@/modules'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
 import type { Today } from '@/api/types'
-import { move, task, TEST_NOW, today, VITERA } from '@/apps/assistant/today/fixtures'
+import { putOffToday } from '@/apps/assistant/today/not-now-today'
+import { move, step, task, TEST_NOW, today, VITERA } from '@/apps/assistant/today/fixtures'
+import { picksPage } from '@/apps/research/test-accounts'
 import { signedInAs } from '@/apps/research/test-reports'
 import { mockApi } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
@@ -82,6 +84,8 @@ interface Backend {
   preps?: unknown[]
   /** The Assistant's Today (PLAN-V31 T3-2): none answers 404. */
   today?: Today
+  /** My companies worth a call (PLAN-V33 T4-2: the end of Next up's list): none answers 404. */
+  picks?: unknown
   me?: Response
   fail?: boolean
 }
@@ -95,6 +99,7 @@ function stubBackend({
   summary = SUMMARY,
   preps = [],
   today: day,
+  picks,
   me,
   fail = false,
 }: Backend = {}) {
@@ -123,6 +128,7 @@ function stubBackend({
     ],
     '/api/v1/companies/preps/today': preps,
     '/api/v1/companies/assistant/today': day,
+    '/api/v1/companies/accounts/picks': picks,
   })
 }
 
@@ -242,6 +248,7 @@ describe('Home is "my day" (PLAN-V31 T3-2 and T3-3)', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    window.localStorage.clear()
   })
 
   it('reads the greeting, what needs you today, the quick actions, then the cards', async () => {
@@ -256,12 +263,13 @@ describe('Home is "my day" (PLAN-V31 T3-2 and T3-3)', () => {
     expect(follows(companies(), screen.getByRole('region', { name: 'Reporting' }))).toBe(true)
   })
 
-  it('shows the top 3 of Today, each opening where its work is, and "See all in Today" opens Today', async () => {
+  it('shows the top 3 of Next up, each opening where its work is, and "See all in Today" opens Today', async () => {
     stubBackend({ today: today() })
     const { user } = renderHomeWithPages()
     const rows = await within(needsYou()).findAllByRole('listitem')
     expect(rows).toHaveLength(3)
-    const [overdue, due, meeting] = rows as [HTMLElement, HTMLElement, HTMLElement]
+    // Next up's order (PLAN-V33 T4-2): the overdue task, the meeting within 2 hours, today's task.
+    const [overdue, meeting, due] = rows as [HTMLElement, HTMLElement, HTMLElement]
     // An overdue call to Sample Logistics opens the company; its due words carry the clock.
     expect(within(overdue).getByRole('link')).toHaveAttribute('href', '/companies/201')
     expect(overdue).toHaveTextContent('Call: Call Jo Sample about the quote')
@@ -283,23 +291,37 @@ describe('Home is "my day" (PLAN-V31 T3-2 and T3-3)', () => {
     expect(await screen.findByText('At /assistant')).toBeInTheDocument()
   })
 
-  it("keeps Core Signal's newest big move among the three, as the Overview had it", async () => {
-    stubBackend({ today: busyDay() })
+  it("follows Next up's order: an Off track step before today's tasks, and no big move", async () => {
+    stubBackend({ today: { ...busyDay(), deal_steps: [step()] } })
     renderHome()
     const rows = await within(needsYou()).findAllByRole('listitem')
     expect(rows.map((row) => within(row).getByRole('link').getAttribute('href'))).toEqual([
       '/companies/201',
-      '/companies/202',
-      '/companies/301',
+      '/assistant',
+      '/deals/501',
     ])
-    const jump = rows[2]
-    expect(jump).toHaveTextContent('Northwind Pty Ltd')
-    expect(jump).toHaveTextContent('Jump on this now: a new COO')
-    expect(jump).toHaveTextContent('Core Signal')
-    expect(jump).toHaveTextContent('12 Nov')
-    // The older move and the third task wait on Today.
-    expect(needsYou()).not.toHaveTextContent('Sample Raising')
-    expect(needsYou()).not.toHaveTextContent('Book the site visit')
+    expect(rows[2]).toHaveTextContent('Call the CFO: not contacted for 3 months')
+    // Today's tasks and Core Signal's moves wait on Today ("Jump on this now").
+    expect(needsYou()).not.toHaveTextContent('Send the floor plan')
+    expect(needsYou()).not.toHaveTextContent('Jump on this now')
+  })
+
+  it('ends with the company worth a call, and puts what was put off with Not now last', async () => {
+    putOffToday('task:t2', TEST_NOW)
+    stubBackend({
+      today: today({ meetings: [], calls: { to_confirm: 0, needs_look: 0 }, deals: [] }),
+      picks: picksPage(),
+    })
+    renderHome()
+    await within(needsYou()).findByText('Northwind')
+    const rows = within(needsYou()).getAllByRole('listitem')
+    expect(rows.map((row) => within(row).getByRole('link').getAttribute('href'))).toEqual([
+      '/companies/201',
+      '/companies/9001',
+      '/assistant',
+    ])
+    expect(rows[1]).toHaveTextContent('Worth a call this month')
+    expect(rows[2]).toHaveTextContent('Email the floor plan')
   })
 
   it('says so, in the serif voice, when nothing needs you today', async () => {

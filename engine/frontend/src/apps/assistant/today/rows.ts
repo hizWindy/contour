@@ -16,6 +16,9 @@
  * - **J and K** move through every row on screen, in the page's order. The folded group's rows
  *   count only while it is open.
  * - **A row's company,** for L (log a call) and for the voice bar's `on_page` (choice 8).
+ * - **Next up's list** (PLAN-V33 T4-2, choice 22): `nextUpList`, read by Today's Next up and
+ *   "Then:" (`nextUpOf`), Home's "Needs you today" (`topOfToday`) and the phone Home's big number
+ *   (`needsYouCount`), so the three never disagree. Not now is kept in `not-now-today.ts`.
  */
 import type {
   AccountPick,
@@ -211,21 +214,228 @@ export function rowsOf(
   return rows
 }
 
+// --- Next up (PLAN-V33 T4-2, choice 22) ------------------------------------------------------
+
 /**
- * Home's "Needs you today" (PLAN-V31 choice 25): Today's first `count` rows, in Today's order, with
- * Core Signal's newest big move among them when there is one. The server sends the moves newest
- * first, and they come right after the tasks, so a move is left out only when the tasks fill the
- * rows: then the last of them gives its place to the newest move. The next 7 days' tasks stay
- * folded, as Today opens, and the companies worth a call (Today's own part, read apart) stay out.
+ * What an item of Next up's list is, in choice 22's order: an overdue task, a meeting that starts
+ * within 2 hours, an Off track deal step, then a task due today, calls to confirm, a pre-read sent
+ * to me, and the first company worth a call.
  */
-export function topOfToday(today: Today, count = 3): TodayRow[] {
-  const rows = rowsOf(today, { soonOpen: false })
-  const top = rows.slice(0, count)
-  const newest = movesOf(today)[0]
-  if (!newest || count < 1) return top
-  const id = moveRowId(newest)
-  if (top.some((row) => row.id === id)) return top
-  return [...top.slice(0, count - 1), { kind: 'move', id, move: newest }]
+export type NextUpKind =
+  'overdue_task' | 'meeting' | 'off_track_step' | 'today_task' | 'calls' | 'pre_read' | 'company'
+
+/**
+ * An item's main button (choice 22): Log a call (a task or a company), Open the pre-read (a meeting
+ * with one, or a pre-read sent to me), Draft the pre-read (a meeting with none), Open the deal (a
+ * deal step) or Confirm (the calls to confirm). The screen still checks the person may take it, as
+ * Today's own buttons do.
+ */
+export type NextUpAction = 'log_call' | 'open_pre_read' | 'draft_pre_read' | 'open_deal' | 'confirm'
+
+/** What comes after the main button: Done (a task) or Not now (a meeting or a deal step). */
+export type NextUpThen = 'done' | 'not_now'
+
+/** One item of Next up's list. */
+export interface NextUpItem {
+  /** Its row's id on Today, like "task:t1": the id J and K, Not now and Undo use. */
+  id: string
+  kind: NextUpKind
+  /** The row it is, as Today draws it, with its task, meeting, step, calls, pre-read or company. */
+  row: TodayRow
+  action: NextUpAction
+  then: NextUpThen | null
+  /** How many things it stands for: one for each call to confirm, and one for the rest. */
+  count: number
+  /** Put off with Not now: it is at the end of the list for the rest of the day. */
+  notNow: boolean
+}
+
+/** A meeting is next up from 2 hours before it starts until it ends (choice 22, TBC). */
+export const MEETING_SOON_MS = 2 * 60 * 60 * 1000
+
+/** When something is due or starts, in ms, or null when the server's time can't be read. */
+function timeOf(value: string | null): number | null {
+  if (!value) return null
+  const time = Date.parse(value)
+  return Number.isNaN(time) ? null : time
+}
+
+/**
+ * True for a meeting that starts within 2 hours, or that started and hasn't ended yet. A meeting
+ * that started with no end time is left out: it can't be told apart from one that ended.
+ */
+export function startsSoon(
+  meeting: Pick<TodayMeeting, 'starts_at' | 'ends_at'>,
+  now: Date,
+): boolean {
+  const starts = timeOf(meeting.starts_at)
+  if (starts === null) return false
+  const until = starts - now.getTime()
+  if (until >= 0) return until <= MEETING_SOON_MS
+  const ends = timeOf(meeting.ends_at)
+  return ends !== null && ends > now.getTime()
+}
+
+/** Earliest first; a time that can't be read goes last. The sort keeps the server's order for ties. */
+function byTime<T>(items: readonly T[], time: (item: T) => number | null): T[] {
+  return [...items].sort((one, other) => {
+    const a = time(one)
+    const b = time(other)
+    if (a === null || b === null) return a === null ? (b === null ? 0 : 1) : -1
+    return a - b
+  })
+}
+
+export interface NextUpOptions {
+  /** My companies worth a call this month, best first (`GET /companies/accounts/picks`). */
+  picks?: readonly AccountPick[]
+  /** The ids put off with Not now today, in the order they were put off (`not-now-today.ts`). */
+  notNow?: readonly string[]
+  /** The moment the list is for: a meeting is next up from 2 hours before it starts. */
+  now?: Date
+}
+
+type ItemOf = Omit<NextUpItem, 'notNow'>
+
+function taskItem(task: TodayTask, kind: 'overdue_task' | 'today_task'): ItemOf {
+  const id = taskRowId(task)
+  return { id, kind, row: { kind: 'task', id, task }, action: 'log_call', then: 'done', count: 1 }
+}
+
+/**
+ * Next up's list (choice 22), from Today's answer, with no AI: what Today's Next up shows first,
+ * then "Then:", Home's "Needs you today" and the phone Home's big number. Only the parts this
+ * person sees (`parts`), and the companies only for whoever reads the picks (the Research tick).
+ *
+ * 1. Overdue tasks, the most overdue first.
+ * 2. Meetings that start within 2 hours (`startsSoon`), the soonest first.
+ * 3. Off track deal steps (two flags or more), as the server orders them.
+ * 4. Then (TBC at the look): tasks due today, the calls to confirm (one item that counts each
+ *    call), the pre-reads sent to me, and the first company worth a call.
+ *
+ * An item put off with Not now goes to the end, after the rest, in the order it was put off. Undo
+ * takes it off that list, so it is back in its place. Built from the fields Today's answer has now:
+ * a new kind joins by adding its step here, in its place in the order.
+ */
+export function nextUpList(today: Today, options: NextUpOptions = {}): NextUpItem[] {
+  const { picks = [], notNow = [], now = new Date() } = options
+  const items: ItemOf[] = []
+  const tasks = sees(today, 'tasks') ? today.tasks : []
+
+  const overdue = tasks.filter((task) => task.group === 'overdue')
+  for (const task of byTime(overdue, (one) => timeOf(one.due_at))) {
+    items.push(taskItem(task, 'overdue_task'))
+  }
+  if (sees(today, 'meetings')) {
+    const soon = today.meetings.filter((meeting) => startsSoon(meeting, now))
+    for (const meeting of byTime(soon, (one) => timeOf(one.starts_at))) {
+      const id = meetingRowId(meeting)
+      items.push({
+        id,
+        kind: 'meeting',
+        row: { kind: 'meeting', id, meeting },
+        action: meeting.form ? 'open_pre_read' : 'draft_pre_read',
+        then: 'not_now',
+        count: 1,
+      })
+    }
+  }
+  if (sees(today, 'deals')) {
+    for (const step of dealStepsOf(today).filter((one) => one.rating === 'red')) {
+      const id = stepRowId(step)
+      items.push({
+        id,
+        kind: 'off_track_step',
+        row: { kind: 'step', id, step },
+        action: 'open_deal',
+        then: 'not_now',
+        count: 1,
+      })
+    }
+  }
+  for (const task of tasks.filter((one) => one.group === 'today')) {
+    items.push(taskItem(task, 'today_task'))
+  }
+  if (sees(today, 'calls') && today.calls.to_confirm > 0) {
+    const id = callsRowId('to_confirm')
+    const count = today.calls.to_confirm
+    items.push({
+      id,
+      kind: 'calls',
+      row: { kind: 'calls', id, tab: 'to_confirm', count },
+      action: 'confirm',
+      then: null,
+      count,
+    })
+  }
+  if (sees(today, 'pre_reads')) {
+    for (const preRead of preReadsOf(today)) {
+      const id = preReadRowId(preRead)
+      items.push({
+        id,
+        kind: 'pre_read',
+        row: { kind: 'pre_read', id, preRead },
+        action: 'open_pre_read',
+        then: null,
+        count: 1,
+      })
+    }
+  }
+  const [first] = picks
+  if (first) {
+    const id = pickRowId(first)
+    items.push({
+      id,
+      kind: 'company',
+      row: { kind: 'pick', id, pick: first },
+      action: 'log_call',
+      then: null,
+      count: 1,
+    })
+  }
+
+  const later = new Set(notNow)
+  const kept = items
+    .filter((item) => !later.has(item.id))
+    .map((item) => ({ ...item, notNow: false }))
+  const putOff = notNow.flatMap((id) => {
+    const item = items.find((one) => one.id === id)
+    return item ? [{ ...item, notNow: true }] : []
+  })
+  return [...kept, ...putOff]
+}
+
+/**
+ * How many things need me today, for the phone Home's big number (PLAN-V33 choice 31): Next up's
+ * items without the company worth a call, each call to confirm counted.
+ */
+export function needsYouCount(items: readonly NextUpItem[]): number {
+  return items.reduce((sum, item) => (item.kind === 'company' ? sum : sum + item.count), 0)
+}
+
+/** How many items "Then:" shows under Next up (choice 22). */
+export const THEN_COUNT = 2
+
+/** Next up (the list's first item) and "Then:" (the two after it), from Next up's list. */
+export function nextUpOf(items: readonly NextUpItem[]): {
+  next: NextUpItem | null
+  then: NextUpItem[]
+} {
+  const [next = null, ...rest] = items
+  return { next, then: rest.slice(0, THEN_COUNT) }
+}
+
+/**
+ * Home's "Needs you today" (PLAN-V31 choice 25; PLAN-V33 T4-2): the first `count` items of Next
+ * up's list, so Home never disagrees with Today (TBC at the look). Since PLAN-V33 it follows Next
+ * up's order, not Today's rows': Core Signal's newest big move isn't kept among them any more
+ * (Today's "Jump on this now" still shows it).
+ */
+export function topOfToday(
+  today: Today,
+  { count = 3, ...options }: NextUpOptions & { count?: number } = {},
+): NextUpItem[] {
+  return nextUpList(today, options).slice(0, Math.max(0, count))
 }
 
 /**

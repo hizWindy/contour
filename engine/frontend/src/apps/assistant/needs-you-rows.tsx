@@ -1,11 +1,14 @@
 /**
- * The rows of Home's "Needs you today" (PLAN-V31 T3-2, choice 25): the top 3 of Today, in Today's
- * order, with Core Signal's newest big move among them when there is one. It loads late, inside
- * its frame (`needs-you.tsx`); which rows, where each goes and what it says are in
- * `needs-you-lines.ts`.
+ * The rows of Home's "Needs you today" (PLAN-V31 T3-2, choice 25): the top 3 of Next up's list
+ * (PLAN-V33 T4-2), so Home and Today's Next up never disagree. It loads late, inside its frame
+ * (`needs-you.tsx`); which rows, where each goes and what it says are in `needs-you-lines.ts`.
  *
  * - **Today's own answer** (`GET /companies/assistant/today`), the same request as Today and the
  *   Assistant's card, so the three share one read. Never `fresh`: Home doesn't ask HubSpot again.
+ * - **The first company worth a call** ends Next up's list, from Today's own read of the picks
+ *   (`GET /companies/accounts/picks?limit=5`), only with the Research tick. While it comes, the
+ *   room stays only if it could still join the rows; a failed read leaves it out.
+ * - **Not now** on Today puts an item last for the rest of the day here too (`not-now-today.ts`).
  * - **Each row is one link,** to where its work is. The buttons (Done, Log a call, Make it a task)
  *   stay on Today.
  * - **Every status has an icon and a word:** an overdue task's clock and "Overdue", a call that
@@ -18,12 +21,15 @@
 import { ChevronRight, Clock } from 'lucide-react'
 import { Fragment, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { useAccountPicks } from '@/api/hooks/accounts'
 import { useToday } from '@/api/hooks/assistant'
+import { TODAY_PICKS } from '@/apps/research/params'
 import { useCan } from '@/auth/can'
 import { melbourneDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { needsYouLines, type NeedsYouLine } from './needs-you-lines'
-import { ROW } from './needs-you-shape'
+import { NEEDS_YOU_COUNT, ROW } from './needs-you-shape'
+import { useNotNowToday } from './today/not-now-today'
 import { nothingToday } from './today/rows'
 import { NEEDS_YOU_FAILED, NOTHING_NEEDS_YOU } from './today/words'
 
@@ -89,9 +95,15 @@ export interface NeedsYouRowsProps {
 export function NeedsYouRows({ pending }: NeedsYouRowsProps) {
   const today = useToday()
   const canCompanies = useCan('companies.companies')
+  const canResearch = useCan('companies.research')
+  const picked = useAccountPicks(TODAY_PICKS, { enabled: canResearch })
+  const notNow = useNotNowToday()
   if (today.isPending) return pending
   if (today.isError) return <Quiet>{NEEDS_YOU_FAILED}</Quiet>
-  const lines = needsYouLines(today.data, melbourneDate(), canCompanies)
+  const picks = canResearch ? (picked.data?.items ?? []) : []
+  const lines = needsYouLines(today.data, melbourneDate(), canCompanies, { picks, notNow })
+  // The company worth a call could still join the rows: keep their room, so nothing jumps.
+  if (canResearch && picked.isPending && lines.length < NEEDS_YOU_COUNT) return pending
   if (lines.length === 0) {
     const sentence = today.data.tasks_sentence?.trim()
     if (!nothingToday(today.data) && sentence) return <Quiet>{sentence}</Quiet>
