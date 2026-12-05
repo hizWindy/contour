@@ -119,8 +119,14 @@ function SubLink({ item, pathname }: { item: NavItem; pathname: string }) {
  * pages indented under it. It starts open. Closed, the row is marked when you are on one of its
  * pages, so you still see where you are.
  *
+ * It sits in the plain rows' column with their gap, and has no padding of its own (PLAN-V33 T1-1,
+ * choice 7), so every row is 2px from the next with a mouse and 4px on touch, its pages too: the
+ * row and its pages are a column with the same gap, and the pages' list has no padding above or
+ * below. It is still a group named by its row, so a screen reader hears "Assistant, group".
+ *
  * When the whole menu is folded to icons there is no room for the row, so the pages show as plain
- * icons (each with its name as a tooltip), and they can always be reached.
+ * icons (each with its name as a tooltip), and they can always be reached. The group's name is
+ * still there for a screen reader, and takes no room.
  */
 function ModuleGroup({ app, pathname }: { app: AppModule; pathname: string }) {
   const { state, isMobile } = useSidebar()
@@ -133,7 +139,7 @@ function ModuleGroup({ app, pathname }: { app: AppModule; pathname: string }) {
 
   if (state === 'collapsed' && !isMobile) {
     return (
-      <SidebarGroup role="group" aria-labelledby={labelId}>
+      <SidebarGroup role="group" aria-labelledby={labelId} className="p-0">
         <SidebarGroupLabel id={labelId}>{app.name}</SidebarGroupLabel>
         <SidebarGroupContent>
           <SidebarMenu>
@@ -148,10 +154,10 @@ function ModuleGroup({ app, pathname }: { app: AppModule; pathname: string }) {
 
   const inside = pages.some((item) => isHere(pathname, item))
   return (
-    <SidebarGroup role="group" aria-labelledby={labelId}>
+    <SidebarGroup role="group" aria-labelledby={labelId} className="p-0">
       <SidebarMenu>
         <Collapsible asChild open={open} onOpenChange={setOpen}>
-          <SidebarMenuItem className="group/collapsible">
+          <SidebarMenuItem className="group/collapsible flex flex-col gap-0.5 touch:gap-1">
             <CollapsibleTrigger asChild>
               <SidebarMenuButton id={labelId} isActive={!open && inside}>
                 <Icon
@@ -166,7 +172,7 @@ function ModuleGroup({ app, pathname }: { app: AppModule; pathname: string }) {
               </SidebarMenuButton>
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <SidebarMenuSub>
+              <SidebarMenuSub className="py-0">
                 {pages.map((item) => (
                   <SubLink key={item.to} item={item} pathname={pathname} />
                 ))}
@@ -183,6 +189,10 @@ function ModuleGroup({ app, pathname }: { app: AppModule; pathname: string }) {
  * The projects still to be developed. Home shows them as cards, so here they fold into one quiet
  * row that starts closed, and opens by itself on one of their pages. Folded to icons, the menu
  * shows each one's icon (with its name as a tooltip), so they can always be reached.
+ *
+ * It keeps the bigger gap above it (its own padding), as the menu's foot does: the two places the
+ * menu's rhythm breaks on purpose (PLAN-V33 choice 7). Inside, its rows keep the menu's gap, and
+ * its row is as tall as the others on touch, with its words where theirs start (past the icon).
  */
 function PlannedGroup({ pathname }: { pathname: string }) {
   const { state, isMobile } = useSidebar()
@@ -206,7 +216,7 @@ function PlannedGroup({ pathname }: { pathname: string }) {
 
   if (state === 'collapsed' && !isMobile) {
     return (
-      <SidebarGroup role="group" aria-labelledby={PLANNED_LABEL_ID}>
+      <SidebarGroup role="group" aria-labelledby={PLANNED_LABEL_ID} className="gap-0.5 touch:gap-1">
         <SidebarGroupLabel id={PLANNED_LABEL_ID}>To be developed</SidebarGroupLabel>
         <SidebarGroupContent>{links}</SidebarGroupContent>
       </SidebarGroup>
@@ -215,8 +225,13 @@ function PlannedGroup({ pathname }: { pathname: string }) {
 
   return (
     <Collapsible asChild open={open} onOpenChange={setOpen}>
-      <SidebarGroup role="group" aria-labelledby={PLANNED_LABEL_ID} className="group/planned">
-        <SidebarGroupLabel asChild>
+      <SidebarGroup
+        role="group"
+        aria-labelledby={PLANNED_LABEL_ID}
+        className="group/planned gap-0.5 touch:gap-1"
+      >
+        {/* 36px in: past the rows' 8px padding, 20px icon and 8px gap, so the words line up. */}
+        <SidebarGroupLabel asChild className="pl-9 touch:h-11">
           <CollapsibleTrigger
             id={PLANNED_LABEL_ID}
             className="relative isolate w-full justify-between hover:text-sidebar-accent-foreground"
@@ -266,6 +281,9 @@ function SingleLink({ app, pathname }: { app: AppModule; pathname: string }) {
  * A page may show a count at the end of its row, like Call logs' calls to confirm (PLAN-V17 T3-7,
  * `NavItem.count`). Only the projects this person may use are drawn, so a count is asked for only
  * by someone who sees its project.
+ *
+ * Every row is the same distance from the next: 2px with a mouse, 4px on touch and under 640px
+ * (PLAN-V33 T1-1). The gap is bigger only above "To be developed" and above the foot.
  */
 export function AppSidebar() {
   const { pathname } = useLocation()
@@ -288,7 +306,9 @@ export function AppSidebar() {
       <GlassMenu aria-label="Main menu" className="flex min-h-0 flex-1 flex-col">
         <SidebarContent>
           <SidebarGroup>
-            <SidebarGroupContent>
+            {/* One column with one gap: the plain rows, then each project with its pages, so every
+                row is 2px from the next (4px on touch). PLAN-V33 T1-1, choice 7. */}
+            <SidebarGroupContent className="flex flex-col gap-0.5 touch:gap-1">
               <SidebarMenu>
                 {above.map((app) => (
                   <SingleLink key={app.id} app={app} pathname={pathname} />
@@ -298,11 +318,11 @@ export function AppSidebar() {
                   <SingleLink key={app.id} app={app} pathname={pathname} />
                 ))}
               </SidebarMenu>
+              {grouped.map((app) => (
+                <ModuleGroup key={app.id} app={app} pathname={pathname} />
+              ))}
             </SidebarGroupContent>
           </SidebarGroup>
-          {grouped.map((app) => (
-            <ModuleGroup key={app.id} app={app} pathname={pathname} />
-          ))}
           {PLANNED.length > 0 ? <PlannedGroup pathname={pathname} /> : null}
         </SidebarContent>
         <SidebarFooter className="border-t border-sidebar-border">
