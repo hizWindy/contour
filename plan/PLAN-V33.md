@@ -14,7 +14,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v33`. 
 - **Status:** drafted on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`640cde3e`, PLAN-V32 built). Not built yet.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V32. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 12 of 23. M1 to M4: 0 of 4.
+- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 13 of 23. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Command voice: a longer pause, Enter optional (PLAN-V33)", "A Tasks page inside the Assistant", "Today and Tasks: build them like the design draft" and "The menu: tabs close and balanced";
@@ -582,7 +582,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
 
 ## Part 4: Today as a bento
 
-- [ ] **T4-1. Today's answer grows.** (`apps/companies/today.py`, `store.py` and `assistant_schemas.py`; the contract and the types.) Choices 21 and 23 to 25.
+- [x] **T4-1. Today's answer grows.** (`apps/companies/today.py`, `store.py` and `assistant_schemas.py`; the contract and the types.) Choices 21 and 23 to 25.
   - A meeting gets who is coming (`attendee_owner_ids` and `contact_ids`), its deal's value and the pre-read's state.
   - A deal and a deal step get their amount (`amount_aud`).
   - Each task, deal step and company gets its context: the last contact, and the newest call's note cut to one line, with email addresses and phone numbers blanked. One query reads it for all of them.
@@ -596,6 +596,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - A call in both Contour and HubSpot counts once.
     - Nothing asks Claude.
     - The number of database queries doesn't grow with the number of tasks.
+  - **Done on 6 Dec 2026** (`fcabe73`, `4bbed8c`, `9a8d2a4`, `f9f5a04`, `31e6efd`, `5874451` and `40d0043`; joined in `f1b3f9e`). See the Log.
 - [ ] **T4-2. Next up's list.** (F `apps/assistant/today/rows.ts`, beside `topOfToday`.) Choice 22.
   - One function makes Next up's list from Today's answer, in choice 22's order. Next up is its first item, and "Then:" shows the next two.
   - Home's Needs you today and Part 5's big number read the same list, so they never disagree with Today. Home's top 3 then follow Next up's order (TBC at the look).
@@ -773,3 +774,15 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Decided in the lane (TBC at the look):** A1, a floating "Menu" button; A2, the Menu hides under a page's own bar; folded, nothing separates the projects (choice 7); the button says "Menu" with no icon; the sheet's project names are quiet headings.
   - **For the look (A2):** bars that show only for some data still make one jump: Results' send bar (as leads are ticked), the pre-read's footer (only for a form not sent) and Call logs' Send (only with calls to confirm).
   - **Checks:** 4,936 website tests passed in 293 files; lint and types clean; `npx tsc -b && npx vite build` passed. The first visit grew by 2 kB of JavaScript gzip (258 to 260 kB), all our own code.
+- 6 Dec 2026, **Today's answer grows (lane T, T4-1), joined into `plan-v33`** (`f1b3f9e`), and pushed.
+  - `GET /api/v1/companies/assistant/today` now also carries:
+    - for each meeting, who is coming (`attendees`: names only, each marked Contour or client; me left out; at most 20) and the pre-read's state (`pre_read`: ready, drafting or not started);
+    - `amount_aud` on deals and deal steps;
+    - `context` on tasks, meetings, pre-reads, deals, deal steps and moves: the last contact (a Melbourne day), the newest call with a note (one line of at most 140 characters, emails and numbers left out) and the deal (its own, else the company's active deal), read with one query for all of them;
+    - `since_yesterday` (null with nothing to say): new leads (with the Results tick only), deals that moved (`stage_entered_at` in the window), companies in the news (Core Signal's moves) and pre-reads sent to me, each with its link. The window starts at 00:00 on the last working day, Melbourne time ("Since Friday" on Sunday and Monday);
+    - `my_week`: calls since Monday and first meetings this month, counted as Reporting counts them (a call in both Contour and HubSpot counts once), the targets (14 and 4) for the BD team only, and tasks done today from lane C's `done_count`, counted once for each read of my tasks.
+  - Each new part fails on its own. Nothing asks Claude. 2 tasks and 12 tasks make the same number of queries.
+  - Reporting's counting rules moved to `core/bd_counts.py`, and `team_owners` to `core/hubspot/owners.py`, so apps don't import each other. Reporting's tests pass unchanged.
+  - **Decided in the lane (TBC):** calls count from 00:00 Monday (Reporting counts the last 7 days); a third pre-read state, "drafting"; public holidays aren't known; a deal made in the window counts as moved; pre-reads I sent myself don't count; a task ticked Done shows in the count at the next read of my tasks (within 5 minutes); My week's calls count only my own Contour logs; a meeting's deal is the company's active deal, because our copy doesn't link meetings to deals.
+  - **Speed (TBC):** My week reads HubSpot calls by owner and time, with no index for that. That is fine at today's size; an index needs a migration.
+  - **Checks:** the hook passed on all 8 commits. `tests/companies`, `tests/dashboards` and the contract tests: 1,666 passed, 25 skipped, 1 failed (the memory model). The contract and types made again on the joined branch matched.
