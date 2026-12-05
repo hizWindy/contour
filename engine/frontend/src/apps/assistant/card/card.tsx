@@ -1229,9 +1229,10 @@ function DraftCard({
   // A box's own mic card (`NoteMic`) has the focus while it is open: its mic runs, so the card's
   // own listening waits until the focus is back (one mic at a time, choice 13). And the focus on
   // anything but the box typed in leaves that box. A window in front moves no focus in the page, and
-  // the box takes the focus again as the window comes back: neither leaves it.
+  // the box takes the focus again as the window comes back: neither leaves it. On every open card,
+  // spoken or not: a conversation's "send it" waits for the box to be left too (`takeTurn`).
   useEffect(() => {
-    if (!canListen || !open) return undefined
+    if (!open) return undefined
     const onFocusIn = (event: globalThis.FocusEvent): void => {
       setOtherMic(inMicCard(event.target))
       if (typedBox.current !== null && event.target !== typedBox.current) {
@@ -1243,7 +1244,7 @@ function DraftCard({
     return () => {
       document.removeEventListener('focusin', onFocusIn)
     }
-  }, [canListen, open])
+  }, [open])
 
   // The box typed in is gone with the focus in it, so no focus moves (a company picked from its
   // search list, before the card moves the focus on): that leaves it too.
