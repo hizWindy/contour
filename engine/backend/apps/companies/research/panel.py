@@ -6,8 +6,9 @@ copy and saved Core Signal numbers. No AI, and nothing is saved.
   the job titles to ask for (`contact_roles`) that no leader already holds ("CFO" is the Chief
   Financial Officer's), best first, at most 3.
 - **The HubSpot mark** of each one, only for a person with the Companies tick (TBC, A6):
-  - a leader: the same full name, as whole words in any case, among that company's own HubSpot
-    contacts (`notes.named_in`, as a call note finds its person). One is `in_hubspot`, with the
+  - a leader: the same full name, the whole of it, in any case and with any spaces between its
+    words, among that company's own HubSpot contacts (`matches_of`). "Dana Reid" is not "Priya
+    Dana Reid", and a name of one word never counts. One is `in_hubspot`, with the
     contact's link and their last call's time and outcome (one query for all of them). Two or
     more are `two_or_more`, with no link. None is `not_in_hubspot`, and so is every leader of a
     report with no HubSpot company.
@@ -32,7 +33,6 @@ from typing import Final
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.growth import growth_part
-from apps.companies.notes import named_in
 from apps.companies.research import store
 from apps.companies.research.models import ResearchReport
 from apps.companies.research.schemas import HubSpotMark, ReportHubSpot, WhoToCall
@@ -101,11 +101,25 @@ def candidates(report: CompanyReport) -> list[Candidate]:
     return found[:WHO_TO_CALL_MAX]
 
 
+def name_key(name: str) -> str | None:
+    """A full name as the match reads it: in any case, with any spaces between its words, and a
+    curly apostrophe (U+2019 or U+2018) read as a straight one. None for a name of one word,
+    which never counts, as in call notes."""
+    words = name.replace("\u2019", "'").replace("\u2018", "'").casefold().split()
+    return " ".join(words) if len(words) >= 2 else None
+
+
 def matches_of(name: str, contacts: Sequence[store.Contact]) -> list[store.Contact]:
-    """The company's contacts whose full name is `name`'s, as whole words in any case, each once."""
+    """The company's contacts whose full name is `name`, the whole of it, each once. A name inside
+    a longer one is another person: "Dana Reid" is not "Priya Dana Reid", "Jo Sample" is not "Jo
+    Sample-Hale" (the review of 5 Dec 2026). A middle name or initial on one side only is no match
+    either (TBC: "Dana M Reid" isn't "Dana Reid")."""
+    wanted = name_key(name)
+    if wanted is None:
+        return []
     found: dict[str, store.Contact] = {}
     for contact in contacts:
-        if named_in(contact.name, name):
+        if name_key(contact.name) == wanted:
             found.setdefault(contact.hubspot_id, contact)
     return list(found.values())
 

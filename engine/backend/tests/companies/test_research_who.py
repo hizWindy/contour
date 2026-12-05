@@ -3,8 +3,9 @@ who comes first, and how a name is matched among a company's HubSpot contacts. N
 
 - the leaders first, then the job titles no leader holds ("CFO" is the Chief Financial
   Officer's), at most 3;
-- the same full name as whole words, in any case, is one contact; two contacts are two, with no
-  link; a one-word contact name never counts; a job title is "no name";
+- the same full name, the whole of it, in any case, is one contact; two contacts are two, with
+  no link; a name inside a longer one is another person; a one-word contact name never counts; a
+  job title is "no name";
 - the link and the last call go only with a sure match.
 
 Made-up names only (Northwind; Dana Reid, Priya Nair, Jo Sample, Tom Hale).
@@ -20,6 +21,7 @@ from apps.companies.research.panel import (
     entry,
     marked,
     matched,
+    matches_of,
     same_title,
 )
 from apps.companies.research.store import Contact, LastCall
@@ -111,6 +113,27 @@ def test_the_same_full_name_is_in_hubspot_with_the_last_call_and_two_give_no_lin
     assert (priya.last_call_at, priya.last_call_outcome) == (None, None)  # no link, no call
     assert (jo.hubspot_mark, jo.hubspot_matches, jo.hubspot_url) == ("not_in_hubspot", 0, None)
     assert (title.name, title.hubspot_mark, title.source_url) == (None, "no_name", None)
+
+
+def test_a_name_inside_a_longer_name_is_another_person_either_way_round() -> None:
+    """The review of 5 Dec 2026: a contact's name inside the leader's (or the other way) gave the
+    wrong person's link and last call."""
+    contacts = [
+        contact("c1", "Dana Reid"),
+        contact("c2", "Jo Sample-Hale"),
+        contact("c3", "Tom Hale Jr"),
+        contact("c4", "Priya Nair"),
+    ]
+    for leader in ["Priya Dana Reid", "Dana Reid Hale", "Jo Sample", "Tom Hale", "Priya Nair Hale"]:
+        assert matches_of(leader, contacts) == [], leader
+    assert [found.hubspot_id for found in matches_of("Tom Hale Jr", contacts)] == ["c3"]
+    # The same name in any case, with any spaces, and a curly apostrophe for a straight one.
+    named = [contact("c5", "dana  REID"), contact("c6", "Jo O\u2019Hale")]
+    assert [found.hubspot_id for found in matches_of(" Dana Reid ", named)] == ["c5"]
+    assert [found.hubspot_id for found in matches_of("Jo O'Hale", named)] == ["c6"]
+    # A middle initial on one side only is no match (TBC), and one word never counts.
+    assert matches_of("Dana M Reid", contacts) == []
+    assert matches_of("Dana", [contact("c7", "Dana")]) == []
 
 
 def test_no_contacts_means_not_in_hubspot_and_no_mark_means_nothing_from_hubspot() -> None:

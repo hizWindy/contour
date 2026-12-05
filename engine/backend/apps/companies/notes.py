@@ -380,7 +380,8 @@ def find_person(text: str, people: Sequence[CompanyPerson]) -> CompanyPerson | N
 
 def named_in(name: str, text: str) -> bool:
     """Whether the full name `name` is in `text`, as whole words in any case. A name of one word
-    never counts. Research's Who to call matches a HubSpot contact the same way (PLAN-V32)."""
+    never counts. Made for a call's words; Research's Who to call compares whole names instead
+    (`research.panel.matches_of`)."""
     parts = name.split()
     if len(parts) < 2:
         return False
