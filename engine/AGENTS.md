@@ -66,6 +66,8 @@ From `engine/frontend/`:
 | Each report fits a laptop's screen (PLAN-V31 T4-1): BD and Sales in Chromium at 1280 by 800, 1440 by 900 and on a phone, with made-up data and no backend | `node scripts/one-screen.js` |
 | A deal's page (PLAN-V32 T2-4, T2-6): at most 1,300px tall at 1280 by 800, its parts side by side at 1280 and 1440, and stacked in order on a phone, in Chromium with the tests' sample deal and no backend | `node scripts/deal-page.js` |
 | A Research report (PLAN-V32 T3-4, T3-6): at most 1,400px tall at 1280 by 800, and nothing sideways or cut off on a phone, in Chromium with made-up reports and no backend | `node scripts/report-height.js` |
+| The side menu's gaps (PLAN-V33 T1-2): every row 2px from the next with a mouse and 4px on touch, open and folded, and each row takes its own clicks, in Chromium with made-up data and no backend | `node scripts/menu-gaps.js` |
+| The Tasks page (PLAN-V33 T3-4): the groups' order, nothing sideways or cut off, the panel's width and place, and 44px controls on a phone, at 1440 by 900, 1280 by 800 and 390 by 844, in Chromium with made-up tasks and no backend (`SHOTS=1` saves screenshots) | `node scripts/tasks-page.js` |
 
 **If Windows App Control blocks a command** (`engine.exe` and `mypy.exe` were blocked on 8 Nov, os error 4551): run the same code through Python, as Al-khair agreed then. `uv run --no-sync python -m core.cli <command>` instead of `uv run engine <command>` (like `python -m core.cli serve`), and `uv run --no-sync python -m mypy`. The commit hook already uses `python -m mypy`.
 
@@ -176,7 +178,10 @@ frontend/
                        ai-work.tsx is the top bar's "AI working: 2" and its "done" notice, with
                        ai-work-memory.ts (what was told, kept for a reload; PLAN-V31 T2-4). Home is
                        "my day" (PLAN-V31 T3-2): its Needs you today is the Assistant's
-                       (apps/assistant/needs-you.tsx, home-prefetch.ts)
+                       (apps/assistant/needs-you.tsx, home-prefetch.ts). PLAN-V33: menu-list.ts (one
+                       list of pages for the side menu and the phone's Menu, T1-1, T5-4),
+                       bottom-menu.tsx (the Menu at the bottom of a phone page, T5-4) and
+                       in-frame.ts (MAIN_ID, the page's own box, where the focus goes after a sheet)
   src/pwa/             the website as an installable app (Improvements 1, #9): sw.js is the service
                        worker (vite-pwa.ts writes it into dist/ with the list of files), register.ts
                        registers it and shows "A new version is ready", install.ts is Ctrl+K's Install
@@ -189,7 +194,19 @@ frontend/
                        step Reporting's Do next and the Deals list share (PLAN-V31 T4-2); sources/ is
                        the plain source line under an AI line ("Call, 2 Nov", "From 10 calls, 8 Sep
                        to 2 Nov"), with its words in words.ts, for the deal review, call prep and the
-                       pre-read: never a fact id (PLAN-V32 T1-2, T1-3; src/test/fact-ids.ts finds one)
+                       pre-read: never a fact id (PLAN-V32 T1-2, T1-3; src/test/fact-ids.ts finds one);
+                       bottom-sheet/ is a phone's sheet from the bottom (PLAN-V33 T5-3): Back closes
+                       it (back-step.ts), and a part that leaves in code uses useLeaveSheet()
+  src/lib/             small shared code; use-bar-room.ts is a page's own bottom bar and the room
+                       the toasts and the phone's Menu keep above it (PLAN-V33 T5-4)
+  src/apps/assistant/  the Assistant (Today, Tasks, Meetings and Call logs; paths.ts has their
+                       addresses): today/ (rows.ts is the rows' order and Next up's list, PLAN-V33
+                       T4-2; row-shell.tsx is a row, shared with Tasks), tasks/ (the Tasks page,
+                       PLAN-V33 T3-4: index.tsx, panel.tsx a task's side panel or sheet,
+                       use-changes.ts Done, Open again and Move it to for every copy of a task;
+                       scripts/tasks-page.js checks it in Chromium), voice/ (the V key and the voice
+                       bar; bar-session.ts holds the pause rule's numbers in TIMES, PLAN-V33 T2-1)
+                       and card/ (the review card, which listens while it is open, T2-5)
   public/              manifest.webmanifest and icons/ (drawn by scripts/make-icons.py, needs Pillow, run
                        only if the mark changes; the files are in git)
   src/apps/lead-finder/ module.tsx (its menu pages and addresses), then one folder per page:
@@ -226,7 +243,8 @@ frontend/
                        T4-1; scripts/one-screen.js checks it in Chromium), quick-actions.tsx (T4-2),
                        target-hit.ts ("Target hit" once, T4-4), and home-card.tsx, home-lines.tsx and
                        home-shape.ts (Home's slim Reporting card, T3-2)
-  src/test/            test helpers, and the design and contrast checks
+  src/test/            test helpers, and the design and contrast checks; page-words.ts reads every
+                       text on a page for each part's words test (PLAN-V33)
 ```
 
 ## Coding practices
@@ -392,6 +410,8 @@ Commands, from `backend/`: `uv run engine hubspot-check` (which scopes the key h
   - **Make it a task** (T5-4, choice 35): the review's email becomes one HubSpot task through Today's task route (`POST /companies/assistant/tasks`, kind `email`, with `deal_id` so it is linked to the deal too). Contour sends no email itself. The Deals tick may use the route, but only on a deal: someone with the Deals tick and neither the Call logs nor the Meetings tick gets 403 `feature_not_allowed` without `deal_id`, and nothing is checked or sent. People with either of those ticks add tasks as before, with or without a deal.
   - **Today and voice** (T5-6, choices 37 and 38): Today's Deals part keeps "Deals that need a nudge" (the Companies page's open-stage rule, `stages.py`) and adds `deal_steps`: my active deals with a check to act on, from the tab's own list (HubSpot's closed flag decides active, choice 30; which rule the nudges should use is TBC with Levi, L7), red first, at most 10, each with its top check and one action, like "Call the CFO: not contacted for 3 months". Only with the Deals tick, never for a Viewer. Each line offers Make it a task (the task route with `deal_id`; `task_kind` is call for a call to make), Open deal and Not now: `POST /companies/assistant/today/deals/{deal_id}/not-now` hides it for 7 days (TBC), for that person only (`companies.deal_not_now`, `not_now.py`), and `DELETE` on the same address (the toast's Undo) shows it again. "What's next on the Northwind deal?", typed or said, is the command action `open_deal` (`apps/companies/assistant_deals.py`): plain words like that need no Claude request (`assistant_form.deal_shortcut`), and Claude knows the action too. The deal is found by its company, as the command step finds companies (our copy only), or by its own name holding the words; several give `choices`, red first, at most 5. It needs the Deals tick.
 - **Jump on this now in Today** (PLAN-V30 T2-3, `today.py` `my_moves`): `Today.moves`, one line for each big move Core Signal saw in the last 31 days at my HubSpot companies (I own the company, or an active deal on it) and, with the Lead Finder's tick, at its leads that aren't in HubSpot. Newest first, at most 10, each with the company's name, its HubSpot id or its lead's page (`link`), the move's kind, words and day. With sign-in off, every HubSpot company's. It has no part of its own in `parts` (the website's words for each part stay as they are): the website shows it when it isn't empty. Free: Core Signal is never asked.
+- **Tasks** ([PLAN-V33](../plan/PLAN-V33.md) Part 3, `apps/companies/tasks_page.py` and `tasks_store.py`, the reads in `core/hubspot/tasks.py`): `GET /companies/assistant/tasks?view=mine|team|assigned` gives my open HubSpot tasks of any date in five Melbourne-day groups (Overdue, Today, This week to Sunday, Later and No date), then Done lately (14 days) for Mine. Each read stops at 500 and says how many more HubSpot has. It is kept 5 minutes a person and view (`TasksCopy`); Sync reads again, and a change made here shows at once. My team is the owners in my HubSpot teams (`teams_of`), as in Meetings (L4 TBC). Assigned by me is the tasks Contour made in my name for someone else, found in the write log (`hubspot_writes.result`): Assistant tasks for a teammate, a pre-read's tasks and my call logs' follow-ups. `GET …/tasks/{task_id}` is the panel: the task's note read from HubSpot for this task only (plain text, emails and phones blanked, at most 1,000 characters, never logged), the last contact, the deal, the owner and who made it. `POST …/tasks/{task_id}/move` writes `hs_timestamp` at 9:00 am Melbourne time on the day picked, with Done's guards (your own task, 403 `not_your_task`; writing on, 409 `hubspot_writing_off`; a write-log row, step `due`). Its answer holds the old due time, and Undo sends it back. All three need the Call logs or Meetings tick; a move needs write access. The website is F `apps/assistant/tasks/`, and the voice's "open my tasks" opens it (the command's page `tasks`). Tests: `tests/core/test_hubspot_task_lists.py`, `test_hubspot_task_move.py` and the Tasks tests in `tests/companies/`.
+- **Today grows** (PLAN-V33 T4-1, `today.py`, `today_tiles.py`, `today_store.py`): each meeting says who is coming (names only) and its pre-read's state; deals and deal steps carry `amount_aud`; each item has its `context` (the last contact, the newest call's note on one line with emails and phones blanked, and the deal), read with one query for all of them. `since_yesterday` counts new leads (Results tick only), deals that moved, companies in the news and pre-reads sent to me, from 00:00 on the last working day, Melbourne time. `my_week` counts calls since Monday and first meetings this month as Reporting counts them (`core/bd_counts.py`, which Reporting uses too), with the targets (14 and 4, L1 TBC) for the BD team only, and the tasks done today. Each new part fails on its own, and nothing asks Claude. My accounts' picks (`GET /companies/accounts/picks`) carry the same `context`, for Next up.
 - **The switches** are on the Settings page: `prep_enabled` (off by default), `prep_cap_usd`, `prep_max_searches`, `prep_reuse_days`, `model_prep` and `search_ahead_cap_usd`. The numbers are TBC until 10 real preps are measured (PLAN-V10 E3). Call notes and Meetings have `call_notes_enabled`, `call_notes_ai_enabled`, `meeting_forms_enabled` and `voice_tool` (PLAN-V17, PLAN-V18).
 - **People and calls** (`core/hubspot/people.py`): the daily sync copies contacts and the calls of the last 2 years into `core.hubspot_contacts` and `core.hubspot_calls` once the key has `crm.objects.contacts.read`. Until then it goes on without them and says it is waiting.
 - **Tests:** `backend/tests/companies/` (a fake Claude records every request; one test checks that no email or phone number ever reaches it; `test_script_notes.py` for edits and style notes) and `frontend/src/apps/companies/` (`companies.test.tsx`, `call-card.test.tsx`, `script-layers.test.ts`, `line-editor.test.tsx`, `style-sheet.test.tsx`, `use-guide.test.tsx`, `playbook.test.ts`). PLAN-V18 added `test_call_notes_history.py`, `test_meetings_api.py` and `test_problem_words.py` (every error detail ends with a next step) in `backend/tests/companies/`, `test_hubspot_teams.py` and `test_hubspot_meetings_sync.py` in `backend/tests/core/`, and on the website `quick-look.test.tsx`, `list-sort.test.tsx`, `errors.test.ts`, `call-logs/history.test.tsx`, `call-notes/mic/mic.test.tsx` and `call-notes/mic/voice-tool.test.ts`.
