@@ -27,13 +27,36 @@ step `status`):
    failed. A status sent twice can't double anything, so trying again is safe.
 Reopen sets the status the task had before its last Done here (`status_before_done`), else Not
 started.
+
+**The Tasks page's reads** (PLAN-V33 T3-1, choices 16 and 17) go through the same search, 100
+tasks a page (`search_objects` takes `after`), each up to `LIST_CAP` (500, TBC), then one batch
+read of their links to companies (100 tasks a request):
+- `open_tasks_of`: the open tasks of one owner (Mine) or several (My team), of any date. Those
+  with no due date come first (a search of their own, so HubSpot's place for an empty sort field
+  never loses them), then the latest due first: at the cap only the oldest overdue ones are left
+  out, as Today leaves them out.
+- `done_tasks`: an owner's tasks done since a moment (Done lately: the last 14 days, TBC), newest
+  done first. `done_count` counts them with one search (My week's "tasks done today").
+- `tasks_by_ids`: tasks by their HubSpot ids (Assigned by me), 100 ids a search.
+Each keeps a task with no due date, a one-line subject blanked as above, and says how many more
+HubSpot has past the cap (`TaskList.more`). Log lines hold counts only.
+
+**One task** (`one_task`, PLAN-V33 T3-3) is read for the side panel: its fields and its note,
+then its links to companies and deals. The note is read for that one task only, as plain text
+with email addresses and phone numbers blanked, cut to 1,000 characters (TBC), and never logged.
+
+**Move it to** (`move_task`, T3-3) changes one field, the due time (`hs_timestamp`), as Done
+changes the status: the task is read again and must be the rep's, the row is saved (kind `task`,
+its one step `due`), a time HubSpot has already is never sent, and a move that timed out is
+checked by reading the task again. The time is sent as exact milliseconds, so Undo puts back the
+very time read. A task's reminder isn't moved with it (TBC).
 """
 
 import logging
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
 from sqlalchemy import select
@@ -61,6 +84,7 @@ from core.hubspot.client import (
 )
 from core.hubspot.meetings import without_contact_details
 from core.hubspot.models import HubSpotWrite
+from core.hubspot.people import plain
 from core.hubspot.writer import (
     Claim,
     FieldChange,
@@ -193,6 +217,252 @@ async def open_tasks(
     return TaskRead(tasks=tasks, more=more)
 
 
+# --- The Tasks page's reads (PLAN-V33 T3-1) -------------------------------------------------------
+
+LIST_CAP: Final = 500  # the most tasks one list keeps (choice 16, TBC)
+LIST_PAGE: Final = 100  # tasks asked for in one search page (choice 16)
+IDS_A_SEARCH: Final = 100  # ids in one search's IN filter (HubSpot's own limit is TBC)
+OWNERS_A_SEARCH: Final = 100  # owners in one search's IN filter: far more than a team (TBC)
+DONE_DAYS: Final = 14  # Done lately: the tasks done in the last 14 days (choice 16, TBC)
+OBJECT_ID: Final = "hs_object_id"  # a record's id, as HubSpot's search knows it
+DONE_AT: Final = "hs_task_completion_date"  # when the task was ticked done (the name is TBC)
+MADE_AT: Final = "hs_createdate"
+LIST_FIELDS: Final = (*FIELDS, DONE_AT, MADE_AT)
+EPOCH: Final = datetime(1970, 1, 1, tzinfo=UTC)
+
+
+@dataclass(frozen=True)
+class TaskItem:
+    """One task as the Tasks page lists it: anyone's, open or done, with or without a due date."""
+
+    id: str
+    subject: str
+    kind: TaskKind
+    status: str  # HubSpot's, like NOT_STARTED, IN_PROGRESS or COMPLETED
+    priority: TaskPriority | None
+    due_at: datetime | None  # in UTC. None: no due date
+    owner_id: str | None  # None: nobody owns it in HubSpot
+    done_at: datetime | None = None  # a done task: when it was done, when HubSpot says
+    made_at: datetime | None = None  # when it was made in HubSpot
+    company_id: str | None = None  # its primary company, else the first one it is linked to
+    url: str | None = None  # the task in HubSpot
+
+    @property
+    def done(self) -> bool:
+        return self.status == DONE
+
+
+@dataclass(frozen=True)
+class TaskList:
+    """One list: the tasks kept, in the read's order, and how many more HubSpot has."""
+
+    tasks: tuple[TaskItem, ...]
+    more: int = 0
+
+    @property
+    def total(self) -> int:
+        return len(self.tasks) + self.more
+
+
+def exact_ms(moment: datetime) -> str:
+    """A time as HubSpot's milliseconds since 1970, worked out exactly (a float can be one
+    millisecond out), so a time read and sent back is the very same time."""
+    return str((moment.astimezone(UTC) - EPOCH) // timedelta(milliseconds=1))
+
+
+def item_of(record: HubSpotObject) -> TaskItem:
+    """A searched or read task as the Tasks page keeps it, whoever owns it, done or not. Its
+    subject is one line with email addresses and phone numbers blanked."""
+    status = (record.text(STATUS) or "").strip().upper() or OPEN
+    return TaskItem(
+        id=record.id,
+        subject=subject_of(record.text(SUBJECT)),
+        kind=KINDS.get((record.text("hs_task_type") or "").strip().upper(), "todo"),
+        status=status,
+        priority=PRIORITIES.get((record.text("hs_task_priority") or "").strip().upper()),
+        due_at=moment_of(record.text(DUE)),
+        owner_id=(record.text(OWNER) or "").strip() or None,
+        done_at=moment_of(record.text(DONE_AT)) if status == DONE else None,
+        made_at=moment_of(record.text(MADE_AT)),
+        url=record.url,
+    )
+
+
+async def _search(
+    hubspot: HubSpot,
+    filters: Sequence[Filter],
+    *,
+    cap: int,
+    sort_by: str,
+    descending: bool = True,
+) -> tuple[list[HubSpotObject], int]:
+    """Up to `cap` tasks, page by page (100 a page), each once, and how many HubSpot has."""
+    found: dict[str, HubSpotObject] = {}
+    total = 0
+    after: str | None = None
+    while len(found) < cap:
+        page = await hubspot.search_objects(
+            "tasks",
+            filters=filters,
+            properties=LIST_FIELDS,
+            sort_by=sort_by,
+            descending=descending,
+            after=after,
+            limit=min(LIST_PAGE, cap - len(found)),
+        )
+        for record in page.results:
+            found.setdefault(record.id, record)
+        total = max(total, page.total or 0)
+        after = page.after
+        if not after or not page.results:
+            break
+    return list(found.values())[:cap], max(total, len(found))
+
+
+def _owners(owner_ids: Iterable[str]) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(owner.strip() for owner in owner_ids if owner and owner.strip()))
+
+
+def _owned_by(owners: tuple[str, ...]) -> Filter:
+    if len(owners) == 1:
+        return Filter(OWNER, "EQ", owners[0])
+    return Filter(OWNER, "IN", values=owners)
+
+
+async def _with_companies(
+    hubspot: HubSpot, items: Sequence[TaskItem], companies: bool
+) -> tuple[TaskItem, ...]:
+    """Each task with its company: one batch read of links, 100 tasks a request."""
+    if not companies or not items:
+        return tuple(items)
+    links = await hubspot.linked("tasks", "companies", [item.id for item in items])
+    return tuple(replace(item, company_id=company_of(links.get(item.id, ()))) for item in items)
+
+
+def _cap(cap: int) -> int:
+    return max(1, min(cap, LIST_CAP))
+
+
+async def open_tasks_of(
+    hubspot: HubSpot,
+    owner_ids: Sequence[str],
+    *,
+    cap: int = LIST_CAP,
+    companies: bool = True,
+) -> TaskList:
+    """The open tasks of these owners (mine, or my teams' owners), of any date, up to `cap`:
+    those with no due date first (newest made first), then the latest due first. Two searches,
+    100 a page: no due date, then a due date. `more`: how many HubSpot has past the cap (the
+    oldest overdue ones). Each task is checked again in code: one owned by someone else, or
+    done, is never kept. With `companies`, one more request reads their companies. Raises
+    `HubSpotMissingScope` when the key can't read tasks, and any other `HubSpotError` when
+    HubSpot doesn't answer."""
+    owners = _owners(owner_ids)[:OWNERS_A_SEARCH]
+    if not owners:
+        return TaskList(())
+    cap = _cap(cap)
+    open_ones = [_owned_by(owners), Filter(STATUS, "NEQ", DONE)]
+    no_date, no_date_total = await _search(
+        hubspot, [*open_ones, Filter(DUE, "NOT_HAS_PROPERTY")], cap=cap, sort_by=MADE_AT
+    )
+    room = cap - len(no_date)
+    dated, dated_total = await _search(  # with no room left, it still counts them for `more`
+        hubspot, [*open_ones, Filter(DUE, "HAS_PROPERTY")], cap=max(1, room), sort_by=DUE
+    )
+    found = [item_of(record) for record in (*no_date, *dated[: max(0, room)])]
+    kept = [item for item in found if item.owner_id in owners and not item.done]
+    tasks = await _with_companies(hubspot, kept, companies)
+    more = max(0, no_date_total + dated_total - len(found))
+    log.info(
+        "hubspot_task_list",
+        extra={"read": "open", "owners": len(owners), "tasks": len(tasks), "more": more},
+    )
+    return TaskList(tasks=tasks, more=more)
+
+
+def _done_since(owner_id: str, since: datetime) -> list[Filter]:
+    return [
+        Filter(OWNER, "EQ", owner_id),
+        Filter(STATUS, "EQ", DONE),
+        Filter(DONE_AT, "GTE", exact_ms(since)),
+    ]
+
+
+async def done_tasks(
+    hubspot: HubSpot,
+    owner_id: str,
+    *,
+    since: datetime,
+    cap: int = LIST_CAP,
+    companies: bool = True,
+) -> TaskList:
+    """The owner's tasks done since `since` (Done lately: the last 14 days), newest done first,
+    up to `cap`, 100 a page. `more`: how many more HubSpot has. Raises as `open_tasks_of`."""
+    owner = owner_id.strip()
+    if not owner:
+        return TaskList(())
+    found, total = await _search(hubspot, _done_since(owner, since), cap=_cap(cap), sort_by=DONE_AT)
+    items = [item_of(record) for record in found]
+    kept = [
+        item
+        for item in items
+        if item.owner_id == owner and item.done and (item.done_at is None or item.done_at >= since)
+    ]
+    tasks = await _with_companies(hubspot, kept, companies)
+    more = max(0, total - len(found))
+    log.info("hubspot_task_list", extra={"read": "done", "tasks": len(tasks), "more": more})
+    return TaskList(tasks=tasks, more=more)
+
+
+async def done_count(hubspot: HubSpot, owner_id: str, *, since: datetime) -> int:
+    """How many of the owner's tasks were done since `since`, like "3 tasks done today" (My
+    week, PLAN-V33 T4-1): one search that asks for one task and keeps HubSpot's count. Raises as
+    `open_tasks_of`."""
+    owner = owner_id.strip()
+    if not owner:
+        return 0
+    page = await hubspot.search_objects(
+        "tasks",
+        filters=_done_since(owner, since),
+        properties=(STATUS,),
+        sort_by=DONE_AT,
+        descending=True,
+        limit=1,
+    )
+    return page.total if page.total is not None else len(page.results)
+
+
+async def tasks_by_ids(
+    hubspot: HubSpot,
+    task_ids: Sequence[str],
+    *,
+    open_only: bool = False,
+    cap: int = LIST_CAP,
+    companies: bool = True,
+) -> TaskList:
+    """These tasks as HubSpot has them now (Assigned by me), in the order given (newest first),
+    up to `cap` ids, 100 ids a search. A task HubSpot doesn't have (deleted) is left out, and
+    so is a done one with `open_only`. `more`: the ids past the cap, which aren't read. Raises
+    as `open_tasks_of`."""
+    ids = list(dict.fromkeys(i.strip() for i in task_ids if i.strip().isascii()))
+    ids = [task_id for task_id in ids if task_id.isdigit()]
+    wanted = ids[: _cap(cap)]
+    found: dict[str, HubSpotObject] = {}
+    for start in range(0, len(wanted), IDS_A_SEARCH):
+        chunk = tuple(wanted[start : start + IDS_A_SEARCH])
+        filters = [Filter(OBJECT_ID, "IN", values=chunk)]
+        if open_only:
+            filters.append(Filter(STATUS, "NEQ", DONE))
+        records, _ = await _search(hubspot, filters, cap=len(chunk), sort_by=DUE)
+        found.update((record.id, record) for record in records if record.id in chunk)
+    items = [item_of(found[task_id]) for task_id in wanted if task_id in found]
+    kept = [item for item in items if not (open_only and item.done)]
+    tasks = await _with_companies(hubspot, kept, companies)
+    more = len(ids) - len(wanted)
+    log.info("hubspot_task_list", extra={"read": "ids", "tasks": len(tasks), "more": more})
+    return TaskList(tasks=tasks, more=more)
+
+
 # --- Done and reopen (T1-4) ----------------------------------------------------------------------
 
 STATUS_STEP: Final = "status"
@@ -224,10 +494,11 @@ class NotYourTask(Exception):
 @dataclass(frozen=True)
 class StatusChange:
     """A Done or a reopen: the write, as the log has it, and the task as it is now (None once it
-    is done)."""
+    is done). `item`: the task as the Tasks page lists it now, done or not (PLAN-V33 T3-2)."""
 
     write: WriteOut
     task: OpenTask | None
+    item: TaskItem | None = None
 
 
 def _digits(task_id: str) -> str:
@@ -365,7 +636,7 @@ async def set_status(
         extra={"write_id": str(saved.id), "task_id": task_id, "status": step.status},
     )
     now = HubSpotObject(id=found.id, properties={**found.properties, STATUS: target}, url=found.url)
-    return StatusChange(write=write_out(saved), task=task_of(now, owner_id))
+    return StatusChange(write=write_out(saved), task=task_of(now, owner_id), item=item_of(now))
 
 
 async def _status_step(hubspot: HubSpot, task_id: str, *, current: str, target: str) -> StepResult:
@@ -398,3 +669,215 @@ async def _checked(hubspot: HubSpot, task_id: str, target: str) -> StepResult:
     if (found.text(STATUS) or "").strip().upper() == target:
         return StepResult(step=STATUS_STEP, status="done", detail=FOUND_DETAIL, hubspot_id=task_id)
     return StepResult(step=STATUS_STEP, status="failed", detail=NOT_THERE_DETAIL)
+
+
+# --- One task, and Move it to (PLAN-V33 T3-3) -----------------------------------------------------
+
+NOTE: Final = "hs_task_body"  # the task's note (HTML): read for one task at a time, never logged
+NOTE_CHARS: Final = 1_000  # the most of a note the side panel shows (choice 18, TBC)
+PANEL_FIELDS: Final = (*LIST_FIELDS, NOTE)
+DUE_STEP: Final = "due"
+DUE_SUBJECT: Final = "task_due"  # the write's subject: task_due:<task id>:<a fresh key>
+DUE_LABEL: Final = "Due"
+MOVED_DETAIL: Final = "Moved the task."
+ALREADY_DUE_DETAIL: Final = "HubSpot has this task due then already, so nothing was sent."
+MOVE_UNREAD_DETAIL: Final = (
+    "HubSpot didn't answer, so the move may or may not be there. Sending it again is safe: a "
+    "due time sent twice changes nothing."
+)
+
+
+def note_of(body: str | None) -> str | None:
+    """A task's note as plain text, with email addresses and phone numbers blanked, cut to
+    1,000 characters. None when it has none. Never logged."""
+    text = plain(body)
+    if text is None:
+        return None
+    text = without_contact_details(text).strip()
+    if len(text) > NOTE_CHARS:
+        text = f"{text[: NOTE_CHARS - 3].rstrip()}..."
+    return text or None
+
+
+@dataclass(frozen=True)
+class OneTask:
+    """One task for the side panel: as the page lists it, its note, and its deals' ids."""
+
+    item: TaskItem
+    note: str | None
+    deal_ids: tuple[str, ...] = ()
+
+
+async def one_task(hubspot: HubSpot, task_id: str) -> OneTask | None:
+    """One task, read for the side panel: its fields and its note, then its links to companies
+    and to deals (three requests). None: HubSpot has no such task. Raises `TaskNotFound` for an
+    id HubSpot can't have, `HubSpotMissingScope` when the key can't read tasks, and any other
+    `HubSpotError` when HubSpot doesn't answer. The deals' links are a help only: when they
+    can't be read, the task comes with no deal ids."""
+    task_id = _digits(task_id)
+    found = await hubspot.get_object("tasks", task_id, properties=PANEL_FIELDS)
+    if found is None:
+        return None
+    companies = await hubspot.linked("tasks", "companies", [task_id])
+    try:
+        deals = await hubspot.linked("tasks", "deals", [task_id])
+    except HubSpotError as error:
+        log.warning("hubspot_task_deals_failed", extra={"error": type(error).__name__})
+        deals = {}
+    item = replace(item_of(found), company_id=company_of(companies.get(task_id, ())))
+    deal_ids = tuple(link.id for link in deals.get(task_id, ()))
+    log.info("hubspot_task_read", extra={"task_id": task_id, "deals": len(deal_ids)})
+    return OneTask(item=item, note=note_of(found.text(NOTE)), deal_ids=deal_ids)
+
+
+@dataclass(frozen=True)
+class DueChange:
+    """A move: the write, as the log has it, the task as it is now, and its due time before
+    (Undo sends it back). None: it had no due date."""
+
+    write: WriteOut
+    item: TaskItem
+    old_due_at: datetime | None
+
+
+def day_words(moment: datetime) -> str:
+    """A due time's day in Contour's time, as the writer words a task's: "Fri 6 Nov 2026"."""
+    day = moment.astimezone(CONTOUR_ZONE).date()
+    return f"{WEEKDAYS[day.weekday()]} {day.day} {MONTHS[day.month - 1]} {day.year}"
+
+
+def _due_plan(
+    found: HubSpotObject,
+    *,
+    current: str | None,
+    target: str,
+    due_at: datetime,
+    owner_id: str,
+    company: tuple[str, str] | None,
+) -> dict[str, Any]:
+    """What the log keeps: the task in words with its new day, and its due time now and the one
+    to send, as HubSpot's milliseconds."""
+    same = current == target
+    plan = WritePlan(
+        kind="task",
+        action="update",
+        company_id=company[0] if company is not None else None,
+        company_name=company[1] if company is not None else NO_COMPANY,
+        company_url=None,
+        domain=None,
+        fields=[
+            FieldChange(
+                property=DUE,
+                label=DUE_LABEL,
+                value=target,
+                current=current,
+                write=not same,
+                reason=ALREADY_DUE_DETAIL if same else None,
+            )
+        ],
+        list_name=None,
+        list_id=None,
+        owner_id=owner_id,
+        tasks=[f"{subject_of(found.text(SUBJECT))}, due {day_words(due_at)}."],
+    )
+    return plan.model_dump(mode="json") | {"task_id": found.id}
+
+
+async def move_task(
+    session: AsyncSession,
+    hubspot: HubSpot,
+    *,
+    app: str,
+    task_id: str,
+    owner_id: str,
+    due_at: datetime,
+    company: tuple[str, str] | None = None,
+) -> DueChange:
+    """Moves the rep's task to `due_at` (its due date, `hs_timestamp`), once it is read again
+    and is theirs. `company` (its id and name), when known, goes in the log. The caller holds no
+    database connection: this commits as it goes.
+
+    Raises `HubSpotWritesOff` while writing is off (before anything is read), `TaskNotFound`,
+    `NotYourTask`, and any `HubSpotError` from reading the task. A send HubSpot refuses or doesn't
+    answer is the write's failed step, never raised."""
+    task_id = _digits(task_id)
+    if not getattr(hubspot, "writes_allowed", False):
+        raise HubSpotWritesOff
+    found = await hubspot.get_object("tasks", task_id, properties=LIST_FIELDS)
+    if found is None:
+        raise TaskNotFound(task_id)
+    if (found.text(OWNER) or "").strip() != owner_id:
+        raise NotYourTask(task_id)
+    old = moment_of(found.text(DUE))
+    current = exact_ms(old) if old is not None else None
+    target = exact_ms(due_at)
+    plan = _due_plan(
+        found, current=current, target=target, due_at=due_at, owner_id=owner_id, company=company
+    )
+    row = await save_preview(
+        session,
+        None,
+        app=app,
+        subject=f"{DUE_SUBJECT}:{task_id}:{uuid.uuid4().hex[:12]}",
+        plan=plan,
+        company_id=company[0] if company is not None else None,
+        url=found.url,
+    )
+    claimed = await claim_write(session, row)
+    claim = Claim.of(claimed)
+    step = await _due_step(hubspot, task_id, current=current, target=target)
+    await claim.save(
+        session,
+        {
+            "result": steps_json([step]),
+            "status": status_of([step]),
+            "error": error_of([step]),
+            "finished_at": datetime.now(UTC),
+        },
+    )
+    saved = await session.get(HubSpotWrite, claimed.id, populate_existing=True)
+    if saved is None:  # pragma: no cover - a write is never removed
+        raise TaskNotFound(task_id)
+    log.info(
+        "hubspot_task_due",
+        extra={"write_id": str(saved.id), "task_id": task_id, "status": step.status},
+    )
+    landed = step.status == "done"
+    properties = {**found.properties, DUE: target} if landed else found.properties
+    now = HubSpotObject(id=found.id, properties=properties, url=found.url)
+    return DueChange(write=write_out(saved), item=item_of(now), old_due_at=old)
+
+
+async def _due_step(
+    hubspot: HubSpot, task_id: str, *, current: str | None, target: str
+) -> StepResult:
+    """Sends the due time, unless the task has it already. A send that timed out is checked by
+    reading the task again."""
+    if current == target:
+        return StepResult(
+            step=DUE_STEP, status="done", detail=ALREADY_DUE_DETAIL, hubspot_id=task_id
+        )
+    try:
+        await hubspot.update_object("tasks", task_id, {DUE: target})
+    except HubSpotWriteUncertain:
+        return await _due_checked(hubspot, task_id, target)
+    except HubSpotNotFound:
+        return StepResult(step=DUE_STEP, status="failed", detail=GONE_DETAIL)
+    except HubSpotError as error:
+        return failed_step(DUE_STEP, error)
+    return StepResult(step=DUE_STEP, status="done", detail=MOVED_DETAIL, hubspot_id=task_id)
+
+
+async def _due_checked(hubspot: HubSpot, task_id: str, target: str) -> StepResult:
+    """After a move that timed out: the task is read again. The time there: done. Not there:
+    failed, and sending it again is safe."""
+    try:
+        found = await hubspot.get_object("tasks", task_id, properties=[DUE])
+    except HubSpotError:
+        return StepResult(step=DUE_STEP, status="failed", detail=MOVE_UNREAD_DETAIL)
+    if found is None:
+        return StepResult(step=DUE_STEP, status="failed", detail=GONE_DETAIL)
+    there = moment_of(found.text(DUE))
+    if there is not None and exact_ms(there) == target:
+        return StepResult(step=DUE_STEP, status="done", detail=FOUND_DETAIL, hubspot_id=task_id)
+    return StepResult(step=DUE_STEP, status="failed", detail=NOT_THERE_DETAIL)

@@ -472,7 +472,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Tasks
+         * @description The Tasks page (PLAN-V33 T3-2): one view's open HubSpot tasks of any date, those with no due date too, at most 500 (TBC; `more` counts the oldest overdue ones past it). `view`: `mine` (the default); `team`, the owners in my HubSpot teams, me included, as Meetings' My team (`team_state` says why it is empty); or `assigned`, the tasks Contour made in my name for someone else (an Assistant task, a pre-read's tasks on the forms I sent, and my call logs' follow-ups), read from HubSpot by id: only the open ones someone else owns. Tasks made in HubSpot itself aren't in `assigned`. `tasks` come in five groups by Melbourne days: overdue, today, this_week (to Sunday), later and no_date. `done` (Mine only): Done lately, my tasks done in the last 14 days (TBC), newest done first. Each task has its subject, type, due time, status, owner, company and `can_change` (my own, and not a Viewer). Every task up to the cap comes, so the type filter and the search work on the page. Read from HubSpot (free: a few searches, 100 tasks a page, and their companies) and kept for 5 minutes a view; `fresh=true` (Sync) reads again, but HubSpot is asked at most once a minute a view. A Done, an Open again, a Move or a new task made here or on Today shows at once. `state` and `sentence` work as Today's `tasks_state` and `tasks_sentence`. No email address or phone number. No Claude request: it is free. Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may read it.
+         */
+        get: operations["read_assistant_tasks"];
         put?: never;
         /**
          * Add a task
@@ -505,6 +509,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/companies/assistant/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One task, for its side panel
+         * @description The Tasks page's side panel (PLAN-V33 T3-3): the task as the list shows it and its note, read from HubSpot just now (three free requests: the task, its company and its deals). `note`: plain text with email addresses and phone numbers left out, at most 1,000 characters (TBC); it is read for this one task only and never logged. From our copy: the company's `last_contact`, the `deal` (name, stage and amount: the one the task is linked to, else the company's only open deal), the owner, and `made_by` when Contour made it. It opens for my own task, a task of someone in my HubSpot teams (as My team), and a task Contour made in my name; any other: 403 `task_not_open`. 404 `task_not_found`. 503 `hubspot_not_connected`, `hubspot_no_access` (HubSpot won't let Contour read tasks) or `hubspot_unavailable`. No Claude request: it is free. Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may read it.
+         */
+        get: operations["read_assistant_task"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/companies/assistant/tasks/{task_id}/done": {
         parameters: {
             query?: never;
@@ -516,9 +540,29 @@ export interface paths {
         put?: never;
         /**
          * Tick a task done
-         * @description Ticks my HubSpot task done at once (choice 7: Undo is reopen). HubSpot is read first: a task that isn't mine is never changed (403 `not_your_task`). A task done already sends nothing. Each change is a row in HubSpot's write log. Today shows it at once. 404 `task_not_found`. 409 `hubspot_writing_off` while HubSpot can't be written, `no_hubspot_link` when my account has no HubSpot owner linked. 502 `task_not_changed` when HubSpot didn't take it (trying again is safe). 503 `hubspot_unavailable`. A Viewer gets 403 `viewer_read_only`.
+         * @description Ticks my HubSpot task done at once (choice 7: Undo is reopen). HubSpot is read first: a task that isn't mine is never changed (403 `not_your_task`). A task done already sends nothing. Each change is a row in HubSpot's write log. Today and Tasks show it at once. 404 `task_not_found`. 409 `hubspot_writing_off` while HubSpot can't be written, `no_hubspot_link` when my account has no HubSpot owner linked. 502 `task_not_changed` when HubSpot didn't take it (trying again is safe). 503 `hubspot_unavailable`. A Viewer gets 403 `viewer_read_only`.
          */
         post: operations["tick_assistant_task_done"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/companies/assistant/tasks/{task_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a task to another day
+         * @description Move it to (PLAN-V33 T3-3): writes my HubSpot task's due date (`hs_timestamp`) at 9:00 am on the day picked (`day`), Melbourne time, as a new task is; or, for Undo, the exact time `due_at` (the answer's `old_due_at`). HubSpot is read first: a task that isn't mine is never changed (403 `not_your_task`). A task due then already sends nothing (`changed` false). Each move is a row in HubSpot's write log. Today and Tasks show it at once. 404 `task_not_found`. 409 `hubspot_writing_off` while HubSpot can't be written (nothing is sent), `no_hubspot_link` when my account has no HubSpot owner linked. 422 `move_needs_a_day` (neither `day` nor `due_at`, or both), `task_in_past`, `day_out_of_range`. 502 `task_not_changed` when HubSpot didn't take it (trying again is safe). 503 `hubspot_unavailable`. A Viewer gets 403 `viewer_read_only`.
+         */
+        post: operations["move_assistant_task"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4507,6 +4551,210 @@ export interface components {
              * @example Send Sample Logistics the floor plan
              */
             subject: string;
+        };
+        /**
+         * AssistantTaskItem
+         * @description One task on the Tasks page. Never an email address or a phone number.
+         */
+        AssistantTaskItem: {
+            /**
+             * Can Change
+             * @description Done, Open again and Move it to work on it: it is my own task, and my account isn't a Viewer. false: read-only, like 'Only Jo Sample can change this task.'
+             */
+            can_change: boolean;
+            /** @description Its company, when it is linked to one in our HubSpot copy (Open the company: its page is /companies/<key>) */
+            company: components["schemas"]["TodayCompany"] | null;
+            /**
+             * Done At
+             * @description When it was ticked done, when HubSpot says (Done lately). null: open
+             */
+            done_at: string | null;
+            /**
+             * Due
+             * @description The day it is due, Melbourne time. null: no due date
+             */
+            due: string | null;
+            /**
+             * Due At
+             * @description HubSpot's due time. null: no due date
+             */
+            due_at: string | null;
+            /**
+             * Group
+             * @description overdue (due before today), today, this_week (after today, to Sunday), later, no_date (no due date): Melbourne days. done: in Done lately
+             * @enum {string}
+             */
+            group: "overdue" | "today" | "this_week" | "later" | "no_date" | "done";
+            /**
+             * Hubspot Url
+             * @description The task in HubSpot, when HubSpot gave it (Write the email opens it)
+             */
+            hubspot_url: string | null;
+            /**
+             * Id
+             * @description HubSpot's task id
+             */
+            id: string;
+            /**
+             * Kind
+             * @description HubSpot's task type: call, email or todo (the filters' Calls, Emails and To-dos)
+             * @enum {string}
+             */
+            kind: "call" | "email" | "todo";
+            /** @description Who the task is for. null: nobody in HubSpot */
+            owner: components["schemas"]["TaskOwner"] | null;
+            /** Priority */
+            priority: ("high" | "medium" | "low") | null;
+            /**
+             * Status
+             * @description HubSpot's status: NOT_STARTED, IN_PROGRESS, WAITING, DEFERRED, or COMPLETED in Done lately
+             */
+            status: string;
+            /**
+             * Subject
+             * @description One line, with email addresses and phone numbers left out
+             */
+            subject: string;
+        };
+        /**
+         * AssistantTaskMoveIn
+         * @description Move it to: a day (Tomorrow, Next Monday or Pick a day), or Undo's exact time.
+         */
+        AssistantTaskMoveIn: {
+            /**
+             * Day
+             * @description The day picked: the task is due at 9:00 am that day, Melbourne time, as a new task is. Today or later
+             * @example 2026-12-09
+             */
+            day?: string | null;
+            /**
+             * Due At
+             * @description Undo: the exact due time to put back, the move's `old_due_at`, with its time zone (one without is read as UTC). Send `day` or `due_at`, not both
+             */
+            due_at?: string | null;
+        };
+        /**
+         * AssistantTaskMoved
+         * @description A task moved to another day.
+         */
+        AssistantTaskMoved: {
+            /**
+             * Changed
+             * @description false: HubSpot had that due time already, so nothing was sent
+             */
+            changed: boolean;
+            /**
+             * Old Due At
+             * @description Its due time before the move: Undo sends it back as `due_at`. null: it had no due date, so there is no Undo
+             */
+            old_due_at: string | null;
+            /**
+             * Sentence
+             * @description The toast's words, like 'Moved to Wednesday 9 Dec.', or 'It's due Wednesday 9 Dec already.' when nothing was sent
+             */
+            sentence: string;
+            /** @description The task as it is now, in its new group */
+            task: components["schemas"]["AssistantTaskItem"];
+            /**
+             * Write Id
+             * Format: uuid
+             * @description The move's row in HubSpot's write log
+             */
+            write_id: string;
+        };
+        /**
+         * AssistantTaskPanel
+         * @description One task's side panel (choice 18). Free: no Claude request.
+         */
+        AssistantTaskPanel: {
+            /** @description From our copy: the deal the task is linked to in HubSpot, else the company's only open deal. null: neither */
+            deal: components["schemas"]["TaskDeal"] | null;
+            /**
+             * Last Contact
+             * @description The company's last contact (a Melbourne day), from our copy, as Today counts it. null: no company, or none known
+             */
+            last_contact: string | null;
+            /**
+             * Made At
+             * @description When Contour made it. null: not known
+             */
+            made_at: string | null;
+            /**
+             * Made By
+             * @description Who made the task in Contour, when Contour knows (an Assistant task, a pre-read sent, a call log's follow-up): their name. null: made in HubSpot, or not known
+             */
+            made_by: string | null;
+            /**
+             * Note
+             * @description The task's note from HubSpot, as plain text with email addresses and phone numbers left out, at most 1,000 characters (TBC). null: it has none
+             */
+            note: string | null;
+            /** @description The task as the list shows it, read just now */
+            task: components["schemas"]["AssistantTaskItem"];
+        };
+        /**
+         * AssistantTasks
+         * @description The Tasks page: one view's open tasks of any date, in five groups, then Done lately for
+         *     Mine. Free: no Claude request.
+         */
+        AssistantTasks: {
+            /**
+             * Cap
+             * @description The most open tasks a view lists: 500 (TBC)
+             */
+            cap: number;
+            /**
+             * Checked At
+             * Format: date-time
+             * @description When the tasks shown were read from HubSpot. When none could be read: when this answer was made
+             */
+            checked_at: string;
+            /**
+             * Done
+             * @description Mine only: Done lately, my tasks done in the last `done_days` days, newest done first, each with Open again. Empty for My team and Assigned by me
+             */
+            done: components["schemas"]["AssistantTaskItem"][];
+            /**
+             * Done Days
+             * @description The days Done lately looks back: 14 (TBC)
+             */
+            done_days: number;
+            /**
+             * Done More
+             * @description Done lately: more past the cap, which aren't listed
+             */
+            done_more: number;
+            /**
+             * More
+             * @description Open tasks HubSpot has past the cap (the oldest overdue ones). Over 0: 'Showing the first 500 tasks.'
+             */
+            more: number;
+            /**
+             * Sentence
+             * @description Plain words when the tasks can't show, show from an earlier read, or My team is empty. null: nothing to say
+             */
+            sentence: string | null;
+            /**
+             * State
+             * @description As Today's `tasks_state`: ok; no_owner (my account isn't linked to HubSpot, or nobody is signed in); no_access (HubSpot won't let Contour read tasks); off (HubSpot isn't connected); failed (HubSpot didn't answer, and no earlier read is kept); none (my account has no HubSpot user, so Mine and My team aren't read, as Today). Assigned by me goes by my Contour account, so it reads even then
+             * @enum {string}
+             */
+            state: "ok" | "no_owner" | "no_access" | "off" | "failed" | "none";
+            /**
+             * Tasks
+             * @description The open tasks in their groups, in this order: overdue, today, this_week, later, no_date. Each group soonest due first; no_date newest made first. Every task up to the cap comes, so the type filter and the search work on the page
+             */
+            tasks: components["schemas"]["AssistantTaskItem"][];
+            /**
+             * Team State
+             * @description My team only, as Meetings says it: ready, not_linked, no_team or none_in_hubspot (both empty). null for Mine and Assigned by me
+             */
+            team_state: ("ready" | "not_linked" | "no_team" | "none_in_hubspot") | null;
+            /**
+             * View
+             * @enum {string}
+             */
+            view: "mine" | "team" | "assigned";
         };
         /**
          * AutomaticLookBack
@@ -15805,7 +16053,7 @@ export interface components {
             status: "done" | "failed" | "uncertain" | "skipped";
             /**
              * Step
-             * @description company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again); fields (a deal's empty fields filled, PLAN-V29)
+             * @description company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again); due (a task moved to another day, PLAN-V33); fields (a deal's empty fields filled, PLAN-V29)
              * @example task:1
              */
             step: string;
@@ -16162,6 +16410,41 @@ export interface components {
              *     ]
              */
             presets: number[];
+        };
+        /** TaskDeal */
+        TaskDeal: {
+            /**
+             * Amount Aud
+             * @description A$. null: HubSpot has no amount
+             */
+            amount_aud: string | null;
+            /** Hubspot Url */
+            hubspot_url: string | null;
+            /**
+             * Id
+             * @description HubSpot's deal id: its page on the Deals tab
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Stage
+             * @description Its stage, like 'Qualified Deal'
+             */
+            stage: string | null;
+        };
+        /** TaskOwner */
+        TaskOwner: {
+            /**
+             * Id
+             * @description HubSpot's owner id
+             */
+            id: string;
+            /**
+             * Name
+             * @description Their name in our copy of HubSpot, else 'HubSpot owner <id>'. Never an email address
+             */
+            name: string;
         };
         /** TbcNote */
         TbcNote: {
@@ -17934,7 +18217,7 @@ export interface components {
             fields: components["schemas"]["FieldChange"][];
             /**
              * Kind
-             * @description company: the Lead Finder's send (a company, a note, a list). activity: a call, field changes, follow-up tasks and a note on one company (PLAN-V17). task: one task ticked done or opened again (PLAN-V22). deal: a deal's empty fields filled (PLAN-V29)
+             * @description company: the Lead Finder's send (a company, a note, a list). activity: a call, field changes, follow-up tasks and a note on one company (PLAN-V17). task: one task ticked done or opened again (PLAN-V22), or moved to another day (PLAN-V33). deal: a deal's empty fields filled (PLAN-V29)
              * @default company
              * @enum {string}
              */
@@ -20934,6 +21217,130 @@ export interface operations {
             };
         };
     };
+    read_assistant_tasks: {
+        parameters: {
+            query?: {
+                /** @description mine (the default), team (My team) or assigned */
+                view?: "mine" | "team" | "assigned";
+                /** @description Sync: read the tasks from HubSpot again (at most once a minute) */
+                fresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantTasks"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     add_assistant_task: {
         parameters: {
             query?: never;
@@ -21195,6 +21602,128 @@ export interface operations {
             };
         };
     };
+    read_assistant_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description HubSpot's task id */
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantTaskPanel"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     tick_assistant_task_done: {
         parameters: {
             query?: never;
@@ -21213,6 +21742,132 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    move_assistant_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description HubSpot's task id */
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantTaskMoveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantTaskMoved"];
+                };
             };
             /** @description The request can't be understood */
             400: {

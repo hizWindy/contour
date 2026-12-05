@@ -294,10 +294,22 @@ class AccountInfo:
 class Filter:
     """One search filter, like hs_lastmodifieddate GTE <milliseconds>. CONTAINS_TOKEN (PLAN-V23
     T1-3): a word of the field is the value, where * stands for any letters (sample* finds
-    Sample Logistics); how HubSpot splits a field into words is TBC."""
+    Sample Logistics); how HubSpot splits a field into words is TBC. NOT_HAS_PROPERTY (PLAN-V33
+    T3-1): the field is empty, like a task with no due date."""
 
     property: str
-    operator: Literal["EQ", "NEQ", "GT", "GTE", "LT", "LTE", "HAS_PROPERTY", "IN", "CONTAINS_TOKEN"]
+    operator: Literal[
+        "EQ",
+        "NEQ",
+        "GT",
+        "GTE",
+        "LT",
+        "LTE",
+        "HAS_PROPERTY",
+        "NOT_HAS_PROPERTY",
+        "IN",
+        "CONTAINS_TOKEN",
+    ]
     value: str | None = None
     values: tuple[str, ...] = ()
 
