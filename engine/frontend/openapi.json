@@ -21896,8 +21896,13 @@
         "type": "object"
       },
       "ReviewAction": {
-        "description": "What to do this week: the action first, then its reason (PLAN-V32 choice 13).",
+        "description": "What to do this week: the action first, then its reason (PLAN-V32 choice 13). Claude's, or\nthe free checks' when Claude's has no source we have (`from_checks`, choice 20).",
         "properties": {
+          "from_checks": {
+            "description": "True: Claude's review left no This week, so this is the top flag's action or the stage's first playbook step, from the deal's free checks. Show it as 'From the deal's checks', never as AI. False for Claude's, and on reviews made before PLAN-V32",
+            "title": "From Checks",
+            "type": "boolean"
+          },
           "kind": {
             "anyOf": [
               {
@@ -21994,7 +21999,7 @@
                 "type": "null"
               }
             ],
-            "description": "What to do this week. None: nothing kept and nothing to fall back on"
+            "description": "What to do this week: Claude's, or the deal's checks' when Claude's has no source we have (`from_checks`). None: neither has one (no flag, and a stage the playbook doesn't list), and on some reviews made before PLAN-V32"
           },
           "where_it_stands": {
             "description": "Up to 3 short lines from the calls: what the client wants, the budget, and what's blocking, like 'Budget of about A$1.2M, said on the 19 Oct call'. Empty on reviews made before PLAN-V32",

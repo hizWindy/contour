@@ -12845,9 +12845,15 @@ export interface components {
         };
         /**
          * ReviewAction
-         * @description What to do this week: the action first, then its reason (PLAN-V32 choice 13).
+         * @description What to do this week: the action first, then its reason (PLAN-V32 choice 13). Claude's, or
+         *     the free checks' when Claude's has no source we have (`from_checks`, choice 20).
          */
         ReviewAction: {
+            /**
+             * From Checks
+             * @description True: Claude's review left no This week, so this is the top flag's action or the stage's first playbook step, from the deal's free checks. Show it as 'From the deal's checks', never as AI. False for Claude's, and on reviews made before PLAN-V32
+             */
+            from_checks?: boolean;
             /**
              * Kind
              * @description email: writing to someone (Draft the email). call: phoning someone (Call). task: anything else (Make it a task). None on reviews made before PLAN-V32
@@ -12891,7 +12897,7 @@ export interface components {
              * @description Up to 3 next steps, the most useful first
              */
             next_steps: components["schemas"]["ReviewStep"][];
-            /** @description What to do this week. None: nothing kept and nothing to fall back on */
+            /** @description What to do this week: Claude's, or the deal's checks' when Claude's has no source we have (`from_checks`). None: neither has one (no flag, and a stage the playbook doesn't list), and on some reviews made before PLAN-V32 */
             this_week: components["schemas"]["ReviewAction"] | null;
             /**
              * Where It Stands

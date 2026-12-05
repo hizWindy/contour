@@ -19,6 +19,9 @@ line with no real fact id is dropped and counted, a step's why too (the step sta
 field's line names one of the stage's missing fields, once; a review saved before this step still
 shows, with empty lists and no kinds, whys or fields.
 
+PLAN-V32 T2-1 (choice 20): a review with no This week of Claude's gets the checks' one, marked
+`from_checks`, with the fact it rests on; with none from the checks either, it stays empty.
+
 Made-up names only (Northwind, Jo Sample, Priya Nair, Dana Reid).
 """
 
@@ -29,6 +32,7 @@ from datetime import UTC, date, datetime
 from apps.companies.deals.checks import DealChecks
 from apps.companies.deals.models import DealReview
 from apps.companies.deals.review import (
+    CALL_FLAGS,
     LINE_CHARS,
     MAX_ASK,
     MAX_WHERE,
@@ -42,6 +46,7 @@ from apps.companies.deals.review import (
     AnswerMissing,
     AnswerStep,
     DealReviewAnswer,
+    FromChecks,
     ReviewPack,
     check_answer,
     for_claude,
@@ -50,6 +55,7 @@ from apps.companies.deals.review import (
     review_prompt,
     who_was_on,
 )
+from apps.companies.deals.service import NEXT_STEPS
 from apps.companies.facts import COMPANY_MARK
 from core.claude.forms import form_size
 from core.hubspot.people import NO_NAME
@@ -232,7 +238,7 @@ def test_a_line_with_no_fact_id_we_have_is_dropped() -> None:
     ]
     assert body.this_week is not None
     assert body.this_week.text == "Call Jo Sample at Northwind about the floors."
-    assert body.this_week.kind == "call"
+    assert body.this_week.kind == "call" and body.this_week.from_checks is False  # Claude's
     assert [(step.text, step.kind, step.why) for step in body.next_steps] == [
         ("Book a site visit.", "task", "Jo Sample asked for one."),
         ("Confirm the budget.", "email", None),  # no words of why: nothing to keep
@@ -456,6 +462,54 @@ def test_a_missing_line_names_one_of_the_stages_missing_fields_once() -> None:
     assert body.missing == [] and body.dropped == 1 + 2 + 4
 
 
+# --- A next step every time (PLAN-V32 T2-1, choice 20) ------------------------------------------
+
+
+def a_flagged_pack() -> ReviewPack:
+    """a_pack with one flag, whose action is This week when Claude's has no source."""
+    pack = a_pack()
+    fact_id = pack.add("checks", "Check: No contact for 3 months.", "Deal checks")
+    pack.from_checks = FromChecks("Call the main contact this week", "call", fact_id)
+    return pack
+
+
+def test_no_this_week_or_one_with_no_source_gets_the_checks_one_marked_so() -> None:
+    for this_week, dropped in (
+        (action(""), 0),  # no This week
+        (action("Call {person1} today.", "Z9"), 1),  # one dropped for no source
+    ):
+        checked = check_answer(an_answer(this_week=this_week), a_flagged_pack())
+        body = checked.body
+        assert body.this_week is not None
+        assert (body.this_week.text, body.this_week.kind, body.this_week.from_checks) == (
+            "Call the main contact this week",
+            "call",
+            True,
+        )
+        assert body.this_week.sources == ["F3"]  # the check's own fact
+        found = {source.id: (source.kind, source.label) for source in checked.sources}
+        assert found["F3"] == ("checks", "Deal checks")
+        assert body.dropped == dropped + 2 + 4  # and two steps and four fills
+
+
+def test_claudes_this_week_stays_when_it_has_a_source() -> None:
+    body = check_answer(an_answer(), a_flagged_pack()).body
+    assert body.this_week is not None and body.this_week.from_checks is False
+    assert body.this_week.text == "Call Jo Sample at Northwind about the floors."
+
+
+def test_with_nothing_from_the_checks_this_week_stays_empty() -> None:
+    body = check_answer(an_answer(this_week=action("No source.")), a_pack()).body
+    assert body.this_week is None
+
+
+def test_the_call_flags_are_the_call_now_ones_and_a_senior_not_contacted() -> None:
+    """The same calls as the Deals list's row buttons, and the senior contact's "Call the CFO"."""
+    call_now = {flag for flag, button in NEXT_STEPS.items() if button == "call_now"}
+    assert call_now == {"no_contact", "stuck_in_stage"}
+    assert call_now | {"senior_not_contacted"} == CALL_FLAGS
+
+
 # --- Plain sources (PLAN-V32 choice 6) --------------------------------------------------------
 
 
@@ -552,11 +606,17 @@ def test_a_review_saved_before_plan_v32_still_loads() -> None:
     body = out.review
     assert body.where_it_stands == [] and body.ask_next == []
     assert body.this_week is not None and body.this_week.kind is None
+    assert body.this_week.from_checks is False
     assert [(item.text, item.kind, item.why) for item in body.next_steps] == [
         ("Book a site walk.", None, None)
     ]
     assert [(item.text, item.field) for item in body.missing] == [("Who signs.", None)]
     sent = out.model_dump(mode="json")["review"]  # the API sends every field, with its default
     assert sent["where_it_stands"] == [] and sent["ask_next"] == []
-    assert sent["this_week"] == {"text": "Call the CFO.", "sources": ["F3", "C1"], "kind": None}
+    assert sent["this_week"] == {
+        "text": "Call the CFO.",
+        "sources": ["F3", "C1"],
+        "kind": None,
+        "from_checks": False,
+    }
     assert sent["missing"] == [{"text": "Who signs.", "sources": ["F4"], "field": None}]
