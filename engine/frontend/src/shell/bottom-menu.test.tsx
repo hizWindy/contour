@@ -23,6 +23,7 @@ import { routes } from '@/router'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone, asWidth } from '@/test/screen'
 import { BottomMenu } from './bottom-menu'
+import { MAIN_ID } from './in-frame'
 import { menuList } from './menu-list'
 import { TopBar } from './top-bar'
 
@@ -263,7 +264,7 @@ describe('the Menu at the bottom of a phone page (390px)', () => {
   )
 
   it(
-    'closes as a page is picked, then goes there',
+    'closes as a page is picked, then goes there, with the focus on the new page',
     async () => {
       asPhone()
       stubBackend('platform_admin', ALL_FEATURES)
@@ -277,6 +278,30 @@ describe('the Menu at the bottom of a phone page (390px)', () => {
       await waitFor(() => {
         expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull()
       })
+      // The page itself, where "Skip to the page" puts it: not the Menu at the page's foot.
+      await waitFor(() => {
+        expect(document.getElementById(MAIN_ID)).toHaveFocus()
+      })
+    },
+    SLOW,
+  )
+
+  it(
+    'only closes on the page you’re on, and gives the focus back to the Menu',
+    async () => {
+      asPhone()
+      stubBackend('platform_admin', ALL_FEATURES)
+      const { user, router } = renderAt('/runs')
+      await screen.findByRole('heading', { level: 1, name: 'Runs' }, { timeout: LAZY })
+      const sheet = await openMenu(user)
+      await user.click(within(sheet).getByRole('link', { name: 'Runs' }))
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull()
+      })
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Menu' })).toHaveFocus()
+      })
+      expect(router.state.location.pathname).toBe('/runs')
     },
     SLOW,
   )
