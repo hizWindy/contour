@@ -129,7 +129,12 @@ export function plainSource(source: {
   url: string | null
   who?: string | null
 }): PlainSource {
-  const plain: PlainSource = { id: source.id, kind: source.kind, date: source.date, url: source.url }
+  const plain: PlainSource = {
+    id: source.id,
+    kind: source.kind,
+    date: source.date,
+    url: source.url,
+  }
   const who = source.who?.trim()
   if (who) plain.who = who
   return plain

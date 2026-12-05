@@ -63,7 +63,8 @@ function Refused({ view }: { view: ReviewView }) {
   return (
     <div className="flex flex-col items-start gap-2">
       <p role="status" className="text-ui">
-        <span className="font-semibold">{problem.title}.</span> {problem.detail ?? 'Try again later.'}
+        <span className="font-semibold">{problem.title}.</span>{' '}
+        {problem.detail ?? 'Try again later.'}
       </p>
       {view.retry ? (
         <Button

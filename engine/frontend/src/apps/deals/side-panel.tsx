@@ -56,7 +56,10 @@ export function Risks({ checks }: { checks: readonly DealCheck[] }) {
         <ul aria-label="What the checks flag" className="flex flex-col gap-1.5 text-ui">
           {flags.map((check) => (
             <li key={check.id} data-check={check.id} className="flex items-start gap-2">
-              <OctagonAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
+              <OctagonAlert
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 text-destructive"
+              />
               <span className="min-w-0">{check.words}</span>
             </li>
           ))}
@@ -129,10 +132,7 @@ export function InHubSpot({ deal, today }: { deal: DealOut; today: string }) {
     <Part id="deal-in-hubspot" title={IN_HUBSPOT}>
       <dl className="flex flex-col gap-2 text-ui">
         <Fact label="Next step" value={deal.next_step?.trim() || null} />
-        <Fact
-          label="Last contact"
-          value={last ? formatShortDate(last, today) : 'None on record'}
-        />
+        <Fact label="Last contact" value={last ? formatShortDate(last, today) : 'None on record'} />
         <Fact
           label={overview ? firstUpper(overview.label) : 'Deal overview'}
           value={overview?.value.trim() || null}

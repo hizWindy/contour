@@ -29,7 +29,8 @@ function SourceName({ item }: { item: SinceItem }) {
   const name = sinceSource(item)
   const href = safeHref(item.source_url)
   // A HubSpot page hides for someone with no HubSpot user, who has no HubSpot login.
-  const hidden = href !== null && !opens && opensHubSpot(item.source === 'hubspot' ? 'hubspot' : 'web', href)
+  const hidden =
+    href !== null && !opens && opensHubSpot(item.source === 'hubspot' ? 'hubspot' : 'web', href)
   if (!href || hidden) return <span>{name}</span>
   return (
     <a

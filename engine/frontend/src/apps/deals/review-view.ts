@@ -89,5 +89,8 @@ export function useReviewView(deal: DealOut, delayMs?: number): ReviewView {
 
 /** Something to say in "Do this week"'s right half before Claude's review is ready. */
 export function hasPending(view: ReviewView): boolean {
-  return view.phase !== 'ready' && (view.phase !== 'idle' || view.flow.problem !== null || view.note !== null)
+  return (
+    view.phase !== 'ready' &&
+    (view.phase !== 'idle' || view.flow.problem !== null || view.note !== null)
+  )
 }

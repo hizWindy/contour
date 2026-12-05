@@ -69,9 +69,7 @@ export function MissingPart({
   const { rows, lines } = missingRowsOf(deal, view)
   if (rows.length === 0 && lines.length === 0) return null
   const review = view.ready
-  const sent: ReadonlyMap<string, DealFillLine> = review
-    ? sentFills(review, deal.fills)
-    : new Map()
+  const sent: ReadonlyMap<string, DealFillLine> = review ? sentFills(review, deal.fills) : new Map()
   const hubspot = canAct && opens ? safeHref(deal.deal.hubspot_url) : null
   return (
     <section aria-labelledby="deal-missing" className="flex flex-col gap-2">

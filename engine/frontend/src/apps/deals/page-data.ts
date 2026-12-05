@@ -41,9 +41,7 @@ import { firstUpper } from './words'
 
 /** What a step's button does, once this person's access and the review are known. */
 export type ActionPlan =
-  | { type: 'email' }
-  | { type: 'call'; href: string }
-  | { type: 'task'; taskKind: TaskKind }
+  { type: 'email' } | { type: 'call'; href: string } | { type: 'task'; taskKind: TaskKind }
 
 /** What this person and this review allow. */
 export interface ActionAccess {

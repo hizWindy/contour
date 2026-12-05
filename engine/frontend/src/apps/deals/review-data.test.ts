@@ -92,9 +92,9 @@ describe("the review's sources", () => {
     expect(callsRead(readyReview())).toBe(1)
     expect(callsRead(sampleReview())).toBe(2)
     expect(callsRead(readyReview({ sources: [] }))).toBeNull()
-    expect(
-      callsRead(readyReview({ sources: [], stage_count: { what: 'calls', count: 10 } })),
-    ).toBe(10)
+    expect(callsRead(readyReview({ sources: [], stage_count: { what: 'calls', count: 10 } }))).toBe(
+      10,
+    )
     expect(
       callsRead(readyReview({ sources: [], stage_count: { what: 'news_items', count: 4 } })),
     ).toBeNull()

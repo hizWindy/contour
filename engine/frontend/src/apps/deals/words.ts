@@ -381,7 +381,10 @@ export function personCallWords(
  * "Since your last contact · call on 2 Nov" (choice 17), "· 2 Nov" when that contact wasn't a
  * call, and "· none on record" with no contact.
  */
-export function sinceTitle(since: Pick<SinceLastContact, 'last_contact' | 'by_call'>, today: string) {
+export function sinceTitle(
+  since: Pick<SinceLastContact, 'last_contact' | 'by_call'>,
+  today: string,
+): string {
   const day = since.last_contact ? formatShortDate(since.last_contact, today) : null
   const when = day ? (since.by_call ? `call on ${day}` : day) : 'none on record'
   return `Since your last contact · ${when}`

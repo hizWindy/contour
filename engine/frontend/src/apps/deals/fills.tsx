@@ -73,7 +73,11 @@ export function FillMark({ line }: { line: DealFillLine }) {
  * Where a value comes from: "From the call on 12 Nov 2026", with the call's link in HubSpot. No
  * link for someone with no HubSpot user, who has no HubSpot login (PLAN-V23 T3-4).
  */
-export function FromCall({ fill }: { fill: Pick<ReviewFill, 'called_on' | 'call_url' | 'source'> }) {
+export function FromCall({
+  fill,
+}: {
+  fill: Pick<ReviewFill, 'called_on' | 'call_url' | 'source'>
+}) {
   const opens = useOpensHubSpot()
   const call = fill.called_on ? `the call on ${formatDate(fill.called_on)}` : 'a call'
   return (

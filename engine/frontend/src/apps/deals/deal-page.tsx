@@ -178,7 +178,8 @@ function HeaderLine({ deal, today }: { deal: DealOut; today: string }) {
         ),
     })
   }
-  if (row.stage?.trim()) parts.push({ key: 'stage', part: stageWords(row.stage, row.days_in_stage) })
+  if (row.stage?.trim())
+    parts.push({ key: 'stage', part: stageWords(row.stage, row.days_in_stage) })
   if (row.amount_aud) {
     parts.push({
       key: 'amount',
