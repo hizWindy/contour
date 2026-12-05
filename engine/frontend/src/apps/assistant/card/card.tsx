@@ -509,8 +509,11 @@ function DraftCard({
   // Over for good: Send, Cancel, Esc as it closes the card, 2 minutes with no words, a hidden tab,
   // or a mic that failed.
   const [listenOver, setListenOver] = useState(false)
-  // The rep typed in one of the card's boxes: it waits until the focus leaves the box.
+  // The rep typed in one of the card's boxes (`typedBox`): it waits until the focus moves on in the
+  // page, or the box goes with the focus in it (a company picked from its search). Another window
+  // in front doesn't count: the rep is still in the box.
   const [typedIn, setTypedIn] = useState(false)
+  const typedBox = useRef<EventTarget | null>(null)
   // A box's own mic card has the focus, and its mic runs.
   const [otherMic, setOtherMic] = useState(false)
   const [voice, setVoice] = useState<BarSession | null>(null)
@@ -1214,17 +1217,41 @@ function DraftCard({
   }, [listening, tool, env, makeTool, t.quiet])
 
   // A box's own mic card (`NoteMic`) has the focus while it is open: its mic runs, so the card's
-  // own listening waits until the focus is back (one mic at a time, choice 13).
+  // own listening waits until the focus is back (one mic at a time, choice 13). And the focus on
+  // anything but the box typed in leaves that box. A window in front moves no focus in the page, and
+  // the box takes the focus again as the window comes back: neither leaves it.
   useEffect(() => {
     if (!canListen || !open) return undefined
     const onFocusIn = (event: globalThis.FocusEvent): void => {
       setOtherMic(inMicCard(event.target))
+      if (typedBox.current !== null && event.target !== typedBox.current) {
+        typedBox.current = null
+        setTypedIn(false)
+      }
     }
     document.addEventListener('focusin', onFocusIn)
     return () => {
       document.removeEventListener('focusin', onFocusIn)
     }
   }, [canListen, open])
+
+  // The box typed in is gone with the focus in it, so no focus moves (a company picked from its
+  // search list, before the card moves the focus on): that leaves it too.
+  useEffect(() => {
+    const root = card.current
+    if (!typedIn || root === null) return undefined
+    const watch = new MutationObserver(() => {
+      const box = typedBox.current
+      if (box instanceof Node && !box.isConnected) {
+        typedBox.current = null
+        setTypedIn(false)
+      }
+    })
+    watch.observe(root, { childList: true, subtree: true })
+    return () => {
+      watch.disconnect()
+    }
+  }, [typedIn])
 
   // A hidden tab ends it for good while the rep holds it back too, so leaving the box never opens
   // the mic by itself after the rep has left the page (choice 13). While the conversation's mic or
@@ -1714,12 +1741,11 @@ function DraftCard({
         className="flex min-h-0 flex-col"
         onFocus={onFocus}
         // Typing in one of its boxes holds the listening back, until the focus leaves the box
-        // (choice 13). Other keys and clicks don't.
+        // (choice 13, above). Other keys and clicks don't.
         onInput={(event) => {
-          if (inTextBox(event.target)) setTypedIn(true)
-        }}
-        onBlur={(event) => {
-          if (inTextBox(event.target)) setTypedIn(false)
+          if (!inTextBox(event.target)) return
+          typedBox.current = event.target
+          setTypedIn(true)
         }}
       >
         <div className="flex flex-col gap-4 p-5">
