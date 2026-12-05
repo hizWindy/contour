@@ -12,8 +12,9 @@ task or call, `ActionKind`), so the page gives each its own button, and each ste
 - **The facts** (`build_pack`, free): the deal's fields from our copy, its checks and rating
   (`checks.py`), its stage's playbook and what's missing (`playbook.py`), the contacts on it, the
   company's last 10 logged calls, and its current research report when it is fresh (30 days, TBC)
-  and the person may see reports. Each fact has an id: F for the deal, C for a call, R for the
-  report. The free checks and the playbook are F facts too, of their own kind, `checks`
+  and the person may see reports, less the signs of a property tool whose "to Claude" switch is
+  off (like Arealytics), as in call prep. Each fact has an id: F for the deal, C for a call, R for
+  the report. The free checks and the playbook are F facts too, of their own kind, `checks`
   (PLAN-V32 choice 6), so the website can say "Deal checks" from a source's kind alone, never
   from its label. A call's source also says who was on it (`ReviewSource.who`), for the reader
   only. Claude reads the rating in plain words: off track, needs a look or on track (choice 8,
@@ -99,6 +100,7 @@ from apps.companies.facts import (
     day,
     hide,
     money,
+    report_rules,
     scrub,
     store_clean_name,
 )
@@ -727,10 +729,12 @@ async def build_pack(
     now: datetime,
     quiet_days: int,
     reports: bool,
+    hidden: frozenset[str],
     deal_read: Callable[[], Awaitable[None]] | None = None,
 ) -> ReviewPack | None:
     """The facts one review is written from, or None when our copy has no such deal. `reports`:
-    the person may see research reports (the Research tick), so a fresh one is in the facts.
+    the person may see research reports (the Research tick), so a fresh one is in the facts, less
+    the signs from a property tool in `hidden` (its "to Claude" switch is off, `report_rules`).
     `deal_read` is called once the deal itself is read, before its calls and research report
     (the review's step 2, checking HubSpot)."""
     deal = await session.get(HubSpotDeal, deal_id)
@@ -881,7 +885,7 @@ async def build_pack(
     if reports and company is not None:
         row = await fresh_report(session, company, now)
         if row is not None and row.report is not None:
-            _report_facts(pack, CompanyReport.model_validate(row.report), row)
+            _report_facts(pack, CompanyReport.model_validate(row.report), row, hidden)
     return pack
 
 
@@ -896,7 +900,12 @@ def _filled(deal: HubSpotDeal, name: str) -> bool:
     return bool((deal.custom_fields or {}).get(name, "").strip())
 
 
-def _report_facts(pack: ReviewPack, report: CompanyReport, row: ResearchReport) -> None:
+def _report_facts(
+    pack: ReviewPack, report: CompanyReport, row: ResearchReport, hidden: frozenset[str]
+) -> None:
+    """The report's facts for Claude: its result, its signs and Why now. A sign from a property
+    tool whose "to Claude" switch is off (`hidden`, like Arealytics, whose terms ban AI use it
+    hasn't approved) is passed over for the next one, as call prep does (`facts.py`)."""
     when = _melbourne_day(row.finished_at)
     label = f"Research report, {day(when)}"
     pack.add(
@@ -907,7 +916,8 @@ def _report_facts(pack: ReviewPack, report: CompanyReport, row: ResearchReport) 
         label,
         when=when,
     )
-    for sign in report.signs[:MAX_SIGNS]:
+    signs = [sign for sign in report.signs if sign.source not in hidden]
+    for sign in signs[:MAX_SIGNS]:
         pack.add(
             "report",
             f"Sign: {sign.label}. {_cut(sign.what_happened, TEXT_CHARS)}"
@@ -1153,6 +1163,10 @@ class ReviewContext:
     task: AITaskSettings
     quiet_days: int  # today_quiet_days, for the checks
     reports: bool  # the person may see research reports (the Research tick)
+    # The property tools whose "to Claude" switch is off (`report_rules`, like
+    # arealytics_to_claude_ok): their signs in the research report never reach Claude, as in call
+    # prep (PLAN-V16 T1-8)
+    hidden: frozenset[str]
     ahead: bool = False  # made by the morning job (PLAN-V31 T1-4)
 
     @classmethod
@@ -1163,6 +1177,7 @@ class ReviewContext:
             task=ai_task_settings(settings, DEAL_REVIEW),
             quiet_days=settings.today_quiet_days,
             reports=reports,
+            hidden=report_rules(settings).hidden,
         )
 
     @classmethod
@@ -1496,6 +1511,7 @@ class ReviewRunner:
                 now=now,
                 quiet_days=context.quiet_days,
                 reports=context.reports,
+                hidden=context.hidden,
                 deal_read=checking_hubspot,
             )
             if pack is None:

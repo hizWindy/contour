@@ -45,7 +45,12 @@ async def deal_samples(
     samples: list[SampleRequest] = []
     for deal_id in await deal_store.latest_active(session, count):
         pack = await review.build_pack(
-            session, deal_id, now=now, quiet_days=settings.today_quiet_days, reports=True
+            session,
+            deal_id,
+            now=now,
+            quiet_days=settings.today_quiet_days,
+            reports=True,
+            hidden=report_rules(settings).hidden,
         )
         if pack is None:
             continue

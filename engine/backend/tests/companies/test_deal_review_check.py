@@ -48,6 +48,7 @@ from apps.companies.deals.review import (
     DealReviewAnswer,
     FromChecks,
     ReviewPack,
+    _report_facts,
     check_answer,
     for_claude,
     prompt,
@@ -57,7 +58,9 @@ from apps.companies.deals.review import (
 )
 from apps.companies.deals.service import NEXT_STEPS
 from apps.companies.facts import COMPANY_MARK
+from apps.companies.research.models import ResearchReport
 from core.claude.forms import form_size
+from core.company_leads import CompanyReport, ReportSign
 from core.hubspot.people import NO_NAME
 
 EMAIL = re.compile(r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+")
@@ -620,3 +623,47 @@ def test_a_review_saved_before_plan_v32_still_loads() -> None:
         "from_checks": False,
     }
     assert sent["missing"] == [{"text": "Who signs.", "sources": ["F4"], "field": None}]
+
+
+def test_a_sign_from_a_tool_whose_to_claude_switch_is_off_never_reaches_claude() -> None:
+    """The research report's signs go to Claude as call prep sends them (PLAN-V16 T1-8): one from a
+    property tool whose "to Claude" switch is off, like Arealytics, is passed over for the next."""
+    report = CompanyReport(
+        lead_id=uuid.uuid4(),
+        company="Northwind",
+        result="pass",
+        result_label="Pass",
+        score=81,
+        summary="Northwind is growing.",
+        researched_at=datetime(2026, 11, 27, tzinfo=UTC),
+        signs=[
+            ReportSign(
+                kind="lease_ending",
+                label="Lease ending",
+                what_happened="The Pyrmont lease ends in mid 2027.",
+                points=10,
+                source="arealytics",
+                checked=True,
+            ),
+            ReportSign(
+                kind="fast_growth",
+                label="Fast growth",
+                what_happened="Northwind is hiring 40 staff in Sydney.",
+                points=8,
+                source="web",
+                source_url="https://news.example.com/northwind",
+                checked=True,
+            ),
+        ],
+    )
+    row = ResearchReport(finished_at=datetime(2026, 11, 27, tzinfo=UTC))
+
+    hidden = a_pack()
+    _report_facts(hidden, report, row, frozenset({"arealytics"}))
+    texts = [fact.text for fact in hidden.facts if fact.kind == "report"]
+    assert any("hiring 40 staff" in text for text in texts)
+    assert not any("Pyrmont" in text for text in texts)
+
+    allowed = a_pack()
+    _report_facts(allowed, report, row, frozenset())
+    assert any("Pyrmont" in fact.text for fact in allowed.facts)
