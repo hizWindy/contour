@@ -49,7 +49,12 @@ const BAR = 'Speak to the Assistant'
 const SAID = 'Add a task to send Sample Logistics the quote on Monday'
 
 /** No wait ends the talk by itself here: the keys and buttons do. */
-const QUIET: Partial<Times> = { silence: 600_000, firstWords: 600_000, limit: 600_000 }
+const QUIET: Partial<Times> = {
+  pause: 600_000,
+  longPause: 600_000,
+  firstWords: 600_000,
+  limit: 600_000,
+}
 
 function options(voiceTool: CallNoteOptions['voice_tool'] = 'browser_service'): CallNoteOptions {
   return {
@@ -862,8 +867,11 @@ describe('a long conversation on screen (PLAN-V24 T2-1)', () => {
     setKeepListening(true)
   })
 
-  /** A short pause, so a turn ends in the test's own time. */
-  const TALK: Partial<Times> = { ...QUIET, pause: 30, quiet: 600_000 }
+  /**
+   * A short pause, so a turn ends in the test's own time: the long one too, as `SAID` passes 10
+   * real words (PLAN-V33 choice 8).
+   */
+  const TALK: Partial<Times> = { ...QUIET, pause: 30, longPause: 30, quiet: 600_000 }
 
   it('listens on after a command: Working it out with its words, then its line, and Stop (V) is the main button', async () => {
     let answer: (made: AssistantCommand) => void = () => undefined
@@ -907,7 +915,7 @@ describe('a long conversation on screen (PLAN-V24 T2-1)', () => {
   it('Stop sends the command in progress, then stops listening', async () => {
     // No pause ends the turn here: Stop does.
     const { mic, commands, user } = openBar({
-      times: { ...TALK, pause: 600_000 },
+      times: { ...TALK, pause: 600_000, longPause: 600_000 },
       answer: command({ action: 'unknown' }),
     })
     const found = await listening()

@@ -2,9 +2,10 @@
  * A long conversation (PLAN-V24 Part 2, T2-1), with a fake mic, a fake voice tool, a fake command
  * step and an exact clock: one V, many commands, each reaching the command step once and in order;
  * the quiet stop; "stop listening"; "um" alone; a long turn; hold V as one turn; and words over the
- * server's limit. T2-2: smart pauses. T2-5: the wake lock, and a hidden page on a phone or a
- * laptop. Today's one command per V ("Keep listening" off) is `bar-session.test.ts`, unchanged. Made-up names only: Sample Logistics Pty Ltd, Jo Sample. No
- * sound is ever kept.
+ * server's limit. T2-2: smart pauses, one rule in both modes since PLAN-V33 choice 8. T2-5: the
+ * wake lock, and a hidden page on a phone or a laptop. One command per V ("Keep listening" off) is
+ * `bar-session.test.ts`. Made-up names only: Sample Logistics Pty Ltd, Jo Sample. No sound is ever
+ * kept.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiProblem } from '@/api/client'
@@ -12,6 +13,7 @@ import type { AssistantCommand, AssistantCommandIn, AssistantOnPage } from '@/ap
 import { FakeMic, type FakeMicOptions } from '@/apps/companies/call-notes/mic/fake-mic'
 import { BarSession, TIMES, type BarSnapshot, type CardShown } from './bar-session'
 import type { AfterAnswer, Heard } from './hand-over'
+import { pauseFor } from './pauses'
 import type { ScreenEnv } from './screen'
 
 function command(change: Partial<AssistantCommand> = {}): AssistantCommand {
@@ -32,6 +34,7 @@ function command(change: Partial<AssistantCommand> = {}): AssistantCommand {
 }
 
 const OPEN_TODAY = 'Open today'
+/** 11 and 13 real words: past 10, so each waits the long pause (PLAN-V33 choice 8). */
 const ADD_TASK = 'Add a task to send Sample Logistics the quote on Monday'
 const LOG_CALL = 'Log a call with Jo Sample at Sample Logistics, they move in March'
 
@@ -120,10 +123,10 @@ async function listening(options: SetUp = {}) {
   return set
 }
 
-/** Says a turn, then the pause that ends it. */
+/** Says a turn, then the pause that ends it: the short one, or the long one (`pauseFor`). */
 async function sayTurn(mic: FakeMic, words: string) {
   mic.say(words)
-  await tick(TIMES.pause)
+  await tick(pauseFor(words, TIMES))
 }
 
 beforeEach(() => {
@@ -321,7 +324,8 @@ describe('a long turn (choice 9)', () => {
       await tick(1000)
     }
     expect(texts()).toEqual([])
-    await tick(TIMES.pause)
+    // Past 10 real words: the long pause.
+    await tick(TIMES.longPause)
     expect(texts()).toEqual([words.join(' ')])
   })
 
@@ -511,13 +515,13 @@ describe('hold V is one turn (choice 7)', () => {
 })
 
 describe('with "Keep listening" off', () => {
-  it('a V is one command, as before: the silence ends it and the mic is let go', async () => {
+  it('a V is one command, as before: the pause ends it and the mic is let go', async () => {
     const { mic, session, texts, now } = setUp({ oneCommand: true })
     session.start('browser_service')
     await tick(100)
     expect(now().conversation).toBeNull()
     mic.say(OPEN_TODAY)
-    await tick(TIMES.silence)
+    await tick(TIMES.pause)
     expect(texts()).toEqual([OPEN_TODAY])
     expect(mic.live()).toBe(0)
     expect(now().phase).toBe('answer')
@@ -525,9 +529,10 @@ describe('with "Keep listening" off', () => {
 })
 
 describe('smart pauses (PLAN-V24 T2-2, choice 8)', () => {
-  it('the waits are in TIMES: 1.2 seconds, and 3 for words that sound unfinished (TBC at S1)', () => {
-    expect(TIMES.pause).toBe(1200)
-    expect(TIMES.longPause).toBe(3000)
+  it('the waits are in TIMES: 2 seconds, and 4 for words that sound unfinished or pass 10 real words (PLAN-V33 choice 8, TBC at L3)', () => {
+    expect(TIMES.pause).toBe(2000)
+    expect(TIMES.longPause).toBe(4000)
+    expect(TIMES.longAfterWords).toBe(10)
   })
 
   it('"log a call with" waits the long pause', async () => {
@@ -576,6 +581,15 @@ describe('smart pauses (PLAN-V24 T2-2, choice 8)', () => {
     expect(texts()).toEqual(['log a call with Northwind'])
   })
 
+  it('more than 10 real words wait the long pause, even when they sound finished', async () => {
+    const { mic, texts } = await listening()
+    mic.say(LOG_CALL)
+    await tick(TIMES.longPause - 1)
+    expect(texts()).toEqual([])
+    await tick(1)
+    expect(texts()).toEqual([LOG_CALL])
+  })
+
   it('while V is held, no pause ends a turn, short or long', async () => {
     const { mic, session, texts } = setUp()
     session.start('browser_service')
@@ -589,6 +603,42 @@ describe('smart pauses (PLAN-V24 T2-2, choice 8)', () => {
     session.vUp()
     await tick(0)
     expect(texts()).toEqual(['Log a call with Jo Sample at Northwind, they move in March'])
+  })
+})
+
+describe('one pause rule, in both modes (PLAN-V33 choice 8, T2-1)', () => {
+  it.each([
+    ['in a conversation', false],
+    ['with "Keep listening" off', true],
+  ])('a short command ends after 2 seconds of quiet, %s', async (_, oneCommand) => {
+    const { mic, texts } = await listening({ oneCommand })
+    mic.say('Log a call with Northwind')
+    await tick(TIMES.pause - 1)
+    expect(texts()).toEqual([])
+    await tick(1)
+    expect(texts()).toEqual(['Log a call with Northwind'])
+  })
+
+  it.each([
+    ['sound unfinished', 'in a conversation', 'Log a call with', false],
+    ['sound unfinished', 'with "Keep listening" off', 'Log a call with', true],
+    ['pass 10 real words', 'in a conversation', LOG_CALL, false],
+    ['pass 10 real words', 'with "Keep listening" off', LOG_CALL, true],
+  ])('words that %s wait 4 seconds, %s', async (_, _mode, words, oneCommand) => {
+    const { mic, texts } = await listening({ oneCommand })
+    mic.say(words)
+    await tick(TIMES.longPause - 1)
+    expect(texts()).toEqual([])
+    await tick(1)
+    expect(texts()).toEqual([words])
+  })
+
+  it('"um" doesn’t count as a word: 10 real words and two sounds end after the short pause', async () => {
+    const { mic, texts } = await listening()
+    const words = 'Um, add a task to send Northwind the quote, uh, on Friday'
+    mic.say(words)
+    await tick(TIMES.pause)
+    expect(texts()).toEqual([words])
   })
 })
 

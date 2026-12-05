@@ -26,12 +26,15 @@ const TASK: AssistantCommand = {
 
 const SAID = 'Add a task to send Sample Logistics the quote on Monday'
 
-/** No wait ends a talk or a conversation by itself here, but the pause after a turn. */
+/**
+ * No wait ends a talk or a conversation by itself here, but the pause after the words: short, and
+ * the long one too (a turn past 10 real words waits it: PLAN-V33 choice 8).
+ */
 const QUIET: Partial<Times> = {
-  silence: 600_000,
   firstWords: 600_000,
   limit: 600_000,
   pause: 50,
+  longPause: 50,
   quiet: 600_000,
   turn: 600_000,
 }

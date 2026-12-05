@@ -37,7 +37,12 @@ const BAR = 'Speak to the Assistant'
 const SAID = "What's next on the Northwind deal?"
 
 /** No wait ends the talk by itself here: the buttons do. */
-const QUIET: Partial<Times> = { silence: 600_000, firstWords: 600_000, limit: 600_000 }
+const QUIET: Partial<Times> = {
+  pause: 600_000,
+  longPause: 600_000,
+  firstWords: 600_000,
+  limit: 600_000,
+}
 
 function options(): CallNoteOptions {
   return {

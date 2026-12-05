@@ -38,7 +38,12 @@ import {
 import { closeCard } from './store'
 
 /** Only V ends the talk here. */
-const QUIET: Partial<Times> = { silence: 600_000, firstWords: 600_000, limit: 600_000 }
+const QUIET: Partial<Times> = {
+  pause: 600_000,
+  longPause: 600_000,
+  firstWords: 600_000,
+  limit: 600_000,
+}
 const HOLD = 5000
 const GUARD = 500
 

@@ -49,8 +49,11 @@ import type { ToneKind } from './tone'
 
 const BAR = 'Speak to the Assistant'
 const HOLD = 5000
-/** A short pause ends a turn; nothing else ends the conversation by itself here. */
-const TALK: Partial<Times> = { pause: 50, quiet: 600_000, turn: 600_000 }
+/**
+ * A short pause ends a turn, the long one too (a turn past 10 real words waits it: PLAN-V33 choice
+ * 8); nothing else ends the conversation by itself here.
+ */
+const TALK: Partial<Times> = { pause: 50, longPause: 50, quiet: 600_000, turn: 600_000 }
 
 const TASK_WORDS = 'Add a task to send Sample Logistics the quote on Friday'
 const TASK_CARD = 'Add a task for you: send Sample Logistics the quote, due Fri 27 Nov.'
