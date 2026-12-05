@@ -137,7 +137,10 @@ export function useTasks(view: TasksView, enabled = true) {
 }
 
 /** Sync: the view read from HubSpot again (at most once a minute a view), and on screen with it. */
-export async function readTasksAgain(client: QueryClient, view: TasksView): Promise<AssistantTasks> {
+export async function readTasksAgain(
+  client: QueryClient,
+  view: TasksView,
+): Promise<AssistantTasks> {
   const tasks = unwrap(
     await api.GET('/companies/assistant/tasks', { params: { query: { view, fresh: true } } }),
   )
