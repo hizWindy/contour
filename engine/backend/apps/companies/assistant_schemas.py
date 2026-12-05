@@ -52,7 +52,7 @@ AssistantAction = Literal[
 ]
 # The pages a command can open. `company` is one company's page, with `company_key`.
 AssistantPageName = Literal[
-    "home", "today", "meetings", "call_logs", "companies", "company", "lead_finder"
+    "home", "today", "tasks", "meetings", "call_logs", "companies", "company", "lead_finder"
 ]
 CommandSource = Literal["mic", "typed"]
 # How sure code is of what it found (PLAN-V25 choice 1). sure: the card uses it at once, with

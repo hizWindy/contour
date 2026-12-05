@@ -2130,6 +2130,7 @@
             "enum": [
               "home",
               "today",
+              "tasks",
               "meetings",
               "call_logs",
               "companies",

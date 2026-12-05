@@ -609,16 +609,23 @@ async def test_a_page_opens_and_a_company_page_needs_its_company(
     await a_copy(world)
     claude.replies = [
         said("open", page="today"),
+        said("open", page="tasks"),
         said("open", page="company", company="Sample Freight"),
         said("open", page="none"),
     ]
     async with rep(world) as client:
         today = await ask(client, "Open today")
+        tasks = await ask(client, "Open my tasks")
         freight = await ask(client, "Open Sample Freight")
         nowhere = await ask(client, "Open the window")
     assert (today["open"], today["read_back"]) == (
         {"page": "today", "company_key": None},
         "Open Today.",
+    )
+    # The Tasks page (PLAN-V33 T3-4): "open my tasks" reaches it.
+    assert (tasks["open"], tasks["read_back"]) == (
+        {"page": "tasks", "company_key": None},
+        "Open Tasks.",
     )
     assert freight["open"] == {"page": "company", "company_key": "202"}
     assert freight["read_back"] == "Open Sample Freight Pty Ltd."

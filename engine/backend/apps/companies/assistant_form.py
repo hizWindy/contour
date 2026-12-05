@@ -29,7 +29,15 @@ from core.hubspot.activities import TaskKind
 # know works up to about 8,000 characters (core/claude/forms.py). A test keeps it well under.
 
 PageAnswer = Literal[
-    "home", "today", "meetings", "call_logs", "companies", "company", "lead_finder", "none"
+    "home",
+    "today",
+    "tasks",
+    "meetings",
+    "call_logs",
+    "companies",
+    "company",
+    "lead_finder",
+    "none",
 ]
 
 
@@ -134,8 +142,9 @@ follow-ups included.
 - task_for: the teammate a task is for, as heard. Empty when it is for the rep.
 - to: for email, each teammate's name as heard, like "Lee" or "Jo Sample". Never a group like \
 "everyone". Leave email addresses out: code reads them.
-- page: for open, one of home, today, meetings, call_logs, companies, company (one company's \
-page: put its name in company) or lead_finder. none otherwise.
+- page: for open, one of home, today, tasks (all my tasks, like "open my tasks"), meetings, \
+call_logs, companies, company (one company's page: put its name in company) or lead_finder. none \
+otherwise.
 - box and value: for change, the box's name exactly as given, and the new value as heard.
 - unsure: one short sentence when something is unclear. Empty when it is clear.
 

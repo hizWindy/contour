@@ -4238,7 +4238,7 @@ export interface components {
              * Page
              * @enum {string}
              */
-            page: "home" | "today" | "meetings" | "call_logs" | "companies" | "company" | "lead_finder";
+            page: "home" | "today" | "tasks" | "meetings" | "call_logs" | "companies" | "company" | "lead_finder";
         };
         /** AssistantPerson */
         AssistantPerson: {
