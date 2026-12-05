@@ -286,7 +286,7 @@ async def test_the_number_of_queries_doesnt_grow_with_the_number_of_tasks(
 # --- A part that fails is left out ---------------------------------------------------------------
 
 
-async def broken(session: AsyncSession, *_: Any) -> Any:
+async def broken(session: AsyncSession, *_: Any, **__: Any) -> Any:
     """A read that fails in the database: the transaction can't go on until it is rolled back."""
     await session.execute(text("SELECT 1 / 0"))
 
@@ -670,3 +670,35 @@ async def test_my_week_needs_a_hubspot_user(
         found = await today(client)
     assert found["my_week"] is None  # it counts by HubSpot user
     assert found["calls"] == {"to_confirm": 0, "needs_look": 0}  # the rest still shows
+
+
+async def test_since_yesterday_and_my_week_fail_on_their_own(
+    world: World,
+    settings: dict[str, Any],
+    meetings: DayMeetings,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The deals that moved and My week fail in the database. Since yesterday keeps its other
+    counts, My week is left out, the contexts read after them still show, and the log says which
+    part, and nothing else."""
+    monkeypatch.setattr("apps.companies.today_store.deals_moved", broken)
+    monkeypatch.setattr("apps.companies.today_tiles.my_calls", broken)
+    world.clock.now = MONDAY
+    made = await a_weekend(world)
+    async with signed_in(world, "mia", owner="o1", features=EVERY_TICK) as (client, _):
+        with caplog.at_level(logging.WARNING, logger="apps.companies.today_tiles"):
+            found = await today(client)
+    since = found["since_yesterday"]
+    assert since["deals_moved"] is None
+    assert (since["new_leads"]["count"], since["news"]["count"]) == (1, 1)
+    assert since["pre_reads"] == {"count": 1, "link": f"/assistant/meetings/{made['pre_read']}"}
+    assert found["my_week"] is None
+    assert [move["hubspot_id"] for move in found["moves"]] == ["201", "202"]
+    assert all(move["context"] is not None for move in found["moves"])
+    failed = [r for r in caplog.records if r.getMessage() == "today_part_failed"]
+    assert [(r.__dict__["part"], r.__dict__["error"]) for r in failed] == [
+        ("since_deals_moved", "DataError"),
+        ("my_week", "DataError"),
+    ]
+    assert all("mia@" not in str(r.__dict__) for r in failed)
