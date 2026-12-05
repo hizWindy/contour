@@ -51,9 +51,9 @@ export function PageHeader({
           </span>
         ) : null}
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="text-title font-semibold text-foreground">{title}</h1>
+          <h1 className="text-title font-semibold text-balance text-foreground">{title}</h1>
           {description ? (
-            <p className="max-w-prose text-ui text-muted-foreground">{description}</p>
+            <p className="max-w-prose text-ui text-pretty text-muted-foreground">{description}</p>
           ) : null}
         </div>
       </div>
