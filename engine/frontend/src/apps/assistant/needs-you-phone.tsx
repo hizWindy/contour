@@ -19,7 +19,8 @@
  * - **With nothing,** "Nothing needs you today." in the serif voice, and no number. While the
  *   tasks can't be read, the day isn't known to be empty: the server's sentence says why. If Today
  *   can't be read, it says so, and "See all in Today" stays.
- * - **While Today's answer comes,** the frame's room for the number shows (`pending`): this file
+ * - **While Today's answer comes,** the frame's room for the number shows (`pending`), as tall as
+ *   the number and its line's two lines, so nothing below it moves when it comes. This file
  *   never imports the frame, so the build keeps the first visit as it is (`needs-you-shape.ts`).
  */
 import { ChevronRight } from 'lucide-react'
@@ -204,7 +205,8 @@ export function NeedsYouPhoneBody({ pending }: NeedsYouPhoneBodyProps) {
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5 pb-1.5">
             <span className="text-section font-semibold text-foreground">{thingsNoun(count)}</span>
-            <span id={lineId} className="text-ui text-muted-foreground">
+            {/* Room for two lines, as while it loads: one line or two, nothing moves. */}
+            <span id={lineId} className="min-h-10 text-ui text-muted-foreground">
               {thingsLine(items)}
             </span>
           </span>

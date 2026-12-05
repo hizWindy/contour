@@ -89,21 +89,26 @@ export function NeedsYouToday() {
 }
 
 /**
- * The big number's room while it comes (the phone Home): the number's height and its line's,
- * still, and grey only after 200ms.
+ * The big number's room while it comes (the phone Home): still, and grey only after 200ms. It has
+ * the number's own boxes (`needs-you-phone.tsx`): the 64px figure, the noun's line and two lines
+ * for what they are, so nothing moves when the number comes.
  */
 function PhonePending() {
   const shown = useAfter()
   const bar = (size: string) => cn('block rounded-sm', size, shown ? 'bg-muted' : 'invisible')
   return (
-    <div role="status" className="flex items-end gap-3 px-6">
+    <div role="status" className="mx-3 flex items-end gap-3 px-3 py-1">
       <span className="sr-only">{LOADING_NEEDS_YOU}</span>
       <span aria-hidden="true" className="flex h-16 items-end">
         <span className={bar('h-12 w-10')} />
       </span>
-      <span aria-hidden="true" className="flex min-w-0 flex-1 flex-col gap-2 pb-1">
-        <span className={bar('h-4 w-16')} />
-        <span className={bar('h-3.5 w-48 max-w-full')} />
+      <span aria-hidden="true" className="flex min-w-0 flex-1 flex-col gap-0.5 pb-1.5">
+        <span className="flex h-lh items-center text-section">
+          <span className={bar('h-4 w-16')} />
+        </span>
+        <span className="flex min-h-10 items-center text-ui">
+          <span className={bar('h-3.5 w-48 max-w-full')} />
+        </span>
       </span>
     </div>
   )
