@@ -147,7 +147,7 @@ def sample_world(today: date) -> tuple[dict[tuple[str, str], list[Any]], dict[st
     """What discovery finds (by sign and city) and the facts of the companies that are not the
     plain "passes every rule" sample. Dates are a few days before `today`, so a 7-day run finds
     them too."""
-    from tests.lead_finder.samples import candidate, fact, make_facts
+    from tests.lead_finder.samples import candidate, fact, make_facts, sample_who_they_are
 
     found = (today - timedelta(days=3)).isoformat()
 
@@ -189,6 +189,7 @@ def sample_world(today: date) -> tuple[dict[tuple[str, str], list[Any]], dict[st
             website=fact(f"{slug}.com.au"),
             city=fact(city),
             summary=f"{name} is a sample company for the fake backend.",
+            who_they_are=sample_who_they_are(name, city),  # PLAN-V32 T3-2
             **changes,
         )
 
@@ -659,6 +660,7 @@ async def research_signalhire_sample(session: Any, embedder: Any, today: date) -
         fact,
         make_facts,
         rules_with_signalhire,
+        sample_who_they_are,
     )
 
     website = "sampleheadcount.com.au"
@@ -677,6 +679,7 @@ async def research_signalhire_sample(session: Any, embedder: Any, today: date) -
         ],
         summary=f"{SIGNALHIRE_SAMPLE} is a sample company. A fake Signal Hire gives it company "
         "details, senior people and a staff number far from the research's own.",
+        who_they_are=sample_who_they_are(SIGNALHIRE_SAMPLE),  # PLAN-V32 T3-2
     )
     claude = FakeClaude(company_facts={SIGNALHIRE_SAMPLE.casefold(): facts})
     ref = CompanyRef(id=9, slug="sample-headcount", name=SIGNALHIRE_SAMPLE)
@@ -971,7 +974,7 @@ async def research_growth_samples(session: Any, embedder: Any, today: date) -> l
     from core.coresignal.client import TIMEOUT_TITLE
     from core.coresignal.errors import CoreSignalTimeout
     from tests.core.coresignal_fake import FakeCoreSignal, rules_with_coresignal
-    from tests.lead_finder.samples import FakeClaude, fact, make_facts
+    from tests.lead_finder.samples import FakeClaude, fact, make_facts, sample_who_they_are
 
     rules = rules_with_coresignal(load_rules())
     slow = CoreSignalTimeout(
@@ -997,6 +1000,7 @@ async def research_growth_samples(session: Any, embedder: Any, today: date) -> l
             website=fact(website, about),
             city=fact("Melbourne"),
             summary=f"{name} is a sample company for the Growth part (Core Signal, all fake).",
+            who_they_are=sample_who_they_are(name),  # PLAN-V32 T3-2
         )
         claude = FakeClaude(company_facts={name.casefold(): facts})
         request = ResearchRequest(company=name, city="Melbourne", website=website)

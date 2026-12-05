@@ -216,6 +216,7 @@ def _facts_of(company: Merged) -> CompanyFacts:
         contour_angle=None,
         decision_makers=[],
         summary="",
+        who_they_are=[],
         opening_line=None,
     )
 

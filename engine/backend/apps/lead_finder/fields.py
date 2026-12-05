@@ -4,6 +4,7 @@ PARAMETERS.md section 2 lists what we record for each company. Every fact has a 
 link, a date and a label. A fact with no source is unknown.
 """
 
+import re
 from collections.abc import Iterable
 from copy import copy
 from typing import Annotated, Any, Literal, get_args
@@ -75,6 +76,7 @@ NEWER_LISTS = (
     "decision_makers",
     "dampeners",
     "contact_roles",  # PLAN-V16 T1-10
+    "who_they_are",  # PLAN-V32 T3-2
 )
 MAX_CONTACT_ROLES = 5
 MAX_TALKING_POINTS = 3
@@ -83,11 +85,31 @@ MAX_LINE_CHARS = 200  # a talking point or a firm name: one line, cut after pars
 MAX_EVIDENCE_CHARS = 300  # a dampener's evidence: one plain sentence, cut after parsing
 MAX_DECISION_MAKERS = 3
 MAX_NAME_CHARS = 120  # a person's name or job title: one line, cut after parsing
+MAX_WHO_POINTS = 3  # "Who they are": up to 3 points (PLAN-V32 choice 23)
+MAX_WHO_CHARS = 160  # one short line each, cut after parsing (a display limit, not a rule)
 NEWER_TEXTS: tuple[str, ...] = ("tier_group", "contour_angle")
+EM_DASH = chr(0x2014)  # the website shows no em dashes (DESIGN.md)
+EN_DASH = chr(0x2013)
+DASH_IN_NUMBER = re.compile(rf"(?<=\d)\s*[{EM_DASH}{EN_DASH}]\s*(?=\d)")
+SPACED_EM_DASH = re.compile(rf"\s*{EM_DASH}\s*")
 
 
 def _one_line(text: str, limit: int) -> str:
     return " ".join(text.split())[:limit]
+
+
+def _plain_point(text: str, limit: int) -> str:
+    """One line as a person reads it (PLAN-V32 T3-2). A dash between two digits becomes a hyphen,
+    any other en dash a hyphen and any other em dash a comma (the website shows no em dashes).
+    Then every email address and phone number is blanked, so a number written with dashes is
+    caught too (a year range like 1998-2004 looks like one to it, and is blanked as well: keeping
+    phone numbers out comes first). Then the spaces are tidied, and the line is cut to `limit`
+    with "...". The blanking comes before the cut, so a cut never leaves half a number it would
+    miss."""
+    text = DASH_IN_NUMBER.sub("-", text).replace(EN_DASH, "-")
+    text = without_contact_details(SPACED_EM_DASH.sub(", ", text))
+    text = " ".join(text.split()).strip(" ,")
+    return text if len(text) <= limit else f"{text[: limit - 3].rstrip()}..."
 
 
 def _holds_contact_details(text: str) -> bool:
@@ -264,10 +286,10 @@ class DecisionMaker(BaseModel):
 
 
 class CompanyFacts(BaseModel):
-    # The API always sends open_roles (PLAN-V29 T2-2). Out of `required` in the website's types
-    # only, so test cards made before it still type-check. Claude's two forms are made from the
-    # fields alone (`_part_of_facts`), so they still need it.
-    model_config = ConfigDict(json_schema_extra=optional_in_types("open_roles"))
+    # The API always sends open_roles (PLAN-V29 T2-2) and who_they_are (PLAN-V32 T3-2). Out of
+    # `required` in the website's types only, so test cards made before them still type-check.
+    # Claude's two forms are made from the fields alone (`_part_of_facts`), so they still need them.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("open_roles", "who_they_are"))
 
     name: str
     website: Fact[str] = Field(description="The company's own website, like seek.com.au")
@@ -370,6 +392,15 @@ class CompanyFacts(BaseModel):
         "job title only, never an email or phone number. Can be empty."
     )
     summary: str = Field(description="What happened, in one or two plain sentences")
+    # PLAN-V32 T3-2 (choice 23): the Research report's "Who they are", from the notes. Plain text
+    # like the talking points, so it has no link to check: the instructions ask for only what a
+    # note says. Asked in the second form (`EXTRA_FACTS`), and cleaned after parsing.
+    who_they_are: list[str] = Field(
+        description="Up to 3 short points on who the company is, one plain line each: what it "
+        "does, where its offices are, and when it was founded, who owns it or its biggest "
+        "customers. Only what a note says. No people's names, emails or phone numbers. Can be "
+        "empty."
+    )
     opening_line: MaybeText = Field(
         description="A friendly first line for a sales email. Empty if there is nothing to say."
     )
@@ -402,6 +433,18 @@ class CompanyFacts(BaseModel):
     @classmethod
     def _one_short_line(cls, value: str | None) -> str | None:
         return _one_line(value, MAX_LINE_CHARS) or None if value else None
+
+    @field_validator("who_they_are", mode="after")
+    @classmethod
+    def _few_plain_points(cls, value: list[str]) -> list[str]:
+        """Plain short lines (`_plain_point`), each once, at most three. Cut after parsing, like
+        the lists above: a long answer must not throw away a paid reply."""
+        kept: list[str] = []
+        for point in value:
+            line = _plain_point(point, MAX_WHO_CHARS)
+            if line and line.casefold() not in {seen.casefold() for seen in kept}:
+                kept.append(line)
+        return kept[:MAX_WHO_POINTS]
 
     @field_validator("decision_makers", mode="after")
     @classmethod
@@ -453,6 +496,7 @@ class CompanyFacts(BaseModel):
 # which has the same questions as the form that worked live until 15 Nov. The size is kept by
 # tests/lead_finder/test_forms.py (`core.claude.forms.CHARACTERS_LIMIT`). The expected move joined
 # the second form in PLAN-V29 T1-1, when it got its stage: the first form had no room for it.
+# Who they are joined it in PLAN-V32 T3-2: the first form had 368 characters to spare.
 EXTRA_FACTS = (
     "staff_projected",
     "tender_only",
@@ -461,6 +505,7 @@ EXTRA_FACTS = (
     "contour_angle",
     "expected_move",
     "open_roles",  # PLAN-V29 T2-2: the first form has no room
+    "who_they_are",  # PLAN-V32 T3-2: nor for this
 )
 
 

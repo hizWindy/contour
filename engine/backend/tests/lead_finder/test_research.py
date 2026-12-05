@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.lead_finder import research as research_module
 from apps.lead_finder.api import claude_dependency
 from apps.lead_finder.context import CreditMeter, ResearchContext, Signal
-from apps.lead_finder.fields import DecisionMaker
+from apps.lead_finder.fields import EM_DASH, DecisionMaker
 from apps.lead_finder.rejudge import save_rejudged
 from apps.lead_finder.research import LeadCard, ResearchRequest, refill_lead, research_company
 from apps.lead_finder.rules import MAX_DAMPENER_SEARCHES, LeadFinderRules, load_rules
@@ -56,6 +56,7 @@ from tests.lead_finder.samples import (
     make_facts,
     rules_with_signalhire,
     rules_without_signalhire,
+    sample_who_they_are,
     with_dampeners,
 )
 
@@ -876,8 +877,8 @@ async def test_a_filled_form_is_not_marked(session: AsyncSession) -> None:
 async def test_the_second_form_failing_keeps_the_facts_of_the_first(
     session: AsyncSession,
 ) -> None:
-    """Only the dampener checks, the expected move and four more facts are unknown. The card is not
-    a failed form."""
+    """Only the dampener checks, the expected move and six more facts are unknown, Who they are
+    among them (PLAN-V32 T3-2). The card is not a failed form."""
     busy = ClaudeError("Claude is busy right now", "Try again in a minute.")
     claude = FakeClaude(extras_error=busy)
     card = await research(session, claude)
@@ -886,11 +887,12 @@ async def test_the_second_form_failing_keeps_the_facts_of_the_first(
     assert card.facts.city.value == "Melbourne"
     assert card.summary != research_module.FORM_FAILED_SUMMARY
     assert card.facts.dampeners == [] and card.facts.contact_roles == []
+    assert card.who_they_are == [] and card.facts.who_they_are == []
     assert "Filling the dampener checks: Claude is busy right now. Try again in a minute." in (
         card.problems
     )
     assert (
-        "The dampener checks, the expected move and four more facts couldn't be filled, so they "
+        "The dampener checks, the expected move and 6 more facts couldn't be filled, so they "
         "are unknown." in card.problems
     )
     assert card.facts.expected_move.stage == "unknown"  # asked in the second form (PLAN-V29)
@@ -910,6 +912,33 @@ async def test_the_first_form_failing_leaves_every_fact_unknown_even_if_the_seco
     # The second form's answers were paid for and are in the log, so the money adds up: four
     # angles, then the second form, the gap search, and the second form again.
     assert card.research.claude_requests == 4 + 1 + 1 + 1
+
+
+# --- Who they are (PLAN-V32 T3-2) ---------------------------------------------------------------
+
+
+async def test_the_card_says_who_they_are_from_the_second_form(session: AsyncSession) -> None:
+    """Claude writes the points in the second answer form, from the notes, with no request of its
+    own. The card keeps them cleaned, on itself and in its facts, and the saved card has them for
+    the Research report (`card["who_they_are"]`)."""
+    told = [
+        f"Acme makes business software {EM_DASH} for accountants",
+        "Head office in Melbourne. Call 03 9123 4567.",
+    ]
+    claude = FakeClaude(facts=make_facts(who_they_are=told))
+    card = await research(session, claude)
+
+    kept = [
+        "Acme makes business software, for accountants",
+        "Head office in Melbourne. Call [number left out].",
+    ]
+    assert card.who_they_are == kept and card.facts.who_they_are == kept
+    lead = await session.scalar(select(Lead))
+    assert lead is not None and lead.card["who_they_are"] == kept
+    assert lead.card["facts"]["who_they_are"] == kept
+    assert len(claude.requests) == 6  # four angles and the two forms, as before
+    (extras,) = [call for call in claude.requests if call.step == "extract:extras"]
+    assert "- who_they_are: up to 3 short points" in extras.system
 
 
 async def test_a_refusal_of_the_form_stops_the_research_and_keeps_what_was_paid_for(
@@ -944,12 +973,14 @@ async def test_a_failed_lead_is_filled_again_from_its_saved_notes(session: Async
     assert claude.calls == ["extract", "extract:extras"]  # the saved notes, and no new web search
     assert card.id == failed.id
     assert (card.facts.city.value, card.result) == ("Melbourne", "pass")
+    assert (failed.who_they_are, card.who_they_are) == ([], sample_who_they_are())  # PLAN-V32
     assert card.problems == []  # the old "form couldn't be filled" line is gone
     assert card.created_at == failed.created_at
     assert card.research.claude_requests == failed.research.claude_requests + 2
     assert card.research.web_searches == failed.research.web_searches
     lead = await session.scalar(select(Lead))
     assert lead is not None and (lead.result, lead.card["form_failed"]) == ("pass", False)
+    assert lead.card["who_they_are"] == sample_who_they_are()
     assert await count(session, Lead) == 1
     assert await count(session, MemoryItem, kind="company_profile") == 1  # replaced, not added
 

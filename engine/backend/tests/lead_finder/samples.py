@@ -94,7 +94,7 @@ DEFAULT_MODEL = "claude-opus-5-5"  # `Reply.model` when the request names no mod
 DEFAULT_EFFORT = "medium"  # `Reply.effort` when the request names none, as `claude_effort`
 SEARCH_COST = Decimal("0.10")  # a search angle, before its web searches
 EXTRACT_COST = Decimal("0.04")
-EXTRAS_COST = Decimal("0.01")  # the second answer form (PLAN-V20): six facts, a short answer
+EXTRAS_COST = Decimal("0.01")  # the second answer form (PLAN-V20): a few facts, a short answer
 DISCOVER_COST = Decimal("0.08")  # a discovery request, before its web searches
 WEB_SEARCH_COST = Decimal("0.01")  # each web search
 WHY_COST = Decimal("0.03")  # a Why now (PLAN-V12): no web search
@@ -223,10 +223,22 @@ def with_dampeners(*found: DampenerFinding) -> list[DampenerFinding]:
     ]
 
 
+def sample_who_they_are(name: str = "Acme", city: str = "Melbourne") -> list[str]:
+    """Who they are (PLAN-V32 T3-2) as Claude would write it from the sample's notes and facts:
+    what the company does, where its head office is, and who owns it. "Acme" alone, never "Acme
+    Software", so the fake's renaming (`_for_company`) gives "Sample Health makes ..."."""
+    return [
+        f"{name} makes business software.",
+        f"Its head office is in {city}.",
+        "Listed on the ASX, and Australian owned.",
+    ]
+
+
 def make_facts(**changes: Any) -> CompanyFacts:
     """A company that passes every rule: Melbourne, 2,500 m², a big new contract (a growth sign,
     which a lead needs to be Tier A or B since PLAN-V29 T1-3) and a lease that ends in 2028. All
-    four dampener checks were answered, and none shows anything."""
+    four dampener checks were answered, and none shows anything. Its Who they are is
+    `sample_who_they_are()`."""
     base = CompanyFacts(
         name="Acme Software",
         website=fact("acme.com.au", SITE),
@@ -281,6 +293,7 @@ def make_facts(**changes: Any) -> CompanyFacts:
         contour_angle=None,
         decision_makers=[],
         summary="Acme's Melbourne lease ends in 2028 and it is looking for a bigger office.",
+        who_they_are=sample_who_they_are(),
         opening_line="Congratulations on the growth. Is a new office on the cards?",
     )
     return base.model_copy(update=changes)
