@@ -1,16 +1,19 @@
 /**
  * Deals as a project of the website (PLAN-V29 T5-5, choices 1 and 2): one page in the menu, right
  * after Research ("Decided in chat", 5), for those with the Deals tick only (a Platform admin
- * ticks it person by person). A Viewer with the tick may look. Made-up names only.
+ * ticks it person by person). A Viewer with the tick may look. Ctrl+K finds it by the ratings'
+ * old names and their plain words (PLAN-V32 T1-1, choice 9). Made-up names only.
  */
 import { matchRoutes } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { MODULES } from '@/modules'
 import { routes } from '@/router'
+import { byBestMatch } from '@/shell/command-order'
 import { visibleModules } from '@/shell/visible-modules'
 import { SAMPLE_USER } from '@/test/fake-auth'
 import { DEALS_MODULE } from './module'
+import { DEALS_PURPOSE } from './words'
 
 function person(role: 'staff' | 'viewer' | 'admin', features: string[]): SignIn {
   return {
@@ -48,5 +51,22 @@ describe('Deals in the menu', () => {
   it("opens the list and a deal's own page", () => {
     expect(matchRoutes(routes, '/deals')?.at(-1)?.route.index).toBe(true)
     expect(matchRoutes(routes, '/deals/501')?.at(-1)?.route.path).toBe(':dealId')
+  })
+
+  it.each(['red', 'amber', 'green', 'off track', 'needs a look', 'on track'])(
+    'Ctrl+K finds Deals first by "%s"',
+    (typed) => {
+      // Signed out shows every project, so every page competes.
+      expect(byBestMatch(MODULES, { state: 'off' }, typed)[0]?.name).toBe('Deals')
+    },
+  )
+
+  it("says what it does in plain words on Home, never the colours' names", () => {
+    for (const words of [DEALS_MODULE.description, DEALS_PURPOSE]) {
+      expect(words).not.toMatch(/\b(?:red|amber|green)\b/i)
+    }
+    expect(DEALS_PURPOSE).toBe(
+      'See which active deals are off track or need a look, and what to do next.',
+    )
   })
 })

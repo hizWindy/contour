@@ -184,7 +184,7 @@ describe.each([
     expect(screen.getByText('Northwind · Qualified Deal · Deal 1 of 2')).toBeInTheDocument()
 
     const glance = screen.getByRole('region', { name: 'The deal at a glance' })
-    expect(within(glance).getByText('Red')).toHaveAttribute('data-rating', 'red')
+    expect(within(glance).getByText('Off track')).toHaveAttribute('data-rating', 'red')
     expect(within(glance).getByText('No contact for 3 months')).toBeInTheDocument()
     expect(within(glance).getByText('Call the main contact this week')).toBeInTheDocument()
     expect(within(glance).getByText('Missing: amount, close date')).toBeInTheDocument()

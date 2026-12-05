@@ -150,7 +150,7 @@ describe.each([
     const red = article(RED_LINE)
     expect(within(red).getByText('Northwind Pty Ltd')).toBeInTheDocument()
     expect(within(red).getByText('· Northwind fitout · Qualified Deal')).toBeInTheDocument()
-    expect(within(red).getByText('Red')).toHaveAttribute('data-rating', 'red')
+    expect(within(red).getByText('Off track')).toHaveAttribute('data-rating', 'red')
     expect(within(red).getByText('Not contacted for 3 months: the CFO')).toBeInTheDocument()
     // Its three buttons, each naming its deal for a screen reader.
     const context = ': Northwind Pty Ltd, Northwind fitout'
@@ -165,7 +165,7 @@ describe.each([
     // A finger gets the bigger buttons.
     expect(notNow).toHaveClass('touch:h-11')
     const amber = article(AMBER_LINE)
-    expect(within(amber).getByText('Amber')).toHaveAttribute('data-rating', 'amber')
+    expect(within(amber).getByText('Needs a look')).toHaveAttribute('data-rating', 'amber')
     expect(within(amber).getByText('No next step')).toBeInTheDocument()
     // The nudge stays as it was.
     const nudge = article(NUDGE)

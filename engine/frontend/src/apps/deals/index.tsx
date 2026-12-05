@@ -6,12 +6,14 @@
  * - **Whose deals:** Me first, a teammate, or everyone (`owner-picker.tsx`). Without a HubSpot
  *   owner there is no Me: the list is everyone's, and the page says why.
  * - **The order** (PLAN-V31 choice 32): "Newest first", by HubSpot's created date (the default),
- *   or "By rating", in Red, Amber and Green groups that fold (`list.tsx`). Old deals are only
- *   sorted lower, never hidden (choice 39): the Red filter still finds an old red deal.
- * - **The rating** (All, Red, Amber, Green), each with its count for the whole list ("All 12, Red
- *   3", choice 36), and the words searched narrow the list. The counts sentence ("You have 20
- *   active deals: 3 red, 5 amber and 12 green.") is for a screen reader only now: the switch
- *   shows the counts.
+ *   or "By rating", in Off track, Needs a look and On track groups that fold (`list.tsx`). Old
+ *   deals are only sorted lower, never hidden (choice 39): the Off track filter still finds an old
+ *   deal that is off track.
+ * - **The rating** in plain words (PLAN-V32 T1-1): All, Off track, Needs a look and On track, each
+ *   with its count for the whole list ("All 12, Off track 3, Needs a look 4, On track 5"), and the
+ *   words searched narrow the list. The address keeps the codes (`rating=red`). The counts
+ *   sentence ("You have 12 active deals: 3 off track, 4 need a look and 5 on track.") is for a
+ *   screen reader only now: the switch shows the counts.
  * - **One check's flag** (`flag`, like Reporting's Fix close dates) narrows it too, with one line
  *   that says so and "Show all deals".
  * - The choices live in the address (`params.ts`), so a link or Back shows the same list.

@@ -16,6 +16,11 @@
  * It also checks that AI work never says "Loading" (PLAN-V31 T2-3, choice 15): AI's work has its
  * five verbs (Researching, Reviewing, Writing, Checking, Reading), and "Loading" stays for plain
  * data, like "Loading the deals.". Each page's own test checks its piece while AI works.
+ *
+ * And that a deal's rating is in plain words (PLAN-V32 T1-1, choices 8 and 9): Off track, Needs a
+ * look and On track, never Red, Amber or Green. The codes stay where nobody reads them, so a lone
+ * lowercase `red` is code (the API, the address, Ctrl+K's keywords), and words with a space are
+ * words a person reads.
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
@@ -218,6 +223,67 @@ describe('AI work never says "Loading" (PLAN-V31 T2-3, choice 15)', () => {
     expect(loading.map(({ text }) => text)).toContain('Loading the deals.')
     const hits = loading
       .filter(({ text }) => saysLoadingForAi(text))
+      .map(({ file, line, text }) => `${file}:${String(line)} ${JSON.stringify(text.trim())}`)
+    expect(hits).toEqual([])
+  })
+})
+
+describe("a deal's rating is in plain words (PLAN-V32 T1-1, choices 8 and 9)", () => {
+  /** A colour's name as a word, with a capital: "Red", "Red 3". Green Star is a green rating. */
+  const COLOUR_NAME = /\b(?:Red|Amber|Green)\b(?! Star)/
+  /** A colour's name in words a person reads: "3 red, 5 amber and 12 green". */
+  const COLOUR_WORD = /\b(?:red|amber|green)\b(?! star)/i
+  /** The pages that show a deal's rating: the Deals tab, the Assistant, the shared next step, Home. */
+  const DEAL_PAGES = /^(?:apps\/deals\/|apps\/assistant\/|components\/next-step\/|shell\/home)/
+  /** Elsewhere, a colour said of a deal, close by in one sentence: "3 red deals", "deals rated red". */
+  const COLOUR_OF_A_DEAL =
+    /\b(?:red|amber|green)\b(?! star)[^.\n]{0,40}\bdeals?\b|\bdeals?\b[^.\n]{0,40}\b(?:red|amber|green)\b(?! star)/i
+
+  function saysColourRating(file: string, text: string): boolean {
+    const said = text.trim()
+    // Reporting's own statuses, and other colours, have their own words elsewhere.
+    if (!DEAL_PAGES.test(file)) return COLOUR_OF_A_DEAL.test(said)
+    return COLOUR_NAME.test(said) || (/\s/.test(said) && COLOUR_WORD.test(said))
+  }
+
+  it('catches a colour said for a deal, and leaves the codes and other words alone', () => {
+    const deals = 'apps/deals/words.ts'
+    for (const said of [
+      'Red',
+      'Amber 4',
+      'Green',
+      'You have 3 active deals: 1 red, 2 amber and 0 green.',
+      'Qualified Deal · Red: No next step · Jo Sample',
+      'See each active deal rated red, amber or green, and what to do next.',
+    ]) {
+      expect(saysColourRating(deals, said), said).toBe(true)
+    }
+    // Words about a deal, on another page.
+    expect(saysColourRating('shell/home.tsx', 'Rates every deal red, amber or green')).toBe(true)
+    expect(saysColourRating('apps/companies/words.ts', '3 red deals')).toBe(true)
+    // The codes: the API's values, the address and Ctrl+K's keywords.
+    for (const code of ['red', 'amber', 'green', 'rating=red']) {
+      expect(saysColourRating(deals, code), code).toBe(false)
+    }
+    // Plain words, other words, and a colour that isn't a deal's.
+    for (const plain of ['Off track 3', 'Needs a look', 'On track', 'Redraft', 'answered']) {
+      expect(saysColourRating(deals, plain), plain).toBe(false)
+    }
+    expect(saysColourRating('apps/research/words.ts', 'Green Star')).toBe(false)
+    expect(saysColourRating('apps/research/words.ts', 'Green ratings')).toBe(false)
+    // A list of words, far apart: the mic's common words have both.
+    const list = `deal deals dear desk desks detail details does done door doors down draft drive
+      early earth east easy edge else game garden gate gave general give given glad great green`
+    expect(saysColourRating('apps/companies/call-notes/mic/name-fix.ts', list)).toBe(false)
+  })
+
+  it('no page names a deal’s rating by its colour', () => {
+    const texts = files.flatMap(textsOf)
+    // It reads the plain words, so it would see the colours.
+    const said = texts.map(({ text }) => text)
+    for (const words of ['Off track', 'Needs a look', 'On track']) expect(said).toContain(words)
+    const hits = texts
+      .filter(({ file, text }) => saysColourRating(file, text))
       .map(({ file, line, text }) => `${file}:${String(line)} ${JSON.stringify(text.trim())}`)
     expect(hits).toEqual([])
   })

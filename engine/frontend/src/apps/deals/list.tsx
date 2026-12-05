@@ -7,10 +7,11 @@
  *   (`components/next-step`) names it and says where it goes, as on Reporting's "Do next". A step
  *   this person can't take opens the deal instead.
  * - **Newest first** (the default) is one flat list.
- * - **By rating** puts the deals under Red, Amber and Green, newest first inside each. Each group's
- *   head says its count and open value for the whole list, not just this page ("3 deals worth
- *   A$1.25M", from `DealPage.groups`). A click on the head folds the group shut, and again opens
- *   it. The folds stay while the page is open, on every page of the list.
+ * - **By rating** puts the deals under Off track, Needs a look and On track (PLAN-V32 T1-1), newest
+ *   first inside each. Each group's head says its count and open value for the whole list, not
+ *   just this page ("Off track: 3 deals worth A$1.25M", from `DealPage.groups`). A click on the
+ *   head folds the group shut, and again opens it. The folds stay while the page is open, on
+ *   every page of the list.
  * - **J and K** move through the rows on screen (a folded group's are skipped), each loaded ahead
  *   for free, and **Enter** opens one, as on the tables (`useListKeyboard`). A pointer resting on
  *   a row loads its deal first too (`useRowIntent`).
@@ -35,7 +36,7 @@ import { cn } from '@/lib/utils'
 import { PAGE_SIZE, RATINGS } from './params'
 import { RatingMark } from './rating'
 import { DealRowView } from './row'
-import { DEALS, groupWords, RATING_WORDS, type DealSort } from './words'
+import { DEALS, groupWords, RATING_GROUP, type DealSort } from './words'
 
 /** The box the rows sit in: flat, with the 10px corner, the rows split by 1px lines. */
 const BOX = 'flex flex-col divide-y overflow-hidden rounded-lg border bg-card'
@@ -194,13 +195,14 @@ export function DealList({
                         aria-hidden="true"
                         className="size-4 shrink-0 transition-transform duration-(--duration-fast) ease-(--ease) group-data-[state=closed]:-rotate-90"
                       />
-                      <RatingMark rating={rating} />{' '}
-                      {/* The space keeps "Red" and "3 deals" apart in the button's name. */}
+                      <RatingMark rating={rating} />
+                      {/* The colon keeps "Needs a look" and "3 deals" apart in the button's name. */}
+                      <span className="sr-only">:</span>{' '}
                       <span>{total ? groupWords(total) : pluralise(rows.length, 'deal')}</span>
                     </CollapsibleTrigger>
                   </h2>
                   <CollapsibleContent>
-                    <ul aria-label={`${RATING_WORDS[rating]} deals`} className={BOX}>
+                    <ul aria-label={RATING_GROUP[rating]} className={BOX}>
                       {rows.map(rowOf)}
                     </ul>
                   </CollapsibleContent>
