@@ -292,6 +292,17 @@ export type ReportWhyNow = Schemas['ReportWhyNow']
 export type ReportFinding = Schemas['ReportFinding']
 export type ReportSource = ReportFact['source']
 
+// PLAN-V32 T3-4: the Research report read as a brief. The saved report's new parts (T3-1, T3-2:
+// the likely project, the room each person has, the boosters and dampeners), and the answer's side
+// panel (T3-3): who to call, with each person's HubSpot mark, and the company in our HubSpot copy.
+export type ReportSize = Schemas['ReportSize']
+export type ReportRoom = Schemas['ReportRoom']
+export type ReportBooster = Schemas['ReportBooster']
+export type ReportDampener = Schemas['ReportDampener']
+export type WhoToCall = Schemas['WhoToCall']
+export type HubSpotMark = NonNullable<WhoToCall['hubspot_mark']>
+export type ReportHubSpot = Schemas['ReportHubSpot']
+
 // PLAN-V29 T4-2: My accounts, the monthly scan's picks (choices 26 and 27). A page of picks, one
 // pick with its reasons, a reason (each with its source, day and link), and the month's scan.
 export type AccountPicksPage = Schemas['AccountPicksPage']
