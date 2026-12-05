@@ -150,7 +150,10 @@ export function groupWords(total: DealGroupTotal): string {
   return (parseMoney(total.value_aud) ?? 0n) > 0n ? `${deals} worth ${value}` : deals
 }
 
-/** "12 days in stage". */
+/**
+ * "12 days in stage". The list says the stage with its days now (`stageWords`); this stays for a
+ * page that still says the days alone.
+ */
 export function daysInStage(days: number | null): string {
   return days === null ? 'Days in stage not known' : `${pluralise(days, 'day')} in stage`
 }
@@ -164,6 +167,47 @@ export function spanWords(days: number): string {
   if (days >= 60) return `${formatNumber(Math.floor(days / 30))} months`
   return pluralise(days, 'day')
 }
+
+/**
+ * The stage and how long the deal has sat in it, in one part (PLAN-V32 T1-4, choice 10): "Proposal
+ * for 52 days", "Proposal for 3 months" (the checks' span, as "In this stage for 3 months" says
+ * it), "Proposal since today". The stage alone when its days aren't known, and "Stage not known"
+ * with no stage.
+ */
+export function stageWords(stage: string | null | undefined, days: number | null): string {
+  const name = stage?.trim()
+  if (!name) return 'Stage not known'
+  if (days === null) return name
+  if (days <= 0) return `${name} since today`
+  return `${name} for ${spanWords(days)}`
+}
+
+/**
+ * The owner's name, short (PLAN-V32 T1-4, choice 10): their first name and the first letter of
+ * their last, "Priya N." for "Priya Nair". One name stays as it is. Initials alone said too little.
+ */
+export function shortName(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  const first = words[0] ?? ''
+  const last = words.length > 1 ? words.at(-1) : undefined
+  const letter = last ? Array.from(last.replace(/[^\p{L}\p{N}]/gu, ''))[0] : undefined
+  return letter ? `${first} ${letter.toUpperCase()}.` : first
+}
+
+/** A row's owner, when HubSpot names none. */
+export const NO_OWNER = 'No owner'
+
+/**
+ * The quiet header row over line 2's parts, on a laptop (PLAN-V32 T1-4): what each lined-up part
+ * is. The owner's only in the Everyone view.
+ */
+export const LINE_TWO_HEADS = {
+  stage: 'Stage',
+  amount: 'Amount',
+  close: 'Close date',
+  step: 'Next step',
+  owner: 'Owner',
+} as const
 
 /** "Created 3 days ago", "Created today". An export's deal has no created date. */
 export function createdWords(date: string | null | undefined, today: string): string {

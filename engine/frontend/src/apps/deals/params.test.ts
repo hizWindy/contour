@@ -26,7 +26,9 @@ import {
   lastContactWords,
   placeWords,
   RATING_WORDS,
+  shortName,
   spanWords,
+  stageWords,
   updatingIn,
   withCount,
 } from './words'
@@ -191,6 +193,30 @@ describe("the list's words", () => {
     expect(placeWords(3, 1200)).toBe('Deal 3 of 1,200')
     expect(placeWords(null, 20)).toBeNull()
     expect(updatingIn(5)).toBe('Updating HubSpot in 5 s.')
+  })
+})
+
+describe("a row's parts in words anyone can read (PLAN-V32 T1-4, choice 10)", () => {
+  it('says the stage with its days, in the checks\' spans: "Proposal for 52 days"', () => {
+    expect(stageWords('Proposal', 52)).toBe('Proposal for 52 days')
+    expect(stageWords('Proposal', 1)).toBe('Proposal for 1 day')
+    // From 60 days, months, as the flag "In this stage for 3 months" says it.
+    expect(stageWords('Proposal', 95)).toBe('Proposal for 3 months')
+    expect(stageWords('Proposal', 0)).toBe('Proposal since today')
+    // The stage alone without its days, and words for no stage.
+    expect(stageWords('Proposal', null)).toBe('Proposal')
+    expect(stageWords(null, 12)).toBe('Stage not known')
+    expect(stageWords('  ', 12)).toBe('Stage not known')
+  })
+
+  it('shortens an owner\'s name to their first name and last initial: "Priya N."', () => {
+    expect(shortName('Priya Nair')).toBe('Priya N.')
+    expect(shortName('  Dana   Reid ')).toBe('Dana R.')
+    expect(shortName('Jo Sample')).toBe('Jo S.')
+    // The last name's first letter, past a middle one, and one name stays as it is.
+    expect(shortName('Tom J. Hale')).toBe('Tom H.')
+    expect(shortName('Priya')).toBe('Priya')
+    expect(shortName("Dana o'Reid")).toBe('Dana O.')
   })
 })
 
