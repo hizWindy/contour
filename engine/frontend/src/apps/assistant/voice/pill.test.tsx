@@ -59,6 +59,8 @@ const TASK_WORDS = 'Add a task to send Sample Logistics the quote on Friday'
 const TASK_CARD = 'Add a task for you: send Sample Logistics the quote, due Fri 27 Nov.'
 const SAY_SEND_IT = "Say 'send it' or press Enter"
 const LISTENING = "Listening. Say 'send it', or press Enter."
+/** The card's strip in touch mode, where it hides its key hints (PLAN-V33 T2-6's check; TBC). */
+const LISTENING_TOUCH = "Listening. Say 'send it', or tap Send."
 const QUIET_LINE = 'Stopped listening after 2 minutes of quiet.'
 const NOW_USING = 'Now using Headset Microphone (Jabra Evolve2 65).'
 
@@ -216,9 +218,9 @@ afterEach(() => {
 })
 
 describe.each([
-  ['1440 px (a laptop)', asLaptop],
-  ['390 px (a phone)', asPhone],
-])('at %s', (_, width) => {
+  ['1440 px (a laptop)', asLaptop, LISTENING],
+  ['390 px (a phone)', asPhone, LISTENING_TOUCH],
+])('at %s', (_, width, stripWords) => {
   describe('the pill (choice 29)', () => {
     it('shows beside an open card while the mic is on, and goes as the card closes and as the conversation ends', async () => {
       width()
@@ -314,7 +316,7 @@ describe.each([
       expect(screen.queryByText(/We didn't hear anything/)).toBeNull()
       // The card's own listening takes over (PLAN-V33 choice 13): one mic, the card's.
       await waitFor(() => {
-        expect(card.querySelector('[data-slot=card-listen]')).toHaveTextContent(LISTENING)
+        expect(card.querySelector('[data-slot=card-listen]')).toHaveTextContent(stripWords)
       })
       await waitFor(() => {
         expect(mic.live()).toBe(1)
@@ -338,7 +340,7 @@ describe.each([
       })
       expect(within(card).getByRole('button', { name: 'Send' })).toHaveFocus()
       await waitFor(() => {
-        expect(card.querySelector('[data-slot=card-listen]')).toHaveTextContent(LISTENING)
+        expect(card.querySelector('[data-slot=card-listen]')).toHaveTextContent(stripWords)
       })
       await waitFor(() => {
         expect(mic.live()).toBe(1)
@@ -359,7 +361,7 @@ describe.each([
       expect(mic.tools[0]?.stopped || mic.tools[0]?.aborted).toBe(true)
       // The card's own listening takes over (PLAN-V33 choice 13): one mic, the card's.
       await waitFor(() => {
-        expect(card.querySelector('[data-slot=card-listen]')).toHaveTextContent(LISTENING)
+        expect(card.querySelector('[data-slot=card-listen]')).toHaveTextContent(stripWords)
       })
       await waitFor(() => {
         expect(mic.tools).toHaveLength(2)
