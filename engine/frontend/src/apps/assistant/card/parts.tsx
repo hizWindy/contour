@@ -1,8 +1,8 @@
 /**
  * The review card's small parts (PLAN-V22 T3-3, choices 19 and 20): a choice to make ("Which
  * James?"), a box with its own mic, a line of the card, the hint bar with real key caps, and the
- * strips at the card's foot (V's change, and the listening for "send it"). The voice bar's
- * conversation shows beside the card, as its pill (`voice/pill.tsx`, PLAN-V24 T5-1).
+ * strips at the card's foot (V's change, and the card's own listening for "send it"). The voice
+ * bar's conversation shows beside the card, as its pill (`voice/pill.tsx`, PLAN-V24 T5-1).
  *
  * - **A choice** is a group of buttons: the arrow keys move between them, and Enter (or a click)
  *   picks. Not a list box: the card keeps its own keys.
@@ -26,7 +26,6 @@ import { cn } from '@/lib/utils'
 import type { BarSnapshot } from '../voice/bar-session'
 import { useVKeyOn } from '../voice/v-switch'
 import { SAY_IT_AGAIN } from '../voice/words'
-import { CountdownBar } from './countdown'
 import type { Box } from './draft'
 import {
   CANCEL,
@@ -34,7 +33,7 @@ import {
   KEYS_NAME,
   LEAVE_BOX,
   LISTENING,
-  SAY_SEND_IT,
+  LISTENING_SEND_IT,
   SEND,
   SPEAK,
   TYPE_CHANGE,
@@ -302,23 +301,33 @@ export function HintBar({
 
 // --- The strips at the card's foot --------------------------------------------------------------
 
-/** While the card listens for "send it" (choice 23): the words, and a bar that empties once. */
+/**
+ * While the card listens with its own mic (PLAN-V33 choice 13): the words only, with no countdown,
+ * since it listens until the card closes. A screen reader hears them once, as the card's
+ * description (`id`).
+ *
+ * While the rep holds the listening back for a while (`held`: typing in a box, or a box's own
+ * mic), the strip keeps its line, empty and hidden from a screen reader, so the card, centred on
+ * the screen, doesn't move under the caret (TBC at the look).
+ */
 export function ListenStrip({
   id,
-  ms,
-  words = SAY_SEND_IT,
+  words = LISTENING_SEND_IT,
+  held = false,
 }: {
   id: string
-  ms: number
   /** What to say: "send it" on the review card, "yes" on the research card (PLAN-V27 T4-2). */
   words?: string
+  held?: boolean
 }) {
   return (
-    <div data-slot="card-listen" className="flex flex-col gap-2">
+    <div
+      data-slot={held ? 'card-listen-held' : 'card-listen'}
+      className={held ? 'invisible' : undefined}
+    >
       <p id={id} className="text-ui text-muted-foreground">
         {words}
       </p>
-      <CountdownBar ms={ms} />
     </div>
   )
 }

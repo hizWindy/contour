@@ -49,12 +49,16 @@ import type { ToneKind } from './tone'
 
 const BAR = 'Speak to the Assistant'
 const HOLD = 5000
-/** A short pause ends a turn; nothing else ends the conversation by itself here. */
-const TALK: Partial<Times> = { pause: 50, quiet: 600_000, turn: 600_000 }
+/**
+ * A short pause ends a turn, the long one too (a turn past 10 real words waits it: PLAN-V33 choice
+ * 8); nothing else ends the conversation by itself here.
+ */
+const TALK: Partial<Times> = { pause: 50, longPause: 50, quiet: 600_000, turn: 600_000 }
 
 const TASK_WORDS = 'Add a task to send Sample Logistics the quote on Friday'
 const TASK_CARD = 'Add a task for you: send Sample Logistics the quote, due Fri 27 Nov.'
 const SAY_SEND_IT = "Say 'send it' or press Enter"
+const LISTENING = "Listening. Say 'send it', or press Enter."
 const QUIET_LINE = 'Stopped listening after 2 minutes of quiet.'
 const NOW_USING = 'Now using Headset Microphone (Jabra Evolve2 65).'
 
@@ -290,7 +294,7 @@ describe.each([
       expect(within(card).getByText(OTHER_SAMPLE.name)).toBeInTheDocument()
     })
 
-    it('Stop on it ends the conversation: the pill goes, the card stays and keeps the focus', async () => {
+    it('Stop on it ends the conversation: the pill goes, the card stays and keeps the focus, and listens with its own mic', async () => {
       width()
       vi.useFakeTimers(CLOCK)
       const { mic, user } = page()
@@ -298,7 +302,7 @@ describe.each([
       const pill = await pillIn(card)
       await user.click(within(pill).getByRole('button', { name: /^Stop/ }))
       await waitFor(() => {
-        expect(mic.live()).toBe(0)
+        expect(mic.tools[0]?.stopped || mic.tools[0]?.aborted).toBe(true)
       })
       await waitFor(() => {
         expect(pillOf()).toBeNull()
@@ -308,9 +312,17 @@ describe.each([
       expect(within(card).getByRole('button', { name: 'Send' })).toHaveFocus()
       // Nothing was said to the card after it opened: it ends quietly, with no "didn't hear".
       expect(screen.queryByText(/We didn't hear anything/)).toBeNull()
+      // The card's own listening takes over (PLAN-V33 choice 13): one mic, the card's.
+      await waitFor(() => {
+        expect(card.querySelector('[data-slot=card-listen]')).toHaveTextContent(LISTENING)
+      })
+      await waitFor(() => {
+        expect(mic.live()).toBe(1)
+      })
+      expect(mic.tools).toHaveLength(2)
     })
 
-    it('V on its Stop ends the conversation too, and the focus goes back to Send', async () => {
+    it('V on its Stop ends the conversation too, the focus goes back to Send, and the card listens', async () => {
       width()
       vi.useFakeTimers(CLOCK)
       const { mic, user } = page()
@@ -319,12 +331,18 @@ describe.each([
       within(pill).getByRole('button', { name: /^Stop/ }).focus()
       await user.keyboard('v')
       await waitFor(() => {
-        expect(mic.live()).toBe(0)
+        expect(mic.tools[0]?.stopped || mic.tools[0]?.aborted).toBe(true)
       })
       await waitFor(() => {
         expect(pillOf()).toBeNull()
       })
       expect(within(card).getByRole('button', { name: 'Send' })).toHaveFocus()
+      await waitFor(() => {
+        expect(card.querySelector('[data-slot=card-listen]')).toHaveTextContent(LISTENING)
+      })
+      await waitFor(() => {
+        expect(mic.live()).toBe(1)
+      })
     })
 
     it('its buttons once it stopped: the quiet stop keeps the line, and Start again listens again', async () => {
@@ -338,13 +356,26 @@ describe.each([
       await waitFor(() => {
         expect(pill.querySelector('[data-slot=pill-stopped]')).toHaveTextContent(QUIET_LINE)
       })
-      expect(mic.live()).toBe(0)
+      expect(mic.tools[0]?.stopped || mic.tools[0]?.aborted).toBe(true)
+      // The card's own listening takes over (PLAN-V33 choice 13): one mic, the card's.
+      await waitFor(() => {
+        expect(card.querySelector('[data-slot=card-listen]')).toHaveTextContent(LISTENING)
+      })
+      await waitFor(() => {
+        expect(mic.tools).toHaveLength(2)
+      })
+      await waitFor(() => {
+        expect(mic.live()).toBe(1)
+      })
       const again = within(pill).getByRole('button', { name: /^Start again/ })
       expect(again).toHaveAttribute('aria-keyshortcuts', 'V')
       await user.click(again)
       await waitFor(() => {
         expect(pillOf(card)?.querySelector('[data-slot=pill-title]')).toHaveTextContent('Listening')
       })
+      // The card let its own mic go first: one mic, the conversation's.
+      expect(mic.tools[1]?.stopped || mic.tools[1]?.aborted).toBe(true)
+      expect(card.querySelector('[data-slot=card-listen]')).toBeNull()
       expect(mic.live()).toBe(1)
       expect(within(card).getByRole('button', { name: 'Send' })).toHaveFocus()
     })
@@ -613,11 +644,17 @@ describe.each([
     expect(alert).toHaveTextContent(PROBLEMS.connection_lost.words)
     expect(alert).not.toHaveTextContent("didn't load")
     expect(within(pill).getByRole('button', { name: 'Type instead' })).toBeInTheDocument()
-    // Try again listens again, from the pill.
+    // Meanwhile the card listens with its own mic (PLAN-V33 choice 13).
+    await waitFor(() => {
+      expect(mic.tools).toHaveLength(2)
+    })
+    // Try again listens again, from the pill: the card lets its own mic go first.
     await user.click(within(pill).getByRole('button', { name: /^Try again/ }))
     await waitFor(() => {
       expect(pillOf(card)?.querySelector('[data-slot=pill-title]')).toHaveTextContent('Listening')
     })
-    expect(mic.tools).toHaveLength(2)
+    expect(mic.tools).toHaveLength(3)
+    expect(mic.tools[1]?.stopped || mic.tools[1]?.aborted).toBe(true)
+    expect(mic.live()).toBe(1)
   })
 })

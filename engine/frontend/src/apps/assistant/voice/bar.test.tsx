@@ -49,7 +49,12 @@ const BAR = 'Speak to the Assistant'
 const SAID = 'Add a task to send Sample Logistics the quote on Monday'
 
 /** No wait ends the talk by itself here: the keys and buttons do. */
-const QUIET: Partial<Times> = { silence: 600_000, firstWords: 600_000, limit: 600_000 }
+const QUIET: Partial<Times> = {
+  pause: 600_000,
+  longPause: 600_000,
+  firstWords: 600_000,
+  limit: 600_000,
+}
 
 function options(voiceTool: CallNoteOptions['voice_tool'] = 'browser_service'): CallNoteOptions {
   return {
@@ -654,7 +659,7 @@ describe('over call prep, and with V off (PLAN-V23 T4-1)', () => {
     })
   })
 
-  it('with V off, V is a letter no more: Done has no key, and Done still works', async () => {
+  it('with V off, V is a letter no more: Done has only Enter, and Done still works', async () => {
     act(() => {
       setVKeyOn(false)
     })
@@ -667,8 +672,9 @@ describe('over call prep, and with V off (PLAN-V23 T4-1)', () => {
     expect(title(found)).toHaveTextContent('Listening')
     expect(commands()).toEqual([])
     const done = within(found).getByRole('button', { name: 'Done' })
-    expect(done).not.toHaveAttribute('aria-keyshortcuts')
-    expect(done).toHaveTextContent(/^Done$/)
+    // Enter is Done's own key (PLAN-V33 choice 9): no V on it.
+    expect(done).toHaveAttribute('aria-keyshortcuts', 'Enter')
+    expect(done).toHaveTextContent(/^DoneEnter$/)
     await user.click(done)
     await waitFor(() => {
       expect(commands().map((call) => call.body)).toEqual([{ text: 'Add a task', source: 'mic' }])
@@ -767,6 +773,51 @@ describe('hold V (PLAN-V23 choice 6)', () => {
     })
   })
 
+  it('a held V ends as the window loses focus, when its let-go can’t be seen (PLAN-V33 T2-4)', async () => {
+    const { mic, commands } = openBar({ byKey: true, times: { ...QUIET, hold: 20 } })
+    await listening()
+    act(() => {
+      mic.say(SAID)
+    })
+    await pause(60)
+    expect(commands()).toEqual([])
+    act(() => {
+      window.dispatchEvent(new Event('blur'))
+    })
+    await waitFor(() => {
+      expect(commands().map((call) => call.body)).toEqual([{ text: SAID, source: 'mic' }])
+    })
+  })
+
+  it('the server’s "too long" shows plain words, with the words in the text line, not a failed send (PLAN-V33 T2-4)', async () => {
+    const { mic } = openBar({
+      byKey: true,
+      times: { ...QUIET, hold: 20 },
+      answer: () =>
+        Response.json(
+          {
+            title: 'That command is too long',
+            detail:
+              'A command can be up to 2,000 characters. Shorten it, or log a call for a longer note.',
+            status: 422,
+            code: 'command_too_long',
+          },
+          { status: 422 },
+        ),
+    })
+    const found = await listening()
+    act(() => {
+      mic.say(SAID)
+    })
+    await pause(60)
+    fireEvent.keyUp(document.body, { key: 'v' })
+    expect(await within(found).findByRole('alert')).toHaveTextContent(
+      "That's too long for one command. Your words are in the text line: shorten them, then press Enter.",
+    )
+    expect(within(found).getByRole('textbox', { name: 'Type what to do' })).toHaveValue(SAID)
+    expect(within(found).queryByRole('button', { name: /Try again/ })).toBeNull()
+  })
+
   it('a tap works as before: let go at once, and it listens on', async () => {
     const { mic, commands } = openBar({ byKey: true, times: { ...QUIET, hold: 20 } })
     fireEvent.keyUp(document.body, { key: 'v' })
@@ -862,10 +913,13 @@ describe('a long conversation on screen (PLAN-V24 T2-1)', () => {
     setKeepListening(true)
   })
 
-  /** A short pause, so a turn ends in the test's own time. */
-  const TALK: Partial<Times> = { ...QUIET, pause: 30, quiet: 600_000 }
+  /**
+   * A short pause, so a turn ends in the test's own time: the long one too, as `SAID` passes 10
+   * real words (PLAN-V33 choice 8).
+   */
+  const TALK: Partial<Times> = { ...QUIET, pause: 30, longPause: 30, quiet: 600_000 }
 
-  it('listens on after a command: Working it out with its words, then its line, and Stop (V) is the main button', async () => {
+  it('listens on after a command: Working it out with its words, then its line, with Stop (V) beside Done (Enter)', async () => {
     let answer: (made: AssistantCommand) => void = () => undefined
     const { mic } = openBar({
       times: TALK,
@@ -875,10 +929,15 @@ describe('a long conversation on screen (PLAN-V24 T2-1)', () => {
         }),
     })
     const found = await listening()
-    expect(buttons(found)).toEqual(['Type instead', 'Cancel', 'Stop'])
+    // PLAN-V33 choice 9: Done is the Navy button, and Stop an outline one beside it.
+    expect(buttons(found)).toEqual(['Type instead', 'Cancel', 'Stop', 'Done'])
     expect(within(found).getByRole('button', { name: /^Stop/ })).toHaveAttribute(
       'aria-keyshortcuts',
       'V',
+    )
+    expect(within(found).getByRole('button', { name: /^Done/ })).toHaveAttribute(
+      'aria-keyshortcuts',
+      'Enter',
     )
     act(() => {
       mic.say(SAID)
@@ -907,7 +966,7 @@ describe('a long conversation on screen (PLAN-V24 T2-1)', () => {
   it('Stop sends the command in progress, then stops listening', async () => {
     // No pause ends the turn here: Stop does.
     const { mic, commands, user } = openBar({
-      times: { ...TALK, pause: 600_000 },
+      times: { ...TALK, pause: 600_000, longPause: 600_000 },
       answer: command({ action: 'unknown' }),
     })
     const found = await listening()

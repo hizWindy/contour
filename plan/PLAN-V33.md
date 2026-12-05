@@ -14,7 +14,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v33`. 
 - **Status:** drafted on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`640cde3e`, PLAN-V32 built). Not built yet.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V32. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Not started. Before the build: 0 of 2. Parts 1 to 5: 0 of 23. M1 to M4: 0 of 4.
+- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 12 of 23. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Command voice: a longer pause, Enter optional (PLAN-V33)", "A Tasks page inside the Assistant", "Today and Tasks: build them like the design draft" and "The menu: tabs close and balanced";
@@ -429,18 +429,19 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
 
 ## Before the build starts
 
-- [ ] **S0. The branch and the computer.**
+- [x] **S0. The branch and the computer.**
   - `plan-v33` is on GitHub with this plan: `git fetch origin`, `git switch plan-v33`, `git pull`.
   - Set up the computer, as in PLAN-V29.
   - Run the baseline and write the counts in the Log.
   - Check that the newest migration is still `0040_v31_stages`. This plan adds none. If a step finds it needs a table, it uses the `db-migration` skill and says why in the Log.
   - **Done when:** the fast backend tests and the website tests pass, and the Log has the baseline.
+  - **Done on 6 Dec 2026,** in the cloud session. The baseline is in the Log.
 - [ ] **S1. Ask Levi (Al-khair, at any time).** L1 to L4 under "Waiting on". The build doesn't wait: each step uses the answer that is there when it starts, or the default this plan gives.
   - **Done when:** the answers are in the Log.
 
 ## Part 1: Even gaps in the side menu
 
-- [ ] **T1-1. One rhythm.** (F `shell/app-sidebar.tsx`, `test/faint-glass.test.ts`; F `components/ui/sidebar.tsx` only if a class can't be passed in.) Choice 7.
+- [x] **T1-1. One rhythm.** (F `shell/app-sidebar.tsx`, `test/faint-glass.test.ts`; F `components/ui/sidebar.tsx` only if a class can't be passed in.) Choice 7.
   - The Assistant's and the Lead Finder's groups lose their own padding and the 8px between groups. They sit in the plain rows' column, with its gap.
   - The "To be developed" trigger gets the rows' height on touch, and its words line up with theirs.
   - **Done when** tests pass for each of these:
@@ -449,14 +450,16 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - The "To be developed" trigger is `touch:h-11`.
     - Folded to icons, the menu uses the same classes.
   - Built, waiting for a look.
-- [ ] **T1-2. Measure the gaps, and the check of Part 1.**
+  - **Done on 6 Dec 2026** (`0311e74`, and `57d62ab` after the check; joined in `56657eb` and `029f8e1`), built, waiting for a look. See the Log.
+- [x] **T1-2. Measure the gaps, and the check of Part 1.**
   - A new free script, `scripts/menu-gaps.js`, opens the menu in Chromium with made-up data and no backend, like `scripts/deal-page.js`. It measures the space from each row to the next, with a mouse at 1440px and on touch, open and folded. It writes each gap in the Log.
   - The `review-agent` runs `design-review` and `user-sim` on the menu: the keyboard's order, the group names a screen reader hears, and 390px.
   - **Done when:** every gap is 2px with a mouse and 4px on touch, apart from the two bigger gaps above "To be developed" and above the menu's foot. The check's findings are fixed or in the Log. Built, waiting for a look.
+  - **Done on 6 Dec 2026** (`12e7b99` and `fd2c506`). Every gap is 2px with a mouse and 4px on touch, and the check's findings are fixed. Built, waiting for a look. See the Log.
 
 ## Part 2: A more patient command voice
 
-- [ ] **T2-1. One pause rule.** (F `apps/assistant/voice/bar-session.ts` (`TIMES`), `pauses.ts`, `turns.ts`.) Choice 8.
+- [x] **T2-1. One pause rule.** (F `apps/assistant/voice/bar-session.ts` (`TIMES`), `pauses.ts`, `turns.ts`.) Choice 8.
   - `pauseFor` sets every wait, with Keep listening on or off. The flat `silence` goes.
   - The long wait also starts once the turn passes `longAfterWords` real words. `realWordsIn` counts them, so "um" doesn't count.
   - **Done when** tests pass for each of these:
@@ -464,7 +467,8 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - Words that sound unfinished, or more than 10 real words, wait 4,000 ms.
     - The three numbers come only from `TIMES`. `voice/pauses.test.ts` reads them there, not from its own copy.
     - The tests under "A 10-word rule changes some tests" change only where a wait changed.
-- [ ] **T2-2. Done, with Enter.** (F `voice/bar.tsx`, `bar-session.ts` and the voice's words.) Choices 9 and 10.
+  - **Done on 6 Dec 2026** (`5827a48`, joined in `65db1f4`). The three numbers are `TIMES.pause`, `longPause` and `longAfterWords`. See the Log.
+- [x] **T2-2. Done, with Enter.** (F `voice/bar.tsx`, `bar-session.ts` and the voice's words.) Choices 9 and 10.
   - Done is the Navy button, with its keys Enter and V. In a conversation it ends the current turn (`endTurn`, no longer private), and the mic keeps listening.
   - Stop becomes an outline button. It shows only in a conversation, and ends it.
   - The hint shows while you talk: "Pause when you finish, or press Enter." On a phone: "Pause when you finish, or tap Done."
@@ -477,18 +481,21 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - The buttons come in order: Type instead, Cancel, Stop (in a conversation), Done. There is one Navy button.
     - On a phone, Done is 44px tall at the bottom, and the key caps hide.
   - Built, waiting for a look.
-- [ ] **T2-3. The pause you can see.** (F `voice/bar.tsx`, with the shared `CountdownBar` from F `components/countdown.tsx`.) Choice 11, TBC at the look.
+  - **Done on 6 Dec 2026** (`1ebe30d`, joined in `65db1f4`), built, waiting for a look. See the Log.
+- [x] **T2-3. The pause you can see.** (F `voice/bar.tsx`, with the shared `CountdownBar` from F `components/countdown.tsx`.) Choice 11, TBC at the look.
   - **Done when** tests pass for each of these:
     - While you are quiet, a thin bar on Done empties over the wait in force (2 or 4 s). It fills back when words come.
     - With reduced motion, the seconds show as a number.
     - A screen reader hears "Listening" once, and never a count.
   - Built, waiting for a look.
-- [ ] **T2-4. Hold V.** (F `voice/bar-session.ts`.) Choice 12.
+  - **Done on 6 Dec 2026** (`4b1dd20`, joined in `65db1f4`), built, waiting for a look. See the Log.
+- [x] **T2-4. Hold V.** (F `voice/bar-session.ts`.) Choice 12.
   - **Done when** tests pass for each of these:
     - A held V ends only when you let go, press Esc or Done, or after 2 minutes (`turn`), with Keep listening on or off.
     - The window losing focus still ends it, as today.
     - A talk longer than the server's 2,000 characters a command (`COMMAND_MAX_CHARS`, refused as `command_too_long`) shows plain words that say so, not a failed send.
-- [ ] **T2-5. The card listens while it is open.** (F `apps/assistant/card/listen.ts`, `draft.ts`, `card.tsx`, `parts.tsx`, `times.ts` and `research-flow.ts`.) Choice 13.
+  - **Done on 6 Dec 2026** (`f0f3e9d`, joined in `65db1f4`). See the Log.
+- [x] **T2-5. The card listens while it is open.** (F `apps/assistant/card/listen.ts`, `draft.ts`, `card.tsx`, `parts.tsx`, `times.ts` and `research-flow.ts`.) Choice 13.
   - `LISTEN_MS` goes. The card listens from the moment it opens until it closes, and matches each thing said on its own.
   - **Done when** tests pass for each of these, with the fake speech service:
     - "Send it" sends even after other words, with Keep listening on or off. The send still waits in the 5 s hold, with Undo.
@@ -499,6 +506,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - The strip says "Listening. Say 'send it', or press Enter.", with no countdown. The research card does the same for "yes".
     - Enter still sends, from 500 ms after the card opens.
   - Built, waiting for a look.
+  - **Done on 6 Dec 2026** (`6c290f5`, with fixes from the lane's own design review in `64242f6`, `45bbc5f` and `031d6e3`; Part 2's words test in `babf0a8`; joined in `65db1f4`), built, waiting for a look. See the Log.
 - [ ] **T2-6. The check of Part 2, and the mic test.**
   - In the cloud: the `review-agent` runs `flow-trace`, `security-check` and `user-sim` on Part 2, with the fake speech service. Part 2's words test passes.
   - At the laptop (Al-khair, at M1), with a real mic, in Chrome on the laptop and on an iPhone (the on-device model):
@@ -510,7 +518,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
 
 ## Part 3: A Tasks page
 
-- [ ] **T3-1. Reading tasks.** (`core/hubspot/tasks.py`.) Choices 16 and 17.
+- [x] **T3-1. Reading tasks.** (`core/hubspot/tasks.py`.) Choices 16 and 17.
   - New reads, through HubSpot's search, 100 a page (`search_objects` takes `after`):
     - an owner's open tasks of any date, and with no due date, up to 500 (TBC);
     - an owner's tasks done in the last 14 days (TBC), newest first;
@@ -521,7 +529,8 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - A task with no due date is kept.
     - The reads stop at the cap, and say how many more HubSpot has.
     - `open_tasks` (Today's read) and its tests are unchanged.
-- [ ] **T3-2. The Tasks route.** (A new `apps/companies/tasks_page.py`, beside `today.py`; `api_assistant.py`; `assistant_schemas.py`; the contract and the website's types.) Choices 15 to 17.
+  - **Done on 6 Dec 2026** (`7121598`, joined in `a5735cd`). See the Log.
+- [x] **T3-2. The Tasks route.** (A new `apps/companies/tasks_page.py`, beside `today.py`; `api_assistant.py`; `assistant_schemas.py`; the contract and the website's types.) Choices 15 to 17.
   - `GET /api/v1/companies/assistant/tasks`, with `view` set to `mine` (the default), `team` or `assigned`. It gives the open tasks in their five groups, by Melbourne days, then Done lately for `mine`.
   - Each task has its subject, type, due time, status, owner's name, company (its name and link), and whether I may change it.
   - The type filter and the search work on the page, so typing never waits on HubSpot.
@@ -538,7 +547,8 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - Assigned by me lists only tasks Contour made in my name for someone else.
     - The route has its access guard.
     - No email address or phone number reaches the answer.
-- [ ] **T3-3. One task, and Move it to.** (`core/hubspot/tasks.py`, `apps/companies/api_assistant.py`.) Choices 18 and 19.
+  - **Done on 6 Dec 2026** (`2df624e`, joined in `a5735cd`). See the Log.
+- [x] **T3-3. One task, and Move it to.** (`core/hubspot/tasks.py`, `apps/companies/api_assistant.py`.) Choices 18 and 19.
   - `GET …/assistant/tasks/{task_id}` gives the side panel's facts:
     - the task's note, read from HubSpot for this one task only, as plain text, with email addresses and phone numbers blanked, at most 1,000 characters (TBC), and never logged;
     - the company's last contact, and the deal's name, stage and amount, from our copy;
@@ -551,6 +561,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - A teammate's task can't be moved, done or opened again.
     - With writing off, nothing is sent.
     - The note has no email address or phone number, and no log line holds it.
+  - **Done on 6 Dec 2026** (`9a15840`, joined in `a5735cd`). See the Log.
 - [ ] **T3-4. The page.** (A new F `apps/assistant/tasks/`; F `apps/assistant/module.tsx` and `paths.ts`; Today's header.) Choices 15 to 18 and 20.
   - `/assistant/tasks` sits between Today and Meetings. Today's header gets "See all tasks".
   - The filters and the search are at the top. Then come the five groups, Done lately with Open again, and the cap's line.
@@ -631,12 +642,13 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - Speak is the one Navy button.
     - At 640px and up, Home is unchanged.
   - Built, waiting for a look.
-- [ ] **T5-3. Sheets from the bottom.** (F `components/ui/sheet.tsx`, or a small piece on top of it.) Choice 35.
+- [x] **T5-3. Sheets from the bottom.** (F `components/ui/sheet.tsx`, or a small piece on top of it.) Choice 35.
   - **Done when** tests pass for each of these:
     - The phone's Back button, Esc and a tap outside each close a sheet.
     - Focus goes into a sheet as it opens, and back to its button as it closes.
     - With reduced motion, a sheet appears without sliding.
-- [ ] **T5-4. The Menu at the bottom.** (F `shell/`: a new `bottom-menu.tsx`, `top-bar.tsx`, and the side menu's list in `app-sidebar.tsx`; F `lib/use-bar-room.ts`; the toasts.) Choices 36 to 38.
+  - **Done on 6 Dec 2026** (`a09cc6e`, and `d45966c` after the check; joined in `56657eb` and `029f8e1`). See the Log.
+- [x] **T5-4. The Menu at the bottom.** (F `shell/`: a new `bottom-menu.tsx`, `top-bar.tsx`, and the side menu's list in `app-sidebar.tsx`; F `lib/use-bar-room.ts`; the toasts.) Choices 36 to 38.
   - **Done when** tests pass at 390px for each of these:
     - The Menu shows on every page. Its sheet lists every page the person may see, in the side menu's order, and marks the page you're on.
     - A page added to the side menu's list shows in the sheet too.
@@ -644,6 +656,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - Toasts sit above the Menu and any bottom bar.
     - Under 640px, Ctrl+K's "Show or hide the menu" opens the same sheet. From 640 to 767px, the side menu's sheet from the left stays.
   - Built, waiting for a look.
+  - **Done on 6 Dec 2026** (`3be8643`, `026ae3a`, `0d9e784` and `b042382`, and `40aaf36`, `526cadf` and `0c8e263` after the check; joined in `56657eb` and `029f8e1`), built, waiting for a look. See the Log.
 - [ ] **T5-5. The five widths, and the check of Part 5.** Choices 39 and 40.
   - A new free script, `scripts/phone-home.js`, checks Home and three pages with their own bottom bar at 390 by 844, with made-up data:
     - nothing scrolls sideways, and nothing at the bottom covers a button;
@@ -714,3 +727,49 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **The name:** PLAN-V33 had been kept for the command voice. On Al-khair's word ("create a plan for it", after the list of his five changes) it holds all five, and the voice is Part 2.
   - **The branch:** `plan-v33` was made from `master` in `../contour-v33` and pushed with this plan, so the cloud session can start on it.
   - **Finished in a second session,** after the first reached its 5-hour limit. The second wrote the steps for Parts 1 to 5, Waiting on and Risks, from the first session's notes and the AI Brain's. It also added three things from the AI Brain's notes: the voice's hint ("Pause when you finish, or tap Done"), the draft's number tiles under the greeting (TBC at the look), and `npm ci` before M1.
+- 6 Dec 2026, **S0, the cloud session** (Al-khair: "implement the planv33 all the way through ... After implementing merge to the main branch and then push it to the github". So, as for PLAN-V31 and PLAN-V32, `master` takes the plan in the cloud and the push deploys it).
+  - `plan-v33` was on GitHub (`c1a51dc`). The session's own branch, `claude/clever-lovelace-bi7zk0`, is kept at the same commits as `plan-v33`.
+  - **The computer:** uv's Python 3.12.13 (the system's 3.12.3 can't load the tests, as in PLAN-V29 to PLAN-V32). The database is the computer's PostgreSQL 16 with pgvector, on port 5433. `engine/.env` holds the `POSTGRES_*` lines only.
+  - **Baseline:**
+    - Backend: ruff and the format check clean (734 files), mypy clean (683 files), fast tests 4,973 passed and 45 skipped (3 min 19 s).
+    - Website: lint and types clean, and 4,882 tests passed in 290 files (3 min 32 s, while four lanes started).
+  - The newest migration is still `0040_v31_stages`.
+  - **Keys:** no Contour key (Claude, HubSpot, Signal Hire, Core Signal, Google) is in the environment.
+  - **How it is built:** in lanes, each in its own worktree and branch, joined into `plan-v33` as merge commits, like PLAN-V32.
+    - A (`plan-v33-a`): Part 1 (T1-1, T1-2), then the phone's sheets and Menu (T5-3, T5-4).
+    - B (`plan-v33-b`): Part 2, the voice (T2-1 to T2-5).
+    - C (`plan-v33-c`): Part 3's backend (T3-1 to T3-3).
+    - T (`plan-v33-t`): Part 4's backend (T4-1).
+    - Then the Tasks page (T3-4) once C is joined, Today (T4-2 to T4-5) once T and the Tasks page are joined, and the phone Home (T5-1, T5-2, T5-5) once A and Today's Next up are joined.
+  - **S1** waits for Al-khair and Levi.
+- 6 Dec 2026, **the voice and the Tasks page's backend, joined into `plan-v33`** (B `65db1f4`, C `a5735cd`), and pushed.
+  - **B (T2-1 to T2-5, the voice):**
+    - One pause rule in both modes: 2,000 ms, or 4,000 ms when the words sound unfinished or pass 10 real words ("um" doesn't count). The numbers live only in `TIMES` (`pause`, `longPause`, `longAfterWords`).
+    - Done is the Navy button, with Enter. In a conversation it ends the turn and the mic listens on; Stop, now an outline button, ends the conversation. While the bar listens, its Enter comes before the page's (Today's rows). A box, a focused button or link, an open dialog or menu, or a held modifier key keeps its own Enter, and a held Enter's repeats do nothing.
+    - A 2px bar on Done empties over the wait in force. With reduced motion the seconds show as a number. A screen reader hears "Listening" once.
+    - A held V ends on let-go, Esc, Done or Enter, or after 2 minutes, in both modes. The server's `command_too_long` shows plain words, and the words stay in the text line.
+    - The card listens while it is open, in both modes: "send it" and "cancel" work after other words; typing pauses it; it stops on Send, Cancel, Esc, closing, a hidden tab, 2 minutes of quiet or a mic failure; after a conversation stops, its own listening takes over. A send still waits in the 5 s hold, with Undo.
+    - Decided in the lane (TBC at the look): a chunk is read by its last sentence ("Send it. Actually, no." doesn't send); in a conversation "send it" must be a turn of its own; the strip keeps its line while you type, so the card doesn't move.
+    - For Al-khair: on a phone the strip says "or press Enter", but a phone has no Enter. "Listening. Say 'send it', or tap Send." on touch screens is suggested (new words, TBC). With reduced motion, Done shows a bare "2", then "1" ("2 s" instead is TBC).
+    - Part 2's words test is `voice/voice-words.test.ts`.
+    - Checks: lint and types clean; 4,993 website tests passed in 293 files; `npx tsc -b && npx vite build` passed.
+  - **C (T3-1 to T3-3, the Tasks page's backend):**
+    - New HubSpot reads in `core/hubspot/tasks.py`: an owner's open tasks of any date, and with no due date (`open_tasks_of`, with a new `NOT_HAS_PROPERTY` filter); tasks done since a moment (`done_tasks`, `done_count`); and tasks by their ids (`tasks_by_ids`). Each stops at 500 and says how many more. `open_tasks` is unchanged.
+    - `GET /api/v1/companies/assistant/tasks?view=mine|team|assigned` (`tasks_page.py`, `tasks_store.py`): five Melbourne-day groups, then Done lately for Mine, kept 5 minutes a person and view. Assigned by me looks through the newest 2,000 write-log rows for tasks Contour made in my name for someone else.
+    - `GET …/tasks/{task_id}`, the panel: the task's note (at most 1,000 characters, emails and phones blanked, never logged), the last contact, the deal (the task's own, else the company's only open deal), and who made it.
+    - `POST …/tasks/{task_id}/move`: 9:00 am Melbourne time on the day picked, in summer time too. Undo sends the old time back, to the millisecond. Done's guards, and a write-log row (step `due`).
+    - Decided in the lane (TBC): HubSpot's done time is read from `hs_task_completion_date`; a moved task keeps its new day on Today for 2 minutes, even if HubSpot's search still shows the old one; the panel also opens a task Contour made in my name for someone outside my teams; a picked day must be today or later, while Undo takes any time; a task's reminder doesn't move with it.
+    - Checks: the hook (ruff, format, mypy, fast tests) passed on each commit, and mypy is clean (689 files). `tests/companies`, `tests/core` and `tests/gates` with the database: 4,293 passed, 62 skipped, 21 failed, all the machine's (10 need the memory model, 10 need `COMPANIES.xlsx`, and 1 timing test under load passes on its own).
+  - **The joined branch:** the shell, voice, card, lib and components tests passed (1,768 in 113 files). The contract and the types made again from the joined code matched what was committed.
+- 6 Dec 2026, **the side menu, the sheet and the Menu (lane A), joined into `plan-v33`** (`56657eb`, then the check's fixes in `029f8e1`), and pushed.
+  - **T1-1:** the Assistant and the Lead Finder sit in the plain rows' column with its gap, so every row is 2px from the next with a mouse and 4px on touch, their pages too. Each is still a group named by its row. "To be developed" is 44px tall on touch, with its words where the rows' words start.
+  - **T1-2:** `scripts/menu-gaps.js` (free, made-up data, no backend). With a mouse, 17 of 17 gaps open and 14 of 14 folded are 2px; on touch they are 4px. The bigger gaps are only above "To be developed" (24px) and above the foot. Each row takes its own clicks, open and folded.
+  - **T5-3:** a sheet from the bottom (`components/bottom-sheet/`). Back, Esc and a tap outside close it, with no history step left behind. Focus goes in, and back to its button; after it leaves for another page, the focus is on the page. With reduced motion it doesn't slide.
+  - **T5-4:** under 640px, the Menu at the bottom of every page opens the menu as a sheet: 2 columns, the side menu's order and ticks (one list for both, `shell/menu-list.ts`), and the page you're on marked. It hides while a page pins its own bar, the voice bar too, and the top bar's menu button shows. Toasts sit above it and any bar. Ctrl+K's "Show or hide the menu" opens it; from 640 to 767px the panel from the left stays. Bars sure to come (a company page's, Today's Speak and Start's) are drawn from the first frame, greyed out while the page loads, so the Menu never flashes and the breadcrumbs don't jump.
+  - **The check** (review-agent: design-review, user-sim and flow-trace):
+    - Part 1 was "Not ready" at first. Folded to icons, the groups' hidden names covered Deals and Call logs, so their middles took no clicks, on every tablet (they start folded). Fixed in `57d62ab`, and `menu-gaps.js` now checks each row's clicks.
+    - Two Should fix, both fixed: the focus after a sheet goes to another page (it went to the Menu at the bottom), and the breadcrumbs jumping 48px when a page's bar came after the page.
+    - The keyboard's order, the group names a screen reader hears, and the pages at 1440, 1280, 768 and 640px are as before, apart from Part 1's gaps.
+  - **Decided in the lane (TBC at the look):** A1, a floating "Menu" button; A2, the Menu hides under a page's own bar; folded, nothing separates the projects (choice 7); the button says "Menu" with no icon; the sheet's project names are quiet headings.
+  - **For the look (A2):** bars that show only for some data still make one jump: Results' send bar (as leads are ticked), the pre-read's footer (only for a form not sent) and Call logs' Send (only with calls to confirm).
+  - **Checks:** 4,936 website tests passed in 293 files; lint and types clean; `npx tsc -b && npx vite build` passed. The first visit grew by 2 kB of JavaScript gzip (258 to 260 kB), all our own code.

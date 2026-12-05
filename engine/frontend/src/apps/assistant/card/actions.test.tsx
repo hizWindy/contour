@@ -38,7 +38,12 @@ import {
 import { closeCard } from './store'
 
 /** Only V ends the talk here. */
-const QUIET: Partial<Times> = { silence: 600_000, firstWords: 600_000, limit: 600_000 }
+const QUIET: Partial<Times> = {
+  pause: 600_000,
+  longPause: 600_000,
+  firstWords: 600_000,
+  limit: 600_000,
+}
 const HOLD = 5000
 const GUARD = 500
 
@@ -127,8 +132,10 @@ describe('each action from V to sent (T3-5)', () => {
       name: 'Add a task for you: send Sample Logistics the quote, due Fri 27 Nov.',
     })
     expect(of(API.command)[0]?.body).toEqual({ text: words, source: 'mic' })
-    // The card listens for "send it" after a spoken command.
-    expect(within(card).getByText("Say 'send it' or press Enter")).toBeInTheDocument()
+    // The card listens for "send it" after a spoken command, while it is open (PLAN-V33 T2-5).
+    expect(
+      await within(card).findByText("Listening. Say 'send it', or press Enter."),
+    ).toBeInTheDocument()
     await waitFor(() => {
       expect(mic.tools.at(-1)?.started).toBe(true)
     })

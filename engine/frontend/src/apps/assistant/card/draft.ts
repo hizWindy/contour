@@ -726,11 +726,12 @@ function plain(text: string): string {
 }
 
 /**
- * The whole of what was heard must be one of these (choice 23), the same as the server's
- * `SEND_WORDS` and `CANCEL_WORDS` (`assistant_form.py`). Words that merely end in "send it", like
- * "don't send it", never send, and talk nearby is ignored.
+ * A thing said must be one of these, whole (choice 23), the same as the server's `SEND_WORDS` and
+ * `CANCEL_WORDS` (`assistant_form.py`). The card's own listening reads each thing said on its own
+ * (PLAN-V33 choice 13, `listen.ts`), so "send it" after other words sends; words that merely end in
+ * "send it", like "don't send it", never do, and other talk nearby is ignored.
  */
-const SEND_WORDS: ReadonlySet<string> = new Set([
+export const SEND_WORDS: ReadonlySet<string> = new Set([
   'send',
   'send it',
   'send it now',
@@ -739,7 +740,7 @@ const SEND_WORDS: ReadonlySet<string> = new Set([
   'ok send it',
   'okay send it',
 ])
-const CANCEL_WORDS: ReadonlySet<string> = new Set(['cancel', 'cancel it', 'cancel that'])
+export const CANCEL_WORDS: ReadonlySet<string> = new Set(['cancel', 'cancel it', 'cancel that'])
 
 export function sendOrCancel(text: string): 'send' | 'cancel' | null {
   const words = plain(text)

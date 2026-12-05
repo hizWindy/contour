@@ -11,6 +11,9 @@ import { cn } from '@/lib/utils'
  *
  * It shows only if loading takes more than 200 ms, like the other loading shapes, so a fast
  * start never flashes grey blocks. A screen reader hears one line.
+ *
+ * On a phone the menu is the Menu at the bottom (PLAN-V33 T5-4), so the top bar has no menu
+ * button there, and the Menu's block sits at the bottom instead.
  */
 export function ShellSkeleton() {
   const shown = useAfter(SKELETON_DELAY_MS)
@@ -36,7 +39,7 @@ export function ShellSkeleton() {
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex h-14 shrink-0 items-center gap-3 border-b px-3 sm:px-4">
-            <Skeleton className="size-8" />
+            <Skeleton className="size-8 max-sm:hidden" />
             <Skeleton className="h-4 w-40" />
           </div>
           <div className="mx-auto flex w-full max-w-(--content-max) min-w-0 flex-1 flex-col gap-6 p-4 sm:p-6">
@@ -49,6 +52,9 @@ export function ShellSkeleton() {
             </div>
             <Skeleton className="h-72 w-full" />
           </div>
+        </div>
+        <div className="fixed inset-x-0 bottom-0 flex justify-center pb-[max(1rem,env(safe-area-inset-bottom))] sm:hidden">
+          <Skeleton className="h-11 w-25" />
         </div>
       </div>
     </div>

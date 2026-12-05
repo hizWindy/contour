@@ -83,17 +83,13 @@ describe.each([
     const { user } = renderAt('/')
     await screen.findByRole('heading', { level: 1, name: GREETING }, { timeout: LAZY })
 
-    // On a phone the menu is a panel that slides in from the top bar's button.
+    // On a phone the menu is a sheet from the Menu at the bottom (PLAN-V33 T5-4).
     const onPhone = window.matchMedia('(max-width: 639px)').matches
     if (onPhone) {
-      await user.click(screen.getByRole('button', { name: 'Show or hide the menu' }))
+      await user.click(screen.getByRole('button', { name: 'Menu' }))
     }
     const box = onPhone
-      ? await waitFor(() => {
-          const panel = document.querySelector<HTMLElement>('[data-mobile=true]')
-          expect(panel).not.toBeNull()
-          return panel as HTMLElement
-        })
+      ? await screen.findByRole('dialog', { name: 'Menu' })
       : screen.getByRole('navigation', { name: 'Main menu' })
     const links = menuLinks(box)
     // PLAN-V31 choice 24: Home first, then Reporting (PLAN-V30 had Dashboards above Home).

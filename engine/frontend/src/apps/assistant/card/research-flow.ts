@@ -61,7 +61,10 @@ export function placeOf(
 
 const START_WORDS: ReadonlySet<string> = new Set(['start', 'start it', 'go', 'go ahead', 'do it'])
 
-/** A whole turn that answers the research card's one question, or null. */
+/**
+ * One thing said that answers the research card's one question, whole, or null: a conversation's
+ * turn, or a sentence the card's own listening heard (PLAN-V33 choice 13, `listen.ts`).
+ */
 export function startOrNot(said: string): 'start' | 'cancel' | null {
   const plain = said
     .toLowerCase()

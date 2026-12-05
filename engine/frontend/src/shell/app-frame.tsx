@@ -5,14 +5,12 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { useAfterActive } from '@/lib/use-after'
 import { cn } from '@/lib/utils'
 import { AppSidebar } from './app-sidebar'
+import { BottomMenu } from './bottom-menu'
 import { ConnectionBar } from './connection-bar'
-import { InFrameContext } from './in-frame'
+import { InFrameContext, MAIN_ID } from './in-frame'
 import { RequireSignIn } from './require-sign-in'
 import { TopBar } from './top-bar'
 import { useVisibleModules } from './visible-modules'
-
-/** Where "Skip to the page" lands: the page content, after the menu and the top bar. */
-export const MAIN_ID = 'page'
 
 /**
  * The frame around every page: a skip link, the menu on the left, the top bar, then the page,
@@ -23,8 +21,9 @@ export const MAIN_ID = 'page'
  * right. The padding is smaller on a phone.
  *
  * The menu opens wide on a laptop screen (1024px and up). On a tablet it starts folded to its icons,
- * so the page keeps the room; the button in the top bar opens it. On a phone it is a panel that
- * slides in.
+ * so the page keeps the room; the button in the top bar opens it. Under 768px it is a panel that
+ * slides in from the left, and under 640px it is the Menu at the bottom of the page, which opens
+ * it as a sheet from the bottom (PLAN-V33 T5-4).
  */
 const WIDE_SCREEN = '(min-width: 1024px)'
 
@@ -142,6 +141,8 @@ function Frame() {
           >
             <Outlet />
           </div>
+          {/* On a phone: the Menu at the bottom, with the room the page leaves for it. */}
+          <BottomMenu />
         </SidebarInset>
         <ScrollRestoration />
         <FrameParts />

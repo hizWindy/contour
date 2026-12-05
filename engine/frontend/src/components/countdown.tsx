@@ -1,24 +1,40 @@
 /**
  * A countdown you can see: a bar that empties once over a real span of time, never a loop, and the
  * seconds left in words. The 5 second hold before a send uses it: the Assistant's toast
- * (PLAN-V22 T3-4) and Results' bulk add to HubSpot (PLAN-V27 T3-2).
+ * (PLAN-V22 T3-4) and Results' bulk add to HubSpot (PLAN-V27 T3-2). So does the voice bar's pause
+ * on Done (PLAN-V33 choice 11), in its own colours, and with reduced motion its seconds as a number.
  *
  * Only the bar's `scaleX` moves, at an even speed, because it is a clock. With reduced motion there
  * is no bar, and the words count the seconds.
  */
 import { m } from 'motion/react'
-import { useEffect, useState } from 'react'
 import { useStill } from '@/components/motion/use-still'
+import { useSecondsLeft } from '@/hooks/useSecondsLeft'
+import { cn } from '@/lib/utils'
 
-/** A bar that empties once, at an even speed, over `ms`. Nothing with reduced motion. */
-export function CountdownBar({ ms }: { ms: number }) {
+/**
+ * A bar that empties once, at an even speed, over `ms`. Nothing with reduced motion. `className`
+ * and `fillClassName` change the track and the fill, for a bar on a coloured button.
+ */
+export function CountdownBar({
+  ms,
+  className,
+  fillClassName,
+}: {
+  ms: number
+  className?: string
+  fillClassName?: string
+}) {
   const still = useStill()
   if (still) return null
   return (
-    <span aria-hidden="true" className="block h-1 w-full overflow-hidden rounded-sm bg-muted">
+    <span
+      aria-hidden="true"
+      className={cn('block h-1 w-full overflow-hidden rounded-sm bg-muted', className)}
+    >
       <m.span
         data-slot="countdown-bar"
-        className="block h-full w-full origin-left bg-progress"
+        className={cn('block h-full w-full origin-left bg-progress', fillClassName)}
         // As a whole transform, so the browser runs it, not a script every frame.
         initial={{ transform: 'scaleX(1)' }}
         animate={{ transform: 'scaleX(0)' }}
@@ -41,16 +57,7 @@ export function Countdown({
   words: (seconds: number) => string
   slot?: string
 }) {
-  const [left, setLeft] = useState(Math.ceil(ms / 1000))
-  useEffect(() => {
-    if (left <= 1) return undefined
-    const timer = window.setTimeout(() => {
-      setLeft((now) => now - 1)
-    }, 1000)
-    return () => {
-      window.clearTimeout(timer)
-    }
-  }, [left])
+  const left = useSecondsLeft(ms)
   return (
     <span data-slot={slot} className="flex flex-col gap-2">
       <span className="sr-only">{words(Math.ceil(ms / 1000))}</span>

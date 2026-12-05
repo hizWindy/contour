@@ -276,11 +276,12 @@ class TaskCopy:
     def _laid_over(entry: _Entry, found: TaskRead, now: datetime) -> TaskRead:
         """A fresh read, with the changes of the last 2 minutes that HubSpot's search may not
         show yet: a task done here is left out, and one added or opened again here is added when
-        the read doesn't have it (when it does, HubSpot's own record wins)."""
+        the read doesn't have it (when it does, HubSpot's own record wins). A task moved here
+        (PLAN-V33 T3-3) keeps its new due time while the read still has the old one."""
         TaskCopy._prune(entry, now)
-        read_ids = {task.id for task in found.tasks}
+        read_due = {task.id: task.due_at for task in found.tasks}
         for task_id, (task, _) in entry.changes.items():
-            if task is None or task_id not in read_ids:
+            if task is None or read_due.get(task_id) != task.due_at:
                 found = _with_change(found, task_id, task)
         return found
 

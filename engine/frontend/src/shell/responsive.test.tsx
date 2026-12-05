@@ -4,7 +4,7 @@ import { screen, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '@/router'
-import { asLaptop, asPhone } from '@/test/screen'
+import { asLaptop, asPhone, asWidth } from '@/test/screen'
 import { renderWithProviders } from '@/test/render'
 
 const css = readFileSync(resolve(import.meta.dirname, '../styles/index.css'), 'utf8')
@@ -43,9 +43,11 @@ describe('the menu on different screens', () => {
   })
 })
 
-describe('the menu on a phone', () => {
+// Under 640px the menu is the Menu at the bottom, with a sheet from the bottom (bottom-menu.test.tsx,
+// PLAN-V33 T5-4). From 640 to 767px it is still the panel from the left.
+describe('the menu from 640 to 767px', () => {
   it('slides shut once a page is picked, and stays open when a project row is opened or closed', async () => {
-    asPhone()
+    asWidth(700)
     const { user } = renderAt('/runs')
     await screen.findByRole('heading', { level: 1, name: 'Runs' }, { timeout: LAZY })
     const panel = () => document.querySelector('[data-mobile=true]')

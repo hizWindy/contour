@@ -51,15 +51,11 @@ function signedIn(role: 'admin' | 'staff' | 'viewer', features: Feature[]): Sign
 
 const names = (signIn: SignIn): string[] => visibleModules(signIn).map((module) => module.name)
 
-/** The main menu: on a phone, the panel the top bar's button slides in. */
+/** The main menu: on a phone, the sheet the Menu at the bottom opens (PLAN-V33 T5-4). */
 async function menuOf(user: ReturnType<typeof renderAt>['user']): Promise<HTMLElement> {
   if (window.matchMedia('(max-width: 639px)').matches) {
-    await user.click(screen.getByRole('button', { name: 'Show or hide the menu' }))
-    return waitFor(() => {
-      const panel = document.querySelector<HTMLElement>('[data-mobile=true]')
-      expect(panel).not.toBeNull()
-      return panel as HTMLElement
-    })
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
+    return screen.findByRole('dialog', { name: 'Menu' })
   }
   return screen.getByRole('navigation', { name: 'Main menu' })
 }

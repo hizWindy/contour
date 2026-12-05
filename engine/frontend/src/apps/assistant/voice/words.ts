@@ -50,8 +50,19 @@ export const SAY_EXAMPLES: readonly string[] = sayExamples()
 
 // --- The keys and buttons --------------------------------------------------------------------------
 
-/** V while listening: the talk ends, and the words go to the command step. */
+/**
+ * Enter or V while listening: the talk ends at once, and the words go to the command step. In a
+ * conversation, Done (Enter) ends the turn and the mic listens on (PLAN-V33 choice 9).
+ */
 export const DONE = 'Done'
+/** Done's key cap on a laptop (PLAN-V33 "Words on screen"). */
+export const ENTER = 'Enter'
+/**
+ * The quiet hint while it listens (PLAN-V33 choice 9, the plan's words): a pause ends the talk,
+ * and Enter or Done ends it at once. On a touch screen it names the button.
+ */
+export const PAUSE_OR_ENTER = 'Pause when you finish, or press Enter.'
+export const PAUSE_OR_TAP = 'Pause when you finish, or tap Done.'
 /** Esc: the bar closes, and the words are thrown away. */
 export const CANCEL = 'Cancel'
 /** Enter in the text line. */
@@ -96,7 +107,10 @@ export const CANT_READ_YET = "The Assistant can't read commands yet."
 /** The account menu's switch: one V listens across commands (choice 6, the plan's words). */
 export const KEEP_LISTENING = 'Keep listening'
 
-/** V or the button while a conversation listens: it ends, after the turn in progress. */
+/**
+ * V or the button while a conversation listens: it ends, after the turn in progress. An outline
+ * button beside Done since PLAN-V33 choice 9.
+ */
 export const STOP = 'Stop'
 
 /** After the first command, while the bar waits for the next (TBC). */

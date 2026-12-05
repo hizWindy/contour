@@ -68,10 +68,10 @@ const HOLD = 5000
 const GUARD = 600
 /** Nothing ends a turn or a conversation by itself here: the rep does it all by hand. */
 const TALK: Partial<Times> = {
-  silence: 600_000,
   firstWords: 600_000,
   limit: 600_000,
   pause: 600_000,
+  longPause: 600_000,
   quiet: 600_000,
   turn: 600_000,
 }

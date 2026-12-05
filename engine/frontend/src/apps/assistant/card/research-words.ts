@@ -20,8 +20,10 @@ export const ITS_NEW = "It's new"
 export const CHECKING = 'Checking what we know.'
 /** What we know, as a list's name for a screen reader. */
 export const WHAT_WE_KNOW = 'What we know'
-/** Under the card's bar while it listens, after a spoken command. */
+/** In the voice bar's pill beside the card, while the conversation's mic is on. */
 export const SAY_YES = "Say 'yes' or press Enter"
+/** The card's strip while it listens with its own mic, like the review card's (PLAN-V33 T2-5). */
+export const LISTENING_YES = "Listening. Say 'yes', or press Enter."
 /** A turn said to the card in a conversation that isn't yes or no. */
 export function sayYesWords(name: string): string {
   return `Say 'yes' to research ${name}, or 'cancel'.`

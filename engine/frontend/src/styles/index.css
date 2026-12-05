@@ -282,6 +282,16 @@
     }
   }
 
+  /* Toasts sit above the Menu and any bar at the bottom of a phone, so they never cover a button
+     (PLAN-V33 choice 38): the tallest one's height (`--bottom-bar`, from use-bar-room.ts) and
+     the phone's safe area. components/ui/sonner.tsx reads it. From 640px up they keep Sonner's
+     own 24px. */
+  @media (max-width: 639px) {
+    :root {
+      --toast-bottom: calc(var(--bottom-bar, 0px) + max(1rem, env(safe-area-inset-bottom)));
+    }
+  }
+
   /* A visible 2px ring in the accent, with a 2px gap, on everything you can tab to. */
   :focus-visible {
     outline: var(--focus-width) solid var(--ring);

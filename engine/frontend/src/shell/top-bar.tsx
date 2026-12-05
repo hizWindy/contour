@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { useSidebar } from '@/components/ui/sidebar'
 import { CommandMenu } from './command-menu'
 import { crumbsOf } from './crumbs'
+import { useBottomMenuShows } from './menu-list'
 import { UserMenu } from './user-menu'
 import { useVisibleModules } from './visible-modules'
 
@@ -59,10 +60,13 @@ function ProjectButtons() {
  * buttons, and the command menu. It also keeps the browser tab's title in step with the page.
  *
  * On a phone it also holds the account menu, and it stays at the top while the page scrolls, so
- * the account is always one tap away (PLAN-V15 T2-5).
+ * the account is always one tap away (PLAN-V15 T2-5). Under 640px its menu button steps aside
+ * while the Menu at the bottom shows, so a page has one menu button (PLAN-V33 choice 36). It
+ * comes back while a page pins its own bar at the bottom, and opens the same sheet.
  */
 export function TopBar() {
   const { toggleSidebar, open, isMobile, openMobile } = useSidebar()
+  const bottomMenu = useBottomMenuShows()
   const crumbs = crumbsOf(useMatches())
   const here = crumbs.at(-1)?.label
 
@@ -91,17 +95,21 @@ export function TopBar() {
       data-scrolled={scrolled ? 'true' : undefined}
       className={`sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b px-3 sm:gap-3 sm:px-4 ${scrolled ? 'glass-bar' : 'bg-background'}`}
     >
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        className="shrink-0"
-        aria-label="Show or hide the menu"
-        aria-expanded={expanded}
-        onClick={toggleSidebar}
-      >
-        <PanelLeft aria-hidden="true" />
-      </Button>
+      {bottomMenu ? null : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="shrink-0"
+          aria-label="Show or hide the menu"
+          aria-expanded={expanded}
+          // The page's one menu button, for the bottom sheet to give the focus back to.
+          data-menu-button=""
+          onClick={toggleSidebar}
+        >
+          <PanelLeft aria-hidden="true" />
+        </Button>
+      )}
       {/* One line, however narrow: the earlier crumbs keep their words, and the page you are on
           shortens with "..." when it must. */}
       <Breadcrumb className="min-w-0 flex-1">

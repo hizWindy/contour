@@ -1,11 +1,12 @@
 /**
  * One opening of the voice bar (PLAN-V22 T3-1 and T3-2), with a fake mic, a fake voice tool, a fake
- * command step and an exact clock: the mic opens and listens, about 1.5 seconds of silence ends the
- * talk, V keeps the words, Esc throws them away, typing always works, and the answer goes to the
- * seam. Then each state of T3-2: nothing heard, the name fix, too many commands, Claude slow or
- * down, and the mic's own problems. PLAN-V23: the hint list (T1-5), hold V (choice 6) and unclear
- * words (T1-6). PLAN-V24 T4-3: the model on the device, its download, and the move to it. Made-up
- * names only: Sample Logistics Pty Ltd, Vitera Pty Ltd, Jo Sample. No sound is ever kept.
+ * command step and an exact clock: the mic opens and listens, a pause ends the talk (2 seconds, or 4
+ * when the words sound unfinished or pass 10 real words: PLAN-V33 choice 8), V keeps the words,
+ * Esc throws them away, typing always works, and the answer goes to the seam. Then each state of
+ * T3-2: nothing heard, the name fix, too many commands, Claude slow or down, and the mic's own
+ * problems. PLAN-V23: the hint list (T1-5), hold V (choice 6) and unclear words (T1-6). PLAN-V24
+ * T4-3: the model on the device, its download, and the move to it. Made-up names only: Sample
+ * Logistics Pty Ltd, Vitera Pty Ltd, Jo Sample. No sound is ever kept.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiProblem } from '@/api/client'
@@ -15,6 +16,7 @@ import { TOOL_START_MS } from '@/apps/companies/call-notes/mic/session'
 import { ENGINE_KEY } from '@/apps/companies/call-notes/mic/voice-engine'
 import { BarSession, TIMES, type BarSnapshot } from './bar-session'
 import type { AfterAnswer, Heard } from './hand-over'
+import { pauseFor } from './pauses'
 
 const TASK: AssistantCommand = {
   action: 'task',
@@ -30,7 +32,10 @@ const TASK: AssistantCommand = {
   unsure: null,
 }
 
+/** 11 real words: past 10, so it waits the long pause (PLAN-V33 choice 8). */
 const SAID = 'Add a task to send Sample Logistics the quote on Monday'
+/** A short command that sounds finished: the short pause. */
+const SHORT = 'Add a task to send the quote on Monday'
 
 interface SetUp {
   mic?: FakeMicOptions
@@ -114,17 +119,30 @@ describe('listening', () => {
 })
 
 describe('the talk ends', () => {
-  it('after about 1.5 seconds with no new words, and the words go to the command step', async () => {
+  it('after 2 seconds with no new words, and the words go to the command step', async () => {
     const { mic, sent, now } = await listening()
-    mic.say(SAID)
-    await tick(TIMES.silence - 1)
+    mic.say(SHORT)
+    await tick(TIMES.pause - 1)
     expect(sent).toEqual([])
     expect(now().phase).toBe('listening')
     await tick(1)
-    expect(sent).toEqual([{ text: SAID, source: 'mic' }])
+    expect(sent).toEqual([{ text: SHORT, source: 'mic' }])
     // The mic is let go as soon as the last words are written out.
     expect(mic.live()).toBe(0)
     expect(mic.tools[0]?.stopped).toBe(true)
+  })
+
+  it.each([
+    ['sound unfinished', 'Add a task for'],
+    ['pass 10 real words', SAID],
+  ])('after 4 seconds when the words %s (PLAN-V33 choice 8)', async (_, words) => {
+    const { mic, sent, now } = await listening()
+    mic.say(words)
+    await tick(TIMES.longPause - 1)
+    expect(sent).toEqual([])
+    expect(now().phase).toBe('listening')
+    await tick(1)
+    expect(sent).toEqual([{ text: words, source: 'mic' }])
   })
 
   it('later while words are still coming', async () => {
@@ -134,7 +152,7 @@ describe('the talk ends', () => {
     mic.hear('add a task to send')
     await tick(1000)
     expect(sent).toEqual([])
-    await tick(500)
+    await tick(TIMES.pause - 1000)
     expect(sent).toHaveLength(1)
   })
 
@@ -143,10 +161,10 @@ describe('the talk ends', () => {
     mic.hear('add a task to send the quote')
     await tick(1000)
     // The service makes the words it heard final, and clears them from what it still hears, in
-    // one go: no new words, so the silence goes on.
+    // one go: no new words, so the pause goes on.
     mic.say('Add a task to send the quote.')
     mic.hear('')
-    await tick(TIMES.silence - 1000)
+    await tick(TIMES.pause - 1000)
     expect(sent).toEqual([{ text: 'Add a task to send the quote.', source: 'mic' }])
   })
 
@@ -634,12 +652,12 @@ describe('the hint list (PLAN-V23 T1-5)', () => {
 })
 
 describe('hold V (PLAN-V23 choice 6)', () => {
-  it('held 0.4 seconds: no silence ends the talk, and letting go does', async () => {
+  it('held 0.4 seconds: no pause ends the talk, and letting go does', async () => {
     const { mic, session, sent, now } = await listening()
     session.vDown()
     await tick(TIMES.hold)
     mic.say(SAID)
-    await tick(TIMES.silence * 3)
+    await tick(TIMES.longPause * 3)
     expect(now().phase).toBe('listening')
     expect(sent).toEqual([])
     session.vUp()
@@ -648,14 +666,14 @@ describe('hold V (PLAN-V23 choice 6)', () => {
     expect(mic.live()).toBe(0)
   })
 
-  it('a tap works as before: let go at once, and the silence still ends the talk', async () => {
+  it('a tap works as before: let go at once, and the pause still ends the talk', async () => {
     const { mic, session, sent, now } = await listening()
     session.vDown()
     await tick(TIMES.hold - 100)
     session.vUp()
     expect(now().phase).toBe('listening')
     mic.say(SAID)
-    await tick(TIMES.silence)
+    await tick(pauseFor(SAID, TIMES))
     expect(sent).toEqual([{ text: SAID, source: 'mic' }])
   })
 
@@ -741,7 +759,7 @@ describe('every device (PLAN-V24 T4-3)', () => {
     expect(mic.model.asked.prepare).toBe(1)
     expect(mic.tools.map((tool) => tool.nameCase)).toEqual(['any'])
     mic.say(SAID)
-    await tick(TIMES.silence)
+    await tick(pauseFor(SAID, TIMES))
     expect(sent).toEqual([{ text: SAID, source: 'mic' }])
   })
 
@@ -829,7 +847,7 @@ describe('every device (PLAN-V24 T4-3)', () => {
     expect(now().phase).toBe('listening')
     expect(mic.tools.at(-1)?.nameCase).toBe('any')
     mic.say(SAID)
-    await tick(TIMES.silence)
+    await tick(pauseFor(SAID, TIMES))
     expect(sent).toEqual([{ text: SAID, source: 'mic' }])
   })
 

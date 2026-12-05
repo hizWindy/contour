@@ -31,8 +31,12 @@ import { FakeEventSource } from '@/test/fake-event-source'
 import { mockApi, TEST_RUN_ID, type Call } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
+import VoiceBar from '../voice/bar'
+import type { Times } from '../voice/bar-session'
 import { handOver } from '../voice/hand-over'
-import { API, command, NORTHWIND, options, SAMPLE, taskCommand, write } from './fixtures'
+import { setKeepListening } from '../voice/keep-listening'
+import { closeVoiceBar, openVoiceBar } from '../voice/store'
+import { API, CLOCK, command, NORTHWIND, options, SAMPLE, taskCommand, write } from './fixtures'
 import { CardHost } from './host'
 import { clearResearches } from './research-store'
 import { closeCard, openCard } from './store'
@@ -241,11 +245,13 @@ function tray(behindDialog = false): HTMLElement {
 
 afterEach(() => {
   act(() => {
+    closeVoiceBar()
     closeCard()
     clearResearches()
     toast.dismiss()
   })
   window.localStorage.clear()
+  setKeepListening(true)
 })
 
 // --- On screen -----------------------------------------------------------------------------------
@@ -749,7 +755,12 @@ describe('"yes" by voice', () => {
   it('after a spoken command, "yes" starts the run', async () => {
     const { mic, posts } = show(researchCommand(), { source: 'mic' })
     const found = await card()
-    expect(await within(found).findByText("Say 'yes' or press Enter")).toBeInTheDocument()
+    const strip = await within(found).findByText("Listening. Say 'yes', or press Enter.")
+    // No countdown: it listens while the card is open (PLAN-V33 choice 13).
+    expect(
+      strip.closest('[data-slot=card-listen]')?.querySelector('[data-slot=countdown-bar]'),
+    ).toBeNull()
+    expect(found).toHaveAccessibleDescription("Listening. Say 'yes', or press Enter.")
     await waitFor(() => {
       expect(mic.tools.at(-1)?.started).toBe(true)
     })
@@ -760,6 +771,31 @@ describe('"yes" by voice', () => {
       expect(posts()).toHaveLength(1)
     })
     expect(mic.live()).toBe(0)
+  })
+
+  it('"yes" after other words starts it too, and keys and clicks don’t end the listening (PLAN-V33 T2-5)', async () => {
+    const { mic, posts, user } = show(researchCommand(), { source: 'mic' })
+    const found = await card()
+    await waitFor(() => {
+      expect(mic.tools.at(-1)?.started).toBe(true)
+    })
+    await user.keyboard('{Tab}')
+    await user.click(found.querySelector<HTMLElement>('[data-slot=research-question]') ?? found)
+    act(() => {
+      mic.say('Northwind, the one in Perth')
+    })
+    act(() => {
+      mic.say("Don't start it yet")
+    })
+    expect(posts()).toHaveLength(0)
+    expect(within(found).getByText("Listening. Say 'yes', or press Enter.")).toBeInTheDocument()
+    act(() => {
+      mic.say('OK. Yes.')
+    })
+    await waitFor(() => {
+      expect(posts()).toHaveLength(1)
+    })
+    expect(mic.tools).toHaveLength(1)
   })
 
   it('"cancel" closes the card and starts nothing', async () => {
@@ -775,6 +811,74 @@ describe('"yes" by voice', () => {
       expect(screen.queryByRole('dialog')).toBeNull()
     })
     expect(posts()).toHaveLength(0)
+  })
+})
+
+describe('"yes" in a conversation, and once it stops (PLAN-V33 T2-5)', () => {
+  /** A turn ends after a short pause; nothing else ends the conversation by itself here. */
+  const TALK: Partial<Times> = { pause: 50, longPause: 50, quiet: 600_000, turn: 600_000 }
+
+  it('opens no mic of its own while the conversation listens; once it stops, it listens with its own', async () => {
+    vi.useFakeTimers(CLOCK)
+    setKeepListening(true)
+    const mic = new FakeMic()
+    const calls = mockApi({
+      [API.options]: options(),
+      [API.summary]: { to_confirm: 0, needs_look: 0, logged_today: 0 },
+      [API.command]: () => Response.json(researchCommand()),
+      [RESEARCH]: (call: Call) =>
+        call.method === 'POST'
+          ? Response.json(STARTED, { status: 201 })
+          : Response.json(research()),
+    })
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.auth.me(), { state: 'off' })
+    renderWithProviders(<VoiceBar env={mic.env()} makeTool={mic.tool} times={TALK} />, {
+      queryClient,
+      route: '/assistant',
+    })
+    const turn = async (words: string) => {
+      act(() => {
+        mic.say(words)
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(TALK.pause ?? 0)
+      })
+    }
+    act(() => {
+      openVoiceBar()
+    })
+    await waitFor(() => {
+      expect(mic.tools[0]?.started).toBe(true)
+    })
+    await turn('Research Northwind')
+    const found = await screen.findByRole('dialog', { name: QUESTION })
+    // The conversation's mic is on: its pill shows, and the card opens none of its own.
+    await waitFor(() => {
+      expect(found.querySelector('[data-slot=listening-pill]')).not.toBeNull()
+    })
+    expect(found.querySelector('[data-slot=card-listen]')).toBeNull()
+    expect(mic.tools).toHaveLength(1)
+    // "That's all": the conversation stops, and the card's own listening takes over.
+    await turn("That's all")
+    await waitFor(() => {
+      expect(found.querySelector('[data-slot=card-listen]')).toHaveTextContent(
+        "Listening. Say 'yes', or press Enter.",
+      )
+    })
+    await waitFor(() => {
+      expect(mic.tools[1]?.started).toBe(true)
+    })
+    expect(mic.tools[0]?.stopped || mic.tools[0]?.aborted).toBe(true)
+    expect(mic.live()).toBe(1)
+    act(() => {
+      mic.say('Yes.')
+    })
+    await waitFor(() => {
+      expect(calls.filter((call) => call.path === RESEARCH && call.method === 'POST')).toHaveLength(
+        1,
+      )
+    })
   })
 })
 

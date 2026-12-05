@@ -632,7 +632,8 @@ def _passes(record: FakeRecord, item: Filter) -> bool:
         if item.operator not in RANGES:
             return True
         return _in_range(int(record.updated_at.timestamp() * 1000), item)
-    value = record.properties.get(item.property)
+    # HubSpot's search knows a record's id as hs_object_id (PLAN-V33 T3-1: tasks by their ids).
+    value = record.id if item.property == "hs_object_id" else record.properties.get(item.property)
     if item.operator in RANGES:
         return _in_range(_ms(value), item)
     if item.operator == "EQ":
@@ -643,6 +644,8 @@ def _passes(record: FakeRecord, item: Filter) -> bool:
         return (value or "") in item.values
     if item.operator == "HAS_PROPERTY":
         return bool(value)
+    if item.operator == "NOT_HAS_PROPERTY":
+        return not value
     if item.operator == "CONTAINS_TOKEN":
         wanted = (item.value or "").casefold()
         words = re.findall(r"[^\W_]+", (value or "").casefold())

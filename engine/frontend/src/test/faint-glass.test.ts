@@ -122,4 +122,33 @@ describe('the tighter sidebar', () => {
     expect(sidebar).toMatch(/flex-col gap-0\.5 touch:gap-1/)
     expect(sidebar).toMatch(/flex-col gap-0\.5 border-l[^"]*touch:gap-1/)
   })
+
+  // PLAN-V33 T1-1 (choice 7): the projects with pages take the plain rows' rhythm.
+  it('puts the projects in the plain rows column, with its gap and no padding of their own', () => {
+    const menu = read('shell/app-sidebar.tsx')
+    // One column: Home's list of plain rows, then each project's group, 2px apart (4px on touch).
+    expect(menu).toContain('<SidebarGroupContent className="flex flex-col gap-0.5 touch:gap-1">')
+    // A project's group has no padding, open and folded to icons alike.
+    expect(menu.match(/role="group" aria-labelledby=\{labelId\} className="p-0"/g)).toHaveLength(2)
+    // Its row and its pages are a column with the same gap, and its pages' list has no padding.
+    expect(menu).toContain('className="group/collapsible flex flex-col gap-0.5 touch:gap-1"')
+    expect(menu).toContain('<SidebarMenuSub className="py-0">')
+    // The pages are the plain rows' height.
+    expect(menu).toContain('className="h-8 touch:h-11 ')
+  })
+
+  it('gives "To be developed" the rows height on touch, their gap, and its words where theirs start', () => {
+    const menu = read('shell/app-sidebar.tsx')
+    expect(menu).toContain('<SidebarGroupLabel asChild className="pl-9 touch:h-11">')
+    expect(menu).toContain('className="group/planned gap-0.5 touch:gap-1"')
+  })
+
+  it('names a folded group for a screen reader only, with no box over the row above it', () => {
+    const menu = read('shell/app-sidebar.tsx')
+    // The folded label is a 32px box pulled 32px up, over the row above: it would take its clicks.
+    expect(
+      menu.match(/<span id=\{(?:labelId|PLANNED_LABEL_ID)\} className="sr-only">/g),
+    ).toHaveLength(2)
+    expect(menu).not.toMatch(/<SidebarGroupLabel id=/)
+  })
 })
