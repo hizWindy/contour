@@ -54,6 +54,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.api.models import no_default_in_types
 from core.coresignal.growth import GrowthState
 
 # A SELECT of any columns (SQLAlchemy 2.1 types a Select by its columns).
@@ -261,6 +262,24 @@ class ReportSize(_Shape):
     source_url: str | None = Field(None, description="The page the size rests on, if any")
 
 
+class ReportRoom(_Shape):
+    """The room the office gives each person today (PLAN-V32 choice 26, "Office and lease"): its
+    own floor area from a source, over its staff in that city. A crowded office is a reason to
+    move or refit."""
+
+    office_m2: int = Field(description="The office's own floor area in m², from a source")
+    staff: int = Field(
+        description="The staff in that city, a LinkedIn count already doubled as the size rule "
+        "counts it",
+        examples=[210],
+    )
+    m2_per_person: int = Field(description="`office_m2` over `staff`, rounded", examples=[12])
+    estimated: bool = Field(
+        description="false only when sources gave both numbers, confirmed, and the staff isn't "
+        "a LinkedIn count"
+    )
+
+
 class ReportBooster(_Shape):
     """A booster: a fact that adds a little to the score, like hiring firms directly."""
 
@@ -351,6 +370,18 @@ class CompanyReport(_Shape):
         default_factory=list,
         description="Every dampener the rules list, found, not found or not checked. Empty for a "
         "card made before dampeners",
+    )
+    room: ReportRoom | None = Field(
+        None,
+        description="The room for each person in the office today. Empty when its own size or "
+        "its staff isn't known, and for a report made before it",
+    )
+    brief: bool = Field(
+        False,
+        description="true for a report made since PLAN-V32, which has who to call and how they'd "
+        "buy a fit-out. false for one saved before: its page asks to research it again (choice "
+        "30)",
+        json_schema_extra=no_default_in_types,  # optional in the website's types
     )
 
 

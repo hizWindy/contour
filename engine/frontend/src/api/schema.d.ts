@@ -5990,6 +5990,11 @@ export interface components {
              */
             boosters?: components["schemas"]["ReportBooster"][];
             /**
+             * Brief
+             * @description true for a report made since PLAN-V32, which has who to call and how they'd buy a fit-out. false for one saved before: its page asks to research it again (choice 30)
+             */
+            brief?: boolean;
+            /**
              * City
              * @description The city of the office it is about
              */
@@ -6060,6 +6065,8 @@ export interface components {
              * @example Director review
              */
             result_label: string;
+            /** @description The room for each person in the office today. Empty when its own size or its staff isn't known, and for a report made before it */
+            room?: components["schemas"]["ReportRoom"] | null;
             /**
              * Score
              * @description 0 to 100
@@ -12664,6 +12671,36 @@ export interface components {
              * @example Chief Financial Officer
              */
             title: string;
+        };
+        /**
+         * ReportRoom
+         * @description The room the office gives each person today (PLAN-V32 choice 26, "Office and lease"): its
+         *     own floor area from a source, over its staff in that city. A crowded office is a reason to
+         *     move or refit.
+         */
+        ReportRoom: {
+            /**
+             * Estimated
+             * @description false only when sources gave both numbers, confirmed, and the staff isn't a LinkedIn count
+             */
+            estimated: boolean;
+            /**
+             * M2 Per Person
+             * @description `office_m2` over `staff`, rounded
+             * @example 12
+             */
+            m2_per_person: number;
+            /**
+             * Office M2
+             * @description The office's own floor area in m², from a source
+             */
+            office_m2: number;
+            /**
+             * Staff
+             * @description The staff in that city, a LinkedIn count already doubled as the size rule counts it
+             * @example 210
+             */
+            staff: number;
         };
         /**
          * ReportRow

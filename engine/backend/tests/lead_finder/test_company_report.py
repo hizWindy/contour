@@ -20,7 +20,8 @@ The report's PLAN-V32 parts (choice 22), at the end:
 - Core Signal's signs, boosters and dampeners say so;
 - no email address or phone number reaches these parts, a name or job title holding one is left
   out whole, and Signal Hire's people never come in;
-- a report saved before PLAN-V32 still loads.
+- the room the office gives each person today, with a LinkedIn count doubled;
+- a report made now is marked `brief`, and one saved before PLAN-V32 still loads, unmarked.
 
 Made-up names only (Northwind; Dana Reid, Priya Nair, Jo Sample and Tom Hale; the samples' own
 Acme links).
@@ -679,10 +680,53 @@ def test_a_report_saved_before_plan_v32_still_loads() -> None:
     Its Core Signal values said "web" then, which still reads."""
     report = card_report(briefed_northwind(), load_rules())
     saved = report.model_dump(mode="json")
-    for part in ("who_they_are", "people", "contact_roles", "size", "boosters", "dampeners"):
+    parts = ("who_they_are", "people", "contact_roles", "size", "boosters", "dampeners")
+    for part in (*parts, "room", "brief"):
         del saved[part]
     old = CompanyReport.model_validate(saved)
     assert (old.who_they_are, old.people, old.contact_roles, old.size) == ([], [], [], None)
     assert old.boosters == [] and old.dampeners == []
+    assert (old.room, old.brief, report.brief) == (None, False, True)
     assert (old.facts, old.signs, old.summary) == (report.facts, report.signs, report.summary)
     assert CompanyReport.model_validate(report.model_dump(mode="json")) == report  # as saved now
+
+
+def test_the_room_for_each_person_is_the_offices_own_size_over_its_staff() -> None:
+    """The sample: a 2,500 m² office for 250 staff, both confirmed, is 10 m² a person."""
+    rules = load_rules()
+    room = card_report(northwind(), rules).room
+    assert room is not None
+    assert (room.office_m2, room.staff, room.m2_per_person, room.estimated) == (
+        2500,
+        250,
+        10,
+        False,
+    )
+
+    # A LinkedIn count is doubled, as the size rule counts it, and makes it an estimate.
+    lead = northwind()
+    lead.card = {
+        **lead.card,
+        "facts": {
+            **lead.card["facts"],
+            "staff_in_city": fact(105, SITE).model_dump(mode="json"),
+            "staff_from_linkedin": True,
+        },
+    }
+    room = card_report(lead, rules).room
+    assert room is not None
+    assert (room.staff, room.m2_per_person, room.estimated) == (210, 12, True)
+
+
+def test_no_room_without_the_offices_own_size_or_its_staff() -> None:
+    rules = load_rules()
+    # The size worked out from the staff isn't the office's own: no room per person.
+    assert card_report(sized(3400, staff_in_city=fact(340, SITE)), rules).room is None
+    lead = northwind()
+    lead.card = {
+        **lead.card,
+        "facts": {**lead.card["facts"], "staff_in_city": fact(None).model_dump(mode="json")},
+    }
+    assert card_report(lead, rules).room is None
+    lead.card = {"summary": "An older card.", "facts": {"name": "Northwind"}}
+    assert card_report(lead, rules).room is None

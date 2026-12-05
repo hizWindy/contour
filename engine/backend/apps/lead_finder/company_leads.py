@@ -41,6 +41,10 @@ show.
     lead card and the report agree.
   - Core Signal's signs, boosters and dampeners say `core_signal` as their source: their link is
     Core Signal's own page, which only our code makes (`is_core_signal_link`).
+  - `room`: the room the office gives each person today, its own size over its staff in that city
+    (a LinkedIn count doubled, as the size rule counts it), for the page's "Office and lease".
+  - `brief`: true on every report made here, so the page can tell one saved before PLAN-V32
+    (false) and ask to research it again (choice 30).
 """
 
 import uuid
@@ -84,6 +88,7 @@ from core.company_leads import (
     ReportFact,
     ReportFinding,
     ReportPerson,
+    ReportRoom,
     ReportSign,
     ReportSize,
     ReportSource,
@@ -716,6 +721,32 @@ def _size(card: dict[str, Any], rules: LeadFinderRules) -> ReportSize | None:
     )
 
 
+def _room(card: dict[str, Any], rules: LeadFinderRules) -> ReportRoom | None:
+    """The room the office gives each person today: its own size over its staff in that city, a
+    LinkedIn count doubled as the size rule counts it (`scoring._size`). None when either isn't
+    known, on an old card, or when the numbers can't both be right (under 1 m² a person)."""
+    facts = _card_facts(card)
+    if facts is None:
+        return None
+    m2, staff = facts.office_m2.value, facts.staff_in_city.value
+    if m2 is None or staff is None or m2 <= 0 or staff <= 0:
+        return None
+    linkedin = facts.staff_from_linkedin
+    if linkedin:
+        staff = round(staff * rules.criteria.size.linkedin_staff_multiplier)
+    each = round(m2 / staff)
+    if each < 1:
+        return None
+    return ReportRoom(
+        office_m2=m2,
+        staff=staff,
+        m2_per_person=each,
+        estimated=linkedin
+        or facts.office_m2.label != "confirmed"
+        or facts.staff_in_city.label != "confirmed",
+    )
+
+
 def card_report(lead: Lead, rules: LeadFinderRules) -> CompanyReport:
     """A saved lead card as a report (see the module text). Pure: no database, no Claude."""
     card = lead.card or {}
@@ -744,6 +775,8 @@ def card_report(lead: Lead, rules: LeadFinderRules) -> CompanyReport:
             "size": _size(card, rules),
             "boosters": _boosters(card, rules),
             "dampeners": _dampeners(card, rules),
+            "room": _room(card, rules),
+            "brief": True,  # made by this code: it has who to call and how they'd buy
         }
     )
 

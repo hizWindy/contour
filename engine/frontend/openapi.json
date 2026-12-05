@@ -6295,6 +6295,11 @@
             "title": "Boosters",
             "type": "array"
           },
+          "brief": {
+            "description": "true for a report made since PLAN-V32, which has who to call and how they'd buy a fit-out. false for one saved before: its page asks to research it again (choice 30)",
+            "title": "Brief",
+            "type": "boolean"
+          },
           "city": {
             "anyOf": [
               {
@@ -6426,6 +6431,17 @@
             ],
             "title": "Result Label",
             "type": "string"
+          },
+          "room": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportRoom"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The room for each person in the office today. Empty when its own size or its staff isn't known, and for a report made before it"
           },
           "score": {
             "description": "0 to 100",
@@ -21546,6 +21562,45 @@
           "title"
         ],
         "title": "ReportPerson",
+        "type": "object"
+      },
+      "ReportRoom": {
+        "description": "The room the office gives each person today (PLAN-V32 choice 26, \"Office and lease\"): its\nown floor area from a source, over its staff in that city. A crowded office is a reason to\nmove or refit.",
+        "properties": {
+          "estimated": {
+            "description": "false only when sources gave both numbers, confirmed, and the staff isn't a LinkedIn count",
+            "title": "Estimated",
+            "type": "boolean"
+          },
+          "m2_per_person": {
+            "description": "`office_m2` over `staff`, rounded",
+            "examples": [
+              12
+            ],
+            "title": "M2 Per Person",
+            "type": "integer"
+          },
+          "office_m2": {
+            "description": "The office's own floor area in m², from a source",
+            "title": "Office M2",
+            "type": "integer"
+          },
+          "staff": {
+            "description": "The staff in that city, a LinkedIn count already doubled as the size rule counts it",
+            "examples": [
+              210
+            ],
+            "title": "Staff",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "office_m2",
+          "staff",
+          "m2_per_person",
+          "estimated"
+        ],
+        "title": "ReportRoom",
         "type": "object"
       },
       "ReportRow": {
