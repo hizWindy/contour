@@ -32,7 +32,7 @@ const SRC = join(import.meta.dirname, '..', '..', '..')
 /** Part 2's folders: the voice bar and the review card, with the research card. */
 const PART_2_FOLDERS = ['apps/assistant/voice', 'apps/assistant/card']
 /** The shared pieces Part 2 changed: the countdown bar, and the seconds left for a count. */
-const PART_2_SHARED = ['components/countdown.tsx', 'hooks/useSecondsLeft.ts']
+const PART_2_SHARED = ['components/countdown.tsx', 'hooks/useCountdownSeconds.ts']
 
 /** Files the app is built from: not tests, test helpers or type files. */
 function isAppSource(path: string): boolean {
@@ -189,7 +189,7 @@ describe('what the voice and the cards never say', () => {
         'apps/assistant/card/parts.tsx',
         'apps/assistant/card/research.tsx',
         'components/countdown.tsx',
-        'hooks/useSecondsLeft.ts',
+        'hooks/useCountdownSeconds.ts',
       ]),
     )
     expect(files.some((file) => file.endsWith('.test.ts') || file.endsWith('.test.tsx'))).toBe(
