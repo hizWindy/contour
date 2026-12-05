@@ -510,6 +510,17 @@ describe('on a phone (choice 13)', () => {
     expect(isVoiceBarOpen()).toBe(true)
   })
 
+  it('"Speak" is there from the first frame, while Today loads, so nothing jumps (PLAN-V33 T5-4)', async () => {
+    asPhone()
+    openToday()
+    // Today isn't in yet, but the bar and its room are: the phone's Menu never shows first.
+    expect(screen.queryByRole('region', { name: 'Your HubSpot tasks' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Speak' })).toBeInTheDocument()
+    expect(document.documentElement.style.getPropertyValue('--bottom-bar')).not.toBe('')
+    await part('Your HubSpot tasks')
+    expect(screen.getAllByRole('button', { name: 'Speak' })).toHaveLength(1)
+  })
+
   it('"Speak" steps aside while the voice bar is open, and its room stays (PLAN-V23 T4-4)', async () => {
     asPhone()
     const { user } = openToday()
