@@ -1,5 +1,6 @@
-"""Today's reads for its tiles (PLAN-V33 T4-1): the names of who is on my meetings, and Since
-yesterday's counts (the deals that moved, the pre-reads sent to me and the leads found).
+"""Today's reads for its tiles (PLAN-V33 T4-1): the names of who is on my meetings, Since
+yesterday's counts (the deals that moved, the pre-reads sent to me and the leads found), and My
+week's facts from our HubSpot copy (my calls, and my companies' meetings and deals).
 
 Our own tables and our HubSpot copy only: nothing here calls HubSpot or Claude. Each read is one
 query, however many items Today has. Names, ids and times only: never an email address or a
@@ -7,23 +8,26 @@ phone number.
 """
 
 import uuid
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import String, func, literal, or_, select, union_all
+from sqlalchemy import String, and_, func, literal, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import ColumnElement
 
 from apps.companies.tables import MeetingForm
+from core.bd_counts import CopiedCall, Deal, Meeting, is_cancelled
 from core.company_leads import CompanyLeads
 from core.hubspot.deals import same_stage
 from core.hubspot.models import (
+    HubSpotCall,
     HubSpotCompany,
     HubSpotContact,
     HubSpotDeal,
     HubSpotDealStage,
+    HubSpotMeeting,
     HubSpotOwner,
 )
 
@@ -191,3 +195,85 @@ async def leads_found(
         .where(found.c.found_at >= since, found.c.found_at <= until)
     )
     return count or 0
+
+
+# --- My week (choice 24) -------------------------------------------------------------------------
+
+
+async def copied_calls(
+    session: AsyncSession,
+    *,
+    owner_id: str,
+    since: datetime,
+    until: datetime,
+    ids: Collection[str],
+) -> list[CopiedCall]:
+    """The calls in our HubSpot copy that this HubSpot user made from `since` up to `until`, and
+    the calls with these ids whenever they were made (the ones Contour's call logs became), in
+    one query."""
+    mine = and_(
+        HubSpotCall.owner_id == owner_id,
+        HubSpotCall.called_at >= since,
+        HubSpotCall.called_at <= until,
+    )
+    wanted = sorted(set(ids))
+    rows = await session.execute(
+        select(
+            HubSpotCall.hubspot_id,
+            HubSpotCall.hubspot_company_id,
+            HubSpotCall.owner_id,
+            HubSpotCall.called_at,
+            HubSpotCall.hubspot_contact_id,
+        ).where(or_(mine, HubSpotCall.hubspot_id.in_(wanted)) if wanted else mine)
+    )
+    return [
+        CopiedCall(id=call_id, company_id=company, owner_id=owner, at=at, contact_id=contact)
+        for call_id, company, owner, at, contact in rows.all()
+        if at is not None
+    ]
+
+
+async def first_meeting_facts(
+    session: AsyncSession, *, owner_id: str, since: datetime, until: datetime
+) -> tuple[list[Meeting], list[Deal]]:
+    """Every meeting in our copy, and every deal, of the companies where this HubSpot user has a
+    meeting from `since` up to `until`: what the first meeting rules need (`core/bd_counts.py`).
+    Two queries."""
+    mine = select(HubSpotMeeting.hubspot_company_id).where(
+        HubSpotMeeting.owner_id == owner_id,
+        HubSpotMeeting.starts_at >= since,
+        HubSpotMeeting.starts_at <= until,
+        HubSpotMeeting.hubspot_company_id.is_not(None),
+    )
+    meetings = await session.execute(
+        select(
+            HubSpotMeeting.hubspot_id,
+            HubSpotMeeting.hubspot_company_id,
+            HubSpotMeeting.owner_id,
+            HubSpotMeeting.starts_at,
+            HubSpotMeeting.outcome,
+        ).where(HubSpotMeeting.hubspot_company_id.in_(mine))
+    )
+    deals = await session.execute(
+        select(
+            HubSpotDeal.hubspot_deal_id,
+            HubSpotDeal.hubspot_company_id,
+            HubSpotDeal.created_in_hubspot,
+        ).where(HubSpotDeal.hubspot_company_id.in_(mine))
+    )
+    return (
+        [
+            Meeting(
+                id=meeting_id,
+                company_id=company,
+                owner_id=owner,
+                starts_at=starts_at,
+                cancelled=is_cancelled(outcome),
+            )
+            for meeting_id, company, owner, starts_at, outcome in meetings.all()
+        ],
+        [
+            Deal(id=deal_id, company_id=company, opened=opened)
+            for deal_id, company, opened in deals.all()
+        ],
+    )

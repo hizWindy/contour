@@ -7,6 +7,9 @@ the tasks and made-up meetings in place of core's reads. No Claude, and no real 
 - One read gives every item's context: the number of queries doesn't grow with the tasks.
 - Since yesterday: on a Monday it counts from the start of Friday, Melbourne time; new leads
   show only with the Lead Finder's Results tick; with nothing to say the part is null.
+- My week: my calls since Monday (a call in both Contour and HubSpot counts once) and my first
+  meetings this month, as Reporting counts them, with no Reporting tick; the targets only for
+  the BD team.
 - A part that fails is left out, and the rest still shows.
 - Nothing asks Claude.
 
@@ -14,6 +17,7 @@ Made-up companies and people only (Northwind, Jo Sample, Sample Logistics Pty Lt
 """
 
 import logging
+import uuid
 from collections.abc import Awaitable, Callable, Iterator
 from datetime import date
 from decimal import Decimal
@@ -23,6 +27,7 @@ import pytest
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
+from apps.companies.tables import CallNote
 from core.api.deps import claude_dependency, settings_dependency
 from core.auth.features import Feature
 from core.claude.client import claude_holder
@@ -33,7 +38,10 @@ from core.hubspot.models import (
     HubSpotContact,
     HubSpotDeal,
     HubSpotDealStage,
+    HubSpotMeeting,
     HubSpotOwner,
+    HubSpotOwnerTeam,
+    HubSpotWrite,
 )
 from core.hubspot.people import NO_NAME
 from tests.companies.helpers import add, company
@@ -527,3 +535,138 @@ async def test_more_than_one_deal_that_moved_names_the_newest_three(
     assert (with_tab["count"], with_tab["link"]) == (4, "/deals")
     assert [d["id"] for d in with_tab["deals"]] == ["803", "802", "801"]  # the newest first
     assert (without["count"], without["link"]) == (4, None)
+
+
+# --- My week (choice 24) -------------------------------------------------------------------------
+
+
+def a_call(call_id: str, owner: str, at: Any, company_id: str = "201") -> HubSpotCall:
+    return HubSpotCall(
+        hubspot_id=call_id, hubspot_company_id=company_id, owner_id=owner, called_at=at
+    )
+
+
+def a_log(
+    made_by: uuid.UUID, at: Any, *, landed: str | None = None, **more: Any
+) -> tuple[HubSpotWrite | None, CallNote]:
+    """A call logged in Contour, and the HubSpot write it became when its call `landed`."""
+    write = None
+    if landed is not None:
+        write = HubSpotWrite(
+            id=uuid.uuid4(),
+            app="companies",
+            subject=f"call_note:{landed}",
+            status="done",
+            plan={},
+            result={"steps": [{"step": "call", "status": "done", "hubspot_id": landed}]},
+        )
+    log = CallNote(
+        made_by=made_by,
+        company_key="201",
+        company_name="Sample Logistics Pty Ltd",
+        text="Spoke to Jo Sample about the lease.",
+        source=more.pop("source", "typed"),
+        called_at=at,
+        status=more.pop("status", "logged"),
+        write_id=write.id if write is not None else None,
+        **more,
+    )
+    return write, log
+
+
+def a_meeting(meeting_id: str, company_id: str, owner: str, at: Any, **more: Any) -> HubSpotMeeting:
+    return HubSpotMeeting(
+        hubspot_id=meeting_id,
+        hubspot_company_id=company_id,
+        owner_id=owner,
+        title=f"Meeting {meeting_id}",
+        starts_at=at,
+        **more,
+    )
+
+
+async def a_week(world: World, mia: uuid.UUID, lee: uuid.UUID) -> None:
+    """START is 8 pm on Wednesday 4 Nov: the week began at 00:00 on Monday 2 Nov, the month on
+    Sunday 1 Nov (Melbourne time)."""
+    await add(
+        world,
+        company("201", "Sample Logistics Pty Ltd"),
+        *(company(f"30{n}", f"Sample Company {n} Pty Ltd") for n in range(1, 7)),
+        a_call("h1", "o1", melbourne(3, 10)),  # mine, this week
+        a_call("h2", "o1", melbourne(1, 10)),  # mine, last Sunday: last week
+        a_call("h3", "o2", melbourne(3, 10)),  # Lee's
+        a_call("h4", "o1", melbourne(3, 11)),  # the HubSpot call Contour's n1 became
+        a_call("h5", "o1", melbourne(4, 9)),  # the HubSpot call a meeting's notes became
+        # First meetings this month (each company's first that wasn't cancelled, with no deal
+        # before it):
+        a_meeting("m1", "301", "o1", melbourne(2, 10)),  # yes
+        a_meeting("m0", "302", "o2", melbourne(20, 10, month=10)),  # 302 met Lee first
+        a_meeting("m2", "302", "o1", melbourne(3, 10)),  # no: not 302's first
+        a_meeting("m3", "303", "o1", melbourne(3, 11)),  # no: 303 had a deal before it
+        a_meeting("m4", "304", "o1", melbourne(4, 9), outcome="CANCELED"),  # no: cancelled
+        a_meeting("m5", "305", "o1", melbourne(25, 10, month=10), outcome="CANCELED"),
+        a_meeting("m6", "305", "o1", melbourne(3, 14)),  # yes: the cancelled one doesn't count
+        a_meeting("m7", "306", "o1", melbourne(6, 10)),  # no: Friday, not yet
+        HubSpotDeal(
+            hubspot_deal_id="903",
+            hubspot_company_id="303",
+            name="Sample Company 3 - Fitout",
+            stage="Proposal",
+            created_in_hubspot=date(2026, 10, 15),
+        ),
+    )
+    logs = [
+        a_log(mia, melbourne(3, 11), landed="h4"),  # in both: counted once, from HubSpot's copy
+        a_log(mia, melbourne(4, 9, 30), status="to_confirm"),  # not sent yet: Contour's own
+        a_log(mia, melbourne(4, 9), landed="h5", source="transcript"),  # a meeting's notes
+        a_log(lee, melbourne(4, 10)),  # Lee's
+    ]
+    await add(world, *(write for write, _ in logs if write is not None))
+    await add(world, *(log for _, log in logs))
+
+
+async def test_my_week_counts_each_call_once_and_my_first_meetings_with_no_reporting_tick(
+    world: World, settings: dict[str, Any], meetings: DayMeetings
+) -> None:
+    lee = await account(world, "lee", owner="o2")
+    async with signed_in(world, "mia", owner="o1") as (client, mia):  # no dashboards.bd tick
+        await a_week(world, mia.id, lee.id)
+        found = await today(client)
+    assert found["my_week"] == {
+        "week_start": "2026-11-01T13:00:00Z",  # 00:00 on Monday 2 Nov, Melbourne time
+        "calls": 3,  # h1, h4 (with its Contour log) and the log not sent yet
+        "calls_target": None,  # no BD team is set
+        "month_start": "2026-10-31T13:00:00Z",  # 00:00 on Sunday 1 Nov, Melbourne time
+        "first_meetings": 2,  # m1 and m6
+        "first_meetings_target": None,
+        "tasks_done_today": None,  # waits for the Tasks page's read of HubSpot (T3-1)
+    }
+
+
+async def test_my_week_shows_its_targets_only_to_the_bd_team(
+    world: World, settings: dict[str, Any], meetings: DayMeetings
+) -> None:
+    settings["bd_team_name"] = " bd  team "  # case and spaces don't matter, as in Reporting
+    await add(
+        world,
+        HubSpotOwner(owner_id="o1", name="Mia Sample"),
+        HubSpotOwner(owner_id="o2", name="Lee Sample"),
+        HubSpotOwnerTeam(owner_id="o1", team_id="t1", team_name="BD Team"),
+        HubSpotOwnerTeam(owner_id="o2", team_id="t2", team_name="Sales"),
+    )
+    async with signed_in(world, "mia", owner="o1") as (client, _):
+        mias = (await today(client))["my_week"]
+    async with signed_in(world, "lee", owner="o2") as (client, _):
+        lees = (await today(client))["my_week"]
+    assert (mias["calls_target"], mias["first_meetings_target"]) == (14, 4)
+    assert (lees["calls_target"], lees["first_meetings_target"]) == (None, None)
+    assert (lees["calls"], lees["first_meetings"]) == (0, 0)  # his numbers still show
+
+
+async def test_my_week_needs_a_hubspot_user(
+    world: World, settings: dict[str, Any], meetings: DayMeetings
+) -> None:
+    async with signed_in(world, "kim", owner=None) as (client, _):
+        found = await today(client)
+    assert found["my_week"] is None  # it counts by HubSpot user
+    assert found["calls"] == {"to_confirm": 0, "needs_look": 0}  # the rest still shows

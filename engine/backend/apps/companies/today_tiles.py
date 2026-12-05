@@ -25,6 +25,15 @@ no AI, and no HubSpot request. `today.py` puts them into Today's one answer.
   - **news on my companies**: the companies with big moves Core Signal saw in the window, of
     those Jump on this now shows (`moves_for_person`);
   - **pre-reads sent to me** in the window, by when they were sent, but the ones I sent.
+- **My week** (`my_week`, choice 24): my calls since 00:00 on Monday (TBC: Reporting counts the
+  last 7 days) and my first meetings this month, both up to now, Melbourne time, counted by
+  Reporting's own rules (`core/bd_counts.py`): each call once across our HubSpot copy and
+  Contour's call logs (a log's owner is its maker's HubSpot user), and a company's first meeting
+  that wasn't cancelled with no deal opened before it. Me only: no Reporting tick is needed. The
+  targets (Reporting's, for each BD rep) come only to someone in the BD team, as Admin settings
+  name it; with no team set, nobody gets them. Tasks done today waits for the Tasks page's read
+  of HubSpot (T3-1), so it is null. It counts by HubSpot user: none with sign-in off or without
+  one.
 - **Each new part fails on its own** (`on_its_own`): it is read inside a savepoint, so a failure
   leaves it out (empty or null), the rest of Today still shows, and the signed-in account stays
   loaded for the parts after it. The log line holds the part's name and the error's type only.
@@ -41,7 +50,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.companies import note_store, today_store
+from apps.companies import dashboard_facts, note_store, today_store
 from apps.companies.assistant_schemas import (
     PreReadState,
     SinceCount,
@@ -53,15 +62,25 @@ from apps.companies.assistant_schemas import (
     TodayContextDeal,
     TodayLastCall,
     TodaySince,
+    TodayWeek,
 )
 from apps.companies.facts import scrub
 from apps.companies.schemas import MeetingFormState
 from apps.companies.store import CompanyContext
 from apps.companies.today_store import PeopleNames
 from core.auth.features import feature_app
+from core.bd_counts import (
+    first_deal_days,
+    first_meetings_in,
+    first_meetings_of,
+    held_by_company,
+    merge_calls,
+)
 from core.company_leads import CompanyLeads
+from core.config import Settings
 from core.coresignal.changes import MOST_ROWS, moves_for_person
 from core.hubspot.meetings import Meeting
+from core.hubspot.owners import team_owners
 from core.hubspot.people import NO_NAME
 
 log = logging.getLogger(__name__)
@@ -387,4 +406,85 @@ async def since_yesterday(
         deals_moved=moved,
         news=in_the_news,
         pre_reads=sent,
+    )
+
+
+# --- My week (choice 24) -------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class WeekWindow:
+    week_start: datetime  # 00:00 on Monday this week, Melbourne time
+    month_start: datetime  # 00:00 on the 1st of this month, Melbourne time
+
+
+def week_window(now: datetime) -> WeekWindow:
+    today = now.astimezone(MELBOURNE).date()
+    monday = today - timedelta(days=today.weekday())
+    return WeekWindow(
+        week_start=datetime.combine(monday, time(0), tzinfo=MELBOURNE),
+        month_start=datetime.combine(today.replace(day=1), time(0), tzinfo=MELBOURNE),
+    )
+
+
+def just_before(moment: datetime) -> datetime:
+    """One microsecond earlier (the database's finest step): Reporting's window `(since, until]`
+    from it starts at `moment` itself."""
+    return moment - timedelta(microseconds=1)
+
+
+async def my_calls(session: AsyncSession, me: str, since: datetime, now: datetime) -> int:
+    """My calls from `since` to `now`, each once (Reporting's `merge_calls`)."""
+    logged = await dashboard_facts.calls_logged_by(session, me, since, now)
+    landed = {call.hubspot_call_id for call in logged if call.hubspot_call_id}
+    copied = await today_store.copied_calls(
+        session, owner_id=me, since=since, until=now, ids=landed
+    )
+    links = {call.made_by: me for call in logged if call.made_by is not None}
+    calls, _ = merge_calls(copied, logged, links, now)
+    return sum(1 for call in calls if call.owner_id == me and since <= call.at <= now)
+
+
+async def my_first_meetings(session: AsyncSession, me: str, since: datetime, now: datetime) -> int:
+    """My first meetings with new leads from `since` to `now` (Reporting's `first_meetings_in`,
+    on the meetings and deals of the companies I met in that time)."""
+    meetings, deals = await today_store.first_meeting_facts(
+        session, owner_id=me, since=since, until=now
+    )
+    found = first_meetings_in(
+        first_meetings_of(held_by_company(meetings)),
+        first_deal_days(deals),
+        lambda owner: owner == me,
+        just_before(since),
+        now,
+    )
+    return len(found)
+
+
+async def in_bd_team(session: AsyncSession, me: str, team_name: str | None) -> bool:
+    """I am in the BD team, as Admin settings name it (Reporting's own read). No team set: no."""
+    if not team_name or not team_name.strip():
+        return False
+    return me in await team_owners(session, team_name)
+
+
+async def my_week(
+    session: AsyncSession, viewer: Viewer, settings: Settings, now: datetime
+) -> TodayWeek | None:
+    """My week (see the module text). None with sign-in off, or without a HubSpot user."""
+    me = viewer.owner_id
+    if viewer.user_id is None or me is None:
+        return None
+    window = week_window(now)
+    calls = await my_calls(session, me, window.week_start, now)
+    firsts = await my_first_meetings(session, me, window.month_start, now)
+    team = await in_bd_team(session, me, settings.bd_team_name)
+    return TodayWeek(
+        week_start=window.week_start.astimezone(UTC),
+        calls=calls,
+        calls_target=settings.bd_target_calls if team else None,
+        month_start=window.month_start.astimezone(UTC),
+        first_meetings=firsts,
+        first_meetings_target=settings.bd_target_first_meetings if team else None,
+        tasks_done_today=None,  # T3-1's read of HubSpot, when it lands
     )

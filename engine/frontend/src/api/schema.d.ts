@@ -554,7 +554,7 @@ export interface paths {
         };
         /**
          * Today
-         * @description The Assistant's first page, the most urgent first (`parts` says which this person sees). `tasks`: my open HubSpot tasks, overdue first, then today's, then the next 7 days' (Melbourne days), at most 100, latest due kept (`tasks_more` counts older overdue ones). They are read from HubSpot (two free requests: the tasks, then their companies) and kept for 5 minutes a person; `fresh=true` (Sync) reads them again, but HubSpot is asked at most once a minute a person. `tasks_state`: `ok`, `no_owner` (no HubSpot link: the rest still shows), `no_access` (HubSpot won't let the key read tasks), `off` (HubSpot isn't connected), `failed` (HubSpot didn't answer and no earlier read is kept) or `none` (PLAN-V23 T3-3: my account has no HubSpot user, so HubSpot isn't asked and `parts` is only `pre_reads` and `calls`), with `tasks_sentence` in plain words (none for `none`); a read that fails after a good one keeps the good one, and the sentence says from when. `meetings`: mine today and tomorrow, not cancelled, each with its pre-read (`form`), and my typed-in pre-reads. `pre_reads` (PLAN-V23 T2-3): the pre-reads sent to me, by my HubSpot user or my own address, for meetings from today on, soonest first, at most 20, each with the meeting's title and time, its company, who sent it and `form_id` (one on a Lead Finder lead only for those who may see the lead). `calls`: my notes to confirm and those that need a look. `deals`: my open deals whose close date has passed or whose company nobody has talked to for `quiet_days` days, at most 50 (`deals_more`). `deal_steps` (PLAN-V29 T5-6): with the Deals tick (never a Viewer), my active deals with a check to act on, red first, at most 10, each with its top check and one action, without those I said Not now to. `checked_at`: when the tasks were read. No Claude request: it is free. Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may read it.
+         * @description The Assistant's first page, the most urgent first (`parts` says which this person sees). `tasks`: my open HubSpot tasks, overdue first, then today's, then the next 7 days' (Melbourne days), at most 100, latest due kept (`tasks_more` counts older overdue ones). They are read from HubSpot (two free requests: the tasks, then their companies) and kept for 5 minutes a person; `fresh=true` (Sync) reads them again, but HubSpot is asked at most once a minute a person. `tasks_state`: `ok`, `no_owner` (no HubSpot link: the rest still shows), `no_access` (HubSpot won't let the key read tasks), `off` (HubSpot isn't connected), `failed` (HubSpot didn't answer and no earlier read is kept) or `none` (PLAN-V23 T3-3: my account has no HubSpot user, so HubSpot isn't asked and `parts` is only `pre_reads` and `calls`), with `tasks_sentence` in plain words (none for `none`); a read that fails after a good one keeps the good one, and the sentence says from when. `meetings`: mine today and tomorrow, not cancelled, each with its pre-read (`form`), and my typed-in pre-reads. `pre_reads` (PLAN-V23 T2-3): the pre-reads sent to me, by my HubSpot user or my own address, for meetings from today on, soonest first, at most 20, each with the meeting's title and time, its company, who sent it and `form_id` (one on a Lead Finder lead only for those who may see the lead). `calls`: my notes to confirm and those that need a look. `deals`: my open deals whose close date has passed or whose company nobody has talked to for `quiet_days` days, at most 50 (`deals_more`). `deal_steps` (PLAN-V29 T5-6): with the Deals tick (never a Viewer), my active deals with a check to act on, red first, at most 10, each with its top check and one action, without those I said Not now to. `checked_at`: when the tasks were read. PLAN-V33 T4-1: each meeting says who is coming (`attendees`, names only) and where its pre-read is (`pre_read`); deals and deal steps carry `amount_aud`; tasks, meetings, pre-reads, deals, deal steps and moves carry their `context` (the last contact, the newest call's note on one line with emails and phone numbers blanked, and the deal), one read for all of them; `since_yesterday` counts what changed since the last working day began, each count with its link; `my_week` gives my calls since Monday and my first meetings this month as Reporting counts them, with targets only for the BD team. A new part that can't be read is left out, and the rest still shows. No Claude request: it is free. Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may read it.
          */
         get: operations["read_today"];
         put?: never;
@@ -16535,6 +16535,8 @@ export interface components {
              * @description PLAN-V30 T2-3: the big moves Core Signal saw in the last 31 days at my HubSpot companies (I own the company, or an active deal on it) and, with the Lead Finder's tick, at its leads that aren't in HubSpot: newest first, at most 10. Each is Jump on this now. With sign-in off, every HubSpot company's. It has no part of its own in `parts`: show it when it isn't empty
              */
             moves?: components["schemas"]["TodayMove"][];
+            /** @description PLAN-V33 T4-1: My week, my own numbers. null: sign-in is off, my account has no HubSpot user (it counts by HubSpot user), or it couldn't be read */
+            my_week?: components["schemas"]["TodayWeek"] | null;
             /**
              * Parts
              * @description The parts this person sees, in order. A part left out also comes back empty
@@ -16983,6 +16985,52 @@ export interface components {
              * @description One line, with email addresses and phone numbers left out
              */
             subject: string;
+        };
+        /**
+         * TodayWeek
+         * @description My week (PLAN-V33 choice 24): my own numbers, counted as Reporting counts them (each call
+         *     once across HubSpot and Contour, and first meetings with new leads), with no Reporting tick
+         *     needed. Only I see them, and there is never a ranking. The targets come only to people in
+         *     the BD team.
+         */
+        TodayWeek: {
+            /**
+             * Calls
+             * @description My calls from week_start to now: our HubSpot copy's and the ones logged in Contour, a call in both counted once, a meeting's notes not counted
+             */
+            calls: number;
+            /**
+             * Calls Target
+             * @description Reporting's calls a week for each BD rep (14 to start, set in Admin), only for someone in the BD team. null: not in it, no BD team set, or no target set
+             */
+            calls_target: number | null;
+            /**
+             * First Meetings
+             * @description My first meetings with new leads from month_start to now: each company's first meeting in our copy that wasn't cancelled, mine, with no deal opened before its day
+             */
+            first_meetings: number;
+            /**
+             * First Meetings Target
+             * @description Reporting's first meetings a month for each BD rep (4 to start, set in Admin), only for someone in the BD team. null: not in it, no BD team set, or no target set
+             */
+            first_meetings_target: number | null;
+            /**
+             * Month Start
+             * Format: date-time
+             * @description 00:00 on the 1st of this month, Melbourne time
+             */
+            month_start: string;
+            /**
+             * Tasks Done Today
+             * @description My HubSpot tasks done today, Melbourne time. null for now: it comes with the Tasks page's read of HubSpot (PLAN-V33 T3-1)
+             */
+            tasks_done_today: number | null;
+            /**
+             * Week Start
+             * Format: date-time
+             * @description 00:00 on Monday this week, Melbourne time: calls count from here (TBC: Reporting counts the last 7 days)
+             */
+            week_start: string;
         };
         /** ToneChoice */
         ToneChoice: {

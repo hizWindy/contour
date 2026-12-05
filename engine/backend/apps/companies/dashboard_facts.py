@@ -8,18 +8,23 @@
   waiting for its company, has no HubSpot company.
 - **Pre-reads** (`pre_reads`): each pre-read (`companies.meeting_forms`) by its meeting's start,
   with when it was sent (none while it is drafting, a draft or failed).
+- **One person's calls** (`calls_logged_by`, PLAN-V33 T4-1): the same records, of the accounts
+  linked to one HubSpot user, for Today's My week. Reporting counts them the same way
+  (`core/bd_counts.py`).
 
 Ids, times and states only: never a note's text, a name, an email address or a phone number.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime
 from typing import Any, Final
 
-from sqlalchemy import select
+from sqlalchemy import Row, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.tables import CallNote, MeetingForm
+from core.auth.models import User
+from core.company_leads import AnySelect
 from core.dashboard_facts import DashboardFacts, LoggedCall, PreRead
 from core.hubspot.models import HubSpotWrite
 
@@ -48,26 +53,21 @@ def call_landed(result: Mapping[str, Any] | None) -> str | None:
     return None
 
 
-async def logged_calls(
-    session: AsyncSession, since: datetime, until: datetime
-) -> Sequence[LoggedCall]:
-    """The calls logged in Contour after `since`, up to and including `until`, oldest first (the
-    hook's window, `core/dashboard_facts.py`)."""
-    rows = await session.execute(
-        select(
-            CallNote.id,
-            CallNote.made_by,
-            CallNote.company_key,
-            CallNote.called_at,
-            CallNote.contact_id,
-            CallNote.source,
-            CallNote.meeting_id,
-            HubSpotWrite.result,
-        )
-        .outerjoin(HubSpotWrite, HubSpotWrite.id == CallNote.write_id)
-        .where(CallNote.called_at > since, CallNote.called_at <= until)
-        .order_by(CallNote.called_at, CallNote.id)
-    )
+def _calls() -> AnySelect:
+    """A call log's ids, time and state, with the HubSpot write it became."""
+    return select(
+        CallNote.id,
+        CallNote.made_by,
+        CallNote.company_key,
+        CallNote.called_at,
+        CallNote.contact_id,
+        CallNote.source,
+        CallNote.meeting_id,
+        HubSpotWrite.result,
+    ).outerjoin(HubSpotWrite, HubSpotWrite.id == CallNote.write_id)
+
+
+def _logged(rows: Iterable[Row[*tuple[Any, ...]]]) -> list[LoggedCall]:
     return [
         LoggedCall(
             id=str(note_id),
@@ -78,10 +78,40 @@ async def logged_calls(
             hubspot_call_id=call_landed(result),
             meeting_notes=source == TRANSCRIPT or meeting_id is not None,
         )
-        for note_id, made_by, company_key, called_at, contact_id, source, meeting_id, result in (
-            rows.all()
-        )
+        for note_id, made_by, company_key, called_at, contact_id, source, meeting_id, result in rows
     ]
+
+
+async def logged_calls(
+    session: AsyncSession, since: datetime, until: datetime
+) -> Sequence[LoggedCall]:
+    """The calls logged in Contour after `since`, up to and including `until`, oldest first (the
+    hook's window, `core/dashboard_facts.py`)."""
+    rows = await session.execute(
+        _calls()
+        .where(CallNote.called_at > since, CallNote.called_at <= until)
+        .order_by(CallNote.called_at, CallNote.id)
+    )
+    return _logged(rows.all())
+
+
+async def calls_logged_by(
+    session: AsyncSession, owner_id: str, since: datetime, until: datetime
+) -> list[LoggedCall]:
+    """The calls logged in Contour by the accounts linked to this HubSpot user, from `since` up
+    to and including `until`, oldest first (PLAN-V33 T4-1): their owner is that user, as
+    Reporting counts a call log's owner (its maker's link)."""
+    rows = await session.execute(
+        _calls()
+        .join(User, User.id == CallNote.made_by)
+        .where(
+            User.hubspot_owner_id == owner_id,
+            CallNote.called_at >= since,
+            CallNote.called_at <= until,
+        )
+        .order_by(CallNote.called_at, CallNote.id)
+    )
+    return _logged(rows.all())
 
 
 async def pre_reads(session: AsyncSession, since: datetime, until: datetime) -> Sequence[PreRead]:

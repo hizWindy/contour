@@ -42,6 +42,10 @@ urgent first. It makes no Claude request, so it is free. The route is in api_ass
   the Meetings tick while pre-meeting forms are on (a pre-read opens only with that tick); calls,
   the Call logs tick while call notes are on.
 - With sign-in off nobody is "me": no tasks, and everyone's meetings and deals (as Home does).
+- **The tiles** (PLAN-V33 T4-1, `today_tiles.py`): who is coming to each meeting and where its
+  pre-read is, the deals' amounts, every item's context (one read for all of them, after the
+  tasks), Since yesterday and My week. Each new part is read on its own: one that fails is left
+  out, and the rest still shows. None asks Claude.
 - No database connection is held while HubSpot answers. Log lines hold counts and states only.
 """
 
@@ -98,6 +102,7 @@ from apps.companies.today_tiles import (
     context_of,
     deal_context,
     meeting_people,
+    my_week,
     on_its_own,
     pre_read_state,
     since_yesterday,
@@ -774,6 +779,9 @@ async def build_today(
     # Jump on this now has no part of its own: everyone gets theirs (PLAN-V30 T2-3).
     moves = await my_moves(session, auth, me=me, leads=leads, now=now)
     since = await since_yesterday(session, viewer, everyone=auth is None, leads=leads, now=now)
+    week = await on_its_own(
+        session, "my_week", lambda: my_week(session, viewer, settings, now), None
+    )
     if session.in_transaction():
         await session.rollback()  # it only read: no connection waits on HubSpot
     kept = (
@@ -801,6 +809,7 @@ async def build_today(
             "deal_steps": len(deal_steps),
             "moves": len(moves),
             "since_yesterday": since is not None,
+            "my_week": week is not None,
         },
     )
     return Today(
@@ -817,6 +826,7 @@ async def build_today(
         deal_steps=listed.deal_steps,
         moves=listed.moves,
         since_yesterday=since,
+        my_week=week,
         quiet_days=settings.today_quiet_days,
         checked_at=kept.read_at or now,
     )

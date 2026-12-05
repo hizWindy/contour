@@ -1011,13 +1011,52 @@ class TodaySince(Out):
     )
 
 
+class TodayWeek(Out):
+    """My week (PLAN-V33 choice 24): my own numbers, counted as Reporting counts them (each call
+    once across HubSpot and Contour, and first meetings with new leads), with no Reporting tick
+    needed. Only I see them, and there is never a ranking. The targets come only to people in
+    the BD team."""
+
+    week_start: datetime = Field(
+        description="00:00 on Monday this week, Melbourne time: calls count from here (TBC: "
+        "Reporting counts the last 7 days)"
+    )
+    calls: int = Field(
+        ge=0,
+        description="My calls from week_start to now: our HubSpot copy's and the ones logged in "
+        "Contour, a call in both counted once, a meeting's notes not counted",
+    )
+    calls_target: int | None = Field(
+        description="Reporting's calls a week for each BD rep (14 to start, set in Admin), only "
+        "for someone in the BD team. null: not in it, no BD team set, or no target set"
+    )
+    month_start: datetime = Field(description="00:00 on the 1st of this month, Melbourne time")
+    first_meetings: int = Field(
+        ge=0,
+        description="My first meetings with new leads from month_start to now: each company's "
+        "first meeting in our copy that wasn't cancelled, mine, with no deal opened before its "
+        "day",
+    )
+    first_meetings_target: int | None = Field(
+        description="Reporting's first meetings a month for each BD rep (4 to start, set in "
+        "Admin), only for someone in the BD team. null: not in it, no BD team set, or no target "
+        "set"
+    )
+    tasks_done_today: int | None = Field(
+        description="My HubSpot tasks done today, Melbourne time. null for now: it comes with "
+        "the Tasks page's read of HubSpot (PLAN-V33 T3-1)"
+    )
+
+
 class Today(Out):
     """The Assistant's first page: my day, the most urgent first. Free: no Claude request."""
 
     # Added in PLAN-V23 T2-3, PLAN-V29 T5-6, PLAN-V30 T2-3 and PLAN-V33 T4-1: the API always
     # sends them, and the website's types leave them optional.
     model_config = ConfigDict(
-        json_schema_extra=optional_in_types("pre_reads", "deal_steps", "moves", "since_yesterday")
+        json_schema_extra=optional_in_types(
+            "pre_reads", "deal_steps", "moves", "since_yesterday", "my_week"
+        )
     )
 
     parts: list[TodayPart] = Field(
@@ -1068,6 +1107,12 @@ class Today(Out):
         None,
         description="PLAN-V33 T4-1: Since yesterday, the line under the greeting. null: "
         "nothing to say, or it couldn't be read",
+        json_schema_extra=no_default_in_types,
+    )
+    my_week: TodayWeek | None = Field(
+        None,
+        description="PLAN-V33 T4-1: My week, my own numbers. null: sign-in is off, my account "
+        "has no HubSpot user (it counts by HubSpot user), or it couldn't be read",
         json_schema_extra=no_default_in_types,
     )
     quiet_days: int = Field(description="The days without contact that make a deal quiet")

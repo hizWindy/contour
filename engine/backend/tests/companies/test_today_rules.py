@@ -3,11 +3,12 @@
 - Since yesterday starts at 00:00, Melbourne time, on the last working day: on a Monday, Friday.
 - Who is coming lists names only, never me, and never a name that is an address or a number.
 - A call's note becomes one line, with email addresses and phone numbers blanked.
+- My week counts calls from 00:00 on Monday and first meetings from the 1st, Melbourne time.
 
 Made-up people only (Jo Sample, Lee Sample).
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -16,10 +17,12 @@ from apps.companies.today_store import PeopleNames
 from apps.companies.today_tiles import (
     app_link,
     attendees_of,
+    just_before,
     note_line,
     pre_read_state,
     shown_name,
     since_window,
+    week_window,
 )
 from core.hubspot.meetings import Meeting
 from core.hubspot.people import NO_NAME
@@ -144,3 +147,33 @@ def test_a_link_is_a_page_of_this_app_only() -> None:
     assert app_link("/leads/1") == "/leads/1"
     for elsewhere in ("https://sample.com.au", "//sample.com.au", "/\\sample.com.au", "", None):
         assert app_link(elsewhere) is None
+
+
+# --- My week's windows ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("now", "week_start", "month_start"),
+    [
+        ("2026-11-04T20:00:00+11:00", "2026-11-02T00:00:00+11:00", "2026-11-01T00:00:00+11:00"),
+        ("2026-11-02T00:00:00+11:00", "2026-11-02T00:00:00+11:00", "2026-11-01T00:00:00+11:00"),
+        ("2026-11-08T23:59:00+11:00", "2026-11-02T00:00:00+11:00", "2026-11-01T00:00:00+11:00"),
+        # Melbourne's clocks went forward on Sunday 4 Oct 2026: that week began at +10:00
+        ("2026-10-07T09:00:00+11:00", "2026-10-05T00:00:00+11:00", "2026-10-01T00:00:00+10:00"),
+        ("2026-10-04T09:00:00+11:00", "2026-09-28T00:00:00+10:00", "2026-10-01T00:00:00+10:00"),
+    ],
+)
+def test_my_week_counts_from_monday_and_the_1st_in_melbourne(
+    now: str, week_start: str, month_start: str
+) -> None:
+    window = week_window(datetime.fromisoformat(now))
+    assert window.week_start == datetime.fromisoformat(week_start)
+    assert window.month_start == datetime.fromisoformat(month_start)
+
+
+def test_a_window_from_just_before_a_moment_starts_at_it() -> None:
+    """Reporting counts `(since, until]`: a meeting at 00:00 on the 1st counts this month, and
+    nothing a microsecond before it (the database's finest step) does."""
+    first = datetime(2026, 10, 31, 13, tzinfo=UTC)  # 00:00 on Sunday 1 Nov, Melbourne time
+    since = just_before(first)
+    assert since < first and first - since == timedelta(microseconds=1)
