@@ -334,7 +334,12 @@ describe('Reporting’s line', () => {
         { key: 'bd', name: 'Calls this week', value: '40' },
       ]),
     })
-    await expectLine(renderLine('dashboards'), 'First meetings booked: 12 · , Behind', '12')
+    const line = renderLine('dashboards')
+    await expectLine(line, 'First meetings booked: 12 · , Behind', '12')
+    // Its status has its icon before its word, as every status does (hidden from a screen reader).
+    const icon = line().querySelector('svg[data-status="behind"]')
+    expect(icon).not.toBeNull()
+    expect(icon).toHaveAttribute('aria-hidden', 'true')
   })
 
   it('skips a report this person may not open, or one with no number just now', async () => {
