@@ -2,9 +2,11 @@
  * The review card in a long conversation (PLAN-V24 T2-3, choice 13): the card hears the
  * conversation's turns for as long as it is open, through the conversation's one mic. "Send it"
  * sends, even 30 seconds on; "later" keeps a call in Call logs; a spoken change still works; a new
- * command waits for the card; and after a send the next turn is a new command. Outside a
- * conversation the card's own 5 second listen works as before. T2-4: the card's question is
- * answered by voice, with no AI. A fake mic, a fake clock and a fake server; nothing real is sent.
+ * command waits for the card; and after a send the next turn is a new command. PLAN-V33 T2-5: once
+ * the conversation stops, the card's own listening takes over, and outside a conversation the card
+ * listens with its own mic while it is open; either way "send it" sends after other words. T2-4:
+ * the card's question is answered by voice, with no AI. A fake mic, a fake clock and a fake
+ * server; nothing real is sent.
  * Made-up names only: Sample Logistics Pty Ltd, Sample Freight Pty Ltd, Jo Sample, James Sample.
  */
 import { act, screen, waitFor, within } from '@testing-library/react'
@@ -51,6 +53,7 @@ const TALK: Partial<Times> = { pause: 50, longPause: 50, quiet: 600_000, turn: 6
 const TASK_WORDS = 'Add a task to send Sample Logistics the quote on Friday'
 const CALL_WORDS = 'Log a call with Jo from Sample Logistics, the lease ends June 2027'
 const TASK_CARD = 'Add a task for you: send Sample Logistics the quote, due Fri 27 Nov.'
+const LISTENING = "Listening. Say 'send it', or press Enter."
 const CALL_CARD = 'Log a call with Jo Sample at Sample Logistics. Follow-up task on Fri 27 Nov.'
 
 function Where() {
@@ -291,7 +294,7 @@ describe('the card in a conversation (T2-3)', () => {
     expect(within(bar).getByRole('textbox', { name: 'Type what to do' })).toHaveValue(CALL_WORDS)
   })
 
-  it('Stop (V) on the card stops listening; the card stays, and works by hand', async () => {
+  it('Stop (V) on the card ends the conversation; the card stays, and its own listening takes over', async () => {
     vi.useFakeTimers(CLOCK)
     const { mic, user } = page({ [TASK_WORDS]: taskCommand() })
     await listening()
@@ -301,15 +304,50 @@ describe('the card in a conversation (T2-3)', () => {
       expect(strip(card)).toHaveTextContent('Listening')
     })
     await user.click(within(card).getByRole('button', { name: /^Stop/ }))
+    // The conversation lets its mic go, and the pill goes with it (T5-1). The focus stays on the
+    // card.
     await waitFor(() => {
-      expect(mic.live()).toBe(0)
+      expect(mic.tools[0]?.stopped || mic.tools[0]?.aborted).toBe(true)
     })
-    // The pill goes with the conversation (T5-1), and the focus stays on the card.
     await waitFor(() => {
       expect(strip(card)).toBeNull()
     })
     expect(within(card).getByRole('button', { name: 'Send' })).toHaveFocus()
     expect(screen.getByRole('dialog', { name: TASK_CARD })).toBe(card)
+    // The card's own listening takes over (PLAN-V33 choice 13): one mic, its own.
+    await waitFor(() => {
+      expect(card.querySelector('[data-slot=card-listen]')).toHaveTextContent(LISTENING)
+    })
+    await waitFor(() => {
+      expect(mic.tools).toHaveLength(2)
+    })
+    await waitFor(() => {
+      expect(mic.live()).toBe(1)
+    })
+  })
+
+  it('"send it" said after other words, as a turn of its own, sends (PLAN-V33 T2-5)', async () => {
+    vi.useFakeTimers(CLOCK)
+    const { mic, of } = page({ [TASK_WORDS]: taskCommand() })
+    await listening()
+    await say(mic, TASK_WORDS)
+    const card = await screen.findByRole('dialog', { name: TASK_CARD })
+    await say(mic, 'Looks right')
+    // A turn that is neither goes to the command step, with the card, as before.
+    await waitFor(() => {
+      expect(of(API.command)).toHaveLength(2)
+    })
+    expect(screen.queryByText('Adding the task in HubSpot')).toBeNull()
+    await say(mic, 'send it')
+    expect(await screen.findByText('Adding the task in HubSpot')).toBeInTheDocument()
+    await wait(HOLD)
+    await waitFor(() => {
+      expect(of(API.tasks)).toHaveLength(1)
+    })
+    // The conversation's one mic heard it all; the card opened none of its own.
+    expect(card.querySelector('[data-slot=card-listen]')).toBeNull()
+    expect(mic.tools).toHaveLength(1)
+    expect(of(API.command)).toHaveLength(2)
   })
 
   it('Esc on the card does what it did: the draft is kept, and the bar listens on', async () => {
@@ -335,8 +373,76 @@ describe('the card in a conversation (T2-3)', () => {
   })
 })
 
+describe('the card’s own listening, once the conversation stops ("Keep listening" on, PLAN-V33 T2-5)', () => {
+  it('takes over after "that’s all": "send it" after other words sends', async () => {
+    vi.useFakeTimers(CLOCK)
+    const { mic, of } = page({ [TASK_WORDS]: taskCommand() })
+    await listening()
+    await say(mic, TASK_WORDS)
+    const card = await screen.findByRole('dialog', { name: TASK_CARD })
+    await say(mic, "That's all")
+    await waitFor(() => {
+      expect(card.querySelector('[data-slot=card-listen]')).toHaveTextContent(LISTENING)
+    })
+    await waitFor(() => {
+      expect(mic.tools).toHaveLength(2)
+    })
+    await waitFor(() => {
+      expect(mic.tools[1]?.started).toBe(true)
+    })
+    expect(mic.tools[0]?.stopped || mic.tools[0]?.aborted).toBe(true)
+    expect(mic.live()).toBe(1)
+    act(() => {
+      mic.say('Looks right')
+    })
+    await wait(100)
+    expect(screen.queryByText('Adding the task in HubSpot')).toBeNull()
+    act(() => {
+      mic.say('send it')
+    })
+    expect(await screen.findByText('Adding the task in HubSpot')).toBeInTheDocument()
+    await wait(HOLD)
+    await waitFor(() => {
+      expect(of(API.tasks)).toHaveLength(1)
+    })
+    // Read in the code, with no AI.
+    expect(of(API.command)).toHaveLength(1)
+  })
+
+  it('and "cancel" after other words cancels, with the draft kept', async () => {
+    vi.useFakeTimers(CLOCK)
+    const { mic, of } = page({ [TASK_WORDS]: taskCommand() })
+    await listening()
+    await say(mic, TASK_WORDS)
+    const card = await screen.findByRole('dialog', { name: TASK_CARD })
+    await say(mic, "That's all")
+    await waitFor(() => {
+      expect(card.querySelector('[data-slot=card-listen]')).toHaveTextContent(LISTENING)
+    })
+    await waitFor(() => {
+      expect(mic.tools[1]?.started).toBe(true)
+    })
+    act(() => {
+      mic.say('Hmm, not yet')
+    })
+    await wait(100)
+    expect(screen.getByRole('dialog', { name: TASK_CARD })).toBe(card)
+    act(() => {
+      mic.say('cancel')
+    })
+    expect(
+      await screen.findByText('Not sent. Your draft is kept in this browser.'),
+    ).toBeInTheDocument()
+    await waitFor(() => {
+      expect(mic.live()).toBe(0)
+    })
+    expect(of(API.tasks)).toHaveLength(0)
+    expect(of(API.command)).toHaveLength(1)
+  })
+})
+
 describe('outside a conversation ("Keep listening" off)', () => {
-  it('the card listens 5 seconds for "send it" with its own mic, as before', async () => {
+  it('the card listens with its own mic while it is open: "send it" after other words sends', async () => {
     vi.useFakeTimers(CLOCK)
     const { mic, of, user } = page({ [TASK_WORDS]: taskCommand() }, { keep: false })
     await listening()
@@ -345,13 +451,20 @@ describe('outside a conversation ("Keep listening" off)', () => {
     })
     await user.keyboard('v')
     const card = await screen.findByRole('dialog', { name: TASK_CARD })
-    expect(within(card).getByText("Say 'send it' or press Enter")).toBeInTheDocument()
-    expect(card.querySelector('[data-slot=card-listen]')).not.toBeNull()
+    expect(await within(card).findByText(LISTENING)).toBeInTheDocument()
     expect(strip(card)).toBeNull()
     // The bar's mic was let go; the card opened its own.
     await waitFor(() => {
       expect(mic.tools).toHaveLength(2)
     })
+    await waitFor(() => {
+      expect(mic.tools[1]?.started).toBe(true)
+    })
+    act(() => {
+      mic.say('Looks right')
+    })
+    await wait(100)
+    expect(screen.queryByText('Adding the task in HubSpot')).toBeNull()
     act(() => {
       mic.say('send it')
     })

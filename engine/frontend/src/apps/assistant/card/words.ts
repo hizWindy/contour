@@ -263,8 +263,17 @@ export const CHANGE_WAITS = 'That change will be made once the call is sorted.'
 
 // --- Sending (T3-4) ---------------------------------------------------------------------------------
 
-/** Under the card's bar while it listens for "send it" (the plan's words). */
+/**
+ * In the voice bar's pill beside a card, while the conversation's mic is on (PLAN-V24 T5-1): what
+ * to say to the card.
+ */
 export const SAY_SEND_IT = "Say 'send it' or press Enter"
+
+/**
+ * The card's strip while it listens with its own mic (PLAN-V33 choice 13): no countdown, since it
+ * listens until it closes. A screen reader hears it once, with the read-back.
+ */
+export const LISTENING_SEND_IT = "Listening. Say 'send it', or press Enter."
 
 /**
  * In the voice bar's pill beside a card that waits on its company (PLAN-V24 T5-1, from T3-2's

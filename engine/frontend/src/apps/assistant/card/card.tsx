@@ -27,16 +27,22 @@
  * - **Later, not Cancel, on a call** (PLAN-V23 T4-2): Later, or Esc, keeps the call in Call logs'
  *   To confirm, to send with the others ("Kept in Call logs, to send with the others.").
  * - **Sending** (T3-4): Enter, a click on Send or "send it" closes the card and starts the 5 second
- *   hold (`hold.tsx`), with Undo. After a spoken command, the card listens 5 seconds for "send it"
- *   or "cancel" (`listen.ts`); any key or click stops it.
+ *   hold (`hold.tsx`), with Undo.
+ * - **It listens while it is open** (PLAN-V33 choice 13): after a spoken command, for "send it" or
+ *   "cancel" (`listen.ts`), each thing said on its own, so "send it" works after other words. Only
+ *   one mic runs at a time: it waits while the conversation's mic, V's change or a box's own mic is
+ *   on, and while the rep types in a box, until the focus leaves it. Other keys and clicks don't
+ *   stop it. Send, Cancel and Esc (as it closes the card) do, and so do 2 minutes with no words
+ *   and a hidden tab.
  * - **When a name goes wrong** (PLAN-V23 T1-6): the company part says it ("new in HubSpot", "isn't
  *   in HubSpot", with Add to HubSpot), so the server's paragraph above leaves those lines out.
  *   Unclear words spoken on the card wait in its strip's text line, as in the bar.
  * - **Hold V** (PLAN-V23 choice 6) on the card works as in the bar: a V held 0.4 seconds ends the
  *   change it started as it comes up.
  * - **In a long conversation** (PLAN-V24 T2-3, choice 13): a card that opens while the voice bar's
- *   conversation listens hears it for as long as it is open, through the conversation's one mic,
- *   and opens none of its own. Its ear (`attachCard`) reads each turn first, with no AI: "send it"
+ *   conversation listens hears it through the conversation's one mic, and opens none of its own
+ *   while that mic is on. If the conversation stops, the card's own listening takes over (PLAN-V33
+ *   choice 13). Its ear (`attachCard`) reads each turn first, with no AI: "send it"
  *   sends, and "later" or "cancel" does what Later or Cancel does. Anything else goes to the
  *   command step as a change, as V's change does; a new command gets "Send or keep this one
  *   first." (TBC). V stops the conversation. After a send, the bar comes back and says "Sent.".
@@ -46,7 +52,7 @@
  *   the card. Once the conversation stops with a line (the quiet stop, a problem), the pill keeps
  *   it, with the bar's buttons, until the card closes. Its buttons put the focus back on the card:
  *   Type instead in the card's first box, the others on Send.
- * - **The card's own listening follows the engine** (PLAN-V24 T4-3): the 5 seconds for "send it",
+ * - **The card's own listening follows the engine** (PLAN-V24 T4-3): the listening for "send it",
  *   and V's change, use the browser's service or the model on the device, as the bar does.
  * - **V with "Keep listening" on** and the bar closed starts a conversation, which the card hears
  *   (`converse`). With it off, V speaks one change, as before.
@@ -318,6 +324,16 @@ function stripProblem(problem: BarProblem, device: DeviceKind): string {
   }
 }
 
+/**
+ * The focus is in a box's own mic card (`NoteMic`'s): its mic runs, so the card's own listening
+ * waits (one mic at a time, PLAN-V33 choice 13).
+ */
+function inMicCard(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false
+  const layer = target.closest('[role=dialog]')
+  return layer !== null && layer.querySelector('[data-slot=mic-card]') !== null
+}
+
 /** A V key, with or without Shift. */
 function isVKey(event: { key: string }): boolean {
   return event.key === 'v' || event.key === 'V'
@@ -483,21 +499,39 @@ function DraftCard({
   // appears in holds less. With reduced motion the card shows at once, so it is drawn whole.
   const still = useStill()
   const whole = useDeferredValue(true, still)
-  // After a spoken command, the card listens for "send it" as it opens (choice 23), once the voice
-  // tool setting is known and a voice engine can run here: the browser's service, or the model on
-  // the device, as the bar's own session picks it (PLAN-V24 T4-3). Opened while a conversation
-  // listens, it hears that instead, and never opens a mic of its own (PLAN-V24 T2-3).
+  // After a spoken command, the card listens for "send it" while it is open (PLAN-V33 choice 13),
+  // once the voice tool setting is known and a voice engine can run here: the browser's service,
+  // or the model on the device, as the bar's own session picks it (PLAN-V24 T4-3).
   const spoken = request.kind === 'command' && request.source === 'mic'
-  const [inConversation] = useState(() => conversation?.isLive() === true)
   const canListen =
-    spoken &&
-    !options.isPending &&
-    tool !== 'typing' &&
-    pickEngine(tool, env) !== null &&
-    !inConversation
+    spoken && !options.isPending && tool !== 'typing' && pickEngine(tool, env) !== null
+  // Over for good: Send, Cancel, Esc as it closes the card, 2 minutes with no words, a hidden tab,
+  // or a mic that failed.
   const [listenOver, setListenOver] = useState(false)
-  const listening = canListen && !listenOver
+  // The rep typed in one of the card's boxes: it waits until the focus leaves the box.
+  const [typedIn, setTypedIn] = useState(false)
+  // A box's own mic card has the focus, and its mic runs.
+  const [otherMic, setOtherMic] = useState(false)
   const [voice, setVoice] = useState<BarSession | null>(null)
+  // The conversation, as the card's foot shows it, and its mic: while it is on, the card hears the
+  // conversation's turns instead, and opens no mic of its own (PLAN-V24 T2-3).
+  const talk = useSyncExternalStore(
+    conversation?.subscribe ?? noSubscribe,
+    conversation?.getSnapshot ?? idleSnapshot,
+  )
+  const talking =
+    conversation !== null &&
+    talk.conversation !== null &&
+    (talk.phase === 'starting' || talk.phase === 'listening')
+  // The voice bar's mic is on while the card is open: the bar shrinks to the pill beside it
+  // (PLAN-V24 T5-1).
+  const pillLive = pill !== null && micIsOn(pill.snapshot)
+  const barMicOn = pillLive || (conversation !== null && micIsOn(talk))
+  // One mic at a time (choice 13): the card's own listening waits while the conversation's mic is
+  // on, while V's change listens, and while a box's own mic does. If the conversation stops, the
+  // card's own listening takes over.
+  const listening =
+    canListen && open && !listenOver && !barMicOn && voice === null && !typedIn && !otherMic
   const [saveProblem, setSaveProblem] = useState<string | null>(null)
   const armed = useRef(false)
   const closing = useRef<'send' | 'cancel' | null>(null)
@@ -507,8 +541,11 @@ function DraftCard({
   const card = useRef<HTMLDivElement>(null)
   const sendButton = useRef<HTMLButtonElement>(null)
   const changeLine = useRef<HTMLInputElement>(null)
-  // A screen reader hears "Say 'send it' or press Enter" with the read-back as the card opens.
+  // A screen reader hears what to say with the read-back as the card opens: the pill's hint while
+  // the conversation listens, else the card's own strip ("Listening. Say 'send it', or press
+  // Enter.").
   const listenId = useId()
+  const stripId = useId()
 
   // --- A call: saved at once, then read until sorted, then previewed -----------------------------
   // Its company found as the card opens: saved once its person is picked, as before. Not found,
@@ -807,9 +844,11 @@ function DraftCard({
     },
   }
 
+  /** The card's own listening stops for good: Send, and Cancel or Later (Esc too). */
   const stopListening = (): void => {
     stopListen.current?.()
     stopListen.current = null
+    setListenOver(true)
   }
 
   /** Puts the focus in a box. False when the box isn't drawn. */
@@ -964,7 +1003,6 @@ function DraftCard({
   const trySend = (how: 'key' | 'click' | 'voice'): boolean => {
     if (closing.current) return false
     if (how === 'key' && !armed.current) return false
-    stopListening()
     leaveCallBox()
     const { draft: now, ready: canSend, today: day } = latest.current
     const box = missingOf(now, day) ?? (latest.current.teammate ? 'for-whom' : null)
@@ -1143,8 +1181,11 @@ function DraftCard({
     takeTurnRef.current = takeTurn
   })
 
-  // The listening for "send it", as the card opens after a spoken command, until it is over. The
-  // card letting go (or React trying an effect twice while developing) stops it quietly.
+  // The card's own listening for "send it", while it is open after a spoken command (PLAN-V33
+  // choice 13). Held back (another mic, a box typed in, the card closing), or React trying an
+  // effect twice while developing, it lets the mic go quietly, and starts again once it can.
+  // Another mic asked for in a key or a click holds it back in the same render, before that mic's
+  // own check has opened anything, so two never run at once.
   useEffect(() => {
     if (!listening) return undefined
     const stop = listenForSendIt({
@@ -1160,13 +1201,27 @@ function DraftCard({
       tool,
       env,
       makeTool,
-      ms: t.listen,
+      quietMs: t.quiet,
     })
     stopListen.current = stop
     return () => {
+      if (stopListen.current === stop) stopListen.current = null
       stop(true)
     }
-  }, [listening, tool, env, makeTool, t.listen])
+  }, [listening, tool, env, makeTool, t.quiet])
+
+  // A box's own mic card (`NoteMic`) has the focus while it is open: its mic runs, so the card's
+  // own listening waits until the focus is back (one mic at a time, choice 13).
+  useEffect(() => {
+    if (!canListen || !open) return undefined
+    const onFocusIn = (event: globalThis.FocusEvent): void => {
+      setOtherMic(inMicCard(event.target))
+    }
+    document.addEventListener('focusin', onFocusIn)
+    return () => {
+      document.removeEventListener('focusin', onFocusIn)
+    }
+  }, [canListen, open])
 
   // V's session goes with the card.
   useEffect(
@@ -1352,26 +1407,15 @@ function DraftCard({
     })
   }, [conversation, open])
 
-  // The conversation, as the card's foot shows it.
-  const talk = useSyncExternalStore(
-    conversation?.subscribe ?? noSubscribe,
-    conversation?.getSnapshot ?? idleSnapshot,
-  )
-  const talking =
-    conversation !== null &&
-    talk.conversation !== null &&
-    (talk.phase === 'starting' || talk.phase === 'listening')
-  // The voice bar's mic is on while the card is open: the bar shrinks to the pill beside it
-  // (PLAN-V24 T5-1). Once it stopped with a line the card saw it stop with (the quiet stop, a
-  // problem), the pill keeps the line, with its buttons, until the card closes. V listens again.
-  const pillLive = pill !== null && micIsOn(pill.snapshot)
+  // The pill (PLAN-V24 T5-1): once the bar stopped with a line the card saw it stop with (the quiet
+  // stop, a problem), the pill keeps the line, with its buttons, until the card closes. V listens
+  // again.
   const [heardTalk, setHeardTalk] = useState(false)
   if (pillLive && !heardTalk) setHeardTalk(true)
   const pillShown = pillLive || (heardTalk && pill !== null && pill.stopped !== null)
 
   /** V on the card, or Say it again: a change by voice. `byKey`: the V key, which may be held. */
   const speak = (byKey = false): void => {
-    stopListening()
     const held = (session: BarSession): void => {
       if (!byKey) return
       vTaken.current = true
@@ -1419,8 +1463,6 @@ function DraftCard({
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     // Only the card's own parts: a box's mic card, a sheet of its own, keeps its keys.
     if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
-    // Any key stops the listening for "send it" (choice 23).
-    stopListening()
     // The card's keys stay in the card. Esc is the dialog's own (`onEscape`).
     if (event.key !== 'Escape') event.stopPropagation()
     if (event.repeat && isVKey(event)) {
@@ -1484,8 +1526,9 @@ function DraftCard({
     }
   }
 
+  // Esc that closes the card stops its own listening with it (`cancel`). One that stops V's change
+  // or leaves a box doesn't: the card listens while it is open (PLAN-V33 choice 13).
   const onEscape = (event: globalThis.KeyboardEvent): void => {
-    stopListening()
     if (voice) {
       // V's change stops; the card stays.
       event.preventDefault()
@@ -1622,7 +1665,7 @@ function DraftCard({
         event.preventDefault()
         back.focus()
       }}
-      describedBy={listening || talking ? listenId : undefined}
+      describedBy={listening ? stripId : talking ? listenId : undefined}
       onOpenAutoFocus={(event) => {
         event.preventDefault()
         // An empty card (PLAN-V23 T4-3), or a call that needs its company, starts in its first box
@@ -1652,8 +1695,15 @@ function DraftCard({
         data-slot="review-card"
         data-action={draft.action}
         className="flex min-h-0 flex-col"
-        onPointerDown={stopListening}
         onFocus={onFocus}
+        // Typing in one of its boxes holds the listening back, until the focus leaves the box
+        // (choice 13). Other keys and clicks don't.
+        onInput={(event) => {
+          if (inTextBox(event.target)) setTypedIn(true)
+        }}
+        onBlur={(event) => {
+          if (inTextBox(event.target)) setTypedIn(false)
+        }}
       >
         <div className="flex flex-col gap-4 p-5">
           <div className="flex flex-col gap-1">
@@ -1726,7 +1776,7 @@ function DraftCard({
               }
             />
           ) : listening ? (
-            <ListenStrip id={listenId} ms={t.listen} />
+            <ListenStrip id={stripId} />
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
             {/* V's key cap is on the pill while it shows: said once (principles 03 #2). */}
