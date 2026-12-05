@@ -34,3 +34,42 @@ export function asLaptop(): void {
     dispatchEvent: () => false,
   }))
 }
+
+/** True when `query` matches a window `width` px wide, with a finger (`touch`) or a mouse. */
+function matchesAt(query: string, width: number, touch: boolean): boolean {
+  return query.split(',').some((part) => {
+    const tests = [...part.matchAll(/\(([a-z-]+):\s*([^)]+)\)/g)]
+    return (
+      tests.length > 0 &&
+      tests.every(([, feature = '', given = '']) => {
+        const value = given.trim()
+        if (feature === 'min-width') return width >= Number.parseFloat(value)
+        if (feature === 'max-width') return width <= Number.parseFloat(value)
+        if (feature === 'pointer') return value === (touch ? 'coarse' : 'fine')
+        if (feature === 'hover') return value === (touch ? 'none' : 'hover')
+        return false // reduced motion, dark mode and the rest: not asked for
+      })
+    )
+  })
+}
+
+/**
+ * A window of this width, worked out query by query as a browser would, with a finger under
+ * 1024px (`touch`). For a width between a phone and a laptop, like 700px: the side menu is still
+ * a panel from the left there, and the phone's Menu at the bottom isn't (PLAN-V33 T5-4).
+ *
+ *     asWidth(700)
+ *     renderWithProviders(<Page />)
+ */
+export function asWidth(width: number, touch = width < 1024): void {
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string): MediaQueryList => ({
+    matches: matchesAt(query, width, touch),
+    media: query,
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => false,
+  }))
+}

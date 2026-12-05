@@ -13,8 +13,9 @@ import { SidebarProvider } from '@/components/ui/sidebar'
 import { MODULES, PLANNED } from '@/modules'
 import type * as Modules from '@/modules'
 import { renderWithProviders } from '@/test/render'
-import { asLaptop } from '@/test/screen'
+import { asLaptop, asPhone } from '@/test/screen'
 import { AppSidebar } from './app-sidebar'
+import { BottomMenu } from './bottom-menu'
 import { menuList } from './menu-list'
 import { ADMIN, HOME, type AppModule } from './nav'
 
@@ -83,11 +84,12 @@ function stubBackend(role: 'platform_admin' | 'staff', features: readonly Featur
   )
 }
 
-/** The side menu, as the frame draws it. */
+/** Both menus, as the frame draws them: the side menu, and the Menu at the bottom of a phone. */
 function renderMenus() {
   return renderWithProviders(
     <SidebarProvider>
       <AppSidebar />
+      <BottomMenu />
     </SidebarProvider>,
     { route: '/assistant/tasks' },
   )
@@ -115,6 +117,21 @@ describe('a page added to a project', () => {
     const assistant = await within(menu).findByRole('group', { name: 'Assistant' })
     expect(hrefs(assistant)).toEqual(ASSISTANT_PAGES)
     expect(within(menu).queryByRole('link', { name: 'Northwind board' })).toBeNull()
+  })
+
+  it('shows in the phone’s Menu too, in the same place', async () => {
+    asPhone()
+    stubBackend('staff', TICKS)
+    const { user } = renderMenus()
+    await user.click(await screen.findByRole('button', { name: 'Menu' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Menu' })
+    const assistant = await within(sheet).findByRole('group', { name: 'Assistant' })
+    expect(hrefs(assistant)).toEqual(ASSISTANT_PAGES)
+    expect(within(sheet).getByRole('link', { name: 'Tasks' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(within(sheet).queryByRole('link', { name: 'Northwind board' })).toBeNull()
   })
 })
 

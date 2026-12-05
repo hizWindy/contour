@@ -21,6 +21,7 @@ import {
   SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar'
+import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import { PageCount } from './menu-count'
 import { useMenuList, type MenuGroup, type MenuRow } from './menu-list'
@@ -274,6 +275,10 @@ export function AppSidebar() {
   // Home, the projects with one page as plain links (Reporting first, PLAN-V31 choice 24), then the
   // projects with more pages, from the list the phone's Menu shares (`menu-list.ts`).
   const { rows, groups, planned, admin } = useMenuList()
+  // Under 640px the menu is the Menu at the bottom of the page, from the same list
+  // (`bottom-menu.tsx`, PLAN-V33 T5-4). From 640 to 767px it is still a panel from the left.
+  const phone = useMediaQuery(PHONE)
+  if (phone) return null
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
