@@ -12,7 +12,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v32`. 
 - **Status:** drafted on 4 Dec 2026 at the laptop, from three AI Brain notes of 4 Dec and the review of them the same day. Checked against the code on `master` (`bc8451ab`, PLAN-V31 built). Nothing is built.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V31 (A1). **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 4 Dec 2026.
-- **Progress:** Before the build: 0 of 2. Parts 1 to 3: 0 of 16. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2 (S1 waits for Al-khair). Parts 1 to 3: 0 of 16. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's notes of 4 Dec 2026, in `ideas/`:
     - `deal-review-plain-sources-and-a-next-step-every-time` (the deal page and its review)
@@ -385,12 +385,13 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v32` f
 
 ## Before the build starts
 
-- [ ] **S0. The branch and the computer.**
+- [x] **S0. The branch and the computer.**
   - `plan-v32` is already on GitHub with this plan (pushed on 4 Dec): `git fetch origin`, `git switch plan-v32`, `git pull`.
   - Set up the computer, as in PLAN-V29.
   - Run the baseline and write the counts in the Log.
   - Check that the newest migration is still `0040_v31_stages`.
   - **Done when:** the fast backend tests and the website tests pass, and the Log has the baseline.
+  - **Done on 5 Dec 2026** in the cloud session. The baseline is in the Log.
 - [ ] **S1. The 2-minute check (Al-khair, with one rep who isn't technical).** On the live Deals list, ask: "What does this row tell you? What would you do first?" Write what they missed in the Log. The build doesn't wait for it: T1-4 uses whatever is there when it starts.
   - **Done when:** the answers are in the Log.
 
@@ -541,3 +542,18 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v32` f
   - **GitHub was checked first:** `origin/master` had moved to `bc8451ab` (PLAN-V31 built and pushed). The laptop's `master` was fast-forwarded to it, on Al-khair's word ("pull all the new changes from the github").
   - **The code** was read the same day by two read-only agents, with spot checks of `apps/companies/deals/review.py`, `apps/lead_finder/company_leads.py`, `apps/companies/research/models.py` and F `apps/deals/rating.tsx`.
   - **The name:** PLAN-V32 had been kept for the command voice. On Al-khair's word it is this plan, and the voice has no plan yet.
+- 5 Dec 2026, **S0, the cloud session** (Al-khair: "implement the planv32 from top to bottom after implementing merge it to the main branch and push to the github". So, as for PLAN-V31, `master` takes the plan in the cloud and the push deploys it; see the Log's last entry).
+  - `plan-v32` was on GitHub (`7c4b498`). The session's own branch, `claude/loving-dijkstra-xreiqm`, is kept at the same commits as `plan-v32`.
+  - **The computer:** uv's Python 3.12.13 (the system's 3.12.3 can't load the tests, as in PLAN-V29 and PLAN-V31). The database is the computer's PostgreSQL 16 with pgvector, on port 5433. `engine/.env` holds the `POSTGRES_*` lines only.
+  - **Baseline:**
+    - Backend: ruff and the format check clean (729 files), mypy clean (678 files), fast tests 4,928 passed and 45 skipped (4 min 8 s).
+    - Website: lint and types clean, and 4,691 tests passed in 285 files. One run also had one unhandled error: a toast's timer in `apps/assistant/card/quick.test.tsx` fired after its file ended, while four lanes loaded the computer. The file passes on its own (7 tests), so it is a timing flake, not this plan's (TBC if it comes back).
+  - The newest migration is still `0040_v31_stages`. This plan plans none.
+  - **Keys:** no Contour key (Claude, HubSpot, Signal Hire, Core Signal, Google) is in the environment.
+  - **How it is built:** in lanes, each in its own worktree and branch, joined into `plan-v32` as merge commits, like PLAN-V31.
+    - A (`plan-v32-a`): Part 1 on the website (T1-1 to T1-4) and T3-5.
+    - B (`plan-v32-b`): Part 2's backend (T2-1 to T2-3), with the sources' kind and who for T1-2.
+    - C (`plan-v32-c`): Part 3's backend (T3-1 and T3-3), with the report page's In HubSpot and Growth parts.
+    - R (`plan-v32-r`): T3-2, the research's new "Who they are" field.
+    - Then D (T2-4 and T2-5, the deal page) and E (T3-4, the report page), once A, B, C and R are joined.
+  - **S1** waits for Al-khair and a rep at the laptop.
