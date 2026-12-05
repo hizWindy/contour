@@ -299,16 +299,20 @@ function noHubSpotUser(features: Feature[]): SignIn {
   return me.state === 'signed_in' ? { ...me, user: { ...me.user, hubspot: 'none' } } : me
 }
 
+/** The left column's headings, then the side panel's. */
+const LEFT = ['Who they are', "How they'd buy a fit-out", 'What changed']
+const SIDE = ['Who to call', 'Growth', 'In HubSpot']
+
 describe.each([
-  ['a laptop (1280px)', asLaptop],
-  ['a phone (390px)', asPhone],
-])('the report, read as a brief, on %s', (_, width) => {
+  ['a laptop (1280px)', asLaptop, [...LEFT, ...SIDE]],
+  ['a phone (390px)', asPhone, [...SIDE, ...LEFT]],
+])('the report, read as a brief, on %s', (_, width, columns) => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'], now: NOW })
     width()
   })
 
-  it('reads in order: the header, the answer, the two columns, then the bottom', async () => {
+  it('reads in the order it shows: the header, the answer, the two columns, then the bottom', async () => {
     await openReport(inHubSpot())
     const header = document.querySelector('[data-slot=page-header]')
     expect(header).toHaveTextContent(
@@ -319,17 +323,7 @@ describe.each([
     ).toHaveAttribute('href', 'https://northwind.com.au/')
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual([
-      'Worth a call now',
-      'Who they are',
-      "How they'd buy a fit-out",
-      'What changed',
-      'Who to call',
-      'Growth',
-      'In HubSpot',
-      'How we scored it',
-      'All sources',
-    ])
+    ).toEqual(['Worth a call now', ...columns, 'How we scored it', 'All sources'])
     // A report with the brief's parts has no line asking for a new research.
     expect(screen.queryByText(/Research again to add/)).toBeNull()
     expect(factIdsShown(document.body)).toEqual([])
@@ -588,9 +582,20 @@ describe('the report on a phone (choice 32)', () => {
     const columns = side.parentElement as HTMLElement
     // One column under 1280px, the two side by side from there.
     expect(columns).toHaveClass('grid', 'xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]')
-    expect(columns.firstElementChild).toHaveClass('max-xl:order-last')
-    // The keyboard still meets the left column first, as on a laptop.
-    expect(columns.firstElementChild?.nextElementSibling).toBe(side)
+    // The code has the side panel first too, so the keyboard meets it where the eye does.
+    expect(columns.firstElementChild).toBe(side)
+    // No CSS `order` moves a column: only the code's order counts.
+    const moved = [...columns.children].filter((part) => /(^|[\s:])order-/.test(part.className))
+    expect(moved).toEqual([])
+  })
+
+  it('puts the side panel after the left column on a laptop', async () => {
+    asLaptop()
+    await openReport(inHubSpot())
+    const side = document.querySelector('[data-slot=report-side]') as HTMLElement
+    const columns = side.parentElement as HTMLElement
+    expect(columns.lastElementChild).toBe(side)
+    expect(columns.firstElementChild).toHaveTextContent('Who they are')
   })
 })
 

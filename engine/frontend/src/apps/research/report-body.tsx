@@ -15,8 +15,9 @@
  *    or "Not found", never left out), and What changed (the dated signs, newest first).
  * 4. **The side panel** (about 40%, `report-side.tsx`): Who to call, Growth and In HubSpot. Under
  *    1280px (a phone, a tablet, a small laptop with the menu open) it moves under the answer row,
- *    and the columns stack (choice 32): at 1024px the fit-out rows were too narrow to read. Its
- *    place in the code stays after the left column, so the keyboard follows a laptop's order.
+ *    and the columns stack (choice 32): at 1024px the fit-out rows were too narrow to read. The
+ *    code puts it there too, not only the screen (`WIDE`), so Tab and a screen reader meet the
+ *    parts in the order the eye does at every width.
  * 5. **The bottom:** Not known yet (Why now's "missing"), then How we scored it (the result, tier,
  *    score, how sure, each sign's points, and the boosters and dampeners) and All sources (the
  *    facts and what each source said), side by side and closed.
@@ -37,6 +38,7 @@ import { SourceLink } from '@/components/source-link'
 import { TierLine } from '@/components/tier-mark'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { melbourneDate } from '@/lib/format'
+import { useMediaQuery } from '@/lib/use-media-query'
 import { formatMoney } from '@/lib/money'
 import { historyHref } from './params'
 import {
@@ -475,6 +477,13 @@ function Bottom({ body, today }: { body: CompanyReport; today: string }) {
   )
 }
 
+/**
+ * From a laptop (Tailwind's `xl`, 1280px) the side panel sits beside the left column, after it;
+ * under that, it comes first, right under the answer row (choice 32). The order is the code's, not
+ * CSS `order`, so the keyboard and a screen reader follow the screen (WCAG 1.3.2 and 2.4.3).
+ */
+const WIDE = '(min-width: 1280px)'
+
 export function ReportBody({
   row,
   body,
@@ -486,6 +495,19 @@ export function ReportBody({
 }) {
   const today = melbourneDate(now ?? new Date())
   const answer = answerOf(body)
+  const wide = useMediaQuery(WIDE)
+  const left = (
+    <div key="left" className="flex min-w-0 flex-col gap-5 text-ui">
+      <WhoTheyAre points={whoTheyAre(body, answer.fromSummary)} />
+      <Fitout rows={fitoutRows(body, today)} className="border-t pt-5" />
+      <WhatChanged
+        signs={whatChanged(body.signs ?? [], today)}
+        today={today}
+        className="border-t pt-5"
+      />
+    </div>
+  )
+  const side = <SidePanel key="side" row={row} body={body} today={today} />
   return (
     <div className="flex flex-col gap-6">
       <AnswerRow row={row} body={body} answer={answer} today={today} now={now} />
@@ -496,16 +518,7 @@ export function ReportBody({
         </p>
       )}
       <div className="grid gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:items-start">
-        <div className="flex min-w-0 flex-col gap-5 text-ui max-xl:order-last">
-          <WhoTheyAre points={whoTheyAre(body, answer.fromSummary)} />
-          <Fitout rows={fitoutRows(body, today)} className="border-t pt-5" />
-          <WhatChanged
-            signs={whatChanged(body.signs ?? [], today)}
-            today={today}
-            className="border-t pt-5"
-          />
-        </div>
-        <SidePanel row={row} body={body} today={today} />
+        {wide ? [left, side] : [side, left]}
       </div>
       <Bottom body={body} today={today} />
     </div>

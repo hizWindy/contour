@@ -13,7 +13,9 @@
  *    the fullest report (Northwind in HubSpot: who to call, Growth and In HubSpot) and for the
  *    same company not in HubSpot, with the side panel beside the left column;
  * 2. at 390 by 844 (a phone), nothing scrolls sideways or sticks out of the screen, no text is cut
- *    off, and the side panel sits under the answer row, above the left column.
+ *    off, and the side panel sits under the answer row, above the left column;
+ * 3. at both widths, the code has the two columns in the order the screen shows them, so Tab and
+ *    a screen reader meet them where the eye does (the user check of 5 Dec 2026).
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. Nothing is sent
  * anywhere: an API call it doesn't know gets a 404 here, and the dev server's own `/api` proxy
@@ -104,7 +106,8 @@ function measure(page) {
         : null
     }
     const side = document.querySelector('[data-slot=report-side]')
-    const left = side?.parentElement?.firstElementChild ?? null
+    // The other column: after the side panel in the code on a phone, before it on a laptop.
+    const left = [...(side?.parentElement?.children ?? [])].find((part) => part !== side) ?? null
     // Anything that sticks out of the window at the right, but a screen reader's own words.
     const out = [...document.querySelectorAll('body *')]
       .filter((element) => {
@@ -124,6 +127,10 @@ function measure(page) {
       answer: box(document.querySelector('[data-slot=report-answer]')),
       side: box(side),
       left: box(left),
+      // Whether the left column comes after the side panel in the code (what Tab follows).
+      sideFirst: Boolean(
+        side && left && side.compareDocumentPosition(left) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
       out,
       cut,
     }
@@ -141,6 +148,7 @@ try {
       Boolean(fit.side && fit.left && fit.side.left >= fit.left.right),
       `${name} at 1280x800: the side panel is beside the left column`,
     )
+    check(!fit.sideFirst, `${name} at 1280x800: the keyboard meets the left column first`)
     check(fit.width <= fit.view, `${name} at 1280x800: nothing scrolls sideways`)
     await shot(page, `report-${name.replaceAll(' ', '-')}-1280`)
     await page.close()
@@ -175,6 +183,7 @@ try {
       ),
       `${name} on a phone: the side panel is under the answer row, the left column under it`,
     )
+    check(fit.sideFirst, `${name} on a phone: the keyboard meets the side panel first`)
     console.log(`      page ${fit.height}px tall on a phone, folds open`)
     await shot(phone, `report-${name.replaceAll(' ', '-')}-phone`)
     await phone.close()
