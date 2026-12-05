@@ -374,11 +374,13 @@ def _office_named(name: str, offices: Sequence[OfficeChoice]) -> OfficeChoice | 
 def find_person(text: str, people: Sequence[CompanyPerson]) -> CompanyPerson | None:
     """The one person of the company whose full name is in the note, as whole words in any case.
     None when nobody is named, or two people are. A name of one word never counts."""
-    named = {person.id: person for person in people if _named_in(person.name, text)}
+    named = {person.id: person for person in people if named_in(person.name, text)}
     return next(iter(named.values())) if len(named) == 1 else None
 
 
-def _named_in(name: str, text: str) -> bool:
+def named_in(name: str, text: str) -> bool:
+    """Whether the full name `name` is in `text`, as whole words in any case. A name of one word
+    never counts. Research's Who to call matches a HubSpot contact the same way (PLAN-V32)."""
     parts = name.split()
     if len(parts) < 2:
         return False

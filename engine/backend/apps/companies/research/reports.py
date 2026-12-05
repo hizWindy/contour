@@ -17,6 +17,9 @@ one report. Free: our copy only, and the run estimate's cost for the one questio
   our copy, so a company already in HubSpot says so (or "may be in HubSpot"). A sure match's
   current report is looked up as that HubSpot company, its city in our copy included (M1).
 - **The lead card's link** (T3-4): the list takes `lead_id`, for the report made from a card.
+- **One finished report** comes with its page's side panel (PLAN-V32 choice 27, `panel.py`):
+  who to call with their HubSpot marks, the company in HubSpot (both marks and company only for
+  the Companies tick) and its Growth part, worked out at read time, free.
 
 The rows say who started each report, by name. Everyone with the Research tick reads every
 report (choice 18); Viewers too.
@@ -48,7 +51,7 @@ from apps.companies.meeting_store import (
     team_state_of,
 )
 from apps.companies.notes import MELBOURNE
-from apps.companies.research import service, store
+from apps.companies.research import panel, service, store
 from apps.companies.research.keys import Company
 from apps.companies.research.models import ResearchReport
 from apps.companies.research.schemas import (
@@ -261,10 +264,12 @@ async def one(
     *,
     engine: Engine | None,
     auth: AuthContext | None,
+    leads: Sequence[CompanyLeads],
     settings: Settings,
     now: datetime,
 ) -> ReportOut:
-    """One report, with its body once done. 404 `report_not_found`."""
+    """One report, with its body and its page's side panel once done (`panel.side_panel`). 404
+    `report_not_found`."""
     found = await store.named(session, report_id)
     if found is None:
         raise report_not_found()
@@ -275,7 +280,13 @@ async def one(
         found = await store.named(session, report_id)
         if found is None:
             raise report_not_found()
-    return report_out(found, auth=auth, now=now, days=settings.research_reuse_days)
+    out = report_out(found, auth=auth, now=now, days=settings.research_reuse_days)
+    if out.status != "done" or out.report is None:
+        return out
+    side = await panel.side_panel(session, found[0], out.report, auth=auth, leads=leads)
+    return out.model_copy(
+        update={"who_to_call": side.who_to_call, "hubspot": side.hubspot, "growth": side.growth}
+    )
 
 
 async def start(

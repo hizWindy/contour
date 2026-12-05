@@ -2,10 +2,14 @@
 
 A report's body is core's `CompanyReport` (`core/company_leads.py`): the facts with their sources,
 the signs, the result, tier and score, Why now and the findings. The rows here say who and when.
+
+One report's answer (`ReportOut`) also has its page's side panel (PLAN-V32 choice 27), worked out
+when it is read, free, from our HubSpot copy and saved growth numbers: who to call
+(`WhoToCall`), the company in HubSpot (`ReportHubSpot`) and its Growth part.
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -20,10 +24,14 @@ from apps.companies.research.models import HUBSPOT_ID_CHARS
 from apps.companies.schemas import Out
 from core.api.models import SafeText, no_default_in_types, optional_in_types
 from core.company_leads import CompanyReport
+from core.coresignal.growth import GrowthPart
 
 ReportStatus = Literal["running", "done", "failed"]
 ResearchStyle = Literal["standard", "deep"]
 ReportWho = Literal["all", "mine", "team"]
+# Who to call's HubSpot mark (PLAN-V32 choice 27): the person is one of the company's HubSpot
+# contacts, isn't, two or more of them have the name, or it is a job title with no name.
+HubSpotMark = Literal["in_hubspot", "not_in_hubspot", "two_or_more", "no_name"]
 WEBSITE_MAX_CHARS = 300
 
 
@@ -97,10 +105,94 @@ class ReportRow(Out):
     finished_at: datetime | None
 
 
+class WhoToCall(Out):
+    """One person to call (PLAN-V32 choice 27): a leader a public page named, or a job title to
+    ask for, with the HubSpot mark for a person with the Companies tick."""
+
+    name: str | None = Field(
+        description="The person's full name, as a public page wrote it. Empty for a job title "
+        "with no name",
+        examples=["Dana Reid"],
+    )
+    title: str = Field(
+        description="Their job title, or the job title to ask for", examples=["Head of Property"]
+    )
+    source_url: str | None = Field(
+        description="The public page that names them. Empty for a job title"
+    )
+    hubspot_mark: HubSpotMark | None = Field(
+        description="in_hubspot: one of the company's own HubSpot contacts has this full name, as "
+        "whole words (like a call note's match). not_in_hubspot: none has, or the company isn't "
+        "in HubSpot. two_or_more: two or more have it, so no link. no_name: a job title with no "
+        "name. Empty for a person without the Companies tick, and for a HubSpot company while "
+        "our copy has no contacts or calls at all (it can't tell yet)"
+    )
+    hubspot_matches: int = Field(
+        description="How many of the company's HubSpot contacts have this name: 1 with "
+        "in_hubspot, 2 or more with two_or_more, else 0"
+    )
+    hubspot_url: str | None = Field(
+        description="With in_hubspot: the contact's HubSpot page. Empty otherwise"
+    )
+    last_call_at: datetime | None = Field(
+        description="With in_hubspot: when the contact was last called, from our HubSpot copy. "
+        "Empty when they never were, and with any other mark"
+    )
+    last_call_outcome: str | None = Field(
+        description="With a last call: how it went, in HubSpot's words, like No answer or "
+        "Connected. Empty when HubSpot has none",
+        examples=["No answer"],
+    )
+
+
+class ReportHubSpot(Out):
+    """The report's company in our HubSpot copy (PLAN-V32 choice 27)."""
+
+    owner: str | None = Field(description="Its owner in HubSpot, by name. Empty: none")
+    last_contacted: date | None = Field(
+        description="The last day Contour was in touch, as HubSpot's Last contacted says it"
+    )
+    open_deals: int = Field(
+        description="Its active deals, counted as the Deals tab counts them: in a stage HubSpot "
+        "doesn't mark closed"
+    )
+    hubspot_url: str | None = Field(
+        description="Its HubSpot page. The website hides the link for a person with no HubSpot user"
+    )
+
+
 class ReportOut(ReportRow):
-    """One research, with its report once done."""
+    """One research, with its report once done, and the report page's side panel."""
+
+    # The side panel came in PLAN-V32: the API always sends it; the website's types leave it
+    # optional.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("who_to_call", "hubspot", "growth"),
+    )
 
     report: CompanyReport | None = Field(description="The report. Empty until it is done")
+    who_to_call: list[WhoToCall] = Field(
+        default_factory=list,
+        description="Who to call, best first, at most 3: the report's leaders, then the job "
+        "titles to ask for that no leader holds. Empty until the report is done, and for a "
+        "report made before PLAN-V32",
+        json_schema_extra=no_default_in_types,
+    )
+    hubspot: ReportHubSpot | None = Field(
+        None,
+        description="The company in our HubSpot copy: its owner, last contact, open deals and "
+        "link. Empty when it isn't in HubSpot, until the report is done, and for a person "
+        "without the Companies tick",
+        json_schema_extra=no_default_in_types,
+    )
+    growth: GrowthPart | None = Field(
+        None,
+        description="The company's Growth part, as the company page has it: its newest saved "
+        "Core Signal numbers, by the report's website (else our HubSpot copy's) and HubSpot id, "
+        "read free. Empty until the report is done",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class ReportPage(Out):

@@ -1302,7 +1302,7 @@ export interface paths {
         };
         /**
          * One research report
-         * @description One report, with its body once done (`report`, core's `CompanyReport`): the facts with their sources, the signs, the result, tier and score, Why now and the findings. A report still running whose run is over is filled first. 404 `report_not_found`. Needs the Research tick.
+         * @description One report, with its body once done (`report`, core's `CompanyReport`): the facts with their sources, the signs, the result, tier and score, Why now and the findings. Once done it also has the page's side panel (PLAN-V32), worked out free at each read: `who_to_call` (up to 3, with HubSpot marks only for a person with the Companies tick), `hubspot` (the company in our HubSpot copy, only with the Companies tick) and `growth` (the company page's Growth part). A report still running whose run is over is filled first. 404 `report_not_found`. Needs the Research tick.
          */
         get: operations["read_report"];
         put?: never;
@@ -12458,8 +12458,34 @@ export interface components {
             url: string;
         };
         /**
+         * ReportHubSpot
+         * @description The report's company in our HubSpot copy (PLAN-V32 choice 27).
+         */
+        ReportHubSpot: {
+            /**
+             * Hubspot Url
+             * @description Its HubSpot page. The website hides the link for a person with no HubSpot user
+             */
+            hubspot_url: string | null;
+            /**
+             * Last Contacted
+             * @description The last day Contour was in touch, as HubSpot's Last contacted says it
+             */
+            last_contacted: string | null;
+            /**
+             * Open Deals
+             * @description Its active deals, counted as the Deals tab counts them: in a stage HubSpot doesn't mark closed
+             */
+            open_deals: number;
+            /**
+             * Owner
+             * @description Its owner in HubSpot, by name. Empty: none
+             */
+            owner: string | null;
+        };
+        /**
          * ReportOut
-         * @description One research, with its report once done.
+         * @description One research, with its report once done, and the report page's side panel.
          */
         ReportOut: {
             /**
@@ -12500,6 +12526,10 @@ export interface components {
              * @description Done, and younger than the reuse days: it opens at once, with Research again
              */
             fresh: boolean;
+            /** @description The company's Growth part, as the company page has it: its newest saved Core Signal numbers, by the report's website (else our HubSpot copy's) and HubSpot id, read free. Empty until the report is done */
+            growth?: components["schemas"]["GrowthPart"] | null;
+            /** @description The company in our HubSpot copy: its owner, last contact, open deals and link. Empty when it isn't in HubSpot, until the report is done, and for a person without the Companies tick */
+            hubspot?: components["schemas"]["ReportHubSpot"] | null;
             /**
              * Hubspot Id
              * @description The HubSpot company it is, when known
@@ -12556,6 +12586,11 @@ export interface components {
              * @example B
              */
             tier: string | null;
+            /**
+             * Who To Call
+             * @description Who to call, best first, at most 3: the report's leaders, then the job titles to ask for that no leader holds. Empty until the report is done, and for a report made before PLAN-V32
+             */
+            who_to_call?: components["schemas"]["WhoToCall"][];
         };
         /**
          * ReportPage
@@ -17471,6 +17506,56 @@ export interface components {
              * @description How far away the date is: soon (under the best window), best, later or past. Empty when no date is known.
              */
             window: ("past" | "soon" | "best" | "later") | null;
+        };
+        /**
+         * WhoToCall
+         * @description One person to call (PLAN-V32 choice 27): a leader a public page named, or a job title to
+         *     ask for, with the HubSpot mark for a person with the Companies tick.
+         */
+        WhoToCall: {
+            /**
+             * Hubspot Mark
+             * @description in_hubspot: one of the company's own HubSpot contacts has this full name, as whole words (like a call note's match). not_in_hubspot: none has, or the company isn't in HubSpot. two_or_more: two or more have it, so no link. no_name: a job title with no name. Empty for a person without the Companies tick, and for a HubSpot company while our copy has no contacts or calls at all (it can't tell yet)
+             */
+            hubspot_mark: ("in_hubspot" | "not_in_hubspot" | "two_or_more" | "no_name") | null;
+            /**
+             * Hubspot Matches
+             * @description How many of the company's HubSpot contacts have this name: 1 with in_hubspot, 2 or more with two_or_more, else 0
+             */
+            hubspot_matches: number;
+            /**
+             * Hubspot Url
+             * @description With in_hubspot: the contact's HubSpot page. Empty otherwise
+             */
+            hubspot_url: string | null;
+            /**
+             * Last Call At
+             * @description With in_hubspot: when the contact was last called, from our HubSpot copy. Empty when they never were, and with any other mark
+             */
+            last_call_at: string | null;
+            /**
+             * Last Call Outcome
+             * @description With a last call: how it went, in HubSpot's words, like No answer or Connected. Empty when HubSpot has none
+             * @example No answer
+             */
+            last_call_outcome: string | null;
+            /**
+             * Name
+             * @description The person's full name, as a public page wrote it. Empty for a job title with no name
+             * @example Dana Reid
+             */
+            name: string | null;
+            /**
+             * Source Url
+             * @description The public page that names them. Empty for a job title
+             */
+            source_url: string | null;
+            /**
+             * Title
+             * @description Their job title, or the job title to ask for
+             * @example Head of Property
+             */
+            title: string;
         };
         /**
          * WhyNow

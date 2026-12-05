@@ -10,7 +10,8 @@ checks the Lead Finder's tick.
 - `GET /current`: a company's current report, a research of it going now, and the one question.
 - `GET /reports`: every report, mine or my team's, newest first, searchable by company.
 - `POST /reports`: start one (with an Idempotency-Key).
-- `GET /reports/{id}`: one report, with its body once done.
+- `GET /reports/{id}`: one report, with its body once done, and its page's side panel (who to
+  call, the company in HubSpot and its Growth part, PLAN-V32 choice 27).
 - `GET /reports/{id}/findings`: its findings as they arrive (server-sent events).
 
 The services are `reports.py` (reads, and the start's answer) and `service.py` (the start, and
@@ -284,9 +285,12 @@ async def start_research(
     summary="One research report",
     description=(
         "One report, with its body once done (`report`, core's `CompanyReport`): the facts with "
-        "their sources, the signs, the result, tier and score, Why now and the findings. A "
-        "report still running whose run is over is filled first. 404 `report_not_found`. Needs "
-        "the Research tick."
+        "their sources, the signs, the result, tier and score, Why now and the findings. Once "
+        "done it also has the page's side panel (PLAN-V32), worked out free at each read: "
+        "`who_to_call` (up to 3, with HubSpot marks only for a person with the Companies tick), "
+        "`hubspot` (the company in our HubSpot copy, only with the Companies tick) and `growth` "
+        "(the company page's Growth part). A report still running whose run is over is filled "
+        "first. 404 `report_not_found`. Needs the Research tick."
     ),
 )
 async def read_report(
@@ -295,10 +299,17 @@ async def read_report(
     session: SessionDep,
     settings: SettingsDep,
     auth: SignedInDep,
+    leads: LeadsDep,
     now: NowDep,
 ) -> ReportOut:
     return await reports.one(
-        session, report_id, engine=engine_of(request), auth=auth, settings=settings, now=now
+        session,
+        report_id,
+        engine=engine_of(request),
+        auth=auth,
+        leads=leads,
+        settings=settings,
+        now=now,
     )
 
 

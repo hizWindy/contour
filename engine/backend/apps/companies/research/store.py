@@ -15,24 +15,29 @@ calls nothing above it.
   `ended_running` (reports still running whose run is over or gone, for a read to fill),
   `run_key` (the Idempotency-Key a run was started with), `hubspot_company` (a HubSpot company in
   our copy) and `team_accounts` (the accounts of a HubSpot team's owners).
+- For the report page's side panel (PLAN-V32 choice 27), from our HubSpot copy, free:
+  `company_contacts` (a company's own contacts: id, name and link, never an email or a phone
+  number), `last_calls` (each contact's newest call, in one query) and `active_deal_count` (its
+  active deals, as the Deals tab counts them).
 """
 
 import uuid
 from collections.abc import Collection, Iterable, Sequence
 from datetime import datetime
 from decimal import Decimal
-from typing import Final
+from typing import Final, NamedTuple
 
 from pydantic import ValidationError
 from sqlalchemy import ColumnElement, Select, and_, func, or_, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies.research.keys import Company, city_key, name_key
 from apps.companies.research.models import ResearchReport
 from core.auth.models import User
 from core.company_leads import CompanyReport
-from core.hubspot.models import HubSpotCompany
+from core.hubspot.deals import active_deals
+from core.hubspot.models import HubSpotCall, HubSpotCompany, HubSpotContact, HubSpotDeal
 from core.runs.models import Run
 from core.runs.models import RunEvent as RunEventRow
 from core.runs.schemas import CompanyDoneData, RunOut
@@ -44,6 +49,24 @@ ACTIVE_RUNS: Final = ("queued", "running")
 ENDED_RUNS: Final = ("done", "failed", "cancelled", "interrupted")
 
 type Named = tuple[ResearchReport, str | None]  # a report, and who started it, by name
+# The most contacts of one company the side panel reads (PLAN-V32 choice 27): far more than a
+# company Contour calls has, so the cap only keeps one odd company from filling the memory.
+MAX_CONTACTS: Final = 5_000
+
+
+class Contact(NamedTuple):
+    """A HubSpot contact as Who to call reads it: never an email address or a phone number."""
+
+    hubspot_id: str
+    name: str
+    hubspot_url: str | None
+
+
+class LastCall(NamedTuple):
+    """A contact's newest call in our copy: when, and how it went (HubSpot's word, if any)."""
+
+    called_at: datetime
+    outcome: str | None
 
 
 async def add_running(
@@ -385,3 +408,51 @@ async def team_accounts(session: AsyncSession, owner_ids: Iterable[str]) -> list
         return []
     found = await session.scalars(select(User.id).where(User.hubspot_owner_id.in_(owners)))
     return list(found)
+
+
+# --- The report page's side panel (PLAN-V32 choice 27) ----------------------------------------
+
+
+async def company_contacts(
+    session: AsyncSession, hubspot_id: str, limit: int = MAX_CONTACTS
+) -> list[Contact]:
+    """The HubSpot company's own contacts in our copy, the most recently active first: their id,
+    name and link only."""
+    rows = await session.execute(
+        select(HubSpotContact.hubspot_id, HubSpotContact.name, HubSpotContact.hubspot_url)
+        .where(HubSpotContact.hubspot_company_id == hubspot_id)
+        .order_by(HubSpotContact.last_activity.desc().nulls_last(), HubSpotContact.hubspot_id)
+        .limit(limit)
+    )
+    return [Contact(contact_id, name, url) for contact_id, name, url in rows]
+
+
+async def last_calls(session: AsyncSession, contact_ids: Collection[str]) -> dict[str, LastCall]:
+    """Each of these contacts' newest call with a time, in one query. A contact never called
+    isn't in the answer."""
+    if not contact_ids:
+        return {}
+    rows = await session.execute(
+        select(HubSpotCall.hubspot_contact_id, HubSpotCall.called_at, HubSpotCall.outcome)
+        .where(
+            HubSpotCall.hubspot_contact_id.in_(sorted(contact_ids)),
+            HubSpotCall.called_at.is_not(None),
+        )
+        .ext(distinct_on(HubSpotCall.hubspot_contact_id))
+        .order_by(
+            HubSpotCall.hubspot_contact_id, HubSpotCall.called_at.desc(), HubSpotCall.hubspot_id
+        )
+    )
+    return {
+        contact: LastCall(called_at, outcome)
+        for contact, called_at, outcome in rows
+        if contact is not None and called_at is not None
+    }
+
+
+async def active_deal_count(session: AsyncSession, hubspot_id: str) -> int:
+    """The company's active deals: in a stage HubSpot doesn't mark closed, as the Deals tab
+    counts them (`core.hubspot.deals.active_deals`)."""
+    deals = active_deals().where(HubSpotDeal.hubspot_company_id == hubspot_id).subquery()
+    found = await session.scalar(select(func.count()).select_from(deals))
+    return int(found or 0)

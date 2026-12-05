@@ -21100,8 +21100,63 @@
         "title": "ReportFinding",
         "type": "object"
       },
+      "ReportHubSpot": {
+        "description": "The report's company in our HubSpot copy (PLAN-V32 choice 27).",
+        "properties": {
+          "hubspot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its HubSpot page. The website hides the link for a person with no HubSpot user",
+            "title": "Hubspot Url"
+          },
+          "last_contacted": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day Contour was in touch, as HubSpot's Last contacted says it",
+            "title": "Last Contacted"
+          },
+          "open_deals": {
+            "description": "Its active deals, counted as the Deals tab counts them: in a stage HubSpot doesn't mark closed",
+            "title": "Open Deals",
+            "type": "integer"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its owner in HubSpot, by name. Empty: none",
+            "title": "Owner"
+          }
+        },
+        "required": [
+          "owner",
+          "last_contacted",
+          "open_deals",
+          "hubspot_url"
+        ],
+        "title": "ReportHubSpot",
+        "type": "object"
+      },
       "ReportOut": {
-        "description": "One research, with its report once done.",
+        "description": "One research, with its report once done, and the report page's side panel.",
         "properties": {
           "city": {
             "anyOf": [
@@ -21173,6 +21228,28 @@
             "description": "Done, and younger than the reuse days: it opens at once, with Research again",
             "title": "Fresh",
             "type": "boolean"
+          },
+          "growth": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrowthPart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The company's Growth part, as the company page has it: its newest saved Core Signal numbers, by the report's website (else our HubSpot copy's) and HubSpot id, read free. Empty until the report is done"
+          },
+          "hubspot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportHubSpot"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The company in our HubSpot copy: its owner, last contact, open deals and link. Empty when it isn't in HubSpot, until the report is done, and for a person without the Companies tick"
           },
           "hubspot_id": {
             "anyOf": [
@@ -21292,6 +21369,14 @@
               "B"
             ],
             "title": "Tier"
+          },
+          "who_to_call": {
+            "description": "Who to call, best first, at most 3: the report's leaders, then the job titles to ask for that no leader holds. Empty until the report is done, and for a report made before PLAN-V32",
+            "items": {
+              "$ref": "#/components/schemas/WhoToCall"
+            },
+            "title": "Who To Call",
+            "type": "array"
           }
         },
         "required": [
@@ -31555,6 +31640,121 @@
           "window"
         ],
         "title": "WhenLine",
+        "type": "object"
+      },
+      "WhoToCall": {
+        "description": "One person to call (PLAN-V32 choice 27): a leader a public page named, or a job title to\nask for, with the HubSpot mark for a person with the Companies tick.",
+        "properties": {
+          "hubspot_mark": {
+            "anyOf": [
+              {
+                "enum": [
+                  "in_hubspot",
+                  "not_in_hubspot",
+                  "two_or_more",
+                  "no_name"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "in_hubspot: one of the company's own HubSpot contacts has this full name, as whole words (like a call note's match). not_in_hubspot: none has, or the company isn't in HubSpot. two_or_more: two or more have it, so no link. no_name: a job title with no name. Empty for a person without the Companies tick, and for a HubSpot company while our copy has no contacts or calls at all (it can't tell yet)",
+            "title": "Hubspot Mark"
+          },
+          "hubspot_matches": {
+            "description": "How many of the company's HubSpot contacts have this name: 1 with in_hubspot, 2 or more with two_or_more, else 0",
+            "title": "Hubspot Matches",
+            "type": "integer"
+          },
+          "hubspot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With in_hubspot: the contact's HubSpot page. Empty otherwise",
+            "title": "Hubspot Url"
+          },
+          "last_call_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With in_hubspot: when the contact was last called, from our HubSpot copy. Empty when they never were, and with any other mark",
+            "title": "Last Call At"
+          },
+          "last_call_outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With a last call: how it went, in HubSpot's words, like No answer or Connected. Empty when HubSpot has none",
+            "examples": [
+              "No answer"
+            ],
+            "title": "Last Call Outcome"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person's full name, as a public page wrote it. Empty for a job title with no name",
+            "examples": [
+              "Dana Reid"
+            ],
+            "title": "Name"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The public page that names them. Empty for a job title",
+            "title": "Source Url"
+          },
+          "title": {
+            "description": "Their job title, or the job title to ask for",
+            "examples": [
+              "Head of Property"
+            ],
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "source_url",
+          "hubspot_mark",
+          "hubspot_matches",
+          "hubspot_url",
+          "last_call_at",
+          "last_call_outcome"
+        ],
+        "title": "WhoToCall",
         "type": "object"
       },
       "WhyNow": {
@@ -43592,7 +43792,7 @@
     },
     "/companies/research/reports/{report_id}": {
       "get": {
-        "description": "One report, with its body once done (`report`, core's `CompanyReport`): the facts with their sources, the signs, the result, tier and score, Why now and the findings. A report still running whose run is over is filled first. 404 `report_not_found`. Needs the Research tick.",
+        "description": "One report, with its body once done (`report`, core's `CompanyReport`): the facts with their sources, the signs, the result, tier and score, Why now and the findings. Once done it also has the page's side panel (PLAN-V32), worked out free at each read: `who_to_call` (up to 3, with HubSpot marks only for a person with the Companies tick), `hubspot` (the company in our HubSpot copy, only with the Companies tick) and `growth` (the company page's Growth part). A report still running whose run is over is filled first. 404 `report_not_found`. Needs the Research tick.",
         "operationId": "read_report",
         "parameters": [
           {
