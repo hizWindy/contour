@@ -1,16 +1,18 @@
 /**
  * Research's box (PLAN-V29 T3-3, choices 18 and 19), against a fake server in T3-2's shapes, at a
  * laptop's width (1440px) and a phone's (390px): the search box, what we already have (free), the
- * one question with its cost, the start with its Idempotency-Key, a Viewer, and a refusal.
- * Made-up names only: Northwind, Jo Sample.
+ * one question with its cost, the start with its Idempotency-Key, a Viewer, and a refusal. Since
+ * PLAN-V32 T3-5 the search box is one wide bar, with City and Website under "More details", and it
+ * still asks 250 ms after typing stops, or at once on Enter. Made-up names only: Northwind, Jo
+ * Sample.
  */
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
 import { mockApi, type Call } from '@/test/mock-api'
-import { createTestQueryClient, renderWithProviders } from '@/test/render'
+import { createTestQueryClient, renderWithProviders, startManualClock } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import ResearchPage from './index'
 import {
@@ -96,6 +98,7 @@ describe.each([
       ).toBeInTheDocument()
 
       await user.type(box().getByLabelText('Company name'), 'Northwind')
+      await user.click(box().getByRole('button', { name: 'More details' }))
       await user.type(box().getByLabelText('City, if known'), 'Melbourne')
 
       expect(await known().findByText('Research Northwind? About US$0.38.')).toBeInTheDocument()
@@ -122,10 +125,82 @@ describe.each([
 
       expect(await known().findByText('Research Northwind? About US$0.38.')).toBeInTheDocument()
       expect(box().getByLabelText('Company name')).toHaveValue('Northwind')
+      // A city or a website from the link opens "More details", so both show.
+      expect(box().getByRole('button', { name: 'More details' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      )
       expect(box().getByLabelText('City, if known')).toHaveValue('Perth')
       expect(box().getByLabelText('Website, if known')).toHaveValue('northwind.com.au')
       expect(asks(calls)).toHaveLength(1)
       expect(asks(calls)[0]?.search).toBe('?name=Northwind&city=Perth&website=northwind.com.au')
+    })
+
+    it('is one wide search bar, with City and Website under More details, closed at first', async () => {
+      width()
+      mockApi({
+        '/api/v1/auth/me': SIGN_IN_OFF,
+        [CURRENT]: currentReport(),
+        [REPORTS]: reportPage([]),
+      })
+      const { user } = renderBox()
+      const bar = box().getByRole('textbox', { name: 'Company name' })
+      expect(bar).toHaveAttribute('placeholder', 'Company name, like Northwind')
+      // The bar is the box's one field at first.
+      expect(box().getAllByRole('textbox')).toEqual([bar])
+      const more = box().getByRole('button', { name: 'More details' })
+      expect(more).toHaveAttribute('aria-expanded', 'false')
+      expect(box().queryByLabelText('City, if known')).toBeNull()
+
+      await user.click(more)
+      expect(more).toHaveAttribute('aria-expanded', 'true')
+      await user.type(box().getByLabelText('City, if known'), 'Perth')
+      expect(box().getByLabelText('Website, if known')).toHaveValue('')
+      // Folded with a value in it, it says the value: nothing it asks with is out of sight.
+      await user.click(more)
+      expect(box().getByRole('button', { name: 'More details: Perth' })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      )
+      await waitFor(() => {
+        expect(screen.getByRole('status', { name: 'Address' })).toHaveTextContent(
+          '/research?city=Perth',
+        )
+      })
+    })
+
+    it('asks 250 ms after typing stops, not before, and at once on Enter', async () => {
+      width()
+      startManualClock()
+      const calls = mockApi({
+        '/api/v1/auth/me': SIGN_IN_OFF,
+        [CURRENT]: currentReport(),
+        [REPORTS]: reportPage([]),
+      })
+      const { user } = renderBox()
+      const bar = box().getByRole('textbox', { name: 'Company name' })
+      const settle = async (ms: number): Promise<void> => {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(ms)
+        })
+      }
+
+      await user.type(bar, 'Northwind')
+      await settle(249)
+      expect(asks(calls)).toEqual([])
+      await settle(1)
+      expect(asks(calls).map((call) => call.search)).toEqual(['?name=Northwind'])
+
+      // Enter asks at once, with no wait.
+      await user.type(bar, ' Freight{Enter}')
+      await settle(0)
+      expect(asks(calls).map((call) => new URLSearchParams(call.search).get('name'))).toEqual([
+        'Northwind',
+        'Northwind Freight',
+      ])
+      // And the wait that follows asks nothing more.
+      await settle(300)
+      expect(asks(calls)).toHaveLength(2)
     })
 
     it('keeps a HubSpot company only with the name it came with', async () => {
@@ -182,6 +257,7 @@ describe.each([
       expect(navy()).toEqual(['Start research'])
 
       // A new company typed in: the box is the box again.
+      await user.click(box().getByRole('button', { name: 'More details' }))
       await user.type(box().getByLabelText('City, if known'), 'Perth')
       await waitFor(() => {
         expect(screen.getByRole('status', { name: 'Address' })).toHaveTextContent(

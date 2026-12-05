@@ -29,7 +29,15 @@ export { OPEN_REPORT, researchedWords } from './link-words'
 
 export const CITY_LABEL = 'City, if known'
 export const WEBSITE_LABEL = 'Website, if known'
-export const NAME_PLACEHOLDER = 'Like Northwind'
+/** The search bar's words while it is empty: its label is for a screen reader (PLAN-V32 T3-5). */
+export const NAME_PLACEHOLDER = 'Company name, like Northwind'
+/** The city and the website, folded under the search bar (PLAN-V32 T3-5, choice 33). */
+export const MORE_DETAILS = 'More details'
+
+/** What "More details" holds while it is folded, so nothing it asks with is out of sight. */
+export function foldedWords(city: string, website: string): string {
+  return [city.trim(), website.trim()].filter(Boolean).join(', ')
+}
 export const CITY_PLACEHOLDER = 'Like Melbourne'
 export const WEBSITE_PLACEHOLDER = 'Like northwind.com.au'
 /** Before a name is typed. */
