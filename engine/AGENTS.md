@@ -64,6 +64,8 @@ From `engine/frontend/`:
 | Format | `npm run format` |
 | Where the bytes go: the first visit and each page, in gzip (builds in memory, adds no package) | `node scripts/bundle-report.js` |
 | Each report fits a laptop's screen (PLAN-V31 T4-1): BD and Sales in Chromium at 1280 by 800, 1440 by 900 and on a phone, with made-up data and no backend | `node scripts/one-screen.js` |
+| A deal's page (PLAN-V32 T2-4, T2-6): at most 1,300px tall at 1280 by 800, its parts side by side at 1280 and 1440, and stacked in order on a phone, in Chromium with the tests' sample deal and no backend | `node scripts/deal-page.js` |
+| A Research report (PLAN-V32 T3-4, T3-6): at most 1,400px tall at 1280 by 800, and nothing sideways or cut off on a phone, in Chromium with made-up reports and no backend | `node scripts/report-height.js` |
 
 **If Windows App Control blocks a command** (`engine.exe` and `mypy.exe` were blocked on 8 Nov, os error 4551): run the same code through Python, as Al-khair agreed then. `uv run --no-sync python -m core.cli <command>` instead of `uv run engine <command>` (like `python -m core.cli serve`), and `uv run --no-sync python -m mypy`. The commit hook already uses `python -m mypy`.
 
@@ -192,15 +194,26 @@ frontend/
                        only if the mark changes; the files are in git)
   src/apps/lead-finder/ module.tsx (its menu pages and addresses), then one folder per page:
                        start, run, results, lead, rules, test-set; admin/ still holds the shared Admin tabs
-  src/apps/research/   the Research tab (PLAN-V29 T3-3): box.tsx (Research a company), reports.tsx,
-                       report.tsx (one report; running.tsx and use-findings.ts while it runs),
-                       accounts.tsx (My accounts, T4-2) and reason.tsx (a pick's reasons and badge)
+  src/apps/research/   the Research tab (PLAN-V29 T3-3): box.tsx (Research a company, one search bar
+                       since PLAN-V32 T3-5), reports.tsx, report.tsx (one report; running.tsx and
+                       use-findings.ts while it runs), accounts.tsx (My accounts, T4-2) and
+                       reason.tsx (a pick's reasons and badge). PLAN-V32 T3-4, a finished report
+                       read as a brief: report-body.tsx (the answer row, the left column and the
+                       bottom), report-side.tsx (Who to call, Growth, In HubSpot), report-actions.tsx
+                       (the header's buttons), report-parts.tsx and report-brief.ts (the pure part:
+                       the answer, the likely project, the fit-out rows, What changed);
+                       scripts/report-height.js checks it in Chromium
   src/apps/deals/      the Deals tab (PLAN-V29 T5-5): index.tsx (the page), list.tsx and row.tsx (two
                        lines a deal, the sort and the rating groups; PLAN-V31 T5-2 to T5-5),
                        deal-page.tsx, review.tsx with quick-review.ts (the quick review made from the
                        checks, PLAN-V31 T1-3), fills.tsx, email.tsx, task-dialog.tsx and
                        hold-dialog.tsx (the 5-second hold). A row loads first when a pointer rests on
-                       it (hooks/useRowIntent.ts, shared with the tables)
+                       it (hooks/useRowIntent.ts, shared with the tables). PLAN-V32 T2-4, a deal's
+                       page that starts with the action: this-week.tsx (with since.tsx), steps.tsx,
+                       missing.tsx, side-panel.tsx and bottom.tsx; review-view.ts (the review, or
+                       the quick one until it is ready), page-data.ts, page-words.ts, and
+                       actions.tsx (each step's button by its kind); scripts/deal-page.js checks it
+                       in Chromium
   src/apps/dashboards/ the Reporting tab (PLAN-V30 T3-1, T4-1 to T4-3; named Reporting and second in the
                        menu, after Home, since PLAN-V31 T3-1; the folder keeps its name): index.tsx
                        (the page), views.tsx (each built module's view), standard-view.tsx (BD
