@@ -98,8 +98,8 @@ DAY_NAMES: Final = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Sat
 async def on_its_own[T](
     session: AsyncSession, part: str, read: Callable[[], Awaitable[T]], empty: T
 ) -> T:
-    """One part of Today read on its own (see the module text): its answer, or `empty` when it
-    fails."""
+    """One part of Today, or the picks' context, read on its own (see the module text): its
+    answer, or `empty` when it fails."""
     try:
         async with session.begin_nested():
             return await read()

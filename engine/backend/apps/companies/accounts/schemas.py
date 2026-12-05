@@ -4,9 +4,11 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
+from apps.companies.assistant_schemas import TodayContext
 from apps.companies.schemas import Out
+from core.api.models import no_default_in_types, optional_in_types
 
 AccountReasonKind = Literal["lease_end", "report_sign", "growth", "leader", "merger", "office"]
 AccountScanStatus = Literal["running", "done", "stopped", "failed"]
@@ -45,6 +47,9 @@ class AccountReason(Out):
 class AccountPickOut(Out):
     """One company worth a call this month."""
 
+    # Added in PLAN-V33 T4-1: the API always sends it, and the website's types leave it optional.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("context"))
+
     rank: int = Field(description="1 is the most worth a call", examples=[1])
     hubspot_id: str = Field(description="The HubSpot company: its key on the Companies page")
     company: str = Field(
@@ -63,6 +68,14 @@ class AccountPickOut(Out):
     )
     reasons: list[AccountReason] = Field(
         description="Why it is worth a call: Jump first, then the strongest"
+    )
+    context: TodayContext | None = Field(
+        None,
+        description="PLAN-V33 T4-1: its context for Today's Next up, as Today's items have it: "
+        "when anyone last talked to it, its newest call's note on one line (email addresses and "
+        "phone numbers left out), and its active deal, mine first. One read for the whole page. "
+        "null: the company has left our HubSpot copy, or the context couldn't be read",
+        json_schema_extra=no_default_in_types,
     )
 
 

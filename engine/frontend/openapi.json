@@ -150,6 +150,17 @@
             "title": "Company",
             "type": "string"
           },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its context for Today's Next up, as Today's items have it: when anyone last talked to it, its newest call's note on one line (email addresses and phone numbers left out), and its active deal, mine first. One read for the whole page. null: the company has left our HubSpot copy, or the context couldn't be read"
+          },
           "domain": {
             "anyOf": [
               {
