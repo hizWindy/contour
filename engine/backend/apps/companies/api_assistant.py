@@ -63,7 +63,7 @@ from apps.companies.deps import LeadsDep
 from apps.companies.notes import MELBOURNE
 from apps.companies.tasks_page import TasksCopy
 from apps.companies.team_email import TeamEmailBook
-from apps.companies.today import TaskCopy
+from apps.companies.today import DoneToday, TaskCopy
 from core.api.access import SignedInDep, need
 from core.api.deps import SessionDep, SettingsDep
 from core.api.models import OFFSET_MAX, SafeText
@@ -116,6 +116,16 @@ def tasks_copy(request: Request) -> TasksCopy:
     return found
 
 
+def done_today(request: Request) -> DoneToday:
+    """Each person's tasks done today, for My week, counted with their tasks' reads (PLAN-V33
+    T4-1), made on first use. A test puts its own in app.state."""
+    found: DoneToday | None = getattr(request.app.state, "today_done", None)
+    if found is None:
+        found = DoneToday()
+        request.app.state.today_done = found
+    return found
+
+
 def task_limit(request: Request) -> CommandLimit:
     """The tasks each person may add in a minute (20, TBC), made on first use. A test puts its
     own in app.state."""
@@ -162,6 +172,7 @@ HintsDep = Annotated[HintCache, Depends(name_hints)]
 AssistantOnDep = Annotated[Settings, Depends(assistant_on)]
 TaskCopyDep = Annotated[TaskCopy, Depends(task_copy)]
 TasksCopyDep = Annotated[TasksCopy, Depends(tasks_copy)]
+DoneTodayDep = Annotated[DoneToday, Depends(done_today)]
 EmailBookDep = Annotated[TeamEmailBook, Depends(team_email_book)]
 TaskLimitDep = Annotated[CommandLimit, Depends(task_limit)]
 TaskId = Annotated[
@@ -271,6 +282,16 @@ async def read_assistant_command(
         "(`deals_more`). `deal_steps` (PLAN-V29 T5-6): with the Deals tick (never a Viewer), my "
         "active deals with a check to act on, red first, at most 10, each with its top check and "
         "one action, without those I said Not now to. `checked_at`: when the tasks were read. "
+        "PLAN-V33 T4-1: each meeting says who is coming (`attendees`, names only) and where its "
+        "pre-read is (`pre_read`); deals and deal steps carry `amount_aud`; tasks, meetings, "
+        "pre-reads, deals, deal steps and moves carry their `context` (the last contact, the "
+        "newest call's note on one line with emails and phone numbers blanked, and the deal), "
+        "one read for all of them; `since_yesterday` counts what changed since the last working "
+        "day began, each count with its link; `my_week` gives my calls since Monday and my "
+        "first meetings this month as Reporting counts them, with targets only for the BD team, "
+        "and my tasks done today (one more free HubSpot request, made with each read of my tasks "
+        "and kept with them, so HubSpot is still asked at most once a minute a person). "
+        "A new part that can't be read is left out, and the rest still shows. "
         "No Claude request: it is free. "
         "Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may "
         "read it."
@@ -283,6 +304,7 @@ async def read_today(
     auth: SignedInDep,
     source: SourceDep,
     copy: TaskCopyDep,
+    done: DoneTodayDep,
     now: NowDep,
     leads: LeadsDep,
     fresh: Annotated[
@@ -297,6 +319,7 @@ async def read_today(
         settings=settings,
         source=source,
         copy=copy,
+        done=done,
         now=now,
         fresh=fresh,
         leads=leads,

@@ -8,10 +8,11 @@ companies. A project's rows are joined in SQL too, so a page is one query.
 
 import re
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from decimal import Decimal
+from typing import Any, Final
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import (
@@ -22,11 +23,13 @@ from sqlalchemy import (
     case,
     cast,
     exists,
+    false,
     func,
     literal,
     null,
     or_,
     select,
+    true,
     union,
     union_all,
 )
@@ -57,11 +60,13 @@ from apps.companies.schemas import (
     Source,
 )
 from core.company_leads import AnySelect, CompanyLeadInfo, CompanyLeads
+from core.hubspot.deals import same_stage
 from core.hubspot.models import (
     HubSpotCall,
     HubSpotCompany,
     HubSpotContact,
     HubSpotDeal,
+    HubSpotDealStage,
     HubSpotOffice,
 )
 from core.memory.models import MemoryItem
@@ -737,6 +742,7 @@ class DealToNudge:
     company_key: str
     company_name: str
     last_contact: date | None
+    amount_aud: Decimal | None = None  # PLAN-V33 T4-1
 
 
 async def deals_to_nudge(
@@ -767,6 +773,7 @@ async def deals_to_nudge(
             company.hubspot_id,
             company.name.label("company_name"),
             last_contact.label("last_contact"),
+            deal.amount_aud,
         )
         .select_from(deal)
         .join(company, company.hubspot_id == deal.hubspot_company_id)
@@ -793,8 +800,103 @@ async def deals_to_nudge(
             company_key=row.hubspot_id,
             company_name=row.company_name,
             last_contact=row.last_contact,
+            amount_aud=row.amount_aud,
         )
         for row in rows
         if stage_kind(row.stage) == "open"
     ]
     return deals, total or 0
+
+
+# --- Today's context (PLAN-V33 T4-1) -------------------------------------------------------------
+
+CONTEXT_NOTE_READ: Final = 1_000  # a note's first characters are enough for one line
+
+
+@dataclass(frozen=True)
+class CompanyContext:
+    """What Today says under an item at one HubSpot company: when anyone last talked to it, its
+    newest call with a note, and its active deal. The note is as HubSpot has it: the caller
+    blanks its email addresses and phone numbers before it goes anywhere."""
+
+    last_contact: date | None
+    call_at: datetime | None = None
+    call_note: str | None = None
+    deal_id: str | None = None
+    deal_name: str | None = None
+    deal_stage: str | None = None
+    deal_amount_aud: Decimal | None = None
+
+
+async def today_context(
+    session: AsyncSession, company_ids: Collection[str], me: str | None
+) -> dict[str, CompanyContext]:
+    """Each of these HubSpot companies' context, by id, in one query, however many there are
+    (PLAN-V33 T4-1). The last contact is the newest of its last activity and last contacted (as
+    the Companies list has it). The call is its newest with a note. The deal is its newest active
+    one (HubSpot doesn't mark the stage closed, as on the Deals tab), `me`'s first. A company our
+    copy doesn't have, or a lead's key, is left out."""
+    ids = sorted({key for key in company_ids if key and not key.startswith("lead:")})
+    if not ids:
+        return {}
+    company = HubSpotCompany
+    call = (
+        select(HubSpotCall.called_at, func.left(HubSpotCall.note, CONTEXT_NOTE_READ).label("note"))
+        .where(
+            HubSpotCall.hubspot_company_id == company.hubspot_id,
+            HubSpotCall.called_at.is_not(None),
+            func.btrim(func.coalesce(HubSpotCall.note, "")) != "",
+        )
+        .order_by(HubSpotCall.called_at.desc(), HubSpotCall.hubspot_id.desc())
+        .limit(1)
+        .lateral("last_call")
+    )
+    mine = HubSpotDeal.owner_id == me if me is not None else false()
+    deal = (
+        select(
+            HubSpotDeal.hubspot_deal_id,
+            HubSpotDeal.name,
+            HubSpotDeal.stage,
+            HubSpotDeal.amount_aud,
+        )
+        .join(HubSpotDealStage, same_stage())
+        .where(
+            HubSpotDeal.hubspot_company_id == company.hubspot_id,
+            HubSpotDealStage.closed.is_(False),
+        )
+        .order_by(
+            case((mine, 0), else_=1),
+            HubSpotDeal.created_in_hubspot.desc().nulls_last(),
+            HubSpotDeal.hubspot_deal_id,
+        )
+        .limit(1)
+        .lateral("active_deal")
+    )
+    rows = await session.execute(
+        select(
+            company.hubspot_id,
+            _last_activity().label("last_contact"),
+            call.c.called_at,
+            call.c.note,
+            deal.c.hubspot_deal_id,
+            deal.c.name,
+            deal.c.stage,
+            deal.c.amount_aud,
+        )
+        .select_from(company)
+        .outerjoin(call, true())
+        .outerjoin(deal, true())
+        .where(company.hubspot_id.in_(ids))
+    )
+    return {
+        row.hubspot_id: CompanyContext(
+            last_contact=row.last_contact,
+            call_at=row.called_at,
+            call_note=row.note,
+            deal_id=row.hubspot_deal_id,
+            deal_name=row.name,
+            deal_stage=row.stage,
+            deal_amount_aud=row.amount_aud,
+        )
+        for row in rows
+    }

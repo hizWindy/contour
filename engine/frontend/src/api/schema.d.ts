@@ -598,7 +598,7 @@ export interface paths {
         };
         /**
          * Today
-         * @description The Assistant's first page, the most urgent first (`parts` says which this person sees). `tasks`: my open HubSpot tasks, overdue first, then today's, then the next 7 days' (Melbourne days), at most 100, latest due kept (`tasks_more` counts older overdue ones). They are read from HubSpot (two free requests: the tasks, then their companies) and kept for 5 minutes a person; `fresh=true` (Sync) reads them again, but HubSpot is asked at most once a minute a person. `tasks_state`: `ok`, `no_owner` (no HubSpot link: the rest still shows), `no_access` (HubSpot won't let the key read tasks), `off` (HubSpot isn't connected), `failed` (HubSpot didn't answer and no earlier read is kept) or `none` (PLAN-V23 T3-3: my account has no HubSpot user, so HubSpot isn't asked and `parts` is only `pre_reads` and `calls`), with `tasks_sentence` in plain words (none for `none`); a read that fails after a good one keeps the good one, and the sentence says from when. `meetings`: mine today and tomorrow, not cancelled, each with its pre-read (`form`), and my typed-in pre-reads. `pre_reads` (PLAN-V23 T2-3): the pre-reads sent to me, by my HubSpot user or my own address, for meetings from today on, soonest first, at most 20, each with the meeting's title and time, its company, who sent it and `form_id` (one on a Lead Finder lead only for those who may see the lead). `calls`: my notes to confirm and those that need a look. `deals`: my open deals whose close date has passed or whose company nobody has talked to for `quiet_days` days, at most 50 (`deals_more`). `deal_steps` (PLAN-V29 T5-6): with the Deals tick (never a Viewer), my active deals with a check to act on, red first, at most 10, each with its top check and one action, without those I said Not now to. `checked_at`: when the tasks were read. No Claude request: it is free. Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may read it.
+         * @description The Assistant's first page, the most urgent first (`parts` says which this person sees). `tasks`: my open HubSpot tasks, overdue first, then today's, then the next 7 days' (Melbourne days), at most 100, latest due kept (`tasks_more` counts older overdue ones). They are read from HubSpot (two free requests: the tasks, then their companies) and kept for 5 minutes a person; `fresh=true` (Sync) reads them again, but HubSpot is asked at most once a minute a person. `tasks_state`: `ok`, `no_owner` (no HubSpot link: the rest still shows), `no_access` (HubSpot won't let the key read tasks), `off` (HubSpot isn't connected), `failed` (HubSpot didn't answer and no earlier read is kept) or `none` (PLAN-V23 T3-3: my account has no HubSpot user, so HubSpot isn't asked and `parts` is only `pre_reads` and `calls`), with `tasks_sentence` in plain words (none for `none`); a read that fails after a good one keeps the good one, and the sentence says from when. `meetings`: mine today and tomorrow, not cancelled, each with its pre-read (`form`), and my typed-in pre-reads. `pre_reads` (PLAN-V23 T2-3): the pre-reads sent to me, by my HubSpot user or my own address, for meetings from today on, soonest first, at most 20, each with the meeting's title and time, its company, who sent it and `form_id` (one on a Lead Finder lead only for those who may see the lead). `calls`: my notes to confirm and those that need a look. `deals`: my open deals whose close date has passed or whose company nobody has talked to for `quiet_days` days, at most 50 (`deals_more`). `deal_steps` (PLAN-V29 T5-6): with the Deals tick (never a Viewer), my active deals with a check to act on, red first, at most 10, each with its top check and one action, without those I said Not now to. `checked_at`: when the tasks were read. PLAN-V33 T4-1: each meeting says who is coming (`attendees`, names only) and where its pre-read is (`pre_read`); deals and deal steps carry `amount_aud`; tasks, meetings, pre-reads, deals, deal steps and moves carry their `context` (the last contact, the newest call's note on one line with emails and phone numbers blanked, and the deal), one read for all of them; `since_yesterday` counts what changed since the last working day began, each count with its link; `my_week` gives my calls since Monday and my first meetings this month as Reporting counts them, with targets only for the BD team, and my tasks done today (one more free HubSpot request, made with each read of my tasks and kept with them, so HubSpot is still asked at most once a minute a person). A new part that can't be read is left out, and the rest still shows. No Claude request: it is free. Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may read it.
          */
         get: operations["read_today"];
         put?: never;
@@ -15481,12 +15481,78 @@ export interface components {
             /** Note */
             note: string | null;
         };
+        /**
+         * SinceCount
+         * @description One count in Since yesterday (PLAN-V33 choice 23), with the page it opens.
+         */
+        SinceCount: {
+            /**
+             * Count
+             * @description How many: 1 or more (none is left out)
+             */
+            count: number;
+            /**
+             * Link
+             * @description The website's page that shows them, like /assistant/meetings. null: no one page shows them all
+             */
+            link: string | null;
+        };
         /** SinceDaysOption */
         SinceDaysOption: {
             /** Choices */
             choices: number[];
             /** Default */
             default: number;
+        };
+        /**
+         * SinceDeal
+         * @description A deal of mine that moved, for "Northwind moved to Proposal".
+         */
+        SinceDeal: {
+            company: components["schemas"]["TodayCompany"];
+            /**
+             * Id
+             * @description HubSpot's deal id: its page on the Deals tab is /deals/<id>
+             */
+            id: string;
+            /**
+             * Moved At
+             * Format: date-time
+             * @description When it entered that stage
+             */
+            moved_at: string;
+            /**
+             * Name
+             * @description The deal's name in HubSpot
+             * @example Northwind - Fitout
+             */
+            name: string;
+            /**
+             * Stage
+             * @description The stage it moved to, like Proposal
+             */
+            stage: string | null;
+        };
+        /**
+         * SinceDeals
+         * @description My open deals that moved to a new stage in the window (PLAN-V33 choice 23).
+         */
+        SinceDeals: {
+            /**
+             * Count
+             * @description How many: 1 or more (none is left out)
+             */
+            count: number;
+            /**
+             * Deals
+             * @description The newest moves first, at most 3
+             */
+            deals: components["schemas"]["SinceDeal"][];
+            /**
+             * Link
+             * @description With the Deals tick: /deals/<id> for one deal, /deals for more. Without it: one deal's company page, /companies/<key>, with the Companies tick. Else null
+             */
+            link: string | null;
         };
         /**
          * SinceItem
@@ -16752,6 +16818,8 @@ export interface components {
              * @description PLAN-V30 T2-3: the big moves Core Signal saw in the last 31 days at my HubSpot companies (I own the company, or an active deal on it) and, with the Lead Finder's tick, at its leads that aren't in HubSpot: newest first, at most 10. Each is Jump on this now. With sign-in off, every HubSpot company's. It has no part of its own in `parts`: show it when it isn't empty
              */
             moves?: components["schemas"]["TodayMove"][];
+            /** @description PLAN-V33 T4-1: My week, my own numbers. null: sign-in is off, my account has no HubSpot user (it counts by HubSpot user), or it couldn't be read */
+            my_week?: components["schemas"]["TodayWeek"] | null;
             /**
              * Parts
              * @description The parts this person sees, in order. A part left out also comes back empty
@@ -16767,6 +16835,8 @@ export interface components {
              * @description The days without contact that make a deal quiet
              */
             quiet_days: number;
+            /** @description PLAN-V33 T4-1: Since yesterday, the line under the greeting. null: nothing to say, or it couldn't be read */
+            since_yesterday?: components["schemas"]["TodaySince"] | null;
             /**
              * Tasks
              * @description My open HubSpot tasks: overdue first, then today's, then the next 7 days', each group soonest due first
@@ -16787,6 +16857,20 @@ export interface components {
              * @enum {string}
              */
             tasks_state: "ok" | "no_owner" | "no_access" | "off" | "failed" | "none";
+        };
+        /**
+         * TodayAttendee
+         * @description Someone on a meeting, by name only: never an email address or a phone number.
+         */
+        TodayAttendee: {
+            /** Name */
+            name: string;
+            /**
+             * Side
+             * @description contour: a HubSpot user. client: a HubSpot contact
+             * @enum {string}
+             */
+            side: "contour" | "client";
         };
         /** TodayCalls */
         TodayCalls: {
@@ -16812,11 +16896,59 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * TodayContext
+         * @description What Next up says under an item (PLAN-V33 choice 22): when anyone last talked to the
+         *     company, what was said on its newest call, and the deal's value and stage, like "Last contact
+         *     3 weeks ago: 'Send the floor plan.'" and "$250,000, Proposal". From our HubSpot copy, one
+         *     query for all of Today's items; no AI.
+         */
+        TodayContext: {
+            /** @description For a deal or a deal step: the deal itself. For anything else: the company's active deal (HubSpot doesn't mark its stage closed), mine first, then the newest. null: none */
+            deal: components["schemas"]["TodayContextDeal"] | null;
+            /** @description Its newest call with a note. null: no call with a note in our copy */
+            last_call: components["schemas"]["TodayLastCall"] | null;
+            /**
+             * Last Contact
+             * @description When anyone last talked to the company, Melbourne time: the newest of its last activity and last contacted (for a deal, the deal's last contacted too). It may be newer than `last_call` (an email or a meeting). null: none on record
+             */
+            last_contact: string | null;
+        };
+        /**
+         * TodayContextDeal
+         * @description The deal an item is about (PLAN-V33 T4-1): a deal's own, or its company's active deal.
+         */
+        TodayContextDeal: {
+            /**
+             * Amount Aud
+             * @description Its amount in Australian dollars, if set
+             */
+            amount_aud: string | null;
+            /**
+             * Id
+             * @description HubSpot's deal id: its page on the Deals tab is /deals/<id>
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Stage
+             * @description HubSpot's stage, like Proposal
+             */
+            stage: string | null;
+        };
         /** TodayDeal */
         TodayDeal: {
+            /**
+             * Amount Aud
+             * @description PLAN-V33 T4-1: its amount in Australian dollars. null: not set
+             */
+            amount_aud?: string | null;
             /** Close Date */
             close_date: string | null;
             company: components["schemas"]["TodayCompany"];
+            /** @description PLAN-V33 T4-1: its context (the deal itself as `deal`). null: it couldn't be read */
+            context?: components["schemas"]["TodayContext"] | null;
             /** Hubspot Url */
             hubspot_url: string | null;
             /**
@@ -16859,12 +16991,19 @@ export interface components {
              */
             action: string;
             /**
+             * Amount Aud
+             * @description PLAN-V33 T4-1: its amount in Australian dollars. null: not set
+             */
+            amount_aud?: string | null;
+            /**
              * Check
              * @description Its top check: the Deals tab's top flag
              * @enum {string}
              */
             check: "close_date_passed" | "no_next_step" | "no_contact" | "stuck_in_stage" | "senior_not_contacted" | "no_decision_maker" | "incumbent_or_competitor" | "few_contacts";
             company: components["schemas"]["TodayCompany"];
+            /** @description PLAN-V33 T4-1: its context for Next up (the deal itself as `deal`). null: it couldn't be read */
+            context?: components["schemas"]["TodayContext"] | null;
             /**
              * Flags
              * @description How many of the deal's checks flag it
@@ -16902,9 +17041,34 @@ export interface components {
              */
             words: string;
         };
+        /**
+         * TodayLastCall
+         * @description A company's newest call with a note, from our HubSpot copy (PLAN-V33 T4-1).
+         */
+        TodayLastCall: {
+            /**
+             * Called At
+             * Format: date-time
+             * @description When the call was: it dates the note
+             */
+            called_at: string;
+            /**
+             * Note
+             * @description What was said: the call's note on one line, cut to 140 characters (TBC), with email addresses and phone numbers left out
+             * @example Send the floor plan.
+             */
+            note: string;
+        };
         /** TodayMeeting */
         TodayMeeting: {
+            /**
+             * Attendees
+             * @description PLAN-V33 T4-1: who is coming, by name: Contour's people first (the meeting's owner, then the other HubSpot users on it, never me), then the client's (HubSpot's contacts on it), each once, at most 20. Someone our copy has no name for is left out. Empty for a meeting typed in, or when the names couldn't be read
+             */
+            attendees?: components["schemas"]["TodayAttendee"][];
             company: components["schemas"]["TodayCompany"];
+            /** @description PLAN-V33 T4-1: its company's context for Next up and Your day. Its deal's value is `context.deal.amount_aud`: our copy doesn't link a meeting to a deal, so it is the company's active deal, mine first. null: a company not in our HubSpot copy (a lead typed in), or the context couldn't be read */
+            context?: components["schemas"]["TodayContext"] | null;
             /**
              * Day
              * @description today or tomorrow, Melbourne time
@@ -16923,6 +17087,12 @@ export interface components {
              */
             id: string | null;
             /**
+             * Pre Read
+             * @description PLAN-V33 T4-1: its pre-read, from `form`: ready (a draft to check, or sent), drafting (being written), or not_started (none, or its last try failed)
+             * @enum {string}
+             */
+            pre_read?: "ready" | "drafting" | "not_started";
+            /**
              * Starts At
              * Format: date-time
              */
@@ -16936,6 +17106,8 @@ export interface components {
          *     "Jump on this now". From the monthly tracking's comparison of two reads, or a change alert.
          */
         TodayMove: {
+            /** @description PLAN-V33 T4-1: its company's context. null: a company not in HubSpot (a lead), or the context couldn't be read */
+            context?: components["schemas"]["TodayContext"] | null;
             /**
              * Found At
              * Format: date-time
@@ -16986,6 +17158,8 @@ export interface components {
         TodayPreRead: {
             /** @description The meeting's company. Its key is lead:<id> for a Lead Finder company */
             company: components["schemas"]["TodayCompany"];
+            /** @description PLAN-V33 T4-1: its company's context for Next up. null: a Lead Finder company, or the context couldn't be read */
+            context?: components["schemas"]["TodayContext"] | null;
             /**
              * Form Id
              * Format: uuid
@@ -17009,10 +17183,46 @@ export interface components {
              */
             title: string;
         };
+        /**
+         * TodaySince
+         * @description Since yesterday (PLAN-V33 choice 23): what changed since the last working day began,
+         *     Melbourne time, as counts with links. A count with nothing to say is null; with nothing to
+         *     say at all, Today's `since_yesterday` is null and the website leaves the line out.
+         */
+        TodaySince: {
+            /**
+             * Day
+             * Format: date
+             * @description That day, Melbourne time
+             */
+            day: string;
+            /** @description My open deals (HubSpot doesn't mark the stage closed) that entered their stage in the window. With sign-in off, everyone's. null: none, or no HubSpot user */
+            deals_moved: components["schemas"]["SinceDeals"] | null;
+            /** @description The good leads the Lead Finder found in the window (pass or Director review, not sent to HubSpot or rejected, as the Companies page counts them), for everyone: leads have no owner. Only with the Lead Finder's Results tick. Its link is the Results page from that day */
+            new_leads: components["schemas"]["SinceCount"] | null;
+            /** @description The companies with big moves Core Signal saw in the window, of those Jump on this now shows (`moves`). Its link: the company's page when there is one company, else null (the website may point at Jump on this now) */
+            news: components["schemas"]["SinceCount"] | null;
+            /** @description The pre-reads sent to me in the window (by when they were sent), but the ones I sent. Only with the Meetings tick. Its link: the pre-read for one, /assistant/meetings for more */
+            pre_reads: components["schemas"]["SinceCount"] | null;
+            /**
+             * Start
+             * Format: date-time
+             * @description When the window starts: 00:00 Melbourne time on the last working day (yesterday; on a Sunday or a Monday, Friday). Public holidays aren't known (TBC)
+             */
+            start: string;
+            /**
+             * Words
+             * @description The line's start, without its colon: 'Since yesterday', or 'Since Friday' on a Sunday or a Monday
+             * @example Since yesterday
+             */
+            words: string;
+        };
         /** TodayTask */
         TodayTask: {
             /** @description Its company, when it is linked to one in our HubSpot copy */
             company: components["schemas"]["TodayCompany"] | null;
+            /** @description PLAN-V33 T4-1: its company's context for Next up. null: no company in our copy, or the context couldn't be read */
+            context?: components["schemas"]["TodayContext"] | null;
             /**
              * Due
              * Format: date
@@ -17058,6 +17268,52 @@ export interface components {
              * @description One line, with email addresses and phone numbers left out
              */
             subject: string;
+        };
+        /**
+         * TodayWeek
+         * @description My week (PLAN-V33 choice 24): my own numbers, counted as Reporting counts them (each call
+         *     once across HubSpot and Contour, and first meetings with new leads), with no Reporting tick
+         *     needed. Only I see them, and there is never a ranking. The targets come only to people in
+         *     the BD team.
+         */
+        TodayWeek: {
+            /**
+             * Calls
+             * @description My calls from week_start to now: our HubSpot copy's and the ones logged in Contour, a call in both counted once, a meeting's notes not counted
+             */
+            calls: number;
+            /**
+             * Calls Target
+             * @description Reporting's calls a week for each BD rep (14 to start, set in Admin), only for someone in the BD team. null: not in it, no BD team set, or no target set
+             */
+            calls_target: number | null;
+            /**
+             * First Meetings
+             * @description My first meetings with new leads from month_start to now: each company's first meeting in our copy that wasn't cancelled, mine, with no deal opened before its day
+             */
+            first_meetings: number;
+            /**
+             * First Meetings Target
+             * @description Reporting's first meetings a month for each BD rep (4 to start, set in Admin), only for someone in the BD team. null: not in it, no BD team set, or no target set
+             */
+            first_meetings_target: number | null;
+            /**
+             * Month Start
+             * Format: date-time
+             * @description 00:00 on the 1st of this month, Melbourne time
+             */
+            month_start: string;
+            /**
+             * Tasks Done Today
+             * @description My HubSpot tasks done since 00:00 today, Melbourne time: HubSpot counts them with each read of my tasks, and the count is kept with them (5 minutes; Sync reads again). null: my tasks can't be read now (`tasks_state` isn't ok, or the read failed), or HubSpot didn't count them
+             */
+            tasks_done_today: number | null;
+            /**
+             * Week Start
+             * Format: date-time
+             * @description 00:00 on Monday this week, Melbourne time: calls count from here (TBC: Reporting counts the last 7 days)
+             */
+            week_start: string;
         };
         /** ToneChoice */
         ToneChoice: {

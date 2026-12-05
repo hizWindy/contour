@@ -76,6 +76,7 @@ from apps.dashboards.words import (
     ratio_text,
     short_day,
 )
+from core import bd_counts
 from core.config import Settings
 
 Rule = Literal["target", "problems"]
@@ -467,14 +468,9 @@ def first_meetings_in(index: BdIndex, who: Who, since: datetime, until: datetime
     """The first meetings with new leads that start after `since`, up to `until`, oldest first:
     each company's first meeting in our copy that wasn't cancelled, owned by someone counted
     here, with a company that had no deal before it (`facts.py`)."""
-    return [
-        meeting
-        for meeting in index.first_meetings
-        if meeting.company_id is not None
-        and since < meeting.starts_at <= until
-        and who.has(meeting.owner_id)
-        and index.is_lead(meeting.company_id, melbourne_day(meeting.starts_at))
-    ]
+    return bd_counts.first_meetings_in(
+        index.first_meetings, index.first_deal_day, who.has, since, until
+    )
 
 
 def first_meetings(index: BdIndex, who: Who, as_of: datetime) -> Measure:

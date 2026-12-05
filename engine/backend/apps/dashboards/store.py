@@ -24,6 +24,9 @@ from apps.dashboards.facts import Company, Deal, Meeting, SalesDeal
 from apps.dashboards.stages import SALES_PIPELINES, WON_WORDS, bucket_of
 from apps.dashboards.words import day_start, melbourne_day
 from core.auth.models import User
+from core.bd_counts import CANCELLED as CANCELLED
+from core.bd_counts import CopiedCall as CopiedCall
+from core.bd_counts import is_cancelled
 from core.hubspot.deals import same_stage
 from core.hubspot.models import (
     HubSpotCall,
@@ -32,22 +35,9 @@ from core.hubspot.models import (
     HubSpotDealStage,
     HubSpotMeeting,
     HubSpotOwner,
-    HubSpotOwnerTeam,
 )
 
 CHUNK: Final = 5_000  # ids in one IN list
-CANCELLED: Final = frozenset({"CANCELED", "CANCELLED"})  # HubSpot's meeting outcome
-
-
-@dataclass(frozen=True)
-class CopiedCall:
-    """A call in our HubSpot copy."""
-
-    id: str
-    company_id: str | None
-    owner_id: str | None
-    at: datetime
-    contact_id: str | None
 
 
 @dataclass(frozen=True)
@@ -102,7 +92,7 @@ async def meetings(session: AsyncSession) -> list[Meeting]:
             company_id=company,
             owner_id=owner,
             starts_at=starts_at,
-            cancelled=(outcome or "").strip().upper() in CANCELLED,
+            cancelled=is_cancelled(outcome),
         )
         for meeting_id, company, owner, starts_at, outcome in rows.all()
     ]
@@ -166,24 +156,6 @@ async def owner_names(session: AsyncSession) -> dict[str, str]:
     """Every owner's name in our copy, by id (Contour has a few dozen)."""
     rows = await session.execute(select(HubSpotOwner.owner_id, HubSpotOwner.name))
     return {owner_id: name for owner_id, name in rows.all() if name}
-
-
-async def team_owners(session: AsyncSession, team_name: str) -> frozenset[str]:
-    """The owners in the HubSpot team with this name (case and spaces don't matter), less the
-    archived ones. Empty when HubSpot has no such team."""
-    wanted = " ".join(team_name.split()).lower()
-    rows = await session.execute(
-        select(HubSpotOwnerTeam.owner_id)
-        .join(HubSpotOwner, HubSpotOwner.owner_id == HubSpotOwnerTeam.owner_id, isouter=True)
-        .where(
-            func.lower(
-                func.btrim(func.regexp_replace(HubSpotOwnerTeam.team_name, r"\s+", " ", "g"))
-            )
-            == wanted,
-            HubSpotOwner.archived.is_not(True),
-        )
-    )
-    return frozenset(owner for owner in rows.scalars().all() if owner)
 
 
 async def owner_links(session: AsyncSession, user_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, str]:

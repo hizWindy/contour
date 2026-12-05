@@ -42,6 +42,13 @@ urgent first. It makes no Claude request, so it is free. The route is in api_ass
   the Meetings tick while pre-meeting forms are on (a pre-read opens only with that tick); calls,
   the Call logs tick while call notes are on.
 - With sign-in off nobody is "me": no tasks, and everyone's meetings and deals (as Home does).
+- **The tiles** (PLAN-V33 T4-1, `today_tiles.py`): who is coming to each meeting and where its
+  pre-read is, the deals' amounts, every item's context (one read for all of them, after the
+  tasks), Since yesterday and My week. Each new part is read on its own: one that fails is left
+  out, and the rest still shows. None asks Claude. My week's tasks done today is one HubSpot
+  search (`done_count`, since 00:00 Melbourne time), made after each good read of my tasks and
+  kept with them (`DoneToday`), so HubSpot is asked no more often than for the tasks. It is null
+  while the tasks can't be read, or when the count fails.
 - No database connection is held while HubSpot answers. Log lines hold counts and states only.
 """
 
@@ -50,10 +57,11 @@ import logging
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
-from typing import Any, Final, Literal
+from decimal import Decimal
+from typing import Final, Literal
 
 from fastapi import FastAPI
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies import note_store, store
@@ -63,6 +71,8 @@ from apps.companies.assistant_schemas import (
     Today,
     TodayCalls,
     TodayCompany,
+    TodayContext,
+    TodayContextDeal,
     TodayDeal,
     TodayDealStep,
     TodayMeeting,
@@ -87,6 +97,19 @@ from apps.companies.meeting_store import (
 from apps.companies.notes import MELBOURNE
 from apps.companies.schemas import MeetingFormState
 from apps.companies.tables import MeetingForm
+from apps.companies.today_store import PeopleNames, people_names, sent_to_me
+from apps.companies.today_tiles import (
+    RESULTS_TICK,
+    Viewer,
+    attendees_of,
+    context_of,
+    deal_context,
+    meeting_people,
+    my_week,
+    on_its_own,
+    pre_read_state,
+    since_yesterday,
+)
 from core.api.access import can_feature
 from core.auth import users
 from core.auth.features import is_viewer
@@ -100,7 +123,7 @@ from core.hubspot.client import HubSpotError, HubSpotMissingScope, HubSpotUnavai
 from core.hubspot.connection import hubspot_set_up, open_hubspot
 from core.hubspot.meetings import Meeting
 from core.hubspot.owners import hubspot_user
-from core.hubspot.tasks import OpenTask, TaskRead, open_tasks
+from core.hubspot.tasks import OpenTask, TaskRead, done_count, open_tasks
 
 log = logging.getLogger(__name__)
 
@@ -287,6 +310,35 @@ class TaskCopy:
         )
 
 
+# --- Tasks done today, for My week (PLAN-V33 T4-1) -----------------------------------------------
+
+
+@dataclass(frozen=True)
+class DoneCount:
+    """How many tasks a person ticked done on a day (Melbourne), as HubSpot counted them after
+    the read of their tasks made at `read_at`. None: HubSpot didn't count them."""
+
+    day: date
+    read_at: datetime | None
+    count: int | None
+
+
+class DoneToday:
+    """Each person's tasks done today, by their HubSpot owner id, for My week. HubSpot counts them
+    with each good read of the person's tasks (`tasks_done_today`), so it is asked no more often
+    than for the tasks: at most once a minute a person. A count from another day is never shown.
+    It lives on `app.state.today_done`; a test puts its own."""
+
+    def __init__(self) -> None:
+        self._counts: dict[str, DoneCount] = {}
+
+    def get(self, owner: str) -> DoneCount | None:
+        return self._counts.get(owner)
+
+    def put(self, owner: str, count: DoneCount) -> None:
+        self._counts[owner] = count
+
+
 # --- Today ---------------------------------------------------------------------------------------
 
 
@@ -396,6 +448,40 @@ async def my_tasks(
     return replace(kept, tasks=shown)
 
 
+async def count_done(app: FastAPI, me: str, day: date) -> int | None:
+    """One HubSpot search: how many of my tasks were done since 00:00 on `day`, Melbourne time
+    (`done_count`). None when HubSpot doesn't answer in time or refuses: the field stays null."""
+    since = datetime.combine(day, time(0), tzinfo=MELBOURNE)
+    try:
+        async with asyncio.timeout(READ_SECONDS), open_hubspot(app) as hubspot:
+            if hubspot is None:
+                return None
+            return await done_count(hubspot, me, since=since)
+    except (HubSpotError, TimeoutError) as error:  # HubSpotMissingScope is a HubSpotError
+        log.warning("today_done_failed", extra={"error": type(error).__name__})
+    except Exception as error:  # a fault here never stops the rest of Today
+        log.warning("today_done_fault", extra={"error": type(error).__name__})
+    return None
+
+
+async def tasks_done_today(
+    app: FastAPI, done: DoneToday, *, me: str, kept: KeptTasks, now: datetime
+) -> int | None:
+    """My tasks done today, for My week (PLAN-V33 T4-1): counted once for each good read of my
+    tasks from HubSpot, and again on a new day; else as counted then. None while my tasks can't
+    be read (HubSpot not connected, refusing or not answering: no use asking), or when the count
+    failed."""
+    if kept.state != "ok" or kept.from_earlier:
+        return None
+    today = day_of(now)
+    known = done.get(me)
+    if known is None or known.day != today or known.read_at != kept.read_at:
+        count = await count_done(app, me, today)
+        known = DoneCount(day=today, read_at=kept.read_at, count=count)
+        done.put(me, known)
+    return known.count
+
+
 async def my_meetings(
     session: AsyncSession,
     auth: AuthContext | None,
@@ -405,7 +491,8 @@ async def my_meetings(
     now: datetime,
 ) -> list[TodayMeeting]:
     """My meetings today and tomorrow (Melbourne), soonest first: from our copy of HubSpot's
-    (with a client company, not cancelled), and my own typed-in pre-reads."""
+    (with a client company, not cancelled), and my own typed-in pre-reads. Each says who is
+    coming (one read of their names) and where its pre-read is (PLAN-V33 T4-1)."""
     today = day_of(now)
     days = {today: "today", today + timedelta(days=1): "tomorrow"}
     found: list[tuple[Meeting, str, MeetingFormState | None]] = []
@@ -423,6 +510,10 @@ async def my_meetings(
             if day_of(entry.meeting.starts_at) in days:
                 found.append((entry.meeting, entry.company_name, entry.typed))
     found.sort(key=lambda item: (item[0].starts_at, item[0].id))
+    owners, contacts = meeting_people([meeting for meeting, _, _ in found])
+    names = await on_its_own(
+        session, "attendees", lambda: people_names(session, owners, contacts), PeopleNames()
+    )
     return [
         TodayMeeting(
             id=meeting.id or None,
@@ -433,6 +524,8 @@ async def my_meetings(
             company=TodayCompany(key=meeting.company_id or "", name=name),
             form=form,
             hubspot_url=meeting.hubspot_url,
+            attendees=attendees_of(meeting, me, names),
+            pre_read=pre_read_state(form),
         )
         for meeting, name, form in found
     ]
@@ -453,15 +546,11 @@ async def my_pre_reads(
     page (`meeting_form.read_form`) does. None with sign-in off."""
     if auth is None:
         return []
-    address = auth.user.email  # kept in lower case, as each pre-read's addresses are
-    wanted: list[list[dict[str, Any]]] = [[{"address": address}], [{"email": address}]]
-    if me is not None:
-        wanted.append([{"owner_id": me}])
     start = datetime.combine(day_of(now), time(0), tzinfo=MELBOURNE)
     where = [
         MeetingForm.status == "sent",
         MeetingForm.starts_at >= start,
-        or_(*(MeetingForm.sent_to.contains(item) for item in wanted)),
+        sent_to_me(auth.user.email, me),  # kept in lower case, as each pre-read's addresses are
     ]
     if not leads:  # no project's companies to see: no pre-read on a lead
         where.append(MeetingForm.company_key.not_like("lead:%"))
@@ -519,9 +608,29 @@ async def my_deals(
                 why=why,
                 reasons=reasons,
                 hubspot_url=row.hubspot_url,
+                amount_aud=row.amount_aud,
+                context=own_context(
+                    row.deal_id, row.name, row.stage, row.amount_aud, row.last_contact
+                ),
             )
         )
     return deals, max(0, total - len(rows))
+
+
+def own_context(
+    deal_id: str,
+    name: str,
+    stage: str | None,
+    amount_aud: Decimal | None,
+    last_contact: date | None,
+) -> TodayContext:
+    """A deal's own context (PLAN-V33 T4-1): the deal itself, with its own last contact. Its
+    company's newest call is added once every item's context is read (`with_contexts`)."""
+    return TodayContext(
+        last_contact=last_contact,
+        last_call=None,
+        deal=TodayContextDeal(id=deal_id, name=name, stage=stage, amount_aud=amount_aud),
+    )
 
 
 def may_see_deal_steps(auth: AuthContext | None) -> bool:
@@ -559,6 +668,10 @@ async def my_deal_steps(
                 action=top.action or top.words,
                 task_kind="call" if top.id in CALL_CHECKS else "todo",
                 hubspot_url=row.hubspot_url,
+                amount_aud=row.amount_aud,
+                context=own_context(
+                    row.deal_id, row.name, row.stage, row.amount_aud, row.last_contact
+                ),
             )
         )
         if len(steps) == DEAL_STEPS_CAP:
@@ -605,6 +718,63 @@ async def my_moves(
     return lines[:MOVES_CAP]
 
 
+@dataclass(frozen=True)
+class Listed:
+    """Today's items that carry a context (PLAN-V33 T4-1)."""
+
+    tasks: list[TodayTask]
+    meetings: list[TodayMeeting]
+    pre_reads: list[TodayPreRead]
+    deals: list[TodayDeal]
+    deal_steps: list[TodayDealStep]
+    moves: list[TodayMove]
+
+
+async def with_contexts(session: AsyncSession, me: str | None, listed: Listed) -> Listed:
+    """Every item with its company's context, from one read however many items there are
+    (PLAN-V33 T4-1, `store.today_context`). When the read fails, each item keeps what it had:
+    none, or a deal's own (without its company's newest call)."""
+    keys = [
+        *(task.company.key for task in listed.tasks if task.company is not None),
+        *(meeting.company.key for meeting in listed.meetings),
+        *(form.company.key for form in listed.pre_reads),
+        *(deal.company.key for deal in listed.deals),
+        *(step.company.key for step in listed.deal_steps),
+        *(move.hubspot_id for move in listed.moves if move.hubspot_id),
+    ]
+    nothing: dict[str, store.CompanyContext] = {}
+    found = await on_its_own(
+        session, "context", lambda: store.today_context(session, keys, me), nothing
+    )
+
+    def of(key: str | None) -> dict[str, TodayContext | None]:
+        return {"context": context_of(found.get(key)) if key else None}
+
+    return Listed(
+        tasks=[
+            task.model_copy(update=of(task.company.key if task.company else None))
+            for task in listed.tasks
+        ],
+        meetings=[
+            meeting.model_copy(update=of(meeting.company.key)) for meeting in listed.meetings
+        ],
+        pre_reads=[form.model_copy(update=of(form.company.key)) for form in listed.pre_reads],
+        deals=[
+            deal.model_copy(
+                update={"context": deal_context(deal.context, found.get(deal.company.key))}
+            )
+            for deal in listed.deals
+        ],
+        deal_steps=[
+            step.model_copy(
+                update={"context": deal_context(step.context, found.get(step.company.key))}
+            )
+            for step in listed.deal_steps
+        ],
+        moves=[move.model_copy(update=of(move.hubspot_id)) for move in listed.moves],
+    )
+
+
 async def tasks_sentence(
     session: AsyncSession, kept: KeptTasks, auth: AuthContext | None, now: datetime
 ) -> str | None:
@@ -633,6 +803,7 @@ async def build_today(
     settings: Settings,
     source: MeetingSource,
     copy: TaskCopy,
+    done: DoneToday,
     now: datetime,
     fresh: bool,
     leads: Sequence[CompanyLeads] = (),
@@ -642,6 +813,15 @@ async def build_today(
     parts = parts_of(auth, settings)
     none = no_hubspot_user(auth)  # no HubSpot user: HubSpot isn't asked at all
     me = None if none else await my_owner(session, auth, source)
+    viewer = Viewer(
+        user_id=auth.user.id if auth is not None else None,
+        address=auth.user.email if auth is not None else None,
+        owner_id=me,
+        results=can_feature(auth, RESULTS_TICK),
+        companies=can_feature(auth, "companies.companies"),
+        deals=can_feature(auth, DEALS_FEATURE),
+        pre_reads="pre_reads" in parts,
+    )
     meetings = (
         await my_meetings(session, auth, me=me, source=source, now=now)
         if "meetings" in parts
@@ -666,6 +846,10 @@ async def build_today(
     )
     # Jump on this now has no part of its own: everyone gets theirs (PLAN-V30 T2-3).
     moves = await my_moves(session, auth, me=me, leads=leads, now=now)
+    since = await since_yesterday(session, viewer, everyone=auth is None, leads=leads, now=now)
+    week = await on_its_own(
+        session, "my_week", lambda: my_week(session, viewer, settings, now), None
+    )
     if session.in_transaction():
         await session.rollback()  # it only read: no connection waits on HubSpot
     kept = (
@@ -673,9 +857,15 @@ async def build_today(
         if none
         else await my_tasks(app, copy, auth=auth, me=me, now=now, fresh=fresh)
     )
+    if week is not None and me is not None:  # HubSpot's count, with no connection held
+        tasks_done = await tasks_done_today(app, done, me=me, kept=kept, now=now)
+        week = week.model_copy(update={"tasks_done_today": tasks_done})
     names = await company_names(session, (task.company_id for task in kept.tasks))
     today = day_of(now)
     tasks = in_order(task_out(task, names, today) for task in kept.tasks)
+    listed = await with_contexts(
+        session, me, Listed(tasks, meetings, pre_reads, deals, deal_steps, moves)
+    )
     sentence = await tasks_sentence(session, kept, auth, now)
     if session.in_transaction():
         await session.rollback()
@@ -689,21 +879,25 @@ async def build_today(
             "deals": len(deals),
             "deal_steps": len(deal_steps),
             "moves": len(moves),
+            "since_yesterday": since is not None,
+            "my_week": week is not None,
         },
     )
     return Today(
         parts=parts,
-        tasks=tasks,
+        tasks=listed.tasks,
         tasks_state=kept.state,
         tasks_sentence=sentence,
         tasks_more=kept.more,
-        meetings=meetings,
-        pre_reads=pre_reads,
+        meetings=listed.meetings,
+        pre_reads=listed.pre_reads,
         calls=calls,
-        deals=deals,
+        deals=listed.deals,
         deals_more=deals_more,
-        deal_steps=deal_steps,
-        moves=moves,
+        deal_steps=listed.deal_steps,
+        moves=listed.moves,
+        since_yesterday=since,
+        my_week=week,
         quiet_days=settings.today_quiet_days,
         checked_at=kept.read_at or now,
     )
