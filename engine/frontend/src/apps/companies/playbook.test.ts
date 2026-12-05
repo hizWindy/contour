@@ -660,11 +660,9 @@ describe("call prep's script in the same shape", () => {
     expect(guide.madeFrom).toBe('claude')
     // The answer form has no tone; the card adds the same tone line as the free script.
     expect(guide.tone).toBeNull()
-    expect(guide.whyNow[0]).toMatchObject({
-      why: 'HubSpot: Perth office',
-      sources: ['F7'],
-      icon: 'lease',
-    })
+    // The label picks the icon but isn't shown: the part's plain source line says where it came
+    // from, with its date once (PLAN-V32 choice 6).
+    expect(guide.whyNow[0]).toMatchObject({ why: null, sources: ['F7'], icon: 'lease' })
     expect(guide.opener[0]?.icon).toBe('call')
     expect(guide.questions[0]?.followUps).toEqual([{ answer: 'Move', ask: 'Who is helping you?' }])
     expect(guide.dropped).toBe(2)
@@ -686,7 +684,7 @@ describe("call prep's script in the same shape", () => {
         ['W1', 'Northwind hires 40'],
       ]),
     )
-    expect(guide.opener[0]).toMatchObject({ why: 'Research report: sign', icon: 'report' })
+    expect(guide.opener[0]).toMatchObject({ why: null, icon: 'report' })
     expect(guide.whyNow[0]?.icon).toBe('web')
   })
 })

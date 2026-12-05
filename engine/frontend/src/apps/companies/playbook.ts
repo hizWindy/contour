@@ -1109,10 +1109,10 @@ export function guideTone(input: GuideInput): GuideLine {
 
 // --- Claude's script, in the same shape ---------------------------------------------------------
 
-/** The icon for one of call prep's lines, from its first source. */
-function iconFor(why: string | null, sources: string[]): GuideIcon {
+/** The icon for one of call prep's lines, from its first source's label. */
+function iconFor(firstLabel: string | null, sources: string[]): GuideIcon {
   if (sources.some((id) => id.startsWith('W'))) return 'web'
-  const label = why?.toLowerCase() ?? ''
+  const label = firstLabel?.toLowerCase() ?? ''
   // A fact from the company's research report (R1, R2 ..., PLAN-V29 T3-4): the Research tab's own.
   if (label.startsWith('research report')) return 'report'
   if (label.includes('call')) return 'call'
@@ -1123,9 +1123,14 @@ function iconFor(why: string | null, sources: string[]): GuideIcon {
   return 'standard'
 }
 
+/**
+ * One of Claude's lines. Its first source's label picks the icon, but it is not shown: each part
+ * of the script has its plain source line, built from the sources' kinds and dates (PLAN-V32
+ * choice 6), so a label under the line would say the date twice.
+ */
 function fromLine(item: ScriptLine, labels: ReadonlyMap<string, string>): GuideLine {
-  const why = item.sources.map((id) => labels.get(id)).find(Boolean) ?? null
-  return { text: item.text, why, sources: item.sources, icon: iconFor(why, item.sources) }
+  const label = item.sources.map((id) => labels.get(id)).find(Boolean) ?? null
+  return { text: item.text, why: null, sources: item.sources, icon: iconFor(label, item.sources) }
 }
 
 /** Call prep's script (Claude's), shown the same way as the free one. */

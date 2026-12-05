@@ -136,6 +136,14 @@ describe("call prep's script, with where it came from", () => {
     expect(factIdsShown(document.body)).toEqual([])
   })
 
+  it("shows no source's label under Claude's lines, so a date shows once", () => {
+    renderScript(CLAUDES)
+    // The labels ("HubSpot call, 1 Oct 2026", "Research report: sign") only pick each line's
+    // icon: the part's plain source line says where it came from (PLAN-V32 choice 6).
+    for (const source of SOURCES) expect(screen.queryByText(source.label)).toBeNull()
+    expect(screen.queryByText(/1 Oct 2026/)).toBeNull()
+  })
+
   it('has no source line for the free script, whose lines cite nothing', () => {
     const free = buildGuide({ company: detail(), person: JASON, caller: 'Mia', today: TODAY })
     renderScript(free)
