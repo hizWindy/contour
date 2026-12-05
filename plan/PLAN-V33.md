@@ -14,7 +14,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v33`. 
 - **Status:** drafted on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`640cde3e`, PLAN-V32 built). Not built yet.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V32. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 8 of 23. M1 to M4: 0 of 4.
+- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 12 of 23. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Command voice: a longer pause, Enter optional (PLAN-V33)", "A Tasks page inside the Assistant", "Today and Tasks: build them like the design draft" and "The menu: tabs close and balanced";
@@ -441,7 +441,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
 
 ## Part 1: Even gaps in the side menu
 
-- [ ] **T1-1. One rhythm.** (F `shell/app-sidebar.tsx`, `test/faint-glass.test.ts`; F `components/ui/sidebar.tsx` only if a class can't be passed in.) Choice 7.
+- [x] **T1-1. One rhythm.** (F `shell/app-sidebar.tsx`, `test/faint-glass.test.ts`; F `components/ui/sidebar.tsx` only if a class can't be passed in.) Choice 7.
   - The Assistant's and the Lead Finder's groups lose their own padding and the 8px between groups. They sit in the plain rows' column, with its gap.
   - The "To be developed" trigger gets the rows' height on touch, and its words line up with theirs.
   - **Done when** tests pass for each of these:
@@ -450,10 +450,12 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - The "To be developed" trigger is `touch:h-11`.
     - Folded to icons, the menu uses the same classes.
   - Built, waiting for a look.
-- [ ] **T1-2. Measure the gaps, and the check of Part 1.**
+  - **Done on 6 Dec 2026** (`0311e74`, and `57d62ab` after the check; joined in `56657eb` and `029f8e1`), built, waiting for a look. See the Log.
+- [x] **T1-2. Measure the gaps, and the check of Part 1.**
   - A new free script, `scripts/menu-gaps.js`, opens the menu in Chromium with made-up data and no backend, like `scripts/deal-page.js`. It measures the space from each row to the next, with a mouse at 1440px and on touch, open and folded. It writes each gap in the Log.
   - The `review-agent` runs `design-review` and `user-sim` on the menu: the keyboard's order, the group names a screen reader hears, and 390px.
   - **Done when:** every gap is 2px with a mouse and 4px on touch, apart from the two bigger gaps above "To be developed" and above the menu's foot. The check's findings are fixed or in the Log. Built, waiting for a look.
+  - **Done on 6 Dec 2026** (`12e7b99` and `fd2c506`). Every gap is 2px with a mouse and 4px on touch, and the check's findings are fixed. Built, waiting for a look. See the Log.
 
 ## Part 2: A more patient command voice
 
@@ -640,12 +642,13 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - Speak is the one Navy button.
     - At 640px and up, Home is unchanged.
   - Built, waiting for a look.
-- [ ] **T5-3. Sheets from the bottom.** (F `components/ui/sheet.tsx`, or a small piece on top of it.) Choice 35.
+- [x] **T5-3. Sheets from the bottom.** (F `components/ui/sheet.tsx`, or a small piece on top of it.) Choice 35.
   - **Done when** tests pass for each of these:
     - The phone's Back button, Esc and a tap outside each close a sheet.
     - Focus goes into a sheet as it opens, and back to its button as it closes.
     - With reduced motion, a sheet appears without sliding.
-- [ ] **T5-4. The Menu at the bottom.** (F `shell/`: a new `bottom-menu.tsx`, `top-bar.tsx`, and the side menu's list in `app-sidebar.tsx`; F `lib/use-bar-room.ts`; the toasts.) Choices 36 to 38.
+  - **Done on 6 Dec 2026** (`a09cc6e`, and `d45966c` after the check; joined in `56657eb` and `029f8e1`). See the Log.
+- [x] **T5-4. The Menu at the bottom.** (F `shell/`: a new `bottom-menu.tsx`, `top-bar.tsx`, and the side menu's list in `app-sidebar.tsx`; F `lib/use-bar-room.ts`; the toasts.) Choices 36 to 38.
   - **Done when** tests pass at 390px for each of these:
     - The Menu shows on every page. Its sheet lists every page the person may see, in the side menu's order, and marks the page you're on.
     - A page added to the side menu's list shows in the sheet too.
@@ -653,6 +656,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - Toasts sit above the Menu and any bottom bar.
     - Under 640px, Ctrl+K's "Show or hide the menu" opens the same sheet. From 640 to 767px, the side menu's sheet from the left stays.
   - Built, waiting for a look.
+  - **Done on 6 Dec 2026** (`3be8643`, `026ae3a`, `0d9e784` and `b042382`, and `40aaf36`, `526cadf` and `0c8e263` after the check; joined in `56657eb` and `029f8e1`), built, waiting for a look. See the Log.
 - [ ] **T5-5. The five widths, and the check of Part 5.** Choices 39 and 40.
   - A new free script, `scripts/phone-home.js`, checks Home and three pages with their own bottom bar at 390 by 844, with made-up data:
     - nothing scrolls sideways, and nothing at the bottom covers a button;
@@ -757,3 +761,15 @@ The build doesn't wait for these. Each step uses the answer that is there when i
     - Decided in the lane (TBC): HubSpot's done time is read from `hs_task_completion_date`; a moved task keeps its new day on Today for 2 minutes, even if HubSpot's search still shows the old one; the panel also opens a task Contour made in my name for someone outside my teams; a picked day must be today or later, while Undo takes any time; a task's reminder doesn't move with it.
     - Checks: the hook (ruff, format, mypy, fast tests) passed on each commit, and mypy is clean (689 files). `tests/companies`, `tests/core` and `tests/gates` with the database: 4,293 passed, 62 skipped, 21 failed, all the machine's (10 need the memory model, 10 need `COMPANIES.xlsx`, and 1 timing test under load passes on its own).
   - **The joined branch:** the shell, voice, card, lib and components tests passed (1,768 in 113 files). The contract and the types made again from the joined code matched what was committed.
+- 6 Dec 2026, **the side menu, the sheet and the Menu (lane A), joined into `plan-v33`** (`56657eb`, then the check's fixes in `029f8e1`), and pushed.
+  - **T1-1:** the Assistant and the Lead Finder sit in the plain rows' column with its gap, so every row is 2px from the next with a mouse and 4px on touch, their pages too. Each is still a group named by its row. "To be developed" is 44px tall on touch, with its words where the rows' words start.
+  - **T1-2:** `scripts/menu-gaps.js` (free, made-up data, no backend). With a mouse, 17 of 17 gaps open and 14 of 14 folded are 2px; on touch they are 4px. The bigger gaps are only above "To be developed" (24px) and above the foot. Each row takes its own clicks, open and folded.
+  - **T5-3:** a sheet from the bottom (`components/bottom-sheet/`). Back, Esc and a tap outside close it, with no history step left behind. Focus goes in, and back to its button; after it leaves for another page, the focus is on the page. With reduced motion it doesn't slide.
+  - **T5-4:** under 640px, the Menu at the bottom of every page opens the menu as a sheet: 2 columns, the side menu's order and ticks (one list for both, `shell/menu-list.ts`), and the page you're on marked. It hides while a page pins its own bar, the voice bar too, and the top bar's menu button shows. Toasts sit above it and any bar. Ctrl+K's "Show or hide the menu" opens it; from 640 to 767px the panel from the left stays. Bars sure to come (a company page's, Today's Speak and Start's) are drawn from the first frame, greyed out while the page loads, so the Menu never flashes and the breadcrumbs don't jump.
+  - **The check** (review-agent: design-review, user-sim and flow-trace):
+    - Part 1 was "Not ready" at first. Folded to icons, the groups' hidden names covered Deals and Call logs, so their middles took no clicks, on every tablet (they start folded). Fixed in `57d62ab`, and `menu-gaps.js` now checks each row's clicks.
+    - Two Should fix, both fixed: the focus after a sheet goes to another page (it went to the Menu at the bottom), and the breadcrumbs jumping 48px when a page's bar came after the page.
+    - The keyboard's order, the group names a screen reader hears, and the pages at 1440, 1280, 768 and 640px are as before, apart from Part 1's gaps.
+  - **Decided in the lane (TBC at the look):** A1, a floating "Menu" button; A2, the Menu hides under a page's own bar; folded, nothing separates the projects (choice 7); the button says "Menu" with no icon; the sheet's project names are quiet headings.
+  - **For the look (A2):** bars that show only for some data still make one jump: Results' send bar (as leads are ticked), the pre-read's footer (only for a form not sent) and Call logs' Send (only with calls to confirm).
+  - **Checks:** 4,936 website tests passed in 293 files; lint and types clean; `npx tsc -b && npx vite build` passed. The first visit grew by 2 kB of JavaScript gzip (258 to 260 kB), all our own code.
