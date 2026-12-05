@@ -37,13 +37,20 @@ export interface BottomSheetProps {
   initialFocus?: RefObject<HTMLElement | null>
   /**
    * Where the focus goes as it closes, when the button that opened it can't have it (it is gone,
-   * or nothing had the focus, as after Ctrl+K). Optional: without it, the focus goes nowhere. After
-   * going to another page, the focus goes to that page instead (see below).
+   * it is leaving, like a task's row that fades out once the task is done, or nothing had the
+   * focus, as after Ctrl+K). Optional: without it, the focus goes nowhere. After going to another
+   * page, the focus goes to that page instead (see below).
    */
   returnFocus?: () => HTMLElement | null
   /** Classes for the sheet's box, like a smaller height. */
   className?: string
   children: ReactNode
+}
+
+/** Whether the button that opened the sheet can have the focus back: not gone, and not leaving. */
+function canTakeFocus(element: HTMLElement): boolean {
+  // A row that is leaving is inert while it fades (`ListExit`): the focus would go nowhere.
+  return element.isConnected && element.closest('[inert]') === null
 }
 
 /** A plain click on a link to a page of this site, which the sheet takes over (see below). */
@@ -159,7 +166,7 @@ export function BottomSheet({
             page.focus({ preventScroll: true })
             return
           }
-          const target = before?.isConnected === true ? before : (returnFocus?.() ?? null)
+          const target = before && canTakeFocus(before) ? before : (returnFocus?.() ?? null)
           target?.focus()
         }}
         onClickCapture={onClickCapture}

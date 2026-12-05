@@ -1,19 +1,21 @@
 /**
  * The Assistant as a module of the website (PLAN-V22 T2-1, from Levi's 18 Nov meeting and
  * Al-khair's answers of 19 Nov): the rep's daily work in one tab. Its pages are Today
- * (`/assistant`), Meetings (`/assistant/meetings`, a pre-read at `/assistant/meetings/{form_id}`)
- * and Call logs (`/assistant/call-logs`). The router, the sidebar, the command menu and Home read
- * it from src/modules.ts, where it comes after Companies and before the Lead Finder (choice 1).
+ * (`/assistant`), Tasks (`/assistant/tasks`, PLAN-V33 T3-4), Meetings (`/assistant/meetings`, a
+ * pre-read at `/assistant/meetings/{form_id}`) and Call logs (`/assistant/call-logs`). The router,
+ * the sidebar, the command menu and Home read it from src/modules.ts, where it comes after
+ * Companies and before the Lead Finder (choice 1).
  *
  * - **Where the code lives:** Today here, and later the voice. Meetings and Call logs keep their
  *   code in `apps/companies/` (choice 3: they share parts with call prep and the company record),
  *   and the API keeps its `/api/v1/companies/...` paths. This file holds what sat in the Companies
  *   module until PLAN-V22: their menu entries and addresses, their late prefetches, the Ctrl+K
  *   entries, the account menu's row and the frame's part (`links.tsx`, through `parts.ts`).
- * - **Who sees it:** anyone with the Call logs or the Meetings tick (choice 4). Today needs either,
- *   Meetings its own tick and Call logs its own. The ticks keep their names (`companies.*`), so the
- *   backend's project is still `companies`. Call logs alone gives the Assistant with Today and Call
- *   logs, and no Companies. Companies alone gives no Assistant.
+ * - **Who sees it:** anyone with the Call logs or the Meetings tick (choice 4). Today and Tasks
+ *   need either, Meetings its own tick and Call logs its own. The ticks keep their names
+ *   (`companies.*`), so the backend's project is still `companies`. Call logs alone gives the
+ *   Assistant with Today, Tasks and Call logs, and no Companies. Companies alone gives no
+ *   Assistant.
  * - **The switches:** Meetings and Call logs stay in the menu while call notes or pre-meeting forms
  *   are off (each page says so), so the menu never changes shape once it has loaded. Ctrl+K's
  *   entries follow the switches (`links.tsx`).
@@ -24,7 +26,7 @@
  *   listener (`voice/key.tsx`, PLAN-V22 T3-1) are in it. The pages, their prefetches, the parts
  *   around the app and the voice bar itself load late.
  */
-import { CalendarCheck, Headset, ListTodo, PhoneLog } from 'lucide-react'
+import { CalendarCheck, ClipboardList, Headset, ListTodo, PhoneLog } from 'lucide-react'
 import type { PrefetchArgs, RouteHandle } from '@/shell/crumbs'
 import type { AppModule } from '@/shell/nav'
 import { page } from '@/shell/page-route'
@@ -38,8 +40,15 @@ import {
   SpeakButton,
   ToConfirmCount,
 } from './parts'
-import { CALL_LOGS_PATH, MEETINGS_PATH, TODAY_PATH } from './paths'
-import { ASSISTANT_KEYWORDS, ASSISTANT_NAME, TODAY, TODAY_PURPOSE } from './words'
+import { CALL_LOGS_PATH, MEETINGS_PATH, TASKS_PATH, TODAY_PATH } from './paths'
+import {
+  ASSISTANT_KEYWORDS,
+  ASSISTANT_NAME,
+  TASKS,
+  TASKS_PURPOSE,
+  TODAY,
+  TODAY_PURPOSE,
+} from './words'
 
 type Prefetch = (args: PrefetchArgs) => void
 
@@ -102,8 +111,28 @@ export const ASSISTANT: AppModule = {
       features: ['companies.call_logs', 'companies.meetings'],
       keywords: ['tasks', 'to do', 'daily', 'deals', ...ASSISTANT_KEYWORDS],
       purpose: TODAY_PURPOSE,
-      // Its address holds the other two: on Meetings or Call logs, Today isn't the page you are on.
-      notActiveOn: [MEETINGS_PATH, CALL_LOGS_PATH],
+      // Its address holds the others: on Tasks, Meetings or Call logs, Today isn't the page you
+      // are on.
+      notActiveOn: [TASKS_PATH, MEETINGS_PATH, CALL_LOGS_PATH],
+    },
+    {
+      // All my open tasks of any date (PLAN-V33 T3-4, choice 15), between Today and Meetings,
+      // with Today's ticks. A clipboard with its list: tasks to work through (TBC at the look).
+      to: TASKS_PATH,
+      label: TASKS,
+      icon: ClipboardList,
+      features: ['companies.call_logs', 'companies.meetings'],
+      keywords: [
+        'tasks',
+        'to do',
+        'to-do',
+        'overdue',
+        'due',
+        'done',
+        'hubspot',
+        ...ASSISTANT_KEYWORDS,
+      ],
+      purpose: TASKS_PURPOSE,
     },
     {
       to: MEETINGS_PATH,
@@ -158,6 +187,13 @@ export const ASSISTANT: AppModule = {
           index: true,
           handle: { crumb: TODAY } satisfies RouteHandle,
           ...page(() => import('./today')),
+        },
+        {
+          // No prefetch (TBC): its first read can ask HubSpot for up to 500 tasks, so it waits for
+          // the page to open, and the Assistant's warming fetches its code only.
+          path: 'tasks',
+          handle: { crumb: TASKS } satisfies RouteHandle,
+          ...page(() => import('./tasks')),
         },
         {
           path: 'meetings',

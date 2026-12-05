@@ -20,6 +20,18 @@ export const TODAY = 'Today'
 export const TODAY_PURPOSE =
   'Your HubSpot tasks, meetings, calls to confirm and deals that need a nudge, the most urgent first.'
 
+// --- Tasks (PLAN-V33 T3-4, choice 15, "Words on screen") -----------------------------------------
+
+/** Its name in the menu, Ctrl+K, the breadcrumbs and its title. */
+export const TASKS = 'Tasks'
+
+/** What Tasks is for, under its title and in Ctrl+K. */
+export const TASKS_PURPOSE =
+  'All your open HubSpot tasks, with or without a due date, and the ones you finished lately.'
+
+/** Today's link to it, in Today's header. */
+export const SEE_ALL_TASKS = 'See all tasks'
+
 /** Open the review card empty, on Today and in Ctrl+K (PLAN-V23 T4-3, the plan's words). */
 export const ADD_TASK = 'Add task'
 export const EMAIL_THE_TEAM = 'Email the team'

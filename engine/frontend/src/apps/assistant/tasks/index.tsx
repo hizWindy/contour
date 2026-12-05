@@ -1,0 +1,613 @@
+/**
+ * Tasks (PLAN-V33 T3-4, choices 15 to 18 and 20), at /assistant/tasks, between Today and Meetings:
+ * all my open HubSpot tasks of any date, with or without a due date, then the ones I finished
+ * lately. Today stays the short "do now" list, with "See all tasks" to here. It makes no Claude
+ * request, so it is free.
+ *
+ * - **At the top, the filters:** whose tasks (Mine, the default; My team; Assigned by me), then
+ *   the types (Calls, Emails, To-dos: none picked is every type), and the search, by subject or
+ *   company, which filters as you type, on the page: typing never waits on HubSpot. Each is in the
+ *   address, so Back and a link keep them. Assigned by me says what it can't show: "Tasks you gave
+ *   through Contour. Tasks made in HubSpot itself don't show here."
+ * - **Then the five groups:** Overdue, Today, This week (to Sunday, Melbourne time), Later and No
+ *   date, soonest due first. A group with no task is left out. At the cap, "Showing the first 500
+ *   tasks." goes over them, as the tasks left out are the oldest overdue ones. Then "Done lately"
+ *   (Mine only), my tasks done in the last 14 days, folded until opened (TBC), each with Open
+ *   again.
+ * - **A task's row** opens its panel (`panel.tsx`): a side panel on a laptop, a sheet on a phone,
+ *   with its main button by type, Done and Move it to. Done is on my own open task's row too.
+ *   A teammate's task is read-only. Done, Open again and Move it to show at once, with Undo
+ *   (`use-changes.ts`), and the focus moves on to the next row.
+ * - **The keys,** as on Today (choice 20): J and K move, Enter opens the task's panel, D ticks it
+ *   done, L logs a call with its company (Call logs' panel, as on Today), and V on a row that names
+ *   no company uses the row's. None of them runs while a box has the focus.
+ * - **Sync** reads the view from HubSpot again (`fresh=true`), and the line under the header says
+ *   when it was read. When the tasks can't show, the server's sentence says why, with Try again
+ *   where one more try may help.
+ * - **Every state:** a still skeleton at the real size after 200ms, "No open tasks." in the serif
+ *   voice, "No tasks match." with "Show all tasks" while a filter hides every open task, and the
+ *   errors in plain words.
+ * - **No read before the page opens** (TBC): the Assistant warms its other pages' first reads, but
+ *   this page's first read can ask HubSpot for up to 500 tasks, so it waits to be opened.
+ */
+import { ChevronRight, ClipboardList, Info, RotateCcw, Search } from 'lucide-react'
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
+import { useMe } from '@/api/hooks/auth'
+import { useTasks } from '@/api/hooks/assistant'
+import { useCallNoteOptions } from '@/api/hooks/call-note-counts'
+import type {
+  AssistantTaskItem,
+  AssistantTasks,
+  TaskKind,
+  TasksView,
+  TodayCompany,
+} from '@/api/types'
+import type { LogTarget } from '@/apps/companies/call-logs/log-call'
+import { SyncButton, SyncLine } from '@/apps/companies/meetings/sync'
+import { useCanWrite, useIsViewer } from '@/auth/can'
+import { FeatureGuard } from '@/auth/guard'
+import { EmptyState } from '@/components/empty-state'
+import { ErrorState } from '@/components/error-state'
+import { ChipGroup, ListExit, ListExitItem, Segmented } from '@/components/motion'
+import { PageHeader } from '@/components/page-header'
+import { Pending, SkeletonLines } from '@/components/skeletons'
+import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Input } from '@/components/ui/input'
+import { useListKeyboard } from '@/hooks/useListKeyboard'
+import { melbourneDate } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import { SYNC_TASKS_NOTE, TRY_AGAIN } from '../today/words'
+import { showOnScreen } from '../voice/on-screen'
+import { TASKS, TASKS_PURPOSE } from '../words'
+import { TaskPanel } from './panel'
+import { readTasks, writeTasks, type TasksAddress } from './params'
+import { TaskRow } from './row'
+import {
+  doneRowId,
+  filtering,
+  groupsOf,
+  KINDS,
+  matches,
+  nextRowId,
+  rowIdsOf,
+  taskIdOfRow,
+  taskRowId,
+  type TaskFilter,
+  type TaskSection,
+} from './rows'
+import { useTaskChanges } from './use-changes'
+import { useTasksSync } from './use-sync'
+import {
+  ASSIGNED_NOTE,
+  capWords,
+  countWords,
+  doneLatelyWords,
+  EMPTY_NEXT,
+  GROUP_WORDS,
+  KIND_FILTER_WORDS,
+  KINDS_LABEL,
+  LOADING_TASKS,
+  NO_HUBSPOT_USER_NEXT,
+  NO_HUBSPOT_USER_TITLE,
+  NO_MATCH_NEXT,
+  NO_OPEN_TASKS,
+  NO_TASKS_MATCH,
+  SEARCH_TASKS,
+  SHOW_ALL_TASKS,
+  TASKS_FAILED,
+  VIEW_WORDS,
+  WHOSE_LABEL,
+} from './words'
+
+const TodayLogCall = lazy(() => import('../today/log-call'))
+
+const VIEW_OPTIONS = (['mine', 'team', 'assigned'] as const).map((value) => ({
+  value,
+  label: VIEW_WORDS[value],
+}))
+
+const KIND_OPTIONS = KINDS.map((value) => ({ value, label: KIND_FILTER_WORDS[value] }))
+
+const CARD = '@container flex flex-col divide-y overflow-hidden rounded-lg border bg-card'
+
+function rowSelector(id: string): string {
+  return `[data-row="${CSS.escape(id)}"]`
+}
+
+/** A row on screen, never one that is leaving (it is inert while it fades). */
+function rowElement(id: string | null): HTMLElement | null {
+  if (!id) return null
+  for (const row of document.querySelectorAll<HTMLElement>(rowSelector(id))) {
+    if (!row.closest('[inert]')) return row
+  }
+  return null
+}
+
+function focusRow(id: string): boolean {
+  const row = rowElement(id)
+  if (!row) return false
+  row.focus({ preventScroll: true })
+  row.scrollIntoView({ block: 'nearest' })
+  return true
+}
+
+/** The search box: it filters at once, as you type (choice 17). */
+function SearchBox({ value, onChange }: { value: string; onChange: (q: string) => void }) {
+  return (
+    <div className="relative w-72 max-sm:w-full">
+      <Search
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+      />
+      <Input
+        type="search"
+        aria-label={SEARCH_TASKS}
+        placeholder={SEARCH_TASKS}
+        // 16px text on a touch screen or a phone, so an iPhone doesn't zoom in on focus.
+        className="pl-8 touch:pl-9 touch:text-body max-sm:text-body"
+        value={value}
+        maxLength={200}
+        onChange={(event) => {
+          onChange(event.target.value)
+        }}
+      />
+    </div>
+  )
+}
+
+/** Why the tasks can't show, or show from an earlier read: the server's sentence. */
+function TasksSentence({ tasks, onRetry }: { tasks: AssistantTasks; onRetry: () => void }) {
+  const sentence = tasks.sentence?.trim()
+  if (!sentence) return null
+  // A read that failed, or a key that can't read tasks: one more try may help. The rest can't.
+  const retry = tasks.state === 'failed' || tasks.state === 'no_access'
+  return (
+    <div className="flex flex-col items-start gap-3 rounded-lg border bg-card p-4">
+      <p role="status" data-slot="tasks-sentence" className="text-ui text-foreground">
+        {sentence}
+      </p>
+      {retry ? (
+        <Button type="button" variant="outline" size="sm" className="touch:h-11" onClick={onRetry}>
+          <RotateCcw aria-hidden="true" />
+          {TRY_AGAIN}
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
+/** The page's shape while the tasks load: two groups of rows, still, after 200ms. */
+function TasksPending() {
+  return (
+    <Pending label={LOADING_TASKS}>
+      <div className="flex flex-col gap-6">
+        {[3, 4].map((count) => (
+          <div key={count} className="flex flex-col gap-2">
+            <SkeletonLines count={1} className="w-32" />
+            <div className="rounded-lg border bg-card p-4">
+              <SkeletonLines count={count} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </Pending>
+  )
+}
+
+type RowOf = (task: AssistantTaskItem, rowId: string) => ReactNode
+
+/** A group's title and count, then its rows in one card. Not a landmark each. */
+function Group({ section, row }: { section: TaskSection; row: RowOf }) {
+  const headingId = useId()
+  const count = section.tasks.length
+  return (
+    <div data-slot="task-group" className="flex flex-col gap-2">
+      <h2
+        id={headingId}
+        className="flex items-baseline gap-2 text-ui font-semibold text-foreground"
+      >
+        {GROUP_WORDS[section.group]}
+        <span aria-hidden="true" className="font-normal text-muted-foreground tabular-nums">
+          {count}
+        </span>
+        <span className="sr-only">{`, ${countWords(count)}`}</span>
+      </h2>
+      <ListExit aria-labelledby={headingId} className={CARD}>
+        {section.tasks.map((task) => (
+          <ListExitItem key={task.id}>{row(task, taskRowId(task))}</ListExitItem>
+        ))}
+      </ListExit>
+    </div>
+  )
+}
+
+/** Done lately (Mine only): folded until opened (TBC), each task with Open again. */
+function DoneLately({
+  done,
+  open,
+  onOpenChange,
+  row,
+}: {
+  done: AssistantTaskItem[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  row: RowOf
+}) {
+  const headingId = useId()
+  return (
+    <Collapsible open={open} onOpenChange={onOpenChange} className="flex flex-col gap-2">
+      <h2 id={headingId} className="text-ui font-semibold text-foreground">
+        {/* Its padding sits outside the column, so the chevron lines up with the group titles. */}
+        <CollapsibleTrigger asChild>
+          <Button type="button" variant="ghost" size="sm" className="-ml-3 touch:h-11">
+            <ChevronRight
+              aria-hidden="true"
+              className={cn('transition-transform duration-150', open && 'rotate-90')}
+            />
+            {doneLatelyWords(done.length)}
+          </Button>
+        </CollapsibleTrigger>
+      </h2>
+      <CollapsibleContent>
+        <ListExit aria-labelledby={headingId} className={CARD}>
+          {done.map((task) => (
+            <ListExitItem key={task.id}>{row(task, doneRowId(task))}</ListExitItem>
+          ))}
+        </ListExit>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+function TasksContent() {
+  const [params, setParams] = useSearchParams()
+  const address = readTasks(params)
+  const signIn = useMe().data
+  // Whose tasks needs a "me": with sign-in off there is none, so the choice is left out.
+  const signedOff = signIn?.state === 'off'
+  const view: TasksView = signedOff ? 'mine' : address.view
+  const day = melbourneDate()
+  const list = useTasks(view)
+  const sync = useTasksSync(list.data, view, day)
+  const viewer = useIsViewer()
+  const canLogCalls = useCanWrite('companies.call_logs')
+  const callsOn = useCallNoteOptions(canLogCalls).data?.enabled === true
+  const logOn = canLogCalls && callsOn
+  const changes = useTaskChanges()
+
+  // The search box follows the typing at once, and the address follows it (Back keeps it).
+  const [typed, setTyped] = useState(address.q)
+  const [outside, setOutside] = useState(address.q)
+  if (address.q !== outside) {
+    // The address changed by itself (Back, a link): the box follows it.
+    setOutside(address.q)
+    setTyped(address.q)
+  }
+  const filter: TaskFilter = { kinds: address.kinds, q: typed }
+
+  const [doneOpen, setDoneOpen] = useState(false)
+  const [activeId, setActiveId] = useState<string | null>(null)
+  // The row whose task the panel shows, or null while it is shut.
+  const [openRow, setOpenRow] = useState<string | null>(null)
+  const [logging, setLogging] = useState<LogTarget | null>(null)
+  const [logAsked, setLogAsked] = useState(false)
+  // The row Log call was opened from: the focus goes back to it as Log call closes.
+  const logRow = useRef<string | null>(null)
+
+  const change = (next: Partial<TasksAddress>): void => {
+    setParams((current) => writeTasks(current, next), {
+      replace: true,
+      preventScrollReset: true,
+    })
+  }
+
+  const data = list.data?.view === view ? list.data : undefined
+  const open = data ? data.tasks.filter((task) => matches(task, filter)) : []
+  const sections = groupsOf(open)
+  const done = data && view === 'mine' ? data.done.filter((task) => matches(task, filter)) : []
+  const ids = rowIdsOf(sections, doneOpen ? done : [])
+  const byRow = (rowId: string): AssistantTaskItem | undefined => {
+    const taskId = taskIdOfRow(rowId)
+    const pool = rowId.startsWith('done:') ? done : open
+    return pool.find((task) => task.id === taskId)
+  }
+  const active = activeId ? byRow(activeId) : undefined
+  const openId = openRow ? taskIdOfRow(openRow) : null
+  const openTask = openRow ? (byRow(openRow) ?? null) : null
+
+  // V on the active row, naming no company, uses its company (choice 20, as on Today).
+  const companyKey = active?.company?.key ?? null
+  const companyName = active?.company?.name ?? null
+  useEffect(() => {
+    if (!companyKey) return undefined
+    showOnScreen({ onPage: { company_key: companyKey }, names: companyName ? [companyName] : [] })
+    return () => {
+      showOnScreen(null)
+    }
+  }, [companyKey, companyName])
+
+  /** The focus doesn't leave with a row: it moves on to the next one. */
+  const moveOnFrom = (rowId: string): void => {
+    const next = nextRowId(ids, rowId)
+    const focused = document.activeElement?.closest(rowSelector(rowId))
+    if (activeId === rowId || focused) {
+      setActiveId(next)
+      if (next) focusRow(next)
+    }
+  }
+
+  const openPanel = (rowId: string): void => {
+    setActiveId(rowId)
+    setOpenRow(rowId)
+  }
+
+  const logWith = (company: TodayCompany, rowId: string | null): void => {
+    logRow.current = rowId
+    setOpenRow(null)
+    setLogAsked(true)
+    setLogging({ companyKey: company.key, companyName: company.name })
+  }
+
+  /** As Log call closes: back to its row, if the row is still there (as Today). */
+  const backToRow = (): boolean => {
+    const rowId = logRow.current
+    logRow.current = null
+    if (!rowId || !rowElement(rowId)) return false
+    setActiveId(rowId)
+    return focusRow(rowId)
+  }
+
+  /** As the panel closes on a laptop: back to the active row, unless Log call takes the focus. */
+  const panelBack = (): boolean => {
+    if (logRow.current !== null) return true
+    return activeId !== null && focusRow(activeId)
+  }
+
+  const tickDone = (task: AssistantTaskItem, rowId: string): void => {
+    moveOnFrom(rowId)
+    changes.done(task)
+  }
+
+  const reopen = (task: AssistantTaskItem, rowId: string): void => {
+    moveOnFrom(rowId)
+    changes.openAgain(task)
+  }
+
+  useListKeyboard({
+    enabled: ids.length > 0,
+    ids,
+    activeId,
+    onActiveChange: (rowId) => {
+      setActiveId(rowId)
+      focusRow(rowId)
+    },
+    onOpen: openPanel,
+    letters: {
+      d: (rowId) => {
+        const task = byRow(rowId)
+        if (task?.can_change && !task.done_at && !viewer) tickDone(task, rowId)
+      },
+      l: (rowId) => {
+        const company = byRow(rowId)?.company
+        if (company && logOn) logWith(company, rowId)
+      },
+    },
+  })
+
+  const row: RowOf = (task, rowId) => {
+    const mine = task.can_change && !viewer
+    return (
+      <TaskRow
+        task={task}
+        rowId={rowId}
+        active={rowId === activeId}
+        onActivate={(id) => {
+          if (activeId !== id) setActiveId(id)
+        }}
+        onOpen={() => {
+          openPanel(rowId)
+        }}
+        today={day}
+        showOwner={view !== 'mine'}
+        onDone={
+          mine && !task.done_at
+            ? () => {
+                tickDone(task, rowId)
+              }
+            : null
+        }
+        onOpenAgain={
+          mine && task.done_at
+            ? () => {
+                reopen(task, rowId)
+              }
+            : null
+        }
+      />
+    )
+  }
+
+  const clearFilters = (): void => {
+    setTyped('')
+    setOutside('')
+    change({ kinds: [], q: '' })
+  }
+
+  let content: ReactNode
+  if (list.error && !data) {
+    content = (
+      <ErrorState error={list.error} context={TASKS_FAILED} onRetry={() => void list.refetch()} />
+    )
+  } else if (!data) {
+    content = <TasksPending />
+  } else {
+    // No HubSpot user (as Today, PLAN-V23 choice 16): no tasks of their own, and nothing to fix.
+    const noUser = data.state === 'none' && view !== 'assigned'
+    // The tasks were read, and there was someone to read them for (My team needs a team).
+    const read = data.state === 'ok' && (view !== 'team' || data.team_state === 'ready')
+    let empty: ReactNode = null
+    if (noUser) {
+      empty = (
+        <EmptyState
+          title={NO_HUBSPOT_USER_TITLE}
+          description={NO_HUBSPOT_USER_NEXT}
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              className="touch:h-11"
+              onClick={() => {
+                change({ view: 'assigned' })
+              }}
+            >
+              {VIEW_WORDS.assigned}
+            </Button>
+          }
+        />
+      )
+    } else if (data.tasks.length === 0) {
+      if (read) empty = <EmptyState title={NO_OPEN_TASKS} description={EMPTY_NEXT[view]} />
+    } else if (open.length === 0 && filtering(filter)) {
+      empty = (
+        <EmptyState
+          title={NO_TASKS_MATCH}
+          description={NO_MATCH_NEXT}
+          action={
+            <Button type="button" variant="outline" className="touch:h-11" onClick={clearFilters}>
+              {SHOW_ALL_TASKS}
+            </Button>
+          }
+        />
+      )
+    }
+    content = (
+      <div className="flex flex-col gap-6">
+        <TasksSentence tasks={data} onRetry={sync.press} />
+        {data.more > 0 ? (
+          <p data-slot="tasks-cap" className="text-caption text-muted-foreground">
+            {capWords(data.cap)}
+          </p>
+        ) : null}
+        {empty}
+        {/* A group leaves with its last task, fading as a row does, so nothing jumps. Not a list
+            for a screen reader: each group is a list of its own, under its title. */}
+        <ListExit role="none" className="flex flex-col gap-6">
+          {sections.map((section) => (
+            <ListExitItem key={section.group} role="none">
+              <Group section={section} row={row} />
+            </ListExitItem>
+          ))}
+          {done.length > 0 ? (
+            <ListExitItem key="done" role="none">
+              <DoneLately done={done} open={doneOpen} onOpenChange={setDoneOpen} row={row} />
+            </ListExitItem>
+          ) : null}
+        </ListExit>
+      </div>
+    )
+  }
+
+  // Sync reads HubSpot's tasks: none for someone with no HubSpot user, but on Assigned by me.
+  const syncs = data !== undefined && !(data.state === 'none' && view !== 'assigned')
+
+  return (
+    <>
+      <PageHeader
+        icon={ClipboardList}
+        tone="companies"
+        title={TASKS}
+        description={TASKS_PURPOSE}
+        actions={syncs ? <SyncButton sync={sync} note={SYNC_TASKS_NOTE} /> : null}
+      />
+      {syncs ? (
+        <SyncLine line={sync.line} />
+      ) : data ? null : (
+        // The Checked line's room while the tasks load, so the list doesn't move when it comes.
+        <div aria-hidden="true" className="min-h-5" />
+      )}
+      <div data-slot="tasks-toolbar" className="flex flex-wrap items-center gap-3">
+        {signedOff ? null : (
+          <Segmented
+            aria-label={WHOSE_LABEL}
+            options={VIEW_OPTIONS}
+            value={view}
+            onChange={(next) => {
+              // Another view lists other tasks: the panel and the active mark start afresh.
+              setOpenRow(null)
+              setActiveId(null)
+              change({ view: next })
+            }}
+          />
+        )}
+        <ChipGroup<TaskKind>
+          aria-label={KINDS_LABEL}
+          options={KIND_OPTIONS}
+          value={address.kinds}
+          onChange={(kinds) => {
+            change({ kinds })
+          }}
+        />
+        <SearchBox
+          value={typed}
+          onChange={(q) => {
+            setTyped(q)
+            setOutside(q)
+            change({ q })
+          }}
+        />
+      </div>
+      {view === 'assigned' ? (
+        <p
+          data-slot="assigned-note"
+          className="flex items-start gap-2 text-ui text-muted-foreground"
+        >
+          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          {ASSIGNED_NOTE}
+        </p>
+      ) : null}
+      <div key={view} data-slot="tasks-view" className="animate-in duration-250 fade-in-0">
+        {content}
+      </div>
+      <TaskPanel
+        taskId={openId}
+        start={openTask}
+        onClose={() => {
+          setOpenRow(null)
+        }}
+        onLogCall={
+          logOn
+            ? (company) => {
+                logWith(company, openRow)
+              }
+            : null
+        }
+        onChanged={(taskId) => {
+          if (openRow && taskIdOfRow(openRow) === taskId) moveOnFrom(openRow)
+        }}
+        focusBack={panelBack}
+        returnFocus={() => rowElement(activeId)}
+      />
+      {logAsked ? (
+        <Suspense fallback={null}>
+          <TodayLogCall
+            target={logging}
+            onClose={() => {
+              setLogging(null)
+            }}
+            focusBack={backToRow}
+          />
+        </Suspense>
+      ) : null}
+    </>
+  )
+}
+
+export default function TasksPage() {
+  return (
+    <FeatureGuard feature={['companies.call_logs', 'companies.meetings']} page={TASKS}>
+      <TasksContent />
+    </FeatureGuard>
+  )
+}

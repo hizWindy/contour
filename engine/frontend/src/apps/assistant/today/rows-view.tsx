@@ -20,17 +20,8 @@
  * - **Every status has an icon and a word:** overdue, a pre-read's state, a deal's rating (the
  *   Deals tab's own mark), why a deal needs a nudge.
  */
-import {
-  Clock,
-  ExternalLink,
-  ListTodo,
-  Mail,
-  Phone,
-  TriangleAlert,
-  type LucideIcon,
-} from 'lucide-react'
-import { useId, type KeyboardEvent, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Clock, ListTodo, Mail, Phone, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { useId } from 'react'
 import type {
   AccountPick,
   TodayDeal,
@@ -44,195 +35,27 @@ import { RatingMark } from '@/apps/deals/rating'
 import { dayText } from '@/apps/companies/meetings/words'
 import { needsLookTail, toConfirmTail } from '@/apps/companies/words'
 import { JumpBadge, ReasonLine } from '@/apps/research/reason'
-import { useOpensHubSpot } from '@/auth/hubspot-user'
 import { Button } from '@/components/ui/button'
-import { Kbd } from '@/components/ui/kbd'
 import { formatTime } from '@/lib/format'
-import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
+import { ActButton, HubSpotLink, KeyButton, RowShell, type RowAct } from './row-shell'
 import { moveReason, type CallsTab } from './rows'
-import { DONE, dueWords, KIND_WORDS, MAKE_TASK, NEW_TAB, NOT_NOW, OPEN_IN_HUBSPOT } from './words'
+import { DONE, dueWords, KIND_WORDS, MAKE_TASK, NOT_NOW } from './words'
 
-/** A row's main button: a page of the app, another site, or something done here. */
-export type RowAct =
-  | { label: string; to: string }
-  | { label: string; href: string }
-  | { label: string; run: () => void; busy?: boolean; shortcut?: string }
+// The shell every row shares is in `row-shell.tsx` (PLAN-V33 T3-4: the Tasks page uses it too).
+export {
+  ActButton,
+  HubSpotLink,
+  KeyButton,
+  RowShell,
+  type RowAct,
+  type ShellProps,
+} from './row-shell'
 
 const KIND_ICONS: Readonly<Record<TodayTask['kind'], LucideIcon>> = {
   call: Phone,
   email: Mail,
   todo: ListTodo,
-}
-
-export interface ShellProps {
-  id: string
-  active: boolean
-  onActivate: (id: string) => void
-  /** Enter on the row: its main button. */
-  onEnter: (() => void) | null
-  /** The ids of the words that name the row, in order: "10:00 am Vitera Pty Ltd". */
-  labelledBy: string
-  words: ReactNode
-  buttons: ReactNode
-  /**
-   * The row has one short button (Open, Draft the pre-read), so it fits beside the words in a
-   * narrower card. Left out: two or three buttons.
-   */
-  oneButton?: boolean
-}
-
-/**
- * When the buttons sit beside the words: from a tablet up (`sm`), once the row's card (Today's
- * part, a `@container`) is 20rem wide for one short button, or 36rem for two or three. Written out
- * whole, so Tailwind finds each class.
- */
-const BESIDE = {
-  one: {
-    row: 'sm:@xs:flex-row sm:@xs:items-center',
-    buttons: 'sm:@xs:shrink-0 sm:@xs:justify-end',
-  },
-  several: {
-    row: 'sm:@xl:flex-row sm:@xl:items-center',
-    buttons: 'sm:@xl:shrink-0 sm:@xl:justify-end',
-  },
-} as const
-
-/** One row: its words, its buttons, the active mark, and Enter. */
-export function RowShell({
-  id,
-  active,
-  onActivate,
-  onEnter,
-  labelledBy,
-  words,
-  buttons,
-  oneButton = false,
-}: ShellProps) {
-  const beside = BESIDE[oneButton ? 'one' : 'several']
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
-    // Enter on the row itself, not on one of its buttons (which keep their own Enter).
-    if (event.key !== 'Enter' || event.target !== event.currentTarget || !onEnter) return
-    event.preventDefault()
-    onEnter()
-  }
-  return (
-    <article
-      data-row={id}
-      tabIndex={-1}
-      aria-labelledby={labelledBy}
-      aria-current={active || undefined}
-      onFocusCapture={() => {
-        onActivate(id)
-      }}
-      onPointerDown={() => {
-        onActivate(id)
-      }}
-      onKeyDown={onKeyDown}
-      className={cn(
-        'flex flex-col gap-3 px-4 py-3 text-ui focus-visible:-outline-offset-2 sm:px-6',
-        beside.row,
-        active && 'bg-selected shadow-[inset_3px_0_0_var(--primary)]',
-      )}
-    >
-      <div className="min-w-0 flex-1">{words}</div>
-      <div className={cn('flex flex-wrap items-center gap-2', beside.buttons)}>{buttons}</div>
-    </article>
-  )
-}
-
-/** A row's main button, with what a screen reader hears after its word. */
-export function ActButton({ act, context }: { act: RowAct; context: string }) {
-  const heard = <span className="sr-only">{context}</span>
-  if ('to' in act) {
-    return (
-      <Button asChild variant="outline" size="sm" className="touch:h-11">
-        <Link to={act.to}>
-          {act.label}
-          {heard}
-        </Link>
-      </Button>
-    )
-  }
-  if ('href' in act) return <HubSpotLink href={act.href} context={context} label={act.label} />
-  return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      className="touch:h-11"
-      disabled={act.busy}
-      aria-keyshortcuts={act.shortcut}
-      onClick={act.run}
-    >
-      {act.label}
-      {heard}
-      {act.shortcut ? (
-        <Kbd aria-hidden="true" className="touch:hidden">
-          {act.shortcut}
-        </Kbd>
-      ) : null}
-    </Button>
-  )
-}
-
-/**
- * A link to HubSpot: another site, so the arrow out of the box, and a new tab. Hidden for someone
- * with no HubSpot user, who has no HubSpot login (PLAN-V23 T3-4).
- */
-export function HubSpotLink({
-  href,
-  context,
-  label = OPEN_IN_HUBSPOT,
-}: {
-  href: string | null
-  context: string
-  label?: string
-}) {
-  const opens = useOpensHubSpot()
-  const safe = safeHref(href)
-  if (!safe || !opens) return null
-  return (
-    <Button asChild variant="ghost" size="sm" className="touch:h-11">
-      <a href={safe} target="_blank" rel="noopener noreferrer nofollow">
-        <ExternalLink aria-hidden="true" />
-        {label}
-        <span className="sr-only">
-          {context} {NEW_TAB}
-        </span>
-      </a>
-    </Button>
-  )
-}
-
-/** A button with its key, shown on a laptop: "Done D". */
-export function KeyButton({
-  label,
-  shortcut,
-  context,
-  onPress,
-}: {
-  label: string
-  shortcut: string
-  context: string
-  onPress: () => void
-}) {
-  return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      className="touch:h-11"
-      aria-keyshortcuts={shortcut}
-      onClick={onPress}
-    >
-      {label}
-      <span className="sr-only">{context}</span>
-      <Kbd aria-hidden="true" className="touch:hidden">
-        {shortcut}
-      </Kbd>
-    </Button>
-  )
 }
 
 // --- The kinds of row ------------------------------------------------------------------------------

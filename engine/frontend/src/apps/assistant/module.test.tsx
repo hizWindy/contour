@@ -14,13 +14,14 @@ import AdminPeopleTab from '@/apps/lead-finder/admin/people'
 import { FEATURE_GROUPS, type Feature } from '@/auth/can'
 import { MODULES, PLANNED } from '@/modules'
 import { routes } from '@/router'
+import type { RouteHandle } from '@/shell/crumbs'
 import HomePage from '@/shell/home'
 import { mockApi } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asLaptop } from '@/test/screen'
 import { ASSISTANT } from './module'
 import { movedTo, OLD_PATHS } from './old-addresses'
-import { CALL_LOGS_PATH, MEETINGS_PATH, TODAY_PATH } from './paths'
+import { CALL_LOGS_PATH, MEETINGS_PATH, TASKS_PATH, TODAY_PATH } from './paths'
 
 // Pages and late parts load lazily. A busy test run can take more than a second to load one.
 const LAZY = 5000
@@ -130,12 +131,12 @@ describe('the menu, for each set of ticks (choice 4)', () => {
     [
       'Call logs alone',
       ['companies.call_logs'],
-      { companies: false, assistant: ['Today', 'Call logs'] },
+      { companies: false, assistant: ['Today', 'Tasks', 'Call logs'] },
     ],
     [
       'Meetings alone',
       ['companies.meetings'],
-      { companies: false, assistant: ['Today', 'Meetings'] },
+      { companies: false, assistant: ['Today', 'Tasks', 'Meetings'] },
     ],
     ['Companies alone', ['companies.companies'], { companies: true, assistant: [] }],
     [
@@ -147,7 +148,7 @@ describe('the menu, for each set of ticks (choice 4)', () => {
     [
       'Companies, Call logs and Meetings',
       ['companies.companies', 'companies.call_logs', 'companies.meetings'],
-      { companies: true, assistant: ['Today', 'Meetings', 'Call logs'] },
+      { companies: true, assistant: ['Today', 'Tasks', 'Meetings', 'Call logs'] },
     ],
   ])('with %s', async (_, features, shows) => {
     asLaptop()
@@ -193,6 +194,7 @@ describe('the menu, for each set of ticks (choice 4)', () => {
     const group = within(mainMenu().getByRole('group', { name: 'Assistant' }))
     expect(group.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
       TODAY_PATH,
+      TASKS_PATH,
       MEETINGS_PATH,
       CALL_LOGS_PATH,
     ])
@@ -217,6 +219,37 @@ describe('Today, for now (T2-2 builds it)', () => {
     expect(
       await screen.findByText(/^You don't have access to Today\./, undefined, { timeout: LAZY }),
     ).toBeInTheDocument()
+  })
+})
+
+describe('Tasks (PLAN-V33 T3-4)', () => {
+  it('opens with its title, its sentence, and its own tab title, under the Assistant', async () => {
+    stubBackend({ features: ['companies.meetings'] })
+    renderAt(TASKS_PATH)
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Tasks' }, { timeout: LAZY }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'All your open HubSpot tasks, with or without a due date, and the ones you finished lately.',
+      ),
+    ).toBeInTheDocument()
+    expect(crumbs()).toEqual(['Assistant', 'Tasks'])
+    expect(document.title).toBe('Tasks - Contour')
+  })
+
+  it('is not open to a person with neither the Call logs nor the Meetings tick', async () => {
+    stubBackend({ features: ['companies.companies'] })
+    renderAt(TASKS_PATH)
+    expect(
+      await screen.findByText(/^You don't have access to Tasks\./, undefined, { timeout: LAZY }),
+    ).toBeInTheDocument()
+  })
+
+  it('asks HubSpot nothing before it is opened: its address has no prefetch (TBC)', () => {
+    const handle = matchRoutes(routes, TASKS_PATH)?.at(-1)?.route.handle as RouteHandle | undefined
+    expect(handle?.crumb).toBe('Tasks')
+    expect(handle?.prefetch).toBeUndefined()
   })
 })
 
@@ -308,6 +341,7 @@ describe('Ctrl+K (choice 2: found by the old words)', () => {
     const group = within(menu.getByRole('group', { name: 'Assistant' }))
     expect(group.getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Today',
+      'Tasks',
       'Meetings',
       'Call logs',
       'Log a call',
@@ -330,7 +364,9 @@ describe('Ctrl+K (choice 2: found by the old words)', () => {
     ['activity', ['Call logs', 'Log a call', 'Calls to confirm']],
     ['call logs', ['Call logs', 'Log a call', 'Calls to confirm']],
     ['meetings', ['Meetings', 'Pre-read for a meeting']],
-    ['assistant', ['Today', 'Meetings', 'Call logs']],
+    ['assistant', ['Today', 'Tasks', 'Meetings', 'Call logs']],
+    ['to do', ['Today', 'Tasks']],
+    ['overdue', ['Tasks']],
   ])('finds by "%s"', async (typed, found) => {
     const { menu, user } = await openCtrlK()
     // The entries come once the switches are known.

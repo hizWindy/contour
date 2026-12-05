@@ -12,6 +12,12 @@
 /** Today, the Assistant's first page. */
 export const TODAY_PATH = '/assistant'
 
+/**
+ * Tasks (PLAN-V33 T3-4, choice 15): all my open HubSpot tasks of any date, in five groups, then
+ * Done lately. Its view, its types and its search are in the query (`tasks/params.ts`).
+ */
+export const TASKS_PATH = '/assistant/tasks'
+
 /** Meetings: the client meetings and their pre-reads. A pre-read is `MEETINGS_PATH/{form_id}`. */
 export const MEETINGS_PATH = '/assistant/meetings'
 
