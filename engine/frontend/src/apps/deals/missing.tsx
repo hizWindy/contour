@@ -33,7 +33,7 @@ import { missingRowsOf } from './page-data'
 import { plainSourcesOf, sentFills } from './review-data'
 import type { ReviewView } from './review-view'
 import { SourceAfter, Sourced } from './sources'
-import { FILL_IN_HUBSPOT, missingTitle, NEW_TAB, OPEN_IN_HUBSPOT } from './words'
+import { FILL_IN_HUBSPOT, missingTitle, NEW_TAB, OPEN_IN_HUBSPOT } from './page-words'
 
 function OpenInHubSpot({ href }: { href: string }) {
   return (

@@ -22,7 +22,7 @@ import {
   sinceDate,
   sinceSource,
   sinceTitle,
-} from './words'
+} from './page-words'
 
 /** The checks' day in the fixtures: Monday 30 Nov 2026. */
 const TODAY = '2026-11-30'

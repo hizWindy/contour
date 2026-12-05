@@ -17,7 +17,8 @@ import { HOLD_MS } from '@/lib/hold'
 import type { ActionPlan, OpenTask, TaskHost } from './page-data'
 import { stepTaskOf } from './review-data'
 import TaskDialog from './task-dialog'
-import { CALL, DRAFT_EMAIL, MAKE_TASK } from './words'
+import { MAKE_TASK } from './words'
+import { CALL, DRAFT_EMAIL } from './page-words'
 
 /** The page's task dialog, once a button has asked for it. */
 export function TaskHostDialog({ host, holdMs = HOLD_MS }: { host: TaskHost; holdMs?: number }) {

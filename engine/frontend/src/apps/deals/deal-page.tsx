@@ -59,19 +59,8 @@ import { useReviewView } from './review-view'
 import { SidePanel } from './side-panel'
 import { AskNext, NextSteps } from './steps'
 import { DoThisWeek } from './this-week'
-import {
-  BACK_TO,
-  closeLine,
-  DEALS,
-  ME_ID,
-  NEXT,
-  NEXT_DEAL,
-  placeWords,
-  PREVIOUS,
-  PREVIOUS_DEAL,
-  shortName,
-  stageWords,
-} from './words'
+import { DEALS, ME_ID, NEXT_DEAL, placeWords, PREVIOUS_DEAL, shortName, stageWords } from './words'
+import { BACK_TO, closeLine, NEXT, PREVIOUS } from './page-words'
 
 /**
  * "← Deals": back to the list, as the shared Back button does it. Opened from the list, it goes

@@ -26,7 +26,8 @@ import { WhereItStands } from './review'
 import { hasPending, type ReviewView } from './review-view'
 import { Sourced } from './sources'
 import { SinceLast } from './since'
-import { DO_THIS_WEEK, QUICK_COMING, QUICK_NOTHING, QUICK_ONLY } from './words'
+import { QUICK_COMING, QUICK_NOTHING, QUICK_ONLY } from './words'
+import { DO_THIS_WEEK } from './page-words'
 
 export function DoThisWeek({
   deal,

@@ -28,14 +28,14 @@ import { Button } from '@/components/ui/button'
 import { callsRead } from './review-data'
 import { hasPending, type ReviewView } from './review-view'
 import { Sourced } from './sources'
+import { REVIEW_AGAIN } from './words'
 import {
   CHECK_BEFORE_ACT,
   droppedWords,
   readFromWords,
-  REVIEW_AGAIN,
   reviewedWords,
   WHERE_IT_STANDS,
-} from './words'
+} from './page-words'
 
 const TRY_AGAIN = 'Try again'
 

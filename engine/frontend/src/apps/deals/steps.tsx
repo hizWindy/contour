@@ -17,7 +17,7 @@ import { actionPlanOf, stepsOf, type ActionAccess, type OpenTask } from './page-
 import { plainSourcesOf } from './review-data'
 import type { ReviewView } from './review-view'
 import { SourceAfter, Sourced } from './sources'
-import { ASK_NEXT, NEXT_STEPS } from './words'
+import { ASK_NEXT, NEXT_STEPS } from './page-words'
 
 /**
  * A step's one quiet line under it: its why, then its plain source line, "They asked about Green

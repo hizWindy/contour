@@ -19,7 +19,7 @@ import { reportPath } from '@/apps/research/params'
 import { useOpensHubSpot } from '@/auth/hubspot-user'
 import { opensHubSpot } from '@/components/sources/words'
 import { safeHref } from '@/lib/safe-href'
-import { NEW_TAB, RESEARCH_REPORT, sinceDate, sinceSource, sinceTitle } from './words'
+import { NEW_TAB, RESEARCH_REPORT, sinceDate, sinceSource, sinceTitle } from './page-words'
 
 /** The most lines the part shows (choice 17). */
 const MOST = 3

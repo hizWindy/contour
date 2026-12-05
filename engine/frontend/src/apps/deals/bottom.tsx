@@ -18,7 +18,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { formatDate, pluralise } from '@/lib/format'
 import { EmailPart } from './email'
 import type { ReviewView } from './review-view'
-import { allChecksTitle, allFieldsTitle, CHECK_CLEAR, firstUpper, SUGGESTED_EMAIL } from './words'
+import { firstUpper } from './words'
+import { allChecksTitle, allFieldsTitle, CHECK_CLEAR, SUGGESTED_EMAIL } from './page-words'
 
 /** One field, as our copy of HubSpot has it. */
 interface FieldLine {

@@ -20,16 +20,16 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { formatShortDate } from '@/lib/format'
 import { safeHref } from '@/lib/safe-href'
+import { firstUpper } from './words'
 import {
   clearWords,
-  firstUpper,
   IN_HUBSPOT,
   NEW_TAB,
   OPEN_IN_HUBSPOT,
   PEOPLE,
   personCallWords,
   risksTitle,
-} from './words'
+} from './page-words'
 
 /** A part of the panel: its heading and what it says. */
 function Part({ id, title, children }: { id: string; title: string; children: ReactNode }) {
