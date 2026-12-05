@@ -56,9 +56,10 @@ describe('the router', () => {
     ['/leads/99999999-2222-3333-4444-555555555555', 'Lead', ['Lead']],
     ['/rules', 'Rules', ['Rules']],
     ['/test-set', 'Test set', ['Test set']],
-    // The Assistant's pages (PLAN-V22 T2-1): Today, Meetings and Call logs, under its name.
-    // Call logs was Activity until PLAN-V18 T3-2.
+    // The Assistant's pages (PLAN-V22 T2-1): Today, Tasks (PLAN-V33 T3-4), Meetings and Call
+    // logs, under its name. Call logs was Activity until PLAN-V18 T3-2.
     ['/assistant', 'Today', ['Assistant', 'Today']],
+    ['/assistant/tasks', 'Tasks', ['Assistant', 'Tasks']],
     ['/assistant/call-logs', 'Call logs', ['Assistant', 'Call logs']],
     ['/assistant/meetings', 'Client meetings', ['Assistant', 'Meetings']],
     // Companies is one page again (PLAN-V22), so its trail is one word.
@@ -223,7 +224,8 @@ describe('the router', () => {
       }
     }
     // PLAN-V22 choice 1 and PLAN-V29's menu ("Decided in chat", 5): Home, Companies, Research and
-    // Deals (one page each, so plain links), the Assistant's group (Today, Meetings, Call logs),
+    // Deals (one page each, so plain links), the Assistant's group (Today, Tasks, Meetings, Call
+    // logs),
     // then the Lead Finder's. "Relationships" is gone. PLAN-V31 choice 24: Reporting is right
     // after Home (PLAN-V30 had it above Home, as Dashboards).
     expect(COMPANIES.pages).toHaveLength(1)
@@ -231,6 +233,7 @@ describe('the router', () => {
     const assistant = within(menu.getByRole('group', { name: ASSISTANT.name }))
     expect(assistant.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
       '/assistant',
+      '/assistant/tasks',
       '/assistant/meetings',
       '/assistant/call-logs',
     ])
@@ -264,11 +267,20 @@ describe('the router', () => {
     expect(menu.getByRole('link', { name: 'Companies' })).not.toHaveAttribute('aria-current')
   })
 
+  it('marks Tasks in the menu on its page, and not Today, whose address it sits in', async () => {
+    renderAt('/assistant/tasks')
+    await screen.findByRole('heading', { level: 1, name: 'Tasks' }, { timeout: LAZY })
+    const menu = within(screen.getByRole('navigation', { name: 'Main menu' }))
+    expect(menu.getByRole('link', { name: 'Tasks' })).toHaveAttribute('aria-current', 'page')
+    expect(menu.getByRole('link', { name: 'Today' })).not.toHaveAttribute('aria-current')
+  })
+
   it('marks Today in the menu on its page, and only Today', async () => {
     renderAt('/assistant')
     await screen.findByRole('heading', { level: 1, name: 'Today' }, { timeout: LAZY })
     const menu = within(screen.getByRole('navigation', { name: 'Main menu' }))
     expect(menu.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page')
+    expect(menu.getByRole('link', { name: 'Tasks' })).not.toHaveAttribute('aria-current')
     expect(menu.getByRole('link', { name: 'Meetings' })).not.toHaveAttribute('aria-current')
     expect(menu.getByRole('link', { name: 'Call logs' })).not.toHaveAttribute('aria-current')
   })

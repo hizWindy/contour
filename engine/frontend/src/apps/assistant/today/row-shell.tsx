@@ -43,6 +43,7 @@ export interface ShellProps {
   /** The ids of the words that name the row, in order: "10:00 am Vitera Pty Ltd". */
   labelledBy: string
   words: ReactNode
+  /** The row's buttons. Null: none, and no room is kept for them. */
   buttons: ReactNode
   /**
    * The row has one short button (Open, Draft the pre-read), so it fits beside the words in a
@@ -105,7 +106,10 @@ export function RowShell({
       )}
     >
       <div className="min-w-0 flex-1">{words}</div>
-      <div className={cn('flex flex-wrap items-center gap-2', beside.buttons)}>{buttons}</div>
+      {/* A row with no button (a teammate's task, read-only) keeps no room under its words. */}
+      {buttons ? (
+        <div className={cn('flex flex-wrap items-center gap-2', beside.buttons)}>{buttons}</div>
+      ) : null}
     </article>
   )
 }
