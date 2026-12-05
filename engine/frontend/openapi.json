@@ -27031,6 +27031,35 @@
         "title": "SimilarOut",
         "type": "object"
       },
+      "SinceCount": {
+        "description": "One count in Since yesterday (PLAN-V33 choice 23), with the page it opens.",
+        "properties": {
+          "count": {
+            "description": "How many: 1 or more (none is left out)",
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The website's page that shows them, like /assistant/meetings. null: no one page shows them all",
+            "title": "Link"
+          }
+        },
+        "required": [
+          "count",
+          "link"
+        ],
+        "title": "SinceCount",
+        "type": "object"
+      },
       "SinceDaysOption": {
         "properties": {
           "choices": {
@@ -27050,6 +27079,92 @@
           "default"
         ],
         "title": "SinceDaysOption",
+        "type": "object"
+      },
+      "SinceDeal": {
+        "description": "A deal of mine that moved, for \"Northwind moved to Proposal\".",
+        "properties": {
+          "company": {
+            "$ref": "#/components/schemas/TodayCompany"
+          },
+          "id": {
+            "description": "HubSpot's deal id: its page on the Deals tab is /deals/<id>",
+            "title": "Id",
+            "type": "string"
+          },
+          "moved_at": {
+            "description": "When it entered that stage",
+            "format": "date-time",
+            "title": "Moved At",
+            "type": "string"
+          },
+          "name": {
+            "description": "The deal's name in HubSpot",
+            "examples": [
+              "Northwind - Fitout"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stage it moved to, like Proposal",
+            "title": "Stage"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "company",
+          "stage",
+          "moved_at"
+        ],
+        "title": "SinceDeal",
+        "type": "object"
+      },
+      "SinceDeals": {
+        "description": "My open deals that moved to a new stage in the window (PLAN-V33 choice 23).",
+        "properties": {
+          "count": {
+            "description": "How many: 1 or more (none is left out)",
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "deals": {
+            "description": "The newest moves first, at most 3",
+            "items": {
+              "$ref": "#/components/schemas/SinceDeal"
+            },
+            "title": "Deals",
+            "type": "array"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With the Deals tick: /deals/<id> for one deal, /deals for more. Without it: one deal's company page, /companies/<key>, with the Companies tick. Else null",
+            "title": "Link"
+          }
+        },
+        "required": [
+          "count",
+          "deals",
+          "link"
+        ],
+        "title": "SinceDeals",
         "type": "object"
       },
       "SinceItem": {
@@ -29574,6 +29689,17 @@
             "title": "Quiet Days",
             "type": "integer"
           },
+          "since_yesterday": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodaySince"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: Since yesterday, the line under the greeting. null: nothing to say, or it couldn't be read"
+          },
           "tasks": {
             "description": "My open HubSpot tasks: overdue first, then today's, then the next 7 days', each group soonest due first",
             "items": {
@@ -30323,6 +30449,86 @@
           "sent_by"
         ],
         "title": "TodayPreRead",
+        "type": "object"
+      },
+      "TodaySince": {
+        "description": "Since yesterday (PLAN-V33 choice 23): what changed since the last working day began,\nMelbourne time, as counts with links. A count with nothing to say is null; with nothing to\nsay at all, Today's `since_yesterday` is null and the website leaves the line out.",
+        "properties": {
+          "day": {
+            "description": "That day, Melbourne time",
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "deals_moved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SinceDeals"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "My open deals (HubSpot doesn't mark the stage closed) that entered their stage in the window. With sign-in off, everyone's. null: none, or no HubSpot user"
+          },
+          "new_leads": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SinceCount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The good leads the Lead Finder found in the window (pass or Director review, not sent to HubSpot or rejected, as the Companies page counts them), for everyone: leads have no owner. Only with the Lead Finder's Results tick. Its link is the Results page from that day"
+          },
+          "news": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SinceCount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The companies with big moves Core Signal saw in the window, of those Jump on this now shows (`moves`). Its link: the company's page when there is one company, else null (the website may point at Jump on this now)"
+          },
+          "pre_reads": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SinceCount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The pre-reads sent to me in the window (by when they were sent), but the ones I sent. Only with the Meetings tick. Its link: the pre-read for one, /assistant/meetings for more"
+          },
+          "start": {
+            "description": "When the window starts: 00:00 Melbourne time on the last working day (yesterday; on a Sunday or a Monday, Friday). Public holidays aren't known (TBC)",
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "words": {
+            "description": "The line's start, without its colon: 'Since yesterday', or 'Since Friday' on a Sunday or a Monday",
+            "examples": [
+              "Since yesterday"
+            ],
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "day",
+          "words",
+          "new_leads",
+          "deals_moved",
+          "news",
+          "pre_reads"
+        ],
+        "title": "TodaySince",
         "type": "object"
       },
       "TodayTask": {

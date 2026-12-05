@@ -943,13 +943,81 @@ class TodayMove(Out):
     )
 
 
+class SinceCount(Out):
+    """One count in Since yesterday (PLAN-V33 choice 23), with the page it opens."""
+
+    count: int = Field(ge=1, description="How many: 1 or more (none is left out)")
+    link: str | None = Field(
+        description="The website's page that shows them, like /assistant/meetings. null: no "
+        "one page shows them all"
+    )
+
+
+class SinceDeal(Out):
+    """A deal of mine that moved, for "Northwind moved to Proposal"."""
+
+    id: str = Field(description="HubSpot's deal id: its page on the Deals tab is /deals/<id>")
+    name: str = Field(description="The deal's name in HubSpot", examples=["Northwind - Fitout"])
+    company: TodayCompany
+    stage: str | None = Field(description="The stage it moved to, like Proposal")
+    moved_at: datetime = Field(description="When it entered that stage")
+
+
+class SinceDeals(Out):
+    """My open deals that moved to a new stage in the window (PLAN-V33 choice 23)."""
+
+    count: int = Field(ge=1, description="How many: 1 or more (none is left out)")
+    deals: list[SinceDeal] = Field(description="The newest moves first, at most 3")
+    link: str | None = Field(
+        description="With the Deals tick: /deals/<id> for one deal, /deals for more. Without "
+        "it: one deal's company page, /companies/<key>, with the Companies tick. Else null"
+    )
+
+
+class TodaySince(Out):
+    """Since yesterday (PLAN-V33 choice 23): what changed since the last working day began,
+    Melbourne time, as counts with links. A count with nothing to say is null; with nothing to
+    say at all, Today's `since_yesterday` is null and the website leaves the line out."""
+
+    start: datetime = Field(
+        description="When the window starts: 00:00 Melbourne time on the last working day "
+        "(yesterday; on a Sunday or a Monday, Friday). Public holidays aren't known (TBC)"
+    )
+    day: date = Field(description="That day, Melbourne time")
+    words: str = Field(
+        description="The line's start, without its colon: 'Since yesterday', or 'Since Friday' "
+        "on a Sunday or a Monday",
+        examples=["Since yesterday"],
+    )
+    new_leads: SinceCount | None = Field(
+        description="The good leads the Lead Finder found in the window (pass or Director "
+        "review, not sent to HubSpot or rejected, as the Companies page counts them), for "
+        "everyone: leads have no owner. Only with the Lead Finder's Results tick. Its link is "
+        "the Results page from that day"
+    )
+    deals_moved: SinceDeals | None = Field(
+        description="My open deals (HubSpot doesn't mark the stage closed) that entered their "
+        "stage in the window. With sign-in off, everyone's. null: none, or no HubSpot user"
+    )
+    news: SinceCount | None = Field(
+        description="The companies with big moves Core Signal saw in the window, of those "
+        "Jump on this now shows (`moves`). Its link: the company's page when there is one "
+        "company, else null (the website may point at Jump on this now)"
+    )
+    pre_reads: SinceCount | None = Field(
+        description="The pre-reads sent to me in the window (by when they were sent), but the "
+        "ones I sent. Only with the Meetings tick. Its link: the pre-read for one, "
+        "/assistant/meetings for more"
+    )
+
+
 class Today(Out):
     """The Assistant's first page: my day, the most urgent first. Free: no Claude request."""
 
-    # Added in PLAN-V23 T2-3, PLAN-V29 T5-6 and PLAN-V30 T2-3: the API always sends them, and the
-    # website's types leave them optional.
+    # Added in PLAN-V23 T2-3, PLAN-V29 T5-6, PLAN-V30 T2-3 and PLAN-V33 T4-1: the API always
+    # sends them, and the website's types leave them optional.
     model_config = ConfigDict(
-        json_schema_extra=optional_in_types("pre_reads", "deal_steps", "moves")
+        json_schema_extra=optional_in_types("pre_reads", "deal_steps", "moves", "since_yesterday")
     )
 
     parts: list[TodayPart] = Field(
@@ -994,6 +1062,12 @@ class Today(Out):
         "Finder's tick, at its leads that aren't in HubSpot: newest first, at most 10. Each is "
         "Jump on this now. With sign-in off, every HubSpot company's. It has no part of its own "
         "in `parts`: show it when it isn't empty",
+        json_schema_extra=no_default_in_types,
+    )
+    since_yesterday: TodaySince | None = Field(
+        None,
+        description="PLAN-V33 T4-1: Since yesterday, the line under the greeting. null: "
+        "nothing to say, or it couldn't be read",
         json_schema_extra=no_default_in_types,
     )
     quiet_days: int = Field(description="The days without contact that make a deal quiet")

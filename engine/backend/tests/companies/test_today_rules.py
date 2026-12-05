@@ -1,0 +1,146 @@
+"""Today's tiles' rules (PLAN-V33 T4-1) as pure code: no database, no HubSpot and no Claude.
+
+- Since yesterday starts at 00:00, Melbourne time, on the last working day: on a Monday, Friday.
+- Who is coming lists names only, never me, and never a name that is an address or a number.
+- A call's note becomes one line, with email addresses and phone numbers blanked.
+
+Made-up people only (Jo Sample, Lee Sample).
+"""
+
+from datetime import UTC, datetime
+
+import pytest
+
+from apps.companies.schemas import MeetingFormState
+from apps.companies.today_store import PeopleNames
+from apps.companies.today_tiles import (
+    app_link,
+    attendees_of,
+    note_line,
+    pre_read_state,
+    shown_name,
+    since_window,
+)
+from core.hubspot.meetings import Meeting
+from core.hubspot.people import NO_NAME
+
+# --- Since yesterday's window --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("today", "day", "words"),
+    [
+        ("2026-11-09", "2026-11-06", "Since Friday"),  # Monday
+        ("2026-11-10", "2026-11-09", "Since yesterday"),  # Tuesday
+        ("2026-11-11", "2026-11-10", "Since yesterday"),
+        ("2026-11-12", "2026-11-11", "Since yesterday"),
+        ("2026-11-13", "2026-11-12", "Since yesterday"),  # Friday
+        ("2026-11-14", "2026-11-13", "Since yesterday"),  # Saturday: Friday was yesterday
+        ("2026-11-15", "2026-11-13", "Since Friday"),  # Sunday
+    ],
+)
+def test_since_yesterday_starts_at_midnight_on_the_last_working_day(
+    today: str, day: str, words: str
+) -> None:
+    window = since_window(datetime.fromisoformat(f"{today}T10:00:00+11:00"))
+    assert (window.day.isoformat(), window.words) == (day, words)
+    assert window.start == datetime.fromisoformat(f"{day}T00:00:00+11:00")
+
+
+def test_on_a_monday_it_counts_from_the_start_of_friday_in_melbourne_whatever_utc_says() -> None:
+    window = since_window(datetime(2026, 11, 8, 23, 30, tzinfo=UTC))  # 10:30 am Monday, Melbourne
+    assert window.start == datetime(2026, 11, 5, 13, 0, tzinfo=UTC)  # 00:00 Friday, Melbourne
+    late = since_window(datetime(2026, 11, 9, 12, 59, tzinfo=UTC))  # 11:59 pm Monday, Melbourne
+    assert late.start == window.start
+
+
+def test_the_window_starts_at_midnight_across_daylight_saving() -> None:
+    """Melbourne's clocks went forward at 2 am on Sunday 4 Oct 2026: Friday 2 Oct was +10:00."""
+    window = since_window(datetime.fromisoformat("2026-10-05T09:00:00+11:00"))
+    assert window.start == datetime.fromisoformat("2026-10-02T00:00:00+10:00")
+
+
+# --- Who is coming, and the pre-read -------------------------------------------------------------
+
+
+def test_who_is_coming_is_names_only_never_me_each_once() -> None:
+    meeting = Meeting(
+        id="9201",
+        company_id="201",
+        owner_id="o1",
+        title="Walk-through",
+        starts_at=datetime(2026, 11, 4, 10, tzinfo=UTC),
+        attendee_owner_ids=["o2", "o1", "o2", "o3"],
+        contact_ids=["c1", "c2", "c3", "c1"],
+    )
+    names = PeopleNames(
+        owners={"o1": "Mia Sample", "o2": "Lee Sample"},
+        contacts={"c1": "Jo Sample", "c2": NO_NAME, "c3": "jo@sample.com.au"},
+    )
+    assert [(a.name, a.side) for a in attendees_of(meeting, "o1", names)] == [
+        ("Lee Sample", "contour"),
+        ("Jo Sample", "client"),
+    ]
+    # With sign-in off nobody is "me": the owner is on it too.
+    assert [a.name for a in attendees_of(meeting, None, names)] == [
+        "Mia Sample",
+        "Lee Sample",
+        "Jo Sample",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [
+        ("Jo  Sample", "Jo Sample"),
+        (None, None),
+        ("  ", None),
+        (NO_NAME, None),
+        ("jo@sample.com.au", None),
+        ("Jo Sample 0412 345 678", None),
+    ],
+)
+def test_a_name_with_an_address_or_a_number_is_left_out(
+    name: str | None, shown: str | None
+) -> None:
+    assert shown_name(name) == shown
+
+
+@pytest.mark.parametrize(
+    ("status", "state"),
+    [
+        (None, "not_started"),
+        ("failed", "not_started"),
+        ("drafting", "drafting"),
+        ("draft", "ready"),
+        ("sent", "ready"),
+    ],
+)
+def test_the_pre_reads_state(status: str | None, state: str) -> None:
+    form = (
+        None
+        if status is None
+        else MeetingFormState.model_validate(
+            {"id": "6f1c5b3e-8f5e-4d36-9a55-1c2d3e4f5a6b", "status": status}
+        )
+    )
+    assert pre_read_state(form) == state
+
+
+# --- A call's note on one line -------------------------------------------------------------------
+
+
+def test_a_calls_note_is_one_line_with_contact_details_blanked_and_cut() -> None:
+    assert note_line("Send the floor plan.\n\n  Ring 03 9123 4567") == (
+        "Send the floor plan. Ring [number left out]"
+    )
+    assert note_line("Email jo@sample.com.au the quote") == "Email [email left out] the quote"
+    long = note_line("word " * 60)
+    assert long is not None and len(long) == 140 and long.endswith("…")
+    assert note_line(" \n ") is None and note_line(None) is None
+
+
+def test_a_link_is_a_page_of_this_app_only() -> None:
+    assert app_link("/leads/1") == "/leads/1"
+    for elsewhere in ("https://sample.com.au", "//sample.com.au", "/\\sample.com.au", "", None):
+        assert app_link(elsewhere) is None

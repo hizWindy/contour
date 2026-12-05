@@ -5,6 +5,8 @@ the tasks and made-up meetings in place of core's reads. No Claude, and no real 
 - Deals carry their amount. Every item carries its context: the last contact, the newest call's
   note on one line with email addresses and phone numbers blanked, and the deal's value and stage.
 - One read gives every item's context: the number of queries doesn't grow with the tasks.
+- Since yesterday: on a Monday it counts from the start of Friday, Melbourne time; new leads
+  show only with the Lead Finder's Results tick; with nothing to say the part is null.
 - A part that fails is left out, and the rest still shows.
 - Nothing asks Claude.
 
@@ -22,7 +24,10 @@ from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from core.api.deps import claude_dependency, settings_dependency
+from core.auth.features import Feature
 from core.claude.client import claude_holder
+from core.coresignal.changes import ChangeCompany, save_change
+from core.coresignal.moves import Move
 from core.hubspot.models import (
     HubSpotCall,
     HubSpotContact,
@@ -32,11 +37,13 @@ from core.hubspot.models import (
 )
 from core.hubspot.people import NO_NAME
 from tests.companies.helpers import add, company
+from tests.companies.test_assistant_api import COMPANIES, account
 from tests.companies.test_call_notes_api import notes_settings
 from tests.companies.test_meetings_api import form, meeting, melbourne
-from tests.companies.test_today import DayMeetings, a_task, signed_in, today
+from tests.companies.test_today import DayMeetings, a_task, sent_to, signed_in, today
 from tests.core.auth_world import World
 from tests.core.hubspot_fake import FakeHubSpot
+from tests.lead_finder.factories import make_lead
 
 pytestmark = pytest.mark.integration
 # START is 8 pm on Wednesday 4 Nov 2026 in Melbourne. Mia Sample is HubSpot owner o1.
@@ -334,3 +341,189 @@ async def test_nothing_asks_claude(
     assert found["meetings"] and found["tasks"] and found["deals"]
     assert asked == []
     assert not [r for r in caplog.records if r.getMessage() == "today_part_failed"]
+
+
+# --- Since yesterday (choice 23) -----------------------------------------------------------------
+
+MONDAY = melbourne(9, 10)  # 10 am on Monday 9 Nov 2026 in Melbourne
+EVERY_TICK: tuple[Feature, ...] = (*COMPANIES, "companies.deals", "lead_finder.results")
+NEW_COO = Move(
+    kind="new_leader", words="Jump on this now: a new COO", on=date(2026, 11, 2), role="COO"
+)
+
+
+async def a_move(world: World, hubspot_id: str, at: Any) -> None:
+    async with world.factory() as session:
+        await save_change(
+            session,
+            source="tracking",
+            at=at,
+            company=ChangeCompany(domain=f"sample{hubspot_id}.com.au", hubspot_id=hubspot_id),
+            moves=[NEW_COO],
+        )
+        await session.commit()
+
+
+async def a_weekend(world: World) -> dict[str, Any]:
+    """Since Thursday: deals that moved, pre-reads sent, big moves and leads, either side of
+    00:00 on Friday 6 Nov, Melbourne time."""
+    lee = await account(world, "lee", owner="o2")
+    stage = {"pipeline_id": "default", "stage_id": "proposal"}
+    sent_to_mia = [sent_to(owner_id="o1", name="Mia Sample", task="sent")]
+    on_friday = form("9301", "sent", sent_at=melbourne(6, 8), sent_by=lee.id, sent_to=sent_to_mia)
+    await add(
+        world,
+        company("201", "Sample Logistics Pty Ltd", owner_id="o1"),
+        company("202", "Northwind", owner_id="o1"),
+        *(
+            HubSpotDealStage(
+                pipeline_id="default",
+                stage_id=stage_id,
+                pipeline="Sales Pipeline",
+                label=label,
+                closed=closed,
+            )
+            for stage_id, label, closed in (
+                ("proposal", "Proposal", False),
+                ("closedwon", "Ordered - Contract Signed", True),
+            )
+        ),
+        make_lead("Delta Freight", result="pass", created_at=melbourne(6, 1)),  # Friday
+        make_lead("Echo Legal", result="pass", created_at=melbourne(5, 22)),  # Thursday
+        make_lead("Foxtrot Foods", result="drop", created_at=melbourne(7, 1)),  # not good
+        make_lead("Golf Mining", result="pass", created_at=melbourne(7, 2), hubspot_id="201"),
+    )
+    await add(
+        world,
+        deal(
+            "801",
+            "202",
+            "Proposal",
+            name="Northwind - Fitout",
+            owner_id="o1",
+            stage_entered_at=melbourne(6, 0, 30),
+            **stage,
+        ),  # 30 minutes into Friday
+        deal(
+            "802", "201", "Proposal", owner_id="o1", stage_entered_at=melbourne(5, 23, 30), **stage
+        ),  # Thursday night
+        deal(
+            "803",
+            "201",
+            "Ordered - Contract Signed",
+            owner_id="o1",
+            stage_entered_at=melbourne(7, 10),
+            pipeline_id="default",
+            stage_id="closedwon",
+        ),
+        deal(
+            "804", "201", "Proposal", owner_id="o2", stage_entered_at=melbourne(7, 11), **stage
+        ),  # Lee's
+        on_friday,
+        form(
+            "9302", "sent", sent_at=melbourne(5, 23, 59), sent_by=lee.id, sent_to=sent_to_mia
+        ),  # Thursday
+        form("9303", "draft", sent_to=sent_to_mia),
+    )
+    await a_move(world, "201", melbourne(7, 12))  # Saturday
+    await a_move(world, "202", melbourne(5, 20))  # Thursday
+    return {"pre_read": str(on_friday.id)}
+
+
+async def test_on_a_monday_since_yesterday_counts_from_the_start_of_friday(
+    world: World, settings: dict[str, Any], meetings: DayMeetings
+) -> None:
+    world.clock.now = MONDAY
+    made = await a_weekend(world)
+    async with signed_in(world, "mia", owner="o1", features=EVERY_TICK) as (client, mia):
+        await add(  # one I sent myself, on Saturday: not news to me
+            world,
+            form(
+                "9304",
+                "sent",
+                sent_at=melbourne(7, 9),
+                sent_by=mia.id,
+                sent_to=[sent_to(owner_id="o1")],
+            ),
+        )
+        found = await today(client)
+    assert found["since_yesterday"] == {
+        "start": "2026-11-05T13:00:00Z",  # 00:00 on Friday 6 Nov, Melbourne time
+        "day": "2026-11-06",
+        "words": "Since Friday",
+        "new_leads": {
+            "count": 1,  # Delta Freight; Thursday's, the dropped one and the one in HubSpot aren't
+            "link": "/results?result=pass&result=director_review&created_since=2026-11-06",
+        },
+        "deals_moved": {
+            "count": 1,  # Thursday night's, the won one and Lee's don't count
+            "deals": [
+                {
+                    "id": "801",
+                    "name": "Northwind - Fitout",
+                    "company": {"key": "202", "name": "Northwind"},
+                    "stage": "Proposal",
+                    "moved_at": "2026-11-05T13:30:00Z",
+                }
+            ],
+            "link": "/deals/801",
+        },
+        "news": {"count": 1, "link": "/companies/201"},  # Thursday's move is older
+        "pre_reads": {"count": 1, "link": f"/assistant/meetings/{made['pre_read']}"},
+    }
+
+
+async def test_new_leads_show_only_with_the_results_tick_and_nothing_to_say_is_null(
+    world: World, settings: dict[str, Any], meetings: DayMeetings
+) -> None:
+    world.clock.now = MONDAY
+    await add(world, make_lead("Delta Freight", result="pass", created_at=melbourne(6, 1)))
+    async with signed_in(world, "kim", owner="o5") as (client, _):  # the Companies ticks only
+        kims = await today(client)
+    finder: tuple[Feature, ...] = (*COMPANIES, "lead_finder.results")
+    async with signed_in(world, "lee", owner="o2", features=finder) as (client, _):
+        lees = await today(client)
+    assert kims["since_yesterday"] is None  # nothing else to say: the line is left out
+    assert lees["since_yesterday"]["new_leads"]["count"] == 1
+    assert lees["since_yesterday"]["deals_moved"] is None
+
+
+async def test_more_than_one_deal_that_moved_names_the_newest_three(
+    world: World, settings: dict[str, Any], meetings: DayMeetings
+) -> None:
+    """With the Deals tick its link is the Deals tab; without it, there is no one page."""
+    world.clock.now = MONDAY
+    stage = {"pipeline_id": "default", "stage_id": "proposal"}
+    await add(
+        world,
+        company("201", "Sample Logistics Pty Ltd"),
+        HubSpotDealStage(
+            pipeline_id="default",
+            stage_id="proposal",
+            pipeline="Sales Pipeline",
+            label="Proposal",
+            closed=False,
+        ),
+    )
+    await add(
+        world,
+        *(
+            deal(
+                f"80{n}",
+                "201",
+                "Proposal",
+                owner_id="o1",
+                stage_entered_at=melbourne(7, 9 + n),
+                **stage,
+            )
+            for n in range(4)
+        ),
+    )
+    deals_tick: tuple[Feature, ...] = (*COMPANIES, "companies.deals")
+    async with signed_in(world, "mia", owner="o1", features=deals_tick) as (client, _):
+        with_tab = (await today(client))["since_yesterday"]["deals_moved"]
+    async with signed_in(world, "vic", owner="o1") as (client, _):  # no Deals tick
+        without = (await today(client))["since_yesterday"]["deals_moved"]
+    assert (with_tab["count"], with_tab["link"]) == (4, "/deals")
+    assert [d["id"] for d in with_tab["deals"]] == ["803", "802", "801"]  # the newest first
+    assert (without["count"], without["link"]) == (4, None)

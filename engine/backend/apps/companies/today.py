@@ -51,10 +51,10 @@ from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from typing import Any, Final, Literal
+from typing import Final, Literal
 
 from fastapi import FastAPI
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.companies import note_store, store
@@ -90,14 +90,17 @@ from apps.companies.meeting_store import (
 from apps.companies.notes import MELBOURNE
 from apps.companies.schemas import MeetingFormState
 from apps.companies.tables import MeetingForm
-from apps.companies.today_store import PeopleNames, people_names
+from apps.companies.today_store import PeopleNames, people_names, sent_to_me
 from apps.companies.today_tiles import (
+    RESULTS_TICK,
+    Viewer,
     attendees_of,
     context_of,
     deal_context,
     meeting_people,
     on_its_own,
     pre_read_state,
+    since_yesterday,
 )
 from core.api.access import can_feature
 from core.auth import users
@@ -471,15 +474,11 @@ async def my_pre_reads(
     page (`meeting_form.read_form`) does. None with sign-in off."""
     if auth is None:
         return []
-    address = auth.user.email  # kept in lower case, as each pre-read's addresses are
-    wanted: list[list[dict[str, Any]]] = [[{"address": address}], [{"email": address}]]
-    if me is not None:
-        wanted.append([{"owner_id": me}])
     start = datetime.combine(day_of(now), time(0), tzinfo=MELBOURNE)
     where = [
         MeetingForm.status == "sent",
         MeetingForm.starts_at >= start,
-        or_(*(MeetingForm.sent_to.contains(item) for item in wanted)),
+        sent_to_me(auth.user.email, me),  # kept in lower case, as each pre-read's addresses are
     ]
     if not leads:  # no project's companies to see: no pre-read on a lead
         where.append(MeetingForm.company_key.not_like("lead:%"))
@@ -741,6 +740,15 @@ async def build_today(
     parts = parts_of(auth, settings)
     none = no_hubspot_user(auth)  # no HubSpot user: HubSpot isn't asked at all
     me = None if none else await my_owner(session, auth, source)
+    viewer = Viewer(
+        user_id=auth.user.id if auth is not None else None,
+        address=auth.user.email if auth is not None else None,
+        owner_id=me,
+        results=can_feature(auth, RESULTS_TICK),
+        companies=can_feature(auth, "companies.companies"),
+        deals=can_feature(auth, DEALS_FEATURE),
+        pre_reads="pre_reads" in parts,
+    )
     meetings = (
         await my_meetings(session, auth, me=me, source=source, now=now)
         if "meetings" in parts
@@ -765,6 +773,7 @@ async def build_today(
     )
     # Jump on this now has no part of its own: everyone gets theirs (PLAN-V30 T2-3).
     moves = await my_moves(session, auth, me=me, leads=leads, now=now)
+    since = await since_yesterday(session, viewer, everyone=auth is None, leads=leads, now=now)
     if session.in_transaction():
         await session.rollback()  # it only read: no connection waits on HubSpot
     kept = (
@@ -791,6 +800,7 @@ async def build_today(
             "deals": len(deals),
             "deal_steps": len(deal_steps),
             "moves": len(moves),
+            "since_yesterday": since is not None,
         },
     )
     return Today(
@@ -806,6 +816,7 @@ async def build_today(
         deals_more=deals_more,
         deal_steps=listed.deal_steps,
         moves=listed.moves,
+        since_yesterday=since,
         quiet_days=settings.today_quiet_days,
         checked_at=kept.read_at or now,
     )

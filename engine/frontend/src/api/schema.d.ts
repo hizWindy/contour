@@ -15233,12 +15233,78 @@ export interface components {
             /** Note */
             note: string | null;
         };
+        /**
+         * SinceCount
+         * @description One count in Since yesterday (PLAN-V33 choice 23), with the page it opens.
+         */
+        SinceCount: {
+            /**
+             * Count
+             * @description How many: 1 or more (none is left out)
+             */
+            count: number;
+            /**
+             * Link
+             * @description The website's page that shows them, like /assistant/meetings. null: no one page shows them all
+             */
+            link: string | null;
+        };
         /** SinceDaysOption */
         SinceDaysOption: {
             /** Choices */
             choices: number[];
             /** Default */
             default: number;
+        };
+        /**
+         * SinceDeal
+         * @description A deal of mine that moved, for "Northwind moved to Proposal".
+         */
+        SinceDeal: {
+            company: components["schemas"]["TodayCompany"];
+            /**
+             * Id
+             * @description HubSpot's deal id: its page on the Deals tab is /deals/<id>
+             */
+            id: string;
+            /**
+             * Moved At
+             * Format: date-time
+             * @description When it entered that stage
+             */
+            moved_at: string;
+            /**
+             * Name
+             * @description The deal's name in HubSpot
+             * @example Northwind - Fitout
+             */
+            name: string;
+            /**
+             * Stage
+             * @description The stage it moved to, like Proposal
+             */
+            stage: string | null;
+        };
+        /**
+         * SinceDeals
+         * @description My open deals that moved to a new stage in the window (PLAN-V33 choice 23).
+         */
+        SinceDeals: {
+            /**
+             * Count
+             * @description How many: 1 or more (none is left out)
+             */
+            count: number;
+            /**
+             * Deals
+             * @description The newest moves first, at most 3
+             */
+            deals: components["schemas"]["SinceDeal"][];
+            /**
+             * Link
+             * @description With the Deals tick: /deals/<id> for one deal, /deals for more. Without it: one deal's company page, /companies/<key>, with the Companies tick. Else null
+             */
+            link: string | null;
         };
         /**
          * SinceItem
@@ -16484,6 +16550,8 @@ export interface components {
              * @description The days without contact that make a deal quiet
              */
             quiet_days: number;
+            /** @description PLAN-V33 T4-1: Since yesterday, the line under the greeting. null: nothing to say, or it couldn't be read */
+            since_yesterday?: components["schemas"]["TodaySince"] | null;
             /**
              * Tasks
              * @description My open HubSpot tasks: overdue first, then today's, then the next 7 days', each group soonest due first
@@ -16829,6 +16897,40 @@ export interface components {
              * @description The meeting's title
              */
             title: string;
+        };
+        /**
+         * TodaySince
+         * @description Since yesterday (PLAN-V33 choice 23): what changed since the last working day began,
+         *     Melbourne time, as counts with links. A count with nothing to say is null; with nothing to
+         *     say at all, Today's `since_yesterday` is null and the website leaves the line out.
+         */
+        TodaySince: {
+            /**
+             * Day
+             * Format: date
+             * @description That day, Melbourne time
+             */
+            day: string;
+            /** @description My open deals (HubSpot doesn't mark the stage closed) that entered their stage in the window. With sign-in off, everyone's. null: none, or no HubSpot user */
+            deals_moved: components["schemas"]["SinceDeals"] | null;
+            /** @description The good leads the Lead Finder found in the window (pass or Director review, not sent to HubSpot or rejected, as the Companies page counts them), for everyone: leads have no owner. Only with the Lead Finder's Results tick. Its link is the Results page from that day */
+            new_leads: components["schemas"]["SinceCount"] | null;
+            /** @description The companies with big moves Core Signal saw in the window, of those Jump on this now shows (`moves`). Its link: the company's page when there is one company, else null (the website may point at Jump on this now) */
+            news: components["schemas"]["SinceCount"] | null;
+            /** @description The pre-reads sent to me in the window (by when they were sent), but the ones I sent. Only with the Meetings tick. Its link: the pre-read for one, /assistant/meetings for more */
+            pre_reads: components["schemas"]["SinceCount"] | null;
+            /**
+             * Start
+             * Format: date-time
+             * @description When the window starts: 00:00 Melbourne time on the last working day (yesterday; on a Sunday or a Monday, Friday). Public holidays aren't known (TBC)
+             */
+            start: string;
+            /**
+             * Words
+             * @description The line's start, without its colon: 'Since yesterday', or 'Since Friday' on a Sunday or a Monday
+             * @example Since yesterday
+             */
+            words: string;
         };
         /** TodayTask */
         TodayTask: {
