@@ -5,6 +5,9 @@
  * an update of its empty fields, each field and what happens to it, the note, the list, and any
  * warning. While writing is switched off it says "Waiting for write access" and still shows the
  * preview. After a send it shows each step's result. A finished send can't be sent again.
+ *
+ * It opens from state, with no trigger of Radix's own, so as it closes it gives the focus back to
+ * whatever had it as it opened, like the button that opened it (WCAG 2.4.3).
  */
 import {
   CircleCheck,
@@ -15,6 +18,7 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react'
+import { useLayoutEffect, useRef } from 'react'
 import type { ApiProblem } from '@/api/client'
 import type { HubSpotFieldChange, HubSpotStep, HubSpotWrite } from '@/api/types'
 import { useOpensHubSpot } from '@/auth/hubspot-user'
@@ -182,9 +186,27 @@ export function SendToHubSpotDialog({
   const canSend = Boolean(write?.can_write) && !finished && !sending && !loading
   // No HubSpot user, no HubSpot login: no link to open (PLAN-V23 T3-4).
   const opens = useOpensHubSpot()
+  // What had the focus as the dialog opened. Read before Radix moves the focus inside, which it
+  // does in an effect, after this layout effect.
+  const opener = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (open && document.activeElement instanceof HTMLElement) {
+      opener.current = document.activeElement
+    }
+  }, [open])
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="sm:max-w-2xl">
+      <AlertDialogContent
+        className="sm:max-w-2xl"
+        onCloseAutoFocus={(event) => {
+          // Radix sends the focus to its own trigger, and there is none: give it back instead.
+          const back = opener.current
+          if (back?.isConnected) {
+            event.preventDefault()
+            back.focus()
+          }
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>
             {finished ? `${company} is in HubSpot` : `Send ${company} to HubSpot?`}

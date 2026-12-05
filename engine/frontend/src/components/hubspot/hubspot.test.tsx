@@ -1,10 +1,33 @@
 import { screen, within } from '@testing-library/react'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { HubSpotWrite } from '@/api/types'
 import { renderWithProviders } from '@/test/render'
 import { InHubSpotBadge } from './in-hubspot-badge'
 import { SendToHubSpotDialog } from './send-to-hubspot-dialog'
 import { makeWrite } from './test-write'
+
+/** The dialog opened from state by a plain button, as the report and the lead card open it. */
+function OpenedByAButton({ write }: { write: HubSpotWrite }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Add to HubSpot
+      </button>
+      <SendToHubSpotDialog
+        open={open}
+        onOpenChange={setOpen}
+        company="Acme Logistics"
+        write={write}
+        loading={false}
+        error={null}
+        sending={false}
+        onConfirm={() => undefined}
+      />
+    </>
+  )
+}
 
 function renderDialog(write: HubSpotWrite | undefined, onConfirm = vi.fn()) {
   const view = renderWithProviders(
@@ -60,6 +83,19 @@ describe('SendToHubSpotDialog', () => {
     expect(dialog).toHaveTextContent('It is added to the list "AI suggested".')
     expect(screen.getByRole('status')).toHaveTextContent('Waiting for write access.')
     expect(screen.getByRole('button', { name: 'Send to HubSpot' })).toBeDisabled()
+  })
+
+  it('gives the focus back to the button that opened it, on Esc and on Cancel', async () => {
+    const { user } = renderWithProviders(<OpenedByAButton write={makeWrite()} />)
+    const button = screen.getByRole('button', { name: 'Add to HubSpot' })
+    await user.click(button)
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(button).toHaveFocus()
+    await user.click(button)
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(button).toHaveFocus()
   })
 
   it('sends after a click when writing is on', async () => {
