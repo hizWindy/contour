@@ -6279,6 +6279,14 @@
       "CompanyReport": {
         "description": "One company's research as a report (see the module text).",
         "properties": {
+          "boosters": {
+            "description": "The boosters found, as the card has them",
+            "items": {
+              "$ref": "#/components/schemas/ReportBooster"
+            },
+            "title": "Boosters",
+            "type": "array"
+          },
           "city": {
             "anyOf": [
               {
@@ -6296,6 +6304,22 @@
             "title": "Company",
             "type": "string"
           },
+          "contact_roles": {
+            "description": "Up to 5 job titles to ask for, best first, like Head of Property. No names",
+            "items": {
+              "type": "string"
+            },
+            "title": "Contact Roles",
+            "type": "array"
+          },
+          "dampeners": {
+            "description": "Every dampener the rules list, found, not found or not checked. Empty for a card made before dampeners",
+            "items": {
+              "$ref": "#/components/schemas/ReportDampener"
+            },
+            "title": "Dampeners",
+            "type": "array"
+          },
           "domain": {
             "anyOf": [
               {
@@ -6309,6 +6333,7 @@
             "title": "Domain"
           },
           "facts": {
+            "description": "The facts found, each with its source. Since PLAN-V32 also open_roles, tender_only (Yes or No) and office_address, after the others",
             "items": {
               "$ref": "#/components/schemas/ReportFact"
             },
@@ -6363,6 +6388,14 @@
             "description": "Why the research left it out, like 'Law firm. ...'. Empty: it wasn't",
             "title": "Left Out"
           },
+          "people": {
+            "description": "Up to 3 leaders a public page named, best first: names and job titles only. Empty when none was found, and for a report made before PLAN-V32",
+            "items": {
+              "$ref": "#/components/schemas/ReportPerson"
+            },
+            "title": "People",
+            "type": "array"
+          },
           "researched_at": {
             "description": "When the card was saved",
             "format": "date-time",
@@ -6398,6 +6431,17 @@
             "title": "Signs",
             "type": "array"
           },
+          "size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportSize"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The likely project. Empty when the size isn't known"
+          },
           "summary": {
             "description": "What happened, in one or two sentences",
             "title": "Summary",
@@ -6420,6 +6464,14 @@
             ],
             "description": "Levi's tier. Empty: an older card",
             "title": "Tier"
+          },
+          "who_they_are": {
+            "description": "Up to 3 short points: what the company does, where its offices are, and when it was founded, who owns it or its biggest customers. Empty for a report made before the research wrote them: the summary is then the one point",
+            "items": {
+              "type": "string"
+            },
+            "title": "Who They Are",
+            "type": "array"
           },
           "why_now": {
             "anyOf": [
@@ -20734,6 +20786,183 @@
         "title": "ReminderOut",
         "type": "object"
       },
+      "ReportBooster": {
+        "description": "A booster: a fact that adds a little to the score, like hiring firms directly.",
+        "properties": {
+          "evidence": {
+            "description": "What the note said, in one sentence",
+            "title": "Evidence",
+            "type": "string"
+          },
+          "id": {
+            "description": "The booster's id in the rules",
+            "examples": [
+              "buys_strategy"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "description": "The booster, in the rules' words",
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "web",
+              "hubspot",
+              "signalhire",
+              "property_daily",
+              "arealytics",
+              "core_signal"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "evidence",
+          "source"
+        ],
+        "title": "ReportBooster",
+        "type": "object"
+      },
+      "ReportDampener": {
+        "description": "A dampener: a fact that takes points off the score and never removes the lead, like\nbuying fit-outs only through tender portals. The card lists every one the rules have, found\nor not.",
+        "properties": {
+          "can_reverse": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What could reverse it, like a contract's renewal date",
+            "title": "Can Reverse"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it happened, YYYY-MM-DD or YYYY-MM",
+            "title": "Date"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the note said. Empty unless found",
+            "title": "Evidence"
+          },
+          "id": {
+            "description": "The dampener's id in the rules",
+            "examples": [
+              "procurement"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "description": "The dampener, in the rules' words",
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "web",
+              "hubspot",
+              "signalhire",
+              "property_daily",
+              "arealytics",
+              "core_signal"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "state": {
+            "description": "found: a note shows it. not_found: it was checked and nothing showed it. not_checked: nobody could check it, so it says nothing either way",
+            "enum": [
+              "found",
+              "not_found",
+              "not_checked"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "strength": {
+            "anyOf": [
+              {
+                "enum": [
+                  "strong",
+                  "moderate"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "strong or moderate: how much it takes off. Empty unless found",
+            "title": "Strength"
+          },
+          "waived": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a found dampener takes nothing off. Empty when it does",
+            "title": "Waived"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "state",
+          "source"
+        ],
+        "title": "ReportDampener",
+        "type": "object"
+      },
       "ReportFact": {
         "description": "One fact of a report, with where it came from.",
         "properties": {
@@ -20777,7 +21006,8 @@
               "hubspot",
               "signalhire",
               "property_daily",
-              "arealytics"
+              "arealytics",
+              "core_signal"
             ],
             "title": "Source",
             "type": "string"
@@ -21134,6 +21364,45 @@
         "title": "ReportPage",
         "type": "object"
       },
+      "ReportPerson": {
+        "description": "A leader a public page named (PLAN-V32 choice 22): the name and job title only, with the\npage that names them. Never from a contact tool's list of people, and never an email address\nor a phone number.",
+        "properties": {
+          "name": {
+            "description": "The person's full name, as the page wrote it",
+            "examples": [
+              "Jo Sample"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The public page that names them in this role",
+            "title": "Source Url"
+          },
+          "title": {
+            "description": "Their job title",
+            "examples": [
+              "Chief Financial Officer"
+            ],
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title"
+        ],
+        "title": "ReportPerson",
+        "type": "object"
+      },
       "ReportRow": {
         "description": "One research of a company, as lists show it.",
         "properties": {
@@ -21384,7 +21653,8 @@
               "hubspot",
               "signalhire",
               "property_daily",
-              "arealytics"
+              "arealytics",
+              "core_signal"
             ],
             "title": "Source",
             "type": "string"
@@ -21435,6 +21705,129 @@
           "checked"
         ],
         "title": "ReportSign",
+        "type": "object"
+      },
+      "ReportSize": {
+        "description": "The likely project (PLAN-V32 choices 22 and 25): the office size and fit-out value the\nscore used, so the lead card and the report agree, and how they were worked out. A guide, not\na quote.",
+        "properties": {
+          "basis": {
+            "description": "How the size was worked out. research: the office's own size, from a source. staff: the staff times `m2_per_staff`. growth: the size the company says it will need after its growth (`needed_by`). other: an estimate the rules made another way",
+            "enum": [
+              "research",
+              "staff",
+              "growth",
+              "other"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "estimated": {
+            "description": "false only when a source gave the office's own size, confirmed",
+            "title": "Estimated",
+            "type": "boolean"
+          },
+          "fitout_aud": {
+            "description": "The likely fit-out value in Australian dollars: `m2` times `rate_per_m2_aud`",
+            "examples": [
+              "5100000"
+            ],
+            "title": "Fitout Aud",
+            "type": "string"
+          },
+          "m2": {
+            "description": "The office size the score used, in m²",
+            "examples": [
+              3400
+            ],
+            "title": "M2",
+            "type": "integer"
+          },
+          "m2_per_staff": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With basis staff: the m² for each person the rules use",
+            "examples": [
+              10
+            ],
+            "title": "M2 Per Staff"
+          },
+          "needed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With basis growth: when it says it needs that office, YYYY-MM or YYYY. Empty when not known, and with any other basis",
+            "title": "Needed By"
+          },
+          "rate_per_m2_aud": {
+            "description": "The fit-out rate the rules use, in Australian dollars per m²",
+            "examples": [
+              "1500"
+            ],
+            "title": "Rate Per M2 Aud",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The page the size rests on, if any",
+            "title": "Source Url"
+          },
+          "staff": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With basis staff: the staff it was worked out from, a LinkedIn count already doubled. Empty otherwise",
+            "examples": [
+              340
+            ],
+            "title": "Staff"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lead card's own size line, as its Why now says it. Empty when it couldn't be written",
+            "examples": [
+              "About 3,400 m², about $5.1M fitout (estimated: 340 staff x 10 m² x $1,500 per m²)."
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "m2",
+          "estimated",
+          "fitout_aud",
+          "basis",
+          "rate_per_m2_aud"
+        ],
+        "title": "ReportSize",
         "type": "object"
       },
       "ReportWhyNow": {

@@ -227,4 +227,5 @@ export const SOURCE_WORDS: Record<ReportSource, string> = {
   signalhire: 'Signal Hire',
   property_daily: 'Property Daily',
   arealytics: 'Arealytics',
+  core_signal: 'Core Signal',
 }

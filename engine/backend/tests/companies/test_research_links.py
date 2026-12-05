@@ -55,9 +55,11 @@ from tests.companies.test_prep import (
 )
 from tests.core.auth_world import GOOD, World, sign_in
 from tests.lead_finder.factories import FakeEmbedder, make_lead
+from tests.lead_finder.test_company_report import ADDRESS as CARD_ADDRESS
 from tests.lead_finder.test_company_report import DIGITS as CARD_DIGITS
 from tests.lead_finder.test_company_report import EMAIL as CARD_EMAIL
-from tests.lead_finder.test_company_report import dirty_northwind
+from tests.lead_finder.test_company_report import WHO as CARD_WHO
+from tests.lead_finder.test_company_report import briefed_northwind, dirty_northwind
 
 pytestmark = pytest.mark.integration
 RESEARCH = f"{API}/research"
@@ -319,6 +321,53 @@ async def test_no_email_or_phone_number_from_the_card_reaches_call_prep(
     assert "R1 (Research report)" in sent
     assert not EMAIL.search(sent) and CARD_DIGITS not in sent
     assert "before 2028-03-31." in sent  # a date isn't a phone number: it stays
+
+
+async def test_call_prep_leaves_out_the_reports_people_and_its_page_parts(
+    world: World, chosen: dict[str, Any], claude: FakeClaude, runner: PrepRunner
+) -> None:
+    """PLAN-V32 choice 22: the report's leaders, job titles, "Who they are", size, boosters,
+    dampeners, open roles, tender flag and office address are for the report page. Call prep's
+    pack and what it sends Claude keep only the summary, the signs, the other facts and Why now,
+    as before. Property Daily may go to Claude, so only the rule keeps the address out."""
+    world.clock.now = datetime.now(UTC)
+    await people_and_calls(world)
+    at = world.clock.now - timedelta(days=3)
+    lead = briefed_northwind()
+    report = card_report(lead, load_rules())
+    assert report.people and report.contact_roles and report.who_they_are and report.size
+    assert {"open_roles", "tender_only", "office_address"} <= {fact.key for fact in report.facts}
+    row = a_report(ABC, finished=at, report=report.model_dump(mode="json"))
+    row.lead_id = lead.id
+    await add(world, row)
+    await person(world, "josample", "staff", WITH_RESEARCH)
+
+    async with signed_in(world, "josample") as jo:
+        pack = (await jo.get(f"{API}/101/facts")).json()
+        made = await ask_and_finish(jo, runner, contact_id="c1")
+
+    reported = [fact["text"] for fact in pack["facts"] if fact["source"]["kind"] == "report"]
+    assert any(text.startswith("Staff in the city: 250") for text in reported)  # facts still go
+    assert "Lease ends: 2028-03." in reported  # Property Daily's lease end, as before
+    assert made["report_used"] is True
+    sent = claude.asked[0]["system"] + claude.asked[0]["prompt"]
+    left_out = [
+        "Dana Reid",  # the leaders
+        "Priya Nair",
+        "Tom Hale",  # Signal Hire's list, never in the report at all
+        "Chief Financial Officer",
+        "Workplace Manager",  # the job titles
+        *CARD_WHO[:3],  # "Who they are"
+        "Open roles",
+        "tender portal",
+        CARD_ADDRESS,
+        "raised money",  # Core Signal's booster
+        "Procurement red flags",  # a dampener
+        "about $3.8M fitout",  # the size's own line (2,500 m²)
+    ]
+    for text in (json.dumps(pack), sent):
+        for words in left_out:
+            assert words not in text, words
 
 
 # --- The company page, and what we know ---------------------------------------------------------

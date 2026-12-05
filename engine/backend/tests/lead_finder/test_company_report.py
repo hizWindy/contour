@@ -11,16 +11,29 @@ card as saved JSON, with no database and no Claude.
 - no email address or phone number from the card's free text reaches the report, and its links,
   dates and sizes stay as they are (PLAN-V29 T3-5).
 
-Made-up names only (Northwind; the samples' own Acme links).
+The report's PLAN-V32 parts (choice 22), at the end:
+
+- the leaders a public page named, the job titles, "Who they are", the open roles, the tender
+  flag, the office's address, the boosters and every dampener, each with its source;
+- the likely project's size with the score's own numbers and how they were worked out (the
+  office's own size, the staff, or the size the company says it needs);
+- Core Signal's signs, boosters and dampeners say so;
+- no email address or phone number reaches these parts, a name or job title holding one is left
+  out whole, and Signal Hire's people never come in;
+- a report saved before PLAN-V32 still loads.
+
+Made-up names only (Northwind; Dana Reid, Priya Nair, Jo Sample and Tom Hale; the samples' own
+Acme links).
 """
 
+from decimal import Decimal
 from typing import Any
 
 from apps.lead_finder.company_leads import RESEARCH, card_report
 from apps.lead_finder.rules import load_rules
 from core.company_leads import CompanyReport
 from tests.lead_finder.factories import make_lead
-from tests.lead_finder.samples import ASX, NEWS, SITE
+from tests.lead_finder.samples import ASX, NEWS, SITE, fact
 
 PROPERTY_DAILY = "https://www.propertydaily.com.au/report/northwind-lease"
 
@@ -176,6 +189,13 @@ def test_an_old_card_with_parts_missing_still_makes_a_report() -> None:
         [],
     )
     assert report.why_now is None and report.tier is None
+    assert (report.who_they_are, report.people, report.contact_roles, report.size) == (
+        [],
+        [],
+        [],
+        None,
+    )
+    assert report.boosters == [] and report.dampeners == []
     assert CompanyReport.model_validate(report.model_dump(mode="json")) == report  # as saved
 
 
@@ -257,3 +277,412 @@ def test_no_email_address_or_phone_number_reaches_the_report() -> None:
 def test_the_hook_gives_the_report() -> None:
     assert RESEARCH.report.__name__ == "lead_report"
     assert RESEARCH.mode == "company"
+
+
+# --- The report's PLAN-V32 parts (choice 22) ---------------------------------------------------
+
+CORE_SIGNAL = "https://coresignal.com/"  # Core Signal's own page: only our code links to it
+ADDRESS = "Level 5, 1 Sample Street, Melbourne VIC 3000"
+WHO = [
+    "Northwind makes freight software for retailers.",
+    "Offices in Melbourne and Sydney, with its head office in Melbourne.",
+    "Founded in 2009 and still owned by its founders.",
+    "A fourth point is left out.",
+]
+
+
+def leader(name: str, role: str, url: str = NEWS) -> dict[str, Any]:
+    """A leader as the research's form saves one (`facts.decision_makers`)."""
+    return {"name": name, "role": role, "source_url": url, "source_date": None}
+
+
+def briefed_northwind() -> Any:
+    """Northwind's card with every part the report page reads: leaders a page named, job titles,
+    "Who they are", open roles, the tender flag, the office's address, a booster from Core Signal
+    and dampeners. Signal Hire's list names Tom Hale, who must never reach the report."""
+    lead = northwind()
+    card = lead.card
+    facts = card["facts"]
+    roles = [
+        "Head of Property",
+        "Chief Operating Officer",
+        "head of property",  # the same title again: once
+        "Workplace Manager",
+        "Office Manager",
+        "Facilities Manager",
+        "Head of Workplace",  # a sixth: past the 5
+    ]
+    lead.card = {
+        **card,
+        "facts": {
+            **facts,
+            "decision_makers": [
+                leader("Dana Reid", "Chief Executive Officer"),
+                leader("Priya Nair", "Chief Financial Officer", ASX),
+                leader("DANA REID", "Managing Director", SITE),  # the same person again: once
+                leader("Jo Sample", "Head of People and Culture", SITE),
+            ],
+            "contact_roles": roles,
+            "open_roles": fact(45, SITE).model_dump(mode="json"),
+            "tender_only": fact(True).model_dump(mode="json"),
+            "boosters": [
+                *facts["boosters"],
+                {
+                    "id": "can_pay",
+                    "evidence": "Northwind raised money in September 2026.",
+                    "source_url": CORE_SIGNAL,
+                },
+            ],
+        },
+        "contact_roles": roles,
+        "who_they_are": WHO,
+        "signalhire_people": [
+            {"name": "Tom Hale", "title": "Head of Property", "signalhire_id": "sh-301"}
+        ],
+        "office": {
+            "address": ADDRESS,
+            "lease_end": "2028-03",
+            "lease_end_basis": "confirmed",
+            "source": "property_daily",  # may go to Claude: call prep still leaves the address out
+        },
+        "dampeners": [
+            {
+                "id": "procurement",
+                "label": "Procurement red flags",
+                "state": "found",
+                "strength": "moderate",
+                "evidence": "Northwind buys its fit-outs through a tender portal.",
+                "date": "2026-08",
+                "url": NEWS,
+                "can_reverse": "A new head of property could change it.",
+                "waived": None,
+            },
+            {
+                "id": "shrinking",
+                "label": "Headcount down 10% or more in 12 months",
+                "state": "found",
+                "strength": "moderate",
+                "evidence": "Core Signal: its headcount fell 12.5% in 12 months (400 to 350).",
+                "date": "2026-11-30",
+                "url": CORE_SIGNAL,
+                "waived": "A merger explains it.",
+            },
+            {"id": "outsourcing", "label": "Old words", "state": "not_found"},
+            {"id": "financial_stress", "label": "Financial stress", "state": "not_checked"},
+            {"id": "competitor_tie", "label": "A known tie to a competitor"},  # no state: out
+        ],
+    }
+    return lead
+
+
+def test_the_report_names_the_leaders_and_job_titles_and_says_who_they_are() -> None:
+    report = card_report(briefed_northwind(), load_rules())
+
+    assert [(person.name, person.title, person.source_url) for person in report.people] == [
+        ("Dana Reid", "Chief Executive Officer", NEWS),
+        ("Priya Nair", "Chief Financial Officer", ASX),
+        ("Jo Sample", "Head of People and Culture", SITE),
+    ]
+    assert report.contact_roles == [
+        "Head of Property",
+        "Chief Operating Officer",
+        "Workplace Manager",
+        "Office Manager",
+        "Facilities Manager",
+    ]
+    assert report.who_they_are == WHO[:3]
+
+
+def test_at_most_three_leaders_and_who_they_are_from_the_facts_on_an_older_card() -> None:
+    lead = briefed_northwind()
+    card = lead.card
+    facts = card["facts"]
+    older = {
+        key: value for key, value in card.items() if key not in ("who_they_are", "contact_roles")
+    }
+    lead.card = {
+        **older,
+        "facts": {
+            **facts,
+            "decision_makers": [*facts["decision_makers"], leader("Tom Hale", "Director")],
+            "who_they_are": ["  Northwind makes  freight software. ", "", 7],
+        },
+    }
+    report = card_report(lead, load_rules())
+    assert [person.name for person in report.people] == ["Dana Reid", "Priya Nair", "Jo Sample"]
+    assert report.who_they_are == ["Northwind makes freight software."]
+    assert report.contact_roles[0] == "Head of Property"  # the facts' own list
+
+
+def test_the_open_roles_the_tender_flag_and_the_office_address_come_after_the_other_facts() -> None:
+    facts = card_report(briefed_northwind(), load_rules()).facts
+    assert [fact.key for fact in facts][-4:] == [
+        "lease_end",
+        "open_roles",
+        "tender_only",
+        "office_address",
+    ]
+    found = {fact.key: fact for fact in facts}
+    assert (found["open_roles"].label, found["open_roles"].value) == ("Open roles", "45")
+    assert (found["open_roles"].source, found["open_roles"].source_url) == ("web", SITE)
+    tender = found["tender_only"]
+    assert (tender.label, tender.value, tender.certainty) == (
+        "Buys fit-outs only through tender portals",
+        "Yes",
+        "confirmed",
+    )
+    address = found["office_address"]
+    assert (address.label, address.value, address.source, address.certainty) == (
+        "Office address",
+        ADDRESS,
+        "property_daily",  # so call prep and the page can tell a property tool's value
+        "confirmed",
+    )
+
+
+def test_the_boosters_and_every_dampener_come_with_the_rules_words_and_their_source() -> None:
+    rules = load_rules()
+    report = card_report(briefed_northwind(), rules)
+
+    booster_words = {item.id: item.label for item in rules.criteria.boosters}
+    assert [(item.id, item.source, item.source_url) for item in report.boosters] == [
+        ("buys_strategy", "web", NEWS),
+        ("can_pay", "core_signal", CORE_SIGNAL),
+    ]
+    assert [item.label for item in report.boosters] == [
+        booster_words["buys_strategy"],
+        booster_words["can_pay"],
+    ]
+    assert report.boosters[1].evidence == "Northwind raised money in September 2026."
+
+    assert [(item.id, item.state) for item in report.dampeners] == [
+        ("procurement", "found"),
+        ("shrinking", "found"),
+        ("outsourcing", "not_found"),
+        ("financial_stress", "not_checked"),
+    ]  # a dampener with no state is left out
+    procurement, shrinking, outsourcing, stress = report.dampeners
+    assert (procurement.label, procurement.strength, procurement.source) == (
+        "Procurement red flags",
+        "moderate",
+        "web",
+    )
+    assert (procurement.evidence, procurement.date, procurement.source_url) == (
+        "Northwind buys its fit-outs through a tender portal.",
+        "2026-08",
+        NEWS,
+    )
+    assert procurement.can_reverse == "A new head of property could change it."
+    assert (shrinking.source, shrinking.waived) == ("core_signal", "A merger explains it.")
+    assert outsourcing.label == "A global or national real estate outsourcing deal"  # the rules'
+    assert (outsourcing.strength, outsourcing.evidence, stress.source_url) == (None, None, None)
+
+
+def test_a_core_signal_sign_says_core_signal() -> None:
+    lead = northwind()
+    sign = lead.card["triggers"][0]
+    growth = {
+        **sign,
+        "trigger": {
+            **sign["trigger"],
+            "id": "fast_growth",
+            "what_happened": "Northwind's headcount grew 30% in 12 months.",
+            "source_url": CORE_SIGNAL,
+        },
+    }
+    lead.card = {**lead.card, "triggers": [sign, growth]}
+    signs = card_report(lead, load_rules()).signs
+    assert [(item.kind, item.source) for item in signs] == [
+        ("lease_ending", "web"),
+        ("fast_growth", "core_signal"),
+    ]
+
+
+def sized(m2: int, **facts: Any) -> Any:
+    """Northwind's card with the score's size `m2`, estimated, and these facts changed. The
+    office's own size isn't known unless a test gives it."""
+    lead = northwind()
+    card = lead.card
+    changed = {
+        key: value if isinstance(value, bool) else value.model_dump(mode="json")
+        for key, value in facts.items()
+    }  # a Fact, or a flag like staff_from_linkedin
+    lead.card = {
+        **card,
+        "office_m2": m2,
+        "office_m2_estimated": True,
+        "facts": {**card["facts"], "office_m2": fact(None).model_dump(mode="json"), **changed},
+    }
+    return lead
+
+
+def test_the_size_from_the_staff_gives_the_numbers_the_page_writes() -> None:
+    """340 staff x 10 m² x A$1,500 per m²: about 3,400 m², about A$5.1M."""
+    size = card_report(sized(3400, staff_in_city=fact(340, SITE)), load_rules()).size
+    assert size is not None
+    assert (size.m2, size.estimated, size.basis, size.staff, size.m2_per_staff) == (
+        3400,
+        True,
+        "staff",
+        340,
+        10,
+    )
+    assert (size.fitout_aud, size.rate_per_m2_aud) == (Decimal(5_100_000), Decimal(1500))
+    assert (size.needed_by, size.source_url) == (None, SITE)
+    assert size.text == (
+        "About 3,400 m², about $5.1M fitout (estimated: 340 staff x 10 m² x $1,500 per m²)."
+    )
+    saved = size.model_dump(mode="json")
+    assert (saved["fitout_aud"], saved["rate_per_m2_aud"]) == ("5100000", "1500")  # Decimal
+
+
+def test_a_linkedin_count_is_doubled_as_the_size_rule_counts_it() -> None:
+    lead = sized(3400, staff_in_city=fact(170, SITE), staff_from_linkedin=True)
+    size = card_report(lead, load_rules()).size
+    assert size is not None
+    assert (size.basis, size.staff, size.fitout_aud) == ("staff", 340, Decimal(5_100_000))
+    assert "170 on LinkedIn x 2 = 340 staff" in (size.text or "")
+
+
+def test_the_size_from_growth_says_when_it_is_needed() -> None:
+    lead = sized(4000, size_needed_m2=fact(4000, ASX), growth_by=fact("2027-06", ASX))
+    size = card_report(lead, load_rules()).size
+    assert size is not None
+    assert (size.basis, size.needed_by, size.staff, size.m2_per_staff) == (
+        "growth",
+        "2027-06",
+        None,
+        None,
+    )
+    assert (size.fitout_aud, size.source_url) == (Decimal(6_000_000), ASX)
+
+
+def test_the_offices_own_size_and_a_saved_fitout_value() -> None:
+    rules = load_rules()
+    size = card_report(northwind(), rules).size  # the sample: 2,500 m², confirmed
+    assert size is not None
+    assert (size.m2, size.estimated, size.basis, size.staff) == (2500, False, "research", None)
+    assert (size.fitout_aud, size.source_url) == (Decimal(3_750_000), NEWS)
+    assert size.text is not None and size.text.startswith("2,500 m² (confirmed")
+
+    lead = northwind()
+    lead.card = {**lead.card, "fitout_aud": "4200000"}  # the score's own value wins
+    saved = card_report(lead, rules).size
+    assert saved is not None and saved.fitout_aud == Decimal(4_200_000)
+
+
+def test_no_size_on_the_card_gives_none_and_an_old_card_keeps_its_line() -> None:
+    rules = load_rules()
+    assert card_report(northwind(office_m2=None), rules).size is None
+
+    lead = northwind()
+    lead.card = {
+        "summary": "An older card.",
+        "office_m2": 1200,
+        "facts": {"name": "Northwind"},  # doesn't read as today's facts
+        "why_now": {"size": {"text": "About 1,200 m²."}},
+    }
+    size = card_report(lead, rules).size
+    assert size is not None
+    assert (size.m2, size.basis, size.text, size.fitout_aud) == (
+        1200,
+        "other",
+        "About 1,200 m².",
+        Decimal(1_800_000),
+    )
+
+
+def test_no_email_or_phone_number_reaches_the_new_parts() -> None:
+    """A leader or a job title holding an email address or a phone number is left out whole (a
+    name never needs one), and so is a name that is a number. Other texts are blanked."""
+    lead = briefed_northwind()
+    card = lead.card
+    roles = ["Head of Property", f"Write to {EMAIL}", f"Ring {PHONE}"]
+    lead.card = {
+        **card,
+        "facts": {
+            **card["facts"],
+            "decision_makers": [
+                leader(EMAIL, "Chief Executive Officer"),
+                leader("Dana Reid", f"Call her on {PHONE}"),
+                leader("0412 345 678", "Chief Operating Officer"),
+                leader("12345", "Director"),
+                leader("Priya Nair", "Chief Financial Officer", ASX),
+            ],
+            "contact_roles": roles,
+            "boosters": [
+                {"id": "can_pay", "evidence": f"Its results line is {PHONE}.", "source_url": ASX}
+            ],
+        },
+        "contact_roles": roles,
+        "who_they_are": [f"Its reception is on {PHONE}.", f"Write to {EMAIL} for its report."],
+        "office": {"address": f"{ADDRESS}. Reception {PHONE}", "source": "arealytics"},
+        "dampeners": [
+            {
+                "id": "procurement",
+                "state": "found",
+                "strength": "moderate",
+                "evidence": f"Tenders go to {EMAIL}.",
+                "url": NEWS,
+                "can_reverse": f"Ask {PHONE}.",
+                "waived": f"See {EMAIL}.",
+            }
+        ],
+    }
+    report = card_report(lead, load_rules())
+
+    saved = report.model_dump_json()
+    assert "@" not in saved and DIGITS not in saved and "0412" not in saved
+    assert [(person.name, person.title) for person in report.people] == [
+        ("Priya Nair", "Chief Financial Officer")
+    ]
+    assert report.contact_roles == ["Head of Property"]
+    assert report.who_they_are == [
+        "Its reception is on [number left out].",
+        "Write to [email left out] for its report.",
+    ]
+    assert report.boosters[0].evidence == "Its results line is [number left out]."
+    (dampener,) = report.dampeners
+    assert (dampener.evidence, dampener.can_reverse, dampener.waived) == (
+        "Tenders go to [email left out].",
+        "Ask [number left out].",
+        "See [email left out].",
+    )
+    address = {fact.key: fact for fact in report.facts}["office_address"]
+    assert address.value == f"{ADDRESS}. Reception [number left out]"
+
+
+def test_signal_hires_people_never_reach_the_report() -> None:
+    """Signal Hire's list stays on the card: the report's people are only those a public page
+    named. A Signal Hire staff count is still a fact's source."""
+    lead = northwind()
+    lead.card = {
+        **lead.card,
+        "signalhire_people": [
+            {"name": "Tom Hale", "title": "Head of Property", "signalhire_id": "sh-301"},
+            {"name": "Priya Nair", "title": "Chief Financial Officer", "signalhire_id": "sh-302"},
+        ],
+        "fact_sources": [{"fact": "staff_in_city", "used": "signalhire", "others": []}],
+    }
+    report = card_report(lead, load_rules())
+    assert report.people == [] and report.contact_roles == []
+    saved = report.model_dump_json()
+    assert "Tom Hale" not in saved and "Priya Nair" not in saved and "sh-30" not in saved
+    assert facts_by_key(report)["staff_in_city"].source == "signalhire"
+
+    briefed = card_report(briefed_northwind(), load_rules())  # Tom Hale is in its Signal Hire list
+    assert "Tom Hale" not in briefed.model_dump_json()
+
+
+def test_a_report_saved_before_plan_v32_still_loads() -> None:
+    """A report saved as JSON before the new parts: each reads as empty, and the rest as before.
+    Its Core Signal values said "web" then, which still reads."""
+    report = card_report(briefed_northwind(), load_rules())
+    saved = report.model_dump(mode="json")
+    for part in ("who_they_are", "people", "contact_roles", "size", "boosters", "dampeners"):
+        del saved[part]
+    old = CompanyReport.model_validate(saved)
+    assert (old.who_they_are, old.people, old.contact_roles, old.size) == ([], [], [], None)
+    assert old.boosters == [] and old.dampeners == []
+    assert (old.facts, old.signs, old.summary) == (report.facts, report.signs, report.summary)
+    assert CompanyReport.model_validate(report.model_dump(mode="json")) == report  # as saved now

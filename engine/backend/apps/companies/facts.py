@@ -59,6 +59,12 @@ NOTE_CHARS = 600  # a call note is cut to this many characters
 TEXT_CHARS = 400  # a description or a summary is cut to this many
 MAX_REPORT_SIGNS = 3  # a research report's best signs in the pack
 MAX_REPORT_FACTS = 8  # and its facts (the website is left out: HubSpot has it)
+# The report's facts the pack leaves out: the website (HubSpot has it), and PLAN-V32's three for
+# the report page's fit-out rows, so what call prep sends Claude stays as it was (TBC whether
+# call prep should use the open roles). The report's people, job titles, "Who they are", size,
+# boosters and dampeners never come in either: the pack reads only its summary, signs, facts and
+# Why now.
+REPORT_FACTS_LEFT_OUT: Final = frozenset({"website", "open_roles", "tender_only", "office_address"})
 REPORT_LABEL = "Research report"
 TIER_WORDS: Final = {"A": "an A lead", "B": "a B lead", "C": "a C lead", "discard": "discarded"}
 
@@ -380,7 +386,9 @@ async def _report_facts(
             when=when,
         )
     facts = [
-        fact for fact in report.facts if fact.source not in rules.hidden and fact.key != "website"
+        fact
+        for fact in report.facts
+        if fact.source not in rules.hidden and fact.key not in REPORT_FACTS_LEFT_OUT
     ]
     for fact in facts[:MAX_REPORT_FACTS]:
         pack.add_report(

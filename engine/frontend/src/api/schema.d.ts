@@ -5980,6 +5980,11 @@ export interface components {
          */
         CompanyReport: {
             /**
+             * Boosters
+             * @description The boosters found, as the card has them
+             */
+            boosters?: components["schemas"]["ReportBooster"][];
+            /**
              * City
              * @description The city of the office it is about
              */
@@ -5990,11 +5995,24 @@ export interface components {
              */
             company: string;
             /**
+             * Contact Roles
+             * @description Up to 5 job titles to ask for, best first, like Head of Property. No names
+             */
+            contact_roles?: string[];
+            /**
+             * Dampeners
+             * @description Every dampener the rules list, found, not found or not checked. Empty for a card made before dampeners
+             */
+            dampeners?: components["schemas"]["ReportDampener"][];
+            /**
              * Domain
              * @description Its website's domain, like northwind.com.au
              */
             domain?: string | null;
-            /** Facts */
+            /**
+             * Facts
+             * @description The facts found, each with its source. Since PLAN-V32 also open_roles, tender_only (Yes or No) and office_address, after the others
+             */
             facts?: components["schemas"]["ReportFact"][];
             /** Findings */
             findings?: components["schemas"]["ReportFinding"][];
@@ -6016,6 +6034,11 @@ export interface components {
              * @description Why the research left it out, like 'Law firm. ...'. Empty: it wasn't
              */
             left_out?: string | null;
+            /**
+             * People
+             * @description Up to 3 leaders a public page named, best first: names and job titles only. Empty when none was found, and for a report made before PLAN-V32
+             */
+            people?: components["schemas"]["ReportPerson"][];
             /**
              * Researched At
              * Format: date-time
@@ -6039,6 +6062,8 @@ export interface components {
             score: number;
             /** Signs */
             signs?: components["schemas"]["ReportSign"][];
+            /** @description The likely project. Empty when the size isn't known */
+            size?: components["schemas"]["ReportSize"] | null;
             /**
              * Summary
              * @description What happened, in one or two sentences
@@ -6049,6 +6074,11 @@ export interface components {
              * @description Levi's tier. Empty: an older card
              */
             tier?: ("A" | "B" | "C" | "discard") | null;
+            /**
+             * Who They Are
+             * @description Up to 3 short points: what the company does, where its offices are, and when it was founded, who owns it or its biggest customers. Empty for a report made before the research wrote them: the summary is then the one point
+             */
+            who_they_are?: string[];
             /** @description Empty: it wasn't written */
             why_now?: components["schemas"]["ReportWhyNow"] | null;
         };
@@ -12269,6 +12299,92 @@ export interface components {
             subject: string;
         };
         /**
+         * ReportBooster
+         * @description A booster: a fact that adds a little to the score, like hiring firms directly.
+         */
+        ReportBooster: {
+            /**
+             * Evidence
+             * @description What the note said, in one sentence
+             */
+            evidence: string;
+            /**
+             * Id
+             * @description The booster's id in the rules
+             * @example buys_strategy
+             */
+            id: string;
+            /**
+             * Label
+             * @description The booster, in the rules' words
+             */
+            label: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics" | "core_signal";
+            /** Source Url */
+            source_url?: string | null;
+        };
+        /**
+         * ReportDampener
+         * @description A dampener: a fact that takes points off the score and never removes the lead, like
+         *     buying fit-outs only through tender portals. The card lists every one the rules have, found
+         *     or not.
+         */
+        ReportDampener: {
+            /**
+             * Can Reverse
+             * @description What could reverse it, like a contract's renewal date
+             */
+            can_reverse?: string | null;
+            /**
+             * Date
+             * @description When it happened, YYYY-MM-DD or YYYY-MM
+             */
+            date?: string | null;
+            /**
+             * Evidence
+             * @description What the note said. Empty unless found
+             */
+            evidence?: string | null;
+            /**
+             * Id
+             * @description The dampener's id in the rules
+             * @example procurement
+             */
+            id: string;
+            /**
+             * Label
+             * @description The dampener, in the rules' words
+             */
+            label: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics" | "core_signal";
+            /** Source Url */
+            source_url?: string | null;
+            /**
+             * State
+             * @description found: a note shows it. not_found: it was checked and nothing showed it. not_checked: nobody could check it, so it says nothing either way
+             * @enum {string}
+             */
+            state: "found" | "not_found" | "not_checked";
+            /**
+             * Strength
+             * @description strong or moderate: how much it takes off. Empty unless found
+             */
+            strength?: ("strong" | "moderate") | null;
+            /**
+             * Waived
+             * @description Why a found dampener takes nothing off. Empty when it does
+             */
+            waived?: string | null;
+        };
+        /**
          * ReportFact
          * @description One fact of a report, with where it came from.
          */
@@ -12295,7 +12411,7 @@ export interface components {
              * @description Where the value came from
              * @enum {string}
              */
-            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics";
+            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics" | "core_signal";
             /**
              * Source Date
              * @description The page's date, YYYY-MM-DD or YYYY-MM, when known
@@ -12463,6 +12579,31 @@ export interface components {
             who: "all" | "mine" | "team";
         };
         /**
+         * ReportPerson
+         * @description A leader a public page named (PLAN-V32 choice 22): the name and job title only, with the
+         *     page that names them. Never from a contact tool's list of people, and never an email address
+         *     or a phone number.
+         */
+        ReportPerson: {
+            /**
+             * Name
+             * @description The person's full name, as the page wrote it
+             * @example Jo Sample
+             */
+            name: string;
+            /**
+             * Source Url
+             * @description The public page that names them in this role
+             */
+            source_url?: string | null;
+            /**
+             * Title
+             * @description Their job title
+             * @example Chief Financial Officer
+             */
+            title: string;
+        };
+        /**
          * ReportRow
          * @description One research of a company, as lists show it.
          */
@@ -12595,7 +12736,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics";
+            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics" | "core_signal";
             /** Source Url */
             source_url?: string | null;
             /**
@@ -12608,6 +12749,71 @@ export interface components {
              * @example Northwind is hiring 40 staff in Melbourne this year.
              */
             what_happened: string;
+        };
+        /**
+         * ReportSize
+         * @description The likely project (PLAN-V32 choices 22 and 25): the office size and fit-out value the
+         *     score used, so the lead card and the report agree, and how they were worked out. A guide, not
+         *     a quote.
+         */
+        ReportSize: {
+            /**
+             * Basis
+             * @description How the size was worked out. research: the office's own size, from a source. staff: the staff times `m2_per_staff`. growth: the size the company says it will need after its growth (`needed_by`). other: an estimate the rules made another way
+             * @enum {string}
+             */
+            basis: "research" | "staff" | "growth" | "other";
+            /**
+             * Estimated
+             * @description false only when a source gave the office's own size, confirmed
+             */
+            estimated: boolean;
+            /**
+             * Fitout Aud
+             * @description The likely fit-out value in Australian dollars: `m2` times `rate_per_m2_aud`
+             * @example 5100000
+             */
+            fitout_aud: string;
+            /**
+             * M2
+             * @description The office size the score used, in m²
+             * @example 3400
+             */
+            m2: number;
+            /**
+             * M2 Per Staff
+             * @description With basis staff: the m² for each person the rules use
+             * @example 10
+             */
+            m2_per_staff?: number | null;
+            /**
+             * Needed By
+             * @description With basis growth: when it says it needs that office, YYYY-MM or YYYY. Empty when not known, and with any other basis
+             */
+            needed_by?: string | null;
+            /**
+             * Rate Per M2 Aud
+             * @description The fit-out rate the rules use, in Australian dollars per m²
+             * @example 1500
+             */
+            rate_per_m2_aud: string;
+            /**
+             * Source Url
+             * @description The page the size rests on, if any
+             */
+            source_url?: string | null;
+            /**
+             * Staff
+             * @description With basis staff: the staff it was worked out from, a LinkedIn count already doubled. Empty otherwise
+             * @example 340
+             */
+            staff?: number | null;
+            /**
+             * Text
+             * @description The lead card's own size line, as its Why now says it. Empty when it couldn't be written
+             * @example About 3,400 m², about $5.1M fitout (estimated: 340 staff x 10 m² x $1,500 per m²).
+             */
+            text?: string | null;
         };
         /**
          * ReportWhyNow
