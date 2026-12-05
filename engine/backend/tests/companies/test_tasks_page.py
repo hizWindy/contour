@@ -5,7 +5,7 @@
 - My team: the open tasks of the owners in my HubSpot teams, me included; only mine can change;
   in no team, it is empty with words;
 - Assigned by me: only the tasks Contour made in my name for someone else, as HubSpot has them
-  now;
+  now; a pre-read a teammate sends again gives the tasks of that send as theirs;
 - the cap and its count; the 5-minute copy and Sync; a Done, a reopen and a new task show at
   once, here and on Today;
 - the access guard; no HubSpot user, no link and no HubSpot get Today's states;
@@ -23,6 +23,7 @@ import httpx
 import pytest
 from sqlalchemy import update
 
+from apps.companies.tables import MeetingForm
 from apps.companies.tasks_page import group_of
 from core.api.deps import settings_dependency
 from core.auth.models import User
@@ -32,6 +33,7 @@ from core.hubspot.tasks import TaskItem, exact_ms
 from tests.companies.helpers import API, add, company
 from tests.companies.test_call_notes_api import notes_settings
 from tests.companies.test_call_notes_history import a_note
+from tests.companies.test_meeting_send import a_draft
 from tests.companies.test_meetings_api import form, melbourne
 from tests.companies.test_today import DayMeetings, signed_in
 from tests.core.auth_world import START, World, make_platform_admin
@@ -39,6 +41,7 @@ from tests.core.hubspot_fake import FakeHubSpot
 
 pytestmark = pytest.mark.integration
 TASKS = f"{API}/assistant/tasks"
+FORMS = f"{API}/meetings/forms"
 TODAY = f"{API}/assistant/today"
 # START is 8 pm on Wednesday 4 Nov 2026 in Melbourne. Mia Sample is HubSpot owner o1, in the
 # team Sample Sales with Lee Sample (o2). Jo Sample (o3) is in another team.
@@ -329,6 +332,60 @@ async def test_assigned_by_me_lists_only_tasks_contour_made_in_my_name_for_someo
         "511": ("Lee Sample", False),
     }
     assert found["done"] == [] and found["more"] == 0
+
+
+async def test_a_pre_read_sent_again_by_a_teammate_gives_the_tasks_of_that_send_as_theirs(
+    world: World, hubspot: FakeHubSpot
+) -> None:
+    """Mia sends a pre-read to Lee; Lee sends it again to Jo (in another team). Jo's task is
+    Lee's to see as given, not Mia's, though Mia sent the pre-read first."""
+    await a_copy(world)
+    pre_read = a_draft()
+    await add(world, pre_read)
+    before = set(hubspot.tasks)
+
+    def made_for(owner: str) -> str:
+        [task_id] = [
+            task_id
+            for task_id, task in hubspot.tasks.items()
+            if task_id not in before and task.properties.get("hubspot_owner_id") == owner
+        ]
+        return task_id
+
+    async def send(client: httpx.AsyncClient, owner: str) -> None:
+        body = {"owner_ids": [owner], "emails": [], "email_them": False}
+        sent = await client.post(f"{FORMS}/{pre_read.id}/send", json=body)
+        assert sent.status_code == 200, sent.text
+
+    async with (
+        signed_in(world, "mia", owner="o1") as (mias, mia),
+        signed_in(world, "lee", owner="o2") as (lees, lee),
+    ):
+        await send(mias, "o2")
+        await send(lees, "o3")
+        lee_task, jo_task = made_for("o2"), made_for("o3")
+        mine = await tasks_of(mias, view="assigned")
+        theirs = await tasks_of(lees, view="assigned")
+        lee_opens = await lees.get(f"{TASKS}/{jo_task}")
+        mia_opens = await mias.get(f"{TASKS}/{jo_task}")
+        mia_opens_lees = await mias.get(f"{TASKS}/{lee_task}")
+    assert [task["id"] for task in mine["tasks"]] == [lee_task]  # not Jo's: Lee gave that one
+    assert [(task["id"], task["owner"]["name"]) for task in theirs["tasks"]] == [
+        (jo_task, "Jo Sample")
+    ]
+    assert lee_opens.status_code == 200, lee_opens.text
+    assert lee_opens.json()["made_by"] == "Lee Sample"
+    assert (mia_opens.status_code, mia_opens.json()["code"]) == (403, "task_not_open")
+    assert mia_opens_lees.status_code == 200, mia_opens_lees.text
+    assert mia_opens_lees.json()["made_by"] == "Mia Sample"
+    # The pre-read keeps who first sent it to each person, for Today too.
+    async with world.factory() as session:
+        stored = await session.get(MeetingForm, pre_read.id)
+    assert stored is not None
+    assert {line["owner_id"]: line["by"] for line in stored.sent_to} == {
+        "o2": str(mia.id),
+        "o3": str(lee.id),
+    }
 
 
 # --- Kept for 5 minutes, and changes made here show at once ---------------------------------------

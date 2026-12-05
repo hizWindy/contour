@@ -44,8 +44,8 @@ from apps.companies.schemas import (
     FormEmailPreview,
     FormFact,
     FormPerson,
-    FormRecipient,
     FormSummary,
+    SentRecipient,
     TaskSendState,
     recipient_display_name,
 )
@@ -428,12 +428,12 @@ async def _resolve_owners(
 
 def _prior_recipients(
     form: MeetingForm,
-) -> tuple[dict[str, FormRecipient], dict[str, FormRecipient], list[FormRecipient]]:
+) -> tuple[dict[str, SentRecipient], dict[str, SentRecipient], list[SentRecipient]]:
     """Prior recipients on the current sent version, empty while the form is a draft."""
     if form.status != "sent":
         return {}, {}, []
     recipients = [
-        FormRecipient.model_validate(item)
+        SentRecipient.model_validate(item)
         for item in (form.sent_to or [])
         if isinstance(item, dict)
     ]
@@ -679,13 +679,13 @@ async def _run_hubspot_write(
 
 
 def _merge_sent_to(
-    prior_list: Sequence[FormRecipient],
-    updates_by_owner: dict[str, FormRecipient],
-    updates_by_addr: dict[str, FormRecipient],
-    extras: Sequence[FormRecipient],
+    prior_list: Sequence[SentRecipient],
+    updates_by_owner: dict[str, SentRecipient],
+    updates_by_addr: dict[str, SentRecipient],
+    extras: Sequence[SentRecipient],
 ) -> list[dict[str, object]]:
     """Merges prior recipients with newly sent/updated recipients cleanly without duplicates."""
-    merged: list[FormRecipient] = []
+    merged: list[SentRecipient] = []
     consumed_owners: set[str] = set()
     consumed_addrs: set[str] = set()
 
@@ -696,24 +696,26 @@ def _merge_sent_to(
             consumed_owners.add(old.owner_id)
             if upd.address:
                 consumed_addrs.add(upd.address.lower())
-            cur = FormRecipient(
+            cur = SentRecipient(
                 owner_id=old.owner_id,
                 name=upd.name or old.name,
                 address=upd.address or old.address,
                 at=upd.at or old.at,
                 task=upd.task if upd.task != "none" else old.task,
                 email=old.email or upd.email,
+                by=old.by,  # who first sent it to them (PLAN-V33)
             )
         elif old.address and old.address.lower() in updates_by_addr:
             upd = updates_by_addr[old.address.lower()]
             consumed_addrs.add(old.address.lower())
-            cur = FormRecipient(
+            cur = SentRecipient(
                 owner_id=old.owner_id,
                 name=upd.name or old.name,
                 address=old.address,
                 at=upd.at or old.at,
                 task=old.task,
                 email=old.email or upd.email,
+                by=old.by,
             )
         merged.append(cur)
 
@@ -772,7 +774,7 @@ async def _send_once(
     was_sent = locked.status == "sent"
     prior_by_owner, prior_by_addr, prior_list = _prior_recipients(locked)
 
-    def _prior_for_owner(target: OwnerTarget) -> FormRecipient | None:
+    def _prior_for_owner(target: OwnerTarget) -> SentRecipient | None:
         return prior_by_owner.get(target.owner_id) or (
             prior_by_addr.get(target.address) if target.address else None
         )
@@ -824,11 +826,8 @@ async def _send_once(
     email_doc = form_email(locked, settings)
     form_id, version = locked.id, locked.version
     deal_id = None if lead_only else await one_open_deal(session, locked.company_key)
-    rep_owner_id = (
-        await writer.owner_of(session, auth.user.id if auth is not None else None)
-        if not lead_only
-        else None
-    )
+    sender_id = auth.user.id if auth is not None else None  # who gives the tasks (PLAN-V33)
+    rep_owner_id = await writer.owner_of(session, sender_id) if not lead_only else None
     t_subject = task_subject(locked)
     t_due = task_due(locked, now)
     t_body = task_body(locked, settings)
@@ -896,6 +895,7 @@ async def _send_once(
                         kind="todo",
                         priority="medium",
                         owner_id=t.owner_id,
+                        made_by=sender_id,
                     )
                     for t in pending_task_owners
                 ],
@@ -943,35 +943,37 @@ async def _send_once(
     if locked is None:
         raise form_not_found()
 
-    updates_by_owner: dict[str, FormRecipient] = {}
-    updates_by_addr: dict[str, FormRecipient] = {}
+    updates_by_owner: dict[str, SentRecipient] = {}
+    updates_by_addr: dict[str, SentRecipient] = {}
     for t in owner_targets:
         prior = _prior_for_owner(t)
         if prior is not None and t.owner_id not in task_outcomes and t.address not in emailed_set:
             continue
         emailed_now = t.address in emailed_set
-        updates_by_owner[t.owner_id] = FormRecipient(
+        updates_by_owner[t.owner_id] = SentRecipient(
             owner_id=t.owner_id,
             name=t.name,
             address=t.address if (emailed_now or (prior and prior.email)) else None,
             at=now,
             task=task_outcomes.get(t.owner_id, prior.task if prior else "none"),
             email=emailed_now or bool(prior and prior.email),
+            by=sender_id,  # kept only for someone new: the merge keeps who sent it first
         )
 
-    extras: list[FormRecipient] = []
+    extras: list[SentRecipient] = []
     for addr in clean_emails:
         prior = prior_by_addr.get(addr)
         emailed_now = addr in emailed_set
         if prior is not None and not emailed_now:
             continue
-        rec = FormRecipient(
+        rec = SentRecipient(
             owner_id=None,
             name=extra_names.get(addr) or (prior.name if prior else None),
             address=addr,
             at=now,
             task=prior.task if prior else "none",
             email=emailed_now or bool(prior and prior.email),
+            by=sender_id,
         )
         updates_by_addr[addr] = rec
         extras.append(rec)
@@ -980,7 +982,7 @@ async def _send_once(
     locked.sent_to = _merge_sent_to(base_prior, updates_by_owner, updates_by_addr, extras)
     if not was_sent or locked.version != version:
         locked.sent_at = now
-        locked.sent_by = auth.user.id if auth is not None else None
+        locked.sent_by = sender_id
     if locked.version == version:
         locked.status = "sent"
         if copy_state is not None:
@@ -1030,7 +1032,7 @@ async def _retry_once(
     if form.status != "sent":
         raise not_ready()
     recipients = [
-        FormRecipient.model_validate(item)
+        SentRecipient.model_validate(item)
         for item in (form.sent_to or [])
         if isinstance(item, dict)
     ]
@@ -1044,6 +1046,9 @@ async def _retry_once(
         raise hubspot_writes_off(hs_ready.waiting_for)
 
     failed_owners = [r.owner_id for r in failed if r.owner_id is not None]
+    # Who gave each task: whoever first sent the pre-read to that person (PLAN-V33), else, on an
+    # older row, the pre-read's sender.
+    givers = {r.owner_id: r.by or form.sent_by for r in failed if r.owner_id is not None}
     existing_row = (
         await session.get(HubSpotWrite, form.hubspot_write_id)
         if form.hubspot_write_id is not None
@@ -1091,6 +1096,7 @@ async def _retry_once(
                     kind="todo",
                     priority="medium",
                     owner_id=oid,
+                    made_by=givers.get(oid),
                 )
                 for oid in failed_owners
             ],
@@ -1129,10 +1135,10 @@ async def _retry_once(
     if locked is None:
         raise form_not_found()
 
-    updated_list: list[FormRecipient] = []
+    updated_list: list[SentRecipient] = []
     still_failed_names: list[str] = []
     for r in [
-        FormRecipient.model_validate(item)
+        SentRecipient.model_validate(item)
         for item in (locked.sent_to or [])
         if isinstance(item, dict)
     ]:

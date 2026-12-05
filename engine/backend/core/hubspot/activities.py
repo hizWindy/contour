@@ -288,6 +288,14 @@ class TaskIn(BaseModel):
     kind: TaskKind = "todo"
     priority: TaskPriority = "medium"
     owner_id: str | None = Field(None, description="Who it is for. None: the rep")
+    made_by: uuid.UUID | None = Field(
+        None,
+        description=(
+            "Who gave the task in Contour, when the project knows (PLAN-V33): their account. It "
+            "stays in the write's log, so the Tasks page knows whose task it gave. Never sent to "
+            "HubSpot"
+        ),
+    )
 
 
 class FyiIn(BaseModel):

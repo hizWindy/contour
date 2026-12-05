@@ -1206,6 +1206,19 @@ class FormRecipient(Out):
         return data
 
 
+class SentRecipient(FormRecipient):
+    """One person in a pre-read's `sent_to`, as the row keeps them (PLAN-V33): as the answer shows
+    them, and who sent it to them. An answer never shows `by`: it reads `FormRecipient`."""
+
+    by: uuid.UUID | None = Field(
+        None,
+        description=(
+            "Who first sent it to this person, on this version: their Contour account. null on "
+            "an older row: the pre-read's `sent_by`"
+        ),
+    )
+
+
 def recipient_display_name(recipient: FormRecipient) -> str:
     """Short name shown in UI chips/rows, falling back cleanly if name is absent."""
     if recipient.name:

@@ -13,7 +13,20 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import String, and_, func, literal, or_, select, union_all
+from sqlalchemy import (
+    DateTime,
+    String,
+    and_,
+    cast,
+    column,
+    exists,
+    func,
+    literal,
+    or_,
+    select,
+    union_all,
+)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import ColumnElement
 
@@ -151,25 +164,55 @@ class SentPreRead:
     company_key: str
 
 
+def sent_to_me_by_someone(
+    address: str,
+    owner_id: str | None,
+    *,
+    not_by: uuid.UUID,
+    since: datetime,
+    until: datetime,
+) -> ColumnElement[bool]:
+    """Someone else sent the pre-read to me from `since` up to `until` (PLAN-V33): its line for me
+    in `sent_to` (by my address, my older `email`, or my HubSpot user) says when I got it (`at`)
+    and who first sent it to me (`by`). A teammate may send someone's pre-read again, so the
+    pre-read's own `sent_at` and `sent_by` are only for an older line without them."""
+    entry = func.jsonb_array_elements(MeetingForm.sent_to).table_valued(column("value", JSONB))
+    line = entry.c.value
+    for_me = [line["address"].astext == address, line["email"].astext == address]
+    if owner_id is not None:
+        for_me.append(line["owner_id"].astext == owner_id)
+    got_at = func.coalesce(cast(line["at"].astext, DateTime(timezone=True)), MeetingForm.sent_at)
+    sent_by = func.coalesce(line["by"].astext, cast(MeetingForm.sent_by, String))
+    return exists(
+        select(literal(1))
+        .select_from(entry)
+        .where(
+            or_(*for_me),
+            got_at >= since,
+            got_at <= until,
+            sent_by.is_distinct_from(str(not_by)),
+        )
+    )
+
+
 async def pre_reads_sent(
     session: AsyncSession,
     *,
-    to_me: ColumnElement[bool],
+    address: str,
+    owner_id: str | None,
     not_by: uuid.UUID,
     leads: bool,
     since: datetime,
     until: datetime,
     limit: int,
 ) -> list[SentPreRead]:
-    """The pre-reads sent to me (`to_me`) from `since` up to `until`, by when they were sent, the
-    newest first, at most `limit`, but the ones `not_by` sent. `leads` False: none on a Lead
-    Finder lead."""
+    """The pre-reads someone else sent to me (by my address or my HubSpot user) from `since` up to
+    `until`, the newest sent first, at most `limit`: not the ones `not_by` (me) sent me. `leads`
+    False: none on a Lead Finder lead."""
     where = [
         MeetingForm.status == "sent",
-        MeetingForm.sent_at >= since,
-        MeetingForm.sent_at <= until,
-        to_me,
-        MeetingForm.sent_by.is_distinct_from(not_by),
+        sent_to_me(address, owner_id),  # a quick check first: I'm on it at all
+        sent_to_me_by_someone(address, owner_id, not_by=not_by, since=since, until=until),
     ]
     if not leads:
         where.append(MeetingForm.company_key.not_like("lead:%"))
