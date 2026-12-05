@@ -13,6 +13,10 @@ import {
   set, and the computer's setting when it is not. There is no loading spinner: a loading toast
   shows a still clock, because nothing may loop. Its buttons (Undo, Open) are 32px with a mouse
   and 44px on a touch screen, like every other button (PLAN-V23 T4-5).
+
+  On a phone, toasts sit above the Menu at the bottom and any bar a page pins there, so they never
+  cover a button (PLAN-V33 choice 38): `--toast-bottom` (index.css) is set under 640px only, and
+  Sonner keeps its own 24px (16px in its phone layout, up to 600px) without it.
 */
 function subscribeToTheme(onChange: () => void) {
   const observer = new MutationObserver(onChange)
@@ -55,6 +59,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
           fontFamily: "var(--font-sans)",
         } as React.CSSProperties
       }
+      offset={{ bottom: "var(--toast-bottom, 24px)" }}
+      mobileOffset={{ bottom: "var(--toast-bottom, 16px)" }}
       toastOptions={{
         classNames: {
           toast: "text-ui! shadow-float! font-sans!",

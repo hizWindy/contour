@@ -9,7 +9,23 @@
  * it changes (`RollingNumber`, by its own file, so a count in the first visit pulls in no other
  * part of the motion kit). Folded to icons, the menu hides it.
  */
+import { Suspense } from 'react'
 import { RollingNumber } from '@/components/motion/rolling-number'
+import type { NavItem } from './nav'
+
+/**
+ * A page's count at the end of its row (`NavItem.count`), if it has one, in the side menu and in
+ * the phone's Menu alike. Its code may load late (Call logs' does), so it draws nothing until it
+ * is there.
+ */
+export function PageCount({ item }: { item: NavItem }) {
+  const Count = item.count
+  return Count ? (
+    <Suspense fallback={null}>
+      <Count />
+    </Suspense>
+  ) : null
+}
 
 export interface MenuCountProps {
   value: number

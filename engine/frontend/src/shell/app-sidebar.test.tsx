@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ASSISTANT } from '@/apps/assistant/module'
 import { LEAD_FINDER } from '@/apps/lead-finder/module'
 import { PLANNED } from '@/modules'
 import { routes } from '@/router'
@@ -109,6 +110,70 @@ describe('the menu folded to icons', () => {
     for (const item of LEAD_FINDER.pages) {
       expect(group.getByRole('link', { name: item.label })).toHaveAttribute('href', item.to)
     }
+  })
+})
+
+/*
+  PLAN-V33 T1-1 (choice 7): one rhythm. The projects with pages sit in the plain rows' column, with
+  its gap (2px with a mouse, 4px on touch) and no padding of their own, open and folded alike. The
+  gap is bigger only above "To be developed" (its own padding) and above the foot.
+  `scripts/menu-gaps.js` measures the gaps in a real browser.
+*/
+describe('one rhythm in the menu (PLAN-V33 T1-1)', () => {
+  /** The column of rows: the parent of Home's list. */
+  function column(): HTMLElement {
+    const list = mainMenu().getByRole('link', { name: 'Home' }).closest('ul')
+    const parent = list?.parentElement
+    if (!parent) throw new Error('No column round the plain rows')
+    return parent
+  }
+
+  function expectOneColumn() {
+    const rows = column()
+    expect(rows).toHaveClass('flex', 'flex-col', 'gap-0.5', 'touch:gap-1')
+    for (const name of [ASSISTANT.name, LEAD_FINDER.name]) {
+      // Still a group named by its project, as a screen reader hears it.
+      const group = mainMenu().getByRole('group', { name })
+      expect(group.parentElement).toBe(rows)
+      expect(group).toHaveClass('p-0')
+      expect(group).not.toHaveClass('p-2')
+    }
+    // The bigger gap stays above "To be developed": a group of its own, with its own padding.
+    const planned = mainMenu().getByRole('group', { name: 'To be developed' })
+    expect(planned.parentElement).not.toBe(rows)
+    expect(planned).toHaveClass('p-2', 'gap-0.5', 'touch:gap-1')
+  }
+
+  it('puts the projects in the plain rows column, their pages 2px under their row', async () => {
+    asLaptop()
+    renderAt('/runs')
+    await screen.findByRole('heading', { level: 1, name: 'Runs' }, { timeout: LAZY })
+    expect(document.querySelector('[data-slot=sidebar]')).toHaveAttribute('data-state', 'expanded')
+    expectOneColumn()
+
+    // A project's row and its pages: one column with the rows' gap, and no padding round the pages.
+    const row = mainMenu().getByRole('button', { name: LEAD_FINDER.name })
+    const item = row.closest('li')
+    expect(item).toHaveClass('flex', 'flex-col', 'gap-0.5', 'touch:gap-1')
+    const pages = item?.querySelector('[data-slot=sidebar-menu-sub]')
+    expect(pages).toHaveClass('py-0')
+    expect(pages).not.toHaveClass('py-0.5')
+    expect(mainMenu().getByRole('link', { name: 'Runs' })).toHaveClass('h-8', 'touch:h-11')
+
+    // "To be developed": the rows' height on touch, and its words 36px in, where theirs start.
+    expect(mainMenu().getByRole('button', { name: /To be developed/ })).toHaveClass(
+      'h-8',
+      'touch:h-11',
+      'pl-9',
+    )
+  })
+
+  it('keeps the same column and classes folded to icons', async () => {
+    // A tablet: the menu starts folded.
+    renderAt('/runs')
+    await screen.findByRole('heading', { level: 1, name: 'Runs' }, { timeout: LAZY })
+    expect(document.querySelector('[data-slot=sidebar]')).toHaveAttribute('data-state', 'collapsed')
+    expectOneColumn()
   })
 })
 

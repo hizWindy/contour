@@ -5,10 +5,18 @@
  */
 import { render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { useBarRoom } from './use-bar-room'
+import { useBarRoom, usePageBar, type BottomPart } from './use-bar-room'
 
-function Bar({ active = true, height }: { active?: boolean; height?: number }) {
-  const room = useBarRoom(active)
+function Bar({
+  active = true,
+  height,
+  part = 'bar',
+}: {
+  active?: boolean
+  height?: number
+  part?: BottomPart
+}) {
+  const room = useBarRoom(active, part)
   return (
     <div
       ref={(node) => {
@@ -75,5 +83,52 @@ describe('the room above a bar at the bottom', () => {
       </>,
     )
     expect(padding()).toBe('76px')
+  })
+})
+
+/** Says whether a page pins its own bar, as the phone's Menu reads it. */
+function PageBarSign() {
+  return <p data-testid="page-bar">{usePageBar() ? 'a bar' : 'no bar'}</p>
+}
+
+function pageBar(): string {
+  return document.querySelector('[data-testid=page-bar]')?.textContent ?? ''
+}
+
+// PLAN-V33 T5-4 (choice 37): the phone's Menu keeps its room the same way, but isn't a bar.
+describe("the phone's Menu at the bottom", () => {
+  it('keeps its room, but never counts as a page bar', () => {
+    const { rerender, unmount } = render(
+      <>
+        <PageBarSign />
+        <Bar part="menu" height={60} />
+      </>,
+    )
+    expect(barHeight()).toBe('60px')
+    expect(padding()).toBe('76px')
+    expect(pageBar()).toBe('no bar')
+
+    // A page pins its own bar: the Menu reads it at once (it hides there).
+    rerender(
+      <>
+        <PageBarSign />
+        <Bar part="menu" height={60} />
+        <Bar height={92.5} />
+      </>,
+    )
+    expect(pageBar()).toBe('a bar')
+    expect(barHeight()).toBe('93px')
+
+    rerender(
+      <>
+        <PageBarSign />
+        <Bar part="menu" height={60} />
+        <Bar height={92.5} active={false} />
+      </>,
+    )
+    expect(pageBar()).toBe('no bar')
+    expect(barHeight()).toBe('60px')
+    unmount()
+    expect(barHeight()).toBe('')
   })
 })
