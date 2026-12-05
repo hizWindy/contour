@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input'
 import { Kbd } from '@/components/ui/kbd'
 import { Textarea } from '@/components/ui/textarea'
 import { isMac } from '@/lib/platform'
+import { useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import type { BarSnapshot } from '../voice/bar-session'
 import { useVKeyOn } from '../voice/v-switch'
@@ -34,6 +35,7 @@ import {
   LEAVE_BOX,
   LISTENING,
   LISTENING_SEND_IT,
+  LISTENING_SEND_IT_TOUCH,
   SEND,
   SPEAK,
   TYPE_CHANGE,
@@ -301,10 +303,14 @@ export function HintBar({
 
 // --- The strips at the card's foot --------------------------------------------------------------
 
+/** Touch mode, as the CSS `touch` variant has it (`styles/index.css`): the key hints are hidden. */
+const TOUCH = '(pointer: coarse), (max-width: 639px)'
+
 /**
  * While the card listens with its own mic (PLAN-V33 choice 13): the words only, with no countdown,
  * since it listens until the card closes. A screen reader hears them once, as the card's
- * description (`id`).
+ * description (`id`). In touch mode, where the card hides its key hints, they name the button to
+ * tap instead of Enter (`touchWords`, from T2-6's check), as the voice bar's hint names Done.
  *
  * While the rep holds the listening back for a while (`held`: typing in a box, or a box's own
  * mic), the strip keeps its line, empty and hidden from a screen reader, so the card, centred on
@@ -313,20 +319,24 @@ export function HintBar({
 export function ListenStrip({
   id,
   words = LISTENING_SEND_IT,
+  touchWords = LISTENING_SEND_IT_TOUCH,
   held = false,
 }: {
   id: string
   /** What to say: "send it" on the review card, "yes" on the research card (PLAN-V27 T4-2). */
   words?: string
+  /** The same in touch mode, with the button to tap. */
+  touchWords?: string
   held?: boolean
 }) {
+  const touch = useMediaQuery(TOUCH)
   return (
     <div
       data-slot={held ? 'card-listen-held' : 'card-listen'}
       className={held ? 'invisible' : undefined}
     >
       <p id={id} className="text-ui text-muted-foreground">
-        {words}
+        {touch ? touchWords : words}
       </p>
     </div>
   )

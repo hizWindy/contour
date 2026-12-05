@@ -50,6 +50,8 @@ const RESEARCH = '/api/v1/companies/assistant/research'
 const LEAD_ID = '6a1f0000-0000-4000-8000-000000000001'
 const QUESTION = 'Research Northwind? About US$0.38.'
 const LISTENING_YES = "Listening. Say 'yes', or press Enter."
+/** In touch mode, where the card hides its key hints (from T2-6's check; TBC). */
+const LISTENING_YES_TOUCH = "Listening. Say 'yes', or tap Start research."
 /** The 5 seconds a spoken "yes" waits, as the line beside Undo says them at the start. */
 const STARTING = 'Starting research in 5 s.'
 
@@ -835,6 +837,17 @@ describe('"yes" by voice', () => {
       expect(posts()).toHaveLength(1)
     })
     expect(mic.tools).toHaveLength(1)
+  })
+
+  it('in touch mode, the strip names Start research to tap instead of Enter', async () => {
+    asPhone()
+    const { mic } = show(researchCommand(), { source: 'mic' })
+    const found = await card()
+    await micOn(mic)
+    expect(await within(found).findByText(LISTENING_YES_TOUCH)).toBeInTheDocument()
+    expect(found).toHaveAccessibleDescription(LISTENING_YES_TOUCH)
+    expect(within(found).queryByText(LISTENING_YES)).toBeNull()
+    expect(within(found).getByRole('button', { name: 'Start research' })).toBeInTheDocument()
   })
 
   it('Undo in the 5 seconds starts nothing: the card stays, its mic is over, and Enter starts at once', async () => {

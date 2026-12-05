@@ -65,6 +65,7 @@ import {
   CLOSE,
   ITS_NEW,
   LISTENING_YES,
+  LISTENING_YES_TOUCH,
   NO_NAME,
   SAY_YES,
   sayYesWords,
@@ -567,7 +568,9 @@ export function ResearchCard({
             />
           ) : null}
           {problem ? <PartProblem>{problem}</PartProblem> : null}
-          {listening ? <ListenStrip id={stripId} words={LISTENING_YES} /> : null}
+          {listening ? (
+            <ListenStrip id={stripId} words={LISTENING_YES} touchWords={LISTENING_YES_TOUCH} />
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3">
           {held ? (

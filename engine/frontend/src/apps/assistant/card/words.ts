@@ -274,6 +274,11 @@ export const SAY_SEND_IT = "Say 'send it' or press Enter"
  * listens until it closes. A screen reader hears it once, with the read-back.
  */
 export const LISTENING_SEND_IT = "Listening. Say 'send it', or press Enter."
+/**
+ * The same in touch mode (a phone, or a screen tapped with a finger), where the card hides its key
+ * hints: Send is the button's own name (from PLAN-V33 T2-6's check; TBC).
+ */
+export const LISTENING_SEND_IT_TOUCH = "Listening. Say 'send it', or tap Send."
 
 /**
  * "Send it" or "cancel" said in a conversation while the rep types in one of the card's boxes

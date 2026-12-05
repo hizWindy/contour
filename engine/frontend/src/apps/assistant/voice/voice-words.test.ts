@@ -14,8 +14,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-import { LISTENING_YES } from '../card/research-words'
-import { LISTENING_SEND_IT } from '../card/words'
+import { LISTENING_YES, LISTENING_YES_TOUCH } from '../card/research-words'
+import { LISTENING_SEND_IT, LISTENING_SEND_IT_TOUCH } from '../card/words'
 import {
   CANCEL,
   DONE,
@@ -175,6 +175,11 @@ describe('the voice’s words (PLAN-V33 "Words on screen")', () => {
     expect(LISTENING_YES).toBe("Listening. Say 'yes', or press Enter.")
     expect(LISTENING).toBe('Listening')
   })
+
+  it('the same strips in touch mode name the button to tap, as the bar names Done (TBC)', () => {
+    expect(LISTENING_SEND_IT_TOUCH).toBe("Listening. Say 'send it', or tap Send.")
+    expect(LISTENING_YES_TOUCH).toBe("Listening. Say 'yes', or tap Start research.")
+  })
 })
 
 describe('what the voice and the cards never say', () => {
@@ -201,7 +206,9 @@ describe('what the voice and the cards never say', () => {
       PAUSE_OR_ENTER,
       PAUSE_OR_TAP,
       LISTENING_SEND_IT,
+      LISTENING_SEND_IT_TOUCH,
       LISTENING_YES,
+      LISTENING_YES_TOUCH,
     ]) {
       expect(said).toContain(words)
     }

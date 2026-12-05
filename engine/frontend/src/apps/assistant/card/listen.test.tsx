@@ -17,7 +17,7 @@ import { FakeMic } from '@/apps/companies/call-notes/mic/fake-mic'
 import type { VoiceToolMaker } from '@/apps/companies/call-notes/mic/voice-tool'
 import { mockApi, type Answer } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
-import { asLaptop } from '@/test/screen'
+import { asLaptop, asPhone } from '@/test/screen'
 import { TIMES } from '../voice/bar-session'
 import { CANCEL_WORDS, SEND_WORDS, sendOrCancel } from './draft'
 import { API, CLOCK, command, NORTHWIND, options, SAM, taskCommand, write } from './fixtures'
@@ -27,6 +27,8 @@ import { CARD_TIMES, type CardTimes } from './times'
 import { closeCard, openCard } from './store'
 
 const LISTENING = "Listening. Say 'send it', or press Enter."
+/** In touch mode, where the card hides its key hints (from T2-6's check; TBC). */
+const LISTENING_TOUCH = "Listening. Say 'send it', or tap Send."
 const TASK_WORDS = 'Add a task to send Sample Logistics the quote on Friday'
 const TASK_CARD = 'Add a task for you: send Sample Logistics the quote, due Fri 27 Nov.'
 const SENDING = 'Adding the task in HubSpot'
@@ -773,6 +775,21 @@ describe('the strip, and Enter', () => {
     // Still there, unchanged, a minute on: it counts nothing down.
     await wait(60_000)
     expect(strip(card)).toHaveTextContent(LISTENING)
+  })
+
+  it('in touch mode, it names Send to tap instead of Enter, whose key hint the card hides', async () => {
+    vi.useFakeTimers(CLOCK)
+    asPhone()
+    const { mic } = show()
+    const card = await screen.findByRole('dialog', { name: TASK_CARD })
+    await waitFor(() => {
+      expect(strip(card)).toHaveTextContent(LISTENING_TOUCH)
+    })
+    await waitFor(() => {
+      expect(mic.tools.at(-1)?.started).toBe(true)
+    })
+    expect(card).toHaveAccessibleDescription(LISTENING_TOUCH)
+    expect(within(card).getByRole('button', { name: 'Send' })).toBeInTheDocument()
   })
 
   it('Enter does nothing for the first half second, then sends, while it listens', async () => {

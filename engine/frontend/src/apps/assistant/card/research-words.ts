@@ -24,6 +24,8 @@ export const WHAT_WE_KNOW = 'What we know'
 export const SAY_YES = "Say 'yes' or press Enter"
 /** The card's strip while it listens with its own mic, like the review card's (PLAN-V33 T2-5). */
 export const LISTENING_YES = "Listening. Say 'yes', or press Enter."
+/** The same in touch mode, where the card hides its key hints (from PLAN-V33 T2-6's check; TBC). */
+export const LISTENING_YES_TOUCH = "Listening. Say 'yes', or tap Start research."
 /** A turn said to the card in a conversation that isn't yes or no. */
 export function sayYesWords(name: string): string {
   return `Say 'yes' to research ${name}, or 'cancel'.`
