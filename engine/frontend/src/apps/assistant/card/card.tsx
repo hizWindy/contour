@@ -33,7 +33,8 @@
  *   one mic runs at a time: it waits while the conversation's mic, V's change or a box's own mic is
  *   on, and while the rep types in a box, until the focus leaves it (its strip keeps its line, so
  *   the card doesn't move). Other keys and clicks don't stop it. Send, Cancel and Esc (as it
- *   closes the card) do, and so do 2 minutes with no words and a hidden tab, even while it waits.
+ *   closes the card) do, and so do 2 minutes with no words and a hidden tab, even while the rep
+ *   holds it back.
  * - **When a name goes wrong** (PLAN-V23 T1-6): the company part says it ("new in HubSpot", "isn't
  *   in HubSpot", with Add to HubSpot), so the server's paragraph above leaves those lines out.
  *   Unclear words spoken on the card wait in its strip's text line, as in the bar.
@@ -530,11 +531,10 @@ function DraftCard({
   // One mic at a time (choice 13): the card's own listening waits while the conversation's mic is
   // on, while V's change listens, and while a box's own mic does. If the conversation stops, the
   // card's own listening takes over.
-  const listening =
-    canListen && open && !listenOver && !barMicOn && voice === null && !typedIn && !otherMic
+  const ownTurn = canListen && open && !listenOver && !barMicOn && voice === null
+  const listening = ownTurn && !typedIn && !otherMic
   // Held back for a while by the rep, by typing or a box's own mic: the strip keeps its line.
-  const heldBack =
-    canListen && open && !listenOver && !barMicOn && voice === null && (typedIn || otherMic)
+  const heldBack = ownTurn && (typedIn || otherMic)
   const [saveProblem, setSaveProblem] = useState<string | null>(null)
   const armed = useRef(false)
   const closing = useRef<'send' | 'cancel' | null>(null)
@@ -1226,10 +1226,11 @@ function DraftCard({
     }
   }, [canListen, open])
 
-  // A hidden tab ends it for good, even while it is held back: it never opens the mic again by
-  // itself after the rep has left the page (choice 13).
+  // A hidden tab ends it for good while the rep holds it back too, so leaving the box never opens
+  // the mic by itself after the rep has left the page (choice 13). While the conversation's mic or
+  // V's change has the turn, their own rules for a hidden page apply, and the card takes over after.
   useEffect(() => {
-    if (!canListen || !open) return undefined
+    if (!heldBack) return undefined
     const onPage = (): void => {
       if (document.visibilityState === 'hidden') setListenOver(true)
     }
@@ -1237,7 +1238,7 @@ function DraftCard({
     return () => {
       document.removeEventListener('visibilitychange', onPage)
     }
-  }, [canListen, open])
+  }, [heldBack])
 
   // V's session goes with the card.
   useEffect(

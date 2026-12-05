@@ -326,6 +326,37 @@ describe('the card in a conversation (T2-3)', () => {
     })
   })
 
+  it('a hidden tab on a laptop leaves the conversation on, and the card still takes over after Stop', async () => {
+    vi.useFakeTimers(CLOCK)
+    const { mic, user } = page({ [TASK_WORDS]: taskCommand() })
+    await listening()
+    await say(mic, TASK_WORDS)
+    const card = await screen.findByRole('dialog', { name: TASK_CARD })
+    await waitFor(() => {
+      expect(strip(card)).toHaveTextContent('Listening')
+    })
+    const shown = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    shown.mockReturnValue('visible')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    // The conversation's own rule: a laptop listens on (PLAN-V24 choice 15).
+    expect(mic.live()).toBe(1)
+    await user.click(within(card).getByRole('button', { name: /^Stop/ }))
+    await waitFor(() => {
+      expect(card.querySelector('[data-slot=card-listen]')).toHaveTextContent(LISTENING)
+    })
+    await waitFor(() => {
+      expect(mic.tools).toHaveLength(2)
+    })
+    await waitFor(() => {
+      expect(mic.live()).toBe(1)
+    })
+  })
+
   it('"send it" said after other words, as a turn of its own, sends (PLAN-V33 T2-5)', async () => {
     vi.useFakeTimers(CLOCK)
     const { mic, of } = page({ [TASK_WORDS]: taskCommand() })
