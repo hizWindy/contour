@@ -25,7 +25,10 @@ import {
   groupWords,
   lastContactWords,
   placeWords,
+  RATING_WORDS,
+  shortName,
   spanWords,
+  stageWords,
   updatingIn,
   withCount,
 } from './words'
@@ -153,23 +156,28 @@ describe("the list's words", () => {
   it('says the counts in one sentence, for Me, a teammate and everyone', () => {
     const counts = { red: 3, amber: 5, green: 12 }
     expect(countsSentence(dealPage({ counts }))).toBe(
-      'You have 20 active deals: 3 red, 5 amber and 12 green.',
+      'You have 20 active deals: 3 off track, 5 need a look and 12 on track.',
     )
     expect(countsSentence(dealPage({ owner: '88', owner_name: 'Sam Sample', counts }))).toBe(
-      'Sam Sample has 20 active deals: 3 red, 5 amber and 12 green.',
+      'Sam Sample has 20 active deals: 3 off track, 5 need a look and 12 on track.',
     )
     expect(
       countsSentence(
         dealPage({ owner: 'everyone', owner_name: null, counts: { red: 1, amber: 0, green: 0 } }),
       ),
-    ).toBe('1 active deal: 1 red, 0 amber and 0 green.')
+    ).toBe('1 active deal: 1 off track, 0 need a look and 0 on track.')
+    // One deal that needs a look: the verb follows the count.
+    expect(countsSentence(dealPage({ counts: { red: 0, amber: 1, green: 2 } }))).toBe(
+      'You have 3 active deals: 0 off track, 1 needs a look and 2 on track.',
+    )
   })
 
   it("puts each rating's count on the switch, once it is known", () => {
     const groups = dealPage().groups
     expect(withCount('All', groups?.all)).toBe('All 3')
-    expect(withCount('Red', groups?.red)).toBe('Red 1')
-    expect(withCount('Red', undefined)).toBe('Red')
+    expect(withCount(RATING_WORDS.red, groups?.red)).toBe('Off track 1')
+    expect(withCount(RATING_WORDS.amber, groups?.amber)).toBe('Needs a look 1')
+    expect(withCount(RATING_WORDS.green, undefined)).toBe('On track')
     expect(withCount('All', { count: 1200, value_aud: '0.00' })).toBe('All 1,200')
   })
 
@@ -185,6 +193,30 @@ describe("the list's words", () => {
     expect(placeWords(3, 1200)).toBe('Deal 3 of 1,200')
     expect(placeWords(null, 20)).toBeNull()
     expect(updatingIn(5)).toBe('Updating HubSpot in 5 s.')
+  })
+})
+
+describe("a row's parts in words anyone can read (PLAN-V32 T1-4, choice 10)", () => {
+  it('says the stage with its days, in the checks\' spans: "Proposal for 52 days"', () => {
+    expect(stageWords('Proposal', 52)).toBe('Proposal for 52 days')
+    expect(stageWords('Proposal', 1)).toBe('Proposal for 1 day')
+    // From 60 days, months, as the flag "In this stage for 3 months" says it.
+    expect(stageWords('Proposal', 95)).toBe('Proposal for 3 months')
+    expect(stageWords('Proposal', 0)).toBe('Proposal since today')
+    // The stage alone without its days, and words for no stage.
+    expect(stageWords('Proposal', null)).toBe('Proposal')
+    expect(stageWords(null, 12)).toBe('Stage not known')
+    expect(stageWords('  ', 12)).toBe('Stage not known')
+  })
+
+  it('shortens an owner\'s name to their first name and last initial: "Priya N."', () => {
+    expect(shortName('Priya Nair')).toBe('Priya N.')
+    expect(shortName('  Dana   Reid ')).toBe('Dana R.')
+    expect(shortName('Jo Sample')).toBe('Jo S.')
+    // The last name's first letter, past a middle one, and one name stays as it is.
+    expect(shortName('Tom J. Hale')).toBe('Tom H.')
+    expect(shortName('Priya')).toBe('Priya')
+    expect(shortName("Dana o'Reid")).toBe('Dana O.')
   })
 })
 

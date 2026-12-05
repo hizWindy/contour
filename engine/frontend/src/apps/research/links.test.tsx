@@ -24,6 +24,7 @@ import { PrepSheet } from '@/apps/companies/prep-sheet'
 import LeadPage from '@/apps/lead-finder/lead'
 import { LEAD_ID, makeLead } from '@/apps/lead-finder/lead/test-lead'
 import type { Feature } from '@/auth/can'
+import { factIdsShown } from '@/test/fact-ids'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import { currentReport, REPORT_ID, reportPage, reportRow, signedInAs } from './test-reports'
@@ -310,14 +311,17 @@ describe.each([
       const look = within(panel).getByRole('region', { name: 'Quick look' })
       expect(look.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-      // Call prep's own script, citing the report: its chip, and the Research tab's icon.
+      // Call prep's own script, citing the report: its plain source line (PLAN-V32 T1-3), and the
+      // Research tab's icon.
       const opener = await within(panel).findByText('Hi Sam, I hear Northwind is hiring 40 people.')
       const row = opener.closest('li') ?? opener.parentElement
       expect(row).not.toBeNull()
-      expect(within(row as HTMLElement).getByText('R1')).toBeInTheDocument()
       expect(
-        within(row as HTMLElement).getByText('Source: Research report: sign, 12 Oct 2026'),
+        within(row as HTMLElement).getByRole('button', {
+          name: /^Source: Research report, 12 Oct( 2026)?$/,
+        }),
       ).toBeInTheDocument()
+      expect(factIdsShown(panel)).toEqual([])
       expect(panel.querySelector('.lucide-telescope')).not.toBeNull()
       // A prep written with the report says nothing of being older.
       expect(within(panel).queryByText(/Written before the research report/)).toBeNull()

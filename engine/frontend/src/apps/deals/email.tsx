@@ -1,6 +1,8 @@
 /**
- * The review's suggested email (PLAN-V29 choice 35): a subject and 3 to 5 lines, each with its
- * sources. It shows as text with Copy. Contour sends no email itself.
+ * The review's suggested email (PLAN-V29 choice 35): a subject and 3 to 5 lines. It shows as text
+ * with Copy. Contour sends no email itself. Each of its lines cites its facts, and one plain source
+ * line under the whole email says where it came from (PLAN-V32 T1-2, TBC at the look): a line under
+ * each sentence would break the email up.
  *
  * "Make it a task" adds it as one HubSpot email task, due today, on the deal's company and linked
  * to the deal (`task-dialog.tsx`: its preview, the 5-second hold with Undo, then the send, under
@@ -12,18 +14,23 @@ import { ListTodo } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { AssistantTaskIn, DealRow, ReviewEmail } from '@/api/types'
 import { useNoHubSpotUser } from '@/auth/hubspot-user'
+import { SourceLine } from '@/components/sources'
 import { Button } from '@/components/ui/button'
 import { focusIfThere } from '@/lib/focus'
 import { HOLD_MS } from '@/lib/hold'
 import { CopyButton } from './copy-button'
-import { emailText, taskBodyOf, type SourceMap } from './review-data'
-import { Sourced } from './sources'
+import { emailText, plainSourcesOf, taskBodyOf, type SourceMap } from './review-data'
 import TaskDialog from './task-dialog'
 import { MAKE_TASK } from './words'
 
 /** Why there is only Copy, for someone with no HubSpot user (the server's own first sentence). */
 const NO_USER_LINE =
   "Contour sends no email itself. You don't have a HubSpot user, so this can't go to HubSpot as a task. Copy it instead."
+
+/** Every fact the email cites, its subject's and each line's: the source line names each once. */
+function emailIds(email: ReviewEmail): string[] {
+  return [...email.subject_sources, ...email.lines.flatMap((line) => line.sources)]
+}
 
 export function EmailPart({
   deal,
@@ -53,14 +60,13 @@ export function EmailPart({
       <div className="flex flex-col gap-2 rounded-md border bg-card px-3 py-2">
         <p>
           <span className="text-muted-foreground">Subject: </span>
-          <Sourced text={email.subject} ids={email.subject_sources} sources={sources} />
+          {email.subject}
         </p>
         {email.lines.map((line, index) => (
-          <p key={`${String(index)}-${line.text}`}>
-            <Sourced text={line.text} ids={line.sources} sources={sources} />
-          </p>
+          <p key={`${String(index)}-${line.text}`}>{line.text}</p>
         ))}
       </div>
+      <SourceLine sources={plainSourcesOf(emailIds(email), sources)} />
       <p className="text-caption text-muted-foreground">
         {noUser
           ? NO_USER_LINE

@@ -2,8 +2,13 @@
  * The Deals tab's words (PLAN-V29 "Words on screen": "This week on this deal: …", "Missing: …",
  * "Update HubSpot", "Make it a task", "Next deal"; PLAN-V31 "Words on screen": "Newest first", "By
  * rating", "Created 3 days ago", "Overdue 19 days", "Closes in 8 days", "Last contact 3 months
- * ago", "All 12", "Red 3"). The checks' own words ("Not contacted for 3 months: the CFO") come from
- * the backend. All of it is TBC at Al-khair's look, and the ratings' rules are TBC with Levi (L8).
+ * ago", "All 12"). The checks' own words ("Not contacted for 3 months: the CFO") come from the
+ * backend. All of it is TBC at Al-khair's look, and the ratings' rules are TBC with Levi (L8).
+ *
+ * **A rating in plain words** (PLAN-V32 T1-1, choices 8 and 9, TBC A2): Off track, Needs a look
+ * and On track, never the colours' names, and never "At risk", which Reporting already says for
+ * quiet or overdue deals. The codes (`red`, `amber`, `green`) stay where nobody reads them: the
+ * API, the address (`rating=red`), the ticks and the tests' data.
  *
  * The list's dates in words count from the day the server checked the deals (`checked_on`, a
  * Melbourne day), so they agree with the checks' flags.
@@ -24,7 +29,8 @@ export type DealGroups = NonNullable<DealPage['groups']>
 export type DealGroupTotal = DealGroups['all']
 
 export const DEALS = 'Deals'
-export const DEALS_PURPOSE = 'See each active deal rated red, amber or green, and what to do next.'
+export const DEALS_PURPOSE =
+  'See which active deals are off track or need a look, and what to do next.'
 export const DEALS_DESCRIPTION =
   'Every active deal in HubSpot, newest first. Open one to see what to do this week.'
 
@@ -35,10 +41,22 @@ export const EVERYONE = 'Everyone'
 export const ME_ID = 'me'
 export const EVERYONE_ID = 'everyone'
 
+/**
+ * A rating in words (choice 8): 2 flags or more are Off track (Terracotta, the octagon), 1 is Needs
+ * a look (Ochre, the triangle) and none is On track (Olive, the circle with a tick, like
+ * Reporting's On track).
+ */
 export const RATING_WORDS: Record<DealRating, string> = {
-  red: 'Red',
-  amber: 'Amber',
-  green: 'Green',
+  red: 'Off track',
+  amber: 'Needs a look',
+  green: 'On track',
+}
+
+/** A rating group's list, by name, for a screen reader: "Deals off track". */
+export const RATING_GROUP: Record<DealRating, string> = {
+  red: 'Deals off track',
+  amber: 'Deals that need a look',
+  green: 'Deals on track',
 }
 
 /** The sort switch (choice 32), and its name for a screen reader. */
@@ -102,20 +120,25 @@ export function ownerWords(owner: string, owners: DealOwners | undefined): strin
 
 /**
  * The list's counts in one sentence (DESIGN.md "Explain the numbers"): "You have 20 active deals:
- * 3 red, 5 amber and 12 green." The counts are the owner's, before the rating and the search.
- * Since PLAN-V31 (choice 36) only a screen reader hears it: the rating switch shows the counts.
+ * 3 off track, 5 need a look and 12 on track." The counts are the owner's, before the rating and
+ * the search. Since PLAN-V31 (choice 36) only a screen reader hears it: the rating switch shows the
+ * counts.
  */
 export function countsSentence(page: DealPage): string {
   const { red, amber, green } = page.counts
   const all = red + amber + green
-  const split = `${formatNumber(red)} red, ${formatNumber(amber)} amber and ${formatNumber(green)} green`
+  const look = `${formatNumber(amber)} ${amber === 1 ? 'needs' : 'need'} a look`
+  const split = `${formatNumber(red)} off track, ${look} and ${formatNumber(green)} on track`
   const deals = pluralise(all, 'active deal')
   if (page.owner === ME_ID) return `You have ${deals}: ${split}.`
   if (page.owner === EVERYONE_ID || page.owner_name === null) return `${deals}: ${split}.`
   return `${page.owner_name} has ${deals}: ${split}.`
 }
 
-/** The rating switch's words, with the whole list's count once it is known: "All 12", "Red 3". */
+/**
+ * The rating switch's words, with the whole list's count once it is known: "All 12", "Off track
+ * 3".
+ */
 export function withCount(label: string, total: DealGroupTotal | undefined): string {
   return total === undefined ? label : `${label} ${formatNumber(total.count)}`
 }
@@ -127,7 +150,10 @@ export function groupWords(total: DealGroupTotal): string {
   return (parseMoney(total.value_aud) ?? 0n) > 0n ? `${deals} worth ${value}` : deals
 }
 
-/** "12 days in stage". */
+/**
+ * "12 days in stage". The list says the stage with its days now (`stageWords`); this stays for a
+ * page that still says the days alone.
+ */
 export function daysInStage(days: number | null): string {
   return days === null ? 'Days in stage not known' : `${pluralise(days, 'day')} in stage`
 }
@@ -141,6 +167,47 @@ export function spanWords(days: number): string {
   if (days >= 60) return `${formatNumber(Math.floor(days / 30))} months`
   return pluralise(days, 'day')
 }
+
+/**
+ * The stage and how long the deal has sat in it, in one part (PLAN-V32 T1-4, choice 10): "Proposal
+ * for 52 days", "Proposal for 3 months" (the checks' span, as "In this stage for 3 months" says
+ * it), "Proposal since today". The stage alone when its days aren't known, and "Stage not known"
+ * with no stage.
+ */
+export function stageWords(stage: string | null | undefined, days: number | null): string {
+  const name = stage?.trim()
+  if (!name) return 'Stage not known'
+  if (days === null) return name
+  if (days <= 0) return `${name} since today`
+  return `${name} for ${spanWords(days)}`
+}
+
+/**
+ * The owner's name, short (PLAN-V32 T1-4, choice 10): their first name and the first letter of
+ * their last, "Priya N." for "Priya Nair". One name stays as it is. Initials alone said too little.
+ */
+export function shortName(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  const first = words[0] ?? ''
+  const last = words.length > 1 ? words.at(-1) : undefined
+  const letter = last ? Array.from(last.replace(/[^\p{L}\p{N}]/gu, ''))[0] : undefined
+  return letter ? `${first} ${letter.toUpperCase()}.` : first
+}
+
+/** A row's owner, when HubSpot names none. */
+export const NO_OWNER = 'No owner'
+
+/**
+ * The quiet header row over line 2's parts, on a laptop (PLAN-V32 T1-4): what each lined-up part
+ * is. The owner's only in the Everyone view.
+ */
+export const LINE_TWO_HEADS = {
+  stage: 'Stage',
+  amount: 'Amount',
+  close: 'Close date',
+  step: 'Next step',
+  owner: 'Owner',
+} as const
 
 /** "Created 3 days ago", "Created today". An export's deal has no created date. */
 export function createdWords(date: string | null | undefined, today: string): string {

@@ -10,8 +10,9 @@
  * - **Each says who wrote it:** "Written by AI" until the rep changes it, then "Edited by you",
  *   as soon as the words differ: the shared AI-made mark, short, as the section's note and the
  *   draft's part already say to check it (PLAN-V31 T2-5). The mark fades from one to the other
- *   (`FadeSwap`). Each shows its sources under it as call prep's chips (a fact's id, with where it
- *   came from in a tooltip).
+ *   (`FadeSwap`). Each says where it came from in one plain source line under it, like "From
+ *   HubSpot and 2 calls" (PLAN-V32 T1-3): a click lists each source with its date and link. No
+ *   fact id shows.
  * - **The box follows the server** while the rep has nothing unsaved in it: a draft or a redraft
  *   writes the AI's words in, and a save shows what the server keeps. A summary the rep changed
  *   stays as it is through a redraft: the server keeps it.
@@ -30,12 +31,12 @@ import { isStillDrafting, useEditMeetingForm, useRedraftMeetingForm } from '@/ap
 import type { FormSummariesPatch, MeetingFormOut, SummaryBy } from '@/api/types'
 import { useCanWrite } from '@/auth/can'
 import { AiMadeMark } from '@/components/ai-working'
+import { plainSource, SourceLine } from '@/components/sources'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { toastProblem } from '@/lib/problems'
-import { SourceChip } from '../../source-chip'
 import { FadeSwap } from './fade-swap'
 import { FormSection } from './form-section'
 import { SUMMARY_MAX_CHARS, SUMMARY_NAMES, type SummaryName } from './rules'
@@ -204,13 +205,7 @@ function SummaryField({ form, name, onSaved }: SummaryFieldProps) {
           onBlur={canWrite ? commit : undefined}
         />
       )}
-      {summary.sources.length > 0 && !writing ? (
-        <div data-slot="summary-sources" className="flex flex-wrap gap-1">
-          {summary.sources.map((source) => (
-            <SourceChip key={source.id} id={source.id} source={source} />
-          ))}
-        </div>
-      ) : null}
+      {writing ? null : <SourceLine sources={summary.sources.map(plainSource)} />}
       {writing ? null : (
         <SaveNote
           id={noteId}

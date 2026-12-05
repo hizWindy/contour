@@ -1,6 +1,10 @@
 /**
  * The box at the top of Research (PLAN-V29 T3-3, choices 18 and 19): "Research a company".
  *
+ * - **One wide search bar** (PLAN-V32 T3-5, choice 33, TBC at the look): the company's name, with
+ *   its city and website under "More details". That is closed at first, and open when the city or
+ *   the website has a value, like from a "Research again" link. Closed with a value in it, it says
+ *   the value ("More details: Perth"), so nothing the box asks with is out of sight.
  * - **The company:** a name, plus a city or a website if known. 250ms after the last key (or at
  *   once on Enter) the company goes in the address, and the box asks what we already have on it
  *   (`GET /current`): free, with no Claude request. A link that comes with the company filled in,
@@ -24,7 +28,7 @@
  *   never jumps and never starts a research of a name that was being typed.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { CircleAlert, FileText } from 'lucide-react'
+import { ChevronDown, CircleAlert, FileText, Search } from 'lucide-react'
 import {
   useEffect,
   useEffectEvent,
@@ -51,6 +55,7 @@ import { PendingText } from '@/components/skeletons'
 import { SourceLink } from '@/components/source-link'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useDebounced } from '@/hooks/useDebounced'
@@ -74,9 +79,11 @@ import {
   CHECKING,
   CITY_LABEL,
   CITY_PLACEHOLDER,
+  foldedWords,
   FOLLOW_IT,
   goingWords,
   KNOWN_LABEL,
+  MORE_DETAILS,
   NAME_LABEL,
   NAME_PLACEHOLDER,
   NOTHING_YET,
@@ -90,6 +97,11 @@ import {
   WEBSITE_PLACEHOLDER,
   WHAT_WE_KNOW,
 } from './words'
+
+/** A city or a website to ask with: "More details" opens to show it. */
+function hasDetails(ask: CompanyAsk): boolean {
+  return ask.city.trim() !== '' || ask.website.trim() !== ''
+}
 
 /** One company asked about, as a string: the same company gives the same text. */
 function askKey(ask: CurrentAsk | null): string {
@@ -264,12 +276,19 @@ export function ResearchBox() {
   const inAddress = readAsk(params)
   const addressKey = writeAsk(new URLSearchParams(), inAddress).toString()
   const [typed, setTyped] = useState<CompanyAsk>(inAddress)
-  // The address changed by itself (Back, a link): the fields follow it.
+  // "More details": closed at first, open when the city or the website has a value.
+  const [details, setDetails] = useState(() => hasDetails(inAddress))
+  // The address changed by itself (Back, a link): the fields follow it, and a city or a website
+  // it brings shows.
   const [outside, setOutside] = useState(addressKey)
   if (addressKey !== outside) {
     setOutside(addressKey)
-    if (writeAsk(new URLSearchParams(), typed).toString() !== addressKey) setTyped(inAddress)
+    if (writeAsk(new URLSearchParams(), typed).toString() !== addressKey) {
+      setTyped(inAddress)
+      if (hasDetails(inAddress)) setDetails(true)
+    }
   }
+  const folded = details ? '' : foldedWords(typed.city, typed.website)
 
   const writeAddress = (ask: CompanyAsk): void => {
     if (writeAsk(new URLSearchParams(), ask).toString() === addressKey) return
@@ -369,10 +388,17 @@ export function ResearchBox() {
         onSubmit={onSubmit}
         onKeyDown={onKeyDown}
         aria-labelledby={titleId}
-        className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]"
+        className="flex flex-col gap-2"
       >
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={nameId}>{NAME_LABEL}</Label>
+        {/* One wide search bar: its label is for a screen reader, and its placeholder says what to type. */}
+        <div className="relative">
+          <Label htmlFor={nameId} className="sr-only">
+            {NAME_LABEL}
+          </Label>
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-muted-foreground"
+          />
           <Input
             id={nameId}
             value={typed.company}
@@ -380,40 +406,55 @@ export function ResearchBox() {
             autoComplete="off"
             enterKeyHint="search"
             maxLength={NAME_MAX}
+            className="h-11 bg-background pl-10 text-body touch:h-12"
             onChange={(event) => {
               change({ company: event.target.value })
             }}
           />
         </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={cityId}>{CITY_LABEL}</Label>
-          <Input
-            id={cityId}
-            value={typed.city}
-            placeholder={CITY_PLACEHOLDER}
-            autoComplete="off"
-            enterKeyHint="search"
-            maxLength={CITY_MAX}
-            onChange={(event) => {
-              change({ city: event.target.value })
-            }}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={websiteId}>{WEBSITE_LABEL}</Label>
-          <Input
-            id={websiteId}
-            value={typed.website}
-            placeholder={WEBSITE_PLACEHOLDER}
-            autoComplete="off"
-            inputMode="url"
-            enterKeyHint="search"
-            maxLength={WEBSITE_MAX}
-            onChange={(event) => {
-              change({ website: event.target.value })
-            }}
-          />
-        </div>
+        <Collapsible open={details} onOpenChange={setDetails}>
+          <CollapsibleTrigger className="group flex w-fit max-w-full items-center gap-1.5 rounded-md py-1 pr-2 text-left text-ui text-muted-foreground transition-colors hover:text-foreground touch:min-h-11">
+            <ChevronDown
+              aria-hidden="true"
+              className="size-4 shrink-0 transition-transform duration-(--duration-fast) ease-(--ease) group-data-[state=closed]:-rotate-90"
+            />
+            <span className="min-w-0 truncate">
+              {MORE_DETAILS}
+              {folded ? `: ${folded}` : null}
+            </span>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="grid gap-3 pt-2 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={cityId}>{CITY_LABEL}</Label>
+              <Input
+                id={cityId}
+                value={typed.city}
+                placeholder={CITY_PLACEHOLDER}
+                autoComplete="off"
+                enterKeyHint="search"
+                maxLength={CITY_MAX}
+                onChange={(event) => {
+                  change({ city: event.target.value })
+                }}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={websiteId}>{WEBSITE_LABEL}</Label>
+              <Input
+                id={websiteId}
+                value={typed.website}
+                placeholder={WEBSITE_PLACEHOLDER}
+                autoComplete="off"
+                inputMode="url"
+                enterKeyHint="search"
+                maxLength={WEBSITE_MAX}
+                onChange={(event) => {
+                  change({ website: event.target.value })
+                }}
+              />
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
       </form>
       <section aria-label={WHAT_WE_KNOW} className="border-t pt-4">
         {shown}

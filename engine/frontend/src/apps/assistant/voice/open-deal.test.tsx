@@ -228,9 +228,9 @@ describe.each([
     })
     const buttons = within(choices).getAllByRole('button')
     expect(buttons.map((button) => button.textContent)).toEqual([
-      'Freight head officeQualified Deal · Red: Close date passed · Jo Sample',
-      'Freight warehouse fitoutDesign Engagement · Amber: No next step · Sam Sample',
-      'Freight depot refreshStrategy Proposal Request · Green',
+      'Freight head officeQualified Deal · Off track: Close date passed · Jo Sample',
+      'Freight warehouse fitoutDesign Engagement · Needs a look: No next step · Sam Sample',
+      'Freight depot refreshStrategy Proposal Request · On track',
     ])
     // It takes no turns of a conversation: a pick is a tap or a key.
     expect(cardShownOf(openedCard())).toBe('other')

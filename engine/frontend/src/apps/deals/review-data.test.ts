@@ -4,7 +4,14 @@
  */
 import { describe, expect, it } from 'vitest'
 import { readyReview, RED } from './fixtures'
-import { emailText, sourceMapOf, TASK_BODY_MAX, TASK_SUBJECT_MAX, taskBodyOf } from './review-data'
+import {
+  emailText,
+  plainSourcesOf,
+  sourceMapOf,
+  TASK_BODY_MAX,
+  TASK_SUBJECT_MAX,
+  taskBodyOf,
+} from './review-data'
 
 const EMAIL = {
   subject: 'Northwind: the revised floor plan',
@@ -51,5 +58,19 @@ describe("the review's sources", () => {
     expect(sources.get('C1')?.label).toBe('Call with the CFO')
     expect(sources.get('Z9')).toBeUndefined()
     expect(sourceMapOf(undefined).size).toBe(0)
+  })
+
+  it('go to the source line in the plain shape: kind and date, never the label (PLAN-V32 T1-2)', () => {
+    const sources = sourceMapOf(readyReview())
+    expect(plainSourcesOf(['F3', 'C1', 'Z9'], sources)).toEqual([
+      { id: 'F3', kind: 'deal', date: null, url: null },
+      {
+        id: 'C1',
+        kind: 'call',
+        date: '2026-11-12',
+        url: 'https://app.hubspot.com/contacts/1/record/0-48/9001',
+      },
+    ])
+    expect(plainSourcesOf([], sources)).toEqual([])
   })
 })

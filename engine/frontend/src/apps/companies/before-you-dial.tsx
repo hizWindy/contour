@@ -4,9 +4,11 @@
  * reads, so it stays in view while the script scrolls.
  *
  * - Each answer shows its value first (one line, two for News) and a small detail line under it.
- *   A press opens it in full, with its sources, in a small popover.
+ *   A press opens it in full in a small popover, with where it came from in one plain source line
+ *   (PLAN-V32 T1-3): "Web page, 20 Oct". No fact id shows, in the row or in the popover.
  * - **News** (PLAN-V14 T2-5) is the newest item, however old, with its date and age ("14 Jun 2026,
- *   5 months ago"). The others sit behind "+2 more", in the popover with each date and source.
+ *   5 months ago"). The others sit behind "+2 more", in the popover with each date and source
+ *   ("20 Oct 2026, 3 weeks ago · Web page": the date once, and the source line opens its link).
  *   With nothing on the web, the Lead Finder's newest saved note shows ("Saved research, 3 Oct"),
  *   and with none either, "No news found".
  * - **On a phone** the three stack as short rows of one line each, so nothing scrolls sideways.
@@ -39,12 +41,13 @@ import {
 } from 'lucide-react'
 import { useContext, type ReactNode } from 'react'
 import type { CompanyDetail, CompanyNote, PrepFacts, PrepScript, MyLastNote } from '@/api/types'
+import { SourceLine } from '@/components/sources'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { formatDate, melbourneDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { agoWords, talkStale } from './dates'
-import { GuideText } from './guide-parts'
-import { SourcesContext } from './guide-sources'
+import { PartSources } from './guide-parts'
+import { citedOf, SourcesContext } from './guide-sources'
 import { STILL_WORDS } from './script-text'
 
 type Tone = 'quiet' | 'attention' | 'alert'
@@ -66,10 +69,8 @@ interface Answer {
   value: string
   /** The small line under it. */
   detail?: string
-  /** The sources of the value, or of the detail. Shown as still marks; the popover links them. */
-  sources?: { value?: string[]; detail?: string[] }
   /**
-   * The value and the detail in full, with their source marks, for the popover. Or `body`, which
+   * The value and the detail in full, with where they came from, for the popover. Or `body`, which
    * takes the place of both (News, with every item).
    */
   full?: { value?: ReactNode; detail?: ReactNode; body?: ReactNode }
@@ -77,29 +78,9 @@ interface Answer {
   lines?: 1 | 2
 }
 
-/**
- * A line's source ids (W1, F3) as still marks, inside the button. The popover has the real ones,
- * with their labels and links. Hidden from screen readers, which hear them in the popover.
- */
-function Marks({ ids }: { ids: string[] | undefined }) {
-  if (!ids?.length) return null
-  return (
-    <span aria-hidden="true">
-      {ids.map((id) => (
-        <span
-          key={id}
-          className="ml-1 inline-flex h-5 items-center rounded-sm border border-input px-1 align-middle text-caption leading-none font-semibold text-muted-foreground tabular-nums"
-        >
-          {id}
-        </span>
-      ))}
-    </span>
-  )
-}
-
 /** One answer: a button that opens it in full. */
 function AnswerItem({ answer }: { answer: Answer }) {
-  const { label, icon: Icon, tone = 'quiet', value, detail, sources, full, lines = 1 } = answer
+  const { label, icon: Icon, tone = 'quiet', value, detail, full, lines = 1 } = answer
   const box =
     'flex w-full min-w-0 rounded-lg border p-2.5 text-left max-sm:min-h-11 max-sm:items-center max-sm:gap-3 sm:flex-col sm:gap-1 sm:p-3'
   return (
@@ -134,7 +115,6 @@ function AnswerItem({ answer }: { answer: Answer }) {
                 )}
               >
                 {value}
-                <Marks ids={sources?.value} />
               </span>
             </span>
             {detail ? (
@@ -145,7 +125,6 @@ function AnswerItem({ answer }: { answer: Answer }) {
                   </span>
                 )}
                 {detail}
-                <Marks ids={sources?.detail} />
               </span>
             ) : null}
           </span>
@@ -186,7 +165,14 @@ export interface BeforeYouDialProps {
   connections?: boolean
 }
 
-function stillAnswer({ facts, script, checking, person, company }: BeforeYouDialProps): Answer {
+function stillAnswer({
+  facts,
+  script,
+  checking,
+  person,
+  company,
+  today,
+}: BeforeYouDialProps): Answer {
   if (!person) {
     return {
       label: 'Who',
@@ -202,8 +188,14 @@ function stillAnswer({ facts, script, checking, person, company }: BeforeYouDial
     const fromNote = note
       ? {
           detail: note.text,
-          sources: { detail: note.sources },
-          full: { detail: <GuideText line={{ ...note, why: null, icon: 'web' }} /> },
+          full: {
+            detail: (
+              <>
+                {note.text}
+                <PartSources lines={[note]} today={today} className="mt-1" />
+              </>
+            ),
+          },
         }
       : {}
     if (script.still_there === 'yes') {
@@ -347,16 +339,16 @@ function whenWords(date: string | null | undefined, today: string): string {
   return date ? `${formatDate(date)}, ${agoWords(date, today)}` : 'No date'
 }
 
-/** Every news item, newest first, each with its date, its age and where it comes from. */
+/**
+ * Every news item, newest first, each with its date, its age and where it comes from. The date
+ * shows once: the source line after it leaves it out ("Web page"), and its list has each page's.
+ */
 function NewsList({ items, today }: { items: NewsItem[]; today: string }) {
   const sources = useContext(SourcesContext)
   return (
     <ol className="flex flex-col gap-3">
       {items.map((item) => {
-        const from = item.sources
-          .map((id) => sources.get(id)?.label)
-          .filter(Boolean)
-          .join(', ')
+        const cited = citedOf([item], sources)
         return (
           <li key={item.text} className="flex items-start gap-1.5">
             <Newspaper
@@ -364,12 +356,20 @@ function NewsList({ items, today }: { items: NewsItem[]; today: string }) {
               className="mt-0.5 size-4 shrink-0 text-muted-foreground"
             />
             <span className="flex min-w-0 flex-col gap-0.5">
-              <span>
-                <GuideText line={{ ...item, why: null, icon: 'news' }} />
-              </span>
+              <span>{item.text}</span>
               <span className="text-caption text-muted-foreground">
                 {whenWords(item.date, today)}
-                {from ? ` · ${from}` : ''}
+                {cited.length > 0 ? (
+                  <>
+                    {' · '}
+                    <SourceLine
+                      sources={cited}
+                      today={today}
+                      dates={false}
+                      className="inline-flex"
+                    />
+                  </>
+                ) : null}
               </span>
             </span>
           </li>
@@ -415,7 +415,6 @@ function newsAnswer({ company, facts, script, checking, today }: BeforeYouDialPr
       value: newest.text,
       lines: 2,
       detail: `${whenWords(newest.date, today)}${more > 0 ? ` · +${String(more)} more` : ''}`,
-      sources: { value: newest.sources },
       full: { body: <NewsList items={items} today={today} /> },
     }
   }

@@ -1,8 +1,10 @@
 /**
- * A deal's rating (PLAN-V29 choice 31): green with no flag, amber with one, red with two or more
- * (TBC with Levi, L8). Like a result, it is an icon, a word and its colour, never colour alone:
- * Olive for green, Ochre for amber and Terracotta for red, the badges' own state colours. Which
- * colours a rating takes is TBC at Al-khair's look: DESIGN.md keeps colour for results.
+ * A deal's rating (PLAN-V29 choice 31; its words since PLAN-V32 T1-1, choice 8, TBC A2): On track
+ * with no flag, Needs a look with one, Off track with two or more (the rules are TBC with Levi,
+ * L8). Like a result, it is an icon, a word and its colour, never colour alone: Olive with a
+ * circle and a tick, as Reporting's On track; Ochre with a triangle; Terracotta with an octagon.
+ * The codes (`green`, `amber`, `red`) stay in the data, as `data-rating` here. Which colours a
+ * rating takes is TBC at Al-khair's look: DESIGN.md keeps colour for results.
  */
 import { CircleCheck, OctagonAlert, TriangleAlert, type LucideIcon } from 'lucide-react'
 import type { DealRating } from '@/api/types'

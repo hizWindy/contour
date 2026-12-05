@@ -12,6 +12,7 @@ import type {
 } from '@/api/types'
 import { somethingElseOpen } from '@/apps/assistant/voice/keys'
 import { closeVoiceBar, isVoiceBarOpen, openVoiceBar } from '@/apps/assistant/voice/store'
+import { factIdsShown } from '@/test/fact-ids'
 import { renderWithProviders } from '@/test/render'
 import { asPhone } from '@/test/screen'
 import CompaniesPage from './index'
@@ -444,7 +445,13 @@ describe('the prep box and the call prep', () => {
       within(modal).getByText('1 line was left out because it had no source.'),
     ).toBeInTheDocument()
     expect(within(modal).getByText('Lease ends next year. Call back in March.')).toBeInTheDocument()
-    expect(within(modal).getAllByText('W1').length).toBeGreaterThan(0)
+    // Each part of call prep's script says where it came from in one plain line, never as F7 or
+    // W1 (PLAN-V32 T1-3): the opener from a call, the other four parts from HubSpot.
+    expect(
+      within(modal).getByRole('button', { name: /^Source: Call, 1 Oct( 2026)?$/ }),
+    ).toBeInTheDocument()
+    expect(within(modal).getAllByRole('button', { name: 'Source: HubSpot' })).toHaveLength(4)
+    expect(factIdsShown(modal)).toEqual([])
   })
 
   it('a company opens straight on the quick look, calling the last person we talked to (PLAN-V18 T3-7)', async () => {

@@ -1,6 +1,6 @@
 /**
  * Small parts of the call script on the prep card (PLAN-V10 F1): a line's "why" (its icon and
- * where it comes from) and a line's text with its source chips (`source-chip.tsx`).
+ * where it comes from), and one plain source line for a part of the script (PLAN-V32 T1-3).
  */
 import {
   BadgeCheck,
@@ -19,10 +19,10 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useContext } from 'react'
+import { SourceLine } from '@/components/sources'
 import { cn } from '@/lib/utils'
-import { SourcesContext } from './guide-sources'
+import { citedOf, SourcesContext, type Cites } from './guide-sources'
 import type { GuideIcon, GuideLine } from './playbook'
-import { SourceChip } from './source-chip'
 
 const GUIDE_ICONS: Record<GuideIcon, LucideIcon> = {
   call: PhoneCall,
@@ -46,31 +46,32 @@ export function GuideIconMark({ icon, className }: { icon: GuideIcon; className?
   return <Icon aria-hidden="true" className={className} />
 }
 
-/** The chips of a line's sources (call prep's lines only). */
-export function SourceChips({ ids }: { ids: string[] }) {
+/**
+ * Where a part of the script came from, in one plain line (PLAN-V32 T1-3, choice 7): every source
+ * its lines cite, each once, like "From HubSpot and 2 calls". One line for the part, not one under
+ * each sentence (TBC at the look). Call prep's lines only: the free script and a person's own
+ * lines cite nothing, so they have none. `dates` false where the text around it says the date.
+ */
+export function PartSources({
+  lines,
+  today,
+  dates,
+  className,
+}: {
+  lines: readonly (Cites | null | undefined)[]
+  /** Today in Melbourne (`YYYY-MM-DD`), where the page knows it. */
+  today?: string
+  dates?: boolean
+  className?: string
+}) {
   const sources = useContext(SourcesContext)
-  if (ids.length === 0) return null
   return (
-    <span className="inline-flex flex-wrap gap-1 align-middle">
-      {ids.map((id) => (
-        <SourceChip key={id} id={id} source={sources.get(id)} />
-      ))}
-    </span>
-  )
-}
-
-/** A line's text, with its source chips after it. */
-export function GuideText({ line }: { line: GuideLine }) {
-  return (
-    <>
-      {line.text}
-      {line.sources.length > 0 ? (
-        <>
-          {' '}
-          <SourceChips ids={line.sources} />
-        </>
-      ) : null}
-    </>
+    <SourceLine
+      sources={citedOf(lines, sources)}
+      today={today}
+      dates={dates}
+      className={className}
+    />
   )
 }
 

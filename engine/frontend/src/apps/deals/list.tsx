@@ -7,16 +7,21 @@
  *   (`components/next-step`) names it and says where it goes, as on Reporting's "Do next". A step
  *   this person can't take opens the deal instead.
  * - **Newest first** (the default) is one flat list.
- * - **By rating** puts the deals under Red, Amber and Green, newest first inside each. Each group's
- *   head says its count and open value for the whole list, not just this page ("3 deals worth
- *   A$1.25M", from `DealPage.groups`). A click on the head folds the group shut, and again opens
- *   it. The folds stay while the page is open, on every page of the list.
+ * - **By rating** puts the deals under Off track, Needs a look and On track (PLAN-V32 T1-1), newest
+ *   first inside each. Each group's head says its count and open value for the whole list, not
+ *   just this page ("Off track: 3 deals worth A$1.25M", from `DealPage.groups`). A click on the
+ *   head folds the group shut, and again opens it. The folds stay while the page is open, on
+ *   every page of the list.
  * - **J and K** move through the rows on screen (a folded group's are skipped), each loaded ahead
  *   for free, and **Enter** opens one, as on the tables (`useListKeyboard`). A pointer resting on
  *   a row loads its deal first too (`useRowIntent`).
  * - **Flat rows** in a box with the 10px corner, split by 1px lines. The rows never fade, slide or
  *   stagger: a list used all day barely moves (principles 02 #20). A group that opens fades in
  *   once, as every fold does (`Collapsible`).
+ * - **On a laptop (1280px and up) one quiet header row** sits at the top of each box and names the
+ *   parts of line 2 that line up under it: Stage, Amount, Close date, Next step and, in the
+ *   Everyone view, Owner (PLAN-V32 T1-4, TBC at the look). Under 1280px the parts wrap, and there
+ *   is no header row.
  * - **While the next page, order or filter loads,** the rows shown stay, dimmed. The first load
  *   shows the rows' still shape after 200 ms, at their real size.
  */
@@ -31,23 +36,55 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useListKeyboard } from '@/hooks/useListKeyboard'
 import { useRowIntent } from '@/hooks/useRowIntent'
 import { pluralise } from '@/lib/format'
+import { useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import { PAGE_SIZE, RATINGS } from './params'
 import { RatingMark } from './rating'
-import { DealRowView } from './row'
-import { DEALS, groupWords, RATING_WORDS, type DealSort } from './words'
+import { ColumnHeads, DealRowView } from './row'
+import { DEALS, groupWords, RATING_GROUP, type DealSort } from './words'
 
-/** The box the rows sit in: flat, with the 10px corner, the rows split by 1px lines. */
-const BOX = 'flex flex-col divide-y overflow-hidden rounded-lg border bg-card'
+/** The box the rows sit in: flat, with the 10px corner. */
+const BOX = 'overflow-hidden rounded-lg border bg-card'
+/** The rows in it, split by 1px lines. */
+const ROWS = 'flex flex-col divide-y'
+
+/** Line 2's parts line up under a header row from this width (`row.tsx`, `ColumnHeads`). */
+const WIDE = '(min-width: 1280px)'
+
+/**
+ * A box of rows, with the header row over them on a laptop. The rows' still shape while they load
+ * has it too, so nothing moves when they come.
+ */
+function RowsBox({
+  label,
+  everyone,
+  wide,
+  children,
+}: {
+  /** The list's name for a screen reader. None for the still shape. */
+  label?: string
+  everyone: boolean
+  wide: boolean
+  children: ReactNode
+}) {
+  return (
+    <div className={BOX}>
+      {wide ? <ColumnHeads everyone={everyone} /> : null}
+      <ul aria-label={label} className={ROWS}>
+        {children}
+      </ul>
+    </div>
+  )
+}
 
 /** How many rows of shapes show while the first page loads. */
 const LOADING_ROWS = 8
 
 /** The rows' still shape while the first page loads, as tall as real rows. */
-function PendingRows() {
+function PendingRows({ everyone, wide }: { everyone: boolean; wide: boolean }) {
   return (
     <Pending label="Loading the deals.">
-      <ul className={BOX}>
+      <RowsBox everyone={everyone} wide={wide}>
         {Array.from({ length: LOADING_ROWS }, (_, index) => (
           <li key={index} className="flex flex-col gap-1.5 px-4 py-3">
             <div className="flex items-center justify-between gap-6">
@@ -60,7 +97,7 @@ function PendingRows() {
             </div>
           </li>
         ))}
-      </ul>
+      </RowsBox>
     </Pending>
   )
 }
@@ -110,6 +147,7 @@ export function DealList({
   const boxRef = useRef<HTMLDivElement>(null)
   const rowIntent = useRowIntent(onIntent)
   const access = useNextStepAccess()
+  const wide = useMediaQuery(WIDE)
 
   const items = page?.items ?? []
   const grouped = sort === 'rating'
@@ -135,7 +173,7 @@ export function DealList({
     row?.scrollIntoView({ block: 'nearest' })
   }, [active])
 
-  if (!page) return loading ? <PendingRows /> : null
+  if (!page) return loading ? <PendingRows everyone={everyone} wide={wide} /> : null
 
   const today = page.checked_on
   const rowOf = (row: DealRow) => {
@@ -194,24 +232,25 @@ export function DealList({
                         aria-hidden="true"
                         className="size-4 shrink-0 transition-transform duration-(--duration-fast) ease-(--ease) group-data-[state=closed]:-rotate-90"
                       />
-                      <RatingMark rating={rating} />{' '}
-                      {/* The space keeps "Red" and "3 deals" apart in the button's name. */}
+                      <RatingMark rating={rating} />
+                      {/* The colon keeps "Needs a look" and "3 deals" apart in the button's name. */}
+                      <span className="sr-only">:</span>{' '}
                       <span>{total ? groupWords(total) : pluralise(rows.length, 'deal')}</span>
                     </CollapsibleTrigger>
                   </h2>
                   <CollapsibleContent>
-                    <ul aria-label={`${RATING_WORDS[rating]} deals`} className={BOX}>
+                    <RowsBox label={RATING_GROUP[rating]} everyone={everyone} wide={wide}>
                       {rows.map(rowOf)}
-                    </ul>
+                    </RowsBox>
                   </CollapsibleContent>
                 </Collapsible>
               )
             })}
           </div>
         ) : (
-          <ul aria-label={DEALS} className={BOX}>
+          <RowsBox label={DEALS} everyone={everyone} wide={wide}>
             {items.map(rowOf)}
-          </ul>
+          </RowsBox>
         )}
       </div>
       {page.total > 0 ? (

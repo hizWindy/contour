@@ -1,8 +1,11 @@
 /**
  * Deals as a module of the website (PLAN-V29 T5-5, choices 1 and 36): every active deal in
- * HubSpot rated red, amber or green, and each deal's page with its review. It takes Deal review's
- * place in the projects still to be developed (`src/modules.ts`).
+ * HubSpot rated by its free checks (Off track, Needs a look or On track since PLAN-V32 T1-1), and
+ * each deal's page with its review. It takes Deal review's place in the projects still to be
+ * developed (`src/modules.ts`).
  *
+ * - **Ctrl+K finds it by the old words too** (choice 9): "red", "amber" and "green" stay in its
+ *   keywords, beside the plain ones, for whoever still says them.
  * - **Its backend is the Companies project's** (choice 1: `apps/companies/deals/`), so its tick is
  *   too: `companies.deals`. A Viewer may look. Its colour is the Companies one, like the
  *   Assistant's: a colour of its own would be a new rule (TBC).
@@ -41,7 +44,7 @@ export const DEALS_MODULE: AppModule = {
   icon: Briefcase,
   tone: 'companies',
   description:
-    'Rates every active deal in HubSpot red, amber or green, with its flags, what is missing and a next step.',
+    'Says which active deals in HubSpot are off track or need a look, with their flags, what is missing and a next step.',
   pages: [
     {
       to: '/deals',
@@ -52,6 +55,9 @@ export const DEALS_MODULE: AppModule = {
         'deal review',
         'pipeline',
         'rating',
+        'off track',
+        'needs a look',
+        'on track',
         'red',
         'amber',
         'green',
