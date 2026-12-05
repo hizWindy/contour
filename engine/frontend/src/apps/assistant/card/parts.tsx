@@ -305,17 +305,26 @@ export function HintBar({
  * While the card listens with its own mic (PLAN-V33 choice 13): the words only, with no countdown,
  * since it listens until the card closes. A screen reader hears them once, as the card's
  * description (`id`).
+ *
+ * While the rep holds the listening back for a while (`held`: typing in a box, or a box's own
+ * mic), the strip keeps its line, empty and hidden from a screen reader, so the card, centred on
+ * the screen, doesn't move under the caret (TBC at the look).
  */
 export function ListenStrip({
   id,
   words = LISTENING_SEND_IT,
+  held = false,
 }: {
   id: string
   /** What to say: "send it" on the review card, "yes" on the research card (PLAN-V27 T4-2). */
   words?: string
+  held?: boolean
 }) {
   return (
-    <div data-slot="card-listen">
+    <div
+      data-slot={held ? 'card-listen-held' : 'card-listen'}
+      className={held ? 'invisible' : undefined}
+    >
       <p id={id} className="text-ui text-muted-foreground">
         {words}
       </p>

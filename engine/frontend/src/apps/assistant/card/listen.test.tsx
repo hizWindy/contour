@@ -91,6 +91,14 @@ function strip(card: HTMLElement): HTMLElement | null {
   return card.querySelector<HTMLElement>('[data-slot=card-listen]')
 }
 
+/**
+ * The strip's line, kept empty while the rep holds the listening back for a while, so the card
+ * doesn't move (TBC at the look). Gone once the listening is over for good.
+ */
+function heldLine(card: HTMLElement): HTMLElement | null {
+  return card.querySelector<HTMLElement>('[data-slot=card-listen-held]')
+}
+
 /** The card is open, and its own mic listens: the strip shows, and the newest tool started. */
 async function listening(mic: FakeMic) {
   const card = await screen.findByRole('dialog', { name: TASK_CARD })
@@ -121,7 +129,10 @@ async function micOff(mic: FakeMic) {
   })
 }
 
-/** The card is still open, and its own mic is off: its strip is gone, and its mic let go. */
+/**
+ * The card is still open, and its own mic is off: its strip is gone (an empty line may keep its
+ * place), and its mic let go.
+ */
 async function notListening(mic: FakeMic, card: HTMLElement) {
   await waitFor(() => {
     expect(strip(card)).toBeNull()
@@ -339,6 +350,9 @@ describe('typing in a box holds it back; other clicks and keys don’t end it', 
     await user.click(more)
     await user.keyboard('Call first. ')
     await notListening(mic, card)
+    // The strip keeps its line, empty, so the card doesn't move under the caret. Nobody hears it.
+    expect(heldLine(card)).toHaveClass('invisible')
+    expect(card).not.toHaveAccessibleDescription(LISTENING)
     // Said while typing: the mic is off, so nothing hears it.
     await say(mic, 'send it')
     await wait(HOLD)
@@ -349,6 +363,7 @@ describe('typing in a box holds it back; other clicks and keys don’t end it', 
     await waitFor(() => {
       expect(strip(card)).toHaveTextContent(LISTENING)
     })
+    expect(heldLine(card)).toBeNull()
     await waitFor(() => {
       expect(mic.tools).toHaveLength(2)
     })
@@ -442,6 +457,8 @@ describe('what stops it', () => {
     })
     await wait(100)
     expect(strip(card)).toBeNull()
+    // Over for good: no line is kept for it.
+    expect(heldLine(card)).toBeNull()
     expect(mic.tools).toHaveLength(1)
     await user.keyboard('{Enter}')
     expect(await screen.findByText(SENDING)).toBeInTheDocument()
@@ -466,6 +483,7 @@ describe('what stops it', () => {
     expect(strip(card)).toHaveTextContent(LISTENING)
     await wait(10_000)
     await notListening(mic, card)
+    expect(heldLine(card)).toBeNull()
     // The card stays, and Enter still sends.
     expect(screen.getByRole('dialog', { name: TASK_CARD })).toBe(card)
     await user.keyboard('{Enter}')
@@ -562,6 +580,7 @@ describe('one mic at a time', () => {
     await waitFor(() => {
       expect(strip(card)).toBeNull()
     })
+    expect(heldLine(card)).toHaveClass('invisible')
     expect(mic.tools[0]?.aborted || mic.tools[0]?.stopped).toBe(true)
     // Only the box's mic is open.
     await waitFor(() => {

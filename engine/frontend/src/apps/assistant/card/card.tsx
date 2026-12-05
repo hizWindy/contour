@@ -31,9 +31,9 @@
  * - **It listens while it is open** (PLAN-V33 choice 13): after a spoken command, for "send it" or
  *   "cancel" (`listen.ts`), each thing said on its own, so "send it" works after other words. Only
  *   one mic runs at a time: it waits while the conversation's mic, V's change or a box's own mic is
- *   on, and while the rep types in a box, until the focus leaves it. Other keys and clicks don't
- *   stop it. Send, Cancel and Esc (as it closes the card) do, and so do 2 minutes with no words
- *   and a hidden tab.
+ *   on, and while the rep types in a box, until the focus leaves it (its strip keeps its line, so
+ *   the card doesn't move). Other keys and clicks don't stop it. Send, Cancel and Esc (as it
+ *   closes the card) do, and so do 2 minutes with no words and a hidden tab.
  * - **When a name goes wrong** (PLAN-V23 T1-6): the company part says it ("new in HubSpot", "isn't
  *   in HubSpot", with Add to HubSpot), so the server's paragraph above leaves those lines out.
  *   Unclear words spoken on the card wait in its strip's text line, as in the bar.
@@ -532,6 +532,9 @@ function DraftCard({
   // card's own listening takes over.
   const listening =
     canListen && open && !listenOver && !barMicOn && voice === null && !typedIn && !otherMic
+  // Held back for a while by the rep, by typing or a box's own mic: the strip keeps its line.
+  const heldBack =
+    canListen && open && !listenOver && !barMicOn && voice === null && (typedIn || otherMic)
   const [saveProblem, setSaveProblem] = useState<string | null>(null)
   const armed = useRef(false)
   const closing = useRef<'send' | 'cancel' | null>(null)
@@ -1775,8 +1778,8 @@ function DraftCard({
                   : undefined
               }
             />
-          ) : listening ? (
-            <ListenStrip id={stripId} />
+          ) : listening || heldBack ? (
+            <ListenStrip id={stripId} held={!listening} />
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
             {/* V's key cap is on the pill while it shows: said once (principles 03 #2). */}
