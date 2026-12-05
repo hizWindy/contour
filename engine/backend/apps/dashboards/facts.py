@@ -5,7 +5,9 @@ core's hook. Then the counting (`metrics.py`, `bd.py`) is pure code: the same fa
 the same numbers, and the tests give fixed sample facts.
 
 - **Calls** are HubSpot's (our copy) and Contour's own call logs, each counted once: a call
-  Contour sent to HubSpot is in our copy at once, so its call log is left out (`gather.py`).
+  Contour sent to HubSpot is in our copy at once, so its call log is left out. The rules for
+  calls and first meetings are in core (`core/bd_counts.py`, PLAN-V33 T4-1), so Today's My week
+  counts the same way.
 - **Who**: whose numbers these are. The whole team is the BD reps (the owners in HubSpot's BD
   team, by its name in Admin settings, TBC). When that team isn't set or isn't found, it is
   everyone, and the reps are the owners who made a call or booked a meeting in the last 30 days.
@@ -47,37 +49,18 @@ from typing import Final, Literal, Protocol
 from apps.dashboards.quarters import quarter_end
 from apps.dashboards.stages import OPEN_BUCKETS, Bucket, proposal_requested, weight_of
 from apps.dashboards.words import melbourne_day
+from core import bd_counts
+from core.bd_counts import ACTIVE_DAYS as ACTIVE_DAYS
+from core.bd_counts import Call as Call
+from core.bd_counts import Deal as Deal
+from core.bd_counts import Meeting as Meeting
+from core.bd_counts import Source as Source
 from core.config import Settings
 
-Source = Literal["hubspot", "contour"]
 Basis = Literal["team", "everyone", "me"]
 LeadVia = Literal["hubspot", "lead_finder"]
 
 BOOKED_AHEAD: Final = timedelta(days=60)
-ACTIVE_DAYS: Final = 30  # an owner with a call or a meeting in this many days counts as a rep
-
-
-@dataclass(frozen=True)
-class Call:
-    """One call, HubSpot's or Contour's, counted once."""
-
-    key: str  # "hubspot:<id>" or "contour:<id>"
-    company_id: str | None
-    owner_id: str | None  # who made it, as a HubSpot owner (a call log: its maker's link)
-    at: datetime
-    contact_id: str | None
-    source: Source
-
-
-@dataclass(frozen=True)
-class Meeting:
-    """One HubSpot meeting from our copy."""
-
-    id: str
-    company_id: str | None
-    owner_id: str | None
-    starts_at: datetime
-    cancelled: bool
 
 
 @dataclass(frozen=True)
@@ -108,15 +91,6 @@ class PreReadFact:
     meeting_id: str | None
     company_id: str | None
     sent_at: datetime | None
-
-
-@dataclass(frozen=True)
-class Deal:
-    """A HubSpot deal: its company and the day it was opened."""
-
-    id: str
-    company_id: str
-    opened: date | None
 
 
 class Named(Protocol):
@@ -204,31 +178,18 @@ class BdIndex:
         self._call_times = {
             company: [call.at for call in calls] for company, calls in self.calls_by_company.items()
         }
-        held = sorted(
-            (m for m in facts.meetings if not m.cancelled),
-            key=lambda meeting: (meeting.starts_at, meeting.id),
-        )
-        self.meetings_by_company: dict[str, list[Meeting]] = defaultdict(list)
-        for meeting in held:
-            if meeting.company_id:
-                self.meetings_by_company[meeting.company_id].append(meeting)
+        # The meetings that weren't cancelled, and each company's first (core's rules).
+        self.meetings_by_company = bd_counts.held_by_company(facts.meetings)
         self._meeting_times = {
             company: [m.starts_at for m in meetings]
             for company, meetings in self.meetings_by_company.items()
         }
         # Each company's first meeting in our copy: the only one that can be a first meeting.
-        self.first_meetings = sorted(
-            (meetings[0] for meetings in self.meetings_by_company.values()),
-            key=lambda meeting: (meeting.starts_at, meeting.id),
-        )
+        self.first_meetings = bd_counts.first_meetings_of(self.meetings_by_company)
         self.deals_by_company: dict[str, list[Deal]] = defaultdict(list)
         for deal in facts.deals:
             self.deals_by_company[deal.company_id].append(deal)
-        self.first_deal_day: dict[str, date] = {}
-        for company, deals in self.deals_by_company.items():
-            days = [deal.opened for deal in deals if deal.opened is not None]
-            if days:
-                self.first_deal_day[company] = min(days)
+        self.first_deal_day = bd_counts.first_deal_days(facts.deals)
         self.pre_reads_by_meeting: dict[str, list[PreReadFact]] = defaultdict(list)
         self.pre_reads_by_company: dict[str, list[PreReadFact]] = defaultdict(list)
         for form in facts.pre_reads:
@@ -241,8 +202,7 @@ class BdIndex:
 
     def is_lead(self, company_id: str, day: date) -> bool:
         """No deal was opened with it before that day."""
-        first = self.first_deal_day.get(company_id)
-        return first is None or first >= day
+        return bd_counts.is_lead(self.first_deal_day.get(company_id), day)
 
     def deal_by(self, company_id: str, day: date) -> bool:
         """A deal was opened with it on or before that day."""

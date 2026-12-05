@@ -23,6 +23,8 @@ owner's id, and how it was matched. Never the owner's email.
   and its own address, for Track 2's Meetings).
 - **Teams** (PLAN-V18 T1-3, T1-4): `teams_of` gives an owner's HubSpot teams and the owners in
   them, from `core.hubspot_owner_teams` (the sync fills it), for Meetings' "My team".
+  `team_owners` gives the owners of one team by its name: Reporting's BD team, and who sees My
+  week's targets on Today (PLAN-V33 T4-1).
 - **The HubSpot user mark** (PLAN-V23 T3-1, decision 4): an account is `linked` (an owner is
   set), `none` (marked "No HubSpot user", like a designer: their calls go to HubSpot with no
   owner, and they get no HubSpot tasks) or `not_set` (nobody has picked yet), as `hubspot_user`
@@ -376,6 +378,26 @@ async def teams_of(session: AsyncSession, owner_id: str | None) -> TeamsOf:
         names=tuple(sorted(set(mine.values()), key=lambda name: (name.casefold(), name))),
         members=frozenset({owner_id, *members}),
     )
+
+
+async def team_owners(session: AsyncSession, team_name: str) -> frozenset[str]:
+    """The owners in the HubSpot team with this name (case and spaces don't matter), less the
+    archived ones. Empty when HubSpot has no such team. Reporting's BD team (`bd_team_name`), and
+    since PLAN-V33 T4-1 who sees My week's targets on Today (moved here from the Dashboards, so
+    both read it the same way)."""
+    wanted = " ".join(team_name.split()).lower()
+    rows = await session.execute(
+        select(HubSpotOwnerTeam.owner_id)
+        .join(HubSpotOwner, HubSpotOwner.owner_id == HubSpotOwnerTeam.owner_id, isouter=True)
+        .where(
+            func.lower(
+                func.btrim(func.regexp_replace(HubSpotOwnerTeam.team_name, r"\s+", " ", "g"))
+            )
+            == wanted,
+            HubSpotOwner.archived.is_not(True),
+        )
+    )
+    return frozenset(owner for owner in rows.scalars().all() if owner)
 
 
 async def rep_of_owner(
