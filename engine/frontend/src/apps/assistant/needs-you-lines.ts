@@ -1,16 +1,20 @@
 /**
  * The rows of Home's "Needs you today" in plain data (PLAN-V31 T3-2, choice 25), with no screen,
- * so each can be tested on its own: which rows (`topOfToday`), where each goes, and what it says.
+ * so each can be tested on its own: which rows (`topOfToday`: the top of Next up's list since
+ * PLAN-V33 T4-2), where each goes, and what it says.
  *
  * - **Where a row goes** is where Today's own button goes: a task or a deal to its company (Today,
  *   for someone without Companies), a meeting to its pre-read (Today, where the pre-read is
  *   drafted, when it has none), a pre-read sent to me to its page, calls to their tab of Call
- *   logs, a deal's next step to the deal, and a big move to its company or the lead's card.
+ *   logs, a deal's next step to the deal, a big move to its company or the lead's card, and a
+ *   company worth a call to its page.
  * - **What it says:** a title and a line under it, in Today's words. A big move says the server's
- *   words ("Jump on this now: a new COO"), then Core Signal and its day.
+ *   words ("Jump on this now: a new COO"), then Core Signal and its day. A company worth a call
+ *   says so, then its strongest reason.
  */
 import {
   Briefcase,
+  Building2,
   CalendarCheck,
   ClipboardCheck,
   FileText,
@@ -26,6 +30,7 @@ import { callLogsHref } from '@/apps/companies/call-logs/params'
 import { preReadHref } from '@/apps/companies/meetings/params'
 import { dayText } from '@/apps/companies/meetings/words'
 import { needsLookTail, toConfirmTail } from '@/apps/companies/words'
+import { WORTH_A_CALL_THIS_MONTH } from '@/apps/research/account-words'
 import { formatDate, formatTime } from '@/lib/format'
 import { NEEDS_YOU_COUNT } from './needs-you-shape'
 import { TODAY_PATH } from './paths'
@@ -35,6 +40,7 @@ import {
   moveHref,
   moveReason,
   topOfToday,
+  type NextUpOptions,
   type TodayRow,
 } from './today/rows'
 import {
@@ -163,15 +169,32 @@ export function lineOf(row: TodayRow, day: string, canCompanies: boolean): Needs
         detail: [{ text: deal.name }, { text: deal.why }],
       }
     }
-    case 'pick':
-      // Today's own part, never in its top 3 (`topOfToday`).
-      return null
+    case 'pick': {
+      // The first company worth a call: last in Next up's list (PLAN-V33 choice 22).
+      const { pick } = row
+      const top = pick.reasons[0]?.text.trim()
+      return {
+        id: row.id,
+        to: company(pick.hubspot_id),
+        icon: Building2,
+        title: pick.company,
+        detail: [{ text: WORTH_A_CALL_THIS_MONTH }, ...(top ? [{ text: top }] : [])],
+      }
+    }
   }
 }
 
-/** The lines Home shows for this day, at most 3. */
-export function needsYouLines(today: Today, day: string, canCompanies: boolean): NeedsYouLine[] {
-  return topOfToday(today, NEEDS_YOU_COUNT).flatMap((row) => {
+/**
+ * The lines Home shows for this day, at most 3: the top of Next up's list (PLAN-V33 T4-2), with
+ * the companies worth a call (`picks`) and what was put off with Not now today (`notNow`).
+ */
+export function needsYouLines(
+  today: Today,
+  day: string,
+  canCompanies: boolean,
+  options: NextUpOptions = {},
+): NeedsYouLine[] {
+  return topOfToday(today, { ...options, count: NEEDS_YOU_COUNT }).flatMap(({ row }) => {
     const line = lineOf(row, day, canCompanies)
     return line ? [line] : []
   })
