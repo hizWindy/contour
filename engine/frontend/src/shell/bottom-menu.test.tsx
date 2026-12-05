@@ -2,13 +2,16 @@
  * The Menu at the bottom of a phone page (PLAN-V33 T5-4, choices 36 to 38), in the whole app at a
  * phone's width (390px) against a fake server: it shows on every page in place of the top bar's
  * menu button, its sheet lists the side menu's pages in their order and marks the page you're on,
- * it steps aside while a page pins its own bar (the voice bar too), and Ctrl+K opens the same
- * sheet. From 640px up nothing changes, and from 640 to 767px the side menu's panel from the left
- * stays. Made-up names only: Jo Sample, Northwind.
+ * it steps aside while a page pins its own bar (the voice bar too), the toasts sit above it, and
+ * Ctrl+K opens the same sheet. From 640px up nothing changes, and from 640 to 767px the side
+ * menu's panel from the left stays. Made-up names only: Jo Sample, Northwind.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { closeVoiceBar, openVoiceBar } from '@/apps/assistant/voice/store'
@@ -22,6 +25,8 @@ import { asLaptop, asPhone, asWidth } from '@/test/screen'
 import { BottomMenu } from './bottom-menu'
 import { menuList } from './menu-list'
 import { TopBar } from './top-bar'
+
+const css = readFileSync(resolve(import.meta.dirname, '../styles/index.css'), 'utf8')
 
 // Pages load lazily: a busy run can take more than a second for one.
 const LAZY = 5000
@@ -402,6 +407,43 @@ describe('a page with its own bar at the bottom (choice 37, A2)', () => {
         expect(screen.getByRole('button', { name: 'Menu' })).toBeInTheDocument()
       })
       expect(screen.queryByRole('button', { name: TOP_BUTTON })).toBeNull()
+    },
+    SLOW,
+  )
+})
+
+describe('toasts on a phone (choice 38)', () => {
+  it(
+    'sit above the Menu and any bar at the bottom',
+    async () => {
+      asPhone()
+      stubBackend('staff', ['companies.companies'])
+      const { user } = renderWithBar()
+      await screen.findByRole('heading', { level: 1, name: 'Northwind' })
+      act(() => {
+        toast('Saved.')
+      })
+      const toaster = await waitFor(() => {
+        const found = document.querySelector<HTMLElement>('[data-sonner-toaster]')
+        expect(found).not.toBeNull()
+        return found as HTMLElement
+      })
+      // Sonner's phone layout (up to 600px) and its own (601 to 639px) both read --toast-bottom,
+      // and fall back to Sonner's own numbers from 640px up.
+      expect(toaster.style.getPropertyValue('--mobile-offset-bottom')).toBe(
+        'var(--toast-bottom, 16px)',
+      )
+      expect(toaster.style.getPropertyValue('--offset-bottom')).toBe('var(--toast-bottom, 24px)')
+      // Under 640px, --toast-bottom is the bottom's room and the safe area.
+      expect(css).toMatch(
+        /@media \(max-width: 639px\) \{\s*:root \{\s*--toast-bottom: calc\(var\(--bottom-bar, 0px\) \+ max\(1rem, env\(safe-area-inset-bottom\)\)\);/,
+      )
+      // The room is the page's bar while it is pinned, and the Menu's once it goes.
+      expect(bottomBarRoom()).not.toBe('')
+      expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull()
+      await user.click(screen.getByRole('button', { name: 'Unpin the bar' }))
+      expect(screen.getByRole('button', { name: 'Menu' })).toBeInTheDocument()
+      expect(bottomBarRoom()).not.toBe('')
     },
     SLOW,
   )
