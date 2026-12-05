@@ -8,6 +8,8 @@ import { NORTHWIND } from '../today/fixtures'
 import { doneTask, item, openTasks } from './fixtures'
 import { readTasks, tasksHref, writeTasks } from './params'
 import {
+  calendarDate,
+  calendarDay,
   dueAtOf,
   filtering,
   groupOn,
@@ -131,6 +133,15 @@ describe('Move it to (choices 18 and 19)', () => {
     // The days the clocks change, at 2 or 3 am: 9:00 am is after the change.
     expect(dueAtOf('2026-04-05')).toBe('2026-04-05T09:00:00+10:00')
     expect(dueAtOf('2026-10-04')).toBe('2026-10-04T09:00:00+11:00')
+  })
+
+  it('gives the calendar Melbourne’s days as its own, and back', () => {
+    const date = calendarDate('2026-11-27')
+    expect([date.getFullYear(), date.getMonth(), date.getDate(), date.getHours()]).toEqual([
+      2026, 10, 27, 0,
+    ])
+    expect(calendarDay(date)).toBe('2026-11-27')
+    expect(calendarDay(calendarDate('2027-01-04'))).toBe('2027-01-04')
   })
 
   it('says the day as the server’s toast does', () => {

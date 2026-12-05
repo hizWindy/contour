@@ -40,7 +40,7 @@ import {
   Phone,
   type LucideIcon,
 } from 'lucide-react'
-import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { taskPanelKey, useTaskPanel } from '@/api/hooks/assistant'
 import type {
@@ -61,18 +61,18 @@ import { ErrorState } from '@/components/error-state'
 import { Money } from '@/components/money'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
-import { Calendar } from '@/components/ui/calendar'
 import { Kbd } from '@/components/ui/kbd'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { isTyping } from '@/lib/is-typing'
-import { melbourneDate, TIME_ZONE } from '@/lib/format'
+import { Skeleton } from '@/components/ui/skeleton'
+import { melbourneDate } from '@/lib/format'
 import { safeHref } from '@/lib/safe-href'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { companyHref, dealHref } from '../today/rows'
 import { DONE, KIND_WORDS, NEW_TAB, OPEN_IN_HUBSPOT } from '../today/words'
 import { listedTask } from './cache'
 import { DueLine } from './due-line'
-import { groupOn, nextMondayOf, tomorrowOf } from './rows'
+import { calendarDate, calendarDay, groupOn, nextMondayOf, tomorrowOf } from './rows'
 import { useTaskChanges } from './use-changes'
 import {
   COMPANY,
@@ -103,6 +103,14 @@ import {
   TYPE,
   WRITE_THE_EMAIL,
 } from './words'
+
+/**
+ * The calendar (react-day-picker) loads only when "Pick a day" is near, as the review card's does:
+ * never with the page.
+ */
+const loadCalendar = () =>
+  import('@/components/ui/calendar').then((module) => ({ default: module.Calendar }))
+const Calendar = lazy(loadCalendar)
 
 /** 576px from a tablet up, as call prep's panel and Log call's (DESIGN.md "List and detail"). */
 const SIDE_PANEL =
@@ -371,6 +379,8 @@ function MoveTo({
           size="sm"
           className="touch:h-11"
           aria-expanded={picking}
+          onPointerEnter={() => void loadCalendar()}
+          onFocus={() => void loadCalendar()}
           onClick={() => {
             setPicking((now) => !now)
           }}
@@ -381,18 +391,24 @@ function MoveTo({
         </Button>
       </div>
       {picking ? (
-        <Calendar
-          mode="single"
-          aria-label={PICK_A_DAY_LABEL}
-          timeZone={TIME_ZONE}
-          weekStartsOn={1}
-          autoFocus
-          disabled={(date) => melbourneDate(date) < today}
-          onSelect={(date) => {
-            if (date) onMove(melbourneDate(date))
-          }}
-          className="rounded-lg border p-2 touch:[--cell-size:--spacing(11)]"
-        />
+        // The calendar's size while its code loads: 36px days, 44px on touch.
+        <Suspense
+          fallback={<Skeleton className="h-88 w-67.5 rounded-lg touch:h-102 touch:w-81.5" />}
+        >
+          <Calendar
+            mode="single"
+            aria-label={PICK_A_DAY_LABEL}
+            today={calendarDate(today)}
+            defaultMonth={calendarDate(today)}
+            weekStartsOn={1}
+            autoFocus
+            disabled={{ before: calendarDate(today) }}
+            onSelect={(date) => {
+              if (date) onMove(calendarDay(date))
+            }}
+            className="rounded-lg border p-2 touch:[--cell-size:--spacing(11)]"
+          />
+        </Suspense>
       ) : null}
     </div>
   )

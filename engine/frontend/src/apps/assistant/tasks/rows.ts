@@ -128,6 +128,23 @@ function offsetOn(day: string): string {
   return found ? `${found[1] ?? ''}:${found[2] ?? ''}` : '+10:00'
 }
 
+/**
+ * A day (YYYY-MM-DD) as the calendar's local `Date`, at midnight, as the review card's "Pick a
+ * day" does. The calendar works in the browser's own days, so a Melbourne day shows as itself
+ * wherever the browser is (its own time zone setting marks the wrong today outside Melbourne).
+ */
+export function calendarDate(day: string): Date {
+  const [year = 1970, month = 1, date = 1] = day.split('-').map(Number)
+  return new Date(year, month - 1, date)
+}
+
+/** The calendar's local `Date` as the day (YYYY-MM-DD) it shows. */
+export function calendarDay(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${String(date.getFullYear())}-${month}-${day}`
+}
+
 /** When a task moved to `day` is due: 9:00 am that day, Melbourne time (choice 19). */
 export function dueAtOf(day: string): string {
   return `${day}T09:00:00${offsetOn(day)}`
