@@ -50,6 +50,7 @@ import { SourceLink } from '@/components/source-link'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { runHold, type HoldTimer } from '@/lib/hold'
+import { useMediaQuery } from '@/lib/use-media-query'
 import type { BarSession, CardTook } from '../voice/bar-session'
 import { failed, ok, unsure, type Reply } from '../voice/live/bridge'
 import { RESEARCH_CANCELLED } from '../voice/live/words'
@@ -57,7 +58,7 @@ import { ListeningPill } from '../voice/pill'
 import { micIsOn, type PillActionId, type PillState } from '../voice/pill-state'
 import { pickByKey, suggestionIn } from './keys'
 import { listenForSendIt } from './listen'
-import { ListenStrip, PartProblem } from './parts'
+import { ListenStrip, PartProblem, TOUCH } from './parts'
 import { placeOf, startOrNot } from './research-flow'
 import { addResearch } from './research-store'
 import {
@@ -68,6 +69,7 @@ import {
   LISTENING_YES_TOUCH,
   NO_NAME,
   SAY_YES,
+  SAY_YES_TOUCH,
   sayYesWords,
   START_RESEARCH,
   startedWords,
@@ -154,6 +156,8 @@ export function ResearchCard({
   const t: CardTimes = { ...CARD_TIMES, ...times }
   const navigate = useNavigate()
   const canPrep = useCan('companies.call_prep')
+  // Touch mode: the pill's hint names Start research to tap, as the strip does.
+  const touch = useMediaQuery(TOUCH)
   const options = useCallNoteOptions()
   const first = command.research
   const company = command.company
@@ -517,7 +521,7 @@ export function ResearchCard({
         <ListeningPill
           shown={pillShown}
           state={pill}
-          hint={SAY_YES}
+          hint={touch ? SAY_YES_TOUCH : SAY_YES}
           hintId={listenId}
           onStop={() => {
             backToCard()

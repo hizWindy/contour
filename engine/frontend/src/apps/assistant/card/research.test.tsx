@@ -52,6 +52,9 @@ const QUESTION = 'Research Northwind? About US$0.38.'
 const LISTENING_YES = "Listening. Say 'yes', or press Enter."
 /** In touch mode, where the card hides its key hints (from T2-6's check; TBC). */
 const LISTENING_YES_TOUCH = "Listening. Say 'yes', or tap Start research."
+/** The pill's hint beside the card, on a laptop and in touch mode (touch: TBC). */
+const SAY_YES = "Say 'yes' or press Enter"
+const SAY_YES_TOUCH = "Say 'yes' or tap Start research"
 /** The 5 seconds a spoken "yes" waits, as the line beside Undo says them at the start. */
 const STARTING = 'Starting research in 5 s.'
 
@@ -977,8 +980,14 @@ describe('"yes" in a conversation, and once it stops (PLAN-V33 T2-5)', () => {
     return { mic, posts, turn, found }
   }
 
+  /** The voice bar's pill beside the card. */
+  function pillIn(found: HTMLElement): HTMLElement | null {
+    return found.querySelector<HTMLElement>('[data-slot=listening-pill]')
+  }
+
   it('opens no mic of its own while the conversation listens; once it stops, it listens with its own', async () => {
     const { mic, posts, turn, found } = await talkToBar()
+    expect(pillIn(found)).toHaveTextContent(SAY_YES)
     expect(found.querySelector('[data-slot=card-listen]')).toBeNull()
     expect(mic.tools).toHaveLength(1)
     // "That's all": the conversation stops, and the card's own listening takes over.
@@ -1000,6 +1009,15 @@ describe('"yes" in a conversation, and once it stops (PLAN-V33 T2-5)', () => {
     await waitFor(() => {
       expect(posts()).toHaveLength(1)
     })
+  })
+
+  it('in touch mode, the pill beside the card names Start research to tap', async () => {
+    asPhone()
+    const { found } = await talkToBar()
+    await waitFor(() => {
+      expect(pillIn(found)).toHaveTextContent(SAY_YES_TOUCH)
+    })
+    expect(pillIn(found)).not.toHaveTextContent(SAY_YES)
   })
 
   it('"yes" said to the conversation waits 5 seconds with Undo too, and starts once they are over', async () => {

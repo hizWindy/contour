@@ -196,7 +196,7 @@ import { cardLinesOf, unsureLeft } from './lines'
 import { listenForSendIt } from './listen'
 import { ResearchCard } from './research'
 import { CARD_TIMES, type CardTimes } from './times'
-import { HintBar, ListenStrip, PartProblem, VoiceStrip } from './parts'
+import { HintBar, ListenStrip, PartProblem, TOUCH, VoiceStrip } from './parts'
 import {
   heardNoteBodyOf,
   patchNote,
@@ -234,6 +234,7 @@ import {
   PICK_ONE,
   SAY_COMPANY,
   SAY_SEND_IT,
+  SAY_SEND_IT_TOUCH,
   SAY_YES,
   SEND,
   SEND_OR_KEEP,
@@ -486,6 +487,8 @@ function DraftCard({
   const navigate = useNavigate()
   const options = useCallNoteOptions()
   const onPhone = useMediaQuery(PHONE)
+  // Touch mode: the pill's hint names Send to tap, as the strip does (the key hints are hidden).
+  const touch = useMediaQuery(TOUCH)
   const today = melbourneDate()
   const tool = voiceToolOf(options.data)
   const mic = !onPhone && tool !== 'typing' ? tool : null
@@ -1636,7 +1639,9 @@ function DraftCard({
     ? SAY_YES
     : draft.action !== 'email' && draft.company.found === null
       ? SAY_COMPANY
-      : SAY_SEND_IT
+      : touch
+        ? SAY_SEND_IT_TOUCH
+        : SAY_SEND_IT
 
   // A call is put off, not cancelled: it waits in Call logs (PLAN-V23 T4-2).
   const putOff = draft.action === 'log_call' ? LATER : CANCEL

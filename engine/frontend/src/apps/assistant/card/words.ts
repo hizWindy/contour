@@ -268,6 +268,8 @@ export const CHANGE_WAITS = 'That change will be made once the call is sorted.'
  * to say to the card.
  */
 export const SAY_SEND_IT = "Say 'send it' or press Enter"
+/** The same in touch mode, as the card's strip says it: Send is the button (TBC). */
+export const SAY_SEND_IT_TOUCH = "Say 'send it' or tap Send"
 
 /**
  * The card's strip while it listens with its own mic (PLAN-V33 choice 13): no countdown, since it

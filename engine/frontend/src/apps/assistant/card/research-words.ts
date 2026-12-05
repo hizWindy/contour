@@ -22,6 +22,8 @@ export const CHECKING = 'Checking what we know.'
 export const WHAT_WE_KNOW = 'What we know'
 /** In the voice bar's pill beside the card, while the conversation's mic is on. */
 export const SAY_YES = "Say 'yes' or press Enter"
+/** The same in touch mode, as the card's strip says it (TBC). */
+export const SAY_YES_TOUCH = "Say 'yes' or tap Start research"
 /** The card's strip while it listens with its own mic, like the review card's (PLAN-V33 T2-5). */
 export const LISTENING_YES = "Listening. Say 'yes', or press Enter."
 /** The same in touch mode, where the card hides its key hints (from PLAN-V33 T2-6's check; TBC). */

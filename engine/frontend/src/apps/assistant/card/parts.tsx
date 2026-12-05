@@ -303,8 +303,11 @@ export function HintBar({
 
 // --- The strips at the card's foot --------------------------------------------------------------
 
-/** Touch mode, as the CSS `touch` variant has it (`styles/index.css`): the key hints are hidden. */
-const TOUCH = '(pointer: coarse), (max-width: 639px)'
+/**
+ * Touch mode, as the CSS `touch` variant has it (`styles/index.css`): the key hints are hidden. The
+ * strip below and the pill's hint beside the card say the button to tap there.
+ */
+export const TOUCH = '(pointer: coarse), (max-width: 639px)'
 
 /**
  * While the card listens with its own mic (PLAN-V33 choice 13): the words only, with no countdown,

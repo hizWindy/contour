@@ -58,6 +58,8 @@ const TALK: Partial<Times> = { pause: 50, longPause: 50, quiet: 600_000, turn: 6
 const TASK_WORDS = 'Add a task to send Sample Logistics the quote on Friday'
 const TASK_CARD = 'Add a task for you: send Sample Logistics the quote, due Fri 27 Nov.'
 const SAY_SEND_IT = "Say 'send it' or press Enter"
+/** The pill's hint in touch mode, as the card's strip says it (PLAN-V33 T2-6's check; TBC). */
+const SAY_SEND_IT_TOUCH = "Say 'send it' or tap Send"
 const LISTENING = "Listening. Say 'send it', or press Enter."
 /** The card's strip in touch mode, where it hides its key hints (PLAN-V33 T2-6's check; TBC). */
 const LISTENING_TOUCH = "Listening. Say 'send it', or tap Send."
@@ -218,9 +220,9 @@ afterEach(() => {
 })
 
 describe.each([
-  ['1440 px (a laptop)', asLaptop, LISTENING],
-  ['390 px (a phone)', asPhone, LISTENING_TOUCH],
-])('at %s', (_, width, stripWords) => {
+  ['1440 px (a laptop)', asLaptop, LISTENING, SAY_SEND_IT],
+  ['390 px (a phone)', asPhone, LISTENING_TOUCH, SAY_SEND_IT_TOUCH],
+])('at %s', (_, width, stripWords, sendItHint) => {
   describe('the pill (choice 29)', () => {
     it('shows beside an open card while the mic is on, and goes as the card closes and as the conversation ends', async () => {
       width()
@@ -237,7 +239,7 @@ describe.each([
       expect(pill.querySelector('[data-slot=frequency-bars]')).not.toBeNull()
       const stop = within(pill).getByRole('button', { name: /^Stop/ })
       expect(stop).toHaveAttribute('aria-keyshortcuts', 'V')
-      expect(within(pill).getByText(SAY_SEND_IT)).toBeInTheDocument()
+      expect(within(pill).getByText(sendItHint)).toBeInTheDocument()
       // Said once: V's key is on the pill's Stop, so the card's keys don't name it again.
       expect(card.querySelector('[data-slot=card-hints]')).not.toHaveTextContent('Stop')
       // The words as they come show in the pill ("um" alone is dropped quietly as a turn).
@@ -288,10 +290,10 @@ describe.each([
       const pill = await pillIn(card)
       expect(within(card).getByRole('group', { name: 'Which Sample?' })).toBeInTheDocument()
       expect(within(pill).getByText("Say the company's name.")).toBeInTheDocument()
-      expect(within(pill).queryByText(SAY_SEND_IT)).toBeNull()
+      expect(within(pill).queryByText(sendItHint)).toBeNull()
       await say(mic, 'the second one')
       await waitFor(() => {
-        expect(within(pill).getByText(SAY_SEND_IT)).toBeInTheDocument()
+        expect(within(pill).getByText(sendItHint)).toBeInTheDocument()
       })
       expect(within(card).getByText(OTHER_SAMPLE.name)).toBeInTheDocument()
     })
