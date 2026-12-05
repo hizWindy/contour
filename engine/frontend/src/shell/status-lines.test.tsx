@@ -1,11 +1,10 @@
 /**
  * Each project's status line (PLAN-V33 T5-1, choice 33), drawn as Home draws it: the module's
- * `summary`, loaded late, inside a `Suspense`. Its facts in order, one and many, "Nothing new",
+ * `summary`, loaded late with its own room. Its facts in order, one and many, "Nothing new",
  * no line for a failed read, only what the person may see, and nothing that asks Claude. Made-up
  * names only: Northwind, Jo Sample.
  */
 import { screen, waitFor, within } from '@testing-library/react'
-import { Suspense } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
@@ -87,9 +86,7 @@ function renderLine(id: string, signIn: SignIn = JO) {
   queryClient.setQueryData(queryKeys.auth.me(), signIn)
   renderWithProviders(
     <div data-testid={`line-${id}`}>
-      <Suspense fallback={<span>Its file is on its way</span>}>
-        <Summary />
-      </Suspense>
+      <Summary />
     </div>,
     { queryClient },
   )
@@ -227,6 +224,11 @@ describe('Research’s line', () => {
     await expectLine(renderLine('research'), 'Nothing new')
   })
 
+  it('shows nothing, and asks for nothing, without the Research tick', async () => {
+    const calls = mockApi({ [ROUTES.reports]: reportPage([runningRow()]) })
+    await expectNoLine(renderLine('research', signedInAs('staff', ['companies.deals'])), calls, 0)
+  })
+
   it('has no line when the reports can’t be read', async () => {
     const calls = mockApi({ [ROUTES.reports]: failed })
     await expectNoLine(renderLine('research'), calls, 1)
@@ -254,6 +256,11 @@ describe('Deals’ line', () => {
   it('says "Nothing new" with none', async () => {
     mockApi({ [ROUTES.deals]: deals(0) })
     await expectLine(renderLine('deals'), 'Nothing new')
+  })
+
+  it('shows nothing, and asks for nothing, without the Deals tick', async () => {
+    const calls = mockApi({ [ROUTES.deals]: deals(2) })
+    await expectNoLine(renderLine('deals', signedInAs('staff', ['companies.research'])), calls, 0)
   })
 
   it('has no line when the deals can’t be read', async () => {
@@ -306,6 +313,11 @@ describe('the Assistant’s line', () => {
       [ROUTES.today]: today({ calls: { to_confirm: 0, needs_look: 0 }, meetings: [] }),
     })
     await expectLine(renderLine('assistant'), 'Nothing new')
+  })
+
+  it('shows nothing, and asks for nothing, without the Call logs or the Meetings tick', async () => {
+    const calls = mockApi({ [ROUTES.today]: today() })
+    await expectNoLine(renderLine('assistant', signedInAs('staff', ['companies.deals'])), calls, 0)
   })
 
   it('has no line when Today can’t be read', async () => {

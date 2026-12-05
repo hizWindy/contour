@@ -6,15 +6,21 @@
  */
 import { useQuery } from '@tanstack/react-query'
 import { dealsQueryOptions } from '@/api/hooks/deals'
+import { useCan } from '@/auth/can'
 import { countOf } from '@/shell/status-facts'
 import { StatusLine } from '@/shell/status-line'
 import { DEALS_NEED_A_NEXT_STEP, NO_NEXT_STEP } from './status'
 
-export default function DealsSummary() {
+function NoNextStep() {
   const deals = useQuery(dealsQueryOptions(NO_NEXT_STEP))
   return (
     <StatusLine
       facts={[{ count: countOf(deals, (page) => page.total), ...DEALS_NEED_A_NEXT_STEP }]}
     />
   )
+}
+
+/** Only with the Deals tick, as the project itself. */
+export default function DealsSummary() {
+  return useCan('companies.deals') ? <NoNextStep /> : null
 }

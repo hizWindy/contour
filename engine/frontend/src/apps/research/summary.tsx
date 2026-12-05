@@ -4,6 +4,7 @@
  * already reads. Loaded late (`lateSummary`), so the first visit stays as it was.
  */
 import { useReports } from '@/api/hooks/research'
+import { useCan } from '@/auth/can'
 import { countOf } from '@/shell/status-facts'
 import { StatusLine } from '@/shell/status-line'
 import { HOME_REPORTS } from './params'
@@ -14,7 +15,7 @@ import {
   REPORTS_READY_THIS_WEEK,
 } from './status'
 
-export default function ResearchSummary() {
+function Reports() {
   const reports = useReports(HOME_REPORTS)
   const now = new Date()
   return (
@@ -28,4 +29,9 @@ export default function ResearchSummary() {
       ]}
     />
   )
+}
+
+/** Only with the Research tick, as the project itself. */
+export default function ResearchSummary() {
+  return useCan('companies.research') ? <Reports /> : null
 }

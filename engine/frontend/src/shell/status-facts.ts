@@ -12,6 +12,9 @@
  */
 import { pluralise } from '@/lib/format'
 
+/** A status line with no number above 0. */
+export const NOTHING_NEW = 'Nothing new'
+
 /** What a fact says, for one and for many: "deal" and "deals", then "needs" and "need". */
 export interface StatusWords {
   /** The thing counted, in bold with its number. */

@@ -7,8 +7,7 @@
 import type { ReactNode } from 'react'
 import { SKELETON_DELAY_MS, useAfter } from '@/lib/use-after'
 import { cn } from '@/lib/utils'
-import { NOTHING_NEW } from './home-words'
-import { statusOf, type StatusFact } from './status-facts'
+import { NOTHING_NEW, statusOf, type StatusFact } from './status-facts'
 
 /** The line's own text: one line of quiet words, with its bold part in the text's colour. */
 export function StatusText({ children, className }: { children: ReactNode; className?: string }) {
@@ -25,8 +24,8 @@ export function StatusStrong({ children }: { children: ReactNode }) {
 }
 
 /**
- * The line's room while it comes: a still grey bar after 200 ms, so a quick answer never flashes
- * it. Hidden from a screen reader, which hears the line once it is there.
+ * The line's room while its reads come: a still grey bar of its height after 200 ms, so a quick
+ * answer never flashes it. Hidden from a screen reader, which hears the line once it is there.
  */
 export function StatusRoom({ className }: { className?: string }) {
   const shown = useAfter(SKELETON_DELAY_MS)

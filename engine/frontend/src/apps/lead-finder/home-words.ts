@@ -6,7 +6,6 @@
 import type { LeadResult, Run, Schemas } from '@/api/types'
 import { formatDate, formatNumber, melbourneDate } from '@/lib/format'
 import { goodLeads } from './good-leads-data'
-import { EVERY_TIER } from '@/lib/labels'
 
 type TriggerFacet = Schemas['TriggerFacet']
 
@@ -106,5 +105,8 @@ export function topSigns(triggers: readonly TriggerFacet[], shown = SIGNS_SHOWN)
     .map(({ trigger }) => trigger)
 }
 
-/** Home's facets: every lead, so "All N leads by result" counts the Discards too (PLAN-V21). */
-export const EVERY_LEAD = { tier: [...EVERY_TIER] }
+/**
+ * Home's facets: every lead, so "All N leads by result" counts the Discards too (PLAN-V21). In a
+ * small file of its own since PLAN-V33 T5-1, for the status line too.
+ */
+export { EVERY_LEAD } from './every-lead'

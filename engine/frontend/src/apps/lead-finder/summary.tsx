@@ -7,7 +7,7 @@ import { useLeadFacets } from '@/api/hooks'
 import { useCan } from '@/auth/can'
 import { countOf } from '@/shell/status-facts'
 import { StatusLine } from '@/shell/status-line'
-import { EVERY_LEAD } from './home-words'
+import { EVERY_LEAD } from './every-lead'
 import { goodLeads, LEADS_WORTH_A_LOOK } from './status'
 
 function GoodLeads() {

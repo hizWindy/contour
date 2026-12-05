@@ -115,8 +115,8 @@ export interface AppModule {
    * Where the project stands, as its status line (PLAN-V33 T5-1, choice 33): the first of its facts
    * with a number above 0 ("**2 deals** need a next step"), else "Nothing new", from our own data
    * with no AI (`status-line.tsx`). It shows on the phone Home's "Your work" rows, and in its plain
-   * Home card. It draws nothing when its read fails. It is drawn inside a `Suspense` that keeps its
-   * room, so it may be a `lazy` component (`lateSummary`). Optional.
+   * Home card. It draws nothing when its read fails. A project loads it late from a file of its
+   * own with `lateSummary`, which keeps its room while the file comes. Optional.
    */
   summary?: ComponentType
   /**
