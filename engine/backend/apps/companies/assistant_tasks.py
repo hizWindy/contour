@@ -29,14 +29,15 @@ routes are in api_assistant.py.
   `too_many_tasks`). A repeated key gives back its first task, so it isn't counted. Kept in
   memory, so the count starts again when the backend restarts.
 - **Today's copy** changes at once (`TaskCopy.change`), so Today shows the change before HubSpot's
-  search does.
+  search does. So does the Tasks page's (PLAN-V33 T3-2, `tasks_page.TasksCopy`, given as a
+  `TaskChanges`), for a Done or a reopen made on either page, and for a new task.
 - No database connection is held while HubSpot answers. Log lines hold ids and states only.
 """
 
 import logging
 from dataclasses import replace
 from datetime import date, datetime
-from typing import Final
+from typing import Final, Protocol
 
 from fastapi import FastAPI
 from sqlalchemy import select
@@ -61,7 +62,7 @@ from core.hubspot.client import HubSpotError, HubSpotNotFound, HubSpotWritesOff
 from core.hubspot.connection import open_hubspot
 from core.hubspot.models import HubSpotCompany, HubSpotDeal, HubSpotOwner
 from core.hubspot.owners import hubspot_user
-from core.hubspot.tasks import OPEN, OpenTask, subject_of
+from core.hubspot.tasks import OPEN, OpenTask, TaskItem, subject_of
 from core.hubspot.writer import OPEN as REPLANNED
 from core.hubspot.writer import WriteInProgress, WriteOut, latest_write
 
@@ -80,6 +81,17 @@ NEEDS_A_DEAL: Final = (
     "Your account can add a task only to a deal. Open the deal in Deals and press Make it a "
     "task, or ask your Platform admin for the Call logs tick."
 )
+
+
+class TaskChanges(Protocol):
+    """The Tasks page's kept reads (`tasks_page.TasksCopy`): a change made here shows there at
+    once. `made_by`: the person's key, for a task they gave someone. `known`: a task as the page
+    has it, or None."""
+
+    def change(self, item: TaskItem, now: datetime, *, made_by: str | None = None) -> None: ...
+
+    def known(self, task_id: str) -> TaskItem | None: ...
+
 
 # --- The words (PLAN-V15 "Words for errors", PLAN-V22 "Words for when things go wrong") ---------
 
@@ -387,10 +399,12 @@ async def add_task(
     limit: CommandLimit,
     key: str,
     now: datetime,
+    tasks: TaskChanges | None = None,
 ) -> tuple[WriteOut, bool]:
     """Adds the task to HubSpot, once for this key: the write, and whether this call made it (a
     repeated key gives back the first write, and sends nothing). Writing off: 409, nothing sent.
-    Over 20 new tasks in a minute: 429, before HubSpot is asked."""
+    Over 20 new tasks in a minute: 429, before HubSpot is asked. `tasks`: the Tasks page's copy,
+    which shows the new task at once too."""
     request, _ = await task_request(session, body, auth=auth, writer=writer, key=key, now=now)
     if not sending_state(app, settings).ready:
         raise writing_off("the task wasn't added")
@@ -421,34 +435,51 @@ async def add_task(
         extra={"write_id": str(written.id), "status": written.status, "new": new},
     )
     if written.status == "done":
-        _show_new_task(copy, request, written, now)
+        made_by = auth.user.id.hex if auth is not None else None
+        _show_new_task(copy, request, written, now, tasks=tasks, made_by=made_by)
     return written, new
 
 
 def _show_new_task(
-    copy: TaskCopy, request: ActivityRequest, written: WriteOut, now: datetime
+    copy: TaskCopy,
+    request: ActivityRequest,
+    written: WriteOut,
+    now: datetime,
+    *,
+    tasks: TaskChanges | None = None,
+    made_by: str | None = None,
 ) -> None:
-    """Today shows the new task at once, for whoever it is for (an unassigned one: no one)."""
+    """Today and the Tasks page show the new task at once, for whoever it is for (an unassigned
+    one: no one)."""
     [task] = request.tasks
     owner = task.owner_id or request.owner_id
     made = next((step.hubspot_id for step in written.steps if step.step == "task:1"), None)
     if owner is None or made is None:
         return
-    copy.change(
-        owner,
-        made,
-        OpenTask(
-            id=made,
-            subject=subject_of(task.subject),
-            kind=task.kind,
-            status=OPEN,
-            priority=task.priority,
-            due_at=due_at(task.due),
-            owner_id=owner,
-            company_id=request.company_id,
-        ),
-        now,
+    shown = OpenTask(
+        id=made,
+        subject=subject_of(task.subject),
+        kind=task.kind,
+        status=OPEN,
+        priority=task.priority,
+        due_at=due_at(task.due),
+        owner_id=owner,
+        company_id=request.company_id,
     )
+    copy.change(owner, made, shown, now)
+    if tasks is not None:
+        item = TaskItem(
+            id=shown.id,
+            subject=shown.subject,
+            kind=shown.kind,
+            status=shown.status,
+            priority=shown.priority,
+            due_at=shown.due_at,
+            owner_id=owner,
+            made_at=now,
+            company_id=shown.company_id,
+        )
+        tasks.change(item, now, made_by=made_by)
 
 
 # --- Done and reopen -----------------------------------------------------------------------------
@@ -465,8 +496,10 @@ async def change_status(
     source: MeetingSource,
     copy: TaskCopy,
     now: datetime,
+    tasks: TaskChanges | None = None,
 ) -> None:
-    """Ticks my task done (`done`), or opens it again, once HubSpot says it is mine."""
+    """Ticks my task done (`done`), or opens it again, once HubSpot says it is mine. Today's copy
+    and the Tasks page's (`tasks`) change at once."""
     what = "the task wasn't changed"
     if not sending_state(app, settings).ready:
         raise writing_off(what)
@@ -477,11 +510,14 @@ async def change_status(
     if not done:
         reopen_to = await core_tasks.status_before_done(session, APP, task_id) or OPEN
     kept = copy.kept(me, task_id)
+    listed = tasks.known(task_id) if tasks is not None else None
+    company_id = kept.company_id if kept is not None else None
+    company_id = company_id or (listed.company_id if listed is not None else None)
     company: tuple[str, str] | None = None
-    if kept is not None and kept.company_id is not None:
-        names = await company_names(session, [kept.company_id])
-        if kept.company_id in names:
-            company = (kept.company_id, names[kept.company_id])
+    if company_id is not None:
+        names = await company_names(session, [company_id])
+        if company_id in names:
+            company = (company_id, names[company_id])
     await session.commit()  # no connection waits on HubSpot
     try:
         async with open_hubspot(app) as hubspot:
@@ -514,5 +550,6 @@ async def change_status(
     if done:
         copy.change(me, task_id, None, now)
     elif change.task is not None:
-        company_id = kept.company_id if kept is not None else None
         copy.change(me, task_id, replace(change.task, company_id=company_id), now)
+    if tasks is not None and change.item is not None:
+        tasks.change(replace(change.item, company_id=company_id), now)

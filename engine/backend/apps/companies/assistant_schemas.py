@@ -1130,3 +1130,103 @@ class AssistantCompanyFind(Out):
         "HubSpot. Add it, or pick another company.' None when one company was found in our copy "
         "or by a learned name"
     )
+
+
+# --- The Tasks page (PLAN-V33 T3-2) -------------------------------------------------------------
+
+# mine: my own tasks (the default). team: the owners in my HubSpot teams, me included, as
+# Meetings' My team. assigned: the tasks Contour made in my name for someone else.
+TasksView = Literal["mine", "team", "assigned"]
+# The five groups of open tasks, by Melbourne days (choice 16), and done (Done lately).
+TaskListGroup = Literal["overdue", "today", "this_week", "later", "no_date", "done"]
+# Whether My team can pick anything out, as Meetings says it (`schemas.TeamState`).
+TasksTeamState = Literal["ready", "not_linked", "no_team", "none_in_hubspot"]
+
+
+class TaskOwner(Out):
+    id: str = Field(description="HubSpot's owner id")
+    name: str = Field(
+        description="Their name in our copy of HubSpot, else 'HubSpot owner <id>'. Never an "
+        "email address"
+    )
+
+
+class AssistantTaskItem(Out):
+    """One task on the Tasks page. Never an email address or a phone number."""
+
+    id: str = Field(description="HubSpot's task id")
+    subject: str = Field(
+        description="One line, with email addresses and phone numbers left out", max_length=300
+    )
+    kind: NoteTaskKind = Field(
+        description="HubSpot's task type: call, email or todo (the filters' Calls, Emails and "
+        "To-dos)"
+    )
+    status: str = Field(
+        description="HubSpot's status: NOT_STARTED, IN_PROGRESS, WAITING, DEFERRED, or "
+        "COMPLETED in Done lately"
+    )
+    priority: TaskPriorityName | None
+    group: TaskListGroup = Field(
+        description="overdue (due before today), today, this_week (after today, to Sunday), "
+        "later, no_date (no due date): Melbourne days. done: in Done lately"
+    )
+    due: date | None = Field(description="The day it is due, Melbourne time. null: no due date")
+    due_at: datetime | None = Field(description="HubSpot's due time. null: no due date")
+    done_at: datetime | None = Field(
+        description="When it was ticked done, when HubSpot says (Done lately). null: open"
+    )
+    owner: TaskOwner | None = Field(description="Who the task is for. null: nobody in HubSpot")
+    company: TodayCompany | None = Field(
+        description="Its company, when it is linked to one in our HubSpot copy (Open the "
+        "company: its page is /companies/<key>)"
+    )
+    hubspot_url: str | None = Field(
+        description="The task in HubSpot, when HubSpot gave it (Write the email opens it)"
+    )
+    can_change: bool = Field(
+        description="Done, Open again and Move it to work on it: it is my own task, and my "
+        "account isn't a Viewer. false: read-only, like 'Only Jo Sample can change this task.'"
+    )
+
+
+class AssistantTasks(Out):
+    """The Tasks page: one view's open tasks of any date, in five groups, then Done lately for
+    Mine. Free: no Claude request."""
+
+    view: TasksView
+    state: TasksState = Field(
+        description="As Today's `tasks_state`: ok; no_owner (my account isn't linked to "
+        "HubSpot, or nobody is signed in); no_access (HubSpot won't let Contour read tasks); "
+        "off (HubSpot isn't connected); failed (HubSpot didn't answer, and no earlier read is "
+        "kept); none (my account has no HubSpot user, so Mine and My team aren't read, as "
+        "Today). Assigned by me goes by my Contour account, so it reads even then"
+    )
+    sentence: str | None = Field(
+        description="Plain words when the tasks can't show, show from an earlier read, or My "
+        "team is empty. null: nothing to say"
+    )
+    team_state: TasksTeamState | None = Field(
+        description="My team only, as Meetings says it: ready, not_linked, no_team or "
+        "none_in_hubspot (both empty). null for Mine and Assigned by me"
+    )
+    tasks: list[AssistantTaskItem] = Field(
+        description="The open tasks in their groups, in this order: overdue, today, this_week, "
+        "later, no_date. Each group soonest due first; no_date newest made first. Every task up "
+        "to the cap comes, so the type filter and the search work on the page"
+    )
+    more: int = Field(
+        description="Open tasks HubSpot has past the cap (the oldest overdue ones). Over 0: "
+        "'Showing the first 500 tasks.'"
+    )
+    cap: int = Field(description="The most open tasks a view lists: 500 (TBC)")
+    done: list[AssistantTaskItem] = Field(
+        description="Mine only: Done lately, my tasks done in the last `done_days` days, newest "
+        "done first, each with Open again. Empty for My team and Assigned by me"
+    )
+    done_more: int = Field(description="Done lately: more past the cap, which aren't listed")
+    done_days: int = Field(description="The days Done lately looks back: 14 (TBC)")
+    checked_at: datetime = Field(
+        description="When the tasks shown were read from HubSpot. When none could be read: when "
+        "this answer was made"
+    )

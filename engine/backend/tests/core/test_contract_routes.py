@@ -104,6 +104,7 @@ ROUTES = [
     ("POST", f"{API}/companies/assistant/tasks"),
     ("POST", f"{API}/companies/assistant/tasks/{{task_id}}/done"),
     ("POST", f"{API}/companies/assistant/tasks/{{task_id}}/reopen"),
+    ("GET", f"{API}/companies/assistant/tasks"),  # PLAN-V33 T3-2: the Tasks page
     ("POST", f"{API}/companies/assistant/email/preview"),  # PLAN-V22 T1-5
     ("POST", f"{API}/companies/assistant/email"),
     ("GET", f"{API}/companies/assistant/names"),  # PLAN-V23 T1-1

@@ -5,9 +5,9 @@ Behind the Call logs or the Meetings tick; adding a task takes the Deals tick to
 deal (PLAN-V29 T5-4: the Deals tab's "Make it a task"). Viewers get no V (choice 18), so the
 command step refuses one, though it changes nothing; every route that changes something refuses
 one too. The services are assistant.py (the command), today.py (Today), assistant_tasks.py (a
-task on its own, Done and reopen), team_email.py (the team email), assistant_find.py (a company
-said again on the card, PLAN-V24) and assistant_research.py (research in the Assistant, PLAN-V27
-Part 4).
+task on its own, Done and reopen), tasks_page.py (the Tasks page, PLAN-V33 Part 3),
+team_email.py (the team email), assistant_find.py (a company said again on the card, PLAN-V24)
+and assistant_research.py (research in the Assistant, PLAN-V27 Part 4).
 """
 
 import uuid
@@ -22,6 +22,7 @@ from apps.companies import (
     assistant_names,
     assistant_research,
     assistant_tasks,
+    tasks_page,
     team_email,
     today,
 )
@@ -46,8 +47,10 @@ from apps.companies.assistant_schemas import (
     AssistantResearchIn,
     AssistantResearchStarted,
     AssistantTaskIn,
+    AssistantTasks,
     LearnedNameIn,
     LearnedNamePage,
+    TasksView,
     TeamEmail,
     Today,
 )
@@ -55,6 +58,7 @@ from apps.companies.deals import not_now
 from apps.companies.deals.not_now import DealNotNowOut
 from apps.companies.deps import LeadsDep
 from apps.companies.notes import MELBOURNE
+from apps.companies.tasks_page import TasksCopy
 from apps.companies.team_email import TeamEmailBook
 from apps.companies.today import TaskCopy
 from core.api.access import SignedInDep, need
@@ -96,6 +100,16 @@ def task_copy(request: Request) -> TaskCopy:
     if found is None:
         found = TaskCopy()
         request.app.state.today_tasks = found
+    return found
+
+
+def tasks_copy(request: Request) -> TasksCopy:
+    """The Tasks page's views, each kept for 5 minutes (PLAN-V33 T3-2), made on first use. A test
+    puts its own in app.state."""
+    found: TasksCopy | None = getattr(request.app.state, "tasks_page", None)
+    if found is None:
+        found = TasksCopy()
+        request.app.state.tasks_page = found
     return found
 
 
@@ -144,6 +158,7 @@ CompanyAddsDep = Annotated[CompanyAdds, Depends(company_adds)]
 HintsDep = Annotated[HintCache, Depends(name_hints)]
 AssistantOnDep = Annotated[Settings, Depends(assistant_on)]
 TaskCopyDep = Annotated[TaskCopy, Depends(task_copy)]
+TasksCopyDep = Annotated[TasksCopy, Depends(tasks_copy)]
 EmailBookDep = Annotated[TeamEmailBook, Depends(team_email_book)]
 TaskLimitDep = Annotated[CommandLimit, Depends(task_limit)]
 TaskId = Annotated[
@@ -496,6 +511,59 @@ async def start_assistant_research(
 # --- A task on its own, Done and reopen (T1-4) ---------------------------------------------------
 
 
+@router.get(
+    "/tasks",
+    response_model=AssistantTasks,
+    dependencies=[Depends(need("companies.call_logs", "companies.meetings"))],
+    summary="Tasks",
+    description=(
+        "The Tasks page (PLAN-V33 T3-2): one view's open HubSpot tasks of any date, those with "
+        "no due date too, at most 500 (TBC; `more` counts the oldest overdue ones past it). "
+        "`view`: `mine` (the default); `team`, the owners in my HubSpot teams, me included, as "
+        "Meetings' My team (`team_state` says why it is empty); or `assigned`, the tasks Contour "
+        "made in my name for someone else (an Assistant task, a pre-read's tasks on the forms I "
+        "sent, and my call logs' follow-ups), read from HubSpot by id: only the open ones "
+        "someone else owns. Tasks made in HubSpot itself aren't in `assigned`. `tasks` come in "
+        "five groups by Melbourne days: overdue, today, this_week (to Sunday), later and "
+        "no_date. `done` (Mine only): Done lately, my tasks done in the last 14 days (TBC), "
+        "newest done first. Each task has its subject, type, due time, status, owner, company "
+        "and `can_change` (my own, and not a Viewer). Every task up to the cap comes, so the "
+        "type filter and the search work on the page. Read from HubSpot (free: a few searches, "
+        "100 tasks a page, and their companies) and kept for 5 minutes a view; `fresh=true` "
+        "(Sync) reads again, but HubSpot is asked at most once a minute a view. A Done, an Open "
+        "again, a Move or a new task made here or on Today shows at once. `state` and "
+        "`sentence` work as Today's `tasks_state` and `tasks_sentence`. No email address or "
+        "phone number. No Claude request: it is free. Behind the Call logs or the Meetings "
+        "tick (403 `feature_not_allowed`); a Viewer may read it."
+    ),
+)
+async def read_assistant_tasks(
+    request: Request,
+    session: SessionDep,
+    auth: SignedInDep,
+    source: SourceDep,
+    tasks: TasksCopyDep,
+    now: NowDep,
+    view: Annotated[
+        TasksView, Query(description="mine (the default), team (My team) or assigned")
+    ] = "mine",
+    fresh: Annotated[
+        bool,
+        Query(description="Sync: read the tasks from HubSpot again (at most once a minute)"),
+    ] = False,
+) -> AssistantTasks:
+    return await tasks_page.build_tasks(
+        session,
+        app=request.app,
+        auth=auth,
+        source=source,
+        copy=tasks,
+        view=view,
+        now=now,
+        fresh=fresh,
+    )
+
+
 @router.post(
     "/tasks/preview",
     response_model=WriteOut,
@@ -569,6 +637,7 @@ async def add_assistant_task(
     auth: SignedInDep,
     writer: WriterDep,
     copy: TaskCopyDep,
+    tasks: TasksCopyDep,
     limit: TaskLimitDep,
     now: NowDep,
     idempotency_key: CardKey,
@@ -584,6 +653,7 @@ async def add_assistant_task(
         limit=limit,
         key=idempotency_key,
         now=now,
+        tasks=tasks,
     )
     if not new:
         response.status_code = 200
@@ -598,7 +668,8 @@ async def add_assistant_task(
     description=(
         "Ticks my HubSpot task done at once (choice 7: Undo is reopen). HubSpot is read first: "
         "a task that isn't mine is never changed (403 `not_your_task`). A task done already "
-        "sends nothing. Each change is a row in HubSpot's write log. Today shows it at once. 404 "
+        "sends nothing. Each change is a row in HubSpot's write log. Today and Tasks show it at "
+        "once. 404 "
         "`task_not_found`. 409 `hubspot_writing_off` while HubSpot can't be written, "
         "`no_hubspot_link` when my account has no HubSpot owner linked. 502 `task_not_changed` "
         "when HubSpot didn't take it "
@@ -614,6 +685,7 @@ async def tick_assistant_task_done(
     auth: SignedInDep,
     source: SourceDep,
     copy: TaskCopyDep,
+    tasks: TasksCopyDep,
     now: NowDep,
 ) -> Response:
     await assistant_tasks.change_status(
@@ -626,6 +698,7 @@ async def tick_assistant_task_done(
         source=source,
         copy=copy,
         now=now,
+        tasks=tasks,
     )
     return Response(status_code=204)
 
@@ -652,6 +725,7 @@ async def reopen_assistant_task(
     auth: SignedInDep,
     source: SourceDep,
     copy: TaskCopyDep,
+    tasks: TasksCopyDep,
     now: NowDep,
 ) -> Response:
     await assistant_tasks.change_status(
@@ -664,6 +738,7 @@ async def reopen_assistant_task(
         source=source,
         copy=copy,
         now=now,
+        tasks=tasks,
     )
     return Response(status_code=204)
 

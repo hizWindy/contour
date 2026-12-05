@@ -483,10 +483,11 @@ class NotYourTask(Exception):
 @dataclass(frozen=True)
 class StatusChange:
     """A Done or a reopen: the write, as the log has it, and the task as it is now (None once it
-    is done)."""
+    is done). `item`: the task as the Tasks page lists it now, done or not (PLAN-V33 T3-2)."""
 
     write: WriteOut
     task: OpenTask | None
+    item: TaskItem | None = None
 
 
 def _digits(task_id: str) -> str:
@@ -624,7 +625,7 @@ async def set_status(
         extra={"write_id": str(saved.id), "task_id": task_id, "status": step.status},
     )
     now = HubSpotObject(id=found.id, properties={**found.properties, STATUS: target}, url=found.url)
-    return StatusChange(write=write_out(saved), task=task_of(now, owner_id))
+    return StatusChange(write=write_out(saved), task=task_of(now, owner_id), item=item_of(now))
 
 
 async def _status_step(hubspot: HubSpot, task_id: str, *, current: str, target: str) -> StepResult:

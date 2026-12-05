@@ -2828,6 +2828,275 @@
         "title": "AssistantTaskIn",
         "type": "object"
       },
+      "AssistantTaskItem": {
+        "description": "One task on the Tasks page. Never an email address or a phone number.",
+        "properties": {
+          "can_change": {
+            "description": "Done, Open again and Move it to work on it: it is my own task, and my account isn't a Viewer. false: read-only, like 'Only Jo Sample can change this task.'",
+            "title": "Can Change",
+            "type": "boolean"
+          },
+          "company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayCompany"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its company, when it is linked to one in our HubSpot copy (Open the company: its page is /companies/<key>)"
+          },
+          "done_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was ticked done, when HubSpot says (Done lately). null: open",
+            "title": "Done At"
+          },
+          "due": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day it is due, Melbourne time. null: no due date",
+            "title": "Due"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HubSpot's due time. null: no due date",
+            "title": "Due At"
+          },
+          "group": {
+            "description": "overdue (due before today), today, this_week (after today, to Sunday), later, no_date (no due date): Melbourne days. done: in Done lately",
+            "enum": [
+              "overdue",
+              "today",
+              "this_week",
+              "later",
+              "no_date",
+              "done"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "hubspot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The task in HubSpot, when HubSpot gave it (Write the email opens it)",
+            "title": "Hubspot Url"
+          },
+          "id": {
+            "description": "HubSpot's task id",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "description": "HubSpot's task type: call, email or todo (the filters' Calls, Emails and To-dos)",
+            "enum": [
+              "call",
+              "email",
+              "todo"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskOwner"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who the task is for. null: nobody in HubSpot"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "status": {
+            "description": "HubSpot's status: NOT_STARTED, IN_PROGRESS, WAITING, DEFERRED, or COMPLETED in Done lately",
+            "title": "Status",
+            "type": "string"
+          },
+          "subject": {
+            "description": "One line, with email addresses and phone numbers left out",
+            "maxLength": 300,
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "subject",
+          "kind",
+          "status",
+          "priority",
+          "group",
+          "due",
+          "due_at",
+          "done_at",
+          "owner",
+          "company",
+          "hubspot_url",
+          "can_change"
+        ],
+        "title": "AssistantTaskItem",
+        "type": "object"
+      },
+      "AssistantTasks": {
+        "description": "The Tasks page: one view's open tasks of any date, in five groups, then Done lately for\nMine. Free: no Claude request.",
+        "properties": {
+          "cap": {
+            "description": "The most open tasks a view lists: 500 (TBC)",
+            "title": "Cap",
+            "type": "integer"
+          },
+          "checked_at": {
+            "description": "When the tasks shown were read from HubSpot. When none could be read: when this answer was made",
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "done": {
+            "description": "Mine only: Done lately, my tasks done in the last `done_days` days, newest done first, each with Open again. Empty for My team and Assigned by me",
+            "items": {
+              "$ref": "#/components/schemas/AssistantTaskItem"
+            },
+            "title": "Done",
+            "type": "array"
+          },
+          "done_days": {
+            "description": "The days Done lately looks back: 14 (TBC)",
+            "title": "Done Days",
+            "type": "integer"
+          },
+          "done_more": {
+            "description": "Done lately: more past the cap, which aren't listed",
+            "title": "Done More",
+            "type": "integer"
+          },
+          "more": {
+            "description": "Open tasks HubSpot has past the cap (the oldest overdue ones). Over 0: 'Showing the first 500 tasks.'",
+            "title": "More",
+            "type": "integer"
+          },
+          "sentence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Plain words when the tasks can't show, show from an earlier read, or My team is empty. null: nothing to say",
+            "title": "Sentence"
+          },
+          "state": {
+            "description": "As Today's `tasks_state`: ok; no_owner (my account isn't linked to HubSpot, or nobody is signed in); no_access (HubSpot won't let Contour read tasks); off (HubSpot isn't connected); failed (HubSpot didn't answer, and no earlier read is kept); none (my account has no HubSpot user, so Mine and My team aren't read, as Today). Assigned by me goes by my Contour account, so it reads even then",
+            "enum": [
+              "ok",
+              "no_owner",
+              "no_access",
+              "off",
+              "failed",
+              "none"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "tasks": {
+            "description": "The open tasks in their groups, in this order: overdue, today, this_week, later, no_date. Each group soonest due first; no_date newest made first. Every task up to the cap comes, so the type filter and the search work on the page",
+            "items": {
+              "$ref": "#/components/schemas/AssistantTaskItem"
+            },
+            "title": "Tasks",
+            "type": "array"
+          },
+          "team_state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ready",
+                  "not_linked",
+                  "no_team",
+                  "none_in_hubspot"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "My team only, as Meetings says it: ready, not_linked, no_team or none_in_hubspot (both empty). null for Mine and Assigned by me",
+            "title": "Team State"
+          },
+          "view": {
+            "enum": [
+              "mine",
+              "team",
+              "assigned"
+            ],
+            "title": "View",
+            "type": "string"
+          }
+        },
+        "required": [
+          "view",
+          "state",
+          "sentence",
+          "team_state",
+          "tasks",
+          "more",
+          "cap",
+          "done",
+          "done_more",
+          "done_days",
+          "checked_at"
+        ],
+        "title": "AssistantTasks",
+        "type": "object"
+      },
       "AutomaticLookBack": {
         "additionalProperties": false,
         "description": "How far back an automatic run looks for news (PLAN-V29 T2-1, choice 11, TBC). An automatic\nrun is one a schedule starts, \"Run now\" included. The code is `jobs.look_back_days`.\n\n- `first_days`: a place's first look, when it has had no finished automatic run in the last\n  `new_after_days`. 180 days, so a city's first round finds more.\n- `then_days`: every look after that. 30 days, Levi's \"four weeks\".\n- `new_after_days`: how long without a finished automatic run makes the next one a first look\n  again, like a city switched back on. 60 is TBC.\n\nA run a person starts keeps the look-back they chose on the Start page.",
@@ -28913,6 +29182,26 @@
         "title": "TargetOption",
         "type": "object"
       },
+      "TaskOwner": {
+        "properties": {
+          "id": {
+            "description": "HubSpot's owner id",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "description": "Their name in our copy of HubSpot, else 'HubSpot owner <id>'. Never an email address",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TaskOwner",
+        "type": "object"
+      },
       "TbcNote": {
         "additionalProperties": false,
         "properties": {
@@ -36415,6 +36704,172 @@
       }
     },
     "/companies/assistant/tasks": {
+      "get": {
+        "description": "The Tasks page (PLAN-V33 T3-2): one view's open HubSpot tasks of any date, those with no due date too, at most 500 (TBC; `more` counts the oldest overdue ones past it). `view`: `mine` (the default); `team`, the owners in my HubSpot teams, me included, as Meetings' My team (`team_state` says why it is empty); or `assigned`, the tasks Contour made in my name for someone else (an Assistant task, a pre-read's tasks on the forms I sent, and my call logs' follow-ups), read from HubSpot by id: only the open ones someone else owns. Tasks made in HubSpot itself aren't in `assigned`. `tasks` come in five groups by Melbourne days: overdue, today, this_week (to Sunday), later and no_date. `done` (Mine only): Done lately, my tasks done in the last 14 days (TBC), newest done first. Each task has its subject, type, due time, status, owner, company and `can_change` (my own, and not a Viewer). Every task up to the cap comes, so the type filter and the search work on the page. Read from HubSpot (free: a few searches, 100 tasks a page, and their companies) and kept for 5 minutes a view; `fresh=true` (Sync) reads again, but HubSpot is asked at most once a minute a view. A Done, an Open again, a Move or a new task made here or on Today shows at once. `state` and `sentence` work as Today's `tasks_state` and `tasks_sentence`. No email address or phone number. No Claude request: it is free. Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may read it.",
+        "operationId": "read_assistant_tasks",
+        "parameters": [
+          {
+            "description": "mine (the default), team (My team) or assigned",
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "mine",
+              "description": "mine (the default), team (My team) or assigned",
+              "enum": [
+                "mine",
+                "team",
+                "assigned"
+              ],
+              "title": "View",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Sync: read the tasks from HubSpot again (at most once a minute)",
+            "in": "query",
+            "name": "fresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Sync: read the tasks from HubSpot again (at most once a minute)",
+              "title": "Fresh",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantTasks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Tasks",
+        "tags": [
+          "Companies"
+        ]
+      },
       "post": {
         "description": "Adds one HubSpot task on the company, for me or a teammate, through the same writer as a call note's follow-ups. The Deals tab's 'Make it a task' (PLAN-V29 choice 35) sends a deal review's suggested email here as one task (`kind` `email`, its subject and lines, `deal_id`), linked to the deal too: Contour sends no email itself. It answers with the write: `status` (`done` when it is in HubSpot, `failed` or `uncertain` otherwise) and its step `task:1` in words, with HubSpot's id once made. HubSpot's search may take a few seconds to show it; Today shows it at once. Send an `Idempotency-Key`: the same key from the same person gives back the first write (200), so HubSpot gets one task, even for a double press. A send that timed out is never sent again blind: HubSpot is searched for it first. 409 `hubspot_writing_off` while HubSpot can't be written (nothing is sent), `task_sending` while the same task is being sent. 429 `too_many_tasks` over 20 new tasks in a minute for one person (TBC), with `Retry-After`; a repeated key isn't counted. 404 `company_not_found`. 422 `not_in_hubspot`, `task_empty`, `task_in_past`, `day_out_of_range`, `owner_not_found`, `deal_not_on_company`. 503 `hubspot_unavailable`. Behind the Call logs, the Meetings or the Deals tick; with the Deals tick only, a task needs `deal_id` (403 `feature_not_allowed` without it, and nothing is sent). A Viewer gets 403 `viewer_read_only`.",
         "operationId": "add_assistant_task",
@@ -36752,7 +37207,7 @@
     },
     "/companies/assistant/tasks/{task_id}/done": {
       "post": {
-        "description": "Ticks my HubSpot task done at once (choice 7: Undo is reopen). HubSpot is read first: a task that isn't mine is never changed (403 `not_your_task`). A task done already sends nothing. Each change is a row in HubSpot's write log. Today shows it at once. 404 `task_not_found`. 409 `hubspot_writing_off` while HubSpot can't be written, `no_hubspot_link` when my account has no HubSpot owner linked. 502 `task_not_changed` when HubSpot didn't take it (trying again is safe). 503 `hubspot_unavailable`. A Viewer gets 403 `viewer_read_only`.",
+        "description": "Ticks my HubSpot task done at once (choice 7: Undo is reopen). HubSpot is read first: a task that isn't mine is never changed (403 `not_your_task`). A task done already sends nothing. Each change is a row in HubSpot's write log. Today and Tasks show it at once. 404 `task_not_found`. 409 `hubspot_writing_off` while HubSpot can't be written, `no_hubspot_link` when my account has no HubSpot owner linked. 502 `task_not_changed` when HubSpot didn't take it (trying again is safe). 503 `hubspot_unavailable`. A Viewer gets 403 `viewer_read_only`.",
         "operationId": "tick_assistant_task_done",
         "parameters": [
           {
