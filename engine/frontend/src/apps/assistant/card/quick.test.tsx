@@ -7,7 +7,7 @@
  * Ltd, Jo Sample.
  */
 import { act, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, describe, expect, it } from 'vitest'
 import { toast } from 'sonner'
 import { queryKeys } from '@/api/query'
 import type { AssistantCommand, CallNoteOut } from '@/api/types'
@@ -82,6 +82,10 @@ afterEach(() => {
   })
   window.localStorage.clear()
 })
+
+// Sonner takes a dismissed toast away 200 ms later, on a timer of its own. Wait for it here, so it
+// never fires after this file's window is gone (an unhandled error when the computer is busy).
+afterAll(() => new Promise<void>((resolve) => setTimeout(resolve, 300)))
 
 describe('the quick log (T3-3)', () => {
   it('saves at once, says exactly what goes, and sends after the hold with no card', async () => {

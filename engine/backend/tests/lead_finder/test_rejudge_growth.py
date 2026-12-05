@@ -45,12 +45,13 @@ from tests.core.coresignal_fake import (
     FakeCoreSignal,
     growing_answer,
     rules_with_coresignal,
+    rules_without_coresignal,
 )
 from tests.lead_finder.factories import FakeEmbedder, make_card
 from tests.lead_finder.samples import FakeClaude, fact, make_facts
 
 RULES = rules_with_coresignal(load_rules())  # Core Signal listed in size.growth_sources
-OFF = load_rules()
+OFF = rules_without_coresignal(load_rules())  # Core Signal listed nowhere
 TODAY = date(2026, 12, 2)
 FIRST_READ = datetime(2026, 11, 2, 9, 0, tzinfo=UTC)
 LATER = datetime(2026, 12, 1, 22, 0, tzinfo=UTC)  # 2 Dec in Melbourne
