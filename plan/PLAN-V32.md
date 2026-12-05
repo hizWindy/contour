@@ -9,10 +9,10 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v32`. 
 
 **TBC** means to be confirmed.
 
-- **Status:** drafted on 4 Dec 2026 at the laptop, from three AI Brain notes of 4 Dec and the review of them the same day. Checked against the code on `master` (`bc8451ab`, PLAN-V31 built). Being built on 5 Dec 2026 in a cloud session, on `plan-v32` (see the Log).
+- **Status:** drafted on 4 Dec 2026 at the laptop, from three AI Brain notes of 4 Dec and the review of them the same day. Checked against the code on `master` (`bc8451ab`, PLAN-V31 built). Built on 5 Dec 2026 in a cloud session, on `plan-v32`, and joined into `master` and pushed the same day, on Al-khair's word (a push to `master` deploys; the deploy check waits for the laptop). See the Log.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V31 (A1). **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 5 Dec 2026.
-- **Progress:** Before the build: 1 of 2 (S1 waits for Al-khair). Parts 1 to 3: 11 of 16 (T2-4 to T2-6, T3-4 and T3-6 are being built). M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2 (S1 waits for Al-khair). Parts 1 to 3: 16 of 16 (the screens wait for a look, and T3-2's paid test set for A5). M1 to M4: 1 of 4 (M4 is done; `master` moved and was pushed, and M1's and M2's laptop checks and M3 wait).
 - **Sources:**
   - The AI Brain's notes of 4 Dec 2026, in `ideas/`:
     - `deal-review-plain-sources-and-a-next-step-every-time` (the deal page and its review)
@@ -454,9 +454,10 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v32` f
     - A field off the fill list opens HubSpot.
     - A Viewer sees no action buttons.
   - **Done on 5 Dec 2026** (`9a6fe39`, tested in `22e1a2a`), built, waiting for a look. See the Log.
-- [ ] **T2-6. The phone, and the check of Parts 1 and 2.** Choice 21.
+- [x] **T2-6. The phone, and the check of Parts 1 and 2.** Choice 21.
   - The `review-agent` runs `flow-trace`, `security-check` and `user-sim` on Parts 1 and 2.
   - **Done when:** the 390px page is built, and the check's findings are fixed or in the Log. Built, waiting for a look.
+  - **Done on 5 Dec 2026** (the phone in `9e09b7f`, and page titles that balance their lines in `06e4b34`), built, waiting for a look. The check found nothing broken on the deal page or the Deals list. Its notes are in the Log.
 
 ## Part 3: A Research report you read like a brief
 
@@ -478,6 +479,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v32` f
     - The marks show only with the Companies tick.
     - The route has its access guard.
   - **Done on 5 Dec 2026** (`c41a0dd`), with the report page's In HubSpot and Growth parts. See the Log.
+  - **Fixed on 5 Dec 2026** (`044a606`), from T3-6's check: a leader matched a contact whose name was inside theirs, so "Priya Dana Reid" got Dana Reid's link and last call. A name now matches only a contact's whole name, in any case or spacing.
 - [x] **T3-4. The page.** (F `apps/research/report.tsx`, `report-body.tsx`, `words.ts`.) Choices 24 to 31.
   - **Done when** tests pass for each of these:
     - Each part shows in order, and each fit-out row shows its finding or "Not found".
@@ -486,12 +488,14 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v32` f
     - Open call prep, Add to HubSpot and Research again show only to the right people.
     - With the sample report, the page is at most 1,400px tall at 1280px wide (TBC).
   - **Done on 5 Dec 2026** (`8526715` and `ccdfe72`, joined in `6dd1a00`), built, waiting for a look. The fullest sample report is 1,209px tall. See the Log.
+  - **Fixed on 5 Dec 2026** (`05a697a`), from T3-6's check: for a company not in HubSpot, Open call prep now shows only with a Lead Finder tick, because only the Lead Finder opens a found company. Without it, the button opened a "not found" page.
 - [x] **T3-5. One search bar.** (F `apps/research/box.tsx`.) Choice 33.
   - **Done when:** tests pass for the bar, "More details", Enter and the wait after typing. Built, waiting for a look.
   - **Done on 5 Dec 2026** (`64dede4`), built, waiting for a look. See the Log.
-- [ ] **T3-6. The phone, and the check of Part 3.** Choice 32.
+- [x] **T3-6. The phone, and the check of Part 3.** Choice 32.
   - The `review-agent` runs `flow-trace`, `security-check` and `user-sim` on Part 3.
   - **Done when:** the 390px page is built, and the check's findings are fixed or in the Log. Built, waiting for a look.
+  - **Done on 5 Dec 2026** (the phone in `8526715` and `ccdfe72`; the check's fixes in `29eebfc`, `75837ed`, `044a606` and `05a697a`), built, waiting for a look. See the Log.
 
 ## Merge, checks and going live
 
@@ -500,18 +504,22 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v32` f
   - Run T3-2's paid test set, on Al-khair's word (A5).
   - Run the `merge-check` skill.
   - Then `master` moves to `plan-v32`. **No push.**
+  - **In the cloud on 5 Dec 2026,** on Al-khair's word: the `merge-check` skill said Ready with notes, once the check's fixes were in. Then `master` moved to `plan-v32` by a fast-forward (see the Log). The laptop's checks wait: the full suite with the memory model, `npm run build`, and T3-2's paid test set (A5).
 - [ ] **M2. Deploy** (`deploy v32`). Push `master`, which deploys. Check that the deploy is active, a deal page opens on its review, and a report opens.
+  - **Pushed on 5 Dec 2026** in the cloud, on Al-khair's word, so the push deploys it. The deploy check waits for the laptop.
+  - **Before a rollback (TBC):** the code before this plan can't read two new saved values: a deal review's "checks" source, and a report's "core_signal" source. Its models refuse them, so after a rollback to `bc8451ab` such a deal or report would show an error.
 - [ ] **M3. Live check.**
   - Al-khair looks at each screen marked "waiting for a look", against the mockups.
   - Levi tries a report and a deal, and answers L1.
-- [ ] **M4. The docs.**
+- [x] **M4. The docs.**
   - DESIGN.md: the deal page, the Research report, the plain source line and the rating words.
   - `AGENTS.md`'s map and `engine/AGENTS.md`.
+  - **Done on 5 Dec 2026** (`9ada5e7`, `97449c1`, `c768546`, `35fa2a9` and `05a697a`, and the root `AGENTS.md` with this plan's last commit). `projects/prep/PREP.md` says where each part of call prep came from.
 
 ## Waiting on
 
 **Al-khair (A)**
-- A1. Where it's built: the cloud, like PLAN-V31 (recommended), or the laptop in `../contour-v32`.
+- A1. Where it's built: the cloud, like PLAN-V31 (recommended), or the laptop in `../contour-v32`. **Answered 5 Dec:** the cloud.
 - A2. The rating words: Off track, Needs a look and On track (recommended), or the note's At risk, Needs a look and On track.
 - A3. The verdicts: "Worth a call now", "Check with a director first", "Not yet, check again later" and "Not a lead".
 - A4. With no fresh report: Since your last contact is left out (planned), or it offers "Research this company".
@@ -637,3 +645,38 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v32` f
     - `quick.test.tsx`: Sonner takes a dismissed toast away 200 ms later, on a timer of its own, which could fire after the file's window was gone. That was the unhandled error in the baseline and the lanes' runs. The file now waits for it at the end.
   - **Page titles balance their lines** (`06e4b34`), as DESIGN.md's "Line breaks" says: lane D found a deal's long name left one word alone on a phone.
   - **The known joins:** one migration head (`0040_v31_stages`, this plan has none); `engine openapi` and `npm run types` leave no change; the schema map matches but for LangGraph's 4 checkpoint tables, which the server makes at its first start (it never ran here); no new package; no key, `COMPANIES.xlsx` or `plan/shots/` in any commit; every lane's worktree is clean.
+- 5 Dec 2026, **T2-6 and T3-6, the check of Parts 1 to 3** (two `review-agent` runs on `plan-v32`, read only, with made-up data and no backend).
+  - **The code review** (`flow-trace` and `security-check`, at `75837ed`) said Not ready, for one blocker. The blocker and the first Should fix are fixed.
+    - **Fixed, the blocker:** Who to call used call notes' test, which finds a name inside a longer one. So a leader named "Priya Dana Reid" got the HubSpot contact Dana Reid's mark, link and last call. A name now matches only a contact's whole name, in any case or spacing, and a curly apostrophe reads as a straight one (`044a606`). "Dana M Reid" still doesn't match "Dana Reid" (TBC).
+    - **Fixed:** for a company not in HubSpot, Open call prep showed to people without a Lead Finder tick, and opened a "not found" page. It now shows only with that tick (`05a697a`).
+    - **Its other two Should fix items** are done with the merge: PREP.md said "joined into `master`" before `master` moved, and the plan's ticks were behind.
+    - **Passed:** `security-check` (no key, real name, new package, route or write; only names and job titles from public pages reach a report, and call prep still leaves them out; a hidden source's signs never reach Claude; text shows as plain text, and links are http or https only). `flow-trace` end to end for Draft the email, Call, Fill in HubSpot, Open in HubSpot, J and K, Review again, Since your last contact, Add to HubSpot, Research again and the search bar.
+    - **Notes, left as they are:**
+      - Make it a task's preview shows the task's subject, not its body (the step's why), as before this plan.
+      - Add to HubSpot stays after a send. The server returns the first send, so nothing is added twice.
+      - A Viewer sees the side panel's Open in HubSpot link. It is a link, not a write.
+      - `prefetch.test.tsx`'s Home case failed once in a busy run, then passed 3 times out of 3 alone: a load flake to watch.
+      - A rollback past this plan meets saved values the old code refuses (see M2).
+  - **`user-sim`** walked the deal page, the Research report, the Deals list and the plain source line as 7 people (a BD rep, the Deals tick only, a Viewer, no HubSpot user, no Companies tick, no send-to-HubSpot tick, and someone without call prep). It used 1280, a phone, a tablet and dark mode, by keyboard and by mouse. It found nothing broken.
+    - **Fixed:**
+      - Under 1280px, the report's side panel showed right under the answer, but Tab and a screen reader met the left column first, then jumped back up (WCAG 1.3.2 and 2.4.3). The columns now come in the screen's order at each width, and `scripts/report-height.js` checks the keyboard's order too (`29eebfc`).
+      - The report's Add to HubSpot, and the lead card's Send to HubSpot, left the focus at the page's start after Esc or Cancel. The shared dialog opens from state, and Radix gives the focus back only to a trigger of its own. It now gives it back to whatever had it (`75837ed`).
+    - **TBC at the look:**
+      - On a phone, three kinds of link on the deal page are 18px tall: Since your last contact's "Research report →" and its source links, and a missing row's "the call on 19 Oct 2026". DESIGN.md asks for 24px, though WCAG's exception for a link in a line of text may cover them. At 24px the page would pass its 1,300px limit at 1280.
+      - "No name found yet" comes as a HubSpot mark, so a person without the Companies tick sees a job title alone (and so would a rep while our HubSpot copy has no contacts). It isn't HubSpot data, so it could show for everyone (with A6).
+    - **Same as on `master`, left as they are:** the focus goes to the page's start after Review again (its button goes while the review runs), after Next on the second-to-last deal (Next is then off), after Previous to a deal not fetched ahead, and back on the Deals list, which doesn't remember the row.
+    - **Passed:** one Navy button on the deal page; no fact id, no Red, Amber or Green and no em dash; nothing sideways or cut off; a ring on every Tab stop; each button's flow (Draft the email, Make it a task with its Idempotency-Key, the hold with Undo, Fill in HubSpot and Copy); J and K; each person's buttons on both pages; the rating filter's counts and the header row from 1280px; the source line read as "Source: from 10 calls, 8 Sep to 2 Nov", with Esc giving the focus back; no console error, and nothing reached an outside host.
+    - **Not checked:** a real backend, HubSpot or Claude; Safari or a real phone; a real screen reader; dark mode on the report and the list; a slow CPU or network; reduced motion.
+- 5 Dec 2026, **`master` moved to `plan-v32` and was pushed**, on Al-khair's word ("implement the planv32 from top to bottom after implementing merge it to the main branch and push to the github"). A push to `master` deploys, so this is `merge v32` and the push half of `deploy v32`, done in the cloud as for PLAN-V31.
+  - **`merge-check`: Ready with notes.** Every step is ticked or waits for a look, and the check's blocker and first Should fix are fixed. The known joins hold: one migration head (`0040_v31_stages`); `engine openapi` and `npm run types` leave no change; no new package; no key, `COMPANIES.xlsx` or `plan/shots/` in any commit.
+  - **The checks at the last code commit** (`05a697a`):
+    - Website: lint and types clean; 4,882 tests passed in 290 files, with no unhandled error; `npx tsc -b && npx vite build` passes. The first visit is still 258 kB of JavaScript gzip; the deal page's own file is 11 kB and the report page's 9.4 kB.
+    - Browser checks: `deal-page.js` passes (1,287px at 1280 by 800, 1,245px at 1440 by 900, and the phone). `report-height.js` passes (1,209px and 1,259px at 1280 by 800, at most 1,400px; the keyboard's order at 1280 and on a phone; nothing sideways on a phone).
+    - Backend: ruff and the format check clean (734 files), mypy clean (683 files), the fast tests 4,973 passed and 45 skipped, and all of `tests/companies` against PostgreSQL 16, 1,295 passed.
+  - `master` went from `bc8451ab` to this plan's last commit by a fast-forward, then `git push origin master`. The lanes' worktrees and branches stay until the deploy is checked, as the `git-workflow` skill says.
+  - **Waits for the laptop:**
+    - M1: the full suite with the memory model, and `npm run build` (the cloud runs `npx tsc -b && npx vite build`, which passes).
+    - A5: T3-2's paid test set (about US$4, TBC).
+    - M2: the deploy check (the deploy is active, a deal page opens on its review, a report opens), and the rollback note.
+    - M3: Al-khair's look at each screen marked "waiting for a look", against the mockups, and Levi's try (L1).
+    - S1, Al-khair's A2, A3, A4 and A6, and Levi's L2 and L3.
