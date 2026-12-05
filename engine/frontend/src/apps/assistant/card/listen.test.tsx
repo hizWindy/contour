@@ -8,30 +8,57 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '@/api/query'
-import type { AssistantCommand, AssistantCommandIn } from '@/api/types'
+import type { AssistantCommand, AssistantCommandIn, AssistantCompanyFind } from '@/api/types'
 import { FakeMic } from '@/apps/companies/call-notes/mic/fake-mic'
 import type { VoiceToolMaker } from '@/apps/companies/call-notes/mic/voice-tool'
 import { mockApi, type Answer } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
-import { asLaptop } from '@/test/screen'
+import { asLaptop, asPhone } from '@/test/screen'
 import { TIMES } from '../voice/bar-session'
 import { CANCEL_WORDS, SEND_WORDS, sendOrCancel } from './draft'
-import { API, CLOCK, command, options, SAM, taskCommand, write } from './fixtures'
+import { API, CLOCK, command, NORTHWIND, options, SAM, taskCommand, write } from './fixtures'
 import { CardHost } from './host'
 import { readChunk, sentencesOf } from './listen'
 import { CARD_TIMES, type CardTimes } from './times'
 import { closeCard, openCard } from './store'
 
 const LISTENING = "Listening. Say 'send it', or press Enter."
+/** In touch mode, where the card hides its key hints (from T2-6's check; TBC). */
+const LISTENING_TOUCH = "Listening. Say 'send it', or tap Send."
 const TASK_WORDS = 'Add a task to send Sample Logistics the quote on Friday'
 const TASK_CARD = 'Add a task for you: send Sample Logistics the quote, due Fri 27 Nov.'
 const SENDING = 'Adding the task in HubSpot'
 const KEPT = 'Not sent. Your draft is kept in this browser.'
 const HOLD = 5000
+const FIND = '/api/v1/companies/assistant/companies/find'
+const NEW_IN_HUBSPOT = "Northwind Pty Ltd is new in HubSpot. We'll use it."
+
+/** A task for a company the command found nowhere: the card's search box asks for it. */
+function northWindTask(): AssistantCommand {
+  return taskCommand({
+    company: { found: null, choices: [], from_page: false, heard: 'North Wind' },
+  })
+}
+
+/** The card's find: "North Wind" is Northwind, one company, new in HubSpot. */
+const FOUND_NORTHWIND: Answer = () => {
+  const answer: AssistantCompanyFind = {
+    company: {
+      heard: 'North Wind',
+      from_page: false,
+      found: NORTHWIND,
+      choices: [],
+      from_hubspot: true,
+      can_add: false,
+    },
+    line: NEW_IN_HUBSPOT,
+  }
+  return Response.json(answer)
+}
 
 /** The command step answers by the words said (V's change on the card). */
 function byWords(answers: Record<string, AssistantCommand>): Answer {
@@ -41,15 +68,22 @@ function byWords(answers: Record<string, AssistantCommand>): Answer {
   }
 }
 
-/** A card from a spoken command, with no conversation. Enter works at once unless `times` says. */
+/**
+ * A card from a spoken command, with no conversation. Enter works at once unless `times` says.
+ * `made` is another command than the task's, and `server` more answers of the fake server.
+ */
 function show({
   times = {},
   answers = {},
   source = 'mic',
+  made = taskCommand(),
+  server = {},
 }: {
   times?: Partial<CardTimes>
   answers?: Record<string, AssistantCommand>
   source?: 'mic' | 'typed'
+  made?: AssistantCommand
+  server?: Record<string, unknown>
 } = {}) {
   const mic = new FakeMic()
   // How many other voice tools were still open as each one was made: never any (one mic at a time).
@@ -65,6 +99,7 @@ function show({
     [API.taskPreview]: write(),
     [API.tasks]: write({ status: 'done' }),
     [API.team]: [SAM],
+    ...server,
   })
   const queryClient = createTestQueryClient()
   queryClient.setQueryData(queryKeys.auth.me(), { state: 'off' })
@@ -73,7 +108,7 @@ function show({
     { queryClient },
   )
   act(() => {
-    openCard({ kind: 'command', command: taskCommand(), words: TASK_WORDS, source })
+    openCard({ kind: 'command', command: made, words: TASK_WORDS, source })
   })
   const posts = (path: string) =>
     calls.filter((call) => call.path === path && call.method === 'POST')
@@ -397,6 +432,105 @@ describe('typing in a box holds it back; other clicks and keys don’t end it', 
       expect(mic.live()).toBe(1)
     })
   })
+
+  it('a company picked from the search box, which goes with the focus in it, leaves the box: "send it" sends', async () => {
+    vi.useFakeTimers(CLOCK)
+    const { mic, user, posts } = show({
+      made: northWindTask(),
+      server: { [FIND]: FOUND_NORTHWIND, [API.search]: { people: [], companies: [] } },
+    })
+    const card = await screen.findByRole('dialog')
+    await waitFor(() => {
+      expect(strip(card)).not.toBeNull()
+    })
+    await waitFor(() => {
+      expect(mic.tools.at(-1)?.started).toBe(true)
+    })
+    const box = within(card).getByRole('textbox', { name: 'Find a company' })
+    await user.clear(box)
+    await user.type(box, 'North Wind')
+    await notListening(mic, card)
+    // Enter with one company found: it is the task's company, and its search box goes.
+    await user.keyboard('{Enter}')
+    expect(await within(card).findByText(NEW_IN_HUBSPOT)).toBeInTheDocument()
+    expect(within(card).queryByRole('textbox', { name: 'Find a company' })).toBeNull()
+    await waitFor(() => {
+      expect(strip(card)).toHaveTextContent(LISTENING)
+    })
+    await waitFor(() => {
+      expect(mic.live()).toBe(1)
+    })
+    await say(mic, 'send it')
+    expect(await screen.findByText(SENDING)).toBeInTheDocument()
+    await wait(HOLD)
+    await waitFor(() => {
+      expect(posts(API.tasks)).toHaveLength(1)
+    })
+    expect(posts(API.tasks)[0]?.body).toMatchObject({ company_key: NORTHWIND.key })
+  })
+
+  it('the box typed in going, with no focus moved anywhere, leaves it too', async () => {
+    vi.useFakeTimers(CLOCK)
+    const { mic, user } = show({
+      made: northWindTask(),
+      server: { [FIND]: FOUND_NORTHWIND, [API.search]: { people: [], companies: [] } },
+    })
+    const card = await screen.findByRole('dialog')
+    await waitFor(() => {
+      expect(mic.tools.at(-1)?.started).toBe(true)
+    })
+    const box = within(card).getByRole('textbox', { name: 'Find a company' })
+    await user.clear(box)
+    await user.type(box, 'North Wind')
+    await notListening(mic, card)
+    // Nothing takes the focus once the box goes: only the box being gone can say it was left.
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(() => undefined)
+    await user.keyboard('{Enter}')
+    expect(await within(card).findByText(NEW_IN_HUBSPOT)).toBeInTheDocument()
+    await waitFor(() => {
+      expect(strip(card)).toHaveTextContent(LISTENING)
+    })
+    await waitFor(() => {
+      expect(mic.live()).toBe(1)
+    })
+  })
+
+  it('another window in front while the rep types doesn’t leave the box: no mic opens until the focus moves on', async () => {
+    vi.useFakeTimers(CLOCK)
+    const { mic, user } = show()
+    const card = await listening(mic)
+    const more = within(card).getByRole('textbox', { name: 'More words' })
+    await user.click(more)
+    await user.keyboard('Call first.')
+    await notListening(mic, card)
+    // Another app comes to the front: the box keeps the page's focus, and only sees a blur.
+    act(() => {
+      fireEvent.blur(more)
+      fireEvent.focusOut(more)
+      fireEvent.blur(window)
+    })
+    await wait(1000)
+    expect(strip(card)).toBeNull()
+    expect(mic.live()).toBe(0)
+    expect(mic.tools).toHaveLength(1)
+    // Back to the window: the box takes the focus again, and still holds it back.
+    act(() => {
+      fireEvent.focus(window)
+      fireEvent.focus(more)
+      fireEvent.focusIn(more)
+    })
+    await wait(1000)
+    expect(mic.live()).toBe(0)
+    expect(mic.tools).toHaveLength(1)
+    // The focus moves on in the page: it listens again.
+    await user.keyboard('{Tab}')
+    await waitFor(() => {
+      expect(strip(card)).toHaveTextContent(LISTENING)
+    })
+    await waitFor(() => {
+      expect(mic.live()).toBe(1)
+    })
+  })
 })
 
 describe('what stops it', () => {
@@ -641,6 +775,21 @@ describe('the strip, and Enter', () => {
     // Still there, unchanged, a minute on: it counts nothing down.
     await wait(60_000)
     expect(strip(card)).toHaveTextContent(LISTENING)
+  })
+
+  it('in touch mode, it names Send to tap instead of Enter, whose key hint the card hides', async () => {
+    vi.useFakeTimers(CLOCK)
+    asPhone()
+    const { mic } = show()
+    const card = await screen.findByRole('dialog', { name: TASK_CARD })
+    await waitFor(() => {
+      expect(strip(card)).toHaveTextContent(LISTENING_TOUCH)
+    })
+    await waitFor(() => {
+      expect(mic.tools.at(-1)?.started).toBe(true)
+    })
+    expect(card).toHaveAccessibleDescription(LISTENING_TOUCH)
+    expect(within(card).getByRole('button', { name: 'Send' })).toBeInTheDocument()
   })
 
   it('Enter does nothing for the first half second, then sends, while it listens', async () => {

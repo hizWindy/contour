@@ -141,7 +141,7 @@ import { isTyping } from '@/lib/is-typing'
 import { useBarRoom } from '@/lib/use-bar-room'
 import { sparing } from '@/shell/preload'
 import { CountdownBar } from '@/components/countdown'
-import { useSecondsLeft } from '@/hooks/useSecondsLeft'
+import { useCountdownSeconds } from '@/hooks/useCountdownSeconds'
 import { CardHost } from '../card/host'
 import { cardShownOf, openCard, openedCard, useOpenCard, type CardRequest } from '../card/store'
 import {
@@ -537,7 +537,7 @@ function PauseOnDone({ pause, still }: { pause: Pause; still: boolean }) {
 
 /** The pause's whole seconds left, counted down once a second, for reduced motion. */
 function PauseSeconds({ ms }: { ms: number }) {
-  const left = useSecondsLeft(ms)
+  const left = useCountdownSeconds(ms)
   return (
     <span data-slot="voice-pause-seconds" aria-hidden="true" className="tabular-nums">
       {left}

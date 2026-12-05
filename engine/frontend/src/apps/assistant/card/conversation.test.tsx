@@ -55,6 +55,7 @@ const CALL_WORDS = 'Log a call with Jo from Sample Logistics, the lease ends Jun
 const TASK_CARD = 'Add a task for you: send Sample Logistics the quote, due Fri 27 Nov.'
 const LISTENING = "Listening. Say 'send it', or press Enter."
 const CALL_CARD = 'Log a call with Jo Sample at Sample Logistics. Follow-up task on Fri 27 Nov.'
+const TYPING_HOLDS = "You're typing in a box. Leave it, then say it again."
 
 function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>
@@ -379,6 +380,38 @@ describe('the card in a conversation (T2-3)', () => {
     expect(card.querySelector('[data-slot=card-listen]')).toBeNull()
     expect(mic.tools).toHaveLength(1)
     expect(of(API.command)).toHaveLength(2)
+  })
+
+  it('"send it" or "cancel" said while the rep types in a box does nothing, and says why; once the box is left, it sends every word typed (PLAN-V33 choice 13)', async () => {
+    vi.useFakeTimers(CLOCK)
+    const { mic, of, user } = page({ [TASK_WORDS]: taskCommand() })
+    await listening()
+    await say(mic, TASK_WORDS)
+    const card = await screen.findByRole('dialog', { name: TASK_CARD })
+    const subject = within(card).getByRole('textbox', { name: 'What to do' })
+    await user.click(subject)
+    await user.keyboard('{End} and the plan')
+    await say(mic, 'send it')
+    // Said in the pill beside the card, and to a screen reader.
+    expect((await screen.findAllByText(TYPING_HOLDS)).length).toBeGreaterThan(0)
+    await wait(HOLD)
+    expect(screen.queryByText('Adding the task in HubSpot')).toBeNull()
+    expect(of(API.tasks)).toHaveLength(0)
+    await say(mic, 'cancel')
+    await wait(100)
+    expect(card).toBeInTheDocument()
+    expect(screen.queryByText('Not sent. Your draft is kept in this browser.')).toBeNull()
+    // Neither went to the command step either.
+    expect(of(API.command)).toHaveLength(1)
+    // The focus moves on: "send it" sends, with every word typed.
+    await user.keyboard('{Tab}')
+    await say(mic, 'send it')
+    expect(await screen.findByText('Adding the task in HubSpot')).toBeInTheDocument()
+    await wait(HOLD)
+    await waitFor(() => {
+      expect(of(API.tasks)).toHaveLength(1)
+    })
+    expect((of(API.tasks)[0]?.body as { subject: string }).subject).toMatch(/ and the plan$/)
   })
 
   it('Esc on the card does what it did: the draft is kept, and the bar listens on', async () => {

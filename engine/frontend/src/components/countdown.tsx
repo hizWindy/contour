@@ -9,7 +9,7 @@
  */
 import { m } from 'motion/react'
 import { useStill } from '@/components/motion/use-still'
-import { useSecondsLeft } from '@/hooks/useSecondsLeft'
+import { useCountdownSeconds } from '@/hooks/useCountdownSeconds'
 import { cn } from '@/lib/utils'
 
 /**
@@ -57,7 +57,7 @@ export function Countdown({
   words: (seconds: number) => string
   slot?: string
 }) {
-  const left = useSecondsLeft(ms)
+  const left = useCountdownSeconds(ms)
   return (
     <span data-slot={slot} className="flex flex-col gap-2">
       <span className="sr-only">{words(Math.ceil(ms / 1000))}</span>
