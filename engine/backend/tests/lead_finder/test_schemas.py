@@ -232,6 +232,19 @@ def test_the_detail_holds_notes_candidates_and_older_researches() -> None:
     assert LeadDetail.model_validate(dumped) == detail
 
 
+def test_a_card_saved_before_who_they_are_loads_with_no_points() -> None:
+    """PLAN-V32 T3-2. The API always sends the points, on the card and in its facts, but the
+    website's types leave them out of `required`, so its older test cards still type-check."""
+    card = card_json()
+    del card["who_they_are"]
+    del card["facts"]["who_they_are"]
+    detail = LeadDetail.model_validate({**card, **detail_extras()})
+    assert detail.who_they_are == [] and detail.facts.who_they_are == []
+    assert detail.model_dump(mode="json")["who_they_are"] == []
+    for model in (LeadCard, LeadDetail):
+        assert "who_they_are" not in model.model_json_schema(mode="serialization")["required"]
+
+
 def test_the_detail_is_a_flat_lead_card_with_extras() -> None:
     assert issubclass(LeadDetail, LeadCard)
     extras = {"status", "reject_reason", "note", "useful", "run_id", "origin", "is_test"}

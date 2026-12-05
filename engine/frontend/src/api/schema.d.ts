@@ -5762,6 +5762,11 @@ export interface components {
             triggers: components["schemas"]["TriggerFound"][];
             /** @description The company's own website, like seek.com.au */
             website: components["schemas"]["Fact_str_"];
+            /**
+             * Who They Are
+             * @description Up to 3 short points on who the company is, one plain line each: what it does, where its offices are, and when it was founded, who owns it or its biggest customers. Only what a note says. No people's names, emails or phone numbers. Can be empty.
+             */
+            who_they_are?: string[];
         };
         /** CompanyFailedData */
         CompanyFailedData: {
@@ -9296,6 +9301,11 @@ export interface components {
             triggers: components["schemas"]["TriggerScore"][];
             /** @description This research against the last research of the same company: new, upgraded, downgraded or unchanged, with one sentence. Empty for a card made before PLAN-V16 T1-10. */
             what_changed: components["schemas"]["WhatChanged"] | null;
+            /**
+             * Who They Are
+             * @description Who the company is (PLAN-V32 T3-2), for the Research report: up to 3 short points, one plain line each (what it does, where its offices are, and when it was founded, who owns it or its biggest customers), which Claude wrote from the research's notes in the second answer form. The same as facts.who_they_are: at most 160 characters each, with no em dash, and every email address and phone number blanked. Empty when no note said, or that form failed. A card saved before it has none.
+             */
+            who_they_are?: string[];
             /** Why It Fits */
             why_it_fits: string;
             /** @description Why call now (PLAN-V12): Claude's reason, likely next step and questions, checked by code, and the When, Size, confidence and Missing lines code wrote. Empty when it wasn't written: why_now_skipped says why, and a card made before it has neither. */
@@ -9535,6 +9545,11 @@ export interface components {
             useful_reason?: ("too_small" | "wrong_industry" | "already_talking" | "bad_timing" | "not_a_real_sign" | "past_stage" | "competitor" | "other") | null;
             /** @description This research against the last research of the same company: new, upgraded, downgraded or unchanged, with one sentence. Empty for a card made before PLAN-V16 T1-10. */
             what_changed: components["schemas"]["WhatChanged"] | null;
+            /**
+             * Who They Are
+             * @description Who the company is (PLAN-V32 T3-2), for the Research report: up to 3 short points, one plain line each (what it does, where its offices are, and when it was founded, who owns it or its biggest customers), which Claude wrote from the research's notes in the second answer form. The same as facts.who_they_are: at most 160 characters each, with no em dash, and every email address and phone number blanked. Empty when no note said, or that form failed. A card saved before it has none.
+             */
+            who_they_are?: string[];
             /** Why It Fits */
             why_it_fits: string;
             /** @description Why call now (PLAN-V12): Claude's reason, likely next step and questions, checked by code, and the When, Size, confidence and Missing lines code wrote. Empty when it wasn't written: why_now_skipped says why, and a card made before it has neither. */

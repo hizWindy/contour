@@ -5664,6 +5664,14 @@
           "website": {
             "$ref": "#/components/schemas/Fact_str_",
             "description": "The company's own website, like seek.com.au"
+          },
+          "who_they_are": {
+            "description": "Up to 3 short points on who the company is, one plain line each: what it does, where its offices are, and when it was founded, who owns it or its biggest customers. Only what a note says. No people's names, emails or phone numbers. Can be empty.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Who They Are",
+            "type": "array"
           }
         },
         "required": [
@@ -13750,6 +13758,14 @@
             ],
             "description": "This research against the last research of the same company: new, upgraded, downgraded or unchanged, with one sentence. Empty for a card made before PLAN-V16 T1-10."
           },
+          "who_they_are": {
+            "description": "Who the company is (PLAN-V32 T3-2), for the Research report: up to 3 short points, one plain line each (what it does, where its offices are, and when it was founded, who owns it or its biggest customers), which Claude wrote from the research's notes in the second answer form. The same as facts.who_they_are: at most 160 characters each, with no em dash, and every email address and phone number blanked. Empty when no note said, or that form failed. A card saved before it has none.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Who They Are",
+            "type": "array"
+          },
           "why_it_fits": {
             "title": "Why It Fits",
             "type": "string"
@@ -14403,6 +14419,14 @@
               }
             ],
             "description": "This research against the last research of the same company: new, upgraded, downgraded or unchanged, with one sentence. Empty for a card made before PLAN-V16 T1-10."
+          },
+          "who_they_are": {
+            "description": "Who the company is (PLAN-V32 T3-2), for the Research report: up to 3 short points, one plain line each (what it does, where its offices are, and when it was founded, who owns it or its biggest customers), which Claude wrote from the research's notes in the second answer form. The same as facts.who_they_are: at most 160 characters each, with no em dash, and every email address and phone number blanked. Empty when no note said, or that form failed. A card saved before it has none.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Who They Are",
+            "type": "array"
           },
           "why_it_fits": {
             "title": "Why It Fits",

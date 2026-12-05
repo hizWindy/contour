@@ -96,6 +96,7 @@ from apps.lead_finder.coresignal_company import (
 )
 from apps.lead_finder.coresignal_signs import with_boosters
 from apps.lead_finder.fields import (
+    EXTRA_FACTS,
     AngleNotes,
     CompanyCoreForm,
     CompanyExtrasForm,
@@ -242,6 +243,12 @@ ANGLE_FOCUS = {
 FORM_FAILED_SUMMARY = (
     "The facts are missing: Claude couldn't fill in the answer form. Re-check this lead."
 )
+# The problem line when only the second answer form fails. The count comes from the form, so a
+# fact added to it (PLAN-V29's open roles, PLAN-V32's Who they are) can't make the line wrong.
+EXTRAS_MISSED = (
+    f"The dampener checks, the expected move and {len(EXTRA_FACTS) - 2} more facts couldn't be "
+    "filled, so they are unknown."
+)
 NOTE_MAX_CHARS = 400  # a note's claim: one line, cut after parsing (a long answer is paid for)
 # The findings one angle sends the Assistant as it answers (PLAN-V27 choice 19, TBC): the first
 # few, so the progress stays short. Every note still goes on the card.
@@ -334,12 +341,14 @@ class ResearchCost(BaseModel):
 
 
 class LeadCard(BaseModel):
-    # PLAN-V29 T2-3's growth numbers, and PLAN-V30's growth_problem and growth_state, are left
-    # out of `required` in the website's types, so its test cards, written before them, still
-    # type-check. The API always sends them.
+    # PLAN-V29 T2-3's growth numbers, PLAN-V30's growth_problem and growth_state, and PLAN-V32's
+    # who_they_are are left out of `required` in the website's types, so its test cards, written
+    # before them, still type-check. The API always sends them.
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
-        json_schema_extra=optional_in_types("growth", "growth_problem", "growth_state"),
+        json_schema_extra=optional_in_types(
+            "growth", "growth_problem", "growth_state", "who_they_are"
+        ),
     )
 
     id: uuid.UUID
@@ -503,6 +512,15 @@ class LeadCard(BaseModel):
     )
     contact_roles: list[str] = Field(
         default_factory=list, description="The likely roles to contact, best first. No names."
+    )
+    who_they_are: list[str] = Field(
+        default_factory=list,
+        description="Who the company is (PLAN-V32 T3-2), for the Research report: up to 3 short "
+        "points, one plain line each (what it does, where its offices are, and when it was "
+        "founded, who owns it or its biggest customers), which Claude wrote from the research's "
+        "notes in the second answer form. The same as facts.who_they_are: at most 160 characters "
+        "each, with no em dash, and every email address and phone number blanked. Empty when no "
+        "note said, or that form failed. A card saved before it has none.",
     )
     what_changed: WhatChanged | None = Field(
         default=None,
@@ -1131,6 +1149,7 @@ async def _judge_and_card(
         space=space_of(headcount, rules),
         contour_angle=facts.contour_angle,
         contact_roles=facts.contact_roles,
+        who_they_are=facts.who_they_are,
         research=ResearchCost(
             cost_usd=job.budget.spent_usd,
             cap_usd=job.budget.cap_usd,
@@ -1708,8 +1727,8 @@ async def _fill_form(job: Job, claude: Claude, prompt: Prompt) -> tuple[CompanyF
 
     Claude fills the facts in two smaller forms, one request each, side by side (`fields.py`
     says why). The first form failing leaves every fact unknown. The second failing leaves only
-    its facts unknown (the dampener checks, the contact roles and three more) and says so in the
-    problems: the rest of the card is still worth saving."""
+    its facts unknown (`EXTRA_FACTS`: the dampener checks, the expected move, Who they are and
+    five more) and says so in the problems: the rest of the card is still worth saving."""
     if not job.notes:
         return empty_facts(job.company), []
     core, extras = await asyncio.gather(
@@ -1729,10 +1748,7 @@ async def _fill_form(job: Job, claude: Claude, prompt: Prompt) -> tuple[CompanyF
         job.form_failed = True
         return empty_facts(job.company, FORM_FAILED_SUMMARY), []
     if extras is None:
-        job.problems.append(
-            "The dampener checks, the expected move and four more facts couldn't be filled, so "
-            "they are unknown."
-        )
+        job.problems.append(EXTRAS_MISSED)
     job.form_failed = False
     facts = join_facts(core, extras)
     checked = check_sources(facts, [note.url for note in job.notes], job.rules.criteria)
@@ -1891,6 +1907,7 @@ def empty_facts(company: str, summary: str = "Nothing useful was found.") -> Com
         contour_angle=None,
         decision_makers=[],
         summary=summary,
+        who_they_are=[],
         opening_line=None,
     )
 

@@ -82,6 +82,17 @@ def test_the_two_company_forms_hold_every_fact_once() -> None:
     assert (CompanyCoreForm, CompanyExtrasForm) == COMPANY_FORMS
 
 
+def test_who_they_are_is_a_plain_list_of_text_in_the_second_form() -> None:
+    """PLAN-V32 T3-2. Never null, so the second form keeps its 3 null-or-value fields, and
+    required, like every fact. The first form had no room for it (7,632 of 8,000 characters)."""
+    schema = form_schema(CompanyExtrasForm)
+    points = schema["properties"]["who_they_are"]
+    assert (points["type"], points["items"]) == ("array", {"type": "string"})
+    assert "anyOf" not in points
+    assert "who_they_are" in schema["required"]
+    assert "who_they_are" not in CompanyCoreForm.model_fields
+
+
 def test_a_company_form_reads_an_empty_answer_as_unknown_like_the_whole_form_does() -> None:
     schema = form_schema(CompanyCoreForm)
     assert schema["properties"]["industry_group"]["type"] == "string"  # plain text for Claude
@@ -104,7 +115,7 @@ def test_without_the_second_answer_its_facts_are_unknown_and_the_rest_is_kept() 
     first = CompanyCoreForm.model_validate({n: dump[n] for n in CompanyCoreForm.model_fields})
     joined = join_facts(first)
     assert joined.city == facts.city and joined.summary == facts.summary
-    assert joined.dampeners == [] and joined.contact_roles == []
+    assert joined.dampeners == [] and joined.contact_roles == [] and joined.who_they_are == []
     assert joined.staff_projected.value is None and joined.contour_angle is None
 
 
