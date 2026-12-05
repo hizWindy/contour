@@ -44,6 +44,7 @@ import { Card } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { HOME_ORDER, PLANNED } from '@/modules'
 import { RunsCostCard } from './home-cost'
+import { StatusRoom } from './status-line'
 import { firstName, greetingWord, longDate, QUICK_ACTIONS } from './home-words'
 import { useVisiblePages, visibleModules } from './visible-modules'
 import type { AppModule, HomeAction, HomeCard, NavItem, PlannedModule } from './nav'
@@ -104,8 +105,11 @@ function PlainCard({ app }: { app: AppModule }) {
         </div>
       </div>
       {Summary ? (
-        <div className="border-t px-6 py-4">
-          <Summary />
+        // Its status line (PLAN-V33 T5-1): its room while it loads, and no box when it has none.
+        <div className="border-t px-6 py-4 empty:hidden">
+          <Suspense fallback={<StatusRoom />}>
+            <Summary />
+          </Suspense>
         </div>
       ) : null}
       <ul className="divide-y border-t">

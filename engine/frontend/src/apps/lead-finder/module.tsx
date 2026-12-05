@@ -9,6 +9,7 @@ import { FlaskConical, ListChecks, MapPinned, ScrollText, Table2, Target } from 
 import { Navigate } from 'react-router'
 import { shortId } from '@/lib/format'
 import type { RouteHandle } from '@/shell/crumbs'
+import { lateSummary } from '@/shell/late-summary'
 import type { AppModule } from '@/shell/nav'
 import { page } from '@/shell/page-route'
 import { LeadFinderHomeCard, LeadFinderHomeLine, StartRunAction } from './home-card'
@@ -40,6 +41,8 @@ export const LEAD_FINDER: AppModule = {
     },
   ],
   prefetchSummary: prefetchLeadFinderSummary,
+  // Its status line on the phone Home's "Your work" (PLAN-V33 T5-1, choice 33), loaded late.
+  summary: lateSummary(() => import('./summary')),
   description:
     'Finds companies that fit Contour and show signs of an office change, and ranks them for sales.',
   pages: [

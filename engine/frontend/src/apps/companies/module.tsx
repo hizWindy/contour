@@ -21,6 +21,7 @@
 import { Building2 } from 'lucide-react'
 import { OLD_PATHS } from '@/apps/assistant/old-addresses'
 import type { RouteHandle } from '@/shell/crumbs'
+import { lateSummary } from '@/shell/late-summary'
 import type { AppModule } from '@/shell/nav'
 import { page } from '@/shell/page-route'
 import { CompaniesHomeCard, FindCompany } from './home-card'
@@ -37,6 +38,8 @@ export const COMPANIES: AppModule = {
   // its card.
   homeActions: [{ id: 'find-company', features: ['companies.companies'], component: FindCompany }],
   prefetchSummary: prefetchCompaniesHome,
+  // Its status line on the phone Home's "Your work" (PLAN-V33 T5-1, choice 33), loaded late.
+  summary: lateSummary(() => import('./summary')),
   // On Home, its page's code is fetched quietly (Improvements 1, #10), so the first click finds it.
   warm: true,
   description: 'Every client and prospect in HubSpot, and a call script before you ring.',

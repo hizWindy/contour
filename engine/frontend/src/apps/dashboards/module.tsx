@@ -24,6 +24,7 @@ import { LayoutDashboard } from 'lucide-react'
 import { MovedAddress } from '@/apps/assistant/old-route'
 import { DASHBOARD_FEATURES } from '@/auth/can'
 import type { PrefetchArgs, RouteHandle } from '@/shell/crumbs'
+import { lateSummary } from '@/shell/late-summary'
 import type { AppModule } from '@/shell/nav'
 import { page } from '@/shell/page-route'
 import { ReportingHomeCard } from './home-card'
@@ -67,6 +68,8 @@ export const REPORTING: AppModule = {
       })
       .catch(() => undefined)
   },
+  // Its status line on the phone Home's "Your work" (PLAN-V33 T5-1, choice 33), loaded late.
+  summary: lateSummary(() => import('./summary')),
   pages: [
     {
       to: REPORTING_PATH,

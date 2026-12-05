@@ -26,6 +26,7 @@
  */
 import { CalendarCheck, Headset, ListTodo, PhoneLog } from 'lucide-react'
 import type { PrefetchArgs, RouteHandle } from '@/shell/crumbs'
+import { lateSummary } from '@/shell/late-summary'
 import type { AppModule } from '@/shell/nav'
 import { page } from '@/shell/page-route'
 import { AssistantFrame } from './frame'
@@ -94,6 +95,8 @@ export const ASSISTANT: AppModule = {
       })
       .catch(() => undefined)
   },
+  // Its status line on the phone Home's "Your work" (PLAN-V33 T5-1, choice 33), loaded late.
+  summary: lateSummary(() => import('./summary')),
   pages: [
     {
       to: TODAY_PATH,
