@@ -9,7 +9,8 @@ the tasks and made-up meetings in place of core's reads. No Claude, and no real 
   show only with the Lead Finder's Results tick; with nothing to say the part is null.
 - My week: my calls since Monday (a call in both Contour and HubSpot counts once) and my first
   meetings this month, as Reporting counts them, with no Reporting tick; the targets only for
-  the BD team.
+  the BD team; my tasks done since 00:00 today, counted by HubSpot with each read of my tasks,
+  and null when it can't count them.
 - A part that fails is left out, and the rest still shows.
 - Nothing asks Claude.
 
@@ -19,7 +20,7 @@ Made-up companies and people only (Northwind, Jo Sample, Sample Logistics Pty Lt
 import logging
 import uuid
 from collections.abc import Awaitable, Callable, Iterator
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -33,6 +34,7 @@ from core.auth.features import Feature
 from core.claude.client import claude_holder
 from core.coresignal.changes import ChangeCompany, save_change
 from core.coresignal.moves import Move
+from core.hubspot.client import HubSpotMissingScope, HubSpotUnavailable
 from core.hubspot.models import (
     HubSpotCall,
     HubSpotContact,
@@ -44,11 +46,12 @@ from core.hubspot.models import (
     HubSpotWrite,
 )
 from core.hubspot.people import NO_NAME
+from core.hubspot.tasks import done_count
 from tests.companies.helpers import add, company
 from tests.companies.test_assistant_api import COMPANIES, account
 from tests.companies.test_call_notes_api import notes_settings
 from tests.companies.test_meetings_api import form, meeting, melbourne
-from tests.companies.test_today import DayMeetings, a_task, sent_to, signed_in, today
+from tests.companies.test_today import DayMeetings, a_task, ms, sent_to, signed_in, today
 from tests.core.auth_world import World
 from tests.core.hubspot_fake import FakeHubSpot
 from tests.lead_finder.factories import make_lead
@@ -639,7 +642,7 @@ async def test_my_week_counts_each_call_once_and_my_first_meetings_with_no_repor
         "month_start": "2026-10-31T13:00:00Z",  # 00:00 on Sunday 1 Nov, Melbourne time
         "first_meetings": 2,  # m1 and m6
         "first_meetings_target": None,
-        "tasks_done_today": None,  # waits for the Tasks page's read of HubSpot (T3-1)
+        "tasks_done_today": None,  # HubSpot isn't connected in this test
     }
 
 
@@ -670,6 +673,103 @@ async def test_my_week_needs_a_hubspot_user(
         found = await today(client)
     assert found["my_week"] is None  # it counts by HubSpot user
     assert found["calls"] == {"to_confirm": 0, "needs_look": 0}  # the rest still shows
+
+
+# --- My week's tasks done today, from HubSpot ----------------------------------------------------
+
+MIDNIGHT = datetime(2026, 11, 3, 13, 0, tzinfo=UTC)  # 00:00 on Wednesday 4 Nov, Melbourne time
+
+
+def a_done(hubspot: FakeHubSpot, task_id: str, done_at: datetime, owner: str = "o1") -> None:
+    """A task ticked done in HubSpot at `done_at`."""
+    a_task(
+        hubspot,
+        task_id,
+        done_at,
+        hs_task_status="COMPLETED",
+        hs_task_completion_date=ms(done_at),
+        hubspot_owner_id=owner,
+    )
+
+
+async def test_my_week_counts_my_tasks_done_today_with_each_read_of_my_tasks(
+    world: World,
+    settings: dict[str, Any],
+    hubspot: FakeHubSpot,
+    meetings: DayMeetings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Mine, done since 00:00 today, Melbourne time: one search after each read of my tasks, and
+    the count kept with them in between, so HubSpot is asked no more often than for the tasks."""
+    a_done(hubspot, "611", melbourne(4, 8))
+    a_done(hubspot, "612", melbourne(4, 0))  # 00:00 today counts
+    a_done(hubspot, "613", melbourne(3, 23, 59))  # yesterday doesn't
+    a_done(hubspot, "614", melbourne(4, 9), owner="o2")  # Lee's doesn't
+    asked: list[datetime] = []
+
+    async def counted(found: Any, owner_id: str, *, since: datetime) -> int:
+        asked.append(since)
+        return await done_count(found, owner_id, since=since)
+
+    monkeypatch.setattr("apps.companies.today.done_count", counted)
+    async with signed_in(world, "mia", owner="o1") as (client, _):
+        first = (await today(client))["my_week"]["tasks_done_today"]
+        world.clock.advance(minutes=4)
+        a_done(hubspot, "615", melbourne(4, 20, 2))  # done in HubSpot since
+        kept = (await today(client))["my_week"]["tasks_done_today"]
+        world.clock.advance(minutes=1)  # 5 minutes: my tasks are read again, and counted again
+        again = (await today(client))["my_week"]["tasks_done_today"]
+    assert (first, kept, again) == (2, 2, 3)
+    assert asked == [MIDNIGHT, MIDNIGHT]
+
+
+async def test_a_new_day_counts_my_tasks_done_again_at_once(
+    world: World, settings: dict[str, Any], hubspot: FakeHubSpot, meetings: DayMeetings
+) -> None:
+    world.clock.now = melbourne(4, 23, 58)
+    a_done(hubspot, "611", melbourne(4, 23, 50))
+    async with signed_in(world, "mia", owner="o1") as (client, _):
+        before = (await today(client))["my_week"]["tasks_done_today"]
+        world.clock.advance(minutes=3)  # 00:01 on Thursday: my tasks are kept, the count isn't
+        after = (await today(client))["my_week"]["tasks_done_today"]
+    assert (before, after) == (1, 0)
+
+
+async def test_tasks_done_today_is_null_when_hubspot_wont_count_them(
+    world: World,
+    settings: dict[str, Any],
+    hubspot: FakeHubSpot,
+    meetings: DayMeetings,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A refused count leaves it null, and the rest of My week and of Today still shows. The log
+    says the error's type, and nothing else."""
+
+    async def refused(*_: Any, **__: Any) -> int:
+        raise HubSpotMissingScope([])
+
+    monkeypatch.setattr("apps.companies.today.done_count", refused)
+    async with signed_in(world, "mia", owner="o1") as (client, _):
+        with caplog.at_level(logging.WARNING, logger="apps.companies.today"):
+            found = await today(client)
+    week = found["my_week"]
+    assert week["tasks_done_today"] is None
+    assert (week["calls"], week["first_meetings"]) == (0, 0)
+    assert (found["tasks_state"], [task["id"] for task in found["tasks"]]) == ("ok", ["501"])
+    failed = [r for r in caplog.records if r.getMessage() == "today_done_failed"]
+    assert [r.__dict__["error"] for r in failed] == ["HubSpotMissingScope"]
+    assert all("mia@" not in str(r.__dict__) for r in failed)
+
+
+async def test_while_my_tasks_cant_be_read_hubspot_isnt_asked_to_count(
+    world: World, settings: dict[str, Any], hubspot: FakeHubSpot, meetings: DayMeetings
+) -> None:
+    hubspot.fail["search_tasks"] = [HubSpotUnavailable("HubSpot didn't answer", "Try again.")]
+    async with signed_in(world, "mia", owner="o1") as (client, _):
+        found = await today(client)
+    assert (found["tasks_state"], found["my_week"]["tasks_done_today"]) == ("failed", None)
+    assert hubspot.calls == ["search_tasks"]  # the failed read only: no count
 
 
 async def test_since_yesterday_and_my_week_fail_on_their_own(

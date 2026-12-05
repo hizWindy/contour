@@ -31,9 +31,9 @@ no AI, and no HubSpot request. `today.py` puts them into Today's one answer.
   Contour's call logs (a log's owner is its maker's HubSpot user), and a company's first meeting
   that wasn't cancelled with no deal opened before it. Me only: no Reporting tick is needed. The
   targets (Reporting's, for each BD rep) come only to someone in the BD team, as Admin settings
-  name it; with no team set, nobody gets them. Tasks done today waits for the Tasks page's read
-  of HubSpot (T3-1), so it is null. It counts by HubSpot user: none with sign-in off or without
-  one.
+  name it; with no team set, nobody gets them. Tasks done today comes from HubSpot, so
+  `today.py` fills it in after the database is let go (`tasks_done_today`). It counts by HubSpot
+  user: none with sign-in off or without one.
 - **Each new part fails on its own** (`on_its_own`): it is read inside a savepoint, so a failure
   leaves it out (empty or null), the rest of Today still shows, and the signed-in account stays
   loaded for the parts after it. The log line holds the part's name and the error's type only.
@@ -486,5 +486,5 @@ async def my_week(
         month_start=window.month_start.astimezone(UTC),
         first_meetings=firsts,
         first_meetings_target=settings.bd_target_first_meetings if team else None,
-        tasks_done_today=None,  # T3-1's read of HubSpot, when it lands
+        tasks_done_today=None,  # HubSpot's count: today.py adds it, with no connection held
     )

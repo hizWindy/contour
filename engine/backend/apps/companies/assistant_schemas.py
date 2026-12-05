@@ -1043,8 +1043,10 @@ class TodayWeek(Out):
         "set"
     )
     tasks_done_today: int | None = Field(
-        description="My HubSpot tasks done today, Melbourne time. null for now: it comes with "
-        "the Tasks page's read of HubSpot (PLAN-V33 T3-1)"
+        description="My HubSpot tasks done since 00:00 today, Melbourne time: HubSpot counts "
+        "them with each read of my tasks, and the count is kept with them (5 minutes; Sync reads "
+        "again). null: my tasks can't be read now (`tasks_state` isn't ok, or the read failed), "
+        "or HubSpot didn't count them"
     )
 
 

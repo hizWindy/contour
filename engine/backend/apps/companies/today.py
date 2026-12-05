@@ -45,7 +45,10 @@ urgent first. It makes no Claude request, so it is free. The route is in api_ass
 - **The tiles** (PLAN-V33 T4-1, `today_tiles.py`): who is coming to each meeting and where its
   pre-read is, the deals' amounts, every item's context (one read for all of them, after the
   tasks), Since yesterday and My week. Each new part is read on its own: one that fails is left
-  out, and the rest still shows. None asks Claude.
+  out, and the rest still shows. None asks Claude. My week's tasks done today is one HubSpot
+  search (`done_count`, since 00:00 Melbourne time), made after each good read of my tasks and
+  kept with them (`DoneToday`), so HubSpot is asked no more often than for the tasks. It is null
+  while the tasks can't be read, or when the count fails.
 - No database connection is held while HubSpot answers. Log lines hold counts and states only.
 """
 
@@ -120,7 +123,7 @@ from core.hubspot.client import HubSpotError, HubSpotMissingScope, HubSpotUnavai
 from core.hubspot.connection import hubspot_set_up, open_hubspot
 from core.hubspot.meetings import Meeting
 from core.hubspot.owners import hubspot_user
-from core.hubspot.tasks import OpenTask, TaskRead, open_tasks
+from core.hubspot.tasks import OpenTask, TaskRead, done_count, open_tasks
 
 log = logging.getLogger(__name__)
 
@@ -307,6 +310,34 @@ class TaskCopy:
         )
 
 
+# --- Tasks done today, for My week (PLAN-V33 T4-1) -----------------------------------------------
+
+
+@dataclass(frozen=True)
+class DoneCount:
+    """How many tasks a person ticked done on a day (Melbourne), as HubSpot counted them. None:
+    HubSpot didn't count them."""
+
+    day: date
+    count: int | None
+
+
+class DoneToday:
+    """Each person's tasks done today, by their HubSpot owner id, for My week. HubSpot counts them
+    with each good read of the person's tasks (`tasks_done_today`), so it is asked no more often
+    than for the tasks: at most once a minute a person. A count from another day is never shown.
+    It lives on `app.state.today_done`; a test puts its own."""
+
+    def __init__(self) -> None:
+        self._counts: dict[str, DoneCount] = {}
+
+    def get(self, owner: str) -> DoneCount | None:
+        return self._counts.get(owner)
+
+    def put(self, owner: str, count: DoneCount) -> None:
+        self._counts[owner] = count
+
+
 # --- Today ---------------------------------------------------------------------------------------
 
 
@@ -414,6 +445,39 @@ async def my_tasks(
     kept = await copy.tasks(me, now=now, fresh=fresh, read=read)
     shown = tuple(task for task in kept.tasks if task.due_at < due_before)
     return replace(kept, tasks=shown)
+
+
+async def count_done(app: FastAPI, me: str, day: date) -> int | None:
+    """One HubSpot search: how many of my tasks were done since 00:00 on `day`, Melbourne time
+    (`done_count`). None when HubSpot doesn't answer in time or refuses: the field stays null."""
+    since = datetime.combine(day, time(0), tzinfo=MELBOURNE)
+    try:
+        async with asyncio.timeout(READ_SECONDS), open_hubspot(app) as hubspot:
+            if hubspot is None:
+                return None
+            return await done_count(hubspot, me, since=since)
+    except (HubSpotError, TimeoutError) as error:  # HubSpotMissingScope is a HubSpotError
+        log.warning("today_done_failed", extra={"error": type(error).__name__})
+    except Exception as error:  # a fault here never stops the rest of Today
+        log.warning("today_done_fault", extra={"error": type(error).__name__})
+    return None
+
+
+async def tasks_done_today(
+    app: FastAPI, done: DoneToday, *, me: str, kept: KeptTasks, now: datetime
+) -> int | None:
+    """My tasks done today, for My week (PLAN-V33 T4-1): counted when my tasks were just read
+    from HubSpot (they were read at `now`) or on a new day, else as counted then. None while my
+    tasks can't be read (HubSpot not connected, refusing or not answering: no use asking), or
+    when the count failed."""
+    if kept.state != "ok" or kept.from_earlier:
+        return None
+    today = day_of(now)
+    known = done.get(me)
+    if kept.read_at == now or known is None or known.day != today:
+        known = DoneCount(day=today, count=await count_done(app, me, today))
+        done.put(me, known)
+    return known.count
 
 
 async def my_meetings(
@@ -737,6 +801,7 @@ async def build_today(
     settings: Settings,
     source: MeetingSource,
     copy: TaskCopy,
+    done: DoneToday,
     now: datetime,
     fresh: bool,
     leads: Sequence[CompanyLeads] = (),
@@ -790,6 +855,9 @@ async def build_today(
         if none
         else await my_tasks(app, copy, auth=auth, me=me, now=now, fresh=fresh)
     )
+    if week is not None and me is not None:  # HubSpot's count, with no connection held
+        tasks_done = await tasks_done_today(app, done, me=me, kept=kept, now=now)
+        week = week.model_copy(update={"tasks_done_today": tasks_done})
     names = await company_names(session, (task.company_id for task in kept.tasks))
     today = day_of(now)
     tasks = in_order(task_out(task, names, today) for task in kept.tasks)

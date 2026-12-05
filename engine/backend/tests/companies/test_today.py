@@ -233,7 +233,8 @@ async def test_today_shows_my_tasks_overdue_first_then_meetings_calls_and_deals(
         "context": {"last_contact": "2026-11-03", "last_call": None, "deal": None},
     }
     assert tasks[2]["company"] is None  # its company isn't in our copy
-    assert hubspot.calls == ["search_tasks", "linked_tasks_companies"]  # two requests
+    # Two requests, then My week's count of my tasks done today (PLAN-V33 T4-1)
+    assert hubspot.calls == ["search_tasks", "linked_tasks_companies", "search_tasks"]
 
     assert [(m["id"], m["title"], m["day"]) for m in found["meetings"]] == [
         ("9201", "Walk-through", "today"),
@@ -281,7 +282,9 @@ async def test_the_quiet_days_setting_moves_the_cut(
 async def test_a_repeat_inside_5_minutes_asks_hubspot_nothing_and_sync_once_a_minute(
     world: World, settings: dict[str, Any], hubspot: FakeHubSpot, meetings: DayMeetings
 ) -> None:
-    read = ["search_tasks", "linked_tasks_companies"]
+    # The tasks, their companies, then my tasks done today (My week, PLAN-V33 T4-1): the count
+    # comes with each read, never more often.
+    read = ["search_tasks", "linked_tasks_companies", "search_tasks"]
     async with signed_in(world, "mia", owner="o1") as (client, _):
         await today(client)
         assert hubspot.calls == read
