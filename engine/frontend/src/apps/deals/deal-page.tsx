@@ -1,48 +1,50 @@
 /**
- * One deal's page (PLAN-V29 T5-5, choices 33 to 36), at `/deals/:dealId`, carrying the list it was
- * opened from (`owner`, `rating`, `q`), so it knows its place ("Deal 3 of 20") and the deals
- * around it.
+ * One deal's page (PLAN-V29 T5-5), at `/deals/:dealId`, carrying the list it was opened from
+ * (`owner`, `rating`, `q`, `sort`, `flag`), so it knows its place and the deals around it. Since
+ * PLAN-V32 (Part 2, choices 11 to 16) it starts with the action, and shows each point once:
  *
- * - **At the top:** its rating, its top flag with one suggested step, and what its stage is
- *   missing ("Missing: amount, close date").
- * - **The review** (`review.tsx`): what to do this week, next steps, what's missing, the fields
- *   the calls can fill with Update HubSpot, and the suggested email with Copy and Make it a task.
- *   It starts once the page has been open a moment, never on a fetch ahead. Until it is ready, a
- *   quick review from the deal's checks shows in its place, at once (PLAN-V31 T1-3).
- * - **Beside it:** what HubSpot has (stage, days in it, amount, dates, next step, Contour's own
- *   fields), every check, the contacts, and the stage's good next steps from the playbook.
- * - **Next deal** (and J), and the previous one (K), in the same list. The next deal is fetched
- *   ahead, free. They take this page's place in the history, so Back goes to the list.
+ * 1. **The top bar** (11): "← Deals" on the left, back to the list as before; on the right, "Deal
+ *    3 of 20", then Previous (K) and Next (J), in the same list. They take this page's place in
+ *    the history, so Back still goes to the list. The next deal is fetched ahead, free.
+ * 2. **The header** (12): the deal's name, then one line: the company (a link to its page), the
+ *    stage and its days, the amount, the close date in words and the owner, "Northwind Logistics ·
+ *    Proposal for 38 days · A$1.2M · closes 19 Dec, in 15 days · Priya N.". A part with no value
+ *    is left out.
+ * 3. **"Do this week"** (13, `this-week.tsx`): the action and its button, the page's one Navy
+ *    button, beside "Where it stands" (`review.tsx`).
+ * 4. **The left column** (14), about 60%: Next steps and Ask on the next call (`steps.tsx`), then
+ *    "Missing for the {stage} stage" (`missing.tsx`).
+ * 5. **The side panel** (15, `side-panel.tsx`), about 40%: Risks, People and In HubSpot.
+ * 6. **The bottom** (16, `bottom.tsx`): Suggested email, All checks and All HubSpot fields, closed;
+ *    then one quiet line for the review (`review.tsx`).
+ *
+ * The review starts once the page has been open a moment, never on a fetch ahead. Until it is
+ * ready, the quick review from the deal's checks shows in its place, at once (PLAN-V31 T1-3).
+ * Each action's button is `actions.tsx`. On a phone (390px, choice 21) the halves and columns
+ * stack in the same order, the side panel after the left column, and nothing scrolls sideways.
  */
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  ArrowLeft,
-  ArrowRight,
-  Briefcase,
-  CircleCheck,
-  CircleDashed,
-  ExternalLink,
-  TriangleAlert,
-} from 'lucide-react'
-import { useEffect, type ReactNode } from 'react'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { ArrowLeft, ArrowRight, Briefcase, CalendarX2 } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { dealQueryOptions, useDeal, type DealPageQuery } from '@/api/hooks/deals'
-import type { DealCheck, DealLink, DealOut } from '@/api/types'
-import { useCanWrite } from '@/auth/can'
+import type { DealLink, DealOut } from '@/api/types'
 import { FeatureGuard } from '@/auth/guard'
-import { useOpensHubSpot } from '@/auth/hubspot-user'
-import { BackButton } from '@/components/back-button'
+import { useNextStepAccess } from '@/components/next-step/access'
+import { companyHref } from '@/components/next-step/steps'
 import { ErrorState } from '@/components/error-state'
 import { Money } from '@/components/money'
 import { PageHeader } from '@/components/page-header'
-import { PendingDetail } from '@/components/skeletons'
+import { Pending } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Kbd } from '@/components/ui/kbd'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useListKeyboard } from '@/hooks/useListKeyboard'
-import { formatDate, formatNumber, pluralise } from '@/lib/format'
-import { safeHref } from '@/lib/safe-href'
+import { HOLD_MS } from '@/lib/hold'
 import { sparing } from '@/shell/preload'
+import { TaskHostDialog } from './actions'
+import { BottomParts } from './bottom'
+import { MissingPart } from './missing'
 import {
   dealHref,
   openedFromLink,
@@ -51,237 +53,77 @@ import {
   writeDeals,
   type NextDealState,
 } from './params'
-import { RatingMark } from './rating'
-import { ReviewSection } from './review'
-import { firstUpper, ME_ID, NEXT_DEAL, placeWords, PREVIOUS_DEAL } from './words'
-
-function Facts({ lines }: { lines: { label: string; value: ReactNode }[] }) {
-  return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-ui">
-      {lines.map((line) => (
-        <div key={line.label} className="contents">
-          <dt className="text-muted-foreground">{line.label}</dt>
-          <dd className="min-w-0 break-words">{line.value}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-const notSet = <span className="text-muted-foreground">Not set</span>
-
-function WhatHubSpotHas({ deal }: { deal: DealOut }) {
-  const row = deal.deal
-  // No HubSpot user, no HubSpot login: the link is hidden for them, as everywhere (PLAN-V23 T3-4).
-  const opens = useOpensHubSpot()
-  const href = opens ? safeHref(row.hubspot_url) : null
-  const lines = [
-    { label: 'Stage', value: row.stage ?? 'Not known' },
-    {
-      label: 'Time in stage',
-      value: row.days_in_stage === null ? 'Not known' : pluralise(row.days_in_stage, 'day'),
-    },
-    { label: 'Pipeline', value: row.pipeline ?? 'Not known' },
-    {
-      label: 'Amount',
-      value: row.amount_aud ? <Money value={row.amount_aud} currency="AUD" decimals={0} /> : notSet,
-    },
-    { label: 'Close date', value: row.close_date ? formatDate(row.close_date) : notSet },
-    {
-      label: 'Last contact',
-      value: row.last_contact ? formatDate(row.last_contact) : 'None on record',
-    },
-    { label: 'Next step', value: deal.next_step ?? notSet },
-    { label: 'Next activity', value: deal.next_activity ? formatDate(deal.next_activity) : notSet },
-    { label: 'Owner', value: row.owner ?? 'No owner' },
-    {
-      label: 'Contacts',
-      value: deal.contacts_count === null ? 'Not known' : pluralise(deal.contacts_count, 'contact'),
-    },
-    ...deal.fields.map((field) => ({ label: firstUpper(field.label), value: field.value })),
-  ]
-  return (
-    <Card>
-      <CardHeader>
-        <h2 className="text-section font-semibold">In HubSpot</h2>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <Facts lines={lines} />
-        {href ? (
-          <Button asChild variant="outline" size="sm" className="w-fit touch:h-11">
-            <a href={href} target="_blank" rel="noopener noreferrer nofollow">
-              <ExternalLink aria-hidden="true" />
-              Open in HubSpot
-              <span className="sr-only"> (opens in a new tab)</span>
-            </a>
-          </Button>
-        ) : null}
-        <p className="text-caption text-muted-foreground">
-          From our copy of HubSpot, checked on {formatDate(deal.checked_on)}.
-        </p>
-      </CardContent>
-    </Card>
-  )
-}
-
-function CheckRow({ check }: { check: DealCheck }) {
-  const flagged = check.state === 'flag'
-  return (
-    <li className="flex items-start gap-2">
-      {flagged ? (
-        <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-review" />
-      ) : (
-        <CircleDashed aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      )}
-      <span className="flex min-w-0 flex-col">
-        <span>{check.words}</span>
-        {flagged && check.action ? (
-          <span className="text-caption text-muted-foreground">{check.action}</span>
-        ) : null}
-      </span>
-    </li>
-  )
-}
+import { useActionAccess, useTaskHost } from './page-data'
+import { ReviewedLine } from './review'
+import { useReviewView } from './review-view'
+import { SidePanel } from './side-panel'
+import { AskNext, NextSteps } from './steps'
+import { DoThisWeek } from './this-week'
+import {
+  BACK_TO,
+  closeLine,
+  DEALS,
+  ME_ID,
+  NEXT,
+  NEXT_DEAL,
+  placeWords,
+  PREVIOUS,
+  PREVIOUS_DEAL,
+  shortName,
+  stageWords,
+} from './words'
 
 /**
- * Every check (most important first): the flags, each with its one suggested step; the ones that
- * can't say yet, like "Needs HubSpot contacts"; and how many are clear.
+ * "← Deals": back to the list, as the shared Back button does it. Opened from the list, it goes
+ * back in the history, with the list's filters and place; opened from a link, it links to the
+ * list. Either way a screen reader hears "Back to Deals".
  */
-function Checks({ checks }: { checks: readonly DealCheck[] }) {
-  const said = checks.filter((check) => check.state !== 'clear' && check.words)
-  const clear = checks.filter((check) => check.state === 'clear').length
-  return (
-    <Card>
-      <CardHeader>
-        <h2 className="text-section font-semibold">The checks</h2>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3 text-ui">
-        {said.length > 0 ? (
-          <ul aria-label="What the checks found" className="flex flex-col gap-2">
-            {said.map((check) => (
-              <CheckRow key={check.id} check={check} />
-            ))}
-          </ul>
-        ) : null}
-        {clear > 0 ? (
-          <p className="flex items-center gap-2 text-muted-foreground">
-            <CircleCheck aria-hidden="true" className="size-4 shrink-0 text-pass" />
-            {said.length === 0
-              ? `All ${formatNumber(clear)} checks are clear.`
-              : `${pluralise(clear, 'other check')} ${clear === 1 ? 'is' : 'are'} clear.`}
-          </p>
-        ) : null}
-      </CardContent>
-    </Card>
+function BackToDeals({ to, cameFromHere }: { to: string; cameFromHere: boolean }) {
+  const navigate = useNavigate()
+  const name = `${BACK_TO} ${DEALS}`
+  const words = (
+    <>
+      <ArrowLeft aria-hidden="true" />
+      {DEALS}
+    </>
   )
-}
-
-function Contacts({ deal }: { deal: DealOut }) {
-  const contacts = deal.contacts
+  if (!cameFromHere) {
+    return (
+      <Button asChild variant="ghost" size="sm" className="-ml-2 w-fit touch:h-11">
+        <Link to={to} aria-label={name}>
+          {words}
+        </Link>
+      </Button>
+    )
+  }
   return (
-    <Card>
-      <CardHeader>
-        <h2 className="text-section font-semibold">Contacts on the deal</h2>
-      </CardHeader>
-      <CardContent className="text-ui">
-        {contacts === null ? (
-          <p className="text-muted-foreground">
-            HubSpot&apos;s contacts aren&apos;t in our copy yet.
-          </p>
-        ) : contacts.length === 0 ? (
-          <p className="text-muted-foreground">No contacts on this deal.</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {contacts.map((person, index) => (
-              <li key={`${String(index)}-${person.name ?? ''}`} className="flex flex-col">
-                <span className="font-semibold">{person.name ?? 'Name not given'}</span>
-                {person.job_title ? (
-                  <span className="text-muted-foreground">{person.job_title}</span>
-                ) : null}
-                <span className="text-caption text-muted-foreground">
-                  {person.last_contact
-                    ? `Last contact ${formatDate(person.last_contact)}`
-                    : 'No contact on record'}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
-  )
-}
-
-/** The playbook's good next steps at this stage (TBC with Levi, L9). */
-function AtThisStage({ deal }: { deal: DealOut }) {
-  return (
-    <Card>
-      <CardHeader>
-        <h2 className="text-section font-semibold">At this stage</h2>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-2 text-ui">
-        {!deal.stage_listed ? (
-          <p className="text-muted-foreground">
-            The playbook doesn&apos;t list this stage yet, so it suggests nothing.
-          </p>
-        ) : deal.next_steps.length === 0 ? (
-          <p className="text-muted-foreground">The playbook has no next steps for this stage.</p>
-        ) : (
-          <ul
-            aria-label="Good next steps at this stage"
-            className="flex list-disc flex-col gap-1.5 pl-5"
-          >
-            {deal.next_steps.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
-  )
-}
-
-function DealView({ deal }: { deal: DealOut }) {
-  const canAct = useCanWrite('companies.deals')
-  const row = deal.deal
-  return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      <div className="flex min-w-0 flex-col gap-6">
-        <section aria-label="The deal at a glance" className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <RatingMark rating={row.rating} />
-            {row.top_flag ? (
-              <span className="text-ui font-semibold">{row.top_flag.words}</span>
-            ) : (
-              <span className="text-ui text-muted-foreground">No flags.</span>
-            )}
-          </div>
-          {row.top_flag?.action ? <p className="text-ui">{row.top_flag.action}</p> : null}
-          {deal.missing_words ? (
-            <p className="text-ui text-muted-foreground">{deal.missing_words}</p>
-          ) : null}
-        </section>
-        <ReviewSection deal={deal} canAct={canAct} />
-      </div>
-      <aside aria-label="About the deal" className="flex min-w-0 flex-col gap-6">
-        <WhatHubSpotHas deal={deal} />
-        <Checks checks={deal.checks} />
-        <Contacts deal={deal} />
-        <AtThisStage deal={deal} />
-      </aside>
-    </div>
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="-ml-2 w-fit touch:h-11"
+      aria-label={name}
+      onClick={() => {
+        void navigate(-1)
+      }}
+    >
+      {words}
+    </Button>
   )
 }
 
 function Step({
   link,
   label,
+  name,
   letter,
   onGo,
   next,
 }: {
   link: DealLink | null
   label: string
+  /** For a screen reader: "Next deal". */
+  name: string
   letter: string
   onGo: (link: DealLink) => void
   next: boolean
@@ -292,6 +134,7 @@ function Step({
       variant={next ? 'outline' : 'ghost'}
       size="sm"
       className="touch:h-11"
+      aria-label={name}
       disabled={link === null}
       title={link ? link.name : undefined}
       onClick={() => {
@@ -308,6 +151,172 @@ function Step({
   )
 }
 
+/**
+ * The header's line (choice 12): the company, the stage and its days, the amount, the close date
+ * in words and the owner, each left out when it has no value.
+ */
+function HeaderLine({ deal, today }: { deal: DealOut; today: string }) {
+  const row = deal.deal
+  const access = useNextStepAccess()
+  const company = row.company_name.trim()
+  const close = closeLine(row.close_date, today)
+  const owner = row.owner?.trim()
+  const parts: { key: string; part: ReactNode }[] = []
+  if (company) {
+    parts.push({
+      key: 'company',
+      part:
+        access.companies && row.company_key ? (
+          <Link
+            to={companyHref(row.company_key)}
+            className="rounded-sm text-foreground underline decoration-input underline-offset-4 hover:decoration-current"
+          >
+            {company}
+          </Link>
+        ) : (
+          <span className="text-foreground">{company}</span>
+        ),
+    })
+  }
+  if (row.stage?.trim()) parts.push({ key: 'stage', part: stageWords(row.stage, row.days_in_stage) })
+  if (row.amount_aud) {
+    parts.push({
+      key: 'amount',
+      part: <Money value={row.amount_aud} currency="AUD" decimals={0} compact />,
+    })
+  }
+  if (close) {
+    parts.push({
+      key: 'close',
+      part: close.overdue ? (
+        <span data-overdue="true" className="inline-flex items-center gap-1 text-destructive-ink">
+          <CalendarX2 aria-hidden="true" className="size-3.5 shrink-0" />
+          {close.words}
+        </span>
+      ) : (
+        close.words
+      ),
+    })
+  }
+  if (owner) {
+    parts.push({
+      key: 'owner',
+      part: (
+        <span title={owner}>
+          <span aria-hidden="true">{shortName(owner)}</span>
+          <span className="sr-only">Owner: {owner}</span>
+        </span>
+      ),
+    })
+  }
+  return (
+    <span data-slot="deal-line">
+      {parts.map(({ key, part }, index) => (
+        <span key={key} className="whitespace-nowrap">
+          {index > 0 ? <span aria-hidden="true">{' · '}</span> : null}
+          {index > 0 ? <span className="sr-only">, </span> : null}
+          {part}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+/**
+ * The page's header: the deal's name and its line. The line is facts, not reading text, so it
+ * runs the header's width (DESIGN.md "Line length"), and wraps between its parts on a phone.
+ */
+function DealHeader({ deal, today }: { deal: DealOut; today: string }) {
+  return (
+    <PageHeader
+      icon={Briefcase}
+      tone="companies"
+      title={deal.deal.name}
+      description={<HeaderLine deal={deal} today={today} />}
+      className="[&_p]:max-w-none"
+    />
+  )
+}
+
+function DealView({ deal, holdMs = HOLD_MS }: { deal: DealOut; holdMs?: number }) {
+  const today = deal.checked_on
+  const view = useReviewView(deal)
+  const access = useActionAccess(deal, Boolean(view.body?.email))
+  const tasks = useTaskHost()
+  // "Draft the email": the bottom part opens, comes into view and takes the focus (choice 18).
+  const [emailOpen, setEmailOpen] = useState(false)
+  const [emailAsked, setEmailAsked] = useState(0)
+  const emailRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (emailAsked === 0) return
+    const part = emailRef.current
+    part?.scrollIntoView({ block: 'nearest' })
+    part?.focus({ preventScroll: true })
+  }, [emailAsked])
+  const onEmail = (): void => {
+    setEmailOpen(true)
+    setEmailAsked((now) => now + 1)
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-6">
+      <DoThisWeek
+        deal={deal}
+        view={view}
+        access={access}
+        today={today}
+        onEmail={onEmail}
+        onTask={tasks.open}
+      />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div data-slot="deal-left" className="flex min-w-0 flex-col gap-6">
+          <NextSteps
+            deal={deal}
+            view={view}
+            access={access}
+            onEmail={onEmail}
+            onTask={tasks.open}
+          />
+          <AskNext view={view} />
+          <MissingPart deal={deal} view={view} canAct={access.canAct} holdMs={holdMs} />
+        </div>
+        <SidePanel deal={deal} today={today} />
+      </div>
+      <div className="flex flex-col gap-3">
+        <BottomParts
+          deal={deal}
+          view={view}
+          canTask={access.canAct}
+          emailOpen={emailOpen}
+          onEmailOpenChange={setEmailOpen}
+          emailRef={emailRef}
+          holdMs={holdMs}
+        />
+        <ReviewedLine view={view} />
+      </div>
+      <TaskHostDialog host={tasks} holdMs={holdMs} />
+    </div>
+  )
+}
+
+/** The page while the deal loads: the header, the box and the two columns, at their size. */
+function DealPending() {
+  return (
+    <Pending label="Loading the deal.">
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-2 py-3">
+          <Skeleton className="h-7 w-72 max-w-full" />
+          <Skeleton className="h-4 w-96 max-w-full" />
+        </div>
+        <Skeleton className="h-48 w-full" />
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <Skeleton className="h-72 w-full" />
+          <Skeleton className="h-72 w-full" />
+        </div>
+      </div>
+    </Pending>
+  )
+}
+
 function DealPageContent() {
   const { dealId = '' } = useParams()
   const [params] = useSearchParams()
@@ -320,9 +329,9 @@ function DealPageContent() {
   const deal = useDeal(dealId, query)
   const data = deal.data
 
-  // Next deal, J and K: the deals around this one, in the same list. This page's place in the
-  // history goes to the next one, so Back returns to the list. A deal opened from a link has no
-  // list of ours behind it: Back links to the list instead, and still does after Next deal.
+  // Next and Previous, J and K: the deals around this one, in the same list. This page's place in
+  // the history goes to the next one, so Back returns to the list. A deal opened from a link has
+  // no list of ours behind it: Back links to the list instead, and still does after Next.
   const fromLink = openedFromLink(useLocation())
   const goTo = (link: DealLink): void => {
     const carried: NextDealState = { fromLink }
@@ -353,43 +362,43 @@ function DealPageContent() {
   const place = data ? placeWords(data.position, data.total) : null
   const listSearch = writeDeals({ ...state, page: 0 }).toString()
   return (
-    <>
-      <BackButton
-        fallbackTo={`/deals${listSearch ? `?${listSearch}` : ''}`}
-        fallbackLabel="Deals"
-        cameFromHere={!fromLink}
-      />
-      <PageHeader
-        icon={Briefcase}
-        tone="companies"
-        title={data?.deal.name ?? 'Deal'}
-        description={
-          data
-            ? [data.deal.company_name, data.deal.stage, place].filter(Boolean).join(' · ')
-            : 'One deal, its checks and what to do this week.'
-        }
-        actions={
-          data ? (
-            <nav aria-label="Other deals in the list" className="flex flex-wrap items-center gap-2">
-              <Step link={previous} label={PREVIOUS_DEAL} letter="K" onGo={goTo} next={false} />
-              <Step link={next} label={NEXT_DEAL} letter="J" onGo={goTo} next />
-            </nav>
-          ) : null
-        }
-      />
+    <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <BackToDeals to={`/deals${listSearch ? `?${listSearch}` : ''}`} cameFromHere={!fromLink} />
+        {data ? (
+          <nav aria-label="Other deals in the list" className="flex flex-wrap items-center gap-2">
+            {place ? <span className="text-ui text-muted-foreground">{place}</span> : null}
+            <Step
+              link={previous}
+              label={PREVIOUS}
+              name={PREVIOUS_DEAL}
+              letter="K"
+              onGo={goTo}
+              next={false}
+            />
+            <Step link={next} label={NEXT} name={NEXT_DEAL} letter="J" onGo={goTo} next />
+          </nav>
+        ) : null}
+      </div>
       {deal.error ? (
-        <ErrorState
-          error={deal.error}
-          context="This deal couldn't be loaded."
-          onRetry={() => void deal.refetch()}
-        />
+        <>
+          <PageHeader icon={Briefcase} tone="companies" title="Deal" />
+          <ErrorState
+            error={deal.error}
+            context="This deal couldn't be loaded."
+            onRetry={() => void deal.refetch()}
+          />
+        </>
       ) : data ? (
-        // Drawn again for each deal, so its review starts fresh.
-        <DealView key={dealId} deal={data} />
+        <>
+          <DealHeader deal={data} today={data.checked_on} />
+          {/* Drawn again for each deal, so its review starts fresh. */}
+          <DealView key={dealId} deal={data} />
+        </>
       ) : (
-        <PendingDetail label="Loading the deal." titled={false} />
+        <DealPending />
       )}
-    </>
+    </div>
   )
 }
 

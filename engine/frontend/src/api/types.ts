@@ -362,6 +362,19 @@ export type ReviewSource = Schemas['ReviewSource']
 export type DealFillOut = Schemas['DealFillOut']
 export type DealFillLine = Schemas['DealFillLine']
 
+// A deal's page that starts with the action (PLAN-V32 T2-4 and T2-5, lane D): the review's new
+// lines (This week and each next step with a kind, a step's why, a missing field's line by its
+// field), Since your last contact, and the deal's fields and missing must-haves
+export type ReviewAction = Schemas['ReviewAction']
+export type ReviewStep = Schemas['ReviewStep']
+export type ReviewMissing = Schemas['ReviewMissing']
+/** What a line asks the rep to do: write, phone, or anything else. None on an old review. */
+export type ReviewKind = NonNullable<ReviewAction['kind']>
+export type SinceLastContact = Schemas['SinceLastContact']
+export type SinceItem = Schemas['SinceItem']
+export type DealField = Schemas['DealField']
+export type DealMissing = Schemas['MissingOut']
+
 // The Dashboards tab (PLAN-V30 T3-1, T4-1 to T4-3): the modules open to me with my star, one module
 // (the question, today's answer, the KPIs, the charts with their click lists, and Do next), and the
 // star. BD's charts are a funnel and bars; Sales' are the pace and the stages; the Overview has none.
