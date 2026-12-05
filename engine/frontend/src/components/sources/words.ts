@@ -17,7 +17,9 @@
  *   with no dates: the list has them. At most 3 kinds are named, then "and more".
  * - **A date shows once.** It is built from the source's kind and date, never from its label
  *   (labels hold dates too: "HubSpot call, 12 Nov 2026"), in the one short form
- *   (`formatShortDate`: "9 Sep", with the year only when it isn't this year).
+ *   (`formatShortDate`: "9 Sep", with the year only when it isn't this year). Where the text
+ *   around the line already says the date, like a news item's, the line leaves it out (`dates`
+ *   false): "Web page", "From 2 web pages". The list still dates each source.
  * - **No fact id** (C1, F3, R1, W2) is ever said. The ids stay in the data.
  */
 import { formatNumber, formatShortDate, formatShortRange, melbourneDate } from '@/lib/format'
@@ -114,6 +116,19 @@ const KIND_ORDER: readonly SourceKind[] = [
 /** A line names at most this many kinds, then says "and more". */
 export const MAX_KINDS = 3
 
+/**
+ * A page's own source (the deal review's `ReviewSource`, call prep's and the pre-read's
+ * `PrepSource`) in the plain shape: its kind and date as the server sends them, never its label.
+ */
+export function plainSource(source: {
+  id: string
+  kind: SourceKind
+  date: string | null
+  url: string | null
+}): PlainSource {
+  return { id: source.id, kind: source.kind, date: source.date, url: source.url }
+}
+
 /** The screen reader's start of the line: "Source: from 10 calls, 8 Sep to 2 Nov". */
 export const SOURCE = 'Source'
 /** The list's name, for a screen reader. */
@@ -209,16 +224,18 @@ function joined(parts: readonly string[], more: boolean): string {
 
 /**
  * The plain source line of one AI line: "Call, 2 Nov", "From 10 calls, 8 Sep to 2 Nov", "From the
- * HubSpot deal and 3 calls". Null when it cites nothing this page knows.
+ * HubSpot deal and 3 calls". Null when it cites nothing this page knows. With `dates` false (the
+ * text around it says the date already): "Web page", "From 2 web pages".
  */
 export function sourceLineWords(
   sources: readonly PlainSource[],
   today: string = melbourneDate(),
+  dates = true,
 ): string | null {
   const entries = sourceEntries(sources)
   const [first] = entries
   if (!first) return null
-  if (entries.length === 1) return entryWords(first, today)
+  if (entries.length === 1) return dates ? entryWords(first, today) : wordsOf(first.kind).one
   const kinds: { kind: SourceKind; entries: SourceEntry[] }[] = []
   for (const entry of entries) {
     const last = kinds.at(-1)
@@ -233,7 +250,9 @@ export function sourceLineWords(
       .filter((day) => day !== '')
       .sort()
     const span =
-      words.dated && days.length > 0 ? `, ${formatShortRange(days[0], days.at(-1), today)}` : ''
+      dates && words.dated && days.length > 0
+        ? `, ${formatShortRange(days[0], days.at(-1), today)}`
+        : ''
     return `From ${formatNumber(only.entries.length)} ${words.many}${span}`
   }
   const named = kinds.slice(0, MAX_KINDS).map(({ kind, entries: some }) => {

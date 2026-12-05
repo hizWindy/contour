@@ -8,6 +8,7 @@ export {
   heardWords,
   OPEN_IN_HUBSPOT,
   opensHubSpot,
+  plainSource,
   sourceEntries,
   sourceLineWords,
   SOURCE,

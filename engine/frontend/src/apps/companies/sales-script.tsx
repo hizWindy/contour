@@ -9,6 +9,10 @@
  * opener is the first thing under the script's title. T3-6: each
  * editable line has a pencil (`line-editor.tsx`), and the first save offers "Make it my style".
  * In the side panel, "If they say" shows the pushbacks only; a press opens one answer at a time.
+ *
+ * PLAN-V32 T1-3 (choice 7): each part of call prep's script says where it came from in one plain
+ * source line under it, like "From HubSpot and 2 calls" (`PartSources`), not a line or a chip per
+ * sentence (TBC at the look). No fact id shows.
  */
 import { ChevronDown, CornerDownRight, Flag, Info, MessageCircle } from 'lucide-react'
 import { useId, useMemo, useState, type ReactNode } from 'react'
@@ -16,7 +20,7 @@ import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { GuideIconMark, GuideText, GuideWhy } from './guide-parts'
+import { GuideIconMark, GuideWhy, PartSources } from './guide-parts'
 import { GuidedQuestions } from './guided-questions'
 import type { CallGuide } from './playbook'
 import { LineEditContext, type LineEditContextValue } from './line-edit-context'
@@ -121,7 +125,7 @@ function IfTheySay({ items }: { items: CallGuide['ifTheySay'] }) {
                   }
                   className="flex-1"
                 >
-                  <GuideText line={item.answer} />
+                  {item.answer.text}
                 </EditableLine>
               </div>
             ) : null}
@@ -199,14 +203,13 @@ export function SalesScript({ guide }: { guide: CallGuide }) {
                       slot={slot}
                       label={`Opener line ${String(index + 1)}`}
                     >
-                      <p className="text-body">
-                        <GuideText line={item} />
-                      </p>
+                      <p className="text-body">{item.text}</p>
                     </EditableLine>
                   )
                 })
               )}
             </div>
+            <PartSources lines={guide.opener} />
           </Step>
           <Step n={2} title="Why now">
             {guide.whyNow.length === 0 ? (
@@ -228,9 +231,7 @@ export function SalesScript({ guide }: { guide: CallGuide }) {
                         className="flex-1"
                       >
                         <div className="flex min-w-0 flex-col gap-0.5">
-                          <p className="text-body">
-                            <GuideText line={item} />
-                          </p>
+                          <p className="text-body">{item.text}</p>
                           {item.why ? (
                             <p className="truncate text-caption text-muted-foreground">
                               {item.why}
@@ -243,9 +244,11 @@ export function SalesScript({ guide }: { guide: CallGuide }) {
                 })}
               </ul>
             )}
+            <PartSources lines={guide.whyNow} />
           </Step>
           <Step n={3} title="Guided questions">
             <GuidedQuestions questions={guide.questions} />
+            <PartSources lines={guide.questions} />
           </Step>
           <Step
             n={4}
@@ -261,6 +264,7 @@ export function SalesScript({ guide }: { guide: CallGuide }) {
             ) : (
               <IfTheySay items={guide.ifTheySay} />
             )}
+            <PartSources lines={guide.ifTheySay.map((item) => item.answer)} />
           </Step>
           <Step n={5} title="Goal of the call">
             {guide.goal ? (
@@ -273,12 +277,11 @@ export function SalesScript({ guide }: { guide: CallGuide }) {
                     label="Goal of the call"
                     className="flex-1"
                   >
-                    <p className="font-semibold">
-                      <GuideText line={guide.goal} />
-                    </p>
+                    <p className="font-semibold">{guide.goal.text}</p>
                   </EditableLine>
                 </div>
                 <GuideWhy line={guide.goal} />
+                <PartSources lines={[guide.goal]} />
               </div>
             ) : (
               <Quiet>No goal with a source.</Quiet>

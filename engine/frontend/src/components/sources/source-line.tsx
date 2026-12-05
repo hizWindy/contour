@@ -60,13 +60,18 @@ export interface SourceLineProps {
   sources: readonly PlainSource[]
   /** Today in Melbourne (`YYYY-MM-DD`): a date shows its year only when it isn't this year. */
   today?: string
+  /**
+   * False where the text around the line already says the date, like a news item's: the line
+   * names its sources only ("Web page"), and the list still dates each one. Default true.
+   */
+  dates?: boolean
   className?: string
 }
 
-export function SourceLine({ sources, today, className }: SourceLineProps) {
+export function SourceLine({ sources, today, dates = true, className }: SourceLineProps) {
   const opens = useOpensHubSpot()
   const day = today ?? melbourneDate()
-  const line = sourceLineWords(sources, day)
+  const line = sourceLineWords(sources, day, dates)
   if (!line) return null
   const entries = sourceEntries(sources)
   return (

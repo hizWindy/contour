@@ -30,6 +30,7 @@ import { REDUCED_MOTION } from '@/lib/use-media-query'
 import { routes } from '@/router'
 import { prefetchPage } from '@/shell/prefetch'
 import { followAiWork } from '@/test/ai-work'
+import { factIdsShown } from '@/test/fact-ids'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asPhone } from '@/test/screen'
 import { FadeSwap } from './fade-swap'
@@ -491,12 +492,17 @@ describe('the form', () => {
     mockServer()
     renderPreRead()
     await screen.findByRole('heading', { level: 1, name: 'Office walk-through' })
-    const written: [string, string, string][] = [
-      ['What they do', 'A freight company with about 300 staff.', 'F1'],
-      ['What we know about the project', 'Their Perth lease ends in June 2028.', 'F2'],
-      ['The talks so far', 'Jo called Sam in October about the Perth move.', 'F3'],
+    // Each says where it came from in one plain source line (PLAN-V32 T1-3), never as F1 or F3.
+    const written: [string, string, string | RegExp][] = [
+      ['What they do', 'A freight company with about 300 staff.', 'Source: HubSpot'],
+      ['What we know about the project', 'Their Perth lease ends in June 2028.', 'Source: HubSpot'],
+      [
+        'The talks so far',
+        'Jo called Sam in October about the Perth move.',
+        /^Source: Call, 20 Oct( 2026)?$/,
+      ],
     ]
-    for (const [title, words, chip] of written) {
+    for (const [title, words, source] of written) {
       const one = summaryOf(title)
       // A box with its label above it, typed into directly: no pencil.
       expect(one.getByRole('textbox', { name: title })).toHaveValue(words)
@@ -505,10 +511,12 @@ describe('the form', () => {
         'data-by',
         'ai',
       )
-      expect(one.getByText(chip)).toBeInTheDocument()
+      expect(one.getByRole('button', { name: source })).toBeInTheDocument()
       expect(one.queryByRole('button', { name: /^Edit / })).toBeNull()
     }
-    expect(screen.getByText('Source: Call with Sam Sample, 20 Oct 2026')).toBeInTheDocument()
+    const blocks = document.querySelectorAll('[data-slot=summary]')
+    expect(blocks).toHaveLength(3)
+    for (const block of blocks) expect(factIdsShown(block)).toEqual([])
     // Redraft says what one draft costs by the plan's estimate, that edits stay, and what the
     // drafts have cost so far (the server's total).
     const redraft = screen.getByRole('button', { name: 'Redraft (under US$0.01)' })

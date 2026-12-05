@@ -15,6 +15,7 @@ import type {
 } from '@/api/types'
 import { AI_MADE, CAN_LEAVE, EDITED_BY_YOU } from '@/components/ai-working'
 import { followAiWork } from '@/test/ai-work'
+import { factIdsShown } from '@/test/fact-ids'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { BeforeYouDial, type BeforeYouDialProps } from './before-you-dial'
 import { SourcesContext } from './guide-sources'
@@ -130,9 +131,8 @@ describe('the answers in the card header', () => {
     expect(items[1]).toHaveTextContent(/^Last talk1 Oct 2026/)
     expect(items[2]).toHaveTextContent(/^NewsABC Logistics won a A\$40M contract\./)
     expect(screen.queryByText('Connections')).not.toBeInTheDocument()
-    // The sources show as marks in the row, and the screen reader hears them in the popover.
-    expect(within(items[0]).getByText('W1')).toBeInTheDocument()
-    expect(within(items[2]).getByText('W1')).toBeInTheDocument()
+    // No fact id in the row (PLAN-V32 T1-3): its popover says where an answer came from, in words.
+    expect(factIdsShown(list)).toEqual([])
     expect(screen.getByRole('button', { name: /^News/ })).not.toHaveAccessibleName(/W1/)
   })
 
@@ -148,11 +148,25 @@ describe('the answers in the card header', () => {
     const still = screen.getByRole('button', { name: /^Still there\?/ })
     expect(still).toHaveFocus()
     await user.keyboard('{Enter}')
-    const full = await screen.findByRole('dialog')
+    const full = await screen.findByRole('dialog', { name: 'Still there?' })
     expect(within(full).getByText('Jason is still Head of Operations.')).toBeInTheDocument()
-    expect(
-      within(full).getByRole('link', { name: /Source: ABC Logistics wins contract/ }),
-    ).toBeInTheDocument()
+    // Where it came from, in one plain line (PLAN-V32 T1-3), that opens its own list by keyboard:
+    // the page, with its date and its link.
+    const source = within(full).getByRole('button', { name: 'Source: Web page, 20 Oct' })
+    await user.tab()
+    expect(source).toHaveFocus()
+    await user.keyboard('{Enter}')
+    const list = await screen.findByRole('dialog', { name: 'Sources' })
+    expect(within(list).getByText('Web page, 20 Oct')).toBeInTheDocument()
+    expect(within(list).getByRole('link', { name: /afr\.com/ })).toHaveAttribute(
+      'href',
+      'https://www.afr.com/abc',
+    )
+    expect(factIdsShown(document.body)).toEqual([])
+    // Esc closes the list, then the answer, each giving the focus back.
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Sources' })).not.toBeInTheDocument()
+    expect(source).toHaveFocus()
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(still).toHaveFocus()
@@ -433,14 +447,18 @@ describe('the News answer', () => {
     const popover = await screen.findByRole('dialog', { name: 'News' })
     const items = within(popover).getAllByRole('listitem')
     expect(items).toHaveLength(3)
-    expect(items[0]).toHaveTextContent(
-      /^A new clinic opened\..*20 Oct 2026, 3 weeks ago · ABC Logistics wins contract$/,
+    // The date once: each item's source line leaves it out (PLAN-V32 T1-3), and its list has it.
+    expect(items[0]).toHaveTextContent(/^A new clinic opened\.20 Oct 2026, 3 weeks ago · Web page$/)
+    expect(items[1]).toHaveTextContent('2 Mar 2026, 8 months ago · Web page')
+    expect(items[2]).toHaveTextContent('No date · Web page')
+    await user.click(within(items[1]).getByRole('button', { name: 'Source: Web page' }))
+    const list = await screen.findByRole('dialog', { name: 'Sources' })
+    expect(within(list).getByText('Web page, 2 Mar')).toBeInTheDocument()
+    expect(within(list).getByRole('link', { name: /example\.com/ })).toHaveAttribute(
+      'href',
+      'https://example.com/ceo',
     )
-    expect(items[1]).toHaveTextContent('2 Mar 2026, 8 months ago · New chief executive')
-    expect(items[2]).toHaveTextContent('No date · An undated page')
-    expect(
-      within(popover).getByRole('link', { name: /Source: New chief executive/ }),
-    ).toHaveAttribute('href', 'https://example.com/ceo')
+    expect(factIdsShown(document.body)).toEqual([])
   })
 
   it("falls back to the Lead Finder's newest saved note when the web found nothing", () => {

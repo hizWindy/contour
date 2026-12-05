@@ -14,6 +14,7 @@ import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import {
   heardWords,
   opensHubSpot,
+  plainSource,
   sourceEntries,
   sourceLineWords,
   SourceLine,
@@ -140,6 +141,30 @@ describe('the words of a source line', () => {
         TODAY,
       ),
     ).toBe('From the HubSpot deal, the deal checks, a call and more')
+  })
+
+  it('leaves the date out where the text around it says it already, like a news item', () => {
+    expect(sourceLineWords([call('C1', '2026-11-02')], TODAY, false)).toBe('Call')
+    expect(sourceLineWords(TEN_CALLS, TODAY, false)).toBe('From 10 calls')
+    expect(
+      sourceLineWords([fact('W1', 'web', '2026-11-14', 'https://example.com/a')], TODAY, false),
+    ).toBe('Web page')
+  })
+
+  it("takes a page's own source in the plain shape: kind, date and link, never its label", () => {
+    const fromPrep = {
+      id: 'F11',
+      kind: 'call' as const,
+      label: 'HubSpot call, 1 Oct 2026',
+      date: '2026-10-01',
+      url: null,
+    }
+    expect(plainSource(fromPrep)).toEqual({
+      id: 'F11',
+      kind: 'call',
+      date: '2026-10-01',
+      url: null,
+    })
   })
 
   it('has no line when the AI line cites nothing', () => {
@@ -295,6 +320,27 @@ describe('the source line', () => {
     await user.click(screen.getByRole('button', { name: /^Source:/ }))
     expect(screen.getByRole('dialog', { name: 'Sources' })).toBeInTheDocument()
     expect(factIdsShown(document.body)).toEqual([])
+  })
+
+  it('can leave the date to the text around it, and the list still dates each source', async () => {
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.auth.me(), signedInAs('linked'))
+    const { user } = renderWithProviders(
+      <p>
+        14 Nov 2026, 3 weeks ago ·{' '}
+        <SourceLine
+          sources={[fact('W1', 'web', '2026-11-14', 'https://example.com/northwind-moves')]}
+          today={TODAY}
+          dates={false}
+          className="inline-flex"
+        />
+      </p>,
+      { queryClient },
+    )
+    await user.click(screen.getByRole('button', { name: 'Source: Web page' }))
+    expect(
+      within(screen.getByRole('dialog', { name: 'Sources' })).getByText('Web page, 14 Nov'),
+    ).toBeInTheDocument()
   })
 
   it('draws nothing when the AI line cites nothing', () => {

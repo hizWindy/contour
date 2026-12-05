@@ -10,7 +10,7 @@ import type {
   ReviewEmail,
   ReviewSource,
 } from '@/api/types'
-import type { PlainSource } from '@/components/sources'
+import { plainSource, type PlainSource } from '@/components/sources'
 import { melbourneDate } from '@/lib/format'
 
 /** The review's sources by id (F1, C2, R1), for each line's plain source line. */
@@ -28,7 +28,7 @@ export function sourceMapOf(review: DealReviewOut | undefined): SourceMap {
 export function plainSourcesOf(ids: readonly string[], sources: SourceMap): PlainSource[] {
   return ids.flatMap((id) => {
     const source = sources.get(id)
-    return source ? [{ id, kind: source.kind, date: source.date, url: source.url }] : []
+    return source ? [plainSource(source)] : []
   })
 }
 
