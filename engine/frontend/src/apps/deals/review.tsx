@@ -1,7 +1,8 @@
 /**
  * The review on a deal's page (PLAN-V29 choice 33): "This week on this deal: …", up to 3 next
  * steps, what's missing, the fields the calls can fill (each with its call) and one suggested
- * email. Every line shows its sources as chips.
+ * email. Every line says where it came from in one plain source line, like "Call, 12 Nov" (PLAN-V32
+ * T1-2), and the email has one for the whole email.
  *
  * No blank waits (PLAN-V31 T1-3, choice 9): until Claude's review is ready, the quick review shows
  * in its place, at once and in the same shape. It comes from the deal's checks and the playbook

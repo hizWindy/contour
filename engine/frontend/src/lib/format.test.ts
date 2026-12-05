@@ -7,6 +7,8 @@ import {
   formatNumber,
   formatPercent,
   formatRelative,
+  formatShortDate,
+  formatShortRange,
   formatStaff,
   formatTime,
   humanise,
@@ -56,6 +58,48 @@ describe('dates in Australia/Melbourne', () => {
     expect(formatDate('not a date')).toBe(UNKNOWN)
     expect(formatDateTime('2026-13-45')).toBe(UNKNOWN)
     expect(melbourneDate('nope')).toBe('')
+  })
+})
+
+describe('the short date of a source (PLAN-V32 choice 6)', () => {
+  const TODAY = '2026-12-05'
+
+  it('is the day and the month, with the year only when it is not this year', () => {
+    expect(formatShortDate('2026-11-02', TODAY)).toBe('2 Nov')
+    expect(formatShortDate('2025-11-02', TODAY)).toBe('2 Nov 2025')
+    expect(formatShortDate('2027-01-15', TODAY)).toBe('15 Jan 2027')
+  })
+
+  it('says Sep in September, as the server does, never Sept', () => {
+    expect(formatShortDate('2026-09-09', TODAY)).toBe('9 Sep')
+    expect(formatShortDate('2025-09-30', TODAY)).toBe('30 Sep 2025')
+    expect(formatShortRange('2026-09-08', '2026-11-02', TODAY)).toBe('8 Sep to 2 Nov')
+  })
+
+  it("takes a moment's day in Melbourne, and a calendar date as it is", () => {
+    // 8:30 pm UTC on 31 Oct is 7:30 am on 1 Nov in Melbourne.
+    expect(formatShortDate('2026-10-31T20:30:00Z', TODAY)).toBe('1 Nov')
+    expect(formatShortDate('2026-10-31', TODAY)).toBe('31 Oct')
+    // New Year's Eve in UTC is already this year in Melbourne.
+    expect(formatShortDate('2025-12-31T14:00:00Z', '2026-01-02')).toBe('1 Jan')
+  })
+
+  it('says Unknown for a missing or unreadable date', () => {
+    expect(formatShortDate(null, TODAY)).toBe(UNKNOWN)
+    expect(formatShortDate('', TODAY)).toBe(UNKNOWN)
+    expect(formatShortDate('not a date', TODAY)).toBe(UNKNOWN)
+  })
+
+  it('writes a span once, with the year where it is needed', () => {
+    expect(formatShortRange('2026-09-08', '2026-11-02', TODAY)).toBe('8 Sep to 2 Nov')
+    expect(formatShortRange('2025-09-08', '2025-11-02', TODAY)).toBe('8 Sep to 2 Nov 2025')
+    expect(formatShortRange('2025-12-08', '2026-02-02', TODAY)).toBe('8 Dec 2025 to 2 Feb')
+    // The same day is one day.
+    expect(formatShortRange('2026-11-02', '2026-11-02', TODAY)).toBe('2 Nov')
+    expect(formatShortRange('2025-11-02', '2025-11-02', TODAY)).toBe('2 Nov 2025')
+    // One end missing: the other alone.
+    expect(formatShortRange(null, '2026-11-02', TODAY)).toBe('2 Nov')
+    expect(formatShortRange('2026-11-02', null, TODAY)).toBe('2 Nov')
   })
 })
 

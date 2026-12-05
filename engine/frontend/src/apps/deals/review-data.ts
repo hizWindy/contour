@@ -10,13 +10,26 @@ import type {
   ReviewEmail,
   ReviewSource,
 } from '@/api/types'
+import type { PlainSource } from '@/components/sources'
 import { melbourneDate } from '@/lib/format'
 
-/** The review's sources by id (F1, C2, R1), for each line's chips. */
+/** The review's sources by id (F1, C2, R1), for each line's plain source line. */
 export type SourceMap = ReadonlyMap<string, ReviewSource>
 
 export function sourceMapOf(review: DealReviewOut | undefined): SourceMap {
   return new Map((review?.sources ?? []).map((source) => [source.id, source]))
+}
+
+/**
+ * The sources a line cites, in the shared plain shape (PLAN-V32 T1-2): its kind and date as the
+ * server sends them, never its label (labels hold dates too). An id the review doesn't list is
+ * left out: the server drops a line with no real source, so it has none to show.
+ */
+export function plainSourcesOf(ids: readonly string[], sources: SourceMap): PlainSource[] {
+  return ids.flatMap((id) => {
+    const source = sources.get(id)
+    return source ? [{ id, kind: source.kind, date: source.date, url: source.url }] : []
+  })
 }
 
 /** The task route's limits (the contract): a subject of 200 characters, a body of 2,000. */

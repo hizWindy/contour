@@ -139,6 +139,88 @@ export function melbourneDate(value: string | number | Date = new Date()): strin
   return dateFormats.melbourneDay.format(moment.date)
 }
 
+/** Written out, so a short date says "Sep" in every browser: their own words can say "Sept". */
+const SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const
+
+interface DayParts {
+  year: number
+  /** 0 for January. */
+  month: number
+  day: number
+}
+
+/** A date as it is (`2026-09-09`), or a moment's day in Melbourne. */
+function dayParts(value: string | number | Date | null | undefined): DayParts | null {
+  if (value === null || value === undefined || value === '') {
+    return null
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(melbourneDate(value))
+  if (!match) {
+    return null
+  }
+  return { year: Number(match[1]), month: Number(match[2]) - 1, day: Number(match[3]) }
+}
+
+function shortDay(parts: DayParts, withYear: boolean): string {
+  const words = `${String(parts.day)} ${SHORT_MONTHS[parts.month] ?? ''}`
+  return withYear ? `${words} ${String(parts.year)}` : words
+}
+
+/**
+ * `2 Nov`, or `2 Nov 2025` when it isn't this year (in Melbourne): the one short form for where an
+ * AI line came from (PLAN-V32 choice 6), so a date reads the same wherever it shows. Missing or
+ * unreadable gives `UNKNOWN`. Pass `today` (`YYYY-MM-DD`) in a test.
+ */
+export function formatShortDate(
+  value: string | number | Date | null | undefined,
+  today: string = melbourneDate(),
+): string {
+  const parts = dayParts(value)
+  if (!parts) {
+    return UNKNOWN
+  }
+  return shortDay(parts, parts.year !== dayParts(today)?.year)
+}
+
+/**
+ * Two days as one span, short: `8 Sep to 2 Nov`. The year shows only when it isn't this year: once
+ * at the end when both days share it (`8 Sep to 2 Nov 2025`), else on each day that needs it
+ * (`8 Dec 2025 to 2 Feb`). The same day twice is that day alone.
+ */
+export function formatShortRange(
+  from: string | number | Date | null | undefined,
+  to: string | number | Date | null | undefined,
+  today: string = melbourneDate(),
+): string {
+  const start = dayParts(from)
+  const end = dayParts(to)
+  if (!start || !end) {
+    return start ? formatShortDate(from, today) : formatShortDate(to, today)
+  }
+  const thisYear = dayParts(today)?.year
+  const same = start.year === end.year
+  if (same && start.month === end.month && start.day === end.day) {
+    return shortDay(start, start.year !== thisYear)
+  }
+  if (same) {
+    return `${shortDay(start, false)} to ${shortDay(end, end.year !== thisYear)}`
+  }
+  return `${shortDay(start, start.year !== thisYear)} to ${shortDay(end, end.year !== thisYear)}`
+}
+
 const relative = new Intl.RelativeTimeFormat(LOCALE, { numeric: 'auto' })
 
 /**

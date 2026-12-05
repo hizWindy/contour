@@ -22,6 +22,7 @@ import { todayKey } from '@/api/hooks/assistant'
 import { queryKeys } from '@/api/query'
 import { AI_MADE, CAN_LEAVE } from '@/components/ai-working'
 import { followAiWork } from '@/test/ai-work'
+import { factIdsShown } from '@/test/fact-ids'
 import { renderWithProviders, startManualClock } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import DealPage from './deal-page'
@@ -380,9 +381,24 @@ describe.each([
     const week = within(part).getByText('Call the CFO before the board meets on Friday.')
     const line = week.parentElement
     if (!line) throw new Error('The line has no parent')
-    expect(within(line).getByText('F3')).toBeInTheDocument()
-    expect(within(line).getByText('C1')).toBeInTheDocument()
-    expect(within(line).getByText('Source: Call with the CFO, 12 Nov 2026')).toBeInTheDocument()
+    // One plain source line under it (PLAN-V32 T1-2): words, never F3 or C1.
+    const source = within(line).getByRole('button', {
+      name: 'Source: from the HubSpot deal and a call',
+    })
+    expect(source).toHaveTextContent('From the HubSpot deal and a call')
+    await user.click(source)
+    const list = screen.getByRole('dialog', { name: 'Sources' })
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.firstChild?.textContent),
+    ).toEqual(['HubSpot deal', 'Call, 12 Nov'])
+    expect(within(list).getByRole('link', { name: /Open in HubSpot/ })).toHaveAttribute(
+      'href',
+      'https://app.hubspot.com/contacts/1/record/0-48/9001',
+    )
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Sources' })).toBeNull()
 
     const steps = within(part).getByRole('region', { name: 'Next steps' })
     expect(
@@ -390,8 +406,8 @@ describe.each([
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual([
-      'Book a site walk with the CFO.C1Source: Call with the CFO, 12 Nov 2026',
-      'Send the revised floor plan.F5Source: Deal playbook',
+      'Book a site walk with the CFO.Call, 12 Nov',
+      'Send the revised floor plan.HubSpot deal',
     ])
     expect(
       within(within(part).getByRole('region', { name: "What's missing" })).getByText(
@@ -406,6 +422,13 @@ describe.each([
     )
     const email = within(part).getByRole('region', { name: 'Suggested email' })
     expect(within(email).getByText('Northwind: the revised floor plan')).toBeInTheDocument()
+    // One source line for the whole email, not one under each sentence (TBC at the look).
+    expect(within(email).getAllByRole('button', { name: /^Source:/ })).toHaveLength(1)
+    expect(
+      within(email).getByRole('button', { name: 'Source: from the HubSpot deal and a call' }),
+    ).toBeInTheDocument()
+    // No fact id anywhere on the review: on its lines, in their names or in their hints.
+    expect(factIdsShown(part)).toEqual([])
     expect(
       within(email).getByText(
         'Contour sends no email itself. Copy it, or make it a task in HubSpot.',
@@ -585,8 +608,8 @@ describe.each([
     // The AI-made mark (PLAN-V31 T2-5): the review can't be edited, so it stays the AI's.
     expect(within(part).getByText(AI_MADE)).toBeInTheDocument()
     expect(itemsOf(part, 'Next steps')).toEqual([
-      'Book a site walk with the CFO.C1Source: Call with the CFO, 12 Nov 2026',
-      'Send the revised floor plan.F5Source: Deal playbook',
+      'Book a site walk with the CFO.Call, 12 Nov',
+      'Send the revised floor plan.HubSpot deal',
     ])
   })
 
@@ -1055,7 +1078,7 @@ describe.each([
     size()
     exactClock()
     const server = dealServer({ signIn: 'no_hubspot_user', reviews: { [RED_ID]: readyReview() } })
-    renderDeal()
+    const { user } = renderDeal()
     await opened()
     await waitFor(() => {
       expect(sentTo(server, 'GET', '/api/v1/auth/me')).toHaveLength(1)
@@ -1068,7 +1091,7 @@ describe.each([
     expect(email).toBeInTheDocument()
     expect(within(part).getByRole('button', { name: 'Copy the email' })).toBeInTheDocument()
     expect(within(part).queryByRole('button', { name: 'Make it a task' })).toBeNull()
-    // No link into HubSpot: not the deal's, not a call's, not a call's chip.
+    // No link into HubSpot: not the deal's, not a call's, not one a source line lists.
     expect(within(about()).queryByRole('link', { name: /Open in HubSpot/ })).toBeNull()
     const fills = within(part).getByRole('region', { name: 'Fields the calls can fill' })
     expect(within(fills).getByText('the call on 12 Nov 2026')).toBeInTheDocument()
@@ -1077,8 +1100,13 @@ describe.each([
       'Call the CFO before the board meets on Friday.',
     ).parentElement
     if (!line) throw new Error('The line has no parent')
-    expect(within(line).getByText('C1')).toBeInTheDocument()
-    expect(within(line).queryByRole('link')).toBeNull()
+    await user.click(
+      within(line).getByRole('button', { name: 'Source: from the HubSpot deal and a call' }),
+    )
+    const list = screen.getByRole('dialog', { name: 'Sources' })
+    expect(within(list).getByText('Call, 12 Nov')).toBeInTheDocument()
+    expect(within(list).queryByRole('link')).toBeNull()
+    await user.keyboard('{Escape}')
     // Updating the deal's fields still works for them.
     expect(within(part).getByRole('button', { name: 'Update HubSpot' })).toBeInTheDocument()
   })
