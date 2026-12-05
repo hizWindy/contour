@@ -315,10 +315,11 @@ class TaskCopy:
 
 @dataclass(frozen=True)
 class DoneCount:
-    """How many tasks a person ticked done on a day (Melbourne), as HubSpot counted them. None:
-    HubSpot didn't count them."""
+    """How many tasks a person ticked done on a day (Melbourne), as HubSpot counted them after
+    the read of their tasks made at `read_at`. None: HubSpot didn't count them."""
 
     day: date
+    read_at: datetime | None
     count: int | None
 
 
@@ -466,16 +467,17 @@ async def count_done(app: FastAPI, me: str, day: date) -> int | None:
 async def tasks_done_today(
     app: FastAPI, done: DoneToday, *, me: str, kept: KeptTasks, now: datetime
 ) -> int | None:
-    """My tasks done today, for My week (PLAN-V33 T4-1): counted when my tasks were just read
-    from HubSpot (they were read at `now`) or on a new day, else as counted then. None while my
-    tasks can't be read (HubSpot not connected, refusing or not answering: no use asking), or
-    when the count failed."""
+    """My tasks done today, for My week (PLAN-V33 T4-1): counted once for each good read of my
+    tasks from HubSpot, and again on a new day; else as counted then. None while my tasks can't
+    be read (HubSpot not connected, refusing or not answering: no use asking), or when the count
+    failed."""
     if kept.state != "ok" or kept.from_earlier:
         return None
     today = day_of(now)
     known = done.get(me)
-    if kept.read_at == now or known is None or known.day != today:
-        known = DoneCount(day=today, count=await count_done(app, me, today))
+    if known is None or known.day != today or known.read_at != kept.read_at:
+        count = await count_done(app, me, today)
+        known = DoneCount(day=today, read_at=kept.read_at, count=count)
         done.put(me, known)
     return known.count
 
