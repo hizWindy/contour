@@ -276,6 +276,12 @@ export const SAY_SEND_IT = "Say 'send it' or press Enter"
 export const LISTENING_SEND_IT = "Listening. Say 'send it', or press Enter."
 
 /**
+ * "Send it" or "cancel" said in a conversation while the rep types in one of the card's boxes
+ * (PLAN-V33 choice 13, from T2-6's check; TBC): nothing goes or closes, and the card says why.
+ */
+export const TYPING_HOLDS = "You're typing in a box. Leave it, then say it again."
+
+/**
  * In the voice bar's pill beside a card that waits on its company (PLAN-V24 T5-1, from T3-2's
  * note), in place of "send it": the words said next fill its company search. The card itself says
  * to pick it, so this says the voice's part only (TBC).

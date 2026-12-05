@@ -238,6 +238,7 @@ import {
   SEND,
   SEND_OR_KEEP,
   SENT,
+  TYPING_HOLDS,
   WHICH_MEETING,
 } from './words'
 
@@ -1156,6 +1157,12 @@ function DraftCard({
   const takeTurn = (words: string): CardTook | null => {
     if (closing.current) return null
     const fixed = cardWordsOf(words)
+    // Typing in a box holds the card's listening back in a conversation too (PLAN-V33 choice 13):
+    // "send it" or "cancel" said meanwhile does nothing until the focus leaves the box, and the
+    // card says why. Other turns (a pick, a change) go on as before.
+    if (fixed !== null && typedIn) {
+      return { line: TYPING_HOLDS, reply: unsureReply(TYPING_HOLDS) }
+    }
     if (fixed === 'send') {
       // In live voice, the answer waits for the real send, after the hold (PLAN-V28 T3-2).
       const started = trySend('voice')
