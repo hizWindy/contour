@@ -9,10 +9,10 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v32`. 
 
 **TBC** means to be confirmed.
 
-- **Status:** drafted on 4 Dec 2026 at the laptop, from three AI Brain notes of 4 Dec and the review of them the same day. Checked against the code on `master` (`bc8451ab`, PLAN-V31 built). Nothing is built.
+- **Status:** drafted on 4 Dec 2026 at the laptop, from three AI Brain notes of 4 Dec and the review of them the same day. Checked against the code on `master` (`bc8451ab`, PLAN-V31 built). Being built on 5 Dec 2026 in a cloud session, on `plan-v32` (see the Log).
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V31 (A1). **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
-- **Last updated:** 4 Dec 2026.
-- **Progress:** Before the build: 1 of 2 (S1 waits for Al-khair). Parts 1 to 3: 0 of 16. M1 to M4: 0 of 4.
+- **Last updated:** 5 Dec 2026.
+- **Progress:** Before the build: 1 of 2 (S1 waits for Al-khair). Parts 1 to 3: 11 of 16 (T2-4 to T2-6, T3-4 and T3-6 are being built). M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's notes of 4 Dec 2026, in `ideas/`:
     - `deal-review-plain-sources-and-a-next-step-every-time` (the deal page and its review)
@@ -397,42 +397,49 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v32` f
 
 ## Part 1: Plain words
 
-- [ ] **T1-1. Plain rating words.** (F `apps/deals/words.ts`, `rating.tsx`, `list.tsx`, `index.tsx`, `module.tsx`; F `shell/home.tsx`; F `apps/assistant/card/deal.tsx`; `review.md`.) Choices 5, 8 and 9.
+- [x] **T1-1. Plain rating words.** (F `apps/deals/words.ts`, `rating.tsx`, `list.tsx`, `index.tsx`, `module.tsx`; F `shell/home.tsx`; F `apps/assistant/card/deal.tsx`; `review.md`.) Choices 5, 8 and 9.
   - **Done when** tests pass for each of these:
     - No page shows "Red", "Amber" or "Green" for a deal.
     - Ctrl+K finds Deals by "red".
     - The API, the address and the ticks keep their codes.
-- [ ] **T1-2. The plain source line, on the deal review.** (F `components/sources/`; F `apps/deals/sources.tsx`, `review.tsx`.) Choice 6.
+  - **Done on 5 Dec 2026** (`2a8b5a8`, and `6a411ea` for Claude's words). See the Log.
+- [x] **T1-2. The plain source line, on the deal review.** (F `components/sources/`; F `apps/deals/sources.tsx`, `review.tsx`.) Choice 6.
   - **Done when** tests pass for each of these:
     - Each AI line has one plain line, for one source and for many.
     - A click lists each source with its date, who and its link. The link hides for a person with no HubSpot user.
     - A date shows once, in September too.
     - No fact id shows as text.
   - Built, waiting for a look.
-- [ ] **T1-3. Plain sources in call prep and the pre-read.** (F `apps/companies/guide-parts.tsx`, `sales-script.tsx`, `before-you-dial.tsx`; F `apps/companies/meetings/pre-read/summaries.tsx`.) Choice 7.
+  - **Done on 5 Dec 2026** (`f5541ac`, and `6a411ea` for the sources' kind and who), built, waiting for a look. See the Log.
+- [x] **T1-3. Plain sources in call prep and the pre-read.** (F `apps/companies/guide-parts.tsx`, `sales-script.tsx`, `before-you-dial.tsx`; F `apps/companies/meetings/pre-read/summaries.tsx`.) Choice 7.
   - **Done when:** each page's tests pass with the shared piece, no fact id shows as text, and nothing uses `SourceChip`. Built, waiting for a look.
-- [ ] **T1-4. A Deals list anyone can read.** (F `apps/deals/row.tsx`, `list.tsx`.) Choice 10.
+  - **Done on 5 Dec 2026** (`1ceda67`, and `9ff23e8` so a date shows once), built, waiting for a look. See the Log.
+- [x] **T1-4. A Deals list anyone can read.** (F `apps/deals/row.tsx`, `list.tsx`.) Choice 10.
   - **Done when:** tests pass at 1440px and 390px for the owner's name, the header row and each badge's words. J, K and Enter still work. Built, waiting for a look.
+  - **Done on 5 Dec 2026** (`1ed3ea4`), built, waiting for a look. See the Log.
 
 ## Part 2: A deal page that starts with the action
 
-- [ ] **T2-1. A next step every time.** (`apps/companies/deals/review.py`.) Choice 20.
+- [x] **T2-1. A next step every time.** (`apps/companies/deals/review.py`.) Choice 20.
   - **Done when** tests with the fake Claude pass for each of these:
     - A review with no This week, or with one dropped for no source, gets the top flag's action, marked "From the deal's checks".
     - With no flag, it gets the stage's first playbook step.
-- [ ] **T2-2. The review's new answer.** (`DealReviewAnswer`, `ReviewBody`, `check_answer`, `review.md`; the contract and the website's types.) Choice 19.
+  - **Done on 5 Dec 2026** (`c0169d5`). See the Log.
+- [x] **T2-2. The review's new answer.** (`DealReviewAnswer`, `ReviewBody`, `check_answer`, `review.md`; the contract and the website's types.) Choice 19.
   - **Done when** tests with the fake Claude pass for each of these:
     - "Where it stands" keeps 3 lines at most, and "Ask on the next call" 2 or 3.
     - This week and each step have their kind, and each step its why.
     - A line with no real fact id is dropped and counted.
     - A review saved before this step still shows.
-- [ ] **T2-3. Since your last contact, and each person's last call.** (`apps/companies/deals/`, on the deal page's answer.) Choices 15 and 17.
+  - **Done on 5 Dec 2026** (`017dcc9`). See the Log.
+- [x] **T2-3. Since your last contact, and each person's last call.** (`apps/companies/deals/`, on the deal page's answer.) Choices 15 and 17.
   - **Done when** tests pass for each of these:
     - Only signs dated after the deal's last contact and up to today show, newest first, 3 at most.
     - They come only from a fresh report, and only for a person with the Research tick.
     - With no fresh report or no news, the part is left out.
     - Each contact on the deal has their last call and its outcome.
     - Nothing here asks Claude.
+  - **Done on 5 Dec 2026** (`9b586d3`). See the Log.
 - [ ] **T2-4. The page.** (F `apps/deals/deal-page.tsx`, `review.tsx`.) Choices 11 to 16.
   - **Done when** tests pass for each of these:
     - The parts come in the order above, and each point shows once.
@@ -452,21 +459,24 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v32` f
 
 ## Part 3: A Research report you read like a brief
 
-- [ ] **T3-1. The report's new parts.** (`core/company_leads.py`, `apps/lead_finder/company_leads.py`; the contract and the types.) Choice 22.
+- [x] **T3-1. The report's new parts.** (`core/company_leads.py`, `apps/lead_finder/company_leads.py`; the contract and the types.) Choice 22.
   - **Done when** tests pass for each of these:
     - A card makes a report with the people, the job titles, the open roles, the office's address, the size's numbers, the boosters and the dampeners.
     - No email or phone number reaches the report, and Signal Hire's people never do.
     - Call prep's facts still leave the people out.
     - An old report still loads.
-- [ ] **T3-2. "Who they are".** (`apps/lead_finder/fields.py` and the research prompt, through the `rule-change` skill.) Choice 23.
+  - **Done on 5 Dec 2026** (`5dd2787`, and `0f54da5` for the room per person and the mark for a new report). See the Log.
+- [x] **T3-2. "Who they are".** (`apps/lead_finder/fields.py` and the research prompt, through the `rule-change` skill.) Choice 23.
   - **Done when:** the free checks pass in the cloud. The paid test set waits for Al-khair at the laptop (A5). The field stays only if "matched of expected" doesn't drop.
-- [ ] **T3-3. Who to call.** (`apps/companies/research/`: a route, or a part of the report's answer.) Choice 27.
+  - **Built on 5 Dec 2026** (`5bfc84f`): the free checks pass. The paid test set waits for Al-khair (A5), so the field stays on trial until then. See the Log.
+- [x] **T3-3. Who to call.** (`apps/companies/research/`: a route, or a part of the report's answer.) Choice 27.
   - **Done when** tests pass for each of these:
     - A leader with the same full name at that company is "In HubSpot", with their last call and its outcome.
     - Two matches give no link.
     - No match is "Not in HubSpot yet", and a job title with no name is "No name found yet".
     - The marks show only with the Companies tick.
     - The route has its access guard.
+  - **Done on 5 Dec 2026** (`c41a0dd`), with the report page's In HubSpot and Growth parts. See the Log.
 - [ ] **T3-4. The page.** (F `apps/research/report.tsx`, `report-body.tsx`, `words.ts`.) Choices 24 to 31.
   - **Done when** tests pass for each of these:
     - Each part shows in order, and each fit-out row shows its finding or "Not found".
@@ -475,8 +485,9 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v32` f
     - Open call prep, Add to HubSpot and Research again show only to the right people.
     - With the sample report, the page is at most 1,400px tall at 1280px wide (TBC).
   - Built, waiting for a look.
-- [ ] **T3-5. One search bar.** (F `apps/research/box.tsx`.) Choice 33.
+- [x] **T3-5. One search bar.** (F `apps/research/box.tsx`.) Choice 33.
   - **Done when:** tests pass for the bar, "More details", Enter and the wait after typing. Built, waiting for a look.
+  - **Done on 5 Dec 2026** (`64dede4`), built, waiting for a look. See the Log.
 - [ ] **T3-6. The phone, and the check of Part 3.** Choice 32.
   - The `review-agent` runs `flow-trace`, `security-check` and `user-sim` on Part 3.
   - **Done when:** the 390px page is built, and the check's findings are fixed or in the Log. Built, waiting for a look.
@@ -557,3 +568,38 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v32` f
     - R (`plan-v32-r`): T3-2, the research's new "Who they are" field.
     - Then D (T2-4 and T2-5, the deal page) and E (T3-4, the report page), once A, B, C and R are joined.
   - **S1** waits for Al-khair and a rep at the laptop.
+- 5 Dec 2026, **the first four lanes, joined into `plan-v32`** (R `7ffacf5`, A `6497f32`, B `43e5dc4`, C `45211c0`), and pushed.
+  - **R (T3-2, `5bfc84f`):** Claude writes up to 3 short points on who a company is, from the research's own notes, in the second answer form. No new request and no web search.
+    - The form grew from 6,188 to 6,557 characters (limit 8,000), still with 3 null-or-value fields. `lead-finder forms` passes.
+    - The card saves `who_they_are`, cleaned: no em dash, emails and phone numbers blanked, 160 characters at most each. An old card has none, and the report then uses the summary.
+    - Cost: about US$0.003 more a company (TBC). The extract prompt's version moves to `d5f7a75f5b56+4c0772`.
+    - The paid test set waits for Al-khair (A5): keep the field only if "matched of expected" doesn't drop.
+  - **A (T1-1 to T1-4 and T3-5):**
+    - The rating says Off track, Needs a look and On track on every page (TBC A2). A words test fails on Red, Amber or Green said for a deal. Ctrl+K still finds Deals by "red".
+    - One shared plain source line in `src/components/sources/`, with its words in one file there. Dates use a new short form (`formatShortDate`: "2 Nov", the year only when it isn't this year, "Sep" not "Sept") instead of `formatDate`, which always writes the year (TBC at the look). `SourceChip` is gone. A test helper (`src/test/fact-ids.ts`) fails a test if a fact id shows.
+    - Call prep's script has one source line for each part; the suggested email has one for the whole email (TBC at the look).
+    - The Deals list names each owner short ("Priya N."), says "Proposal for 52 days", and from 1280px lines up line 2's parts under one quiet header row.
+    - The Research start page has one search bar, with City and Website under "More details".
+    - Checks: lint and types clean; 4,743 website tests passed in 287 files; `npx tsc -b && npx vite build` passed. First visit 257 to 258 kB of JavaScript gzip; the deal page's file 26 to 30 kB.
+  - **B (T2-1 to T2-3, and T1-2's backend):**
+    - The review writes where the deal stands (3 at most), This week and each step with a kind (email, task or call), each step's why, one line for each missing field, and 2 or 3 questions. A line with no real fact id is dropped and counted. Claude's answer form: 0 null-or-value fields, 0 optional, 4,447 characters.
+    - With no This week, the server takes the top flag's action, else the stage's first playbook step, marked `from_checks`.
+    - The free checks and the playbook are facts of their own kind, `checks`. A call's source says who was on it. Claude reads the rating in the plain words.
+    - The deal page gets "Since your last contact" (code, no Claude, Research tick only, from the fresh report) and each contact's last call and its outcome.
+    - Cost: about US$0.005 more a review (TBC, no paid run here).
+    - Fixed on the way: our copy's "Name not on record" counted as a person's name, so with names off its words were hidden in every fact Claude got (`core/hubspot/people.py`, `NO_NAME`).
+    - "Since your last contact" keeps signs the research didn't find again (`checked: false`), as the report shows them (TBC at the look).
+  - **C (T3-1 and T3-3):** the report's new parts (the leaders a public page named, job titles, the size with how it was worked out, boosters, every dampener, open roles, the tender flag and the office's address), and the report page's free side panel (who to call with their HubSpot marks, In HubSpot and Growth).
+    - Only the research's own names go out. Signal Hire's people never reach the report, and call prep still leaves the people and the three new facts out.
+    - A name counts as "In HubSpot" only when exactly one of that company's contacts has the same full name, as call notes match it (TBC: "Dana M Reid" doesn't match "Dana Reid").
+    - The marks show only with the Companies tick (TBC A6).
+  - **Found and fixed in the main session:**
+    - The deal review sent every sign of a fresh report to Claude, Arealytics' too, while `arealytics_to_claude_ok` is off (its terms ban AI use it hasn't approved). It now passes such a sign over, as call prep does (`0c2d991`). Lanes B and C both found it.
+    - Call prep's Claude lines showed their first source's label under them, so a date showed twice (`9ff23e8`).
+    - Lane C found two gaps for the page: the report now has the room per person (`room`) and a mark for a report made since this plan (`brief`), so the page asks to research again only an old one (`0f54da5`).
+  - **Checks:**
+    - B: ruff, format and mypy clean (731 and 680 files); fast tests 4,946 passed and 45 skipped; the deal tests 207 passed.
+    - C: fast tests 4,945 passed and 45 skipped; all of `tests/companies` 703 passed; the contract tests 110 passed and 27 skipped.
+    - The joined branch: the deal and research tests 211 passed and 27 skipped; the website's Deals, sources, Research, shell and Assistant tests 1,692 passed in 107 files.
+    - The machine's failures, not this plan's: tests that need the memory model (its download is blocked: `test_contract_routes`' research test, `test_serve`'s Signal Hire sample), and `test_companies_speed` (636 ms against 300 ms, on this busy computer, as earlier Logs record).
+  - **Then:** D (T2-4 and T2-5, the deal page, from `43e5dc4`) and E (T3-4, the report page, from `0f54da5`).
