@@ -657,10 +657,11 @@ describe('the header’s buttons (choice 24)', () => {
     ['all the ticks', 'staff', ALL_TICKS, ['Open call prep', 'Add to HubSpot', 'Research again']],
     ['the Research tick only', 'staff', ['companies.research'], ['Research again']],
     [
-      'no "send to HubSpot" tick',
+      // No Lead Finder tick at all: the server wouldn't open the found company (code review).
+      'no Lead Finder tick, so no "send to HubSpot" either',
       'staff',
       ['companies.research', 'companies.companies', 'companies.call_prep'],
-      ['Open call prep', 'Research again'],
+      ['Research again'],
     ],
     [
       'no Companies tick',
@@ -673,6 +674,16 @@ describe('the header’s buttons (choice 24)', () => {
     await openReport(reportOut(), signedInAs(role, [...features]))
     expect(Object.keys(buttons())).toEqual(shown)
     expect(navy().length).toBeLessThanOrEqual(1)
+  })
+
+  it('opens call prep for a HubSpot company without the Lead Finder tick', async () => {
+    const features: Feature[] = ['companies.research', 'companies.companies', 'companies.call_prep']
+    await openReport(inHubSpot(), signedInAs('staff', features))
+    expect(buttons()).toEqual({ 'Open call prep': 'default', 'Research again': 'ghost' })
+    expect(screen.getByRole('link', { name: /Open call prep/ })).toHaveAttribute(
+      'href',
+      `/companies/${HUBSPOT_ID}?prep=1`,
+    )
   })
 
   it('opens the lead card’s HubSpot preview for the report’s lead', async () => {

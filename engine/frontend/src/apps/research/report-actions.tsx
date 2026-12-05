@@ -6,7 +6,8 @@
  *   "Call now" builds it (`placeOf`), so it shows only to people who may open both: the Companies
  *   and call prep ticks, and not a Viewer. A HubSpot company opens by its id; one not in HubSpot
  *   opens as a found company (`lead:<id>`), which the Companies page lists only for a good lead
- *   (Pass or Director review), so a Watch or a Drop not in HubSpot has none (TBC at the look).
+ *   (Pass or Director review) and opens only for a person who may see the Lead Finder, so a Watch
+ *   or a Drop not in HubSpot, or a person without the Lead Finder, has none (TBC at the look).
  * - **Add to HubSpot** (outline): only for a company not in HubSpot yet (the row's `hubspot_id`),
  *   and only for people who may send leads. It opens the lead card's own preview
  *   (`SendToHubSpotDialog`) for the report's lead. While HubSpot writing is off, the preview still
@@ -18,10 +19,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
-import { usePreviewLeadHubSpot, useSendLeadHubSpot } from '@/api/hooks'
+import { useMe, usePreviewLeadHubSpot, useSendLeadHubSpot } from '@/api/hooks'
 import type { ReportOut } from '@/api/types'
 import { ADD_TO_HUBSPOT, ADDED_WORDS } from '@/apps/assistant/card/research-words'
-import { useCanWrite } from '@/auth/can'
+import { canSeeModule, useCanWrite } from '@/auth/can'
 import { SendToHubSpotDialog } from '@/components/hubspot/send-to-hubspot-dialog'
 import { NextStepButton, placeOf, useNextStepAccess } from '@/components/next-step'
 import { Button } from '@/components/ui/button'
@@ -78,8 +79,10 @@ export function ReportActions({ row }: { row: ReportOut }) {
   const canResearch = useCanWrite('companies.research')
   const canSend = useCanWrite('lead_finder.send_to_hubspot')
   const access = useNextStepAccess()
+  // A found company opens through the Lead Finder only (the server's `visible_leads`).
+  const leadFinder = canSeeModule(useMe().data, 'lead_finder')
   const body = row.status === 'done' ? row.report : null
-  const key = body ? callPrepKey(row, body) : null
+  const key = body ? callPrepKey(row, body, leadFinder) : null
   const prep = key
     ? placeOf('call_now', { companyKey: key, dealPage: null, hubspotUrl: null }, access)
     : null

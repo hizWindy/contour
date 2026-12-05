@@ -464,14 +464,22 @@ describe('the rest of the brief', () => {
 
   it('opens call prep by the HubSpot id, or as a found company for a good lead', () => {
     const body: Pick<CompanyReport, 'lead_id' | 'result'> = { lead_id: LEAD_ID, result: 'pass' }
-    expect(callPrepKey({ hubspot_id: '5550123' }, body)).toBe('5550123')
-    expect(callPrepKey({ hubspot_id: null }, body)).toBe(`lead:${LEAD_ID}`)
-    expect(callPrepKey({ hubspot_id: null }, { ...body, result: 'director_review' })).toBe(
+    expect(callPrepKey({ hubspot_id: '5550123' }, body, true)).toBe('5550123')
+    expect(callPrepKey({ hubspot_id: null }, body, true)).toBe(`lead:${LEAD_ID}`)
+    expect(callPrepKey({ hubspot_id: null }, { ...body, result: 'director_review' }, true)).toBe(
       `lead:${LEAD_ID}`,
     )
-    expect(callPrepKey({ hubspot_id: null }, { ...body, result: 'watch' })).toBeNull()
-    expect(callPrepKey({ hubspot_id: null }, { ...body, result: 'drop' })).toBeNull()
-    expect(callPrepKey({ hubspot_id: '5550123' }, { ...body, result: 'drop' })).toBe('5550123')
+    expect(callPrepKey({ hubspot_id: null }, { ...body, result: 'watch' }, true)).toBeNull()
+    expect(callPrepKey({ hubspot_id: null }, { ...body, result: 'drop' }, true)).toBeNull()
+    expect(callPrepKey({ hubspot_id: '5550123' }, { ...body, result: 'drop' }, true)).toBe(
+      '5550123',
+    )
+  })
+
+  it('opens a found company only for a person who may see the Lead Finder', () => {
+    const body: Pick<CompanyReport, 'lead_id' | 'result'> = { lead_id: LEAD_ID, result: 'pass' }
+    expect(callPrepKey({ hubspot_id: null }, body, false)).toBeNull()
+    expect(callPrepKey({ hubspot_id: '5550123' }, body, false)).toBe('5550123')
   })
 
   it('shows no fact ids in any line it makes', () => {

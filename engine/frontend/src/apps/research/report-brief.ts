@@ -209,15 +209,18 @@ const LISTED: ReadonlySet<LeadResult> = new Set<LeadResult>(['pass', 'director_r
 
 /**
  * The company's key for Open call prep (choice 24): its HubSpot id, or `lead:<id>` for a good lead
- * not in HubSpot yet, which the company page opens as a found company. A Watch or a Drop not in
- * HubSpot has none (TBC at the look).
+ * not in HubSpot yet, which the company page opens as a found company. The server opens a found
+ * company only through the Lead Finder, for a person who may see it (else "not found": the code
+ * review of 5 Dec), so `leadFinder` says whether this person may. A Watch or a Drop not in HubSpot
+ * has none (TBC at the look).
  */
 export function callPrepKey(
   row: Pick<ReportOut, 'hubspot_id'>,
   body: Pick<CompanyReport, 'lead_id' | 'result'>,
+  leadFinder: boolean,
 ): string | null {
   if (row.hubspot_id) return row.hubspot_id
-  return LISTED.has(body.result) ? `lead:${body.lead_id}` : null
+  return leadFinder && LISTED.has(body.result) ? `lead:${body.lead_id}` : null
 }
 
 export interface Answer {
