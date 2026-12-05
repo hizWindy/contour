@@ -12,14 +12,17 @@ export function Sourced({
   text,
   ids,
   sources,
+  id,
 }: {
   text: string
   ids: readonly string[]
   sources: SourceMap
+  /** The text's own id, so a button can name it as its description without its source line. */
+  id?: string
 }) {
   return (
     <>
-      <span>{text}</span>
+      <span id={id}>{text}</span>
       <SourceLine sources={plainSourcesOf(ids, sources)} className="mt-0.5" />
     </>
   )

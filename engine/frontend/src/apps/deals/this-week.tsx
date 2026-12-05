@@ -66,11 +66,16 @@ export function DoThisWeek({
           </h2>
         </div>
         {line ? (
-          <p id="deal-week-line" className="flex max-w-prose flex-col text-body">
+          <p className="flex max-w-prose flex-col text-body">
             {claudes ? (
-              <Sourced text={line.text} ids={line.sources} sources={view.sources} />
+              <Sourced
+                id="deal-week-line"
+                text={line.text}
+                ids={line.sources}
+                sources={view.sources}
+              />
             ) : (
-              <span>{line.text}</span>
+              <span id="deal-week-line">{line.text}</span>
             )}
           </p>
         ) : (
