@@ -7,6 +7,11 @@
  *
  * - **Keys:** V again is Done (the words are kept), Esc is Cancel (thrown away), on any page part
  *   but a box. In the text line, V types a "v" and Enter sends.
+ * - **Done, with Enter** (PLAN-V33 choices 9 and 10): while it listens, Done is the Navy button,
+ *   and Enter is its key. In a conversation it ends the turn and the mic listens on; Stop, an
+ *   outline button beside it, ends the conversation (V too, as before). A quiet hint says so. The
+ *   bar's Enter comes before the page's own (a row on Today), unless a box, a button, a link or
+ *   another dialog or menu wants it.
  * - **Moves:** it rises on `smooth` and leaves in 150ms, and the page behind stays as it is. With
  *   reduced motion it simply appears and goes.
  * - **A screen reader** hears where it stands once ("Listening", "Working it out"), and never each
@@ -168,11 +173,14 @@ import {
   CARRY_ON,
   CLOSE,
   DONE,
+  ENTER,
   LEFT_PAGE,
   LISTENING,
   NEXT_COMMAND,
   NOTHING_HEARD,
   NOTHING_HEARD_TOUCH,
+  PAUSE_OR_ENTER,
+  PAUSE_OR_TAP,
   QUIET_STOP,
   sayExamples,
   SAY_IT_AGAIN,
@@ -218,6 +226,50 @@ function SayExamples({ company }: { company: string | null }) {
 /** A V key, with or without Shift. */
 function isVKey(event: KeyboardEvent): boolean {
   return event.key === 'v' || event.key === 'V'
+}
+
+/**
+ * Done shows while the free mic listens (PLAN-V33 choice 9): not while the model gets ready, when
+ * there is nothing to end yet, and not in a live talk, which keeps its own Stop (PLAN-V28).
+ */
+function doneShows(snapshot: BarSnapshot): boolean {
+  const { phase } = snapshot
+  return (
+    (phase === 'starting' || phase === 'listening') && !snapshot.mic?.preparing && !snapshot.live
+  )
+}
+
+/** What keeps its own Enter: a box, a button, a link or another control (PLAN-V33 choice 10). */
+const OWN_ENTER = [
+  'a[href]',
+  'button',
+  'input',
+  'select',
+  'textarea',
+  'summary',
+  '[role="button"]',
+  '[role="link"]',
+  '[role="menuitem"]',
+  '[role="option"]',
+  '[role="tab"]',
+  '[role="checkbox"]',
+  '[role="radio"]',
+  '[role="switch"]',
+  '[role="combobox"]',
+].join(', ')
+
+/**
+ * Enter is Done (PLAN-V33 choice 10) while Done shows and nothing else wants it: no other key held,
+ * not in a box, not on a button, a link or another control, and no other dialog or menu open.
+ */
+function enterIsDone(event: KeyboardEvent, snapshot: BarSnapshot): boolean {
+  if (event.key !== 'Enter' || !doneShows(snapshot)) return false
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
+    return false
+  }
+  if (isTyping(event)) return false
+  if (event.target instanceof Element && event.target.closest(OWN_ENTER) !== null) return false
+  return !somethingElseOpen()
 }
 
 /** What is on screen as the bar opens: its company, for the hint list, and its names. */
@@ -610,6 +662,9 @@ export default function VoiceBar({
   // A V the bar took (the one that opened it, or one that listens again) until it comes up: its
   // repeats type nothing, even in the text line the focus may have moved to (PLAN-V23 choice 6).
   const vTaken = useRef(false)
+  // An Enter the bar took as Done, until it comes up: its repeats do nothing more, on the bar or
+  // on the page (a row on Today, the card that opens).
+  const enterTaken = useRef(false)
 
   // It starts once the voice tool setting is known, and lets everything go when the bar closes.
   // A setting that couldn't be read opens the text line: no voice goes anywhere on a guess.
@@ -681,6 +736,24 @@ export default function VoiceBar({
         session.vDown()
       }
     }
+    // Enter is Done while it listens (PLAN-V33 choices 9 and 10). It is read as the key goes down
+    // the page (the capture phase), so it comes first, and the page's own Enter, like opening a
+    // row on Today, doesn't also run.
+    const onEnter = (event: KeyboardEvent): void => {
+      if (event.key !== 'Enter') return
+      if (event.repeat) {
+        if (enterTaken.current) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+        return
+      }
+      if (!enterIsDone(event, session.getSnapshot())) return
+      event.preventDefault()
+      event.stopPropagation()
+      enterTaken.current = true
+      session.pressDone()
+    }
     const letGo = (): void => {
       vTaken.current = false
       letGoV()
@@ -688,14 +761,22 @@ export default function VoiceBar({
     }
     const onUp = (event: KeyboardEvent): void => {
       if (isVKey(event)) letGo()
+      if (event.key === 'Enter') enterTaken.current = false
+    }
+    // Another window in front: no key's let-go can be seen, so each is let go now.
+    const onBlur = (): void => {
+      enterTaken.current = false
+      letGo()
     }
     document.addEventListener('keydown', onKey)
+    document.addEventListener('keydown', onEnter, true)
     document.addEventListener('keyup', onUp)
-    window.addEventListener('blur', letGo)
+    window.addEventListener('blur', onBlur)
     return () => {
       document.removeEventListener('keydown', onKey)
+      document.removeEventListener('keydown', onEnter, true)
       document.removeEventListener('keyup', onUp)
-      window.removeEventListener('blur', letGo)
+      window.removeEventListener('blur', onBlur)
     }
   }, [open, session])
 
@@ -739,8 +820,10 @@ export default function VoiceBar({
   const preparing = listening && Boolean(snapshot.mic?.preparing)
   const download = listening ? downloadOf(snapshot) : null
   const actions = actionsOf(snapshot)
-  // One Navy button: Done (Stop, in a conversation) while listening, Send in the text line, else
-  // the first action.
+  // Done, with Enter (PLAN-V33 choice 9), while the free mic listens.
+  const doneShowing = doneShows(snapshot)
+  // One Navy button: Done while listening (with Stop beside it, in a conversation), Send in the
+  // text line, else the first action. A live talk keeps its Navy Stop (PLAN-V28).
   const [first, ...rest] = actions
   const main = phase === 'typing' ? undefined : first
   const others = phase === 'typing' ? actions : rest
@@ -988,6 +1071,14 @@ export default function VoiceBar({
 
             {waiting ? null : problemView}
 
+            {doneShowing && phase === 'listening' ? (
+              // How the talk ends, quietly (PLAN-V33 choice 9): a pause, or Enter (Done on a phone).
+              <p data-slot="voice-hint" className="text-caption text-muted-foreground">
+                <span className="touch:hidden">{PAUSE_OR_ENTER}</span>
+                <span className="hidden touch:inline">{PAUSE_OR_TAP}</span>
+              </p>
+            ) : null}
+
             <div className="flex flex-wrap items-center gap-2">
               {listening ? (
                 <Button
@@ -1039,7 +1130,41 @@ export default function VoiceBar({
                   {phase === 'problem' || phase === 'answer' ? CLOSE : CANCEL}
                   <KeyHint>Esc</KeyHint>
                 </Button>
-                {preparing ? null : listening ? (
+                {preparing ? null : doneShowing ? (
+                  <>
+                    {conversation ? (
+                      // Stop ends the conversation, the turn in progress first. V is its key, as
+                      // it was before Done had Enter (PLAN-V33 choice 9).
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="touch:h-11"
+                        aria-keyshortcuts={vOn ? 'V' : undefined}
+                        onClick={() => {
+                          session?.done()
+                        }}
+                      >
+                        {STOP}
+                        {vOn ? <KeyHint>V</KeyHint> : null}
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="touch:h-11"
+                      // One command: V is Done too, as before. In a conversation, V is Stop's.
+                      aria-keyshortcuts={vOn && !conversation ? 'Enter V' : 'Enter'}
+                      onClick={() => {
+                        session?.pressDone()
+                      }}
+                    >
+                      {DONE}
+                      <KeyHint>{ENTER}</KeyHint>
+                    </Button>
+                  </>
+                ) : listening ? (
+                  // A live talk (PLAN-V28): its Navy Stop (V), as before.
                   <Button
                     type="button"
                     size="sm"
@@ -1049,7 +1174,6 @@ export default function VoiceBar({
                       session?.done()
                     }}
                   >
-                    {/* A conversation stops; one command is done (PLAN-V24 T2-1). */}
                     {conversation ? STOP : DONE}
                     {vOn ? <KeyHint>V</KeyHint> : null}
                   </Button>

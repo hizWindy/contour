@@ -999,8 +999,8 @@ export class BarSession {
   }
 
   /**
-   * V or Done while listening: the talk is over, and the words go to the command step. In a
-   * conversation, V or Stop ends it: the turn in progress goes first.
+   * V while listening, or Done in one command: the talk is over, and the words go to the command
+   * step. In a conversation, V or Stop ends it: the turn in progress goes first.
    */
   done(): void {
     const { phase } = this.snapshot
@@ -1116,6 +1116,20 @@ export class BarSession {
       if (voice) this.listen()
       else this.typeInstead()
     }
+  }
+
+  /**
+   * Done, by its button or Enter (PLAN-V33 choice 9): the talk ends at once, and is never needed.
+   * In a conversation, the turn in progress goes and the mic listens on (`endTurn`); with nothing
+   * said yet, it listens on. In one command, or a held V, it is `done`. A live talk keeps its own
+   * Stop (PLAN-V28). True when Done did something.
+   */
+  pressDone(): boolean {
+    const { phase } = this.snapshot
+    if (this.over || this.talk || (phase !== 'starting' && phase !== 'listening')) return false
+    if (this.live) this.endTurn()
+    else this.done()
+    return true
   }
 
   /**
@@ -1415,8 +1429,11 @@ export class BarSession {
 
   // --- A conversation's turns (PLAN-V24 Part 2) ---------------------------------------------------
 
-  /** A pause, or a turn's 2 minutes: the turn goes, and the mic listens on. */
-  private endTurn(): void {
+  /**
+   * A pause, a turn's 2 minutes, or Done (`pressDone`, PLAN-V33 choice 9): the turn goes, and the
+   * mic listens on. Only in a conversation; with no words, nothing goes.
+   */
+  endTurn(): void {
     const mic = this.mic
     if (!mic || !this.live) return
     this.clear('pause')

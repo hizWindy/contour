@@ -606,6 +606,62 @@ describe('smart pauses (PLAN-V24 T2-2, choice 8)', () => {
   })
 })
 
+describe('Done, with Enter (PLAN-V33 choice 9, T2-2)', () => {
+  it('ends the turn at once, with no pause, and the mic listens on', async () => {
+    const { mic, session, texts, now } = await listening()
+    mic.say('Log a call with')
+    mic.hear('Jo Sample at Northwind')
+    expect(session.pressDone()).toBe(true)
+    await tick(0)
+    expect(texts()).toEqual(['Log a call with Jo Sample at Northwind'])
+    expect(now().phase).toBe('listening')
+    expect(mic.live()).toBe(1)
+    // The words still being heard went with that turn, once: the next turn starts empty.
+    mic.say('Jo Sample at Northwind')
+    mic.hear('')
+    await sayTurn(mic, OPEN_TODAY)
+    expect(texts()).toEqual(['Log a call with Jo Sample at Northwind', OPEN_TODAY])
+    expect(mic.tools).toHaveLength(1)
+  })
+
+  it('with nothing said since the last turn, sends nothing and listens on', async () => {
+    const { mic, session, texts, now, onClose } = await listening()
+    await sayTurn(mic, OPEN_TODAY)
+    expect(session.pressDone()).toBe(true)
+    await tick(TIMES.longPause)
+    expect(texts()).toEqual([OPEN_TODAY])
+    expect(now().phase).toBe('listening')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('V and Stop still end the conversation, the turn in progress first', async () => {
+    const { mic, session, texts, now } = await listening()
+    mic.say(OPEN_TODAY)
+    session.done()
+    await tick(0)
+    expect(texts()).toEqual([OPEN_TODAY])
+    expect(mic.live()).toBe(0)
+    expect(now().phase).toBe('answer')
+  })
+
+  it('with "Keep listening" off, Done is V: the talk ends at once and the mic is let go', async () => {
+    const { mic, session, texts, now } = await listening({ oneCommand: true })
+    mic.say(OPEN_TODAY)
+    expect(session.pressDone()).toBe(true)
+    await tick(0)
+    expect(texts()).toEqual([OPEN_TODAY])
+    expect(mic.live()).toBe(0)
+    expect(now().phase).toBe('answer')
+  })
+
+  it('does nothing where nothing listens', async () => {
+    const { session, now } = await listening()
+    session.typeInstead()
+    expect(session.pressDone()).toBe(false)
+    expect(now().phase).toBe('typing')
+  })
+})
+
 describe('one pause rule, in both modes (PLAN-V33 choice 8, T2-1)', () => {
   it.each([
     ['in a conversation', false],

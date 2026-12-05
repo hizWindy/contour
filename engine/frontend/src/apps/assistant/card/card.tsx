@@ -1448,6 +1448,9 @@ function DraftCard({
       const target = event.target
       if (!withCtrl && target instanceof HTMLButtonElement && target !== sendButton.current) return
       event.preventDefault()
+      // A held Enter sends once: its repeats send nothing, and nor do those of the Enter that
+      // ended the talk (PLAN-V33 choice 9), as on the research card.
+      if (event.repeat) return
       trySend('key')
       return
     }
