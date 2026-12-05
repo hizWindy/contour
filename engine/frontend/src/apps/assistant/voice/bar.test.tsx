@@ -773,6 +773,51 @@ describe('hold V (PLAN-V23 choice 6)', () => {
     })
   })
 
+  it('a held V ends as the window loses focus, when its let-go can’t be seen (PLAN-V33 T2-4)', async () => {
+    const { mic, commands } = openBar({ byKey: true, times: { ...QUIET, hold: 20 } })
+    await listening()
+    act(() => {
+      mic.say(SAID)
+    })
+    await pause(60)
+    expect(commands()).toEqual([])
+    act(() => {
+      window.dispatchEvent(new Event('blur'))
+    })
+    await waitFor(() => {
+      expect(commands().map((call) => call.body)).toEqual([{ text: SAID, source: 'mic' }])
+    })
+  })
+
+  it('the server’s "too long" shows plain words, with the words in the text line, not a failed send (PLAN-V33 T2-4)', async () => {
+    const { mic } = openBar({
+      byKey: true,
+      times: { ...QUIET, hold: 20 },
+      answer: () =>
+        Response.json(
+          {
+            title: 'That command is too long',
+            detail:
+              'A command can be up to 2,000 characters. Shorten it, or log a call for a longer note.',
+            status: 422,
+            code: 'command_too_long',
+          },
+          { status: 422 },
+        ),
+    })
+    const found = await listening()
+    act(() => {
+      mic.say(SAID)
+    })
+    await pause(60)
+    fireEvent.keyUp(document.body, { key: 'v' })
+    expect(await within(found).findByRole('alert')).toHaveTextContent(
+      "That's too long for one command. Your words are in the text line: shorten them, then press Enter.",
+    )
+    expect(within(found).getByRole('textbox', { name: 'Type what to do' })).toHaveValue(SAID)
+    expect(within(found).queryByRole('button', { name: /Try again/ })).toBeNull()
+  })
+
   it('a tap works as before: let go at once, and it listens on', async () => {
     const { mic, commands } = openBar({ byKey: true, times: { ...QUIET, hold: 20 } })
     fireEvent.keyUp(document.body, { key: 'v' })

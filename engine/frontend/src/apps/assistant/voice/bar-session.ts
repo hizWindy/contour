@@ -19,8 +19,10 @@
  *   soon as the last words are written out. Our code never keeps or sends the sound: only the
  *   words go to the server.
  * - **Hold V** (PLAN-V23 choice 6): the V that started listening, still down after 0.4 seconds
- *   (TBC), is a hold. While it is held, no pause ends the talk; letting go does. A tap works as
- *   before. The bar tells the session about the key (`vDown`, `vUp`).
+ *   (TBC), is a hold. While it is held, no pause ends the talk; letting go does, or Esc, Done, or
+ *   2 minutes (`turn`, PLAN-V33 choice 12), with "Keep listening" on or off. A tap works as before.
+ *   The bar tells the session about the key (`vDown`, `vUp`), and lets it go when the window loses
+ *   focus.
  * - **The names** (PLAN-V23 T1-5): the names on screen and the hint list, for the name fix, and
  *   the hint list for the speech service (on-device mode only). The hint list may come in after
  *   the bar opened (`setNames`).
@@ -158,7 +160,10 @@ export const TIMES = {
   longPause: 4000,
   /** Past this many real words ("um" doesn't count), the long pause (PLAN-V33 choice 8, TBC at L3). */
   longAfterWords: 10,
-  /** The longest turn of a conversation, and of a held V while it keeps listening (choice 9, TBC). */
+  /**
+   * The longest turn of a conversation (choice 9, TBC), and of a held V, with "Keep listening" on
+   * or off (PLAN-V33 choice 12): in case a key sticks.
+   */
   turn: 120_000,
   /** No words this long ends a conversation: the quiet stop (choice 10, TBC). */
   quiet: 120_000,
@@ -1211,6 +1216,13 @@ export class BarSession {
       this.clear('pause')
       this.clear('first')
       if (this.live) this.oneTurn()
+      else if (this.snapshot.phase === 'listening') {
+        // Held, it talks up to a turn's 2 minutes, not one command's 60 seconds (PLAN-V33 choice
+        // 12). Still starting, the limit starts with the listening (`onMic`).
+        this.restart('limit', this.times.turn, () => {
+          this.done()
+        })
+      }
     }, this.times.hold)
   }
 
@@ -1279,7 +1291,11 @@ export class BarSession {
             this.done()
           })
         }
-        this.restart('limit', this.keepsListening ? this.times.turn : this.times.limit, () => {
+        // A held V, or one that keeps listening, talks up to a turn's 2 minutes (PLAN-V33 choice
+        // 12); a tap with "Keep listening" off, one command's 60 seconds.
+        const longest =
+          this.hold === 'held' || this.keepsListening ? this.times.turn : this.times.limit
+        this.restart('limit', longest, () => {
           this.done()
         })
       }
@@ -1952,6 +1968,12 @@ export class BarSession {
     if (problem.status === 422 && problem.code === 'command_empty') {
       // Only spaces or marks reached the server: nothing to read.
       this.set({ phase: 'problem', words: '', problem: { kind: 'nothing_heard' } })
+      return
+    }
+    if (problem.status === 422 && problem.code === 'command_too_long') {
+      // Over the server's 2,000 characters (`COMMAND_MAX_CHARS`), like a long held V (PLAN-V33
+      // T2-4): not a failed send, but the words to shorten, in the text line, with the plan's line.
+      this.tooLong(text)
       return
     }
     this.set({

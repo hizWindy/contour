@@ -662,6 +662,129 @@ describe('Done, with Enter (PLAN-V33 choice 9, T2-2)', () => {
   })
 })
 
+describe('hold V, with "Keep listening" on or off (PLAN-V33 choice 12, T2-4)', () => {
+  const MODES = [
+    ['"Keep listening" on', false],
+    ['"Keep listening" off', true],
+  ] as const
+
+  /** V goes down as the bar opens, and is held past the hold. */
+  async function held(oneCommand: boolean) {
+    const set = setUp({ oneCommand })
+    set.session.start('browser_service')
+    set.session.vDown()
+    await tick(TIMES.hold)
+    expect(set.now().phase).toBe('listening')
+    return set
+  }
+
+  it.each(MODES)(
+    '%s: no pause and no minute ends it, only 2 minutes (`turn`), in case a key sticks',
+    async (_, oneCommand) => {
+      const { mic, texts, now } = await held(oneCommand)
+      mic.say(LOG_CALL)
+      // Past one command's 60 seconds, and every pause: it still listens.
+      await tick(TIMES.turn - 1)
+      expect(now().phase).toBe('listening')
+      expect(texts()).toEqual([])
+      await tick(1)
+      expect(texts()).toEqual([LOG_CALL])
+      expect(mic.live()).toBe(0)
+    },
+  )
+
+  it.each(MODES)('%s: letting go ends it, and the words go', async (_, oneCommand) => {
+    const { mic, session, texts } = await held(oneCommand)
+    mic.say(LOG_CALL)
+    await tick(TIMES.limit)
+    session.vUp()
+    await tick(0)
+    expect(texts()).toEqual([LOG_CALL])
+    expect(mic.live()).toBe(0)
+  })
+
+  it.each(MODES)('%s: Done (or Enter) ends it, and the words go', async (_, oneCommand) => {
+    const { mic, session, texts, now } = await held(oneCommand)
+    mic.say(LOG_CALL)
+    expect(session.pressDone()).toBe(true)
+    await tick(0)
+    expect(texts()).toEqual([LOG_CALL])
+    expect(mic.live()).toBe(0)
+    // Letting go after it changes nothing.
+    session.vUp()
+    await tick(0)
+    expect(texts()).toEqual([LOG_CALL])
+    expect(now().phase).toBe('answer')
+  })
+
+  it.each(MODES)('%s: Esc ends it, and throws the words away', async (_, oneCommand) => {
+    const { mic, session, texts, onClose } = await held(oneCommand)
+    mic.say(LOG_CALL)
+    session.cancel()
+    await tick(TIMES.turn)
+    expect(texts()).toEqual([])
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(mic.live()).toBe(0)
+  })
+
+  it.each(MODES)(
+    '%s: a talk over the server’s 2,000 characters waits in the text line, with plain words, and nothing is sent',
+    async (_, oneCommand) => {
+      const { mic, session, texts, now } = await held(oneCommand)
+      const long = `Log a call with Jo Sample. ${'They want three floors. '.repeat(90)}`.trim()
+      expect(long.length).toBeGreaterThan(2000)
+      mic.say(long)
+      await tick(TIMES.limit)
+      session.vUp()
+      await tick(0)
+      expect(texts()).toEqual([])
+      expect(now()).toMatchObject({ phase: 'typing', problem: { kind: 'too_long' }, draft: long })
+      expect(mic.live()).toBe(0)
+    },
+  )
+
+  it('a tap with "Keep listening" off still ends at one command’s 60 seconds', async () => {
+    const { mic, texts } = await listening({ oneCommand: true })
+    const words: string[] = []
+    // Words every second, so no pause ends it first.
+    for (let second = 1; second <= 61; second += 1) {
+      words.push(`word${String(second)}`)
+      mic.hear(words.join(' '))
+      await tick(1000)
+    }
+    expect(texts()).toHaveLength(1)
+  })
+})
+
+describe('the server’s "too long" (PLAN-V33 T2-4)', () => {
+  const TOO_LONG = new ApiProblem({
+    title: 'That command is too long',
+    detail: 'A command can be up to 2,000 characters. Shorten it, or log a call for a longer note.',
+    status: 422,
+    code: 'command_too_long',
+  })
+
+  it.each([
+    ['with "Keep listening" off', true],
+    ['in a conversation', false],
+  ])(
+    '%s: plain words that say so, with the words in the text line, not a failed send',
+    async (_, oneCommand) => {
+      const { mic, session, now, refuse } = await listening({ slow: true, oneCommand })
+      mic.say(LOG_CALL)
+      session.pressDone()
+      await tick(0)
+      await refuse(TOO_LONG)
+      expect(now()).toMatchObject({
+        phase: 'typing',
+        problem: { kind: 'too_long' },
+        draft: LOG_CALL,
+      })
+      expect(mic.live()).toBe(0)
+    },
+  )
+})
+
 describe('one pause rule, in both modes (PLAN-V33 choice 8, T2-1)', () => {
   it.each([
     ['in a conversation', false],
