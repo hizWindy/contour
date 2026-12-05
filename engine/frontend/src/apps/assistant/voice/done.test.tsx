@@ -4,8 +4,9 @@
  * opens. In a conversation it ends the turn and the mic listens on; Stop, an outline button beside
  * it, ends the conversation. Enter keeps its own job in a box, on a button, or with another dialog
  * or menu open, and comes before Today's own Enter. A quiet hint says so; on a phone, Done is 44px
- * tall at the bottom and the key caps hide. A fake mic and a fake server; nothing real is sent.
- * Made-up names only: Sample Logistics Pty Ltd, Jo Sample.
+ * tall at the bottom and the key caps hide. T2-3 (choice 11): the pause shows on Done, as a thin
+ * bar, or the seconds with reduced motion, and a screen reader never hears a count. A fake mic and
+ * a fake server; nothing real is sent. Made-up names only: Sample Logistics Pty Ltd, Jo Sample.
  */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
@@ -23,7 +24,7 @@ import { closeCard } from '../card/store'
 import { TEST_NOW, today } from '../today/fixtures'
 import TodayPage from '../today/index'
 import VoiceBar from './bar'
-import type { Times } from './bar-session'
+import { TIMES, type Times } from './bar-session'
 import { setKeepListening } from './keep-listening'
 import { showOnScreen } from './on-screen'
 import { closeVoiceBar, openVoiceBar } from './store'
@@ -55,10 +56,12 @@ interface Page {
   answer?: AssistantCommand
   /** More of the page around the bar. */
   extra?: ReactNode
+  /** The waits. Default: none ends the talk by itself. */
+  times?: Partial<Times>
 }
 
 /** A page with the voice bar on it and a fake server. */
-function page({ keep = false, answer = taskCommand(), extra }: Page = {}) {
+function page({ keep = false, answer = taskCommand(), extra, times = BY_HAND }: Page = {}) {
   setKeepListening(keep)
   const mic = new FakeMic()
   const calls = mockApi({
@@ -76,7 +79,7 @@ function page({ keep = false, answer = taskCommand(), extra }: Page = {}) {
   const view = renderWithProviders(
     <>
       {extra}
-      <VoiceBar env={mic.env()} makeTool={mic.tool} times={BY_HAND} />
+      <VoiceBar env={mic.env()} makeTool={mic.tool} times={times} />
       <Where />
     </>,
     { queryClient, route: '/assistant' },
@@ -405,5 +408,113 @@ describe('the buttons (PLAN-V33 choice 9)', () => {
     const caps = bar.querySelectorAll('[data-slot=kbd]')
     expect(caps.length).toBeGreaterThanOrEqual(3)
     for (const cap of caps) expect(cap).toHaveClass('touch:hidden')
+  })
+})
+
+describe('the pause you can see (PLAN-V33 T2-3, choice 11)', () => {
+  /** The plan's two pauses, and nothing else ends the talk by itself. */
+  const PAUSES: Partial<Times> = { ...BY_HAND, pause: TIMES.pause, longPause: TIMES.longPause }
+
+  function done(bar: HTMLElement): HTMLElement {
+    return within(bar).getByRole('button', { name: 'Done' })
+  }
+
+  async function wait(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  }
+
+  it.each([
+    ['one command', false],
+    ['a conversation', true],
+  ])(
+    '%s: while you are quiet, a thin bar on Done empties over the wait in force, and fills back when words come',
+    async (_, keep) => {
+      vi.useFakeTimers(CLOCK)
+      const { mic } = page({ keep, answer: LINE, times: PAUSES })
+      const bar = await listening()
+      // No word yet: no pause counts.
+      expect(bar.querySelector('[data-slot=voice-pause]')).toBeNull()
+      await act(async () => {
+        mic.say('Log a call with')
+        await Promise.resolve()
+      })
+      // Words that sound unfinished: 4 seconds, along Done's foot, light on Navy.
+      const long = done(bar).querySelector<HTMLElement>('[data-slot=voice-pause]')
+      expect(long).toHaveAttribute('data-ms', String(TIMES.longPause))
+      expect(long).toHaveAttribute('aria-hidden', 'true')
+      expect(long).toHaveClass('absolute', 'inset-x-0', 'bottom-0')
+      const first = long?.querySelector('[data-slot=countdown-bar]')
+      expect(first).toHaveClass('bg-primary-foreground')
+      await wait(1000)
+      await act(async () => {
+        mic.say('Northwind')
+        await Promise.resolve()
+      })
+      // Words came: it is drawn afresh, full, for the 2 seconds of words that sound finished.
+      const short = done(bar).querySelector<HTMLElement>('[data-slot=voice-pause]')
+      expect(short).toHaveAttribute('data-ms', String(TIMES.pause))
+      const again = short?.querySelector('[data-slot=countdown-bar]')
+      expect(again).not.toBeNull()
+      expect(again).not.toBe(first)
+      // The pause ends the talk (or the turn), and the bar goes with it.
+      await wait(TIMES.pause)
+      expect(bar.querySelector('[data-slot=voice-pause]')).toBeNull()
+    },
+  )
+
+  it('with reduced motion, the seconds show as a number, and no bar moves', async () => {
+    vi.useFakeTimers(CLOCK)
+    vi.spyOn(window, 'matchMedia').mockImplementation((query: string): MediaQueryList => ({
+      matches: query.includes('prefers-reduced-motion'),
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    }))
+    const { mic } = page({ answer: LINE, times: PAUSES })
+    const bar = await listening()
+    await act(async () => {
+      mic.say('Log a call with')
+      await Promise.resolve()
+    })
+    const seconds = (): HTMLElement | null =>
+      done(bar).querySelector<HTMLElement>('[data-slot=voice-pause-seconds]')
+    expect(seconds()).toHaveTextContent(/^4$/)
+    expect(seconds()).toHaveAttribute('aria-hidden', 'true')
+    expect(bar.querySelector('[data-slot=countdown-bar]')).toBeNull()
+    await wait(1000)
+    expect(seconds()).toHaveTextContent(/^3$/)
+    await act(async () => {
+      mic.say('Northwind')
+      await Promise.resolve()
+    })
+    // Words came: the count starts again, from the wait in force.
+    expect(seconds()).toHaveTextContent(/^2$/)
+    await wait(1000)
+    expect(seconds()).toHaveTextContent(/^1$/)
+  })
+
+  it('a screen reader hears "Listening" once, and never a count', async () => {
+    vi.useFakeTimers(CLOCK)
+    const { mic } = page({ answer: LINE, times: PAUSES })
+    const bar = await listening()
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent(/^Listening$/)
+    await act(async () => {
+      mic.say('Log a call with')
+      await Promise.resolve()
+    })
+    await wait(1000)
+    expect(status).toHaveTextContent(/^Listening$/)
+    // Done keeps its name: the bar and the seconds are hidden from a screen reader.
+    expect(done(bar)).toHaveAccessibleName('Done')
+    for (const part of bar.querySelectorAll('[data-slot=voice-pause], [data-slot=countdown-bar]')) {
+      expect(part.closest('[aria-hidden=true]')).not.toBeNull()
+    }
   })
 })

@@ -140,9 +140,18 @@ import { whenIdle } from '@/lib/idle'
 import { isTyping } from '@/lib/is-typing'
 import { useBarRoom } from '@/lib/use-bar-room'
 import { sparing } from '@/shell/preload'
+import { CountdownBar } from '@/components/countdown'
+import { useSecondsLeft } from '@/hooks/useSecondsLeft'
 import { CardHost } from '../card/host'
 import { cardShownOf, openCard, openedCard, useOpenCard, type CardRequest } from '../card/store'
-import { BarSession, MAX_CHARS, type BarProblem, type BarSnapshot, type Times } from './bar-session'
+import {
+  BarSession,
+  MAX_CHARS,
+  type BarProblem,
+  type BarSnapshot,
+  type Pause,
+  type Times,
+} from './bar-session'
 import { startQuickLog } from '../card/quick'
 import { handOver } from './hand-over'
 import { isKeepListeningOn, useKeepListening } from './keep-listening'
@@ -499,6 +508,41 @@ function statusOf(snapshot: BarSnapshot, liveFirst = false): string {
   const talk = snapshot.phase === 'listening' ? snapshot.conversation : null
   const line = talk && !talk.working ? talk.line : null
   return line ?? titleOf(snapshot, liveFirst)
+}
+
+/**
+ * The pause on Done (PLAN-V33 choice 11, TBC at the look): while you are quiet, a thin bar along
+ * its foot empties over the wait in force (2 or 4 seconds), and it is drawn afresh, full, each time
+ * words come. With reduced motion, the seconds as a number. Never said to a screen reader.
+ */
+function PauseOnDone({ pause, still }: { pause: Pause; still: boolean }) {
+  if (still) return <PauseSeconds key={pause.id} ms={pause.ms} />
+  return (
+    <span
+      data-slot="voice-pause"
+      data-ms={pause.ms}
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-x-0 bottom-0"
+    >
+      <CountdownBar
+        key={pause.id}
+        ms={pause.ms}
+        // Light on Navy, to be seen (3:1 and more): the page's own blue isn't, there.
+        className="h-0.5 rounded-none bg-primary-foreground/25"
+        fillClassName="bg-primary-foreground"
+      />
+    </span>
+  )
+}
+
+/** The pause's whole seconds left, counted down once a second, for reduced motion. */
+function PauseSeconds({ ms }: { ms: number }) {
+  const left = useSecondsLeft(ms)
+  return (
+    <span data-slot="voice-pause-seconds" aria-hidden="true" className="tabular-nums">
+      {left}
+    </span>
+  )
 }
 
 function KeyHint({ children }: { children: ReactNode }) {
@@ -1152,7 +1196,7 @@ export default function VoiceBar({
                     <Button
                       type="button"
                       size="sm"
-                      className="touch:h-11"
+                      className="relative overflow-hidden touch:h-11"
                       // One command: V is Done too, as before. In a conversation, V is Stop's.
                       aria-keyshortcuts={vOn && !conversation ? 'Enter V' : 'Enter'}
                       onClick={() => {
@@ -1160,6 +1204,7 @@ export default function VoiceBar({
                       }}
                     >
                       {DONE}
+                      {snapshot.pause ? <PauseOnDone pause={snapshot.pause} still={still} /> : null}
                       <KeyHint>{ENTER}</KeyHint>
                     </Button>
                   </>

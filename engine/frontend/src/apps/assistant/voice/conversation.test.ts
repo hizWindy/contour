@@ -689,6 +689,33 @@ describe('one pause rule, in both modes (PLAN-V33 choice 8, T2-1)', () => {
     expect(texts()).toEqual([words])
   })
 
+  it('the pause in force is in the snapshot, afresh at each word, for the bar to show (T2-3)', async () => {
+    const { mic, now } = await listening()
+    expect(now().pause).toBeNull()
+    mic.say('Log a call with')
+    await tick(0)
+    const long = now().pause
+    expect(long?.ms).toBe(TIMES.longPause)
+    mic.say('Northwind')
+    await tick(0)
+    expect(now().pause?.ms).toBe(TIMES.pause)
+    expect(now().pause?.id).not.toBe(long?.id)
+    await tick(TIMES.pause)
+    // The turn ended: no pause counts until the next words.
+    expect(now().phase).toBe('listening')
+    expect(now().pause).toBeNull()
+  })
+
+  it('no pause counts while V is held', async () => {
+    const { mic, session, now } = setUp()
+    session.start('browser_service')
+    session.vDown()
+    await tick(TIMES.hold)
+    mic.say('Log a call with')
+    await tick(0)
+    expect(now().pause).toBeNull()
+  })
+
   it('"um" doesn’t count as a word: 10 real words and two sounds end after the short pause', async () => {
     const { mic, texts } = await listening()
     const words = 'Um, add a task to send Northwind the quote, uh, on Friday'

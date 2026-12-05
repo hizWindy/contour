@@ -260,6 +260,18 @@ export interface BarSnapshot {
    * null: nothing to say.
    */
   notice?: Notice | null
+  /**
+   * The pause that will end the talk, or the turn, while it counts (PLAN-V33 choice 11): the bar
+   * shows it on Done. A new one each time words come. Left out or null: none counts (no words yet,
+   * V held, or the talk is over).
+   */
+  pause?: Pause | null
+}
+
+/** A pause that counts: how long it is, and a new id each time it starts again. */
+export interface Pause {
+  ms: number
+  id: number
 }
 
 /** A line said once, wherever it first shows (an object, so "once" knows it again). */
@@ -382,6 +394,7 @@ const STARTING: BarSnapshot = {
   conversation: null,
   live: null,
   notice: null,
+  pause: null,
 }
 
 const NEW_CONVERSATION: ConversationSnapshot = { working: null, waiting: 0, line: null, turns: 0 }
@@ -548,6 +561,8 @@ export class BarSession {
   private mic: MicSession | null = null
   private unsubscribe: (() => void) | null = null
   private readonly timers = new Map<TimerName, number>()
+  /** The pauses started so far: each new one shows afresh on Done (PLAN-V33 choice 11). */
+  private pauses = 0
   /** The words heard so far, as `wordsOf` gives them: a change is a new word. */
   private heardWords = ''
   /**
@@ -1958,17 +1973,27 @@ export class BarSession {
   // --- Timers -----------------------------------------------------------------------------------
 
   private restart(name: TimerName, ms: number, run: () => void): void {
-    this.clear(name)
+    this.stopTimer(name)
     this.timers.set(
       name,
       window.setTimeout(() => {
         this.timers.delete(name)
+        if (name === 'pause') this.showPause(null)
         run()
       }, ms),
     )
+    if (name === 'pause') {
+      this.pauses += 1
+      this.showPause({ ms, id: this.pauses })
+    }
   }
 
   private clear(name: TimerName): void {
+    this.stopTimer(name)
+    if (name === 'pause') this.showPause(null)
+  }
+
+  private stopTimer(name: TimerName): void {
     const timer = this.timers.get(name)
     if (timer !== undefined) window.clearTimeout(timer)
     this.timers.delete(name)
@@ -1977,5 +2002,12 @@ export class BarSession {
   private clearTimers(): void {
     for (const timer of this.timers.values()) window.clearTimeout(timer)
     this.timers.clear()
+    this.showPause(null)
+  }
+
+  /** The pause the bar shows on Done (PLAN-V33 choice 11): set only when it changes. */
+  private showPause(pause: Pause | null): void {
+    if (pause === null && !this.snapshot.pause) return
+    this.set({ pause })
   }
 }
