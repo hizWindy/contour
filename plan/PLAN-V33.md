@@ -14,7 +14,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v33`. 
 - **Status:** drafted on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`640cde3e`, PLAN-V32 built). Not built yet.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V32. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Not started. Before the build: 0 of 2. Parts 1 to 5: 0 of 23. M1 to M4: 0 of 4.
+- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 0 of 23. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Command voice: a longer pause, Enter optional (PLAN-V33)", "A Tasks page inside the Assistant", "Today and Tasks: build them like the design draft" and "The menu: tabs close and balanced";
@@ -429,12 +429,13 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
 
 ## Before the build starts
 
-- [ ] **S0. The branch and the computer.**
+- [x] **S0. The branch and the computer.**
   - `plan-v33` is on GitHub with this plan: `git fetch origin`, `git switch plan-v33`, `git pull`.
   - Set up the computer, as in PLAN-V29.
   - Run the baseline and write the counts in the Log.
   - Check that the newest migration is still `0040_v31_stages`. This plan adds none. If a step finds it needs a table, it uses the `db-migration` skill and says why in the Log.
   - **Done when:** the fast backend tests and the website tests pass, and the Log has the baseline.
+  - **Done on 6 Dec 2026,** in the cloud session. The baseline is in the Log.
 - [ ] **S1. Ask Levi (Al-khair, at any time).** L1 to L4 under "Waiting on". The build doesn't wait: each step uses the answer that is there when it starts, or the default this plan gives.
   - **Done when:** the answers are in the Log.
 
@@ -714,3 +715,18 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **The name:** PLAN-V33 had been kept for the command voice. On Al-khair's word ("create a plan for it", after the list of his five changes) it holds all five, and the voice is Part 2.
   - **The branch:** `plan-v33` was made from `master` in `../contour-v33` and pushed with this plan, so the cloud session can start on it.
   - **Finished in a second session,** after the first reached its 5-hour limit. The second wrote the steps for Parts 1 to 5, Waiting on and Risks, from the first session's notes and the AI Brain's. It also added three things from the AI Brain's notes: the voice's hint ("Pause when you finish, or tap Done"), the draft's number tiles under the greeting (TBC at the look), and `npm ci` before M1.
+- 6 Dec 2026, **S0, the cloud session** (Al-khair: "implement the planv33 all the way through ... After implementing merge to the main branch and then push it to the github". So, as for PLAN-V31 and PLAN-V32, `master` takes the plan in the cloud and the push deploys it).
+  - `plan-v33` was on GitHub (`c1a51dc`). The session's own branch, `claude/clever-lovelace-bi7zk0`, is kept at the same commits as `plan-v33`.
+  - **The computer:** uv's Python 3.12.13 (the system's 3.12.3 can't load the tests, as in PLAN-V29 to PLAN-V32). The database is the computer's PostgreSQL 16 with pgvector, on port 5433. `engine/.env` holds the `POSTGRES_*` lines only.
+  - **Baseline:**
+    - Backend: ruff and the format check clean (734 files), mypy clean (683 files), fast tests 4,973 passed and 45 skipped (3 min 19 s).
+    - Website: lint and types clean, and 4,882 tests passed in 290 files (3 min 32 s, while four lanes started).
+  - The newest migration is still `0040_v31_stages`.
+  - **Keys:** no Contour key (Claude, HubSpot, Signal Hire, Core Signal, Google) is in the environment.
+  - **How it is built:** in lanes, each in its own worktree and branch, joined into `plan-v33` as merge commits, like PLAN-V32.
+    - A (`plan-v33-a`): Part 1 (T1-1, T1-2), then the phone's sheets and Menu (T5-3, T5-4).
+    - B (`plan-v33-b`): Part 2, the voice (T2-1 to T2-5).
+    - C (`plan-v33-c`): Part 3's backend (T3-1 to T3-3).
+    - T (`plan-v33-t`): Part 4's backend (T4-1).
+    - Then the Tasks page (T3-4) once C is joined, Today (T4-2 to T4-5) once T and the Tasks page are joined, and the phone Home (T5-1, T5-2, T5-5) once A and Today's Next up are joined.
+  - **S1** waits for Al-khair and Levi.
