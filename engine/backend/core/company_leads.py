@@ -35,12 +35,19 @@ findings. Each fact, sign and finding says where it came from (`ReportSource`), 
 leave out a source Claude may not read when it uses the report (T3-4). It holds no email address
 and no phone number: the project blanks them in every text it copies from its card (PLAN-V29
 T3-5). It may name a person, as the card can: a leader a public page named.
+
+PLAN-V32 (choice 22) adds the parts the report page reads as a brief: who the company is
+(`who_they_are`), the leaders a public page named (`people`, names and job titles only, never a
+list of people from a contact tool), the job titles to ask for (`contact_roles`), the likely
+project (`size`, the score's own numbers), the boosters and the dampeners, and Core Signal as a
+source's name. Every part has a default, so a report saved before it still reads.
 """
 
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -115,13 +122,20 @@ class RecentCard:
 
 # --- The report (PLAN-V29 choice 16) ---------------------------------------------------------
 
-# Where a value came from: the web research, our HubSpot copy, Signal Hire, or a property tool.
-ReportSource = Literal["web", "hubspot", "signalhire", "property_daily", "arealytics"]
+# Where a value came from: the web research, our HubSpot copy, Signal Hire, a property tool, or
+# Core Signal's numbers (PLAN-V32 choice 22; a report saved before it says "web" for those).
+ReportSource = Literal[
+    "web", "hubspot", "signalhire", "property_daily", "arealytics", "core_signal"
+]
 Certainty = Literal["confirmed", "estimated", "guessed"]
 Strength = Literal["very_high", "high", "medium", "low"]
 Confidence = Literal["high", "medium", "low"]
 ReportResult = Literal["pass", "director_review", "watch", "drop"]
 ReportTier = Literal["A", "B", "C", "discard"]
+# How the likely project's size was worked out (the lead card's size line, PLAN-V12 B2)
+SizeBasis = Literal["research", "staff", "growth", "other"]
+DampenerState = Literal["found", "not_found", "not_checked"]
+DampenerStrength = Literal["strong", "moderate"]
 
 
 class _Shape(BaseModel):
@@ -188,6 +202,101 @@ class ReportFinding(_Shape):
     from_memory: bool = Field(description="true: from saved notes, not a new search")
 
 
+class ReportPerson(_Shape):
+    """A leader a public page named (PLAN-V32 choice 22): the name and job title only, with the
+    page that names them. Never from a contact tool's list of people, and never an email address
+    or a phone number."""
+
+    name: str = Field(
+        description="The person's full name, as the page wrote it", examples=["Jo Sample"]
+    )
+    title: str = Field(description="Their job title", examples=["Chief Financial Officer"])
+    source_url: str | None = Field(None, description="The public page that names them in this role")
+
+
+class ReportSize(_Shape):
+    """The likely project (PLAN-V32 choices 22 and 25): the office size and fit-out value the
+    score used, so the lead card and the report agree, and how they were worked out. A guide, not
+    a quote."""
+
+    m2: int = Field(description="The office size the score used, in m²", examples=[3400])
+    estimated: bool = Field(
+        description="false only when a source gave the office's own size, confirmed"
+    )
+    fitout_aud: Decimal = Field(
+        description="The likely fit-out value in Australian dollars: `m2` times `rate_per_m2_aud`",
+        examples=["5100000"],
+    )
+    basis: SizeBasis = Field(
+        description="How the size was worked out. research: the office's own size, from a "
+        "source. staff: the staff times `m2_per_staff`. growth: the size the company says it will "
+        "need after its growth (`needed_by`). other: an estimate the rules made another way"
+    )
+    staff: int | None = Field(
+        None,
+        description="With basis staff: the staff it was worked out from, a LinkedIn count "
+        "already doubled. Empty otherwise",
+        examples=[340],
+    )
+    m2_per_staff: float | None = Field(
+        None, description="With basis staff: the m² for each person the rules use", examples=[10]
+    )
+    rate_per_m2_aud: Decimal = Field(
+        description="The fit-out rate the rules use, in Australian dollars per m²",
+        examples=["1500"],
+    )
+    needed_by: str | None = Field(
+        None,
+        description="With basis growth: when it says it needs that office, YYYY-MM or YYYY. "
+        "Empty when not known, and with any other basis",
+    )
+    text: str | None = Field(
+        None,
+        description="The lead card's own size line, as its Why now says it. Empty when it "
+        "couldn't be written",
+        examples=[
+            "About 3,400 m², about $5.1M fitout (estimated: 340 staff x 10 m² x $1,500 per m²)."
+        ],
+    )
+    source_url: str | None = Field(None, description="The page the size rests on, if any")
+
+
+class ReportBooster(_Shape):
+    """A booster: a fact that adds a little to the score, like hiring firms directly."""
+
+    id: str = Field(description="The booster's id in the rules", examples=["buys_strategy"])
+    label: str = Field(description="The booster, in the rules' words")
+    evidence: str = Field(description="What the note said, in one sentence")
+    source: ReportSource
+    source_url: str | None = None
+
+
+class ReportDampener(_Shape):
+    """A dampener: a fact that takes points off the score and never removes the lead, like
+    buying fit-outs only through tender portals. The card lists every one the rules have, found
+    or not."""
+
+    id: str = Field(description="The dampener's id in the rules", examples=["procurement"])
+    label: str = Field(description="The dampener, in the rules' words")
+    state: DampenerState = Field(
+        description="found: a note shows it. not_found: it was checked and nothing showed it. "
+        "not_checked: nobody could check it, so it says nothing either way"
+    )
+    strength: DampenerStrength | None = Field(
+        None, description="strong or moderate: how much it takes off. Empty unless found"
+    )
+    evidence: str | None = Field(None, description="What the note said. Empty unless found")
+    date: str | None = Field(None, description="When it happened, YYYY-MM-DD or YYYY-MM")
+    source: ReportSource
+    source_url: str | None = None
+    can_reverse: str | None = Field(
+        None, description="What could reverse it, like a contract's renewal date"
+    )
+    waived: str | None = Field(
+        None, description="Why a found dampener takes nothing off. Empty when it does"
+    )
+
+
 class CompanyReport(_Shape):
     """One company's research as a report (see the module text)."""
 
@@ -207,11 +316,42 @@ class CompanyReport(_Shape):
     left_out: str | None = Field(
         None, description="Why the research left it out, like 'Law firm. ...'. Empty: it wasn't"
     )
-    facts: list[ReportFact] = Field(default_factory=list)
+    facts: list[ReportFact] = Field(
+        default_factory=list,
+        description="The facts found, each with its source. Since PLAN-V32 also open_roles, "
+        "tender_only (Yes or No) and office_address, after the others",
+    )
     signs: list[ReportSign] = Field(default_factory=list)
     why_now: ReportWhyNow | None = Field(None, description="Empty: it wasn't written")
     findings: list[ReportFinding] = Field(default_factory=list)
     researched_at: datetime = Field(description="When the card was saved")
+    # PLAN-V32 choice 22. Each has a default: a report saved before it reads with none of them.
+    who_they_are: list[str] = Field(
+        default_factory=list,
+        description="Up to 3 short points: what the company does, where its offices are, and "
+        "when it was founded, who owns it or its biggest customers. Empty for a report made "
+        "before the research wrote them: the summary is then the one point",
+    )
+    people: list[ReportPerson] = Field(
+        default_factory=list,
+        description="Up to 3 leaders a public page named, best first: names and job titles "
+        "only. Empty when none was found, and for a report made before PLAN-V32",
+    )
+    contact_roles: list[str] = Field(
+        default_factory=list,
+        description="Up to 5 job titles to ask for, best first, like Head of Property. No names",
+    )
+    size: ReportSize | None = Field(
+        None, description="The likely project. Empty when the size isn't known"
+    )
+    boosters: list[ReportBooster] = Field(
+        default_factory=list, description="The boosters found, as the card has them"
+    )
+    dampeners: list[ReportDampener] = Field(
+        default_factory=list,
+        description="Every dampener the rules list, found, not found or not checked. Empty for a "
+        "card made before dampeners",
+    )
 
 
 class ResearchParams(Protocol):

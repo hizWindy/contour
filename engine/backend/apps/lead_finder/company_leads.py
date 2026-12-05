@@ -25,25 +25,53 @@ show.
   The facts come with their source and link, the signs with their words from the rules, and every
   note as a finding. A HubSpot id goes in only for a sure match (`KNOWN`, as a HubSpot send uses).
   Every text has its email addresses and phone numbers blanked (`without_contact_details`,
-  PLAN-V29 T3-5): the card's free text is never checked for them. The leaders' and Signal Hire's
-  lists of people stay on the card, but a text can still name a person, as a page did (a sign
-  like "CEO Jo Sample said ..."). Links and dates are kept as they are.
+  PLAN-V29 T3-5): the card's free text is never checked for them. A text can still name a person,
+  as a page did (a sign like "CEO Jo Sample said ..."). Links and dates are kept as they are.
+- **The report's PLAN-V32 parts** (choice 22), all from the card, with no AI:
+  - `people`: the leaders a public page named (`facts.decision_makers`), up to 3, with the name,
+    the job title and the page. Signal Hire's list of people (`signalhire_people`) is never read
+    here. A person whose name or job title holds an email address or a phone number is left out
+    whole, and so is a name with a digit in it: a name never needs one.
+  - `contact_roles` (up to 5 job titles, the same rule), `who_they_are` (up to 3 points), the
+    boosters (`facts.boosters`, with the rules' words) and every dampener (`dampeners`).
+  - Three more facts after the others: `open_roles`, `tender_only` and `office_address` (the
+    office's address from a property tool). Call prep leaves them out (`apps/companies/facts.py`).
+  - `size`: the score's own numbers (`office_m2`, `office_m2_estimated`, `fitout_aud`) with how
+    they were worked out and the size line's words (`why.size_line`, the lead card's own), so the
+    lead card and the report agree.
+  - Core Signal's signs, boosters and dampeners say `core_signal` as their source: their link is
+    Core Signal's own page, which only our code makes (`is_core_signal_link`).
 """
 
 import uuid
+from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any, Final
 
+from pydantic import ValidationError
 from sqlalchemy import Text, cast, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.lead_finder.coresignal_company import growth_problem_in, growth_state_in
+from apps.lead_finder.coresignal_company import (
+    growth_problem_in,
+    growth_state_in,
+    is_core_signal_link,
+)
+from apps.lead_finder.fields import (
+    MAX_CONTACT_ROLES,
+    MAX_DECISION_MAKERS,
+    MAX_NAME_CHARS,
+    CompanyFacts,
+)
 from apps.lead_finder.hubspot_send import KNOWN
 from apps.lead_finder.property import hidden_link, hidden_sources
 from apps.lead_finder.rules import LeadFinderRules, load_rules
+from apps.lead_finder.scoring import TriggerScore
 from apps.lead_finder.sources import tool_of
 from apps.lead_finder.tables import Lead, company_key
+from apps.lead_finder.why import size_line
 from core.company_leads import (
     AnySelect,
     CompanyLeadInfo,
@@ -51,11 +79,16 @@ from core.company_leads import (
     CompanyReport,
     CompanyResearch,
     RecentCard,
+    ReportBooster,
+    ReportDampener,
     ReportFact,
     ReportFinding,
+    ReportPerson,
     ReportSign,
+    ReportSize,
     ReportSource,
     ReportWhyNow,
+    SizeBasis,
 )
 from core.hubspot.meetings import without_contact_details
 from core.prefs.service import effective_settings
@@ -257,7 +290,16 @@ REPORT_FACTS: Final = (
     ("office_since", "In its office since"),
     ("last_fitout", "Last move or fitout"),
 )
+# PLAN-V32 choice 22: the facts the report page's fit-out rows read, after the lease end, so the
+# facts above keep their order. Then the office's address (`OFFICE_ADDRESS`). Call prep leaves
+# all three out (`apps/companies/facts.py`).
+MORE_FACTS: Final = (
+    ("open_roles", "Open roles"),
+    ("tender_only", "Buys fit-outs only through tender portals"),
+)
+OFFICE_ADDRESS: Final = ("office_address", "Office address")
 FINDINGS_MAX: Final = 60  # a card's notes: four angles of up to 12 each, and the gap search
+WHO_THEY_ARE_MAX: Final = 3  # the "Who they are" points (PLAN-V32 choice 23)
 # How the card names a fact's source (`fact_sources[].used`, the office's `source`)
 SOURCE_WORDS: Final[dict[str, ReportSource]] = {
     "claude": "web",
@@ -271,6 +313,16 @@ CERTAINTIES: Final = ("confirmed", "estimated", "guessed")
 STRENGTHS: Final = ("very_high", "high", "medium", "low")
 CONFIDENCES: Final = ("high", "medium", "low")
 TIERS: Final = ("A", "B", "C", "discard")
+DAMPENER_STATES: Final = ("found", "not_found", "not_checked")
+DAMPENER_STRENGTHS: Final = ("strong", "moderate")
+# The size line's basis as the report says it (`why.SizeLine.basis`): its none can't happen once
+# the size is known, and anything else is an estimate
+SIZE_BASES: Final[dict[str, SizeBasis]] = {
+    "research": "research",
+    "staff": "staff",
+    "growth": "growth",
+    "other": "other",
+}
 
 
 def _line(value: Any) -> str | None:
@@ -327,37 +379,46 @@ def _words(value: Any) -> str | None:
 
 
 def _source_of(url: str | None, used: str | None, rules: LeadFinderRules) -> ReportSource:
-    """Where a value came from: the source the card says it used, else a property tool's own
-    site, else the web research."""
+    """Where a value came from: the source the card says it used, else Core Signal for a link to
+    its own page (only our code makes one, PLAN-V32 choice 22), else a property tool's own site,
+    else the web research."""
     if used is not None and used in SOURCE_WORDS:
         return SOURCE_WORDS[used]
+    if is_core_signal_link(url):
+        return "core_signal"
     tool = tool_of(url, rules.criteria) if url else None
     return SOURCE_WORDS.get(tool or "", "web")
+
+
+def _fact(
+    key: str, label: str, fact: dict[str, Any], used: str | None, rules: LeadFinderRules
+) -> ReportFact | None:
+    """One fact of the card's facts, with its source and link. None when it wasn't found."""
+    value = _words(fact.get("value"))
+    if value is None:
+        return None
+    url = _line(fact.get("source_url"))
+    return ReportFact.model_validate(
+        {
+            "key": key,
+            "label": label,
+            "value": value,
+            "source": _source_of(url, used, rules),
+            "source_url": url,
+            "source_date": _line(fact.get("source_date")),
+            "certainty": _pick(fact.get("label"), CERTAINTIES),
+        }
+    )
 
 
 def _facts(card: dict[str, Any], rules: LeadFinderRules) -> list[ReportFact]:
     facts = _dict(card.get("facts"))
     used = {entry.get("fact"): entry.get("used") for entry in _dicts(card.get("fact_sources"))}
-    found: list[ReportFact] = []
-    for key, label in REPORT_FACTS:
-        fact = _dict(facts.get(key))
-        value = _words(fact.get("value"))
-        if value is None:
-            continue
-        url = _line(fact.get("source_url"))
-        found.append(
-            ReportFact.model_validate(
-                {
-                    "key": key,
-                    "label": label,
-                    "value": value,
-                    "source": _source_of(url, used.get(key), rules),
-                    "source_url": url,
-                    "source_date": _line(fact.get("source_date")),
-                    "certainty": _pick(fact.get("label"), CERTAINTIES),
-                }
-            )
-        )
+    found = [
+        made
+        for key, label in REPORT_FACTS
+        if (made := _fact(key, label, _dict(facts.get(key)), used.get(key), rules)) is not None
+    ]
     office = _dict(card.get("office"))
     lease_end = _text(office.get("lease_end"))
     if lease_end is not None:  # from a property tool or the research (PLAN-V16 T1-10)
@@ -370,6 +431,26 @@ def _facts(card: dict[str, Any], rules: LeadFinderRules) -> list[ReportFact]:
                     "value": lease_end,
                     "source": SOURCE_WORDS.get(str(office.get("source")), "web"),
                     "certainty": "estimated" if basis == "estimated" else "confirmed",
+                }
+            )
+        )
+    # PLAN-V32 choice 22: the fit-out rows' facts, after the others
+    found += [
+        made
+        for key, label in MORE_FACTS
+        if (made := _fact(key, label, _dict(facts.get(key)), used.get(key), rules)) is not None
+    ]
+    address = _text(office.get("address"))  # only a property tool's record gives one
+    if address is not None:
+        key, label = OFFICE_ADDRESS
+        found.append(
+            ReportFact.model_validate(
+                {
+                    "key": key,
+                    "label": label,
+                    "value": address,
+                    "source": SOURCE_WORDS.get(str(office.get("source")), "web"),
+                    "certainty": "confirmed",  # the tool's own record
                 }
             )
         )
@@ -453,6 +534,188 @@ def _left_out(card: dict[str, Any]) -> str | None:
     return f"{label.rstrip('.')}. {evidence}" if evidence else label
 
 
+# --- The report's PLAN-V32 parts (choice 22) ---------------------------------------------------
+
+
+def _holds_contact_details(text: str) -> bool:
+    """An email address or a phone number in a name or a job title: blanking would change it."""
+    return "@" in text or without_contact_details(text) != text
+
+
+def _short(value: Any) -> str | None:
+    """A name or a job title as one short line, or None when it holds contact details: a name or
+    a title never needs one, so it is left out, not blanked."""
+    line = _line(value)
+    if line is None or _holds_contact_details(line):
+        return None
+    return line[:MAX_NAME_CHARS].rstrip() or None
+
+
+def _people(card: dict[str, Any]) -> list[ReportPerson]:
+    """The leaders a public page named, best first, each once, at most 3. Only the research's own
+    list (`facts.decision_makers`): Signal Hire's list (`signalhire_people`) is never read."""
+    people: list[ReportPerson] = []
+    names: set[str] = set()
+    for item in _dicts(_dict(card.get("facts")).get("decision_makers")):
+        name, title = _short(item.get("name")), _short(item.get("role"))
+        if name is None or title is None or any(char.isdigit() for char in name):
+            continue
+        if name.casefold() in names:
+            continue
+        names.add(name.casefold())
+        people.append(
+            ReportPerson(name=name, title=title, source_url=_line(item.get("source_url")))
+        )
+    return people[:MAX_DECISION_MAKERS]
+
+
+def _contact_roles(card: dict[str, Any]) -> list[str]:
+    """The job titles to ask for, best first, each once, at most 5. The card's own list, else its
+    facts' (the same list)."""
+    found = card.get("contact_roles")
+    if not isinstance(found, list):
+        found = _dict(card.get("facts")).get("contact_roles")
+    roles: list[str] = []
+    for item in found if isinstance(found, list) else []:
+        role = _short(item)
+        if role is not None and role.casefold() not in {kept.casefold() for kept in roles}:
+            roles.append(role)
+    return roles[:MAX_CONTACT_ROLES]
+
+
+def _who_they_are(card: dict[str, Any]) -> list[str]:
+    """Up to 3 points on who the company is (PLAN-V32 choice 23), from the card, else its facts."""
+    points = card.get("who_they_are")
+    if not isinstance(points, list):
+        points = _dict(card.get("facts")).get("who_they_are")
+    return _texts(points)[:WHO_THEY_ARE_MAX]
+
+
+def _boosters(card: dict[str, Any], rules: LeadFinderRules) -> list[ReportBooster]:
+    words = {booster.id: booster.label for booster in rules.criteria.boosters}
+    found: list[ReportBooster] = []
+    for item in _dicts(_dict(card.get("facts")).get("boosters")):
+        booster_id, evidence = _line(item.get("id")), _text(item.get("evidence"))
+        if booster_id is None or evidence is None:
+            continue
+        url = _line(item.get("source_url"))
+        found.append(
+            ReportBooster(
+                id=booster_id,
+                label=words.get(booster_id) or booster_id.replace("_", " ").capitalize(),
+                evidence=evidence,
+                source=_source_of(url, None, rules),
+                source_url=url,
+            )
+        )
+    return found
+
+
+def _dampeners(card: dict[str, Any], rules: LeadFinderRules) -> list[ReportDampener]:
+    words: dict[str, str] = {rule.id: rule.label for rule in rules.criteria.dampeners}
+    found: list[ReportDampener] = []
+    for item in _dicts(card.get("dampeners")):
+        dampener_id = _line(item.get("id"))
+        state = _pick(item.get("state"), DAMPENER_STATES)
+        if dampener_id is None or state is None:
+            continue
+        url = _line(item.get("url"))
+        label = words.get(dampener_id) or _text(item.get("label"))
+        found.append(
+            ReportDampener.model_validate(
+                {
+                    "id": dampener_id,
+                    "label": label or dampener_id.replace("_", " ").capitalize(),
+                    "state": state,
+                    "strength": _pick(item.get("strength"), DAMPENER_STRENGTHS),
+                    "evidence": _text(item.get("evidence")),
+                    "date": _line(item.get("date")),
+                    "source": _source_of(url, None, rules),
+                    "source_url": url,
+                    "can_reverse": _text(item.get("can_reverse")),
+                    "waived": _text(item.get("waived")),
+                }
+            )
+        )
+    return found
+
+
+@dataclass(frozen=True)
+class _Judged:
+    """The score's own size numbers, read back from a saved card, as `why.size_line` takes them
+    (its `Judged`). The size line doesn't read the signs."""
+
+    office_m2: int | None
+    office_m2_estimated: bool
+    fitout_aud: Decimal | None
+    triggers: tuple[TriggerScore, ...] = ()
+
+
+def _decimal(value: Any) -> Decimal | None:
+    """An amount saved as JSON (a string, or a number on an older card), or None."""
+    if isinstance(value, bool) or not isinstance(value, str | int | float):
+        return None
+    try:
+        found = Decimal(str(value))
+    except InvalidOperation:
+        return None
+    return found if found.is_finite() and found >= 0 else None
+
+
+def _card_facts(card: dict[str, Any]) -> CompanyFacts | None:
+    """The card's facts as the research saved them, or None when they don't read (an old card)."""
+    facts = card.get("facts")
+    if not isinstance(facts, dict):
+        return None
+    try:
+        return CompanyFacts.model_validate(facts)
+    except ValidationError:
+        return None
+
+
+def _size(card: dict[str, Any], rules: LeadFinderRules) -> ReportSize | None:
+    """The likely project: the score's own size and fit-out value, and how they were worked out,
+    by the lead card's own size line (`why.size_line`). None when the card has no size."""
+    m2 = card.get("office_m2")
+    if isinstance(m2, bool) or not isinstance(m2, int) or m2 <= 0:
+        return None
+    rate = rules.criteria.fitout.rate_per_m2_aud
+    judged = _Judged(m2, card.get("office_m2_estimated") is True, _decimal(card.get("fitout_aud")))
+    fitout = judged.fitout_aud if judged.fitout_aud is not None else m2 * rate
+    facts = _card_facts(card)
+    if facts is None:  # an old card: the numbers, and the line its Why now kept
+        saved = _dict(_dict(card.get("why_now")).get("size"))
+        return ReportSize(
+            m2=m2,
+            estimated=judged.office_m2_estimated,
+            fitout_aud=fitout,
+            basis="other",
+            rate_per_m2_aud=rate,
+            text=_text(saved.get("text")),
+            source_url=_line(saved.get("source_url")),
+        )
+    line = size_line(judged, facts, rules)
+    basis = SIZE_BASES.get(line.basis, "other")  # never none: the size is known
+    staff: int | None = None
+    if basis == "staff":  # the staff the size rule counted: a LinkedIn count is doubled
+        count = facts.staff_in_city.value
+        if isinstance(count, int) and not isinstance(count, bool):
+            multiplier = rules.criteria.size.linkedin_staff_multiplier
+            staff = round(count * multiplier) if facts.staff_from_linkedin else count
+    return ReportSize(
+        m2=m2,
+        estimated=line.estimated,
+        fitout_aud=fitout,
+        basis=basis,
+        staff=staff,
+        m2_per_staff=rules.criteria.size.m2_per_staff if basis == "staff" else None,
+        rate_per_m2_aud=rate,
+        needed_by=_line(facts.growth_by.value) if basis == "growth" else None,
+        text=_text(line.text),
+        source_url=_line(line.source_url),
+    )
+
+
 def card_report(lead: Lead, rules: LeadFinderRules) -> CompanyReport:
     """A saved lead card as a report (see the module text). Pure: no database, no Claude."""
     card = lead.card or {}
@@ -475,6 +738,12 @@ def card_report(lead: Lead, rules: LeadFinderRules) -> CompanyReport:
             "why_now": _why_now(card),
             "findings": _findings(card),
             "researched_at": lead.created_at,
+            "who_they_are": _who_they_are(card),
+            "people": _people(card),
+            "contact_roles": _contact_roles(card),
+            "size": _size(card, rules),
+            "boosters": _boosters(card, rules),
+            "dampeners": _dampeners(card, rules),
         }
     )
 

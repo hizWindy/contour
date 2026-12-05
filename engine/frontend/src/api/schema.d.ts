@@ -1302,7 +1302,7 @@ export interface paths {
         };
         /**
          * One research report
-         * @description One report, with its body once done (`report`, core's `CompanyReport`): the facts with their sources, the signs, the result, tier and score, Why now and the findings. A report still running whose run is over is filled first. 404 `report_not_found`. Needs the Research tick.
+         * @description One report, with its body once done (`report`, core's `CompanyReport`): the facts with their sources, the signs, the result, tier and score, Why now and the findings. Once done it also has the page's side panel (PLAN-V32), worked out free at each read: `who_to_call` (up to 3, with HubSpot marks only for a person with the Companies tick), `hubspot` (the company in our HubSpot copy, only with the Companies tick) and `growth` (the company page's Growth part). A report still running whose run is over is filled first. 404 `report_not_found`. Needs the Research tick.
          */
         get: operations["read_report"];
         put?: never;
@@ -5985,6 +5985,11 @@ export interface components {
          */
         CompanyReport: {
             /**
+             * Boosters
+             * @description The boosters found, as the card has them
+             */
+            boosters?: components["schemas"]["ReportBooster"][];
+            /**
              * City
              * @description The city of the office it is about
              */
@@ -5995,11 +6000,24 @@ export interface components {
              */
             company: string;
             /**
+             * Contact Roles
+             * @description Up to 5 job titles to ask for, best first, like Head of Property. No names
+             */
+            contact_roles?: string[];
+            /**
+             * Dampeners
+             * @description Every dampener the rules list, found, not found or not checked. Empty for a card made before dampeners
+             */
+            dampeners?: components["schemas"]["ReportDampener"][];
+            /**
              * Domain
              * @description Its website's domain, like northwind.com.au
              */
             domain?: string | null;
-            /** Facts */
+            /**
+             * Facts
+             * @description The facts found, each with its source. Since PLAN-V32 also open_roles, tender_only (Yes or No) and office_address, after the others
+             */
             facts?: components["schemas"]["ReportFact"][];
             /** Findings */
             findings?: components["schemas"]["ReportFinding"][];
@@ -6021,6 +6039,11 @@ export interface components {
              * @description Why the research left it out, like 'Law firm. ...'. Empty: it wasn't
              */
             left_out?: string | null;
+            /**
+             * People
+             * @description Up to 3 leaders a public page named, best first: names and job titles only. Empty when none was found, and for a report made before PLAN-V32
+             */
+            people?: components["schemas"]["ReportPerson"][];
             /**
              * Researched At
              * Format: date-time
@@ -6044,6 +6067,8 @@ export interface components {
             score: number;
             /** Signs */
             signs?: components["schemas"]["ReportSign"][];
+            /** @description The likely project. Empty when the size isn't known */
+            size?: components["schemas"]["ReportSize"] | null;
             /**
              * Summary
              * @description What happened, in one or two sentences
@@ -6054,6 +6079,11 @@ export interface components {
              * @description Levi's tier. Empty: an older card
              */
             tier?: ("A" | "B" | "C" | "discard") | null;
+            /**
+             * Who They Are
+             * @description Up to 3 short points: what the company does, where its offices are, and when it was founded, who owns it or its biggest customers. Empty for a report made before the research wrote them: the summary is then the one point
+             */
+            who_they_are?: string[];
             /** @description Empty: it wasn't written */
             why_now?: components["schemas"]["ReportWhyNow"] | null;
         };
@@ -12296,6 +12326,92 @@ export interface components {
             subject: string;
         };
         /**
+         * ReportBooster
+         * @description A booster: a fact that adds a little to the score, like hiring firms directly.
+         */
+        ReportBooster: {
+            /**
+             * Evidence
+             * @description What the note said, in one sentence
+             */
+            evidence: string;
+            /**
+             * Id
+             * @description The booster's id in the rules
+             * @example buys_strategy
+             */
+            id: string;
+            /**
+             * Label
+             * @description The booster, in the rules' words
+             */
+            label: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics" | "core_signal";
+            /** Source Url */
+            source_url?: string | null;
+        };
+        /**
+         * ReportDampener
+         * @description A dampener: a fact that takes points off the score and never removes the lead, like
+         *     buying fit-outs only through tender portals. The card lists every one the rules have, found
+         *     or not.
+         */
+        ReportDampener: {
+            /**
+             * Can Reverse
+             * @description What could reverse it, like a contract's renewal date
+             */
+            can_reverse?: string | null;
+            /**
+             * Date
+             * @description When it happened, YYYY-MM-DD or YYYY-MM
+             */
+            date?: string | null;
+            /**
+             * Evidence
+             * @description What the note said. Empty unless found
+             */
+            evidence?: string | null;
+            /**
+             * Id
+             * @description The dampener's id in the rules
+             * @example procurement
+             */
+            id: string;
+            /**
+             * Label
+             * @description The dampener, in the rules' words
+             */
+            label: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics" | "core_signal";
+            /** Source Url */
+            source_url?: string | null;
+            /**
+             * State
+             * @description found: a note shows it. not_found: it was checked and nothing showed it. not_checked: nobody could check it, so it says nothing either way
+             * @enum {string}
+             */
+            state: "found" | "not_found" | "not_checked";
+            /**
+             * Strength
+             * @description strong or moderate: how much it takes off. Empty unless found
+             */
+            strength?: ("strong" | "moderate") | null;
+            /**
+             * Waived
+             * @description Why a found dampener takes nothing off. Empty when it does
+             */
+            waived?: string | null;
+        };
+        /**
          * ReportFact
          * @description One fact of a report, with where it came from.
          */
@@ -12322,7 +12438,7 @@ export interface components {
              * @description Where the value came from
              * @enum {string}
              */
-            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics";
+            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics" | "core_signal";
             /**
              * Source Date
              * @description The page's date, YYYY-MM-DD or YYYY-MM, when known
@@ -12369,8 +12485,34 @@ export interface components {
             url: string;
         };
         /**
+         * ReportHubSpot
+         * @description The report's company in our HubSpot copy (PLAN-V32 choice 27).
+         */
+        ReportHubSpot: {
+            /**
+             * Hubspot Url
+             * @description Its HubSpot page. The website hides the link for a person with no HubSpot user
+             */
+            hubspot_url: string | null;
+            /**
+             * Last Contacted
+             * @description The last day Contour was in touch, as HubSpot's Last contacted says it
+             */
+            last_contacted: string | null;
+            /**
+             * Open Deals
+             * @description Its active deals, counted as the Deals tab counts them: in a stage HubSpot doesn't mark closed
+             */
+            open_deals: number;
+            /**
+             * Owner
+             * @description Its owner in HubSpot, by name. Empty: none
+             */
+            owner: string | null;
+        };
+        /**
          * ReportOut
-         * @description One research, with its report once done.
+         * @description One research, with its report once done, and the report page's side panel.
          */
         ReportOut: {
             /**
@@ -12411,6 +12553,10 @@ export interface components {
              * @description Done, and younger than the reuse days: it opens at once, with Research again
              */
             fresh: boolean;
+            /** @description The company's Growth part, as the company page has it: its newest saved Core Signal numbers, by the report's website (else our HubSpot copy's) and HubSpot id, read free. Empty until the report is done */
+            growth?: components["schemas"]["GrowthPart"] | null;
+            /** @description The company in our HubSpot copy: its owner, last contact, open deals and link. Empty when it isn't in HubSpot, until the report is done, and for a person without the Companies tick */
+            hubspot?: components["schemas"]["ReportHubSpot"] | null;
             /**
              * Hubspot Id
              * @description The HubSpot company it is, when known
@@ -12467,6 +12613,11 @@ export interface components {
              * @example B
              */
             tier: string | null;
+            /**
+             * Who To Call
+             * @description Who to call, best first, at most 3: the report's leaders, then the job titles to ask for that no leader holds. Empty until the report is done, and for a report made before PLAN-V32
+             */
+            who_to_call?: components["schemas"]["WhoToCall"][];
         };
         /**
          * ReportPage
@@ -12488,6 +12639,31 @@ export interface components {
              * @enum {string}
              */
             who: "all" | "mine" | "team";
+        };
+        /**
+         * ReportPerson
+         * @description A leader a public page named (PLAN-V32 choice 22): the name and job title only, with the
+         *     page that names them. Never from a contact tool's list of people, and never an email address
+         *     or a phone number.
+         */
+        ReportPerson: {
+            /**
+             * Name
+             * @description The person's full name, as the page wrote it
+             * @example Jo Sample
+             */
+            name: string;
+            /**
+             * Source Url
+             * @description The public page that names them in this role
+             */
+            source_url?: string | null;
+            /**
+             * Title
+             * @description Their job title
+             * @example Chief Financial Officer
+             */
+            title: string;
         };
         /**
          * ReportRow
@@ -12622,7 +12798,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics";
+            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics" | "core_signal";
             /** Source Url */
             source_url?: string | null;
             /**
@@ -12635,6 +12811,71 @@ export interface components {
              * @example Northwind is hiring 40 staff in Melbourne this year.
              */
             what_happened: string;
+        };
+        /**
+         * ReportSize
+         * @description The likely project (PLAN-V32 choices 22 and 25): the office size and fit-out value the
+         *     score used, so the lead card and the report agree, and how they were worked out. A guide, not
+         *     a quote.
+         */
+        ReportSize: {
+            /**
+             * Basis
+             * @description How the size was worked out. research: the office's own size, from a source. staff: the staff times `m2_per_staff`. growth: the size the company says it will need after its growth (`needed_by`). other: an estimate the rules made another way
+             * @enum {string}
+             */
+            basis: "research" | "staff" | "growth" | "other";
+            /**
+             * Estimated
+             * @description false only when a source gave the office's own size, confirmed
+             */
+            estimated: boolean;
+            /**
+             * Fitout Aud
+             * @description The likely fit-out value in Australian dollars: `m2` times `rate_per_m2_aud`
+             * @example 5100000
+             */
+            fitout_aud: string;
+            /**
+             * M2
+             * @description The office size the score used, in m²
+             * @example 3400
+             */
+            m2: number;
+            /**
+             * M2 Per Staff
+             * @description With basis staff: the m² for each person the rules use
+             * @example 10
+             */
+            m2_per_staff?: number | null;
+            /**
+             * Needed By
+             * @description With basis growth: when it says it needs that office, YYYY-MM or YYYY. Empty when not known, and with any other basis
+             */
+            needed_by?: string | null;
+            /**
+             * Rate Per M2 Aud
+             * @description The fit-out rate the rules use, in Australian dollars per m²
+             * @example 1500
+             */
+            rate_per_m2_aud: string;
+            /**
+             * Source Url
+             * @description The page the size rests on, if any
+             */
+            source_url?: string | null;
+            /**
+             * Staff
+             * @description With basis staff: the staff it was worked out from, a LinkedIn count already doubled. Empty otherwise
+             * @example 340
+             */
+            staff?: number | null;
+            /**
+             * Text
+             * @description The lead card's own size line, as its Why now says it. Empty when it couldn't be written
+             * @example About 3,400 m², about $5.1M fitout (estimated: 340 staff x 10 m² x $1,500 per m²).
+             */
+            text?: string | null;
         };
         /**
          * ReportWhyNow
@@ -14981,10 +15222,10 @@ export interface components {
             label: string;
             /**
              * Source
-             * @description Where it came from: web, hubspot, signalhire, property_daily or arealytics
+             * @description Where it came from: web, hubspot, signalhire, property_daily, arealytics or core_signal
              * @enum {string}
              */
-            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics";
+            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics" | "core_signal";
             /**
              * Source Url
              * @description The page it rests on, if any
@@ -17461,6 +17702,56 @@ export interface components {
              * @description How far away the date is: soon (under the best window), best, later or past. Empty when no date is known.
              */
             window: ("past" | "soon" | "best" | "later") | null;
+        };
+        /**
+         * WhoToCall
+         * @description One person to call (PLAN-V32 choice 27): a leader a public page named, or a job title to
+         *     ask for, with the HubSpot mark for a person with the Companies tick.
+         */
+        WhoToCall: {
+            /**
+             * Hubspot Mark
+             * @description in_hubspot: one of the company's own HubSpot contacts has this full name, as whole words (like a call note's match). not_in_hubspot: none has, or the company isn't in HubSpot. two_or_more: two or more have it, so no link. no_name: a job title with no name. Empty for a person without the Companies tick, and for a HubSpot company while our copy has no contacts or calls at all (it can't tell yet)
+             */
+            hubspot_mark: ("in_hubspot" | "not_in_hubspot" | "two_or_more" | "no_name") | null;
+            /**
+             * Hubspot Matches
+             * @description How many of the company's HubSpot contacts have this name: 1 with in_hubspot, 2 or more with two_or_more, else 0
+             */
+            hubspot_matches: number;
+            /**
+             * Hubspot Url
+             * @description With in_hubspot: the contact's HubSpot page. Empty otherwise
+             */
+            hubspot_url: string | null;
+            /**
+             * Last Call At
+             * @description With in_hubspot: when the contact was last called, from our HubSpot copy. Empty when they never were, and with any other mark
+             */
+            last_call_at: string | null;
+            /**
+             * Last Call Outcome
+             * @description With a last call: how it went, in HubSpot's words, like No answer or Connected. Empty when HubSpot has none
+             * @example No answer
+             */
+            last_call_outcome: string | null;
+            /**
+             * Name
+             * @description The person's full name, as a public page wrote it. Empty for a job title with no name
+             * @example Dana Reid
+             */
+            name: string | null;
+            /**
+             * Source Url
+             * @description The public page that names them. Empty for a job title
+             */
+            source_url: string | null;
+            /**
+             * Title
+             * @description Their job title, or the job title to ask for
+             * @example Head of Property
+             */
+            title: string;
         };
         /**
          * WhyNow

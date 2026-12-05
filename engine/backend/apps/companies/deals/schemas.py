@@ -259,7 +259,8 @@ class SinceItem(OutModel):
     label: str = Field(description="The sign, in words", examples=["Hiring"])
     what_happened: str = Field(examples=["Northwind is hiring 40 roles in Sydney."])
     source: ReportSource = Field(
-        description="Where it came from: web, hubspot, signalhire, property_daily or arealytics"
+        description="Where it came from: web, hubspot, signalhire, property_daily, arealytics or "
+        "core_signal"
     )
     source_url: str | None = Field(description="The page it rests on, if any")
 

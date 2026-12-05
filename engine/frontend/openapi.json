@@ -6287,6 +6287,14 @@
       "CompanyReport": {
         "description": "One company's research as a report (see the module text).",
         "properties": {
+          "boosters": {
+            "description": "The boosters found, as the card has them",
+            "items": {
+              "$ref": "#/components/schemas/ReportBooster"
+            },
+            "title": "Boosters",
+            "type": "array"
+          },
           "city": {
             "anyOf": [
               {
@@ -6304,6 +6312,22 @@
             "title": "Company",
             "type": "string"
           },
+          "contact_roles": {
+            "description": "Up to 5 job titles to ask for, best first, like Head of Property. No names",
+            "items": {
+              "type": "string"
+            },
+            "title": "Contact Roles",
+            "type": "array"
+          },
+          "dampeners": {
+            "description": "Every dampener the rules list, found, not found or not checked. Empty for a card made before dampeners",
+            "items": {
+              "$ref": "#/components/schemas/ReportDampener"
+            },
+            "title": "Dampeners",
+            "type": "array"
+          },
           "domain": {
             "anyOf": [
               {
@@ -6317,6 +6341,7 @@
             "title": "Domain"
           },
           "facts": {
+            "description": "The facts found, each with its source. Since PLAN-V32 also open_roles, tender_only (Yes or No) and office_address, after the others",
             "items": {
               "$ref": "#/components/schemas/ReportFact"
             },
@@ -6371,6 +6396,14 @@
             "description": "Why the research left it out, like 'Law firm. ...'. Empty: it wasn't",
             "title": "Left Out"
           },
+          "people": {
+            "description": "Up to 3 leaders a public page named, best first: names and job titles only. Empty when none was found, and for a report made before PLAN-V32",
+            "items": {
+              "$ref": "#/components/schemas/ReportPerson"
+            },
+            "title": "People",
+            "type": "array"
+          },
           "researched_at": {
             "description": "When the card was saved",
             "format": "date-time",
@@ -6406,6 +6439,17 @@
             "title": "Signs",
             "type": "array"
           },
+          "size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportSize"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The likely project. Empty when the size isn't known"
+          },
           "summary": {
             "description": "What happened, in one or two sentences",
             "title": "Summary",
@@ -6428,6 +6472,14 @@
             ],
             "description": "Levi's tier. Empty: an older card",
             "title": "Tier"
+          },
+          "who_they_are": {
+            "description": "Up to 3 short points: what the company does, where its offices are, and when it was founded, who owns it or its biggest customers. Empty for a report made before the research wrote them: the summary is then the one point",
+            "items": {
+              "type": "string"
+            },
+            "title": "Who They Are",
+            "type": "array"
           },
           "why_now": {
             "anyOf": [
@@ -20794,6 +20846,183 @@
         "title": "ReminderOut",
         "type": "object"
       },
+      "ReportBooster": {
+        "description": "A booster: a fact that adds a little to the score, like hiring firms directly.",
+        "properties": {
+          "evidence": {
+            "description": "What the note said, in one sentence",
+            "title": "Evidence",
+            "type": "string"
+          },
+          "id": {
+            "description": "The booster's id in the rules",
+            "examples": [
+              "buys_strategy"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "description": "The booster, in the rules' words",
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "web",
+              "hubspot",
+              "signalhire",
+              "property_daily",
+              "arealytics",
+              "core_signal"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "evidence",
+          "source"
+        ],
+        "title": "ReportBooster",
+        "type": "object"
+      },
+      "ReportDampener": {
+        "description": "A dampener: a fact that takes points off the score and never removes the lead, like\nbuying fit-outs only through tender portals. The card lists every one the rules have, found\nor not.",
+        "properties": {
+          "can_reverse": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What could reverse it, like a contract's renewal date",
+            "title": "Can Reverse"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it happened, YYYY-MM-DD or YYYY-MM",
+            "title": "Date"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the note said. Empty unless found",
+            "title": "Evidence"
+          },
+          "id": {
+            "description": "The dampener's id in the rules",
+            "examples": [
+              "procurement"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "description": "The dampener, in the rules' words",
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "web",
+              "hubspot",
+              "signalhire",
+              "property_daily",
+              "arealytics",
+              "core_signal"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "state": {
+            "description": "found: a note shows it. not_found: it was checked and nothing showed it. not_checked: nobody could check it, so it says nothing either way",
+            "enum": [
+              "found",
+              "not_found",
+              "not_checked"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "strength": {
+            "anyOf": [
+              {
+                "enum": [
+                  "strong",
+                  "moderate"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "strong or moderate: how much it takes off. Empty unless found",
+            "title": "Strength"
+          },
+          "waived": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a found dampener takes nothing off. Empty when it does",
+            "title": "Waived"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "state",
+          "source"
+        ],
+        "title": "ReportDampener",
+        "type": "object"
+      },
       "ReportFact": {
         "description": "One fact of a report, with where it came from.",
         "properties": {
@@ -20837,7 +21066,8 @@
               "hubspot",
               "signalhire",
               "property_daily",
-              "arealytics"
+              "arealytics",
+              "core_signal"
             ],
             "title": "Source",
             "type": "string"
@@ -20930,8 +21160,63 @@
         "title": "ReportFinding",
         "type": "object"
       },
+      "ReportHubSpot": {
+        "description": "The report's company in our HubSpot copy (PLAN-V32 choice 27).",
+        "properties": {
+          "hubspot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its HubSpot page. The website hides the link for a person with no HubSpot user",
+            "title": "Hubspot Url"
+          },
+          "last_contacted": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day Contour was in touch, as HubSpot's Last contacted says it",
+            "title": "Last Contacted"
+          },
+          "open_deals": {
+            "description": "Its active deals, counted as the Deals tab counts them: in a stage HubSpot doesn't mark closed",
+            "title": "Open Deals",
+            "type": "integer"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its owner in HubSpot, by name. Empty: none",
+            "title": "Owner"
+          }
+        },
+        "required": [
+          "owner",
+          "last_contacted",
+          "open_deals",
+          "hubspot_url"
+        ],
+        "title": "ReportHubSpot",
+        "type": "object"
+      },
       "ReportOut": {
-        "description": "One research, with its report once done.",
+        "description": "One research, with its report once done, and the report page's side panel.",
         "properties": {
           "city": {
             "anyOf": [
@@ -21003,6 +21288,28 @@
             "description": "Done, and younger than the reuse days: it opens at once, with Research again",
             "title": "Fresh",
             "type": "boolean"
+          },
+          "growth": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrowthPart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The company's Growth part, as the company page has it: its newest saved Core Signal numbers, by the report's website (else our HubSpot copy's) and HubSpot id, read free. Empty until the report is done"
+          },
+          "hubspot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportHubSpot"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The company in our HubSpot copy: its owner, last contact, open deals and link. Empty when it isn't in HubSpot, until the report is done, and for a person without the Companies tick"
           },
           "hubspot_id": {
             "anyOf": [
@@ -21122,6 +21429,14 @@
               "B"
             ],
             "title": "Tier"
+          },
+          "who_to_call": {
+            "description": "Who to call, best first, at most 3: the report's leaders, then the job titles to ask for that no leader holds. Empty until the report is done, and for a report made before PLAN-V32",
+            "items": {
+              "$ref": "#/components/schemas/WhoToCall"
+            },
+            "title": "Who To Call",
+            "type": "array"
           }
         },
         "required": [
@@ -21192,6 +21507,45 @@
           "empty_reason"
         ],
         "title": "ReportPage",
+        "type": "object"
+      },
+      "ReportPerson": {
+        "description": "A leader a public page named (PLAN-V32 choice 22): the name and job title only, with the\npage that names them. Never from a contact tool's list of people, and never an email address\nor a phone number.",
+        "properties": {
+          "name": {
+            "description": "The person's full name, as the page wrote it",
+            "examples": [
+              "Jo Sample"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The public page that names them in this role",
+            "title": "Source Url"
+          },
+          "title": {
+            "description": "Their job title",
+            "examples": [
+              "Chief Financial Officer"
+            ],
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title"
+        ],
+        "title": "ReportPerson",
         "type": "object"
       },
       "ReportRow": {
@@ -21444,7 +21798,8 @@
               "hubspot",
               "signalhire",
               "property_daily",
-              "arealytics"
+              "arealytics",
+              "core_signal"
             ],
             "title": "Source",
             "type": "string"
@@ -21495,6 +21850,129 @@
           "checked"
         ],
         "title": "ReportSign",
+        "type": "object"
+      },
+      "ReportSize": {
+        "description": "The likely project (PLAN-V32 choices 22 and 25): the office size and fit-out value the\nscore used, so the lead card and the report agree, and how they were worked out. A guide, not\na quote.",
+        "properties": {
+          "basis": {
+            "description": "How the size was worked out. research: the office's own size, from a source. staff: the staff times `m2_per_staff`. growth: the size the company says it will need after its growth (`needed_by`). other: an estimate the rules made another way",
+            "enum": [
+              "research",
+              "staff",
+              "growth",
+              "other"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "estimated": {
+            "description": "false only when a source gave the office's own size, confirmed",
+            "title": "Estimated",
+            "type": "boolean"
+          },
+          "fitout_aud": {
+            "description": "The likely fit-out value in Australian dollars: `m2` times `rate_per_m2_aud`",
+            "examples": [
+              "5100000"
+            ],
+            "title": "Fitout Aud",
+            "type": "string"
+          },
+          "m2": {
+            "description": "The office size the score used, in m²",
+            "examples": [
+              3400
+            ],
+            "title": "M2",
+            "type": "integer"
+          },
+          "m2_per_staff": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With basis staff: the m² for each person the rules use",
+            "examples": [
+              10
+            ],
+            "title": "M2 Per Staff"
+          },
+          "needed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With basis growth: when it says it needs that office, YYYY-MM or YYYY. Empty when not known, and with any other basis",
+            "title": "Needed By"
+          },
+          "rate_per_m2_aud": {
+            "description": "The fit-out rate the rules use, in Australian dollars per m²",
+            "examples": [
+              "1500"
+            ],
+            "title": "Rate Per M2 Aud",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The page the size rests on, if any",
+            "title": "Source Url"
+          },
+          "staff": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With basis staff: the staff it was worked out from, a LinkedIn count already doubled. Empty otherwise",
+            "examples": [
+              340
+            ],
+            "title": "Staff"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The lead card's own size line, as its Why now says it. Empty when it couldn't be written",
+            "examples": [
+              "About 3,400 m², about $5.1M fitout (estimated: 340 staff x 10 m² x $1,500 per m²)."
+            ],
+            "title": "Text"
+          }
+        },
+        "required": [
+          "m2",
+          "estimated",
+          "fitout_aud",
+          "basis",
+          "rate_per_m2_aud"
+        ],
+        "title": "ReportSize",
         "type": "object"
       },
       "ReportWhyNow": {
@@ -26539,13 +27017,14 @@
             "type": "string"
           },
           "source": {
-            "description": "Where it came from: web, hubspot, signalhire, property_daily or arealytics",
+            "description": "Where it came from: web, hubspot, signalhire, property_daily, arealytics or core_signal",
             "enum": [
               "web",
               "hubspot",
               "signalhire",
               "property_daily",
-              "arealytics"
+              "arealytics",
+              "core_signal"
             ],
             "title": "Source",
             "type": "string"
@@ -31498,6 +31977,121 @@
           "window"
         ],
         "title": "WhenLine",
+        "type": "object"
+      },
+      "WhoToCall": {
+        "description": "One person to call (PLAN-V32 choice 27): a leader a public page named, or a job title to\nask for, with the HubSpot mark for a person with the Companies tick.",
+        "properties": {
+          "hubspot_mark": {
+            "anyOf": [
+              {
+                "enum": [
+                  "in_hubspot",
+                  "not_in_hubspot",
+                  "two_or_more",
+                  "no_name"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "in_hubspot: one of the company's own HubSpot contacts has this full name, as whole words (like a call note's match). not_in_hubspot: none has, or the company isn't in HubSpot. two_or_more: two or more have it, so no link. no_name: a job title with no name. Empty for a person without the Companies tick, and for a HubSpot company while our copy has no contacts or calls at all (it can't tell yet)",
+            "title": "Hubspot Mark"
+          },
+          "hubspot_matches": {
+            "description": "How many of the company's HubSpot contacts have this name: 1 with in_hubspot, 2 or more with two_or_more, else 0",
+            "title": "Hubspot Matches",
+            "type": "integer"
+          },
+          "hubspot_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With in_hubspot: the contact's HubSpot page. Empty otherwise",
+            "title": "Hubspot Url"
+          },
+          "last_call_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With in_hubspot: when the contact was last called, from our HubSpot copy. Empty when they never were, and with any other mark",
+            "title": "Last Call At"
+          },
+          "last_call_outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With a last call: how it went, in HubSpot's words, like No answer or Connected. Empty when HubSpot has none",
+            "examples": [
+              "No answer"
+            ],
+            "title": "Last Call Outcome"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person's full name, as a public page wrote it. Empty for a job title with no name",
+            "examples": [
+              "Dana Reid"
+            ],
+            "title": "Name"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The public page that names them. Empty for a job title",
+            "title": "Source Url"
+          },
+          "title": {
+            "description": "Their job title, or the job title to ask for",
+            "examples": [
+              "Head of Property"
+            ],
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "source_url",
+          "hubspot_mark",
+          "hubspot_matches",
+          "hubspot_url",
+          "last_call_at",
+          "last_call_outcome"
+        ],
+        "title": "WhoToCall",
         "type": "object"
       },
       "WhyNow": {
@@ -43535,7 +44129,7 @@
     },
     "/companies/research/reports/{report_id}": {
       "get": {
-        "description": "One report, with its body once done (`report`, core's `CompanyReport`): the facts with their sources, the signs, the result, tier and score, Why now and the findings. A report still running whose run is over is filled first. 404 `report_not_found`. Needs the Research tick.",
+        "description": "One report, with its body once done (`report`, core's `CompanyReport`): the facts with their sources, the signs, the result, tier and score, Why now and the findings. Once done it also has the page's side panel (PLAN-V32), worked out free at each read: `who_to_call` (up to 3, with HubSpot marks only for a person with the Companies tick), `hubspot` (the company in our HubSpot copy, only with the Companies tick) and `growth` (the company page's Growth part). A report still running whose run is over is filled first. 404 `report_not_found`. Needs the Research tick.",
         "operationId": "read_report",
         "parameters": [
           {
