@@ -196,10 +196,13 @@ async def list_deal_owners(session: SessionDep, access: AccessDep) -> DealOwners
     summary="One deal",
     description=(
         "One active deal's page: its row as the list has it, its next step and dates, Contour's "
-        "own fields with a value, the contacts on it (null while our copy has no HubSpot "
-        "contacts), every check (most important first), the stage's missing fields and good "
-        "next steps (from the playbook), its review and the review's fills. Free: it never "
-        "starts a review, so the website may fetch it ahead. `review` is the one running, else a "
+        "own fields with a value, the contacts on it with each one's last call and its outcome "
+        "(null while our copy has no HubSpot contacts), every check (most important first), the "
+        "stage's missing fields and good next steps (from the playbook), its review and the "
+        "review's fills. `since_last_contact` (PLAN-V32): the company's news since the deal's "
+        "last contact, from its fresh research report, only with the Research tick, else null. "
+        "Free: it never starts a review and never asks Claude, so the website may fetch it "
+        "ahead. `review` is the one running, else a "
         "ready one from the last 7 days, else one that failed then, else null. "
         "`review_can_start` says whether POST /deals/{deal_id}/review may start one now, and "
         "`review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: "

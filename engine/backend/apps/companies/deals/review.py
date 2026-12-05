@@ -703,9 +703,12 @@ async def _names_of(session: AsyncSession, ids: set[str]) -> dict[str, str]:
     return {contact_id: name for contact_id, name in rows.all()}
 
 
-async def _fresh_report(
+async def fresh_report(
     session: AsyncSession, company: HubSpotCompany, now: datetime
 ) -> ResearchReport | None:
+    """The company's current research report while it is fresh (`REPORT_FRESH_DAYS`), or None.
+    The review reads it, and so does the deal page's "Since your last contact" (PLAN-V32 T2-3),
+    so both use the same report."""
     report = await current_report(
         session,
         Company.of(
@@ -876,7 +879,7 @@ async def build_pack(
 
     # Our research on the company, when fresh and the person may see it.
     if reports and company is not None:
-        row = await _fresh_report(session, company, now)
+        row = await fresh_report(session, company, now)
         if row is not None and row.report is not None:
             _report_facts(pack, CompanyReport.model_validate(row.report), row)
     return pack

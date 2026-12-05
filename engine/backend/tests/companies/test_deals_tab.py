@@ -13,7 +13,13 @@
   and the day cap stop it; the review runner is the app's (`deal_review_runner`);
 - who may: the Deals tick, and whose deals is one check (`visibility.may_see_deal`, L10).
 
-Made-up names only (Northwind, Sample Logistics Pty Ltd, Mia Sample).
+PLAN-V32 T2-3: each contact on a deal has their last call and how it went (one query for them
+all); the company's news since the deal's last contact comes from a fresh research report, only
+for a person with the Research tick, says whether the last contact was a call, is left out with
+no fresh report or no news, and asks nothing of Claude. Its rules are in test_deal_since.py.
+
+Made-up names only (Northwind, Sample Logistics Pty Ltd, Mia Sample, Jo Sample, Dana Reid,
+Tom Hale).
 """
 
 import asyncio
@@ -25,13 +31,16 @@ from typing import Any
 
 import httpx
 import pytest
+from sqlalchemy import event
 
-from apps.companies.deals import service, visibility
+from apps.companies.deals import service, store, visibility
 from apps.companies.deals.models import DealReview
 from apps.companies.deals.review import OFF_DETAIL, ReviewRunner, day_cap_words
 from apps.companies.deals.visibility import DealAccess
+from apps.companies.research.models import ResearchReport
 from core.api.deps import settings_dependency
 from core.auth.features import Feature
+from core.company_leads import CompanyReport, ReportSign
 from core.config import Settings
 from core.hubspot.models import (
     HubSpotCall,
@@ -427,11 +436,234 @@ async def test_the_contacts_show_once_they_are_copied_without_an_email_or_phone(
         answer = await client.get(f"{DEALS}/502")
     page = answer.json()
     assert page["contacts"] == [
-        {"name": "Jo Sample", "job_title": "CFO", "last_contact": "2026-07-01"}
+        {
+            "name": "Jo Sample",
+            "job_title": "CFO",
+            "last_contact": "2026-07-01",
+            "last_call": None,  # no call with Jo is logged
+            "last_call_outcome": None,
+        }
     ]
     assert "samplelogistics.example" not in answer.text and "0412" not in answer.text
     senior = next(check for check in page["checks"] if check["id"] == "senior_not_contacted")
     assert (senior["state"], senior["words"]) == ("flag", "Not contacted for 4 months: the CFO")
+
+
+# --- Since your last contact, and each person's last call (PLAN-V32 T2-3) -----------------------
+
+WITH_RESEARCH: tuple[Feature, ...] = (*TICK, "companies.research")
+
+
+def a_sign(kind: str, when: str | None, label: str, *, url: str | None = None) -> ReportSign:
+    return ReportSign(
+        kind=kind,
+        label=label,
+        what_happened=f"{label}, as of {when}.",
+        date=when,
+        points=5,
+        source="web",
+        source_url=url,
+        checked=True,
+    )
+
+
+def a_report(hubspot_id: str, name: str, *signs: ReportSign, finished: date) -> ResearchReport:
+    """A finished research report of a HubSpot company, with these signs."""
+    body = CompanyReport(
+        lead_id=uuid.uuid4(),
+        company=name,
+        hubspot_id=hubspot_id,
+        result="pass",
+        result_label="Pass",
+        tier="A",
+        score=81,
+        summary=f"{name} is growing.",
+        signs=list(signs),
+        researched_at=at(finished),
+    )
+    return ResearchReport(
+        id=uuid.uuid4(),
+        company_key=f"hubspot:{hubspot_id}",
+        company_name=name,
+        hubspot_id=hubspot_id,
+        name_key=name.casefold(),
+        status="done",
+        style="standard",
+        report=body.model_dump(mode="json"),
+        finished_at=at(finished),
+    )
+
+
+def a_call(
+    call_id: str,
+    company_id: str,
+    when: datetime | None,
+    *,
+    contact_id: str | None = None,
+    outcome: str | None = "Connected",
+) -> HubSpotCall:
+    return HubSpotCall(
+        hubspot_id=call_id,
+        hubspot_company_id=company_id,
+        hubspot_contact_id=contact_id,
+        called_at=when,
+        outcome=outcome,
+    )
+
+
+def a_contact(contact_id: str, name: str, title: str) -> HubSpotContact:
+    return HubSpotContact(
+        hubspot_id=contact_id, hubspot_company_id="102", name=name, job_title=title
+    )
+
+
+async def test_each_contact_has_their_last_call_and_how_it_went(
+    world: World, settings: dict[str, Any]
+) -> None:
+    await a_copy(world)
+    await add(
+        world,
+        a_contact("201", "Jo Sample", "CFO"),
+        a_contact("202", "Dana Reid", "COO"),
+        a_contact("203", "Tom Hale", "Office Manager"),
+    )
+    await add(
+        world,
+        *(HubSpotDealContact(hubspot_deal_id="502", hubspot_contact_id=c) for c in ("201", "202")),
+        HubSpotDealContact(hubspot_deal_id="502", hubspot_contact_id="203"),
+        a_call("301", "102", at(day(10, 20)), contact_id="201", outcome="Connected"),
+        # Jo's newest: 2 pm on 2 Nov in UTC is 1 am on 3 Nov in Melbourne
+        a_call("302", "102", datetime(2026, 11, 2, 14, tzinfo=UTC), contact_id="201", outcome=None),
+        a_call("303", "102", None, contact_id="201", outcome="Busy"),  # no time: not a last call
+        a_call("304", "102", at(day(10, 30)), contact_id="202", outcome="No answer"),
+        a_call("305", "102", at(day(11, 3)), outcome="Connected"),  # with no contact
+    )
+    async with signed_in(world, "mia", owner="o1", features=TICK) as (client, _):
+        page = await got(client, f"{DEALS}/502")
+    calls = {
+        person["name"]: (person["last_call"], person["last_call_outcome"])
+        for person in page["contacts"]
+    }
+    assert calls == {
+        "Jo Sample": ("2026-11-03", None),  # the newest, by its Melbourne day
+        "Dana Reid": ("2026-10-30", "No answer"),
+        "Tom Hale": (None, None),
+    }
+
+    # One query for all of a deal's contacts, and none for a deal with no contacts
+    for contact_ids, queries, with_a_call in (
+        (["201", "202", "203", "201"], 1, ["201", "202"]),
+        ([], 0, []),
+    ):
+        async with world.factory() as session:
+            seen: list[object] = []
+            event.listen(session.sync_session, "do_orm_execute", seen.append)
+            found = await store.last_calls(session, contact_ids)
+        assert (len(seen), sorted(found)) == (queries, with_a_call)
+
+
+async def test_since_your_last_contact_shows_the_news_after_it_with_the_research_tick(
+    world: World, settings: dict[str, Any], claude: FakeClaude
+) -> None:
+    """Deal 502's last contact was a call on 1 Nov; deal 506's was on 3 Nov, with no call that
+    day. Today is 4 Nov."""
+    await a_copy(world)
+    report = a_report(
+        "102",
+        "Sample Logistics Pty Ltd",
+        a_sign("before", "2026-10-30", "Before the last contact"),
+        a_sign("lease_ending", "2026-11-02", "Lease ends"),  # its date is the lease's end
+        a_sign("hiring", "2026-11-03", "Hiring 40 roles in Sydney", url="https://jobs.example/1"),
+        a_sign("whole_month", "2026-11", "In November"),  # 1 Nov: not after it
+        a_sign("funding", "2026-11-04", "Raised new funding"),  # today counts
+        a_sign("tomorrow", "2026-11-05", "Tomorrow"),
+        a_sign("office", "2026-11-02", "Opened a Brisbane office"),
+        a_sign("office_two", "2026-11-02", "A fourth piece of news"),  # 3 at most
+        a_sign("undated", None, "No date"),
+        finished=day(11, 2),
+    )
+    await add(
+        world,
+        report,
+        a_report(
+            "103",
+            "Sample Freight Pty Ltd",
+            a_sign("hiring", "2026-11-04", "Hiring"),
+            finished=day(10, 20),
+        ),
+        a_call("301", "102", at(day(11, 1))),  # 502's last contact was a call
+        a_call("302", "103", at(day(11, 2))),  # the day before 506's last contact
+    )
+    settings["deal_review_enabled"] = True  # still, the page asks nothing of Claude
+    async with signed_in(world, "mia", owner="o1", features=WITH_RESEARCH) as (client, _):
+        page = await got(client, f"{DEALS}/502")
+        other = await got(client, f"{DEALS}/506", owner="everyone")
+    async with signed_in(world, "lee", owner="o2", features=TICK) as (client, _):
+        no_tick = await got(client, f"{DEALS}/502", owner="everyone")
+
+    assert page["deal"]["last_contact"] == "2026-11-01"
+    assert page["since_last_contact"] == {
+        "last_contact": "2026-11-01",
+        "by_call": True,
+        "report_id": str(report.id),
+        "items": [
+            {
+                "date": "2026-11-04",
+                "label": "Raised new funding",
+                "what_happened": "Raised new funding, as of 2026-11-04.",
+                "source": "web",
+                "source_url": None,
+            },
+            {
+                "date": "2026-11-03",
+                "label": "Hiring 40 roles in Sydney",
+                "what_happened": "Hiring 40 roles in Sydney, as of 2026-11-03.",
+                "source": "web",
+                "source_url": "https://jobs.example/1",
+            },
+            {
+                "date": "2026-11-02",
+                "label": "Opened a Brisbane office",
+                "what_happened": "Opened a Brisbane office, as of 2026-11-02.",
+                "source": "web",
+                "source_url": None,
+            },
+        ],
+    }
+    since = other["since_last_contact"]
+    assert (since["last_contact"], since["by_call"]) == ("2026-11-03", False)
+    assert [item["label"] for item in since["items"]] == ["Hiring"]
+    assert no_tick["since_last_contact"] is None  # the Research tick
+    assert claude.requests == []
+
+
+async def test_since_your_last_contact_is_left_out_with_no_fresh_report_or_no_news(
+    world: World, settings: dict[str, Any]
+) -> None:
+    """Today is 4 Nov: a report finished more than 30 days ago isn't fresh."""
+    await a_copy(world)
+    await add(
+        world,
+        a_report(
+            "102",
+            "Sample Logistics Pty Ltd",
+            a_sign("hiring", "2026-11-03", "Hiring"),
+            finished=day(10, 4),
+        ),  # 31 days old
+        a_report(
+            "103",
+            "Sample Freight Pty Ltd",
+            a_sign("old", "2026-10-01", "Old news"),
+            finished=day(11, 2),
+        ),  # fresh, but nothing since 2 Nov
+    )
+    async with signed_in(world, "mia", owner="o1", features=WITH_RESEARCH) as (client, _):
+        stale = await got(client, f"{DEALS}/502")
+        no_news = await got(client, f"{DEALS}/503", owner="everyone")
+        no_report = await got(client, f"{DEALS}/501")
+    assert stale["since_last_contact"] is None
+    assert no_news["since_last_contact"] is None
+    assert no_report["since_last_contact"] is None
 
 
 async def test_a_closed_or_unknown_deal_is_not_on_the_tab(

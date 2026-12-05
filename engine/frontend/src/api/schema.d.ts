@@ -850,7 +850,7 @@ export interface paths {
         };
         /**
          * One deal
-         * @description One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. Free: it never starts a review, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer may read it.
+         * @description One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it with each one's last call and its outcome (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. `since_last_contact` (PLAN-V32): the company's news since the deal's last contact, from its fresh research report, only with the Research tick, else null. Free: it never starts a review and never asks Claude, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer may read it.
          */
         get: operations["read_deal"];
         put?: never;
@@ -7029,7 +7029,7 @@ export interface components {
             checks: components["schemas"]["DealCheck"][];
             /**
              * Contacts
-             * @description The contacts on the deal. null: our copy has no HubSpot contacts yet
+             * @description The contacts on the deal, each with their last call. null: our copy has no HubSpot contacts yet
              */
             contacts: components["schemas"]["DealPerson"][] | null;
             /**
@@ -7085,6 +7085,8 @@ export interface components {
              * @description Why a review can't start, in plain words
              */
             review_note: string | null;
+            /** @description The company's news since the deal's last contact, from its fresh research report (30 days), by code with no Claude. Only for a person with the Research tick. null: no tick, no fresh report, or no news since */
+            since_last_contact?: components["schemas"]["SinceLastContact"] | null;
             /** Stage Entered */
             stage_entered: string | null;
             /**
@@ -7170,6 +7172,16 @@ export interface components {
         DealPerson: {
             /** Job Title */
             job_title: string | null;
+            /**
+             * Last Call
+             * @description The day of their newest call logged in HubSpot (Melbourne day), for 'last tried 2 Nov'. None: no call with them is logged
+             */
+            last_call?: string | null;
+            /**
+             * Last Call Outcome
+             * @description How that call went, as HubSpot says it, like 'Connected' or 'No answer'. None: no call, or HubSpot has no outcome for it
+             */
+            last_call_outcome?: string | null;
             /**
              * Last Contact
              * @description Melbourne day
@@ -14934,6 +14946,68 @@ export interface components {
             choices: number[];
             /** Default */
             default: number;
+        };
+        /**
+         * SinceItem
+         * @description One dated sign from the company's research report: news since the last contact.
+         */
+        SinceItem: {
+            /**
+             * Date
+             * @description When it happened, as the report has it: YYYY-MM-DD, or YYYY-MM for a month (read as the month's first day)
+             * @example 2026-12-02
+             */
+            date: string;
+            /**
+             * Label
+             * @description The sign, in words
+             * @example Hiring
+             */
+            label: string;
+            /**
+             * Source
+             * @description Where it came from: web, hubspot, signalhire, property_daily or arealytics
+             * @enum {string}
+             */
+            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics";
+            /**
+             * Source Url
+             * @description The page it rests on, if any
+             */
+            source_url: string | null;
+            /**
+             * What Happened
+             * @example Northwind is hiring 40 roles in Sydney.
+             */
+            what_happened: string;
+        };
+        /**
+         * SinceLastContact
+         * @description The company's news since the deal's last contact (PLAN-V32 choice 17): made by code from
+         *     its fresh research report, with no Claude.
+         */
+        SinceLastContact: {
+            /**
+             * By Call
+             * @description A call with the company is logged that day: 'Since your last contact · call on 2 Nov'. False: some other contact, or none
+             */
+            by_call: boolean;
+            /**
+             * Items
+             * @description Signs dated after the last contact and up to today, newest first, 3 at most. Never a lease sign: its date is when the lease ends
+             */
+            items: components["schemas"]["SinceItem"][];
+            /**
+             * Last Contact
+             * @description The deal's last contact (the row's `last_contact`, Melbourne day). None: no contact on record, so every dated sign up to today counts
+             */
+            last_contact: string | null;
+            /**
+             * Report Id
+             * Format: uuid
+             * @description The research report, for its link
+             */
+            report_id: string;
         };
         /** Size */
         Size: {

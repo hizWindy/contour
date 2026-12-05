@@ -8676,7 +8676,7 @@
                 "type": "null"
               }
             ],
-            "description": "The contacts on the deal. null: our copy has no HubSpot contacts yet",
+            "description": "The contacts on the deal, each with their last call. null: our copy has no HubSpot contacts yet",
             "title": "Contacts"
           },
           "contacts_count": {
@@ -8825,6 +8825,17 @@
             ],
             "description": "Why a review can't start, in plain words",
             "title": "Review Note"
+          },
+          "since_last_contact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SinceLastContact"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The company's news since the deal's last contact, from its fresh research report (30 days), by code with no Claude. Only for a person with the Research tick. null: no tick, no fresh report, or no news since"
           },
           "stage_entered": {
             "anyOf": [
@@ -9018,6 +9029,31 @@
               }
             ],
             "title": "Job Title"
+          },
+          "last_call": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of their newest call logged in HubSpot (Melbourne day), for 'last tried 2 Nov'. None: no call with them is logged",
+            "title": "Last Call"
+          },
+          "last_call_outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How that call went, as HubSpot says it, like 'Connected' or 'No answer'. None: no call, or HubSpot has no outcome for it",
+            "title": "Last Call Outcome"
           },
           "last_contact": {
             "anyOf": [
@@ -26459,6 +26495,112 @@
         "title": "SinceDaysOption",
         "type": "object"
       },
+      "SinceItem": {
+        "description": "One dated sign from the company's research report: news since the last contact.",
+        "properties": {
+          "date": {
+            "description": "When it happened, as the report has it: YYYY-MM-DD, or YYYY-MM for a month (read as the month's first day)",
+            "examples": [
+              "2026-12-02"
+            ],
+            "title": "Date",
+            "type": "string"
+          },
+          "label": {
+            "description": "The sign, in words",
+            "examples": [
+              "Hiring"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where it came from: web, hubspot, signalhire, property_daily or arealytics",
+            "enum": [
+              "web",
+              "hubspot",
+              "signalhire",
+              "property_daily",
+              "arealytics"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The page it rests on, if any",
+            "title": "Source Url"
+          },
+          "what_happened": {
+            "examples": [
+              "Northwind is hiring 40 roles in Sydney."
+            ],
+            "title": "What Happened",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "label",
+          "what_happened",
+          "source",
+          "source_url"
+        ],
+        "title": "SinceItem",
+        "type": "object"
+      },
+      "SinceLastContact": {
+        "description": "The company's news since the deal's last contact (PLAN-V32 choice 17): made by code from\nits fresh research report, with no Claude.",
+        "properties": {
+          "by_call": {
+            "description": "A call with the company is logged that day: 'Since your last contact · call on 2 Nov'. False: some other contact, or none",
+            "title": "By Call",
+            "type": "boolean"
+          },
+          "items": {
+            "description": "Signs dated after the last contact and up to today, newest first, 3 at most. Never a lease sign: its date is when the lease ends",
+            "items": {
+              "$ref": "#/components/schemas/SinceItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "last_contact": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deal's last contact (the row's `last_contact`, Melbourne day). None: no contact on record, so every dated sign up to today counts",
+            "title": "Last Contact"
+          },
+          "report_id": {
+            "description": "The research report, for its link",
+            "format": "uuid",
+            "title": "Report Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "last_contact",
+          "by_call",
+          "report_id",
+          "items"
+        ],
+        "title": "SinceLastContact",
+        "type": "object"
+      },
       "Size": {
         "additionalProperties": false,
         "properties": {
@@ -39164,7 +39306,7 @@
     },
     "/companies/deals/{deal_id}": {
       "get": {
-        "description": "One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. Free: it never starts a review, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer may read it.",
+        "description": "One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it with each one's last call and its outcome (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. `since_last_contact` (PLAN-V32): the company's news since the deal's last contact, from its fresh research report, only with the Research tick, else null. Free: it never starts a review and never asks Claude, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer may read it.",
         "operationId": "read_deal",
         "parameters": [
           {
