@@ -440,19 +440,20 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v32` f
     - Each contact on the deal has their last call and its outcome.
     - Nothing here asks Claude.
   - **Done on 5 Dec 2026** (`9b586d3`). See the Log.
-- [ ] **T2-4. The page.** (F `apps/deals/deal-page.tsx`, `review.tsx`.) Choices 11 to 16.
+- [x] **T2-4. The page.** (F `apps/deals/deal-page.tsx`, `review.tsx`.) Choices 11 to 16.
   - **Done when** tests pass for each of these:
     - The parts come in the order above, and each point shows once.
     - Before Claude's review, the quick This week and the "AI is working" piece show.
     - The page has one Navy button.
     - With the sample deal, the page is at most 1,300px tall at 1280px wide (TBC).
-  - Built, waiting for a look.
-- [ ] **T2-5. A button for each action.** (F `apps/deals/`, reusing `email.tsx`, `task-dialog.tsx`, `fills.tsx` and call prep's link.) Choices 14 and 18.
+  - **Done on 5 Dec 2026** (`9a6fe39`, `9e09b7f`, `92765f3` and `4c321e2`, joined in `1ed969d`), built, waiting for a look. The sample deal is 1,287px tall. See the Log.
+- [x] **T2-5. A button for each action.** (F `apps/deals/`, reusing `email.tsx`, `task-dialog.tsx`, `fills.tsx` and call prep's link.) Choices 14 and 18.
   - **Done when** tests pass for each of these:
     - Each kind's button opens its flow, with the step's words.
     - Fill in HubSpot opens today's fill, with its preview, hold and Undo. While writing is off, it offers Copy.
     - A field off the fill list opens HubSpot.
     - A Viewer sees no action buttons.
+  - **Done on 5 Dec 2026** (`9a6fe39`, tested in `22e1a2a`), built, waiting for a look. See the Log.
 - [ ] **T2-6. The phone, and the check of Parts 1 and 2.** Choice 21.
   - The `review-agent` runs `flow-trace`, `security-check` and `user-sim` on Parts 1 and 2.
   - **Done when:** the 390px page is built, and the check's findings are fixed or in the Log. Built, waiting for a look.
@@ -477,14 +478,14 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v32` f
     - The marks show only with the Companies tick.
     - The route has its access guard.
   - **Done on 5 Dec 2026** (`c41a0dd`), with the report page's In HubSpot and Growth parts. See the Log.
-- [ ] **T3-4. The page.** (F `apps/research/report.tsx`, `report-body.tsx`, `words.ts`.) Choices 24 to 31.
+- [x] **T3-4. The page.** (F `apps/research/report.tsx`, `report-body.tsx`, `words.ts`.) Choices 24 to 31.
   - **Done when** tests pass for each of these:
     - Each part shows in order, and each fit-out row shows its finding or "Not found".
     - The verdict uses the plain words, and the tier and score show only in "How we scored it".
     - The likely project matches the lead card's size line.
     - Open call prep, Add to HubSpot and Research again show only to the right people.
     - With the sample report, the page is at most 1,400px tall at 1280px wide (TBC).
-  - Built, waiting for a look.
+  - **Done on 5 Dec 2026** (`8526715` and `ccdfe72`, joined in `6dd1a00`), built, waiting for a look. The fullest sample report is 1,209px tall. See the Log.
 - [x] **T3-5. One search bar.** (F `apps/research/box.tsx`.) Choice 33.
   - **Done when:** tests pass for the bar, "More details", Enter and the wait after typing. Built, waiting for a look.
   - **Done on 5 Dec 2026** (`64dede4`), built, waiting for a look. See the Log.
@@ -603,3 +604,36 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v32` f
     - The joined branch: the deal and research tests 211 passed and 27 skipped; the website's Deals, sources, Research, shell and Assistant tests 1,692 passed in 107 files.
     - The machine's failures, not this plan's: tests that need the memory model (its download is blocked: `test_contract_routes`' research test, `test_serve`'s Signal Hire sample), and `test_companies_speed` (636 ms against 300 ms, on this busy computer, as earlier Logs record).
   - **Then:** D (T2-4 and T2-5, the deal page, from `43e5dc4`) and E (T3-4, the report page, from `0f54da5`).
+- 5 Dec 2026, **the deal page and the report page, joined into `plan-v32`** (E `6dd1a00`, D `1ed969d`), and pushed.
+  - **D (T2-4 to T2-6, the deal page):** `dfd1b46`, `9a6fe39`, `2b61083`, `22e1a2a`, `9e09b7f`, `92765f3` and `4c321e2`.
+    - The page starts with the action, and each point shows once: the top bar, the header, "Do this week" with Where it stands, Next steps, Ask on the next call, "Missing for the Proposal stage", the side panel (Risks, People, In HubSpot) and the bottom's three closed parts.
+    - One Navy button, which follows This week's kind. "Draft the email" opens the email part and moves the focus there; "Make it a task" sends the step's words and its why under one Idempotency-Key; "Call" opens call prep, or makes a call task without it. Fill in HubSpot keeps its preview, 5-second hold, Undo and Copy. A Viewer sees no action buttons; a person with no HubSpot user gets no HubSpot links and no tasks.
+    - `scripts/deal-page.js` checks it in Chromium with the tests' sample deal and no backend: 1,287px tall at 1280 by 800 (at most 1,300px), 1,245px at 1440 by 900, and on a phone the parts stack in order with nothing sideways or cut off. It found a real phone bug on the way: the header's facts ran off the screen. They now wrap between parts.
+    - **TBC at the look:**
+      - A row's source sits after its text ("· Call, 19 Oct"), not under it, which changes choice 6 for this page. Only "Do this week"'s sentence keeps its line under it. With a line under every row, the page was 1,566px.
+      - Tighter spacing to fit: 8px rows and 16px gaps. "Research report →" sits on the Since heading's row, and "N lines left out" joins the quiet review line.
+      - The header is the shared `PageHeader`, without its 65-character limit. "Fill in HubSpot" opens today's dialog, still titled "Update HubSpot?", which previews all the review's fills at once (the backend writes once a review).
+      - Words the plan doesn't give, like "All 8 checks clear", "last call 2 Nov, connected", "close date passed 11 Nov, 19 days ago", "Missing for this stage" with no stage, and "from the deal, its checks and 2 calls" (the plan's "its last 10 calls" can't be known from the data).
+    - **Left for the look:** in a missing row the call says "the call on 19 Oct 2026" beside source lines that say "Call, 19 Oct"; the suggested email is a box inside the email part; a wrapped source leaves its "·" at a line's end.
+  - **E (T3-4 and T3-6, the report page):** `8526715` and `ccdfe72`.
+    - The page answers "Should I call them, and can Contour win the job?": the header and its three buttons, the answer row with the likely project, Who they are, the six fit-out rows (each found or "Not found"), What changed, the side panel (Who to call, Growth, In HubSpot) and the bottom (Not known yet, How we scored it, All sources). A report saved before this plan says "Research again to add who to call and how they'd buy."
+    - `scripts/report-height.js` checks it in Chromium with made-up reports and no backend: 1,209px tall at 1280 by 800 for the fullest report, 1,259px for one not in HubSpot (its three buttons wrap under the title), at most 1,400px; on a phone nothing scrolls sideways or is cut off, and the side panel sits under the answer row.
+    - **TBC at the look:**
+      - Growth is the shared part's short form, as in call prep's quick look. The full part made the page 1,415px.
+      - The columns sit side by side from 1280px; under it the side panel moves under the answer row. At 1024px with the menu open, the fit-out rows were about 180px wide.
+      - The back button stays the shared "Back to Research", not "← Research". "researched 2 Dec by …" shows once, in the header line. The AI-made mark, the cost and the older-report line stay under the answer.
+      - Open call prep: for a company in HubSpot, the shared next step's rule; for one not in HubSpot, only for a Pass or a Director review. Add to HubSpot shows for any result, a Drop too. Research again is quiet beside Open call prep, an outline without it, and Navy when the report is older or the research failed.
+      - "Hires firms directly." is read from the `buys_strategy` booster when there is no red flag. Why now's next step and question are no longer on this page. Small amounts say "A$750K"; the lead card says "$750k".
+      - Words the plan doesn't give, like "about 7 m² a person", "in its office since 2015" and "No dated change found."
+    - **Left for the look:** the shared `SourceLink` sometimes clips its own underline when its text is cut short. The e2e fake backend's sample report has none of the new parts.
+  - **Checks on the joined branch:**
+    - Website: lint and types clean; 4,878 tests passed in 290 files, with no unhandled error; `npx tsc -b && npx vite build` passes.
+    - The join found one test that broke only when the lanes met: D's words test used Core Signal as a source with no name, and E's research words now name it. Fixed in the join (`1ed969d`).
+    - Bundle: the first visit is still 258 kB of JavaScript gzip (CSS 26 to 27 kB). The deal page's own file is 11 kB (was 6.8 kB), and the report page's 9.3 kB (was 4.1 kB).
+    - Both browser checks pass on the joined branch.
+    - Backend: ruff and the format check clean (734 files), mypy clean (683 files), the gates 3 passed (`RUN_GATES=1`), the fast tests 4,972 passed and 45 skipped. The integration tests ran on the joined backend after `0f54da5` (D and E change no backend file; since then only one test file changed): 2,071 passed, 46 skipped and 12 failed. 11 are the machine's: `test_profiles` (10, `COMPANIES.xlsx` isn't in the cloud) and `test_memory_limits` (1, the memory model's stand-in). The 12th, `test_rejudge_growth`'s read-only test, fails on `master` too.
+  - **Two failures from before this plan, fixed** (`7d6ac38`):
+    - `test_rejudge_growth`: its "Core Signal off" rules were today's rules, which list Core Signal since PLAN-V30 T2-6 (`c99b5ad`). They are now the shared `rules_without_coresignal`, and the file's 12 tests pass.
+    - `quick.test.tsx`: Sonner takes a dismissed toast away 200 ms later, on a timer of its own, which could fire after the file's window was gone. That was the unhandled error in the baseline and the lanes' runs. The file now waits for it at the end.
+  - **Page titles balance their lines** (`06e4b34`), as DESIGN.md's "Line breaks" says: lane D found a deal's long name left one word alone on a phone.
+  - **The known joins:** one migration head (`0040_v31_stages`, this plan has none); `engine openapi` and `npm run types` leave no change; the schema map matches but for LangGraph's 4 checkpoint tables, which the server makes at its first start (it never ran here); no new package; no key, `COMPANIES.xlsx` or `plan/shots/` in any commit; every lane's worktree is clean.
