@@ -167,6 +167,30 @@ describe('the words of a source line', () => {
     })
   })
 
+  it("keeps who talked on a deal review's call, and the deal checks as their own kind", () => {
+    // The deal review sends `who` since PLAN-V32 T2-3; an older review sends none, or null
+    const fromReview = {
+      id: 'C1',
+      kind: 'call' as const,
+      label: 'HubSpot call, 2 Nov 2026',
+      date: '2026-11-02',
+      url: null,
+      who: ' Priya Nair with Dana Reid ',
+    }
+    expect(plainSource(fromReview)).toEqual({
+      id: 'C1',
+      kind: 'call',
+      date: '2026-11-02',
+      url: null,
+      who: 'Priya Nair with Dana Reid',
+    })
+    expect(plainSource({ ...fromReview, who: null })).not.toHaveProperty('who')
+    expect(plainSource({ ...fromReview, who: '  ' })).not.toHaveProperty('who')
+    expect(sourceEntries([plainSource(fromReview)])[0]?.who).toBe('Priya Nair with Dana Reid')
+    const checks = plainSource({ id: 'F3', kind: 'checks', date: null, url: null })
+    expect(sourceLineWords([checks], TODAY)).toBe('Deal checks')
+  })
+
   it('has no line when the AI line cites nothing', () => {
     expect(sourceLineWords([], TODAY)).toBeNull()
   })
