@@ -573,10 +573,10 @@ describe.each([
     const quiet = document.querySelector<HTMLElement>('[data-slot=deal-reviewed]')
     if (!quiet) throw new Error('No quiet line')
     expect(quiet.querySelector('[data-slot=ai-made]')).not.toBeNull()
-    expect(quiet.querySelector('p')).toHaveTextContent(
-      'Written by AI from the deal, its checks and 1 call. Check it before you act. Reviewed today, 12:00 pm.',
+    // Then the lines left out, as before, in the same quiet words.
+    expect(quiet.querySelector('p')?.textContent).toBe(
+      'Written by AI from the deal, its checks and 1 call. Check it before you act. Reviewed today, 12:00 pm. 1 line left out: it had no source.',
     )
-    expect(within(quiet).getByText('1 line left out: it had no source.')).toBeInTheDocument()
     expect(factIdsShown(document.body)).toEqual([])
 
     // Ready: nothing is started, and nothing is read again, the deal's page neither.

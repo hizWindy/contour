@@ -75,13 +75,21 @@ export function FillMark({ line }: { line: DealFillLine }) {
  */
 export function FromCall({
   fill,
+  className,
 }: {
   fill: Pick<ReviewFill, 'called_on' | 'call_url' | 'source'>
+  /** `inline-flex` after a row's text. */
+  className?: string
 }) {
   const opens = useOpensHubSpot()
   const call = fill.called_on ? `the call on ${formatDate(fill.called_on)}` : 'a call'
   return (
-    <span className="flex flex-wrap items-center gap-x-1 text-caption text-muted-foreground">
+    <span
+      className={cn(
+        'flex flex-wrap items-center gap-x-1 text-caption text-muted-foreground',
+        className,
+      )}
+    >
       From{' '}
       {fill.call_url && opens ? (
         <SourceLink href={fill.call_url} label={call} />

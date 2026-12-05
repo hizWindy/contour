@@ -9,7 +9,8 @@
  * - **Up to 3 lines, newest first,** as the server orders them: "28 Nov · Started hiring 40 roles
  *   in Sydney. · jobs.example.com", the date short, then the source by name (Property Daily,
  *   Arealytics, Core Signal, HubSpot, Signal Hire) or a web page's site, linked in a new tab.
- * - **A "Research report" link** opens the report it came from.
+ * - **A "Research report" link,** at the end of the heading's row, opens the report it came
+ *   from. It sits there to keep "Do this week" short (TBC at the look).
  */
 import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import { Link } from 'react-router'
@@ -51,9 +52,18 @@ export function SinceLast({ since, today }: { since: SinceLastContact; today: st
   if (items.length === 0) return null
   return (
     <section aria-labelledby="deal-since" className="flex flex-col gap-1.5 text-ui">
-      <h3 id="deal-since" className="font-semibold">
-        {sinceTitle(since, today)}
-      </h3>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 id="deal-since" className="font-semibold">
+          {sinceTitle(since, today)}
+        </h3>
+        <Link
+          to={reportPath(since.report_id)}
+          className="inline-flex w-fit items-center gap-1 rounded-sm text-caption underline decoration-input underline-offset-4 hover:decoration-current"
+        >
+          {RESEARCH_REPORT}
+          <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" />
+        </Link>
+      </div>
       <ul className="flex flex-col gap-1">
         {items.map((item, index) => (
           <li
@@ -76,13 +86,6 @@ export function SinceLast({ since, today }: { since: SinceLastContact; today: st
           </li>
         ))}
       </ul>
-      <Link
-        to={reportPath(since.report_id)}
-        className="inline-flex w-fit items-center gap-1 rounded-sm text-caption underline decoration-input underline-offset-4 hover:decoration-current"
-      >
-        {RESEARCH_REPORT}
-        <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" />
-      </Link>
     </section>
   )
 }

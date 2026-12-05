@@ -123,7 +123,7 @@ export function ReviewPending({ view }: { view: ReviewView }) {
 
 /**
  * "Where it stands" (choice 13), the right half of "Do this week": up to 3 short points from the
- * calls, each with its plain source line. Before Claude's review, what it is doing instead.
+ * calls, each ending with its plain source line. Before Claude's review, what it is doing instead.
  */
 export function WhereItStands({ view }: { view: ReviewView }) {
   if (!view.ready) return <ReviewPending view={view} />
@@ -139,8 +139,8 @@ export function WhereItStands({ view }: { view: ReviewView }) {
       </h3>
       <ul className="flex flex-col gap-2 text-ui">
         {points.map((point, index) => (
-          <li key={`${String(index)}-${point.text}`} className="flex min-w-0 flex-col">
-            <Sourced text={point.text} ids={point.sources} sources={view.sources} />
+          <li key={`${String(index)}-${point.text}`} className="min-w-0">
+            <Sourced inline text={point.text} ids={point.sources} sources={view.sources} />
           </li>
         ))}
       </ul>
@@ -151,7 +151,7 @@ export function WhereItStands({ view }: { view: ReviewView }) {
 /**
  * The quiet line under a ready review (choice 16): the AI-made mark, what it read, when, and
  * Review again: "Written by AI from the deal, its checks and 3 calls. Check it before you act.
- * Reviewed today, 7:02 am." Then "2 lines left out: they had no source.", as before.
+ * Reviewed today, 7:02 am.", then "2 lines left out: they had no source.", as before.
  */
 export function ReviewedLine({ view }: { view: ReviewView }) {
   const review = view.ready
@@ -159,18 +159,16 @@ export function ReviewedLine({ view }: { view: ReviewView }) {
   const read = readFromWords(callsRead(review), review.report_used)
   const when = reviewedWords(review.finished_at ?? review.created_at)
   const dropped = view.body?.dropped ?? 0
+  const words = `${read}. ${CHECK_BEFORE_ACT} ${when}${dropped > 0 ? ` ${droppedWords(dropped)}` : ''}`
   return (
-    <div data-slot="deal-reviewed" className="flex flex-col gap-1 border-t pt-3">
+    <div data-slot="deal-reviewed" className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <p className="text-caption text-muted-foreground">
-          <AiMadeMark brief className="align-top" /> {`${read}. ${CHECK_BEFORE_ACT} ${when}`}
+        <p className="min-w-0 flex-1 basis-80 text-caption text-muted-foreground">
+          <AiMadeMark brief className="align-top" /> {words}
         </p>
         {view.canStart ? <AgainButton view={view} /> : null}
       </div>
       <Refused view={view} />
-      {dropped > 0 ? (
-        <p className="text-caption text-muted-foreground">{droppedWords(dropped)}</p>
-      ) : null}
     </div>
   )
 }

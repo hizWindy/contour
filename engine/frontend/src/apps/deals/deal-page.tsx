@@ -25,7 +25,7 @@
  */
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Briefcase, CalendarX2 } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { dealQueryOptions, useDeal, type DealPageQuery } from '@/api/hooks/deals'
 import type { DealLink, DealOut } from '@/api/types'
@@ -213,11 +213,13 @@ function HeaderLine({ deal, today }: { deal: DealOut; today: string }) {
   return (
     <span data-slot="deal-line">
       {parts.map(({ key, part }, index) => (
-        <span key={key} className="whitespace-nowrap">
-          {index > 0 ? <span aria-hidden="true">{' · '}</span> : null}
+        <Fragment key={key}>
+          {/* The dot stays with the part before it, so a phone breaks the line after it. */}
+          {index > 0 ? <span aria-hidden="true">{'\u00a0· '}</span> : null}
           {index > 0 ? <span className="sr-only">, </span> : null}
-          {part}
-        </span>
+          {/* A company's name may be long, so it may wrap; the other parts are short and don't. */}
+          <span className={key === 'company' ? undefined : 'whitespace-nowrap'}>{part}</span>
+        </Fragment>
       ))}
     </span>
   )
@@ -269,7 +271,7 @@ function DealView({ deal, holdMs = HOLD_MS }: { deal: DealOut; holdMs?: number }
         onTask={tasks.open}
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div data-slot="deal-left" className="flex min-w-0 flex-col gap-6">
+        <div data-slot="deal-left" className="flex min-w-0 flex-col gap-4">
           <NextSteps
             deal={deal}
             view={view}
@@ -363,7 +365,7 @@ function DealPageContent() {
   const place = data ? placeWords(data.position, data.total) : null
   const listSearch = writeDeals({ ...state, page: 0 }).toString()
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div data-slot="deal-page" className="flex min-w-0 flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <BackToDeals to={`/deals${listSearch ? `?${listSearch}` : ''}`} cameFromHere={!fromLink} />
         {data ? (

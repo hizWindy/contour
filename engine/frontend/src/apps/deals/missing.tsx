@@ -3,10 +3,10 @@
  * PLAN-V29's "What's missing" and "Update HubSpot": one row for each must-have field the deal has
  * empty (`DealOut.missing`), with what the calls found and a button.
  *
- * - **What the calls found** is the review's `missing` line for that field, with its plain source
- *   line: "Decision maker tagged: Tom Hale, CFO, named on the 19 Oct call". A review fill for the
- *   field shows in its row, with its call. A fill for an empty field that isn't a must-have gets a
- *   row of its own.
+ * - **What the calls found** is the review's `missing` line for that field, then its plain source
+ *   line: "Decision maker tagged: Tom Hale, CFO, named on the 19 Oct call · Call, 19 Oct". A review
+ *   fill for the field shows in its row, with its call. A fill for an empty field that isn't a
+ *   must-have gets a row of its own.
  * - **A field the review can fill** gets **Fill in HubSpot**: today's flow (`fills.tsx`), with its
  *   preview, 5-second hold, Undo and empty fields only, and Copy while writing is off. A review
  *   writes HubSpot once, so the dialog holds all of the review's fills, whichever row opened it.
@@ -24,7 +24,6 @@ import { ArrowUpRight, PenLine } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { DealFillLine, DealOut } from '@/api/types'
 import { useOpensHubSpot } from '@/auth/hubspot-user'
-import { SourceLine } from '@/components/sources'
 import { Button } from '@/components/ui/button'
 import { focusIfThere } from '@/lib/focus'
 import { HOLD_MS } from '@/lib/hold'
@@ -33,7 +32,7 @@ import { FillMark, FillsDialog, FromCall } from './fills'
 import { missingRowsOf } from './page-data'
 import { plainSourcesOf, sentFills } from './review-data'
 import type { ReviewView } from './review-view'
-import { Sourced } from './sources'
+import { SourceAfter, Sourced } from './sources'
 import { FILL_IN_HUBSPOT, missingTitle, NEW_TAB, OPEN_IN_HUBSPOT } from './words'
 
 function OpenInHubSpot({ href }: { href: string }) {
@@ -88,18 +87,25 @@ export function MissingPart({
               <li
                 key={row.field}
                 data-field={row.field}
-                className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+                className="flex flex-col gap-2 px-4 py-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
               >
                 <div className="flex min-w-0 flex-col gap-0.5 text-ui">
-                  <span id={id}>
-                    <span className="font-semibold">{row.label}</span>
-                    {text ? `: ${text}` : null}
-                  </span>
-                  {row.line ? (
-                    <SourceLine sources={plainSourcesOf(row.line.sources, view.sources)} />
-                  ) : row.fill ? (
-                    <FromCall fill={row.fill} />
-                  ) : null}
+                  <p className="min-w-0">
+                    <span id={id}>
+                      <span className="font-semibold">{row.label}</span>
+                      {text ? `: ${text}` : null}
+                    </span>
+                    {row.line ? (
+                      <SourceAfter sources={plainSourcesOf(row.line.sources, view.sources)} />
+                    ) : row.fill ? (
+                      <>
+                        <span aria-hidden="true" className="text-caption text-muted-foreground">
+                          {'\u00a0· '}
+                        </span>
+                        <FromCall fill={row.fill} className="inline-flex" />
+                      </>
+                    ) : null}
+                  </p>
                   {done ? <FillMark line={done} /> : null}
                 </div>
                 <div className="flex shrink-0 empty:hidden">
@@ -132,7 +138,7 @@ export function MissingPart({
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-ui">
           {lines.map((line, index) => (
             <li key={`${String(index)}-${line.text}`}>
-              <Sourced text={line.text} ids={line.sources} sources={view.sources} />
+              <Sourced inline text={line.text} ids={line.sources} sources={view.sources} />
             </li>
           ))}
         </ul>

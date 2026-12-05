@@ -58,7 +58,7 @@ export function DoThisWeek({
       data-slot="deal-week"
       className={cn('grid gap-0 py-0', hasRight && 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]')}
     >
-      <div data-half="action" className="flex min-w-0 flex-col gap-3 p-4 sm:p-5">
+      <div data-half="action" className="flex min-w-0 flex-col gap-3 p-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <RatingMark rating={deal.deal.rating} />
           <h2 id="deal-week-title" className="text-section font-semibold">
@@ -104,7 +104,7 @@ export function DoThisWeek({
       {hasRight ? (
         <div
           data-half="stands"
-          className="flex min-w-0 flex-col gap-3 border-t p-4 sm:p-5 lg:border-t-0 lg:border-l"
+          className="flex min-w-0 flex-col gap-3 border-t p-4 lg:border-t-0 lg:border-l"
         >
           <WhereItStands view={view} />
         </div>

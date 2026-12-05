@@ -1,8 +1,9 @@
 /**
  * The left column's first two parts on a deal's page (PLAN-V32 choice 14):
  *
- * - **Next steps:** up to 3 rows, each with the step, one quiet line of why, its plain source line
- *   and its own button (`actions.tsx`, an outline: the Navy one is "Do this week"'s). Like "Send
+ * - **Next steps:** up to 3 rows, each with the step, one quiet line of why that ends with its
+ *   plain source line, and its own button (`actions.tsx`, an outline: the Navy one is "Do this
+ *   week"'s). Like "Send
  *   the revised proposal with a Green Star option." / "They asked about Green Star on the 19 Oct
  *   call." / Draft the email. Before Claude's review, the quick review's steps (the other flags'
  *   actions, then the playbook's), each with Make it a task.
@@ -10,13 +11,27 @@
  *   line. None before Claude's review, or on a review saved before PLAN-V32.
  */
 import type { DealOut } from '@/api/types'
-import { SourceLine } from '@/components/sources'
+import { SourceLine, type PlainSource } from '@/components/sources'
 import { StepButton } from './actions'
 import { actionPlanOf, stepsOf, type ActionAccess, type OpenTask } from './page-data'
 import { plainSourcesOf } from './review-data'
 import type { ReviewView } from './review-view'
-import { Sourced } from './sources'
+import { SourceAfter, Sourced } from './sources'
 import { ASK_NEXT, NEXT_STEPS } from './words'
+
+/**
+ * A step's one quiet line under it: its why, then its plain source line, "They asked about Green
+ * Star on the 19 Oct call. · Call, 19 Oct". The source line wraps under the why when it doesn't fit.
+ */
+function QuietLine({ why, sources }: { why: string | undefined; sources: PlainSource[] }) {
+  if (!why) return <SourceLine sources={sources} />
+  return (
+    <span className="text-caption text-muted-foreground">
+      {why}
+      <SourceAfter sources={sources} />
+    </span>
+  )
+}
 
 export function NextSteps({
   deal,
@@ -45,12 +60,11 @@ export function NextSteps({
           return (
             <li
               key={`${String(index)}-${step.text}`}
-              className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+              className="flex flex-col gap-2 px-4 py-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
             >
               <div className="flex min-w-0 flex-col gap-0.5 text-ui">
                 <span id={id}>{step.text}</span>
-                {why ? <span className="text-caption text-muted-foreground">{why}</span> : null}
-                <SourceLine sources={plainSourcesOf(step.sources, view.sources)} />
+                <QuietLine why={why} sources={plainSourcesOf(step.sources, view.sources)} />
               </div>
               <div className="flex shrink-0 empty:hidden">
                 <StepButton
@@ -81,7 +95,7 @@ export function AskNext({ view }: { view: ReviewView }) {
       <ul className="flex list-disc flex-col gap-1.5 pl-5 text-ui">
         {questions.map((question, index) => (
           <li key={`${String(index)}-${question.text}`}>
-            <Sourced text={question.text} ids={question.sources} sources={view.sources} />
+            <Sourced inline text={question.text} ids={question.sources} sources={view.sources} />
           </li>
         ))}
       </ul>
