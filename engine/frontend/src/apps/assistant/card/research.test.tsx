@@ -5,6 +5,8 @@
  * - the card shows what we know, each line with its source, and the cost line;
  * - Enter, "yes" (said after a spoken command, or in a long conversation) or a tap starts a run of
  *   one company, and the POST carries the company, its key, its city and the words as said;
+ * - a spoken "yes" waits 5 seconds with Undo first (from PLAN-V33 T2-6's check): Undo, Esc or
+ *   closing the card in them starts nothing;
  * - the card closes at once, and a new command can be given while the run goes on;
  * - each finding shows as it arrives, one line with its source; the end says "Done: Northwind is a
  *   B lead." with "Open the lead card" and "Add to HubSpot";
@@ -29,6 +31,7 @@ import type { AssistantChoice, AssistantCommand, AssistantResearch, RunEvent } f
 import { FakeMic } from '@/apps/companies/call-notes/mic/fake-mic'
 import { FakeEventSource } from '@/test/fake-event-source'
 import { mockApi, TEST_RUN_ID, type Call } from '@/test/mock-api'
+import { HOLD_MS } from '@/lib/hold'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import VoiceBar from '../voice/bar'
@@ -46,6 +49,9 @@ import { closeCard, openCard } from './store'
 const RESEARCH = '/api/v1/companies/assistant/research'
 const LEAD_ID = '6a1f0000-0000-4000-8000-000000000001'
 const QUESTION = 'Research Northwind? About US$0.38.'
+const LISTENING_YES = "Listening. Say 'yes', or press Enter."
+/** The 5 seconds a spoken "yes" waits, as the line beside Undo says them at the start. */
+const STARTING = 'Starting research in 5 s.'
 
 function research(change: Partial<AssistantResearch> = {}): AssistantResearch {
   return {
@@ -214,6 +220,19 @@ function show(
 
 async function card() {
   return screen.findByRole('dialog')
+}
+
+async function wait(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms)
+  })
+}
+
+/** The card's own mic is on. */
+async function micOn(mic: FakeMic) {
+  await waitFor(() => {
+    expect(mic.tools.at(-1)?.started).toBe(true)
+  })
 }
 
 /** The run's stream, once the tray has opened it. */
@@ -752,33 +771,50 @@ describe.each([
 // --- "yes" by voice ------------------------------------------------------------------------------
 
 describe('"yes" by voice', () => {
-  it('after a spoken command, "yes" starts the run', async () => {
+  it('after a spoken command, "yes" waits 5 seconds with Undo, then starts the run', async () => {
+    vi.useFakeTimers(CLOCK)
     const { mic, posts } = show(researchCommand(), { source: 'mic' })
     const found = await card()
-    const strip = await within(found).findByText("Listening. Say 'yes', or press Enter.")
+    const strip = await within(found).findByText(LISTENING_YES)
     // No countdown: it listens while the card is open (PLAN-V33 choice 13).
     expect(
       strip.closest('[data-slot=card-listen]')?.querySelector('[data-slot=countdown-bar]'),
     ).toBeNull()
-    expect(found).toHaveAccessibleDescription("Listening. Say 'yes', or press Enter.")
-    await waitFor(() => {
-      expect(mic.tools.at(-1)?.started).toBe(true)
-    })
+    expect(found).toHaveAccessibleDescription(LISTENING_YES)
+    await micOn(mic)
     act(() => {
       mic.say('Yes.')
     })
+    // A "yeah" misheard in a room that talks costs nothing: 5 seconds with Undo first (T2-6).
+    const undo = await within(found).findByRole('button', { name: 'Undo' })
+    await waitFor(() => {
+      expect(undo).toHaveFocus()
+    })
+    expect(undo).toHaveAccessibleDescription(STARTING)
+    expect(within(found).getByText(STARTING, { selector: '[aria-hidden]' })).toBeInTheDocument()
+    expect(within(found).queryByRole('button', { name: 'Start research' })).toBeNull()
+    // The card's own mic stops as the hold starts.
+    await waitFor(() => {
+      expect(mic.live()).toBe(0)
+    })
+    expect(found.querySelector('[data-slot=card-listen]')).toBeNull()
+    expect(found).not.toHaveAccessibleDescription(LISTENING_YES)
+    await wait(HOLD_MS - 2000)
+    expect(posts()).toHaveLength(0)
+    await wait(2000)
     await waitFor(() => {
       expect(posts()).toHaveLength(1)
     })
-    expect(mic.live()).toBe(0)
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
   })
 
   it('"yes" after other words starts it too, and keys and clicks don’t end the listening (PLAN-V33 T2-5)', async () => {
+    vi.useFakeTimers(CLOCK)
     const { mic, posts, user } = show(researchCommand(), { source: 'mic' })
     const found = await card()
-    await waitFor(() => {
-      expect(mic.tools.at(-1)?.started).toBe(true)
-    })
+    await micOn(mic)
     await user.keyboard('{Tab}')
     await user.click(found.querySelector<HTMLElement>('[data-slot=research-question]') ?? found)
     act(() => {
@@ -788,22 +824,90 @@ describe('"yes" by voice', () => {
       mic.say("Don't start it yet")
     })
     expect(posts()).toHaveLength(0)
-    expect(within(found).getByText("Listening. Say 'yes', or press Enter.")).toBeInTheDocument()
+    expect(within(found).getByText(LISTENING_YES)).toBeInTheDocument()
     act(() => {
       mic.say('OK. Yes.')
     })
+    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    expect(posts()).toHaveLength(0)
+    await wait(HOLD_MS)
     await waitFor(() => {
       expect(posts()).toHaveLength(1)
     })
     expect(mic.tools).toHaveLength(1)
   })
 
+  it('Undo in the 5 seconds starts nothing: the card stays, its mic is over, and Enter starts at once', async () => {
+    vi.useFakeTimers(CLOCK)
+    const { mic, posts, user } = show(researchCommand(), { source: 'mic' })
+    const found = await card()
+    await micOn(mic)
+    act(() => {
+      mic.say('Yeah.')
+    })
+    await user.click(await within(found).findByRole('button', { name: 'Undo' }))
+    const start = within(found).getByRole('button', { name: 'Start research' })
+    await waitFor(() => {
+      expect(start).toHaveFocus()
+    })
+    await wait(HOLD_MS)
+    expect(posts()).toHaveLength(0)
+    expect(screen.getByRole('dialog', { name: QUESTION })).toBeInTheDocument()
+    // The rep is at the screen: the card's own mic stays off, so the room can't start it again.
+    expect(mic.live()).toBe(0)
+    expect(found.querySelector('[data-slot=card-listen]')).toBeNull()
+    await user.keyboard('{Enter}')
+    await waitFor(() => {
+      expect(posts()).toHaveLength(1)
+    })
+  })
+
+  it('Enter away from Undo starts nothing in the 5 seconds; Esc undoes, and the card stays', async () => {
+    vi.useFakeTimers(CLOCK)
+    const { mic, posts, user } = show(researchCommand(), { source: 'mic' })
+    const found = await card()
+    await micOn(mic)
+    act(() => {
+      mic.say('Yes.')
+    })
+    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    await user.click(found.querySelector<HTMLElement>('[data-slot=research-question]') ?? found)
+    await user.keyboard('{Enter}')
+    expect(posts()).toHaveLength(0)
+    expect(within(found).getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    const start = await within(found).findByRole('button', { name: 'Start research' })
+    await waitFor(() => {
+      expect(start).toHaveFocus()
+    })
+    await wait(HOLD_MS)
+    expect(posts()).toHaveLength(0)
+    expect(screen.getByRole('dialog', { name: QUESTION })).toBeInTheDocument()
+  })
+
+  it('the card closed in the 5 seconds starts nothing', async () => {
+    vi.useFakeTimers(CLOCK)
+    const { mic, posts } = show(researchCommand(), { source: 'mic' })
+    const found = await card()
+    await micOn(mic)
+    act(() => {
+      mic.say('Yes.')
+    })
+    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    act(() => {
+      closeCard()
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    await wait(HOLD_MS + 1000)
+    expect(posts()).toHaveLength(0)
+  })
+
   it('"cancel" closes the card and starts nothing', async () => {
     const { mic, posts } = show(researchCommand(), { source: 'mic' })
     await card()
-    await waitFor(() => {
-      expect(mic.tools.at(-1)?.started).toBe(true)
-    })
+    await micOn(mic)
     act(() => {
       mic.say('cancel')
     })
@@ -818,7 +922,8 @@ describe('"yes" in a conversation, and once it stops (PLAN-V33 T2-5)', () => {
   /** A turn ends after a short pause; nothing else ends the conversation by itself here. */
   const TALK: Partial<Times> = { pause: 50, longPause: 50, quiet: 600_000, turn: 600_000 }
 
-  it('opens no mic of its own while the conversation listens; once it stops, it listens with its own', async () => {
+  /** The voice bar on the Assistant page, in a long conversation: "Research Northwind" asks. */
+  async function talkToBar() {
     vi.useFakeTimers(CLOCK)
     setKeepListening(true)
     const mic = new FakeMic()
@@ -841,10 +946,9 @@ describe('"yes" in a conversation, and once it stops (PLAN-V33 T2-5)', () => {
       act(() => {
         mic.say(words)
       })
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(TALK.pause ?? 0)
-      })
+      await wait(TALK.pause ?? 0)
     }
+    const posts = () => calls.filter((call) => call.path === RESEARCH && call.method === 'POST')
     act(() => {
       openVoiceBar()
     })
@@ -857,14 +961,17 @@ describe('"yes" in a conversation, and once it stops (PLAN-V33 T2-5)', () => {
     await waitFor(() => {
       expect(found.querySelector('[data-slot=listening-pill]')).not.toBeNull()
     })
+    return { mic, posts, turn, found }
+  }
+
+  it('opens no mic of its own while the conversation listens; once it stops, it listens with its own', async () => {
+    const { mic, posts, turn, found } = await talkToBar()
     expect(found.querySelector('[data-slot=card-listen]')).toBeNull()
     expect(mic.tools).toHaveLength(1)
     // "That's all": the conversation stops, and the card's own listening takes over.
     await turn("That's all")
     await waitFor(() => {
-      expect(found.querySelector('[data-slot=card-listen]')).toHaveTextContent(
-        "Listening. Say 'yes', or press Enter.",
-      )
+      expect(found.querySelector('[data-slot=card-listen]')).toHaveTextContent(LISTENING_YES)
     })
     await waitFor(() => {
       expect(mic.tools[1]?.started).toBe(true)
@@ -874,11 +981,42 @@ describe('"yes" in a conversation, and once it stops (PLAN-V33 T2-5)', () => {
     act(() => {
       mic.say('Yes.')
     })
+    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    expect(posts()).toHaveLength(0)
+    await wait(HOLD_MS)
     await waitFor(() => {
-      expect(calls.filter((call) => call.path === RESEARCH && call.method === 'POST')).toHaveLength(
-        1,
-      )
+      expect(posts()).toHaveLength(1)
     })
+  })
+
+  it('"yes" said to the conversation waits 5 seconds with Undo too, and starts once they are over', async () => {
+    const { posts, turn, found } = await talkToBar()
+    await turn('Yes')
+    const undo = await within(found).findByRole('button', { name: 'Undo' })
+    await waitFor(() => {
+      expect(undo).toHaveFocus()
+    })
+    // Said again while it waits: still one hold, and one run.
+    await turn('Yes')
+    expect(posts()).toHaveLength(0)
+    await wait(HOLD_MS)
+    await waitFor(() => {
+      expect(posts()).toHaveLength(1)
+    })
+    await wait(HOLD_MS)
+    expect(posts()).toHaveLength(1)
+  })
+
+  it('"cancel" said to the conversation in the 5 seconds closes the card, and nothing starts', async () => {
+    const { posts, turn, found } = await talkToBar()
+    await turn('Yes')
+    expect(await within(found).findByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    await turn('cancel')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: QUESTION })).toBeNull()
+    })
+    await wait(HOLD_MS + 1000)
+    expect(posts()).toHaveLength(0)
   })
 })
 

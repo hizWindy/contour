@@ -19,6 +19,12 @@
  *   open, as the review card does for "send it" (PLAN-V33 choice 13). While a long conversation's
  *   mic is on, its ear reads each turn first, with no AI, and the voice bar shrinks to its pill
  *   beside the card; if the conversation stops, the card's own listening takes over.
+ * - **A spoken "yes" waits 5 seconds** with Undo, as every send does (`lib/hold.ts`, from PLAN-V33
+ *   T2-6's check): a "yeah" misheard in a room that talks costs nothing. It is the hold inside a
+ *   dialog (Results' bulk add, a deal's tasks): "Starting research in 5 s." and Undo, which takes
+ *   the focus. Undo, or Esc, starts nothing and comes back to the question, with Start research
+ *   focused; closing the card, or the page, starts nothing either. The card's own mic stops as the
+ *   hold starts. Enter and a tap on Start research still start at once.
  * - **A refusal** (403, 409, 422, 503) shows the problem's own plain words, and nothing starts.
  */
 import { Search } from 'lucide-react'
@@ -38,10 +44,12 @@ import type { MicEnv } from '@/apps/companies/call-notes/mic/session'
 import { pickEngine } from '@/apps/companies/call-notes/mic/voice-engine'
 import type { VoiceToolMaker } from '@/apps/companies/call-notes/mic/voice-tool'
 import { useCan } from '@/auth/can'
+import { Countdown } from '@/components/countdown'
 import { MicSheet, MicSheetTitle } from '@/components/motion/mic-sheet'
 import { SourceLink } from '@/components/source-link'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
+import { runHold, type HoldTimer } from '@/lib/hold'
 import type { BarSession, CardTook } from '../voice/bar-session'
 import { failed, ok, unsure, type Reply } from '../voice/live/bridge'
 import { RESEARCH_CANCELLED } from '../voice/live/words'
@@ -62,11 +70,12 @@ import {
   sayYesWords,
   START_RESEARCH,
   startedWords,
+  startingIn,
   WHAT_WE_KNOW,
 } from './research-words'
 import { SuggestPart } from './suggest'
 import { CARD_TIMES, type CardTimes } from './times'
-import { CANCEL, COMPANY, PICK_ONE, WHICH_COMPANY, whichWords } from './words'
+import { CANCEL, COMPANY, PICK_ONE, UNDO, WHICH_COMPANY, whichWords } from './words'
 
 /** The card's width, as the review card's. */
 const WIDTH = 'w-[min(32rem,calc(100vw-2rem))]'
@@ -92,6 +101,13 @@ type Stage =
   | { kind: 'choose'; level: 'likely' | 'unsure' }
   | { kind: 'checking' }
   | { kind: 'settled'; research: AssistantResearch; key: string }
+
+/** The 5 seconds after a spoken "yes": its clock, and how it ends, for live voice's answer. */
+interface SpokenHold {
+  timer: HoldTimer
+  outcome: Promise<Reply>
+  settle: (reply: Reply | Promise<Reply>) => void
+}
 
 /** The problem's own plain words: its title, then what to do. */
 function problemLine(error: unknown): string {
@@ -159,9 +175,11 @@ export function ResearchCard({
   const root = useRef<HTMLDivElement>(null)
   const startButton = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
+  const undoButton = useRef<HTMLButtonElement>(null)
   // The pill's hint while the conversation listens; the card's own strip once it listens itself.
   const listenId = useId()
   const stripId = useId()
+  const holdId = useId()
   const reading = useRef<AbortController | null>(null)
 
   const research = stage.kind === 'settled' ? stage.research : null
@@ -266,13 +284,74 @@ export function ResearchCard({
     startRef.current = start
   })
 
+  // The card's own listening (below) is over for good: 2 minutes with no words, a hidden tab, a mic
+  // that failed, or a spoken "yes" that started the hold.
+  const [listenOver, setListenOver] = useState(false)
+
+  // A spoken "yes" waits 5 seconds with Undo first (from PLAN-V33 T2-6's check): a "yeah" misheard
+  // in a room that talks is undone before anything is spent. Enter and a tap start at once.
+  const [held, setHeld] = useState(false)
+  const holdRef = useRef<SpokenHold | null>(null)
+  /** Starts the hold, or gives the one running: how it ends, for live voice. Null: no start. */
+  const holdStart = (): Promise<Reply> | null => {
+    if (holdRef.current) return holdRef.current.outcome
+    if (stage.kind !== 'settled' || !canStart || starting) return null
+    let settle: SpokenHold['settle'] = () => undefined
+    const outcome = new Promise<Reply>((resolve) => {
+      settle = resolve
+    })
+    const timer = runHold({
+      ms: t.hold,
+      // Every way out takes the countdown away, a page put away in the 5 seconds (`pagehide`) too.
+      onEnd: () => {
+        holdRef.current = null
+        setHeld(false)
+      },
+      send: () => {
+        startRef.current()
+        settle(startedRef.current ?? ok(CHECKING))
+      },
+      onUndo: () => {
+        settle(ok(RESEARCH_CANCELLED))
+      },
+    })
+    holdRef.current = { timer, outcome, settle }
+    setHeld(true)
+    // The card's own mic stops here, for good: after an Undo the rep is at the screen, and the room
+    // can't start it again.
+    setListenOver(true)
+    return outcome
+  }
+  const holdStartRef = useRef(holdStart)
+  useLayoutEffect(() => {
+    holdStartRef.current = holdStart
+  })
+  // Closing the card, or the page, in the 5 seconds starts nothing.
+  useEffect(() => {
+    if (!open) return undefined
+    return () => {
+      const hold = holdRef.current
+      hold?.timer.stop()
+      hold?.settle(ok(RESEARCH_CANCELLED))
+    }
+  }, [open])
+  // The focus follows the hold, as in the other dialogs: Undo while it runs, then Start research.
+  const wasHeld = useRef(false)
+  useEffect(() => {
+    const before = wasHeld.current
+    wasHeld.current = held
+    if (held) undoButton.current?.focus()
+    else if (before) startButton.current?.focus()
+  }, [held])
+  const undo = (): void => {
+    holdRef.current?.timer.undo()
+  }
+
   // After a spoken command, the card listens for "yes" or "cancel" while it is open (as the review
   // card's "send it", PLAN-V33 choice 13), once the voice tool is known and can run here. One mic
   // at a time: while the voice bar's mic is on (its pill shows), its ear reads the turns instead
   // (below), and once it stops, the card's own listening takes over.
   const tool = voiceToolOf(options.data)
-  // Over for good: 2 minutes with no words, a hidden tab, or a mic that failed.
-  const [listenOver, setListenOver] = useState(false)
   const pillShown = pill !== null && micIsOn(pill.snapshot)
   const canListen =
     source === 'mic' &&
@@ -289,7 +368,7 @@ export function ResearchCard({
     if (!listening) return undefined
     const stop = listenForSendIt({
       onSend: () => {
-        startRef.current()
+        void holdStartRef.current()
       },
       onCancel: () => {
         closeRef.current()
@@ -336,9 +415,13 @@ export function ResearchCard({
         return { line: null, reply: ok(RESEARCH_CANCELLED) }
       }
       if (answer === 'start' && canStart) {
-        startRef.current()
-        return { line: null, reply: startedRef.current ?? ok(CHECKING) }
+        // It waits 5 seconds with Undo, as the card's own mic does: live voice hears how it ended.
+        const outcome = holdStartRef.current()
+        return { line: null, reply: outcome ?? startedRef.current ?? ok(CHECKING) }
       }
+      // Other words while it waits: the countdown on the card says what happens.
+      const waiting = holdRef.current?.outcome
+      if (waiting) return { line: null, reply: waiting }
       if (canStart) return { line: sayYesWords(name), reply: unsure(sayYesWords(name)) }
       // Still reading what we know about a pick: it says so, and asks nothing yet.
       if (stage.kind === 'checking') return { line: null, reply: unsure(CHECKING) }
@@ -375,6 +458,11 @@ export function ResearchCard({
     const target = event.target instanceof Element ? event.target : null
     // On another button or a link, Enter does what that does.
     if (target?.closest('button, a') && target.closest('button') !== startButton.current) return
+    if (held) {
+      // While a spoken "yes" waits, Enter elsewhere does nothing: Undo has the focus.
+      event.preventDefault()
+      return
+    }
     if (stage.kind === 'settled' && canStart) {
       event.preventDefault()
       start()
@@ -410,6 +498,12 @@ export function ResearchCard({
         if (!next) onClose()
       }}
       onKeyDown={onKeyDown}
+      onEscapeKeyDown={(event) => {
+        // Esc in the 5 seconds undoes, as Undo does: the card stays, and nothing starts.
+        if (!held) return
+        event.preventDefault()
+        undo()
+      }}
       describedBy={listening ? stripId : undefined}
       onOpenAutoFocus={(event) => {
         event.preventDefault()
@@ -476,18 +570,38 @@ export function ResearchCard({
           {listening ? <ListenStrip id={stripId} words={LISTENING_YES} /> : null}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3">
-          <Button
-            ref={canStart ? undefined : closeButton}
-            type="button"
-            variant="outline"
-            size="sm"
-            className="touch:h-11"
-            aria-keyshortcuts="Escape"
-            onClick={onClose}
-          >
-            {canStart || stage.kind !== 'settled' ? CANCEL : CLOSE}
-          </Button>
-          {canStart ? (
+          {held ? (
+            <>
+              <div id={holdId} className="min-w-0 flex-1 text-ui">
+                <Countdown ms={t.hold} words={startingIn} slot="research-hold" />
+              </div>
+              <Button
+                ref={undoButton}
+                type="button"
+                variant="outline"
+                size="sm"
+                className="touch:h-11"
+                aria-describedby={holdId}
+                aria-keyshortcuts="Escape"
+                onClick={undo}
+              >
+                {UNDO}
+              </Button>
+            </>
+          ) : (
+            <Button
+              ref={canStart ? undefined : closeButton}
+              type="button"
+              variant="outline"
+              size="sm"
+              className="touch:h-11"
+              aria-keyshortcuts="Escape"
+              onClick={onClose}
+            >
+              {canStart || stage.kind !== 'settled' ? CANCEL : CLOSE}
+            </Button>
+          )}
+          {canStart && !held ? (
             <Button
               ref={startButton}
               type="button"
