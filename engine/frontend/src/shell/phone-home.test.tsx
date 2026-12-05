@@ -133,6 +133,10 @@ describe('Home on a phone (390px, PLAN-V33 T5-2)', () => {
     expect(follows(needsYou(), quickActions())).toBe(true)
     expect(follows(quickActions(), yourWork())).toBe(true)
     expect(follows(yourWork(), cost)).toBe(true)
+    // Its link to Admin is 44px tall on touch, as everything you tap (choice 39).
+    expect(
+      within(cost).getByRole('link', { name: 'Open Runs and cost in Admin' }).className,
+    ).toContain('touch:min-h-11')
     // None of the laptop's parts: its cards, and "To be developed", which is in the Menu.
     expect(screen.queryByRole('region', { name: 'Lead Finder' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Companies' })).toBeNull()
