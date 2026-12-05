@@ -5,6 +5,9 @@
  * (`apps/companies/deals/service.py`, `review.py`, `update.py`). Made-up names only
  * (`fixtures.ts`).
  *
+ * A deal's page has the fixture's parts (`dealOut`), with any of a test's own (`pages`), like the
+ * sample deal's (PLAN-V32 T2-4). The reviews it starts end as `readyReview`, in PLAN-V32's shape.
+ *
  * The list and a deal's page take PLAN-V31 T5-1's `sort` (newest first unless `rating`) and
  * `flag` (one check's id; any other is the backend's 422), and the list adds up its `groups`
  * after the words and the flag, before the rating, as the backend does.
@@ -88,10 +91,11 @@ export const DAY_CAP: Refusal = {
 export interface DealServer {
   sent: Sent[]
   /**
-   * Sign-in off (everything open), a Viewer with the Deals tick, or a staff member with the Deals
-   * tick whose account is marked "No HubSpot user" (PLAN-V23 T3-1).
+   * Sign-in off (everything open), a Viewer with the Deals tick, a staff member with the Deals
+   * tick whose account is marked "No HubSpot user" (PLAN-V23 T3-1), or a staff member with the
+   * Deals tick alone, so no call prep (PLAN-V32 choice 18).
    */
-  signIn: 'off' | 'viewer' | 'no_hubspot_user'
+  signIn: 'off' | 'viewer' | 'no_hubspot_user' | 'staff'
   owners: DealOwners | 'fail'
   /** Every active deal, in the server's order: red, then amber, then green. */
   deals: DealRow[]
@@ -422,6 +426,7 @@ async function respond(server: DealServer, request: Request): Promise<Response> 
   if (path === '/api/v1/auth/me') {
     if (server.signIn === 'viewer') return signedIn({ role: 'viewer' })
     if (server.signIn === 'no_hubspot_user') return signedIn({ role: 'staff', hubspot: 'none' })
+    if (server.signIn === 'staff') return signedIn({ role: 'staff' })
     return Response.json({ auth_required: false, user: null, session: null })
   }
   if (path === `${DEALS_PATH}/owners`) {

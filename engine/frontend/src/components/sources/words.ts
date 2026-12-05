@@ -118,15 +118,26 @@ export const MAX_KINDS = 3
 
 /**
  * A page's own source (the deal review's `ReviewSource`, call prep's and the pre-read's
- * `PrepSource`) in the plain shape: its kind and date as the server sends them, never its label.
+ * `PrepSource`) in the plain shape: its kind, its date and, for a call, who talked, as the server
+ * sends them, never its label. The deal review sends `who` since PLAN-V32 T2-3 (null on an older
+ * review); call prep and the pre-read send none.
  */
 export function plainSource(source: {
   id: string
   kind: SourceKind
   date: string | null
   url: string | null
+  who?: string | null
 }): PlainSource {
-  return { id: source.id, kind: source.kind, date: source.date, url: source.url }
+  const plain: PlainSource = {
+    id: source.id,
+    kind: source.kind,
+    date: source.date,
+    url: source.url,
+  }
+  const who = source.who?.trim()
+  if (who) plain.who = who
+  return plain
 }
 
 /** The screen reader's start of the line: "Source: from 10 calls, 8 Sep to 2 Nov". */

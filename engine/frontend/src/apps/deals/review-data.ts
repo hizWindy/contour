@@ -1,10 +1,12 @@
 /**
- * The review's plain parts (PLAN-V29 choices 33 and 35): its sources by id, the email as text for
- * Copy, and the email as a HubSpot task for Make it a task. Plain functions, so they are tested on
- * their own.
+ * The review's plain parts (PLAN-V29 choices 33 and 35): its sources by id, the calls it read, the
+ * email as text for Copy, and the email or a step as a HubSpot task for Make it a task (PLAN-V32
+ * choice 18). Plain functions, so they are tested on their own.
  */
 import type {
   AssistantTaskIn,
+  DealFillLine,
+  DealFillOut,
   DealReviewOut,
   DealRow,
   ReviewEmail,
@@ -41,6 +43,45 @@ export function emailText(email: ReviewEmail): string {
   return `Subject: ${email.subject}\n\n${email.lines.map((line) => line.text).join('\n')}`
 }
 
+/**
+ * The calls the review read, for "from the deal, its checks and 3 calls": the calls its lines
+ * cite (each once, by its record), or the count the server sent while it read them. Null when
+ * the data says neither.
+ */
+export function callsRead(review: DealReviewOut): number | null {
+  const calls = new Set(
+    review.sources
+      .filter((source) => source.kind === 'call')
+      .map((source) => source.url ?? source.id),
+  )
+  if (calls.size > 0) return calls.size
+  const count = review.stage_count
+  return count?.what === 'calls' && count.count > 0 ? count.count : null
+}
+
+/** What a step asks for, as a HubSpot task's kind: an email, a call, or a to-do. */
+export type TaskKind = AssistantTaskIn['kind']
+
+/**
+ * A step as one HubSpot task (PLAN-V32 choice 18), due today in Melbourne, on the deal's company
+ * and the deal: the step's words as its subject, and its why, if any, as its body.
+ */
+export function stepTaskOf(
+  deal: DealRow,
+  step: { text: string; why?: string | null },
+  kind: TaskKind,
+  today: string = melbourneDate(),
+): AssistantTaskIn {
+  return {
+    company_key: deal.company_key,
+    subject: step.text.slice(0, TASK_SUBJECT_MAX),
+    body: (step.why ?? '').slice(0, TASK_BODY_MAX),
+    due: today,
+    kind,
+    deal_id: deal.deal_id,
+  }
+}
+
 /** The email as one task, due today in Melbourne, on the deal's company and the deal itself. */
 export function taskBodyOf(
   deal: DealRow,
@@ -58,4 +99,28 @@ export function taskBodyOf(
     kind: 'email',
     deal_id: deal.deal_id,
   }
+}
+
+/** What our log says happened to each field once sent: written, held, failed. */
+const SHOWN_AFTER: ReadonlySet<DealFillLine['state']> = new Set([
+  'written',
+  'held',
+  'failed',
+  'kept',
+  'refused',
+])
+
+/**
+ * What happened to each of this review's fills once sent, by field, as our log has it
+ * (`DealOut.fills`): what each missing field's row says after Fill in HubSpot. Empty before a
+ * send, and for a log of another review.
+ */
+export function sentFills(
+  review: Pick<DealReviewOut, 'id'>,
+  log: DealFillOut | null,
+): ReadonlyMap<string, DealFillLine> {
+  const lines = log && log.review_id === review.id && log.status !== 'previewed' ? log.fills : []
+  return new Map(
+    lines.filter((line) => SHOWN_AFTER.has(line.state)).map((line) => [line.field, line]),
+  )
 }

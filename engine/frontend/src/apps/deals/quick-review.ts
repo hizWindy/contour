@@ -7,8 +7,8 @@
  * - **Next steps:** up to 3 more, the other flags' actions first, then the playbook's.
  * - **What's missing:** the stage's must-haves the deal has empty, like "Amount".
  *
- * The playbook's steps count only for a stage it lists, as the page's "At this stage" says. A step
- * said twice shows once. Claude's review takes its place once it is ready (`review.tsx`).
+ * The playbook's steps count only for a stage it lists. A step said twice shows once. Claude's
+ * review takes its place once it is ready (`page-data.ts`: "Do this week" and Next steps).
  */
 import type { DealOut } from '@/api/types'
 import { firstUpper } from './words'

@@ -16,6 +16,9 @@
  *
  * Each deal's flags are the checks' own, in their order, so a close date that passed is always
  * the `close_date_passed` flag, first, as the backend gives it.
+ *
+ * The reviews: `readyReview` in PLAN-V32's shape, `oldReview` as one saved before it, and the
+ * sample deal (`sampleDeal`, with `sampleReview`), a full page for the page's height check.
  */
 import type {
   DealFillOut,
@@ -221,6 +224,14 @@ export function dealPage(changes: Partial<DealPage> = {}): DealPage {
   }
 }
 
+/** The call the reviews cite, as HubSpot records it. */
+const CALL_URL = 'https://app.hubspot.com/contacts/1/record/0-48/9001'
+
+/**
+ * A review in PLAN-V32's shape (T2-2): This week and each step with its kind, a step's why, where
+ * the deal stands, the questions for the next call, a missing field's line by its field, and the
+ * checks' facts as their own kind, with who was on the call.
+ */
 export function readyReview(changes: Partial<DealReviewOut> = {}): DealReviewOut {
   return {
     id: REVIEW_ID,
@@ -229,12 +240,30 @@ export function readyReview(changes: Partial<DealReviewOut> = {}): DealReviewOut
     error: null,
     waiting_ahead: null,
     review: {
-      this_week: { text: 'Call the CFO before the board meets on Friday.', sources: ['F3', 'C1'] },
-      next_steps: [
-        { text: 'Book a site walk with the CFO.', sources: ['C1'] },
-        { text: 'Send the revised floor plan.', sources: ['F5'] },
+      this_week: {
+        text: 'Call the CFO before the board meets on Friday.',
+        sources: ['F3', 'C1'],
+        kind: 'call',
+        from_checks: false,
+      },
+      where_it_stands: [
+        { text: 'The CFO wants two floors in the CBD by March.', sources: ['C1'] },
+        { text: 'The board meets on Friday to sign off the budget.', sources: ['C1'] },
       ],
-      missing: [{ text: 'No decision maker is tagged on the deal.', sources: ['F4'] }],
+      next_steps: [
+        {
+          text: 'Book a site walk with the CFO.',
+          sources: ['C1'],
+          kind: 'task',
+          why: 'The CFO asked to see the space on the 12 Nov call.',
+        },
+        { text: 'Send the revised floor plan.', sources: ['F5'], kind: 'email', why: null },
+      ],
+      ask_next: [
+        { text: 'Has the board approved the budget yet?', sources: ['C1'] },
+        { text: 'Who else signs off on the fit-out?', sources: ['F4'] },
+      ],
+      missing: [{ text: 'No call names a budget yet.', sources: ['C1'], field: 'amount' }],
       fills: [
         {
           field: 'second_contact_talked_to',
@@ -242,7 +271,7 @@ export function readyReview(changes: Partial<DealReviewOut> = {}): DealReviewOut
           value: 'Yes',
           source: 'C1',
           call_id: '9001',
-          call_url: 'https://app.hubspot.com/contacts/1/record/0-48/9001',
+          call_url: CALL_URL,
           called_on: '2026-11-12',
         },
       ],
@@ -258,15 +287,16 @@ export function readyReview(changes: Partial<DealReviewOut> = {}): DealReviewOut
       dropped: 1,
     },
     sources: [
-      { id: 'F3', kind: 'deal', label: 'Deal checks', url: null, date: null },
-      { id: 'F4', kind: 'deal', label: 'HubSpot: deal', url: null, date: null },
-      { id: 'F5', kind: 'deal', label: 'Deal playbook', url: null, date: null },
+      { id: 'F3', kind: 'checks', label: 'Deal checks', url: null, date: null, who: null },
+      { id: 'F4', kind: 'deal', label: 'HubSpot: deal', url: null, date: null, who: null },
+      { id: 'F5', kind: 'checks', label: 'Deal playbook', url: null, date: null, who: null },
       {
         id: 'C1',
         kind: 'call',
-        label: 'Call with the CFO',
-        url: 'https://app.hubspot.com/contacts/1/record/0-48/9001',
+        label: 'HubSpot call, 12 Nov 2026',
+        url: CALL_URL,
         date: '2026-11-12',
+        who: 'Jo Sample with Dana Reid',
       },
     ],
     report_used: false,
@@ -275,6 +305,40 @@ export function readyReview(changes: Partial<DealReviewOut> = {}): DealReviewOut
     finished_at: '2026-11-30T01:00:20Z',
     ...changes,
   }
+}
+
+/**
+ * A review saved before PLAN-V32, as the server still sends it: no kinds, no why, no "Where it
+ * stands" or questions, missing lines with no field, the checks' facts as the deal's, and no one
+ * named on a call. It must still show (T2-2).
+ */
+export function oldReview(changes: Partial<DealReviewOut> = {}): DealReviewOut {
+  return readyReview({
+    review: {
+      this_week: { text: 'Call the CFO before the board meets on Friday.', sources: ['F3', 'C1'] },
+      next_steps: [
+        { text: 'Book a site walk with the CFO.', sources: ['C1'] },
+        { text: 'Send the revised floor plan.', sources: ['F5'] },
+      ],
+      missing: [{ text: 'No decision maker is tagged on the deal.', sources: ['F4'] }],
+      fills: [],
+      email: null,
+      dropped: 0,
+    },
+    sources: [
+      { id: 'F3', kind: 'deal', label: 'Deal checks', url: null, date: null },
+      { id: 'F4', kind: 'deal', label: 'HubSpot: deal', url: null, date: null },
+      { id: 'F5', kind: 'deal', label: 'Deal playbook', url: null, date: null },
+      {
+        id: 'C1',
+        kind: 'call',
+        label: 'Call with the CFO',
+        url: CALL_URL,
+        date: '2026-11-12',
+      },
+    ],
+    ...changes,
+  })
 }
 
 export function dealOut(row: DealRow = RED, changes: Partial<DealOut> = {}): DealOut {
@@ -349,4 +413,270 @@ export function fillsOut(changes: Partial<DealFillOut> = {}): DealFillOut {
     hubspot_url: 'https://app.hubspot.com/contacts/1/record/0-3/501',
     ...changes,
   }
+}
+
+/** The sample deal's own review. */
+export const SAMPLE_REVIEW_ID = '60000000-0000-4000-8000-000000000002'
+/** The research report its news comes from. */
+export const SAMPLE_REPORT_ID = '80000000-0000-4000-8000-000000000001'
+
+const DANA_CALL = 'https://app.hubspot.com/contacts/1/record/0-48/9101'
+const TOM_CALL = 'https://app.hubspot.com/contacts/1/record/0-48/9102'
+
+/**
+ * The sample deal (PLAN-V32 T2-4): a full page, for the page's tests and its height check
+ * (`scripts/deal-page.js`). Northwind Logistics, 38 days in its stage, A$1.2M, closing in 15 days
+ * from the checks' day, Priya Nair's: 2 risks and 6 clear checks, 3 people, 2 missing fields, 3
+ * signs since the last contact, and Claude's review with every part full.
+ */
+export function sampleDeal(changes: Partial<DealOut> = {}): DealOut {
+  const row: DealRow = {
+    ...RED,
+    name: 'Northwind Logistics Sydney office',
+    company_name: 'Northwind Logistics',
+    days_in_stage: 38,
+    amount_aud: '1200000.00',
+    close_date: '2026-12-15',
+    last_contact: '2026-11-02',
+    flags: 2,
+    top_flag: {
+      id: 'no_decision_maker',
+      words: 'No decision maker tagged',
+      action: 'Find the decision maker and tag them on the deal',
+    },
+    owner: 'Priya Nair',
+    next_step: 'open',
+    flag_ids: ['no_decision_maker', 'incumbent_or_competitor'],
+    stage_entered: '2026-10-23',
+  }
+  return dealOut(row, {
+    next_step: null,
+    next_activity: '2026-12-04',
+    stage_entered: '2026-10-23',
+    contacts_count: 3,
+    fields: [
+      {
+        id: 'deal_overview',
+        label: 'deal overview',
+        value: 'Two floors in the Sydney CBD for 120 staff, from June.',
+      },
+      { id: 'strong_incumbent', label: 'strong incumbent', value: 'No' },
+      {
+        id: 'risks_and_challenges',
+        label: 'risks and challenges',
+        value: 'A competitor pitched in October.',
+      },
+      { id: 'lead_source', label: 'lead source', value: 'Property Daily' },
+    ],
+    contacts: [
+      {
+        name: 'Dana Reid',
+        job_title: 'COO',
+        last_contact: '2026-11-02',
+        last_call: '2026-11-02',
+        last_call_outcome: 'No answer',
+      },
+      {
+        name: 'Tom Hale',
+        job_title: 'CFO',
+        last_contact: '2026-10-19',
+        last_call: '2026-10-19',
+        last_call_outcome: 'Connected',
+      },
+      {
+        name: 'Sam Sample',
+        job_title: 'Office manager',
+        last_contact: '2026-09-08',
+        last_call: null,
+        last_call_outcome: null,
+      },
+    ],
+    checks: [
+      {
+        id: 'no_decision_maker',
+        state: 'flag',
+        words: 'No decision maker tagged',
+        action: 'Find the decision maker and tag them on the deal',
+      },
+      {
+        id: 'incumbent_or_competitor',
+        state: 'flag',
+        words: 'A competitor is named in the risks',
+        action: 'Plan how we win against them, and write it in the deal overview',
+      },
+      { id: 'close_date_passed', state: 'clear', words: null, action: null },
+      { id: 'no_next_step', state: 'clear', words: null, action: null },
+      { id: 'no_contact', state: 'clear', words: null, action: null },
+      { id: 'stuck_in_stage', state: 'clear', words: null, action: null },
+      { id: 'senior_not_contacted', state: 'clear', words: null, action: null },
+      { id: 'few_contacts', state: 'clear', words: null, action: null },
+    ],
+    missing: [
+      { id: 'next_step', label: 'next step' },
+      { id: 'decision_maker_tagged', label: 'decision maker tagged' },
+    ],
+    missing_words: 'Missing: next step, decision maker tagged',
+    next_steps: [
+      'Book a first meeting to understand the brief',
+      'Ask who else they are talking to',
+    ],
+    since_last_contact: {
+      last_contact: '2026-11-02',
+      by_call: true,
+      report_id: SAMPLE_REPORT_ID,
+      items: [
+        {
+          date: '2026-11-28',
+          label: 'Hiring',
+          what_happened: 'Started hiring 40 roles in Sydney.',
+          source: 'web',
+          source_url: 'https://jobs.example.com/northwind-logistics',
+        },
+        {
+          date: '2026-11-20',
+          label: 'Office search',
+          what_happened: 'Named as looking for a bigger Sydney office.',
+          source: 'property_daily',
+          source_url: 'https://news.example.com/northwind-office-search',
+        },
+        {
+          date: '2026-11',
+          label: 'Growth',
+          what_happened: 'Staff numbers up 12% since June.',
+          source: 'signalhire',
+          source_url: null,
+        },
+      ],
+    },
+    review: sampleReview(),
+    review_can_start: true,
+    fills: null,
+    position: 3,
+    total: 20,
+    previous: { deal_id: AMBER_ID, name: AMBER.name },
+    next: { deal_id: GREEN_ID, name: GREEN.name },
+    ...changes,
+  })
+}
+
+/** Claude's review of the sample deal, with every part full. */
+export function sampleReview(changes: Partial<DealReviewOut> = {}): DealReviewOut {
+  return readyReview({
+    id: SAMPLE_REVIEW_ID,
+    review: {
+      this_week: {
+        text: 'Email Dana Reid (COO) today, and open with their Sydney hiring news. Two calls since 19 Oct went unanswered, and the deal closes in 15 days.',
+        sources: ['F2', 'C1', 'C2'],
+        kind: 'email',
+        from_checks: false,
+      },
+      where_it_stands: [
+        { text: 'Budget of about A$1.2M, said on the 19 Oct call.', sources: ['C2'] },
+        { text: 'They want 120 staff in one Sydney office by June.', sources: ['C2'] },
+        { text: "Waiting on the board's sign-off of the new lease.", sources: ['C2'] },
+      ],
+      next_steps: [
+        {
+          text: 'Send the revised proposal with a Green Star option.',
+          why: 'They asked about Green Star on the 19 Oct call.',
+          kind: 'email',
+          sources: ['C2'],
+        },
+        {
+          text: 'Book a site walk with Tom Hale before 12 Dec.',
+          why: 'He wants to see the space before the board meets.',
+          kind: 'call',
+          sources: ['C2'],
+        },
+        {
+          text: 'Tag Tom Hale as the decision maker in HubSpot.',
+          why: 'He signs off the budget, as he said on the 19 Oct call.',
+          kind: 'task',
+          sources: ['C2', 'F4'],
+        },
+      ],
+      ask_next: [
+        { text: 'Has the board approved the new lease yet?', sources: ['C2'] },
+        { text: 'Who else is pitching for the fit-out?', sources: ['F6'] },
+        { text: 'When do the 40 new staff start?', sources: ['C1'] },
+      ],
+      missing: [
+        {
+          text: 'Send the revised proposal by 5 Dec, agreed on the 19 Oct call',
+          sources: ['C2'],
+          field: 'next_step',
+        },
+        {
+          text: 'Tom Hale, CFO, named on the 19 Oct call',
+          sources: ['C2'],
+          field: 'decision_maker_tagged',
+        },
+      ],
+      fills: [
+        {
+          field: 'next_step',
+          label: 'Next step',
+          value: 'Send the revised proposal by 5 Dec',
+          source: 'C2',
+          call_id: '9102',
+          call_url: TOM_CALL,
+          called_on: '2026-10-19',
+        },
+        {
+          field: 'second_contact_talked_to',
+          label: 'Second contact talked to',
+          value: 'Yes',
+          source: 'C2',
+          call_id: '9102',
+          call_url: TOM_CALL,
+          called_on: '2026-10-19',
+        },
+      ],
+      email: {
+        subject: 'Northwind Logistics: your Sydney office',
+        subject_sources: ['C2'],
+        lines: [
+          { text: 'Hi Dana, congratulations on the 40 new roles in Sydney.', sources: ['C1'] },
+          {
+            text: 'Tom mentioned Green Star on our 19 Oct call, so the revised proposal has that option.',
+            sources: ['C2'],
+          },
+          { text: 'Could we walk the space with Tom before 12 Dec?', sources: ['C2'] },
+        ],
+      },
+      dropped: 2,
+    },
+    sources: [
+      {
+        id: 'F2',
+        kind: 'deal',
+        label: 'HubSpot: last contact',
+        url: null,
+        date: '2026-11-02',
+        who: null,
+      },
+      { id: 'F4', kind: 'deal', label: 'HubSpot: contact', url: null, date: null, who: null },
+      { id: 'F6', kind: 'checks', label: 'Deal checks', url: null, date: null, who: null },
+      {
+        id: 'C1',
+        kind: 'call',
+        label: 'HubSpot call, 2 Nov 2026',
+        url: DANA_CALL,
+        date: '2026-11-02',
+        who: 'Priya Nair with Dana Reid',
+      },
+      {
+        id: 'C2',
+        kind: 'call',
+        label: 'HubSpot call, 19 Oct 2026',
+        url: TOM_CALL,
+        date: '2026-10-19',
+        who: 'Priya Nair with Tom Hale',
+      },
+    ],
+    report_used: true,
+    created_at: '2026-11-29T20:02:00Z',
+    finished_at: '2026-11-29T20:02:25Z',
+    ...changes,
+  })
 }

@@ -1,8 +1,9 @@
 /**
  * The review's suggested email (PLAN-V29 choice 35): a subject and 3 to 5 lines. It shows as text
- * with Copy. Contour sends no email itself. Each of its lines cites its facts, and one plain source
- * line under the whole email says where it came from (PLAN-V32 T1-2, TBC at the look): a line under
- * each sentence would break the email up.
+ * with Copy, in the page's bottom part "Suggested email" (PLAN-V32 choice 16), which names it and
+ * which "Draft the email" opens (choice 18). Contour sends no email itself. Each of its lines
+ * cites its facts, and one plain source line under the whole email says where it came from
+ * (PLAN-V32 T1-2, TBC at the look): a line under each sentence would break the email up.
  *
  * "Make it a task" adds it as one HubSpot email task, due today, on the deal's company and linked
  * to the deal (`task-dialog.tsx`: its preview, the 5-second hold with Undo, then the send, under
@@ -53,11 +54,8 @@ export function EmailPart({
   const opener = useRef<HTMLButtonElement>(null)
   const noUser = useNoHubSpotUser()
   return (
-    <section aria-labelledby="deal-email" className="flex flex-col gap-2">
-      <h3 id="deal-email" className="text-ui font-semibold">
-        Suggested email
-      </h3>
-      <div className="flex flex-col gap-2 rounded-md border bg-card px-3 py-2">
+    <div className="flex flex-col gap-2">
+      <div className="flex max-w-prose flex-col gap-2 rounded-md border bg-card px-3 py-2">
         <p>
           <span className="text-muted-foreground">Subject: </span>
           {email.subject}
@@ -102,6 +100,6 @@ export function EmailPart({
           focusBack={() => focusIfThere(opener.current)}
         />
       ) : null}
-    </section>
+    </div>
   )
 }

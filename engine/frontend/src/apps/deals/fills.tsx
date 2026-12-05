@@ -1,13 +1,16 @@
 /**
- * The fields the calls can fill (PLAN-V29 choice 34): each with the field, the new value and the
- * call it comes from. "Update HubSpot" opens one dialog (`hold-dialog.tsx`): the preview, with
- * each field as HubSpot has the deal now; then the 5-second hold with Undo; then the write. Only
- * an empty field is filled, once, and a field filled in HubSpot since the preview is held. Once
- * sent, each field says what happened, as our log has it (`DealOut.fills`), on every later visit.
+ * The fields the calls can fill (PLAN-V29 choice 34), each with the field, the new value and the
+ * call it comes from. Since PLAN-V32 (choice 14) they show in "Missing for the {stage} stage"
+ * (`missing.tsx`): each field's row, with Fill in HubSpot. It opens one dialog (`hold-dialog.tsx`)
+ * for all of the review's fills, as a review writes HubSpot once: the preview, with each field as
+ * HubSpot has the deal now; then the 5-second hold with Undo; then the write. Only an empty field
+ * is filled, once, and a field filled in HubSpot since the preview is held. Once sent, each field
+ * says what happened, as our log has it (`DealOut.fills`, `review-data.ts`'s `sentFills`), on
+ * every later visit.
  *
  * Until updating deals is on (the key's deals write scope and HubSpot writing), the preview says
  * so in the server's words ("Updating deals isn't on yet. Ask your Platform admin.") and offers
- * Copy instead. A Viewer sees the fields, and no button.
+ * Copy instead.
  */
 import {
   CircleCheck,
@@ -17,17 +20,14 @@ import {
   CircleX,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect } from 'react'
 import { usePreviewDealFills, useSendDealFills } from '@/api/hooks/deals'
-import type { DealFillLine, DealFillOut, DealReviewOut, ReviewFill } from '@/api/types'
+import type { DealFillLine, ReviewFill } from '@/api/types'
 import { useOpensHubSpot } from '@/auth/hubspot-user'
 import { ErrorState } from '@/components/error-state'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { SourceLink } from '@/components/source-link'
-import { Button } from '@/components/ui/button'
-import { focusIfThere } from '@/lib/focus'
 import { formatDate } from '@/lib/format'
-import { HOLD_MS } from '@/lib/hold'
 import { cn } from '@/lib/utils'
 import { CopyButton } from './copy-button'
 import { HoldDialog, type SendPhase } from './hold-dialog'
@@ -53,7 +53,7 @@ function stateWords(line: DealFillLine): string {
 }
 
 /** What happens, or happened, to one field: its mark and its words. */
-function FillMark({ line }: { line: DealFillLine }) {
+export function FillMark({ line }: { line: DealFillLine }) {
   const meta = STATE_META[line.state]
   const Icon = meta.icon
   return (
@@ -73,11 +73,23 @@ function FillMark({ line }: { line: DealFillLine }) {
  * Where a value comes from: "From the call on 12 Nov 2026", with the call's link in HubSpot. No
  * link for someone with no HubSpot user, who has no HubSpot login (PLAN-V23 T3-4).
  */
-function FromCall({ fill }: { fill: Pick<ReviewFill, 'called_on' | 'call_url' | 'source'> }) {
+export function FromCall({
+  fill,
+  className,
+}: {
+  fill: Pick<ReviewFill, 'called_on' | 'call_url' | 'source'>
+  /** `inline-flex` after a row's text. */
+  className?: string
+}) {
   const opens = useOpensHubSpot()
   const call = fill.called_on ? `the call on ${formatDate(fill.called_on)}` : 'a call'
   return (
-    <span className="flex flex-wrap items-center gap-x-1 text-caption text-muted-foreground">
+    <span
+      className={cn(
+        'flex flex-wrap items-center gap-x-1 text-caption text-muted-foreground',
+        className,
+      )}
+    >
       From{' '}
       {fill.call_url && opens ? (
         <SourceLink href={fill.call_url} label={call} />
@@ -93,7 +105,7 @@ function fillsText(fills: readonly Pick<ReviewFill, 'label' | 'value'>[]): strin
   return fills.map((fill) => `${fill.label}: ${fill.value}`).join('\n')
 }
 
-function FillsDialog({
+export function FillsDialog({
   open,
   onOpenChange,
   dealId,
@@ -106,7 +118,7 @@ function FillsDialog({
   dealId: string
   reviewId: string
   holdMs: number
-  /** As it closes: the focus back on Update HubSpot. */
+  /** As it closes: the focus back on the button that opened it. */
   focusBack: () => boolean
 }) {
   const preview = usePreviewDealFills(dealId)
@@ -225,84 +237,5 @@ function FillsDialog({
         </p>
       ) : null}
     </HoldDialog>
-  )
-}
-
-/** What our log says happened to each field once sent: written, held, failed. */
-const SHOWN_AFTER: readonly FillState[] = ['written', 'held', 'failed', 'kept', 'refused']
-
-export function FillsPart({
-  dealId,
-  review,
-  log,
-  canUpdate,
-  holdMs = HOLD_MS,
-}: {
-  dealId: string
-  review: DealReviewOut
-  /** The review's fills as our log has them (`DealOut.fills`), once sent. */
-  log: DealFillOut | null
-  /** Not a Viewer: Update HubSpot shows. */
-  canUpdate: boolean
-  holdMs?: number
-}) {
-  const [open, setOpen] = useState(false)
-  // Each open draws the dialog again, so it previews again and keeps nothing from the last one.
-  const [run, setRun] = useState(0)
-  // Update HubSpot: the focus comes back to it as the dialog closes (WCAG 2.4.3).
-  const opener = useRef<HTMLButtonElement>(null)
-  const fills = review.review?.fills ?? []
-  const sent = new Map(
-    (log && log.review_id === review.id && log.status !== 'previewed' ? log.fills : [])
-      .filter((line) => SHOWN_AFTER.includes(line.state))
-      .map((line) => [line.field, line]),
-  )
-  if (fills.length === 0) return null
-  return (
-    <section aria-labelledby="deal-fills" className="flex flex-col gap-2">
-      <h3 id="deal-fills" className="text-ui font-semibold">
-        Fields the calls can fill
-      </h3>
-      <ul className="flex flex-col gap-2">
-        {fills.map((fill) => {
-          const done = sent.get(fill.field)
-          return (
-            <li key={fill.field} className="flex flex-col gap-0.5">
-              <span>
-                <span className="font-semibold">{fill.label}:</span> {fill.value}
-              </span>
-              <FromCall fill={fill} />
-              {done ? <FillMark line={done} /> : null}
-            </li>
-          )
-        })}
-      </ul>
-      {canUpdate ? (
-        <div>
-          <Button
-            ref={opener}
-            type="button"
-            variant="outline"
-            size="sm"
-            className="touch:h-11"
-            onClick={() => {
-              setRun((now) => now + 1)
-              setOpen(true)
-            }}
-          >
-            {UPDATE_HUBSPOT}
-          </Button>
-        </div>
-      ) : null}
-      <FillsDialog
-        key={run}
-        open={open}
-        onOpenChange={setOpen}
-        dealId={dealId}
-        reviewId={review.id}
-        holdMs={holdMs}
-        focusBack={() => focusIfThere(opener.current)}
-      />
-    </section>
   )
 }
