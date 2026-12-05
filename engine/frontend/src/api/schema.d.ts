@@ -3347,6 +3347,8 @@ export interface components {
              * @description Its name in our HubSpot copy now, or as it was at the scan if it has left
              */
             company: string;
+            /** @description PLAN-V33 T4-1: its context for Today's Next up, as Today's items have it: when anyone last talked to it, its newest call's note on one line (email addresses and phone numbers left out), and its active deal, mine first. One read for the whole page. null: the company has left our HubSpot copy, or the context couldn't be read */
+            context?: components["schemas"]["TodayContext"] | null;
             /** Domain */
             domain: string | null;
             /**

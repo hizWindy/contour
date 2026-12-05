@@ -7,6 +7,10 @@
 - **Lead Finder facts:** the property tools' lease ends show only to people who may see another
   project's companies (the Lead Finder tick, `LeadsDep`), as on the Assistant's research card.
 - **The Companies page's "Worth a call" filter** takes the same month's companies (`pick_ids`).
+- **Each pick's context** (PLAN-V33 T4-1), for Today's Next up: the last contact, the newest
+  call's note on one line with email addresses and phone numbers blanked, and the active deal, as
+  Today's items have it (`today_tiles.context_of`). One query reads it for the whole page
+  (`today_context`). It fails on its own: the picks still show, without it.
 """
 
 import logging
@@ -30,6 +34,8 @@ from apps.companies.accounts.schemas import (
     AccountScanStatus,
 )
 from apps.companies.notes import MELBOURNE
+from apps.companies.store import CompanyContext, today_context
+from apps.companies.today_tiles import context_of, on_its_own
 from core.auth.sessions import AuthContext
 from core.company_leads import CompanyLeads
 from core.hubspot.owners import hubspot_user
@@ -132,6 +138,11 @@ async def picks_page(
     total, rows = await store.picks_page(
         session, owner_id=owner_id, month=shown, limit=limit, offset=offset
     )
+    ids = [row.pick.hubspot_id for row in rows]
+    nothing: dict[str, CompanyContext] = {}
+    contexts = await on_its_own(
+        session, "picks_context", lambda: today_context(session, ids, owner_id), nothing
+    )
     property_ok = bool(leads)
     items = [
         AccountPickOut(
@@ -145,6 +156,7 @@ async def picks_page(
             score=row.pick.score,
             jump=row.pick.jump,
             reasons=reasons_out(row.pick.reasons, property_ok=property_ok),
+            context=context_of(contexts.get(row.pick.hubspot_id)),
         )
         for row in rows
     ]
