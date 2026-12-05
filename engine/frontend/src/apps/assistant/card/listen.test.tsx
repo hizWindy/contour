@@ -464,6 +464,29 @@ describe('what stops it', () => {
     expect(await screen.findByText(SENDING)).toBeInTheDocument()
   })
 
+  it('a hidden tab while the rep types stops it for good too: leaving the box opens no mic', async () => {
+    vi.useFakeTimers(CLOCK)
+    const { mic, user } = show()
+    const card = await listening(mic)
+    await user.click(within(card).getByRole('textbox', { name: 'More words' }))
+    await user.keyboard('x')
+    await notListening(mic, card)
+    const page = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    page.mockReturnValue('visible')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await user.keyboard('{Tab}')
+    await wait(1000)
+    expect(strip(card)).toBeNull()
+    expect(heldLine(card)).toBeNull()
+    expect(mic.tools).toHaveLength(1)
+    expect(mic.live()).toBe(0)
+  })
+
   it('2 minutes with no words stop it (`quiet`, TBC); words start the 2 minutes again', async () => {
     expect(CARD_TIMES.quiet).toBe(120_000)
     expect(CARD_TIMES.quiet).toBe(TIMES.quiet)

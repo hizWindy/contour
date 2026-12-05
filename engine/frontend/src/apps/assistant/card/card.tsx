@@ -33,7 +33,7 @@
  *   one mic runs at a time: it waits while the conversation's mic, V's change or a box's own mic is
  *   on, and while the rep types in a box, until the focus leaves it (its strip keeps its line, so
  *   the card doesn't move). Other keys and clicks don't stop it. Send, Cancel and Esc (as it
- *   closes the card) do, and so do 2 minutes with no words and a hidden tab.
+ *   closes the card) do, and so do 2 minutes with no words and a hidden tab, even while it waits.
  * - **When a name goes wrong** (PLAN-V23 T1-6): the company part says it ("new in HubSpot", "isn't
  *   in HubSpot", with Add to HubSpot), so the server's paragraph above leaves those lines out.
  *   Unclear words spoken on the card wait in its strip's text line, as in the bar.
@@ -1223,6 +1223,19 @@ function DraftCard({
     document.addEventListener('focusin', onFocusIn)
     return () => {
       document.removeEventListener('focusin', onFocusIn)
+    }
+  }, [canListen, open])
+
+  // A hidden tab ends it for good, even while it is held back: it never opens the mic again by
+  // itself after the rep has left the page (choice 13).
+  useEffect(() => {
+    if (!canListen || !open) return undefined
+    const onPage = (): void => {
+      if (document.visibilityState === 'hidden') setListenOver(true)
+    }
+    document.addEventListener('visibilitychange', onPage)
+    return () => {
+      document.removeEventListener('visibilitychange', onPage)
     }
   }, [canListen, open])
 
