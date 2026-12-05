@@ -246,19 +246,18 @@ def no_hubspot_link(asker: str) -> Problem:
     )
 
 
-def not_your_task() -> Problem:
-    """The task isn't mine (403)."""
+def not_your_task(what: str = "tick it done or open it again") -> Problem:
+    """The task isn't mine (403). `what`: what only the person it is for can do."""
     return Problem(
         403,
         "Not your task",
-        "Only the person the task is for can tick it done or open it again. Ask them, or "
-        "change it in HubSpot.",
+        f"Only the person the task is for can {what}. Ask them, or change it in HubSpot.",
         code="not_your_task",
     )
 
 
 def task_not_changed(said: str | None) -> Problem:
-    """HubSpot didn't take a Done or a reopen (502). `said`: the step's own words."""
+    """HubSpot didn't take a Done, a reopen or a move (502). `said`: the step's own words."""
     return Problem(
         502,
         "HubSpot didn't take the change",

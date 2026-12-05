@@ -27,6 +27,17 @@ T3-1), and our own writes by tasks_store.py. It makes no Claude request, so it i
   account marked "No HubSpot user" gets Today's state for that (`none`, with no words, and no
   HubSpot request) for Mine and My team; Assigned by me goes by the Contour account, so it still
   shows. An account not linked yet: `no_owner`, with words to ask for the link.
+- **One task** (T3-3, choice 18): its side panel reads the task from HubSpot again, with its
+  note (for this task only, plain text, email addresses and phone numbers blanked, at most 1,000
+  characters, never logged), then from our copy its company's last contact, its deal (the one it
+  is linked to, else the company's only open deal), its owner, and who made it when Contour
+  knows. It opens for my own task, a task of someone in my HubSpot teams (My team's rule, TBC
+  with Levi, L4), and a task Contour made in my name; any other: 403 `task_not_open`.
+- **Move it to** (T3-3, choice 19) writes the task's due time (`hs_timestamp`) at 9:00 am
+  Melbourne time on the day picked, as a new task is (`assistant_tasks.due_at`), through core's
+  `move_task`, with Done's guards: my own task (403 `not_your_task`), writing on (409
+  `hubspot_writing_off`), and a row in `core.hubspot_writes`. The answer holds the old due time;
+  Undo sends that exact time back (`due_at`). Today and Tasks show the move at once.
 - No database connection is held while HubSpot answers. No email address or phone number is in
   the answer (each subject is blanked in core), and log lines hold counts and states only.
 """
@@ -35,7 +46,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Final
 
 from fastapi import FastAPI
@@ -44,13 +55,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.companies import tasks_store
 from apps.companies.assistant_schemas import (
     AssistantTaskItem,
+    AssistantTaskMoved,
+    AssistantTaskMoveIn,
+    AssistantTaskPanel,
     AssistantTasks,
+    TaskDeal,
     TaskListGroup,
     TaskOwner,
     TasksState,
     TasksTeamState,
     TasksView,
     TodayCompany,
+)
+from apps.companies.assistant_tasks import (
+    APP,
+    day_out_of_range,
+    due_at,
+    hubspot_not_connected,
+    hubspot_unavailable,
+    no_hubspot_link,
+    not_your_task,
+    task_in_past,
+    task_not_changed,
+    task_not_found,
+    writing_off,
 )
 from apps.companies.meeting_store import (
     MeetingSource,
@@ -60,6 +88,7 @@ from apps.companies.meeting_store import (
     owner_names,
     team_state_of,
 )
+from apps.companies.note_store import FIRST_DAY, LAST_DAY, sending_state
 from apps.companies.today import (
     CHANGES_HOLD,
     FROM_EARLIER,
@@ -69,21 +98,33 @@ from apps.companies.today import (
     PLATFORM_ADMIN,
     READ_EVERY,
     ReadProblem,
+    TaskCopy,
     day_of,
+    day_words,
     no_hubspot_user,
 )
+from core.api.errors import Problem
 from core.auth import users
 from core.auth.features import is_viewer
 from core.auth.sessions import AuthContext
+from core.config import Settings
 from core.hubspot import tasks as core_tasks
-from core.hubspot.client import HubSpot, HubSpotError, HubSpotMissingScope, HubSpotUnavailable
+from core.hubspot.client import (
+    HubSpot,
+    HubSpotError,
+    HubSpotMissingScope,
+    HubSpotUnavailable,
+    HubSpotWritesOff,
+)
 from core.hubspot.connection import hubspot_set_up, open_hubspot
 from core.hubspot.owners import shown_name
-from core.hubspot.tasks import DONE_DAYS, LIST_CAP, TaskItem, TaskList
+from core.hubspot.tasks import DONE_DAYS, LIST_CAP, OpenTask, TaskItem, TaskList
 
 log = logging.getLogger(__name__)
 
 READ_SECONDS: Final = 20.0  # the longest wait for one view's read: up to 7 searches (TBC)
+PANEL_SECONDS: Final = 10.0  # the longest wait for one task's three reads (TBC)
+WEEKDAYS: Final = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 GROUPS: Final[tuple[TaskListGroup, ...]] = ("overdue", "today", "this_week", "later", "no_date")
 
 # --- The words (as Today's, for this page) --------------------------------------------------------
@@ -102,6 +143,33 @@ TEAM_WORDS: Final[dict[TasksTeamState, str]] = {
     "no_team": NO_TEAM,
     "none_in_hubspot": NO_TEAMS_IN_HUBSPOT,
 }
+MOVED: Final = "Moved to {day}."  # the toast, like "Moved to Wednesday 9 Dec."
+DUE_ALREADY: Final = "It's due {day} already."  # a move HubSpot had already: nothing was sent
+
+
+def task_not_open() -> Problem:
+    """A task that isn't mine, my team's, or one I gave through Contour (403, My team's rule)."""
+    return Problem(
+        403,
+        "This task isn't open to you",
+        "It is for someone outside your HubSpot teams. Ask them about it, or look in HubSpot.",
+        code="task_not_open",
+    )
+
+
+def tasks_not_readable() -> Problem:
+    """HubSpot won't let Contour read tasks (503)."""
+    return Problem(503, "We can't read HubSpot tasks", NO_ACCESS, code="hubspot_no_access")
+
+
+def move_needs_a_day() -> Problem:
+    """A move with no day, or with a day and a time (422)."""
+    return Problem(
+        422,
+        "Pick a day",
+        "Pick the day to move the task to, then try again.",
+        code="move_needs_a_day",
+    )
 
 
 # --- What one view lists, and its read ------------------------------------------------------------
@@ -514,4 +582,191 @@ async def build_tasks(
         done_more=done.more,
         done_days=DONE_DAYS,
         checked_at=kept.read_at or now,
+    )
+
+
+# --- One task (T3-3) ------------------------------------------------------------------------------
+
+
+async def task_panel(
+    session: AsyncSession,
+    task_id: str,
+    *,
+    app: FastAPI,
+    auth: AuthContext | None,
+    source: MeetingSource,
+    now: datetime,
+) -> AssistantTaskPanel:
+    """One task's side panel: the task and its note, read from HubSpot just now, then its
+    company's last contact, its deal, its owner and its maker from our copy. Open for my own
+    task, my team's (My team's rule), and one I gave through Contour; with sign-in off, any."""
+    none = no_hubspot_user(auth)
+    me = None if none else await my_owner(session, auth, source)
+    teams = await source.teams_of(session, me)
+    team = teams.members if team_state_of(me, teams) == "ready" else frozenset()
+    maker = await tasks_store.maker_of(session, task_id)
+    if session.in_transaction():
+        await session.rollback()  # no connection waits on HubSpot
+    if not hubspot_set_up(app):
+        raise hubspot_not_connected()
+    try:
+        async with asyncio.timeout(PANEL_SECONDS), open_hubspot(app) as hubspot:
+            if hubspot is None:
+                raise HubSpotUnavailable(NO_CLIENT, CANT_READ)
+            found = await core_tasks.one_task(hubspot, task_id)
+    except core_tasks.TaskNotFound:
+        raise task_not_found() from None
+    except HubSpotMissingScope:
+        raise tasks_not_readable() from None
+    except (HubSpotError, TimeoutError) as error:
+        log.warning("tasks_page_task_failed", extra={"error": type(error).__name__})
+        raise hubspot_unavailable("the task couldn't be opened") from None
+    if found is None:
+        raise task_not_found()
+    item = found.item
+    mine = me is not None and item.owner_id == me
+    teammates = item.owner_id is not None and item.owner_id in team
+    gave_it = auth is not None and maker is not None and maker.user_id == auth.user.id
+    if auth is not None and not (mine or teammates or gave_it):
+        raise task_not_open()
+    names = await names_of(session, [item])
+    last_contact = await tasks_store.last_contact_of(session, item.company_id)
+    deal = await tasks_store.deal_of(session, found.deal_ids, item.company_id)
+    if session.in_transaction():
+        await session.rollback()
+    viewer = auth is not None and is_viewer(auth.user.role)
+    log.info("tasks_page_task", extra={"task_id": item.id, "mine": mine, "deal": deal is not None})
+    return AssistantTaskPanel(
+        task=item_out(item, names, today=day_of(now), me=me, viewer=viewer),
+        note=found.note,
+        last_contact=last_contact,
+        deal=(
+            TaskDeal(
+                id=deal.id,
+                name=deal.name,
+                stage=deal.stage,
+                amount_aud=deal.amount_aud,
+                hubspot_url=deal.hubspot_url,
+            )
+            if deal is not None
+            else None
+        ),
+        made_by=maker.name if maker is not None else None,
+        made_at=maker.made_at if maker is not None else None,
+    )
+
+
+# --- Move it to (T3-3) ----------------------------------------------------------------------------
+
+
+def due_of(body: AssistantTaskMoveIn, now: datetime) -> datetime:
+    """When the moved task is due: 9:00 am Melbourne time on the day picked (today or later), or
+    Undo's exact time. Both, or neither: 422."""
+    if (body.day is None) == (body.due_at is None):
+        raise move_needs_a_day()
+    if body.day is not None:
+        if body.day < day_of(now):
+            raise task_in_past()
+        if body.day > LAST_DAY:
+            raise day_out_of_range()
+        return due_at(body.day)
+    moment = body.due_at
+    assert moment is not None  # one of the two, checked above
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    if not FIRST_DAY <= day_of(moment) <= LAST_DAY:
+        raise day_out_of_range()
+    return moment
+
+
+def moved_words(due: datetime, now: datetime, *, changed: bool = True) -> str:
+    """The toast's words: "Moved to Wednesday 9 Dec." ("9 Dec 2027" in another year). Nothing
+    sent, as HubSpot had that time already: "It's due Wednesday 9 Dec already."."""
+    day = day_of(due)
+    words = f"{WEEKDAYS[day.weekday()]} {day_words(day, day_of(now))}"
+    return (MOVED if changed else DUE_ALREADY).format(day=words)
+
+
+async def move(
+    session: AsyncSession,
+    task_id: str,
+    body: AssistantTaskMoveIn,
+    *,
+    app: FastAPI,
+    auth: AuthContext | None,
+    settings: Settings,
+    source: MeetingSource,
+    copy: TaskCopy,
+    tasks: TasksCopy,
+    now: datetime,
+) -> AssistantTaskMoved:
+    """Moves my task to another day, once HubSpot says it is mine. Today's copy and the Tasks
+    page's change at once."""
+    what = "the task wasn't moved"
+    due = due_of(body, now)
+    if not sending_state(app, settings).ready:
+        raise writing_off(what)
+    me = await my_owner(session, auth, source)
+    if me is None:
+        raise no_hubspot_link(await users.platform_admin_name(session) or PLATFORM_ADMIN)
+    kept, listed = copy.kept(me, task_id), tasks.known(task_id)
+    company_id = (kept.company_id if kept is not None else None) or (
+        listed.company_id if listed is not None else None
+    )
+    names = await company_names(session, [company_id])
+    company = (company_id, names[company_id]) if company_id in names else None
+    await session.commit()  # no connection waits on HubSpot
+    try:
+        async with open_hubspot(app) as hubspot:
+            if hubspot is None:
+                raise HubSpotWritesOff
+            change = await core_tasks.move_task(
+                session,
+                hubspot,
+                app=APP,
+                task_id=task_id,
+                owner_id=me,
+                due_at=due,
+                company=company,
+            )
+    except HubSpotWritesOff:
+        raise writing_off(what) from None
+    except core_tasks.TaskNotFound:
+        raise task_not_found() from None
+    except core_tasks.NotYourTask:
+        raise not_your_task("move it") from None
+    except HubSpotError as error:
+        log.warning("tasks_page_move_failed", extra={"error": type(error).__name__})
+        raise hubspot_unavailable(what) from None
+    step = change.write.steps[0] if change.write.steps else None
+    if change.write.status != "done":
+        if step is not None and step.detail == core_tasks.GONE_DETAIL:
+            raise task_not_found()
+        raise task_not_changed(step.detail if step is not None else None)
+    item = replace(change.item, company_id=change.item.company_id or company_id)
+    tasks.change(item, now)
+    if item.due_at is not None and not item.done and item.owner_id is not None:
+        shown = OpenTask(
+            id=item.id,
+            subject=item.subject,
+            kind=item.kind,
+            status=item.status,
+            priority=item.priority,
+            due_at=item.due_at,
+            owner_id=item.owner_id,
+            company_id=item.company_id,
+            url=item.url,
+        )
+        copy.change(me, task_id, shown, now)
+    listed_names = await names_of(session, [item])
+    if session.in_transaction():
+        await session.rollback()
+    viewer = auth is not None and is_viewer(auth.user.role)
+    changed = step is not None and step.detail != core_tasks.ALREADY_DUE_DETAIL
+    return AssistantTaskMoved(
+        task=item_out(item, listed_names, today=day_of(now), me=me, viewer=viewer),
+        old_due_at=change.old_due_at,
+        sentence=moved_words(due, now, changed=changed),
+        changed=changed,
+        write_id=change.write.id,
     )

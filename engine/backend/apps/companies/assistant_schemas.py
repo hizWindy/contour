@@ -1132,7 +1132,7 @@ class AssistantCompanyFind(Out):
     )
 
 
-# --- The Tasks page (PLAN-V33 T3-2) -------------------------------------------------------------
+# --- The Tasks page (PLAN-V33 T3-2) ---------------------------------------------------------------
 
 # mine: my own tasks (the default). team: the owners in my HubSpot teams, me included, as
 # Meetings' My team. assigned: the tasks Contour made in my name for someone else.
@@ -1230,3 +1230,73 @@ class AssistantTasks(Out):
         description="When the tasks shown were read from HubSpot. When none could be read: when "
         "this answer was made"
     )
+
+
+# --- One task, and Move it to (PLAN-V33 T3-3) -----------------------------------------------------
+
+
+class TaskDeal(Out):
+    id: str = Field(description="HubSpot's deal id: its page on the Deals tab")
+    name: str
+    stage: str | None = Field(description="Its stage, like 'Qualified Deal'")
+    amount_aud: Decimal | None = Field(description="A$. null: HubSpot has no amount")
+    hubspot_url: str | None
+
+
+class AssistantTaskPanel(Out):
+    """One task's side panel (choice 18). Free: no Claude request."""
+
+    task: AssistantTaskItem = Field(description="The task as the list shows it, read just now")
+    note: str | None = Field(
+        description="The task's note from HubSpot, as plain text with email addresses and phone "
+        "numbers left out, at most 1,000 characters (TBC). null: it has none"
+    )
+    last_contact: date | None = Field(
+        description="The company's last contact (a Melbourne day), from our copy, as Today "
+        "counts it. null: no company, or none known"
+    )
+    deal: TaskDeal | None = Field(
+        description="From our copy: the deal the task is linked to in HubSpot, else the "
+        "company's only open deal. null: neither"
+    )
+    made_by: str | None = Field(
+        description="Who made the task in Contour, when Contour knows (an Assistant task, a "
+        "pre-read sent, a call log's follow-up): their name. null: made in HubSpot, or not known"
+    )
+    made_at: datetime | None = Field(description="When Contour made it. null: not known")
+
+
+class AssistantTaskMoveIn(BaseModel):
+    """Move it to: a day (Tomorrow, Next Monday or Pick a day), or Undo's exact time."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    day: date | None = Field(
+        None,
+        description="The day picked: the task is due at 9:00 am that day, Melbourne time, as a "
+        "new task is. Today or later",
+        examples=["2026-12-09"],
+    )
+    due_at: datetime | None = Field(
+        None,
+        description="Undo: the exact due time to put back, the move's `old_due_at`, with its time "
+        "zone (one without is read as UTC). Send `day` or `due_at`, not both",
+    )
+
+
+class AssistantTaskMoved(Out):
+    """A task moved to another day."""
+
+    task: AssistantTaskItem = Field(description="The task as it is now, in its new group")
+    old_due_at: datetime | None = Field(
+        description="Its due time before the move: Undo sends it back as `due_at`. null: it had "
+        "no due date, so there is no Undo"
+    )
+    sentence: str = Field(
+        description="The toast's words, like 'Moved to Wednesday 9 Dec.', or 'It's due Wednesday "
+        "9 Dec already.' when nothing was sent"
+    )
+    changed: bool = Field(
+        description="false: HubSpot had that due time already, so nothing was sent"
+    )
+    write_id: uuid.UUID = Field(description="The move's row in HubSpot's write log")

@@ -47,6 +47,9 @@ from apps.companies.assistant_schemas import (
     AssistantResearchIn,
     AssistantResearchStarted,
     AssistantTaskIn,
+    AssistantTaskMoved,
+    AssistantTaskMoveIn,
+    AssistantTaskPanel,
     AssistantTasks,
     LearnedNameIn,
     LearnedNamePage,
@@ -741,6 +744,85 @@ async def reopen_assistant_task(
         tasks=tasks,
     )
     return Response(status_code=204)
+
+
+# --- One task, and Move it to (PLAN-V33 T3-3) -----------------------------------------------------
+
+
+@router.get(
+    "/tasks/{task_id}",
+    response_model=AssistantTaskPanel,
+    dependencies=[Depends(need("companies.call_logs", "companies.meetings"))],
+    summary="One task, for its side panel",
+    description=(
+        "The Tasks page's side panel (PLAN-V33 T3-3): the task as the list shows it and its "
+        "note, read from HubSpot just now (three free requests: the task, its company and its "
+        "deals). `note`: plain text with email addresses and phone numbers left out, at most "
+        "1,000 characters (TBC); it is read for this one task only and never logged. From our "
+        "copy: the company's `last_contact`, the `deal` (name, stage and amount: the one the "
+        "task is linked to, else the company's only open deal), the owner, and `made_by` when "
+        "Contour made it. It opens for my own task, a task of someone in my HubSpot teams (as "
+        "My team), and a task Contour made in my name; any other: 403 `task_not_open`. 404 "
+        "`task_not_found`. 503 `hubspot_not_connected`, `hubspot_no_access` (HubSpot won't let "
+        "Contour read tasks) or `hubspot_unavailable`. No Claude request: it is free. Behind "
+        "the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may read it."
+    ),
+)
+async def read_assistant_task(
+    task_id: TaskId,
+    request: Request,
+    session: SessionDep,
+    auth: SignedInDep,
+    source: SourceDep,
+    now: NowDep,
+) -> AssistantTaskPanel:
+    return await tasks_page.task_panel(
+        session, task_id, app=request.app, auth=auth, source=source, now=now
+    )
+
+
+@router.post(
+    "/tasks/{task_id}/move",
+    response_model=AssistantTaskMoved,
+    dependencies=[Depends(CHANGES)],
+    summary="Move a task to another day",
+    description=(
+        "Move it to (PLAN-V33 T3-3): writes my HubSpot task's due date (`hs_timestamp`) at 9:00 "
+        "am on the day picked (`day`), Melbourne time, as a new task is; or, for Undo, the exact "
+        "time `due_at` (the answer's `old_due_at`). HubSpot is read first: a task that isn't "
+        "mine is never changed (403 `not_your_task`). A task due then already sends nothing "
+        "(`changed` false). Each move is a row in HubSpot's write log. Today and Tasks show it "
+        "at once. 404 `task_not_found`. 409 `hubspot_writing_off` while HubSpot can't be "
+        "written (nothing is sent), `no_hubspot_link` when my account has no HubSpot owner "
+        "linked. 422 `move_needs_a_day` (neither `day` nor `due_at`, or both), `task_in_past`, "
+        "`day_out_of_range`. 502 `task_not_changed` when HubSpot didn't take it (trying again "
+        "is safe). 503 `hubspot_unavailable`. A Viewer gets 403 `viewer_read_only`."
+    ),
+)
+async def move_assistant_task(
+    task_id: TaskId,
+    body: AssistantTaskMoveIn,
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    auth: SignedInDep,
+    source: SourceDep,
+    copy: TaskCopyDep,
+    tasks: TasksCopyDep,
+    now: NowDep,
+) -> AssistantTaskMoved:
+    return await tasks_page.move(
+        session,
+        task_id,
+        body,
+        app=request.app,
+        auth=auth,
+        settings=settings,
+        source=source,
+        copy=copy,
+        tasks=tasks,
+        now=now,
+    )
 
 
 # --- Finding a company said again on the card (PLAN-V24 T3-2, choice 19) ------------------------

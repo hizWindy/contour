@@ -65,8 +65,9 @@ log = logging.getLogger(__name__)
 StepName = Literal["company", "note", "list"]  # the Lead Finder's steps
 # Every step's name, as text with a pattern, so old rows and new ones read the same way: the Lead
 # Finder's; an activity's (PLAN-V17): call, fields, task:1 ..., note, meeting, and fyi (the FYI
-# task for the company's owner, PLAN-V23 T2-2); and a task's status (PLAN-V22 T1-4): status.
-STEP_NAME = r"^(?:company|note|list|call|fields|task:[1-9][0-9]*|meeting|fyi|status)$"
+# task for the company's owner, PLAN-V23 T2-2); a task's status (PLAN-V22 T1-4): status; and a
+# task moved to another day (PLAN-V33 T3-3): due.
+STEP_NAME = r"^(?:company|note|list|call|fields|task:[1-9][0-9]*|meeting|fyi|status|due)$"
 StepStatus = Literal["done", "failed", "uncertain", "skipped"]
 WriteStatus = Literal["previewed", "writing", "done", "partial", "failed", "uncertain"]
 PlanKind = Literal["company", "activity", "task", "deal"]
@@ -161,8 +162,8 @@ class WritePlan(BaseModel):
         description=(
             "company: the Lead Finder's send (a company, a note, a list). activity: a call, "
             "field changes, follow-up tasks and a note on one company (PLAN-V17). task: one "
-            "task ticked done or opened again (PLAN-V22). deal: a deal's empty fields filled "
-            "(PLAN-V29)"
+            "task ticked done or opened again (PLAN-V22), or moved to another day (PLAN-V33). "
+            "deal: a deal's empty fields filled (PLAN-V29)"
         ),
     )
     contact_id: str | None = Field(None, description="An activity's person in HubSpot")
@@ -195,8 +196,8 @@ class StepResult(BaseModel):
         description=(
             "company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, "
             "meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once "
-            "the call is in HubSpot); status (a task ticked done or opened again); fields (a "
-            "deal's empty fields filled, PLAN-V29)"
+            "the call is in HubSpot); status (a task ticked done or opened again); due (a task "
+            "moved to another day, PLAN-V33); fields (a deal's empty fields filled, PLAN-V29)"
         ),
         examples=["task:1"],
     )
