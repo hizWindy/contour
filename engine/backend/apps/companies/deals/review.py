@@ -1,23 +1,44 @@
 """The deal review (PLAN-V29 T5-3, choice 33): one small Claude request when someone opens a deal.
-It writes what to do on the deal this week, up to 3 next steps, what's missing, the fields a call
-note can fill, and one suggested email. Paid and small: about US$0.02 a deal (TBC).
+Since PLAN-V32 (choice 19) it writes where the deal stands (up to 3 lines from the calls: what the
+client wants, the budget, what's blocking), what to do this week, up to 3 next steps, what the
+calls say about each of the stage's missing fields, 2 or 3 questions for the next call, the
+fields a call note can fill, and one suggested email. This week and each step have a kind (email,
+task or call, `ActionKind`), so the page gives each its own button, and each step one line of why.
+
+**Cost:** paid and small, about US$0.02 a deal (TBC). PLAN-V32's longer answer adds about 300 to
+500 output tokens: about US$0.005 more a review at Sonnet 5.5's US$10 per million output tokens
+(TBC). The caps stay as they are.
 
 - **The facts** (`build_pack`, free): the deal's fields from our copy, its checks and rating
   (`checks.py`), its stage's playbook and what's missing (`playbook.py`), the contacts on it, the
   company's last 10 logged calls, and its current research report when it is fresh (30 days, TBC)
   and the person may see reports. Each fact has an id: F for the deal, C for a call, R for the
-  report.
+  report. The free checks and the playbook are F facts too, of their own kind, `checks`
+  (PLAN-V32 choice 6), so the website can say "Deal checks" from a source's kind alone, never
+  from its label. A call's source also says who was on it (`ReviewSource.who`), for the reader
+  only. Claude reads the rating in plain words: off track, needs a look or on track (choice 8,
+  TBC A2); the saved stats keep the code.
 - **What reaches Claude** is made from those facts only (`review_prompt`), never from raw rows:
   every email address and phone number is blanked (`facts.scrub`, the next step's text too,
   which our copy keeps as HubSpot has it), and while `hubspot_names_to_claude_ok` is off (L6) the
   company is written {company} and each person {person1}, {person2} ... (`facts.hide`). No web
   search.
-- **No made-up facts** (`check_answer`): a line that cites no fact id the facts have is dropped;
-  a fill must name an empty field on the fill list (`fills.yaml`, T5-4), cite a call, and hold no
-  email or phone number; the email keeps its subject and 3 to 5 lines, or goes. Every line Claude
-  writes has its email addresses and phone numbers blanked before it is kept or shown (`_clean`,
-  T5-7). Hidden names are written back for the person reading it. "Update HubSpot" writes a fill
-  (`update.py`, T5-4).
+- **No made-up facts** (`check_answer`): a line that cites no fact id the facts have is dropped
+  and counted (`dropped`): where it stands, this week, a step, a step's why (the step stays, with
+  no why), a question and a missing field's line too. A missing field's line must name one of the
+  deal's missing must-haves (`playbook.missing`), once; a fill must name an empty field on the
+  fill list (`fills.yaml`, T5-4), cite a call, and hold no email or phone number; the email keeps
+  its subject and 3 to 5 lines, or goes. Every line Claude writes has its email addresses and
+  phone numbers blanked before it is kept or shown (`_clean`, T5-7). Hidden names are written
+  back for the person reading it. "Update HubSpot" writes a fill (`update.py`, T5-4).
+- **A next step every time** (PLAN-V32 choice 20): when the check leaves no This week, the
+  server fills it from the free checks, by the quick review's rule (`quick-review.ts` on the
+  website): the top flag's action, or else, for a stage the playbook lists, its first next step.
+  It cites that check's or that step's fact, and is marked `from_checks`, so the page says "From
+  the deal's checks", never AI. Its kind is call for the flags whose row button is Call now and
+  for a senior contact not contacted (`CALL_FLAGS`), task for the rest and for a playbook step.
+  It is saved in the review, so anything that reads the review gets the same line. With neither,
+  This week stays empty.
 - **Brakes:** `deal_review_enabled` (off by default), the day cap for the reviews people start
   (`deal_review_cap_usd`, US$5 TBC, counted from the search log since midnight in Melbourne), the
   daily limit for all Claude spending and the lanes (the shared client). A ready review is reused
@@ -44,7 +65,7 @@ import contextlib
 import hashlib
 import logging
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -58,7 +79,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.companies.ai_tasks import DEAL_REVIEW
-from apps.companies.deals.checks import MELBOURNE, DealChecks, check_deal, deal_facts, span
+from apps.companies.deals.checks import (
+    MELBOURNE,
+    CheckId,
+    DealChecks,
+    Rating,
+    check_deal,
+    deal_facts,
+    span,
+)
 from apps.companies.deals.fills import fill_fields
 from apps.companies.deals.models import DealReview
 from apps.companies.deals.playbook import load_playbook
@@ -99,6 +128,7 @@ from core.hubspot.models import (
     HubSpotContact,
     HubSpotDeal,
 )
+from core.hubspot.people import NO_NAME
 from core.searches.models import SearchLog
 from core.searches.service import log_reply
 
@@ -119,13 +149,22 @@ NOTE_CHARS: Final = 600  # a call note is cut to this many characters
 TEXT_CHARS: Final = 400  # a next step, a field's text or a report line
 LINE_CHARS: Final = 300  # a line of the review
 FILL_CHARS: Final = 200
+MAX_WHERE: Final = 3  # where the deal stands (PLAN-V32 choice 19)
 MAX_NEXT_STEPS: Final = 3
-MAX_MISSING: Final = 4
+MAX_ASK: Final = 3  # questions for the next call: the prompt asks for 2 or 3
+# A missing field's line: one for each of the deal's missing must-haves, so the playbook bounds it.
 MAX_SIGNS: Final = 3
 EMAIL_LINES: Final = (3, 5)
 STUCK_MINUTES: Final = 5  # a review still running after this, with no task behind it, has failed
 EM_DASH: Final = chr(0x2014)  # the website shows no em dashes (DESIGN.md)
 EN_DASH: Final = chr(0x2013)
+# The rating in plain words, as Claude reads it (PLAN-V32 choice 8, TBC A2). The saved stats
+# (`row.facts["rating"]`) and the API keep the code.
+RATING_WORDS: Final[Mapping[Rating, str]] = {
+    "red": "off track",
+    "amber": "needs a look",
+    "green": "on track",
+}
 
 # --- The words (PLAN-V15 "Words for errors": what happened, then what to do) ---------------------
 
@@ -196,16 +235,50 @@ def prompt() -> Prompt:
 
 
 # --- The answer form ---------------------------------------------------------------------------
-# No field may be null: Anthropic limits "null or a value" fields in strict forms
-# (core.claude.forms).
+# No field may be null, and every field is required: Anthropic limits "null or a value" fields
+# and optional ones in strict forms (core.claude.forms). Kinds are enums.
+
+# What a step is (PLAN-V32 choice 18): writing to someone, phoning someone, or anything else. The
+# page gives each its own button: Draft the email, Call, or Make it a task.
+ActionKind = Literal["email", "task", "call"]
+# The flags whose action is a call when This week comes from the checks (PLAN-V32 choice 20): the
+# two whose row button is Call now (`service.NEXT_STEPS`) and a senior contact not contacted.
+# Every other flag's action, and a playbook step, is a task.
+CALL_FLAGS: Final[frozenset[CheckId]] = frozenset(
+    {"no_contact", "stuck_in_stage", "senior_not_contacted"}
+)
+SOURCES_HELP: Final = (
+    "The ids of the facts this line rests on, like F3 or C2. A line with none is removed."
+)
+KIND_HELP: Final = "email: writing to someone. call: phoning someone. task: anything else."
 
 
 class AnswerLine(BaseModel):
     text: str = Field(description="One short sentence.")
-    sources: list[str] = Field(
-        description="The ids of the facts this line rests on, like F3 or C2. A line with none is "
-        "removed."
+    sources: list[str] = Field(description=SOURCES_HELP)
+
+
+class AnswerAction(BaseModel):
+    text: str = Field(
+        description="The action first, then one short reason with a number or a date."
     )
+    sources: list[str] = Field(description=SOURCES_HELP)
+    kind: ActionKind = Field(description=KIND_HELP)
+
+
+class AnswerStep(BaseModel):
+    text: str = Field(description="The step: who, what and by when.")
+    sources: list[str] = Field(description=SOURCES_HELP)
+    kind: ActionKind = Field(description=KIND_HELP)
+    why: AnswerLine = Field(description="One short line of why, with its own sources.")
+
+
+class AnswerMissing(BaseModel):
+    field: str = Field(description="A missing field, by its name exactly as listed.")
+    text: str = Field(
+        description="What the calls say about it and from which call, or that no call says it."
+    )
+    sources: list[str] = Field(description=SOURCES_HELP)
 
 
 class AnswerFill(BaseModel):
@@ -220,10 +293,22 @@ class AnswerEmail(BaseModel):
 
 
 class DealReviewAnswer(BaseModel):
-    this_week: AnswerLine = Field(description="The one thing to do on this deal this week.")
-    next_steps: list[AnswerLine] = Field(description="Up to 3 next steps, the most useful first.")
-    missing: list[AnswerLine] = Field(
-        description="Up to 4 things we don't know yet that this stage needs."
+    """Claude's form (PLAN-V32 choice 19). Its order is the order Claude writes in: where the deal
+    stands first, then what to do, then the gaps, the fills and the email."""
+
+    where_it_stands: list[AnswerLine] = Field(
+        description="Up to 3 short lines from the calls: what the client wants, the budget, and "
+        "what's blocking."
+    )
+    this_week: AnswerAction = Field(description="The one thing to do on this deal this week.")
+    next_steps: list[AnswerStep] = Field(
+        description="Up to 3 next steps after this week's, the most useful first."
+    )
+    missing: list[AnswerMissing] = Field(
+        description="One line for each missing field listed. Empty when none is listed."
+    )
+    ask_next: list[AnswerLine] = Field(
+        description="2 or 3 questions for the next call that fill the gaps."
     )
     fills: list[AnswerFill] = Field(
         description="Empty fields a call note gives the value of. Empty when none does."
@@ -233,12 +318,78 @@ class DealReviewAnswer(BaseModel):
 
 # --- What a review keeps, and what the website gets -----------------------------------------------
 
-FactKind = Literal["deal", "call", "report"]
+# What a fact is: the deal in HubSpot, the free checks and the stage's playbook (`checks`, PLAN-V32
+# choice 6), a call, or the research report. A review saved before PLAN-V32 has its checks and
+# playbook facts as `deal`.
+FactKind = Literal["deal", "checks", "call", "report"]
+# Each kind's letter in a fact's id. The checks and the playbook keep the deal's F, so F1, F2 ...
+# count both kinds together.
+LETTERS: Final[Mapping[FactKind, str]] = {"deal": "F", "checks": "F", "call": "C", "report": "R"}
 
 
 class ReviewLine(OutModel):
     text: str
     sources: list[str] = Field(description="The ids of the facts it rests on, like F3 or C2")
+
+
+# PLAN-V32's new fields are left out of `required` in the website's types, so its review data
+# written before them still type-checks. The API always sends them. A review saved before PLAN-V32
+# has none of them: each has a default, so it still loads and shows.
+
+
+class ReviewAction(ReviewLine):
+    """What to do this week: the action first, then its reason (PLAN-V32 choice 13). Claude's, or
+    the free checks' when Claude's has no source we have (`from_checks`, choice 20)."""
+
+    model_config = ConfigDict(json_schema_extra=optional_in_types("kind", "from_checks"))
+
+    kind: ActionKind | None = Field(
+        None,
+        description="email: writing to someone (Draft the email). call: phoning someone (Call). "
+        "task: anything else (Make it a task). None on reviews made before PLAN-V32",
+        json_schema_extra=no_default_in_types,
+    )
+    from_checks: bool = Field(
+        False,
+        description="True: Claude's review left no This week, so this is the top flag's action "
+        "or the stage's first playbook step, from the deal's free checks. Show it as 'From the "
+        "deal's checks', never as AI. False for Claude's, and on reviews made before PLAN-V32",
+        json_schema_extra=no_default_in_types,
+    )
+
+
+class ReviewStep(ReviewLine):
+    """A next step, with its kind and one quiet line of why (PLAN-V32 choice 14). Its `sources`
+    hold the step's facts, then its why's."""
+
+    model_config = ConfigDict(json_schema_extra=optional_in_types("kind", "why"))
+
+    kind: ActionKind | None = Field(
+        None,
+        description="email, call or task, as for this week's. None on reviews made before PLAN-V32",
+        json_schema_extra=no_default_in_types,
+    )
+    why: str | None = Field(
+        None,
+        description="Why, in one short line, like 'They asked about Green Star on the 19 Oct "
+        "call.' None when Claude gave none, or its why cited no fact we have (the step stays)",
+        json_schema_extra=no_default_in_types,
+    )
+
+
+class ReviewMissing(ReviewLine):
+    """What the calls say about one of the stage's missing fields (PLAN-V32 choice 14), like
+    "Tom Hale, CFO, named on the 19 Oct call" or "No call names a budget yet"."""
+
+    model_config = ConfigDict(json_schema_extra=optional_in_types("field"))
+
+    field: str | None = Field(
+        None,
+        description="Our name for the missing field it is about, like amount or "
+        "decision_maker_tagged: one of the deal page's `missing` ids. None on reviews made "
+        "before PLAN-V32, whose lines aren't tied to a field",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class ReviewFill(OutModel):
@@ -261,25 +412,82 @@ class ReviewEmail(OutModel):
 
 
 class ReviewBody(OutModel):
-    """The checked review, as `companies.deal_reviews.review` keeps it."""
+    """The checked review, as `companies.deal_reviews.review` keeps it. Every line cites real
+    fact ids (`sources`); the review's `sources` list each one."""
 
-    this_week: ReviewLine | None = None
-    next_steps: list[ReviewLine] = Field(default_factory=list)
-    missing: list[ReviewLine] = Field(default_factory=list)
+    model_config = ConfigDict(json_schema_extra=optional_in_types("where_it_stands", "ask_next"))
+
+    this_week: ReviewAction | None = Field(
+        None,
+        description="What to do this week: Claude's, or the deal's checks' when Claude's has no "
+        "source we have (`from_checks`). None: neither has one (no flag, and a stage the "
+        "playbook doesn't list), and on some reviews made before PLAN-V32",
+    )
+    where_it_stands: list[ReviewLine] = Field(
+        default_factory=list,
+        description="Up to 3 short lines from the calls: what the client wants, the budget, and "
+        "what's blocking, like 'Budget of about A$1.2M, said on the 19 Oct call'. Empty on "
+        "reviews made before PLAN-V32",
+        json_schema_extra=no_default_in_types,
+    )
+    next_steps: list[ReviewStep] = Field(
+        default_factory=list, description="Up to 3 next steps, the most useful first"
+    )
+    ask_next: list[ReviewLine] = Field(
+        default_factory=list,
+        description="Up to 3 questions for the next call that fill the gaps (Claude is asked for "
+        "2 or 3), like 'Has the board approved the new lease yet?'. Empty on reviews made before "
+        "PLAN-V32",
+        json_schema_extra=no_default_in_types,
+    )
+    missing: list[ReviewMissing] = Field(
+        default_factory=list,
+        description="What the calls say about the stage's missing fields, at most one line a "
+        "field, in Claude's order",
+    )
     fills: list[ReviewFill] = Field(default_factory=list)
     email: ReviewEmail | None = None
-    dropped: int = Field(0, description="Lines left out: no source we have, or a bad fill")
+    dropped: int = Field(
+        0,
+        description="Lines left out: no source we have, a missing field's line about a field "
+        "the deal doesn't miss, or a bad fill",
+    )
 
 
 Day = date  # a field named `date` hides the type inside its class
 
 
 class ReviewSource(OutModel):
-    id: str
-    kind: FactKind
-    label: str
-    date: Day | None = None
-    url: str | None = None
+    """A fact a review's lines cite. The website builds its plain source line ("Call, 2 Nov",
+    "Deal checks") from `kind`, `date` and `who`, never from `label` (PLAN-V32 choice 6)."""
+
+    # PLAN-V32's `who` is left out of `required` in the website's types, so its review data
+    # written before it still type-checks. The API always sends it.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("who"))
+
+    id: str = Field(description="The fact's id, like F3, C2 or R1. Never shown as text")
+    kind: FactKind = Field(
+        description="deal: the deal in HubSpot. checks: the free checks or the stage's playbook "
+        "(a review made before PLAN-V32 has them as deal). call: a call logged with the company. "
+        "report: our research report"
+    )
+    label: str = Field(
+        description="The old label, like 'HubSpot call, 12 Nov 2026', kept for old readers. "
+        "Build the words on screen from kind, date and who"
+    )
+    date: Day | None = Field(
+        None,
+        description="The fact's day (Melbourne): a call's, the report's, or a last contact's. "
+        "None for a fact with no day",
+    )
+    url: str | None = Field(None, description="Its page: the call in HubSpot, or a sign's page")
+    who: str | None = Field(
+        None,
+        description="A call's people in words: who made it with who was on it, like 'Priya "
+        "Nair with Dana Reid', or the one that's known. None for anything else, and on reviews "
+        "made before PLAN-V32. Never an email or a phone number",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class DealReviewOut(OutModel):
@@ -377,6 +585,17 @@ class ReviewFact:
     when: date | None = None
     url: str | None = None
     call_id: str | None = None
+    who: str | None = None  # a call's people, for the reader only: never sent to Claude
+
+
+@dataclass(frozen=True)
+class FromChecks:
+    """This week from the free checks, for a review whose own has no source (PLAN-V32 choice 20):
+    a flag's action or a playbook step, its kind, and the id of the fact it rests on."""
+
+    text: str
+    kind: ActionKind
+    source: str
 
 
 @dataclass
@@ -391,6 +610,12 @@ class ReviewPack:
     people: dict[str, str] = field(default_factory=dict)  # a person's mark -> their name
     fillable: dict[str, str] = field(default_factory=dict)  # empty fields: our name -> words
     hints: dict[str, str] = field(default_factory=dict)  # how each one's value is written
+    # The stage's must-haves the deal has empty (`playbook.missing`): our name -> words. A missing
+    # field's line must name one of them (PLAN-V32 choice 14).
+    missing: dict[str, str] = field(default_factory=dict)
+    # This week when Claude's has no source: the top flag's action, else the first playbook step
+    # of a stage the playbook lists (choice 20). None: neither.
+    from_checks: FromChecks | None = None
     report_used: bool = False
 
     def add(
@@ -402,10 +627,15 @@ class ReviewPack:
         when: date | None = None,
         url: str | None = None,
         call_id: str | None = None,
-    ) -> None:
-        letter = {"deal": "F", "call": "C", "report": "R"}[kind]
-        number = sum(fact.kind == kind for fact in self.facts) + 1
-        self.facts.append(ReviewFact(f"{letter}{number}", text, kind, label, when, url, call_id))
+        who: str | None = None,
+    ) -> str:
+        """Adds a fact and gives back its id: the kind's letter and the next number of that
+        letter (the deal's and the checks' F facts count together)."""
+        letter = LETTERS[kind]
+        number = sum(LETTERS[fact.kind] == letter for fact in self.facts) + 1
+        fact_id = f"{letter}{number}"
+        self.facts.append(ReviewFact(fact_id, text, kind, label, when, url, call_id, who))
+        return fact_id
 
     def by_id(self) -> dict[str, ReviewFact]:
         return {fact.id: fact for fact in self.facts}
@@ -413,9 +643,10 @@ class ReviewPack:
     def person(self, name: str | None) -> str | None:
         """The person's name, tidied, and their mark kept for hiding it: {person1} for the first
         person seen, {person2} for the next. The facts keep the name; it is hidden only when it
-        goes to Claude with names off."""
+        goes to Claude with names off. Our copy's "Name not on record" is no one's name: it is
+        never a person, so its words ("not", "record") are never hidden in other facts."""
         clean = " ".join((name or "").split())
-        if not clean:
+        if not clean or clean.casefold() == NO_NAME.casefold():
             return None
         if any(known.casefold() == clean.casefold() for known in self.people.values()):
             return clean
@@ -433,6 +664,21 @@ def _cut(text: str, limit: int) -> str:
 
 def _melbourne_day(moment: datetime | None) -> date | None:
     return moment.astimezone(MELBOURNE).date() if moment is not None else None
+
+
+def who_was_on(caller: str | None, person: str | None) -> str | None:
+    """A call's people in words, for the reader (PLAN-V32 choice 6): who made it with who was on
+    it, "Priya Nair with Dana Reid", or the one that's known. Real names, as the page shows
+    names: only what goes to Claude hides them. A name that holds an email address or a phone
+    number is left out, and so is our copy's "Name not on record"."""
+    names = [
+        clean
+        for name in (caller, person)
+        if (clean := " ".join((name or "").split()))
+        and clean.casefold() != NO_NAME.casefold()
+        and scrub(clean) == clean
+    ]
+    return " with ".join(names) or None
 
 
 async def _calls(session: AsyncSession, company_id: str) -> list[HubSpotCall]:
@@ -457,9 +703,12 @@ async def _names_of(session: AsyncSession, ids: set[str]) -> dict[str, str]:
     return {contact_id: name for contact_id, name in rows.all()}
 
 
-async def _fresh_report(
+async def fresh_report(
     session: AsyncSession, company: HubSpotCompany, now: datetime
 ) -> ResearchReport | None:
+    """The company's current research report while it is fresh (`REPORT_FRESH_DAYS`), or None.
+    The review reads it, and so does the deal page's "Since your last contact" (PLAN-V32 T2-3),
+    so both use the same report."""
     report = await current_report(
         session,
         Company.of(
@@ -574,21 +823,32 @@ async def build_pack(
             when=seen,
         )
 
-    # The free checks and the stage's playbook.
+    # The free checks and the stage's playbook: F facts of their own kind (PLAN-V32 choice 6). The
+    # rating in plain words (choice 8): Claude never reads red, amber or green.
     flags = [result for result in checks.results if result.state == "flag"]
+    flagged = "1 flag" if checks.flags == 1 else f"{checks.flags} flags"
     pack.add(
-        "deal",
-        f"The free checks rate the deal {checks.rating}, with {checks.flags} flags.",
+        "checks",
+        f"The free checks rate the deal {RATING_WORDS[checks.rating]}, with {flagged}.",
         "Deal checks",
     )
+    # This week, if Claude's has no source (choice 20), by the quick review's rule: the top flag's
+    # action (the flags come most important first), else a listed stage's first playbook step.
     for result in flags:
-        pack.add("deal", f"Check: {result.words}.", "Deal checks")
+        fact_id = pack.add("checks", f"Check: {result.words}.", "Deal checks")
+        action = (result.action or "").strip()
+        if pack.from_checks is None and action:
+            kind: ActionKind = "call" if result.id in CALL_FLAGS else "task"
+            pack.from_checks = FromChecks(action, kind, fact_id)
     missing = playbook.missing(facts, play)
+    pack.missing = {item.id: item.label for item in missing}
     if missing:
         words = ", ".join(item.label for item in missing)
-        pack.add("deal", f"Missing for this stage: {words}.", "Deal playbook")
+        pack.add("checks", f"Missing for this stage: {words}.", "Deal playbook")
     for good in play.next_steps:
-        pack.add("deal", f"A good next step at this stage: {good}", "Deal playbook")
+        fact_id = pack.add("checks", f"A good next step at this stage: {good}", "Deal playbook")
+        if pack.from_checks is None and play.listed and good.strip():
+            pack.from_checks = FromChecks(good.strip(), "task", fact_id)
     for item in fill_fields():  # the fields "Update HubSpot" may write (T5-4)
         if not _filled(deal, item.id):
             pack.fillable[item.id] = item.label
@@ -614,11 +874,12 @@ async def build_pack(
             when=when,
             url=call.hubspot_url,
             call_id=call.hubspot_id,
+            who=who_was_on(call.owner, person),
         )
 
     # Our research on the company, when fresh and the person may see it.
     if reports and company is not None:
-        row = await _fresh_report(session, company, now)
+        row = await fresh_report(session, company, now)
         if row is not None and row.report is not None:
             _report_facts(pack, CompanyReport.model_validate(row.report), row)
     return pack
@@ -667,7 +928,8 @@ def for_claude(text: str, pack: ReviewPack, *, names_ok: bool) -> str:
 
 
 def review_prompt(pack: ReviewPack, *, names_ok: bool, today: date) -> str:
-    """The request: today, the facts, and the empty fields a call may fill."""
+    """The request: today, the facts, the stage's missing fields (PLAN-V32 choice 14) and the
+    empty fields a call may fill. Field names and their words are ours: they hold no name."""
     hidden = (
         ""
         if names_ok
@@ -687,9 +949,15 @@ def review_prompt(pack: ReviewPack, *, names_ok: bool, today: date) -> str:
         if pack.fillable
         else "None: every field we track is filled."
     )
+    missing = (
+        "\n".join(f"- {name}: {words}" for name, words in pack.missing.items())
+        if pack.missing
+        else "None: the deal has every field its stage needs."
+    )
     return (
         f"Review this deal for the salesperson. Today is {day(today)}.{hidden}\n\n"
         f"Facts:\n{facts}\n\n"
+        f"Missing fields this stage needs (name: what it is):\n{missing}\n\n"
         f"Empty fields a call note may fill (name: what it is, and how to write its value):\n"
         f"{fillable}"
     )
@@ -730,31 +998,78 @@ def check_answer(answer: DealReviewAnswer, pack: ReviewPack) -> Checked:
         found = [source.strip().upper() for source in sources]
         return list(dict.fromkeys(source for source in found if source in facts))
 
-    def line(item: AnswerLine) -> ReviewLine | None:
+    def kept(text: str, sources: Sequence[str]) -> tuple[str, list[str]] | None:
+        """A line's words and the fact ids it cites that we have, or None: an empty line (not
+        counted), or one with no fact id we have (dropped and counted)."""
         nonlocal dropped
-        text = _clean(item.text, pack)
-        keep = ids(item.sources)
-        if not text:
+        words = _clean(text, pack)
+        keep = ids(sources)
+        if not words:
             return None
         if not keep:
             dropped += 1
             return None
         used.extend(source for source in keep if source not in used)
-        return ReviewLine(text=text, sources=keep)
+        return words, keep
+
+    def line(item: AnswerLine) -> ReviewLine | None:
+        found = kept(item.text, item.sources)
+        return ReviewLine(text=found[0], sources=found[1]) if found is not None else None
 
     def lines(items: Sequence[AnswerLine], most: int) -> list[ReviewLine]:
         """The first `most` lines that keep a source. The rest aren't read."""
-        kept: list[ReviewLine] = []
+        kept_lines: list[ReviewLine] = []
         for item in items:
-            if len(kept) >= most:
+            if len(kept_lines) >= most:
                 break
             if (checked := line(item)) is not None:
-                kept.append(checked)
-        return kept
+                kept_lines.append(checked)
+        return kept_lines
 
-    this_week = line(answer.this_week)
-    next_steps = lines(answer.next_steps, MAX_NEXT_STEPS)
-    missing = lines(answer.missing, MAX_MISSING)
+    where_it_stands = lines(answer.where_it_stands, MAX_WHERE)
+
+    this_week: ReviewAction | None = None
+    if (action := kept(answer.this_week.text, answer.this_week.sources)) is not None:
+        this_week = ReviewAction(text=action[0], sources=action[1], kind=answer.this_week.kind)
+    elif (fallback := pack.from_checks) is not None and (words := _clean(fallback.text, pack)):
+        # A next step every time (choice 20): the free checks', marked so, with its fact.
+        this_week = ReviewAction(
+            text=words, sources=[fallback.source], kind=fallback.kind, from_checks=True
+        )
+        if fallback.source not in used:
+            used.append(fallback.source)
+
+    next_steps: list[ReviewStep] = []
+    for step in answer.next_steps:
+        if len(next_steps) >= MAX_NEXT_STEPS:
+            break  # the rest aren't read
+        if (found := kept(step.text, step.sources)) is None:
+            continue  # the step goes with its why: one line dropped
+        text, cited = found
+        # Its why needs a fact we have too. One with none is dropped and counted; the step stays.
+        why = kept(step.why.text, step.why.sources)
+        if why is not None:
+            cited += [source for source in why[1] if source not in cited]
+        next_steps.append(
+            ReviewStep(
+                text=text,
+                sources=cited,
+                kind=step.kind,
+                why=why[0] if why is not None else None,
+            )
+        )
+
+    # Each line names one of the deal's missing must-haves, once (PLAN-V32 choice 14).
+    missing: list[ReviewMissing] = []
+    for item in answer.missing:
+        name = item.field.strip().lower()
+        if name not in pack.missing or any(seen.field == name for seen in missing):
+            dropped += 1
+            continue
+        if (found := kept(item.text, item.sources)) is not None:
+            missing.append(ReviewMissing(text=found[0], sources=found[1], field=name))
+
+    ask_next = lines(answer.ask_next, MAX_ASK)
 
     fills: list[ReviewFill] = []
     for fill in answer.fills:
@@ -769,7 +1084,7 @@ def check_answer(answer: DealReviewAnswer, pack: ReviewPack) -> Checked:
         )
         if (
             name not in pack.fillable
-            or any(kept.field == name for kept in fills)
+            or any(seen.field == name for seen in fills)
             or call is None
             or call.kind != "call"
             or not safe
@@ -802,7 +1117,9 @@ def check_answer(answer: DealReviewAnswer, pack: ReviewPack) -> Checked:
 
     review = ReviewBody(
         this_week=this_week,
+        where_it_stands=where_it_stands,
         next_steps=next_steps,
+        ask_next=ask_next,
         missing=missing,
         fills=fills,
         email=email,
@@ -815,6 +1132,7 @@ def check_answer(answer: DealReviewAnswer, pack: ReviewPack) -> Checked:
             label=_clean(facts[source].label, pack),
             date=facts[source].when,
             url=facts[source].url,
+            who=facts[source].who,
         )
         for source in used
     ]
@@ -1188,7 +1506,7 @@ class ReviewRunner:
             kinds = [fact.kind for fact in pack.facts]
             row.report_used = pack.report_used
             row.facts = {
-                "deal": kinds.count("deal"),
+                "deal": sum(LETTERS[kind] == "F" for kind in kinds),  # its checks' facts too
                 "calls": kinds.count("call"),
                 "report": kinds.count("report"),
                 "names_ok": context.names_ok,

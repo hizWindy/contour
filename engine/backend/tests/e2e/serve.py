@@ -323,29 +323,60 @@ def _at(day: date) -> Any:
 
 def sample_review(deal_id: str, today: date) -> Any:
     """A ready review of the amber deal, as the FakeClaude would write it: each line with its
-    source, a fill from the one call, and an email."""
+    source, a fill from the one call, and an email. PLAN-V32: where it stands, each step's kind
+    and why, the questions for the next call, and the missing deal overview's line."""
     from datetime import UTC, datetime
     from decimal import Decimal
 
     from apps.companies.deals.models import DealReview
     from apps.companies.deals.review import (
+        ReviewAction,
         ReviewBody,
         ReviewEmail,
         ReviewFill,
         ReviewLine,
+        ReviewMissing,
         ReviewSource,
+        ReviewStep,
     )
 
     called = today - timedelta(days=3)
     body = ReviewBody(
-        this_week=ReviewLine(
-            text="Ask who the other fitout firm is, and what they offered.", sources=["F9", "C1"]
+        this_week=ReviewAction(
+            text="Call this week to ask who the other fitout firm is, and what they offered: "
+            "they are pitching against us now.",
+            sources=["F13", "C1"],
+            kind="call",
         ),
-        next_steps=[
-            ReviewLine(text="Send the floor plan for level 3.", sources=["F6"]),
-            ReviewLine(text="Book a site visit with their operations lead.", sources=["C1"]),
+        where_it_stands=[
+            ReviewLine(text="They like our design for level 3.", sources=["C1"]),
+            ReviewLine(text="Another fitout firm is pitching for the job.", sources=["C1", "F9"]),
         ],
-        missing=[ReviewLine(text="The budget for the fitout.", sources=["F2"])],
+        next_steps=[
+            ReviewStep(
+                text="Send the floor plan for level 3 by Friday.",
+                sources=["F6"],
+                kind="email",
+                why="It is the deal's next step in HubSpot.",
+            ),
+            ReviewStep(
+                text="Book a site visit with their operations lead.",
+                sources=["C1"],
+                kind="task",
+                why="We spoke to their operations lead on the last call.",
+            ),
+        ],
+        ask_next=[
+            ReviewLine(text="Who else is pitching, and what did they offer?", sources=["C1"]),
+            ReviewLine(text="When will they decide on level 3?", sources=["F2"]),
+        ],
+        missing=[
+            ReviewMissing(
+                text="No call says what the deal covers yet.",
+                sources=["C1"],
+                field="deal_overview",
+            )
+        ],
         fills=[
             ReviewFill(
                 field="second_contact_talked_to",
@@ -371,10 +402,11 @@ def sample_review(deal_id: str, today: date) -> Any:
         ),
     )
     sources = [
-        ReviewSource(id="C1", kind="call", label="HubSpot call", date=called),
+        ReviewSource(id="C1", kind="call", label="HubSpot call", date=called, who="Sam Example"),
         ReviewSource(id="F2", kind="deal", label="HubSpot: deal"),
         ReviewSource(id="F6", kind="deal", label="HubSpot: next step"),
         ReviewSource(id="F9", kind="deal", label="HubSpot: field"),
+        ReviewSource(id="F13", kind="checks", label="Deal checks"),
     ]
     return DealReview(
         hubspot_deal_id=deal_id,

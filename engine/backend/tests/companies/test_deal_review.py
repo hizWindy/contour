@@ -17,6 +17,14 @@ Pat Owner).
 PLAN-V31 T1-1: a cut-off review is tried again at low effort and saved, a form miss keeps its
 second try, the log has both tries with their effort, and a cut-off that fills the day cap ends
 in the cap's words.
+
+PLAN-V32 T2-2: Claude gets the stage's missing fields by our names, and the saved review keeps
+where the deal stands, each step's kind and why, each missing field's line and the questions for
+the next call, with every unsourced line dropped and counted.
+
+PLAN-V32 T2-1: a review with no This week, or one dropped for no source, gets the top flag's
+action, marked as from the deal's checks and saved; with no flag, the stage's first playbook
+step; with neither, none.
 """
 
 import re
@@ -34,9 +42,12 @@ from apps.companies.deals.review import (
     FORM_MISS,
     STEP,
     STUCK,
+    AnswerAction,
     AnswerEmail,
     AnswerFill,
     AnswerLine,
+    AnswerMissing,
+    AnswerStep,
     DealReviewAnswer,
     ReviewContext,
     ReviewRefused,
@@ -59,7 +70,7 @@ from core.hubspot.models import (
     HubSpotDealContact,
 )
 from core.searches.models import SearchLog
-from tests.lead_finder.samples import Call, FakeClaude
+from tests.lead_finder.samples import Call, FakeClaude, sample_review
 
 pytestmark = pytest.mark.integration
 EMAIL = re.compile(r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+")
@@ -200,6 +211,10 @@ async def test_no_email_or_phone_reaches_claude_and_names_stay_hidden_while_off(
     assert "{company}" in facts and "{person1}" in facts and "Names are hidden" in facts
     assert "CFO" in sent and "Pat Owner" in sent  # a role, and Contour's own owner, stay
     assert row.facts["names_ok"] is False and row.report_used is False
+    # PLAN-V32 choice 8: the rating in plain words, never its code. The stats keep the code.
+    assert "The free checks rate the deal off track, with 6 flags." in facts
+    assert re.search(r"\b(red|amber|green)\b", facts, re.IGNORECASE) is None
+    assert row.facts["rating"] == "red"
 
 
 async def test_with_the_names_switch_on_names_go_but_no_email_or_phone(
@@ -224,19 +239,37 @@ def line(text: str, *sources: str) -> AnswerLine:
     return AnswerLine(text=text, sources=list(sources))
 
 
+def step(text: str, *sources: str, why: AnswerLine) -> AnswerStep:
+    return AnswerStep(text=text, sources=list(sources), kind="task", why=why)
+
+
 async def test_a_line_with_no_fact_id_is_dropped_and_names_are_written_back(
     session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
 ) -> None:
     await northwind(session)
     fake = FakeClaude(
         review_answer=DealReviewAnswer(
-            this_week=line("Call {person1} at {company} to agree the floors.", "C1"),
-            next_steps=[
-                line("A step that rests on nothing."),
-                line("A step that cites a fact we don't have.", "F99"),
-                line("Tag the decision maker on the deal.", "F1"),
+            where_it_stands=[
+                line("{company} needs two floors by March, said on the last call.", "C1"),
+                line("A line that rests on nothing."),
             ],
-            missing=[line("Who signs the contract.", "F1")],
+            this_week=AnswerAction(
+                text="Call {person1} at {company} to agree the floors.", sources=["C1"], kind="call"
+            ),
+            next_steps=[
+                step("A step that rests on nothing.", why=line("")),
+                step("A step that cites a fact we don't have.", "F99", why=line("")),
+                step(
+                    "Tag the decision maker on the deal.",
+                    "F1",
+                    why=line("{person1} is on the calls, and no one is tagged.", "C1"),
+                ),
+            ],
+            missing=[
+                AnswerMissing(field="close_date", text="No call gives a date yet.", sources=["C1"]),
+                AnswerMissing(field="deal_overview", text="It is filled.", sources=["F1"]),
+            ],
+            ask_next=[line("When must {company} be in the new floors?", "C1")],
             fills=[
                 AnswerFill(field="second_contact_talked_to", value="Yes, the COO", source="C1"),
                 AnswerFill(field="decision_maker_tagged", value="Yes", source="C1"),  # filled
@@ -257,15 +290,137 @@ async def test_a_line_with_no_fact_id_is_dropped_and_names_are_written_back(
     out = review_out(row)
     assert out.status == "ready" and out.review is not None
     body = out.review
+    assert [item.text for item in body.where_it_stands] == [
+        "Northwind needs two floors by March, said on the last call."
+    ]
     assert body.this_week is not None
     assert body.this_week.text == "Call Jo Sample at Northwind to agree the floors."
-    assert [step.text for step in body.next_steps] == ["Tag the decision maker on the deal."]
+    assert body.this_week.kind == "call"
+    assert [(item.text, item.kind, item.why, item.sources) for item in body.next_steps] == [
+        (
+            "Tag the decision maker on the deal.",
+            "task",
+            "Jo Sample is on the calls, and no one is tagged.",
+            ["F1", "C1"],
+        )
+    ]
+    # The deal misses its amount and close date: deal_overview is filled, so its line goes.
+    (facts,) = facts_sent(fake)
+    assert "- amount: amount\n- close_date: close date" in facts
+    assert [(item.field, item.text) for item in body.missing] == [
+        ("close_date", "No call gives a date yet.")
+    ]
+    assert [item.text for item in body.ask_next] == ["When must Northwind be in the new floors?"]
     assert [fill.field for fill in body.fills] == ["second_contact_talked_to"]
     assert body.fills[0].call_id == "301" and body.fills[0].source == "C1"
     assert body.email is not None and body.email.lines[0].text.startswith("Hi Jo Sample,")
-    assert body.dropped == 4  # two steps and two fills
+    assert body.dropped == 6  # a line, two steps, a missing field's line and two fills
     assert {source.id for source in out.sources} == {"C1", "F1"}
-    assert row.facts["dropped"] == 4
+    assert row.facts["dropped"] == 6
+    # PLAN-V32 choice 6: each source's kind, and who was on a call, by name, for the reader
+    found = {source.id: (source.kind, source.who) for source in out.sources}
+    assert found == {"C1": ("call", "Pat Owner with Jo Sample"), "F1": ("deal", None)}
+
+
+# --- A next step every time (PLAN-V32 T2-1) -------------------------------------------------------
+
+NO_THIS_WEEK = AnswerAction(text="", sources=[], kind="task")
+NO_SOURCE = AnswerAction(text="Call {person1} today.", sources=["F99"], kind="call")
+
+
+def with_this_week(this_week: AnswerAction) -> FakeClaude:
+    """The fake Claude, answering the sample review with this This week."""
+    return FakeClaude(review_answer=sample_review().model_copy(update={"this_week": this_week}))
+
+
+async def calm(session: AsyncSession, *, stage: str = "Qualified Deal") -> None:
+    """The Northwind deal with no flag: contacted this week, new to its stage, its decision maker
+    tagged, no competitor and two contacts."""
+    await northwind(session)
+    await session.execute(
+        update(HubSpotDeal)
+        .where(HubSpotDeal.hubspot_deal_id == "501")
+        .values(
+            stage=stage,
+            last_contacted=ago(days=1).date(),
+            stage_entered_at=ago(days=10),
+            contacts_count=2,
+            custom_fields={"decision_maker_tagged": "Yes", "deal_overview": "Two floors."},
+        )
+    )
+    await session.execute(
+        update(HubSpotContact)
+        .where(HubSpotContact.hubspot_id == "201")
+        .values(last_activity=ago(days=5))
+    )
+    await session.commit()
+
+
+async def test_no_this_week_gets_the_top_flags_action_marked_from_the_checks(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await northwind(session)  # six flags; the top one is "No contact for 20 days"
+    dropped: list[int] = []
+    for this_week in (NO_THIS_WEEK, NO_SOURCE):
+        fake = with_this_week(this_week)
+        row = await review(session_factory, fake, again=True)
+
+        out = review_out(row)
+        assert out.status == "ready" and out.review is not None
+        line = out.review.this_week
+        assert line is not None
+        assert (line.text, line.kind, line.from_checks) == (
+            "Call the main contact this week",
+            "call",  # its row button is Call now
+            True,
+        )
+        (fact_id,) = line.sources
+        source = next(source for source in out.sources if source.id == fact_id)
+        assert (source.kind, source.label) == ("checks", "Deal checks")
+        (facts,) = facts_sent(fake)
+        assert re.search(
+            rf"^{fact_id} \(Deal checks\): Check: No contact for \d+ days\.$", facts, re.MULTILINE
+        )
+        assert row.review is not None and row.review["this_week"]["from_checks"] is True
+        dropped.append(out.review.dropped)
+    assert dropped[1] == dropped[0] + 1  # Claude's This week with no source is counted
+
+
+async def test_with_no_flag_this_week_is_the_stages_first_playbook_step(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await calm(session)
+    fake = with_this_week(NO_THIS_WEEK)
+    row = await review(session_factory, fake)
+
+    assert row.facts["flags"] == 0 and row.facts["rating"] == "green"
+    out = review_out(row)
+    assert out.review is not None and out.review.this_week is not None
+    line = out.review.this_week
+    assert (line.text, line.kind, line.from_checks) == (
+        "Book a strategy meeting with the decision maker",  # Qualified Deal's first
+        "task",
+        True,
+    )
+    (fact_id,) = line.sources
+    source = next(source for source in out.sources if source.id == fact_id)
+    assert (source.kind, source.label) == ("checks", "Deal playbook")
+    (facts,) = facts_sent(fake)
+    assert (
+        f"{fact_id} (Deal playbook): A good next step at this stage: Book a strategy meeting with "
+        "the decision maker"
+    ) in facts
+
+
+async def test_with_no_flag_and_a_stage_the_playbook_doesnt_list_this_week_stays_empty(
+    session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
+) -> None:
+    await calm(session, stage="A stage the playbook doesn't list")
+    row = await review(session_factory, with_this_week(NO_SOURCE))
+
+    out = review_out(row)
+    assert row.facts["flags"] == 0
+    assert out.status == "ready" and out.review is not None and out.review.this_week is None
 
 
 # --- Reused for 7 days ----------------------------------------------------------------------------

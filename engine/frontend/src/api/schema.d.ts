@@ -850,7 +850,7 @@ export interface paths {
         };
         /**
          * One deal
-         * @description One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. Free: it never starts a review, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer may read it.
+         * @description One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it with each one's last call and its outcome (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. `since_last_contact` (PLAN-V32): the company's news since the deal's last contact, from its fresh research report, only with the Research tick, else null. Free: it never starts a review and never asks Claude, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer may read it.
          */
         get: operations["read_deal"];
         put?: never;
@@ -7034,7 +7034,7 @@ export interface components {
             checks: components["schemas"]["DealCheck"][];
             /**
              * Contacts
-             * @description The contacts on the deal. null: our copy has no HubSpot contacts yet
+             * @description The contacts on the deal, each with their last call. null: our copy has no HubSpot contacts yet
              */
             contacts: components["schemas"]["DealPerson"][] | null;
             /**
@@ -7090,6 +7090,8 @@ export interface components {
              * @description Why a review can't start, in plain words
              */
             review_note: string | null;
+            /** @description The company's news since the deal's last contact, from its fresh research report (30 days), by code with no Claude. Only for a person with the Research tick. null: no tick, no fresh report, or no news since */
+            since_last_contact?: components["schemas"]["SinceLastContact"] | null;
             /** Stage Entered */
             stage_entered: string | null;
             /**
@@ -7175,6 +7177,16 @@ export interface components {
         DealPerson: {
             /** Job Title */
             job_title: string | null;
+            /**
+             * Last Call
+             * @description The day of their newest call logged in HubSpot (Melbourne day), for 'last tried 2 Nov'. None: no call with them is logged
+             */
+            last_call?: string | null;
+            /**
+             * Last Call Outcome
+             * @description How that call went, as HubSpot says it, like 'Connected' or 'No answer'. None: no call, or HubSpot has no outcome for it
+             */
+            last_call_outcome?: string | null;
             /**
              * Last Contact
              * @description Melbourne day
@@ -12859,24 +12871,66 @@ export interface components {
             starting_password: string;
         };
         /**
+         * ReviewAction
+         * @description What to do this week: the action first, then its reason (PLAN-V32 choice 13). Claude's, or
+         *     the free checks' when Claude's has no source we have (`from_checks`, choice 20).
+         */
+        ReviewAction: {
+            /**
+             * From Checks
+             * @description True: Claude's review left no This week, so this is the top flag's action or the stage's first playbook step, from the deal's free checks. Show it as 'From the deal's checks', never as AI. False for Claude's, and on reviews made before PLAN-V32
+             */
+            from_checks?: boolean;
+            /**
+             * Kind
+             * @description email: writing to someone (Draft the email). call: phoning someone (Call). task: anything else (Make it a task). None on reviews made before PLAN-V32
+             */
+            kind?: ("email" | "task" | "call") | null;
+            /**
+             * Sources
+             * @description The ids of the facts it rests on, like F3 or C2
+             */
+            sources: string[];
+            /** Text */
+            text: string;
+        };
+        /**
          * ReviewBody
-         * @description The checked review, as `companies.deal_reviews.review` keeps it.
+         * @description The checked review, as `companies.deal_reviews.review` keeps it. Every line cites real
+         *     fact ids (`sources`); the review's `sources` list each one.
          */
         ReviewBody: {
             /**
+             * Ask Next
+             * @description Up to 3 questions for the next call that fill the gaps (Claude is asked for 2 or 3), like 'Has the board approved the new lease yet?'. Empty on reviews made before PLAN-V32
+             */
+            ask_next?: components["schemas"]["ReviewLine"][];
+            /**
              * Dropped
-             * @description Lines left out: no source we have, or a bad fill
+             * @description Lines left out: no source we have, a missing field's line about a field the deal doesn't miss, or a bad fill
              * @default 0
              */
             dropped: number;
             email: components["schemas"]["ReviewEmail"] | null;
             /** Fills */
             fills: components["schemas"]["ReviewFill"][];
-            /** Missing */
-            missing: components["schemas"]["ReviewLine"][];
-            /** Next Steps */
-            next_steps: components["schemas"]["ReviewLine"][];
-            this_week: components["schemas"]["ReviewLine"] | null;
+            /**
+             * Missing
+             * @description What the calls say about the stage's missing fields, at most one line a field, in Claude's order
+             */
+            missing: components["schemas"]["ReviewMissing"][];
+            /**
+             * Next Steps
+             * @description Up to 3 next steps, the most useful first
+             */
+            next_steps: components["schemas"]["ReviewStep"][];
+            /** @description What to do this week: Claude's, or the deal's checks' when Claude's has no source we have (`from_checks`). None: neither has one (no flag, and a stage the playbook doesn't list), and on some reviews made before PLAN-V32 */
+            this_week: components["schemas"]["ReviewAction"] | null;
+            /**
+             * Where It Stands
+             * @description Up to 3 short lines from the calls: what the client wants, the budget, and what's blocking, like 'Budget of about A$1.2M, said on the 19 Oct call'. Empty on reviews made before PLAN-V32
+             */
+            where_it_stands?: components["schemas"]["ReviewLine"][];
         };
         /** ReviewEmail */
         ReviewEmail: {
@@ -12953,6 +13007,25 @@ export interface components {
             text: string;
         };
         /**
+         * ReviewMissing
+         * @description What the calls say about one of the stage's missing fields (PLAN-V32 choice 14), like
+         *     "Tom Hale, CFO, named on the 19 Oct call" or "No call names a budget yet".
+         */
+        ReviewMissing: {
+            /**
+             * Field
+             * @description Our name for the missing field it is about, like amount or decision_maker_tagged: one of the deal page's `missing` ids. None on reviews made before PLAN-V32, whose lines aren't tied to a field
+             */
+            field?: string | null;
+            /**
+             * Sources
+             * @description The ids of the facts it rests on, like F3 or C2
+             */
+            sources: string[];
+            /** Text */
+            text: string;
+        };
+        /**
          * ReviewOut
          * @description What the review bar shows for one run.
          */
@@ -13015,21 +13088,43 @@ export interface components {
             /** Lead Ids */
             lead_ids: string[];
         };
-        /** ReviewSource */
+        /**
+         * ReviewSource
+         * @description A fact a review's lines cite. The website builds its plain source line ("Call, 2 Nov",
+         *     "Deal checks") from `kind`, `date` and `who`, never from `label` (PLAN-V32 choice 6).
+         */
         ReviewSource: {
-            /** Date */
+            /**
+             * Date
+             * @description The fact's day (Melbourne): a call's, the report's, or a last contact's. None for a fact with no day
+             */
             date: string | null;
-            /** Id */
+            /**
+             * Id
+             * @description The fact's id, like F3, C2 or R1. Never shown as text
+             */
             id: string;
             /**
              * Kind
+             * @description deal: the deal in HubSpot. checks: the free checks or the stage's playbook (a review made before PLAN-V32 has them as deal). call: a call logged with the company. report: our research report
              * @enum {string}
              */
-            kind: "deal" | "call" | "report";
-            /** Label */
+            kind: "deal" | "checks" | "call" | "report";
+            /**
+             * Label
+             * @description The old label, like 'HubSpot call, 12 Nov 2026', kept for old readers. Build the words on screen from kind, date and who
+             */
             label: string;
-            /** Url */
+            /**
+             * Url
+             * @description Its page: the call in HubSpot, or a sign's page
+             */
             url: string | null;
+            /**
+             * Who
+             * @description A call's people in words: who made it with who was on it, like 'Priya Nair with Dana Reid', or the one that's known. None for anything else, and on reviews made before PLAN-V32. Never an email or a phone number
+             */
+            who?: string | null;
         };
         /** ReviewStatusBody */
         ReviewStatusBody: {
@@ -13047,6 +13142,30 @@ export interface components {
              * @enum {string}
              */
             status: "watching" | "rejected";
+        };
+        /**
+         * ReviewStep
+         * @description A next step, with its kind and one quiet line of why (PLAN-V32 choice 14). Its `sources`
+         *     hold the step's facts, then its why's.
+         */
+        ReviewStep: {
+            /**
+             * Kind
+             * @description email, call or task, as for this week's. None on reviews made before PLAN-V32
+             */
+            kind?: ("email" | "task" | "call") | null;
+            /**
+             * Sources
+             * @description The ids of the facts it rests on, like F3 or C2
+             */
+            sources: string[];
+            /** Text */
+            text: string;
+            /**
+             * Why
+             * @description Why, in one short line, like 'They asked about Green Star on the 19 Oct call.' None when Claude gave none, or its why cited no fact we have (the step stays)
+             */
+            why?: string | null;
         };
         /**
          * RivalOut
@@ -14842,6 +14961,68 @@ export interface components {
             choices: number[];
             /** Default */
             default: number;
+        };
+        /**
+         * SinceItem
+         * @description One dated sign from the company's research report: news since the last contact.
+         */
+        SinceItem: {
+            /**
+             * Date
+             * @description When it happened, as the report has it: YYYY-MM-DD, or YYYY-MM for a month (read as the month's first day)
+             * @example 2026-12-02
+             */
+            date: string;
+            /**
+             * Label
+             * @description The sign, in words
+             * @example Hiring
+             */
+            label: string;
+            /**
+             * Source
+             * @description Where it came from: web, hubspot, signalhire, property_daily or arealytics
+             * @enum {string}
+             */
+            source: "web" | "hubspot" | "signalhire" | "property_daily" | "arealytics";
+            /**
+             * Source Url
+             * @description The page it rests on, if any
+             */
+            source_url: string | null;
+            /**
+             * What Happened
+             * @example Northwind is hiring 40 roles in Sydney.
+             */
+            what_happened: string;
+        };
+        /**
+         * SinceLastContact
+         * @description The company's news since the deal's last contact (PLAN-V32 choice 17): made by code from
+         *     its fresh research report, with no Claude.
+         */
+        SinceLastContact: {
+            /**
+             * By Call
+             * @description A call with the company is logged that day: 'Since your last contact · call on 2 Nov'. False: some other contact, or none
+             */
+            by_call: boolean;
+            /**
+             * Items
+             * @description Signs dated after the last contact and up to today, newest first, 3 at most. Never a lease sign: its date is when the lease ends
+             */
+            items: components["schemas"]["SinceItem"][];
+            /**
+             * Last Contact
+             * @description The deal's last contact (the row's `last_contact`, Melbourne day). None: no contact on record, so every dated sign up to today counts
+             */
+            last_contact: string | null;
+            /**
+             * Report Id
+             * Format: uuid
+             * @description The research report, for its link
+             */
+            report_id: string;
         };
         /** Size */
         Size: {

@@ -8,19 +8,25 @@ it, as the checks read them (`checks.deal_facts`). It reads our copy only, never
   instead of guessing. Once both are copied, a deal with no link has no contacts.
 - **The list** reads every active deal for one owner (or everyone) in three queries: the deals
   with their companies, the contacts on them, and nothing per deal.
+- **Calls** (PLAN-V32 T2-3): each contact's newest logged call, for all of a deal's contacts in
+  one query (`last_calls`), and whether a call with the company was logged on a day
+  (`called_on`), for "Since your last contact · call on 2 Nov".
 """
 
 import re
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import ColumnElement, Select, and_, func, or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.companies.deals.checks import DealFacts, deal_facts
+from apps.companies.deals.checks import MELBOURNE, DealFacts, deal_facts
 from core.hubspot.deals import same_stage
 from core.hubspot.models import (
+    HubSpotCall,
     HubSpotCompany,
     HubSpotContact,
     HubSpotDeal,
@@ -70,6 +76,53 @@ async def deal_contacts(session: AsyncSession, deal_id: str) -> tuple[HubSpotCon
         return None
     rows = await session.execute(_contacts_where(HubSpotDealContact.hubspot_deal_id == deal_id))
     return tuple(contact for _, contact in rows.all())
+
+
+@dataclass(frozen=True)
+class LastCall:
+    """A contact's newest logged call: when, and how it went, as HubSpot says it."""
+
+    called_at: datetime
+    outcome: str | None  # like "Connected" or "No answer"
+
+
+async def last_calls(session: AsyncSession, contact_ids: Collection[str]) -> dict[str, LastCall]:
+    """Each contact's newest call with a time, by contact id, in one query for them all. A
+    contact with no call logged isn't in it."""
+    ids = sorted({contact_id for contact_id in contact_ids if contact_id})
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(HubSpotCall.hubspot_contact_id, HubSpotCall.called_at, HubSpotCall.outcome)
+        .where(HubSpotCall.hubspot_contact_id.in_(ids), HubSpotCall.called_at.is_not(None))
+        .ext(distinct_on(HubSpotCall.hubspot_contact_id))
+        .order_by(
+            HubSpotCall.hubspot_contact_id,
+            HubSpotCall.called_at.desc(),
+            HubSpotCall.hubspot_id.desc(),
+        )
+    )
+    return {
+        contact_id: LastCall(called_at=called_at, outcome=outcome)
+        for contact_id, called_at, outcome in rows.all()
+        if contact_id is not None and called_at is not None
+    }
+
+
+async def called_on(session: AsyncSession, company_id: str, day: date) -> bool:
+    """Whether a call with the company is logged on that Melbourne day."""
+    start = datetime.combine(day, time(), tzinfo=MELBOURNE)
+    end = datetime.combine(day + timedelta(days=1), time(), tzinfo=MELBOURNE)
+    found = await session.scalar(
+        select(HubSpotCall.hubspot_id)
+        .where(
+            HubSpotCall.hubspot_company_id == company_id,
+            HubSpotCall.called_at >= start,
+            HubSpotCall.called_at < end,
+        )
+        .limit(1)
+    )
+    return found is not None
 
 
 async def is_active(session: AsyncSession, deal: HubSpotDeal) -> bool:

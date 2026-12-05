@@ -8684,7 +8684,7 @@
                 "type": "null"
               }
             ],
-            "description": "The contacts on the deal. null: our copy has no HubSpot contacts yet",
+            "description": "The contacts on the deal, each with their last call. null: our copy has no HubSpot contacts yet",
             "title": "Contacts"
           },
           "contacts_count": {
@@ -8833,6 +8833,17 @@
             ],
             "description": "Why a review can't start, in plain words",
             "title": "Review Note"
+          },
+          "since_last_contact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SinceLastContact"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The company's news since the deal's last contact, from its fresh research report (30 days), by code with no Claude. Only for a person with the Research tick. null: no tick, no fresh report, or no news since"
           },
           "stage_entered": {
             "anyOf": [
@@ -9026,6 +9037,31 @@
               }
             ],
             "title": "Job Title"
+          },
+          "last_call": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day of their newest call logged in HubSpot (Melbourne day), for 'last tried 2 Nov'. None: no call with them is logged",
+            "title": "Last Call"
+          },
+          "last_call_outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How that call went, as HubSpot says it, like 'Connected' or 'No answer'. None: no call, or HubSpot has no outcome for it",
+            "title": "Last Call Outcome"
           },
           "last_contact": {
             "anyOf": [
@@ -21919,12 +21955,65 @@
         "title": "ResetPasswordOut",
         "type": "object"
       },
-      "ReviewBody": {
-        "description": "The checked review, as `companies.deal_reviews.review` keeps it.",
+      "ReviewAction": {
+        "description": "What to do this week: the action first, then its reason (PLAN-V32 choice 13). Claude's, or\nthe free checks' when Claude's has no source we have (`from_checks`, choice 20).",
         "properties": {
+          "from_checks": {
+            "description": "True: Claude's review left no This week, so this is the top flag's action or the stage's first playbook step, from the deal's free checks. Show it as 'From the deal's checks', never as AI. False for Claude's, and on reviews made before PLAN-V32",
+            "title": "From Checks",
+            "type": "boolean"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "email",
+                  "task",
+                  "call"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "email: writing to someone (Draft the email). call: phoning someone (Call). task: anything else (Make it a task). None on reviews made before PLAN-V32",
+            "title": "Kind"
+          },
+          "sources": {
+            "description": "The ids of the facts it rests on, like F3 or C2",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "sources"
+        ],
+        "title": "ReviewAction",
+        "type": "object"
+      },
+      "ReviewBody": {
+        "description": "The checked review, as `companies.deal_reviews.review` keeps it. Every line cites real\nfact ids (`sources`); the review's `sources` list each one.",
+        "properties": {
+          "ask_next": {
+            "description": "Up to 3 questions for the next call that fill the gaps (Claude is asked for 2 or 3), like 'Has the board approved the new lease yet?'. Empty on reviews made before PLAN-V32",
+            "items": {
+              "$ref": "#/components/schemas/ReviewLine"
+            },
+            "title": "Ask Next",
+            "type": "array"
+          },
           "dropped": {
             "default": 0,
-            "description": "Lines left out: no source we have, or a bad fill",
+            "description": "Lines left out: no source we have, a missing field's line about a field the deal doesn't miss, or a bad fill",
             "title": "Dropped",
             "type": "integer"
           },
@@ -21946,15 +22035,17 @@
             "type": "array"
           },
           "missing": {
+            "description": "What the calls say about the stage's missing fields, at most one line a field, in Claude's order",
             "items": {
-              "$ref": "#/components/schemas/ReviewLine"
+              "$ref": "#/components/schemas/ReviewMissing"
             },
             "title": "Missing",
             "type": "array"
           },
           "next_steps": {
+            "description": "Up to 3 next steps, the most useful first",
             "items": {
-              "$ref": "#/components/schemas/ReviewLine"
+              "$ref": "#/components/schemas/ReviewStep"
             },
             "title": "Next Steps",
             "type": "array"
@@ -21962,12 +22053,21 @@
           "this_week": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ReviewLine"
+                "$ref": "#/components/schemas/ReviewAction"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "What to do this week: Claude's, or the deal's checks' when Claude's has no source we have (`from_checks`). None: neither has one (no flag, and a stage the playbook doesn't list), and on some reviews made before PLAN-V32"
+          },
+          "where_it_stands": {
+            "description": "Up to 3 short lines from the calls: what the client wants, the budget, and what's blocking, like 'Budget of about A$1.2M, said on the 19 Oct call'. Empty on reviews made before PLAN-V32",
+            "items": {
+              "$ref": "#/components/schemas/ReviewLine"
+            },
+            "title": "Where It Stands",
+            "type": "array"
           }
         },
         "required": [
@@ -22158,6 +22258,41 @@
         "title": "ReviewLine",
         "type": "object"
       },
+      "ReviewMissing": {
+        "description": "What the calls say about one of the stage's missing fields (PLAN-V32 choice 14), like\n\"Tom Hale, CFO, named on the 19 Oct call\" or \"No call names a budget yet\".",
+        "properties": {
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Our name for the missing field it is about, like amount or decision_maker_tagged: one of the deal page's `missing` ids. None on reviews made before PLAN-V32, whose lines aren't tied to a field",
+            "title": "Field"
+          },
+          "sources": {
+            "description": "The ids of the facts it rests on, like F3 or C2",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "sources"
+        ],
+        "title": "ReviewMissing",
+        "type": "object"
+      },
       "ReviewOut": {
         "description": "What the review bar shows for one run.",
         "properties": {
@@ -22300,6 +22435,7 @@
         "type": "object"
       },
       "ReviewSource": {
+        "description": "A fact a review's lines cite. The website builds its plain source line (\"Call, 2 Nov\",\n\"Deal checks\") from `kind`, `date` and `who`, never from `label` (PLAN-V32 choice 6).",
         "properties": {
           "date": {
             "anyOf": [
@@ -22311,15 +22447,19 @@
                 "type": "null"
               }
             ],
+            "description": "The fact's day (Melbourne): a call's, the report's, or a last contact's. None for a fact with no day",
             "title": "Date"
           },
           "id": {
+            "description": "The fact's id, like F3, C2 or R1. Never shown as text",
             "title": "Id",
             "type": "string"
           },
           "kind": {
+            "description": "deal: the deal in HubSpot. checks: the free checks or the stage's playbook (a review made before PLAN-V32 has them as deal). call: a call logged with the company. report: our research report",
             "enum": [
               "deal",
+              "checks",
               "call",
               "report"
             ],
@@ -22327,6 +22467,7 @@
             "type": "string"
           },
           "label": {
+            "description": "The old label, like 'HubSpot call, 12 Nov 2026', kept for old readers. Build the words on screen from kind, date and who",
             "title": "Label",
             "type": "string"
           },
@@ -22339,7 +22480,20 @@
                 "type": "null"
               }
             ],
+            "description": "Its page: the call in HubSpot, or a sign's page",
             "title": "Url"
+          },
+          "who": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A call's people in words: who made it with who was on it, like 'Priya Nair with Dana Reid', or the one that's known. None for anything else, and on reviews made before PLAN-V32. Never an email or a phone number",
+            "title": "Who"
           }
         },
         "required": [
@@ -22412,6 +22566,58 @@
           "status"
         ],
         "title": "ReviewStatusBody",
+        "type": "object"
+      },
+      "ReviewStep": {
+        "description": "A next step, with its kind and one quiet line of why (PLAN-V32 choice 14). Its `sources`\nhold the step's facts, then its why's.",
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "email",
+                  "task",
+                  "call"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "email, call or task, as for this week's. None on reviews made before PLAN-V32",
+            "title": "Kind"
+          },
+          "sources": {
+            "description": "The ids of the facts it rests on, like F3 or C2",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why, in one short line, like 'They asked about Green Star on the 19 Oct call.' None when Claude gave none, or its why cited no fact we have (the step stays)",
+            "title": "Why"
+          }
+        },
+        "required": [
+          "text",
+          "sources"
+        ],
+        "title": "ReviewStep",
         "type": "object"
       },
       "RivalOut": {
@@ -26311,6 +26517,112 @@
           "default"
         ],
         "title": "SinceDaysOption",
+        "type": "object"
+      },
+      "SinceItem": {
+        "description": "One dated sign from the company's research report: news since the last contact.",
+        "properties": {
+          "date": {
+            "description": "When it happened, as the report has it: YYYY-MM-DD, or YYYY-MM for a month (read as the month's first day)",
+            "examples": [
+              "2026-12-02"
+            ],
+            "title": "Date",
+            "type": "string"
+          },
+          "label": {
+            "description": "The sign, in words",
+            "examples": [
+              "Hiring"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where it came from: web, hubspot, signalhire, property_daily or arealytics",
+            "enum": [
+              "web",
+              "hubspot",
+              "signalhire",
+              "property_daily",
+              "arealytics"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The page it rests on, if any",
+            "title": "Source Url"
+          },
+          "what_happened": {
+            "examples": [
+              "Northwind is hiring 40 roles in Sydney."
+            ],
+            "title": "What Happened",
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "label",
+          "what_happened",
+          "source",
+          "source_url"
+        ],
+        "title": "SinceItem",
+        "type": "object"
+      },
+      "SinceLastContact": {
+        "description": "The company's news since the deal's last contact (PLAN-V32 choice 17): made by code from\nits fresh research report, with no Claude.",
+        "properties": {
+          "by_call": {
+            "description": "A call with the company is logged that day: 'Since your last contact · call on 2 Nov'. False: some other contact, or none",
+            "title": "By Call",
+            "type": "boolean"
+          },
+          "items": {
+            "description": "Signs dated after the last contact and up to today, newest first, 3 at most. Never a lease sign: its date is when the lease ends",
+            "items": {
+              "$ref": "#/components/schemas/SinceItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "last_contact": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The deal's last contact (the row's `last_contact`, Melbourne day). None: no contact on record, so every dated sign up to today counts",
+            "title": "Last Contact"
+          },
+          "report_id": {
+            "description": "The research report, for its link",
+            "format": "uuid",
+            "title": "Report Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "last_contact",
+          "by_call",
+          "report_id",
+          "items"
+        ],
+        "title": "SinceLastContact",
         "type": "object"
       },
       "Size": {
@@ -39018,7 +39330,7 @@
     },
     "/companies/deals/{deal_id}": {
       "get": {
-        "description": "One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. Free: it never starts a review, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer may read it.",
+        "description": "One active deal's page: its row as the list has it, its next step and dates, Contour's own fields with a value, the contacts on it with each one's last call and its outcome (null while our copy has no HubSpot contacts), every check (most important first), the stage's missing fields and good next steps (from the playbook), its review and the review's fills. `since_last_contact` (PLAN-V32): the company's news since the deal's last contact, from its fresh research report, only with the Research tick, else null. Free: it never starts a review and never asks Claude, so the website may fetch it ahead. `review` is the one running, else a ready one from the last 7 days, else one that failed then, else null. `review_can_start` says whether POST /deals/{deal_id}/review may start one now, and `review_note` why not. `owner`, `rating`, `q`, `sort` and `flag` are the list's: `position`, `total`, `previous` (K) and `next` (J, Next deal) say where the deal sits in it. A deal not in that list still opens, with `position` null. 404 `deal_not_found` (not in our HubSpot copy) or `deal_not_active` (HubSpot marks its stage closed now). 422 `unknown_flag` for a flag the checks don't have. Behind the Deals tick; a Viewer may read it.",
         "operationId": "read_deal",
         "parameters": [
           {

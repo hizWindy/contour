@@ -4,8 +4,12 @@ always sent (`OutModel`), so the website reads each answer as complete.
 PLAN-V31 T5-1 only added: a row's created date, its next-step button, its flags and the day it
 entered its stage (`DealRow`), and each rating group's count and open value (`DealPage.groups`).
 They are always sent, and the website's types leave them optional (`optional_in_types`), so its
-test data written before still type-checks."""
+test data written before still type-checks.
 
+PLAN-V32 T2-3 added, the same way: each contact's last call and how it went (`DealPerson`), and
+the company's news since the deal's last contact (`DealOut.since_last_contact`)."""
+
+import uuid
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -15,7 +19,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from apps.companies.deals.checks import CheckId, CheckState, Rating
 from apps.companies.deals.review import DealReviewOut
 from apps.companies.deals.update import DealFillOut
-from core.api.models import OutModel, optional_in_types
+from core.api.models import OutModel, no_default_in_types, optional_in_types
+from core.company_leads import ReportSource
 
 # The list's owner: "me" (the person's own deals), "everyone", or one owner's HubSpot id.
 OwnerKey = Annotated[str, StringConstraints(pattern=r"^(?:me|everyone|[A-Za-z0-9_-]{1,32})$")]
@@ -209,9 +214,28 @@ class DealField(OutModel):
 class DealPerson(OutModel):
     """A contact on the deal: never an email address or a phone number."""
 
+    # PLAN-V32 T2-3's two are left out of `required` in the website's types, so its data written
+    # before them still type-checks. The API always sends them.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("last_call", "last_call_outcome"),
+    )
+
     name: str | None
     job_title: str | None
     last_contact: date | None = Field(description="Melbourne day")
+    last_call: date | None = Field(
+        None,
+        description="The day of their newest call logged in HubSpot (Melbourne day), for "
+        "'last tried 2 Nov'. None: no call with them is logged",
+        json_schema_extra=no_default_in_types,
+    )
+    last_call_outcome: str | None = Field(
+        None,
+        description="How that call went, as HubSpot says it, like 'Connected' or 'No answer'. "
+        "None: no call, or HubSpot has no outcome for it",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class MissingOut(OutModel):
@@ -224,9 +248,51 @@ class DealLink(OutModel):
     name: str
 
 
+class SinceItem(OutModel):
+    """One dated sign from the company's research report: news since the last contact."""
+
+    date: str = Field(
+        description="When it happened, as the report has it: YYYY-MM-DD, or YYYY-MM for a month "
+        "(read as the month's first day)",
+        examples=["2026-12-02"],
+    )
+    label: str = Field(description="The sign, in words", examples=["Hiring"])
+    what_happened: str = Field(examples=["Northwind is hiring 40 roles in Sydney."])
+    source: ReportSource = Field(
+        description="Where it came from: web, hubspot, signalhire, property_daily or arealytics"
+    )
+    source_url: str | None = Field(description="The page it rests on, if any")
+
+
+class SinceLastContact(OutModel):
+    """The company's news since the deal's last contact (PLAN-V32 choice 17): made by code from
+    its fresh research report, with no Claude."""
+
+    last_contact: date | None = Field(
+        description="The deal's last contact (the row's `last_contact`, Melbourne day). None: no "
+        "contact on record, so every dated sign up to today counts"
+    )
+    by_call: bool = Field(
+        description="A call with the company is logged that day: 'Since your last contact · call "
+        "on 2 Nov'. False: some other contact, or none"
+    )
+    report_id: uuid.UUID = Field(description="The research report, for its link")
+    items: list[SinceItem] = Field(
+        description="Signs dated after the last contact and up to today, newest first, 3 at "
+        "most. Never a lease sign: its date is when the lease ends"
+    )
+
+
 class DealOut(OutModel):
     """One deal's page: its facts, checks, what its stage needs, its review, and where it sits
     in the list (for Next deal, J and K)."""
+
+    # PLAN-V32 T2-3's `since_last_contact` is left out of `required` in the website's types, so
+    # its data written before it still type-checks. The API always sends it.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("since_last_contact"),
+    )
 
     deal: DealRow
     next_step: str | None = Field(description="The deal's next step, as HubSpot has it")
@@ -235,7 +301,15 @@ class DealOut(OutModel):
     contacts_count: int | None = Field(description="HubSpot's own count of contacts on it")
     fields: list[DealField]
     contacts: list[DealPerson] | None = Field(
-        description="The contacts on the deal. null: our copy has no HubSpot contacts yet"
+        description="The contacts on the deal, each with their last call. null: our copy has no "
+        "HubSpot contacts yet"
+    )
+    since_last_contact: SinceLastContact | None = Field(
+        None,
+        description="The company's news since the deal's last contact, from its fresh research "
+        "report (30 days), by code with no Claude. Only for a person with the Research tick. "
+        "null: no tick, no fresh report, or no news since",
+        json_schema_extra=no_default_in_types,
     )
     checks: list[DealCheck] = Field(description="Every check, most important first")
     missing: list[MissingOut] = Field(description="The stage's must-haves the deal has empty")

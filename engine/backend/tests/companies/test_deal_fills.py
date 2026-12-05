@@ -27,6 +27,7 @@ from apps.companies.app import stop_background
 from apps.companies.deals.models import DealReview
 from apps.companies.deals.review import (
     STOPPED,
+    ReviewAction,
     ReviewBody,
     ReviewContext,
     ReviewEmail,
@@ -119,7 +120,9 @@ THREE = (
 
 def a_review(*fills: ReviewFill, report_used: bool = False, deal_id: str = DEAL) -> DealReview:
     body = ReviewBody(
-        this_week=ReviewLine(text="Call the CFO to agree the next step.", sources=["F1"]),
+        this_week=ReviewAction(
+            text="Call the CFO to agree the next step.", sources=["F1"], kind="call"
+        ),
         fills=list(fills),
         email=EMAIL,
     )

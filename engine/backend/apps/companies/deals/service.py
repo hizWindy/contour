@@ -19,7 +19,9 @@ deal's page and its review. The routes are in api_deals.py.
   the more important top flag (the rules' order) and the sooner close date (none last).
 - **One deal** (`deal_page`): its facts, checks, the stage's missing fields and next steps, its
   review and its fills. Free: it never starts a review, so the website may fetch it ahead (on a
-  pointer resting on a row) without spending anything.
+  pointer resting on a row) without spending anything. Since PLAN-V32 (T2-3) each contact has
+  their last call and how it went (`store.last_calls`, one query), and a person with the
+  Research tick gets the company's news since the last contact (`since.py`, by code).
 - **The review** (`open_review`): the deal page asks for it once it is open, as call prep does: a
   ready one from the last `deal_review_reuse_days` comes back free; else the one running; else a
   new one starts (while `deal_review_enabled` is on and today's reviews are under the day cap),
@@ -74,7 +76,8 @@ from apps.companies.deals.schemas import (
     RatingCounts,
     RatingGroups,
 )
-from apps.companies.deals.store import DealRecord
+from apps.companies.deals.since import since_last_contact
+from apps.companies.deals.store import DealRecord, LastCall
 from apps.companies.deals.update import deal_not_found, fills_of, review_not_found
 from apps.companies.deals.visibility import DealAccess
 from core.api.errors import Problem
@@ -470,17 +473,23 @@ def _fields(facts: DealFacts) -> list[DealField]:
     ]
 
 
-def _people(record: DealRecord) -> list[DealPerson] | None:
+def _people(record: DealRecord, calls: Mapping[str, LastCall]) -> list[DealPerson] | None:
+    """The contacts on the deal, each with their last call (`calls`, by contact id)."""
     if record.contacts is None:
         return None
-    return [
-        DealPerson(
-            name=contact.name,
-            job_title=contact.job_title,
-            last_contact=melbourne_day(contact.last_activity),
+    people: list[DealPerson] = []
+    for contact in record.contacts:
+        call = calls.get(contact.hubspot_id)
+        people.append(
+            DealPerson(
+                name=contact.name,
+                job_title=contact.job_title,
+                last_contact=melbourne_day(contact.last_activity),
+                last_call=melbourne_day(call.called_at) if call is not None else None,
+                last_call_outcome=call.outcome if call is not None else None,
+            )
         )
-        for contact in record.contacts
-    ]
+    return people
 
 
 async def _can_review(
@@ -552,6 +561,16 @@ async def deal_page(
     fills = None
     if row is not None and row.status == "ready":
         fills = await fills_of(session, deal_id, row.id, app=app, settings=settings, access=access)
+    calls = await store.last_calls(
+        session, [contact.hubspot_id for contact in record.contacts or ()]
+    )
+    since = (
+        await since_last_contact(
+            session, record.company, facts.last_contact, now=now, today=found.today
+        )
+        if access.reports
+        else None
+    )
 
     def link(index: int) -> DealLink | None:
         if position is None or not 0 <= index < len(ids):
@@ -566,7 +585,8 @@ async def deal_page(
         stage_entered=facts.stage_entered,
         contacts_count=facts.contacts_count,
         fields=_fields(facts),
-        contacts=_people(record),
+        contacts=_people(record, calls),
+        since_last_contact=since,
         checks=[
             DealCheck(id=result.id, state=result.state, words=result.words, action=result.action)
             for result in checks.results

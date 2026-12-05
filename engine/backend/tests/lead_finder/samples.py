@@ -43,7 +43,14 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from apps.companies.deals.review import AnswerEmail, AnswerFill, DealReviewAnswer
+from apps.companies.deals.review import (
+    AnswerAction,
+    AnswerEmail,
+    AnswerFill,
+    AnswerMissing,
+    AnswerStep,
+    DealReviewAnswer,
+)
 from apps.companies.deals.review import AnswerLine as ReviewLine
 from apps.lead_finder.deep import DeepAnswer
 from apps.lead_finder.fields import (
@@ -114,18 +121,49 @@ def sample_why(company: str | None) -> WhyNowAnswer:
 
 def sample_review() -> DealReviewAnswer:
     """A deal review as Claude would write it from a review's facts: each line cites the deal
-    (F1, F2) or the newest call (C1), and the call gives the second contact talked to."""
+    (F1, F2) or the newest call (C1), and the call gives the second contact talked to. PLAN-V32:
+    where the deal stands, a kind for each step, each step's why, the questions for the next call,
+    and a line for the deal overview, kept only for a deal whose stage needs it and has it empty."""
 
     def line(text: str, *sources: str) -> ReviewLine:
         return ReviewLine(text=text, sources=list(sources))
 
     return DealReviewAnswer(
-        this_week=line("Call the decision maker to agree the next step.", "F1", "C1"),
-        next_steps=[
-            line("Book a site visit for the second floor.", "C1"),
-            line("Confirm the budget before the proposal.", "F2"),
+        where_it_stands=[
+            line("They need the second floor fitted out by March.", "C1"),
+            line("No call names a budget yet.", "F2"),
         ],
-        missing=[line("Who signs the contract.", "F1")],
+        this_week=AnswerAction(
+            text="Call the decision maker this week to agree the next step: the deal has no "
+            "date for it.",
+            sources=["F1", "C1"],
+            kind="call",
+        ),
+        next_steps=[
+            AnswerStep(
+                text="Book a site visit for the second floor.",
+                sources=["C1"],
+                kind="task",
+                why=line("They said on the last call it fills up by March.", "C1"),
+            ),
+            AnswerStep(
+                text="Email the budget question before the proposal.",
+                sources=["F2"],
+                kind="email",
+                why=line("The deal has no amount yet.", "F2"),
+            ),
+        ],
+        missing=[
+            AnswerMissing(
+                field="deal_overview",
+                text="No call says what the deal is about yet.",
+                sources=["C1"],
+            )
+        ],
+        ask_next=[
+            line("Who signs the contract?", "F1"),
+            line("What budget has the board set for the fitout?", "F2"),
+        ],
         fills=[AnswerFill(field="second_contact_talked_to", value="Yes", source="C1")],
         email=AnswerEmail(
             subject=line("Next steps on your fitout", "F1"),
