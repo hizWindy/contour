@@ -370,7 +370,7 @@ def sample_review(deal_id: str, today: date) -> Any:
         ),
     )
     sources = [
-        ReviewSource(id="C1", kind="call", label="HubSpot call", date=called),
+        ReviewSource(id="C1", kind="call", label="HubSpot call", date=called, who="Sam Example"),
         ReviewSource(id="F2", kind="deal", label="HubSpot: deal"),
         ReviewSource(id="F6", kind="deal", label="HubSpot: next step"),
         ReviewSource(id="F9", kind="deal", label="HubSpot: field"),

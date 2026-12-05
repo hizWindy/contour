@@ -13000,21 +13000,43 @@ export interface components {
             /** Lead Ids */
             lead_ids: string[];
         };
-        /** ReviewSource */
+        /**
+         * ReviewSource
+         * @description A fact a review's lines cite. The website builds its plain source line ("Call, 2 Nov",
+         *     "Deal checks") from `kind`, `date` and `who`, never from `label` (PLAN-V32 choice 6).
+         */
         ReviewSource: {
-            /** Date */
+            /**
+             * Date
+             * @description The fact's day (Melbourne): a call's, the report's, or a last contact's. None for a fact with no day
+             */
             date: string | null;
-            /** Id */
+            /**
+             * Id
+             * @description The fact's id, like F3, C2 or R1. Never shown as text
+             */
             id: string;
             /**
              * Kind
+             * @description deal: the deal in HubSpot. checks: the free checks or the stage's playbook (a review made before PLAN-V32 has them as deal). call: a call logged with the company. report: our research report
              * @enum {string}
              */
-            kind: "deal" | "call" | "report";
-            /** Label */
+            kind: "deal" | "checks" | "call" | "report";
+            /**
+             * Label
+             * @description The old label, like 'HubSpot call, 12 Nov 2026', kept for old readers. Build the words on screen from kind, date and who
+             */
             label: string;
-            /** Url */
+            /**
+             * Url
+             * @description Its page: the call in HubSpot, or a sign's page
+             */
             url: string | null;
+            /**
+             * Who
+             * @description A call's people in words: who made it with who was on it, like 'Priya Nair with Dana Reid', or the one that's known. None for anything else, and on reviews made before PLAN-V32. Never an email or a phone number
+             */
+            who?: string | null;
         };
         /** ReviewStatusBody */
         ReviewStatusBody: {

@@ -22,6 +22,9 @@ from core.hubspot.client import HubSpot, HubSpotObject, ObjectType
 from core.hubspot.models import HubSpotCall, HubSpotContact
 
 CALL_YEARS = 2  # TBC
+# The name our copy gives a contact HubSpot has no first or last name for. It is no one's
+# name: readers that name or hide people skip it (the deal review, PLAN-V32).
+NO_NAME = "Name not on record"
 WAITING = "Waiting for HubSpot access to contacts and calls (crm.objects.contacts.read)."
 CONTACT_PROPERTIES = (
     "firstname",
@@ -93,7 +96,7 @@ def plain(body: str | None) -> str | None:
 def contact_row(record: HubSpotObject) -> HubSpotContact:
     first = _text(record, "firstname", 120)
     last = _text(record, "lastname", 120)
-    name = " ".join(part for part in (first, last) if part) or "Name not on record"
+    name = " ".join(part for part in (first, last) if part) or NO_NAME
     return HubSpotContact(
         hubspot_id=record.id,
         hubspot_company_id=_text(record, "associatedcompanyid", 32),

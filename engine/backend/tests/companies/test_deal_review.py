@@ -200,6 +200,10 @@ async def test_no_email_or_phone_reaches_claude_and_names_stay_hidden_while_off(
     assert "{company}" in facts and "{person1}" in facts and "Names are hidden" in facts
     assert "CFO" in sent and "Pat Owner" in sent  # a role, and Contour's own owner, stay
     assert row.facts["names_ok"] is False and row.report_used is False
+    # PLAN-V32 choice 8: the rating in plain words, never its code. The stats keep the code.
+    assert "The free checks rate the deal off track, with 6 flags." in facts
+    assert re.search(r"\b(red|amber|green)\b", facts, re.IGNORECASE) is None
+    assert row.facts["rating"] == "red"
 
 
 async def test_with_the_names_switch_on_names_go_but_no_email_or_phone(
@@ -266,6 +270,9 @@ async def test_a_line_with_no_fact_id_is_dropped_and_names_are_written_back(
     assert body.dropped == 4  # two steps and two fills
     assert {source.id for source in out.sources} == {"C1", "F1"}
     assert row.facts["dropped"] == 4
+    # PLAN-V32 choice 6: each source's kind, and who was on a call, by name, for the reader
+    found = {source.id: (source.kind, source.who) for source in out.sources}
+    assert found == {"C1": ("call", "Pat Owner with Jo Sample"), "F1": ("deal", None)}
 
 
 # --- Reused for 7 days ----------------------------------------------------------------------------

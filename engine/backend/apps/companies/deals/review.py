@@ -6,7 +6,11 @@ note can fill, and one suggested email. Paid and small: about US$0.02 a deal (TB
   (`checks.py`), its stage's playbook and what's missing (`playbook.py`), the contacts on it, the
   company's last 10 logged calls, and its current research report when it is fresh (30 days, TBC)
   and the person may see reports. Each fact has an id: F for the deal, C for a call, R for the
-  report.
+  report. The free checks and the playbook are F facts too, of their own kind, `checks`
+  (PLAN-V32 choice 6), so the website can say "Deal checks" from a source's kind alone, never
+  from its label. A call's source also says who was on it (`ReviewSource.who`), for the reader
+  only. Claude reads the rating in plain words: off track, needs a look or on track (choice 8,
+  TBC A2); the saved stats keep the code.
 - **What reaches Claude** is made from those facts only (`review_prompt`), never from raw rows:
   every email address and phone number is blanked (`facts.scrub`, the next step's text too,
   which our copy keeps as HubSpot has it), and while `hubspot_names_to_claude_ok` is off (L6) the
@@ -44,7 +48,7 @@ import contextlib
 import hashlib
 import logging
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -58,7 +62,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.companies.ai_tasks import DEAL_REVIEW
-from apps.companies.deals.checks import MELBOURNE, DealChecks, check_deal, deal_facts, span
+from apps.companies.deals.checks import (
+    MELBOURNE,
+    DealChecks,
+    Rating,
+    check_deal,
+    deal_facts,
+    span,
+)
 from apps.companies.deals.fills import fill_fields
 from apps.companies.deals.models import DealReview
 from apps.companies.deals.playbook import load_playbook
@@ -99,6 +110,7 @@ from core.hubspot.models import (
     HubSpotContact,
     HubSpotDeal,
 )
+from core.hubspot.people import NO_NAME
 from core.searches.models import SearchLog
 from core.searches.service import log_reply
 
@@ -126,6 +138,13 @@ EMAIL_LINES: Final = (3, 5)
 STUCK_MINUTES: Final = 5  # a review still running after this, with no task behind it, has failed
 EM_DASH: Final = chr(0x2014)  # the website shows no em dashes (DESIGN.md)
 EN_DASH: Final = chr(0x2013)
+# The rating in plain words, as Claude reads it (PLAN-V32 choice 8, TBC A2). The saved stats
+# (`row.facts["rating"]`) and the API keep the code.
+RATING_WORDS: Final[Mapping[Rating, str]] = {
+    "red": "off track",
+    "amber": "needs a look",
+    "green": "on track",
+}
 
 # --- The words (PLAN-V15 "Words for errors": what happened, then what to do) ---------------------
 
@@ -233,7 +252,13 @@ class DealReviewAnswer(BaseModel):
 
 # --- What a review keeps, and what the website gets -----------------------------------------------
 
-FactKind = Literal["deal", "call", "report"]
+# What a fact is: the deal in HubSpot, the free checks and the stage's playbook (`checks`, PLAN-V32
+# choice 6), a call, or the research report. A review saved before PLAN-V32 has its checks and
+# playbook facts as `deal`.
+FactKind = Literal["deal", "checks", "call", "report"]
+# Each kind's letter in a fact's id. The checks and the playbook keep the deal's F, so F1, F2 ...
+# count both kinds together.
+LETTERS: Final[Mapping[FactKind, str]] = {"deal": "F", "checks": "F", "call": "C", "report": "R"}
 
 
 class ReviewLine(OutModel):
@@ -275,11 +300,36 @@ Day = date  # a field named `date` hides the type inside its class
 
 
 class ReviewSource(OutModel):
-    id: str
-    kind: FactKind
-    label: str
-    date: Day | None = None
-    url: str | None = None
+    """A fact a review's lines cite. The website builds its plain source line ("Call, 2 Nov",
+    "Deal checks") from `kind`, `date` and `who`, never from `label` (PLAN-V32 choice 6)."""
+
+    # PLAN-V32's `who` is left out of `required` in the website's types, so its review data
+    # written before it still type-checks. The API always sends it.
+    model_config = ConfigDict(json_schema_extra=optional_in_types("who"))
+
+    id: str = Field(description="The fact's id, like F3, C2 or R1. Never shown as text")
+    kind: FactKind = Field(
+        description="deal: the deal in HubSpot. checks: the free checks or the stage's playbook "
+        "(a review made before PLAN-V32 has them as deal). call: a call logged with the company. "
+        "report: our research report"
+    )
+    label: str = Field(
+        description="The old label, like 'HubSpot call, 12 Nov 2026', kept for old readers. "
+        "Build the words on screen from kind, date and who"
+    )
+    date: Day | None = Field(
+        None,
+        description="The fact's day (Melbourne): a call's, the report's, or a last contact's. "
+        "None for a fact with no day",
+    )
+    url: str | None = Field(None, description="Its page: the call in HubSpot, or a sign's page")
+    who: str | None = Field(
+        None,
+        description="A call's people in words: who made it with who was on it, like 'Priya "
+        "Nair with Dana Reid', or the one that's known. None for anything else, and on reviews "
+        "made before PLAN-V32. Never an email or a phone number",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class DealReviewOut(OutModel):
@@ -377,6 +427,7 @@ class ReviewFact:
     when: date | None = None
     url: str | None = None
     call_id: str | None = None
+    who: str | None = None  # a call's people, for the reader only: never sent to Claude
 
 
 @dataclass
@@ -402,10 +453,15 @@ class ReviewPack:
         when: date | None = None,
         url: str | None = None,
         call_id: str | None = None,
-    ) -> None:
-        letter = {"deal": "F", "call": "C", "report": "R"}[kind]
-        number = sum(fact.kind == kind for fact in self.facts) + 1
-        self.facts.append(ReviewFact(f"{letter}{number}", text, kind, label, when, url, call_id))
+        who: str | None = None,
+    ) -> str:
+        """Adds a fact and gives back its id: the kind's letter and the next number of that
+        letter (the deal's and the checks' F facts count together)."""
+        letter = LETTERS[kind]
+        number = sum(LETTERS[fact.kind] == letter for fact in self.facts) + 1
+        fact_id = f"{letter}{number}"
+        self.facts.append(ReviewFact(fact_id, text, kind, label, when, url, call_id, who))
+        return fact_id
 
     def by_id(self) -> dict[str, ReviewFact]:
         return {fact.id: fact for fact in self.facts}
@@ -413,9 +469,10 @@ class ReviewPack:
     def person(self, name: str | None) -> str | None:
         """The person's name, tidied, and their mark kept for hiding it: {person1} for the first
         person seen, {person2} for the next. The facts keep the name; it is hidden only when it
-        goes to Claude with names off."""
+        goes to Claude with names off. Our copy's "Name not on record" is no one's name: it is
+        never a person, so its words ("not", "record") are never hidden in other facts."""
         clean = " ".join((name or "").split())
-        if not clean:
+        if not clean or clean.casefold() == NO_NAME.casefold():
             return None
         if any(known.casefold() == clean.casefold() for known in self.people.values()):
             return clean
@@ -433,6 +490,21 @@ def _cut(text: str, limit: int) -> str:
 
 def _melbourne_day(moment: datetime | None) -> date | None:
     return moment.astimezone(MELBOURNE).date() if moment is not None else None
+
+
+def who_was_on(caller: str | None, person: str | None) -> str | None:
+    """A call's people in words, for the reader (PLAN-V32 choice 6): who made it with who was on
+    it, "Priya Nair with Dana Reid", or the one that's known. Real names, as the page shows
+    names: only what goes to Claude hides them. A name that holds an email address or a phone
+    number is left out, and so is our copy's "Name not on record"."""
+    names = [
+        clean
+        for name in (caller, person)
+        if (clean := " ".join((name or "").split()))
+        and clean.casefold() != NO_NAME.casefold()
+        and scrub(clean) == clean
+    ]
+    return " with ".join(names) or None
 
 
 async def _calls(session: AsyncSession, company_id: str) -> list[HubSpotCall]:
@@ -574,21 +646,23 @@ async def build_pack(
             when=seen,
         )
 
-    # The free checks and the stage's playbook.
+    # The free checks and the stage's playbook: F facts of their own kind (PLAN-V32 choice 6). The
+    # rating in plain words (choice 8): Claude never reads red, amber or green.
     flags = [result for result in checks.results if result.state == "flag"]
+    flagged = "1 flag" if checks.flags == 1 else f"{checks.flags} flags"
     pack.add(
-        "deal",
-        f"The free checks rate the deal {checks.rating}, with {checks.flags} flags.",
+        "checks",
+        f"The free checks rate the deal {RATING_WORDS[checks.rating]}, with {flagged}.",
         "Deal checks",
     )
     for result in flags:
-        pack.add("deal", f"Check: {result.words}.", "Deal checks")
+        pack.add("checks", f"Check: {result.words}.", "Deal checks")
     missing = playbook.missing(facts, play)
     if missing:
         words = ", ".join(item.label for item in missing)
-        pack.add("deal", f"Missing for this stage: {words}.", "Deal playbook")
+        pack.add("checks", f"Missing for this stage: {words}.", "Deal playbook")
     for good in play.next_steps:
-        pack.add("deal", f"A good next step at this stage: {good}", "Deal playbook")
+        pack.add("checks", f"A good next step at this stage: {good}", "Deal playbook")
     for item in fill_fields():  # the fields "Update HubSpot" may write (T5-4)
         if not _filled(deal, item.id):
             pack.fillable[item.id] = item.label
@@ -614,6 +688,7 @@ async def build_pack(
             when=when,
             url=call.hubspot_url,
             call_id=call.hubspot_id,
+            who=who_was_on(call.owner, person),
         )
 
     # Our research on the company, when fresh and the person may see it.
@@ -815,6 +890,7 @@ def check_answer(answer: DealReviewAnswer, pack: ReviewPack) -> Checked:
             label=_clean(facts[source].label, pack),
             date=facts[source].when,
             url=facts[source].url,
+            who=facts[source].who,
         )
         for source in used
     ]
@@ -1188,7 +1264,7 @@ class ReviewRunner:
             kinds = [fact.kind for fact in pack.facts]
             row.report_used = pack.report_used
             row.facts = {
-                "deal": kinds.count("deal"),
+                "deal": sum(LETTERS[kind] == "F" for kind in kinds),  # its checks' facts too
                 "calls": kinds.count("call"),
                 "report": kinds.count("report"),
                 "names_ok": context.names_ok,

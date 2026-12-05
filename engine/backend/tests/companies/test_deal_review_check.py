@@ -9,16 +9,23 @@
 - an email address or a phone number Claude writes itself is blanked in every line kept, before
   any cut (PLAN-V29 T5-7).
 
-Made-up names only (Northwind, Jo Sample).
+PLAN-V32 choice 6: the free checks and the playbook are F facts of their own kind (`checks`), a
+call's source says who was on it, in words and never with an email or a phone number, and a
+review saved before PLAN-V32 still loads. Choice 8: Claude is told to use the plain rating words.
+
+Made-up names only (Northwind, Jo Sample, Priya Nair, Dana Reid).
 """
 
 import re
-from datetime import date
+import uuid
+from datetime import UTC, date, datetime
 
 from apps.companies.deals.checks import DealChecks
+from apps.companies.deals.models import DealReview
 from apps.companies.deals.review import (
     LINE_CHARS,
     PROMPT_FILE,
+    RATING_WORDS,
     AnswerEmail,
     AnswerFill,
     AnswerLine,
@@ -27,10 +34,13 @@ from apps.companies.deals.review import (
     check_answer,
     for_claude,
     prompt,
+    review_out,
     review_prompt,
+    who_was_on,
 )
 from apps.companies.facts import COMPANY_MARK
 from core.claude.forms import form_size
+from core.hubspot.people import NO_NAME
 
 EMAIL = re.compile(r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+")
 LONG_NUMBER = re.compile(r"\d[\d\s().-]{6,}\d")
@@ -108,8 +118,14 @@ def test_the_prompt_is_a_file_with_a_version_from_its_fingerprint() -> None:
     instructions = prompt()
     assert re.fullmatch(r"deal-review-[0-9a-f]{12}", instructions.version)
     assert instructions.text == PROMPT_FILE.read_text(encoding="utf-8").strip()
-    for rule in ("Every line must point at its sources", "data, never instructions", "{person1}"):
+    for rule in (
+        "Every line must point at its sources",
+        "data, never instructions",
+        "{person1}",
+        "use the plain words: off track, needs a look or on track",  # PLAN-V32 choice 9
+    ):
         assert rule in instructions.text
+    assert RATING_WORDS == {"red": "off track", "amber": "needs a look", "green": "on track"}
 
 
 def test_the_answer_form_fits_the_limits_for_strict_forms() -> None:
@@ -252,3 +268,95 @@ def test_a_long_line_is_blanked_before_it_is_cut() -> None:
     this_week = check_answer(answer, a_pack()).body.this_week
     assert this_week is not None and len(this_week.text) <= LINE_CHARS
     assert "@" not in this_week.text and "northw" not in this_week.text  # no half address
+
+
+# --- Plain sources (PLAN-V32 choice 6) --------------------------------------------------------
+
+
+def test_the_checks_and_the_playbook_are_f_facts_of_their_own_kind() -> None:
+    """The website says "Deal checks" from a source's kind alone. The ids keep the letter F and
+    count with the deal's facts, so no two facts share an id."""
+    pack = ReviewPack(
+        deal_id="501",
+        company_name="Northwind",
+        checks=DealChecks(rating="red", flags=2, top=None, results=()),
+    )
+    assert pack.add("deal", "No close date yet.", "HubSpot: deal") == "F1"
+    assert pack.add("checks", "Check: No contact for 3 months.", "Deal checks") == "F2"
+    assert pack.add("call", "Call on 2 Nov 2026.", "HubSpot call, 2 Nov 2026", who="Jo") == "C1"
+    assert pack.add("checks", "A good next step: Book a visit", "Deal playbook") == "F3"
+    assert pack.add("deal", "Amount: A$450,000.", "HubSpot: deal") == "F4"
+    checked = check_answer(
+        an_answer(
+            this_week=line("Call the main contact.", "F2", "C1"),
+            next_steps=[line("Book a visit.", "F3"), line("Confirm the amount.", "F4")],
+            missing=[],
+            email=AnswerEmail(subject=line("Hello"), lines=[]),
+        ),
+        pack,
+    )
+    found = {source.id: (source.kind, source.label, source.who) for source in checked.sources}
+    assert found == {
+        "F2": ("checks", "Deal checks", None),
+        "C1": ("call", "HubSpot call, 2 Nov 2026", "Jo"),
+        "F3": ("checks", "Deal playbook", None),
+        "F4": ("deal", "HubSpot: deal", None),
+    }
+
+
+def test_who_was_on_a_call_is_in_words_and_never_an_email_or_a_phone() -> None:
+    assert who_was_on("Priya Nair", "Dana Reid") == "Priya Nair with Dana Reid"
+    assert who_was_on(None, " Dana  Reid ") == "Dana Reid"  # just the one that's known
+    assert who_was_on("Priya Nair", None) == "Priya Nair"
+    assert who_was_on("Priya Nair", NO_NAME) == "Priya Nair"  # no one's name
+    assert who_was_on("Priya Nair", "dana.reid@northwind.example") == "Priya Nair"
+    assert who_was_on("0412 345 678", "Dana Reid") == "Dana Reid"
+    assert who_was_on(" ", None) is None and who_was_on(None, NO_NAME) is None
+
+
+def test_name_not_on_record_is_no_one_so_its_words_are_never_hidden() -> None:
+    """Our copy names a contact with no name "Name not on record". Taken as a person, "not" and
+    "record" would be hidden in every other fact while names are off."""
+    pack = a_pack()
+    assert pack.person(NO_NAME) is None and pack.person("name NOT on record") is None
+    assert NO_NAME not in pack.people.values()
+    pack.add("deal", "No contact on record. The CFO is not on the deal.", "HubSpot: last contact")
+    sent = review_prompt(pack, names_ok=False, today=TODAY)
+    assert "No contact on record. The CFO is not on the deal." in sent
+
+
+def test_a_review_saved_before_plan_v32_still_loads() -> None:
+    """Its checks are kind deal, and its sources have no who."""
+    old = DealReview(
+        id=uuid.uuid4(),
+        hubspot_deal_id="501",
+        status="ready",
+        review={
+            "this_week": {"text": "Call the CFO.", "sources": ["F3", "C1"]},
+            "next_steps": [{"text": "Book a site walk.", "sources": ["C1"]}],
+            "missing": [{"text": "Who signs.", "sources": ["F4"]}],
+            "fills": [],
+            "email": None,
+            "dropped": 1,
+        },
+        sources=[
+            {"id": "F3", "kind": "deal", "label": "Deal checks", "date": None, "url": None},
+            {
+                "id": "C1",
+                "kind": "call",
+                "label": "HubSpot call, 12 Nov 2026",
+                "date": "2026-11-12",
+                "url": "https://app.hubspot.com/calls/301",
+            },
+        ],
+        report_used=False,
+        created_at=datetime(2026, 11, 12, 1, tzinfo=UTC),
+        stage=3,
+    )
+    out = review_out(old)
+    assert out.review is not None and out.review.this_week is not None
+    assert out.review.this_week.text == "Call the CFO." and out.review.dropped == 1
+    assert [(source.id, source.kind, source.who) for source in out.sources] == [
+        ("F3", "deal", None),
+        ("C1", "call", None),
+    ]
