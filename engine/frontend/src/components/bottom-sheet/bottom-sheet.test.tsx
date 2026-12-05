@@ -95,6 +95,46 @@ function Page({
   )
 }
 
+/** A row whose sheet ticks its task done: the row leaves (inert while it fades) as it closes. */
+function LeavingRow() {
+  const [open, setOpen] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const next = useRef<HTMLButtonElement>(null)
+  return (
+    <>
+      <div inert={leaving}>
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true)
+          }}
+        >
+          Call Northwind
+        </button>
+      </div>
+      <button ref={next} type="button">
+        Email Jo Sample
+      </button>
+      <BottomSheet
+        open={open}
+        onOpenChange={setOpen}
+        title="Call Northwind"
+        returnFocus={() => next.current}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setLeaving(true)
+            setOpen(false)
+          }}
+        >
+          Done
+        </button>
+      </BottomSheet>
+    </>
+  )
+}
+
 function sheet() {
   return screen.queryByRole('dialog', { name: 'Find a company' })
 }
@@ -302,6 +342,22 @@ describe('a sheet from the bottom: the focus', () => {
     })
     await waitFor(() => {
       expect(button).toHaveFocus()
+    })
+  })
+
+  it('goes to the next row when the row that opened it is leaving (PLAN-V33 T3-4)', async () => {
+    const { user } = renderWithProviders(<LeavingRow />)
+    await user.click(screen.getByRole('button', { name: 'Call Northwind' }))
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: 'Call Northwind' })).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Email Jo Sample' })).toHaveFocus()
     })
   })
 
