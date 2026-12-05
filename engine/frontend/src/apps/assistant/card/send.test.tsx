@@ -1,10 +1,10 @@
 /**
  * Sending from the review card (PLAN-V22 T3-4, choices 22 and 23), with a fake clock, a fake mic
  * and a fake server: Undo inside the 5 seconds sends nothing, after them it sends once, a page
- * closed inside them sends nothing and keeps the draft, "send it" sends, other words are ignored,
- * and any key stops the listening. PLAN-V24 T3-2: a call saved before its company is saved with
- * the name as heard, and never sent while it needs one. Made-up names only: Sample Logistics Pty
- * Ltd, Jo Sample, North Wind as heard.
+ * closed inside them sends nothing and keeps the draft, "send it" sends and "cancel" cancels. The
+ * rest of the card's listening while it is open (PLAN-V33 T2-5) is in `listen.test.tsx`. PLAN-V24
+ * T3-2: a call saved before its company is saved with the name as heard, and never sent while it
+ * needs one. Made-up names only: Sample Logistics Pty Ltd, Jo Sample, North Wind as heard.
  */
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
@@ -245,12 +245,14 @@ describe('the 5 second hold (choice 22)', () => {
   })
 })
 
-describe('"send it" (choice 23)', () => {
+describe('"send it" (choice 23, PLAN-V33 choice 13)', () => {
   it('after a spoken command the card listens, and "send it" starts the hold', async () => {
     vi.useFakeTimers(CLOCK)
     const { mic, of } = show(taskCommand(), 'mic')
     const found = await screen.findByRole('dialog')
-    expect(within(found).getByText("Say 'send it' or press Enter")).toBeInTheDocument()
+    expect(
+      await within(found).findByText("Listening. Say 'send it', or press Enter."),
+    ).toBeInTheDocument()
     await toolListens(mic)
     act(() => {
       mic.say('Send it.')
@@ -277,26 +279,6 @@ describe('"send it" (choice 23)', () => {
     expect(mic.live()).toBe(0)
   })
 
-  it('other words are ignored, and the listening ends after 5 seconds', async () => {
-    vi.useFakeTimers(CLOCK)
-    const { mic, of } = show(taskCommand(), 'mic')
-    const found = await screen.findByRole('dialog')
-    await toolListens(mic)
-    act(() => {
-      mic.say('send the quote to Jo on Friday')
-    })
-    await wait(100)
-    expect(screen.queryByText('Adding the task in HubSpot')).toBeNull()
-    expect(found.querySelector('[data-slot=card-listen]')).not.toBeNull()
-    await wait(5000)
-    await waitFor(() => {
-      expect(found.querySelector('[data-slot=card-listen]')).toBeNull()
-    })
-    expect(mic.live()).toBe(0)
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(of(API.tasks)).toHaveLength(0)
-  })
-
   it('"cancel" cancels, and the draft is kept', async () => {
     vi.useFakeTimers(CLOCK)
     const { mic } = show(taskCommand(), 'mic')
@@ -311,39 +293,11 @@ describe('"send it" (choice 23)', () => {
     expect(screen.getByText('Not sent. Your draft is kept in this browser.')).toBeInTheDocument()
   })
 
-  it('any key stops the listening, and "send it" after that does nothing', async () => {
+  it('a typed command never listens', async () => {
     vi.useFakeTimers(CLOCK)
-    const { mic, user, of } = show(taskCommand(), 'mic')
-    const found = await screen.findByRole('dialog')
-    await toolListens(mic)
-    await user.keyboard('{Tab}')
-    await waitFor(() => {
-      expect(found.querySelector('[data-slot=card-listen]')).toBeNull()
-    })
-    expect(mic.live()).toBe(0)
-    act(() => {
-      mic.say('send it')
-    })
-    await wait(HOLD)
-    expect(screen.queryByText('Adding the task in HubSpot')).toBeNull()
-    expect(of(API.tasks)).toHaveLength(0)
-  })
-
-  it('a click stops it too, and a typed command never listens', async () => {
-    vi.useFakeTimers(CLOCK)
-    const spoken = show(taskCommand(), 'mic')
-    const found = await screen.findByRole('dialog')
-    await toolListens(spoken.mic)
-    await spoken.user.click(within(found).getByRole('textbox', { name: 'More words' }))
-    await waitFor(() => {
-      expect(found.querySelector('[data-slot=card-listen]')).toBeNull()
-    })
-    spoken.unmount()
-    act(() => {
-      closeCard()
-    })
     const typed = show(taskCommand(), 'typed')
     const card = await screen.findByRole('dialog')
+    await within(card).findByRole('button', { name: 'Send' })
     expect(card.querySelector('[data-slot=card-listen]')).toBeNull()
     expect(typed.mic.tools).toHaveLength(0)
   })

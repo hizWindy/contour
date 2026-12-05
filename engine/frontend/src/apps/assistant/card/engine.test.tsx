@@ -1,7 +1,8 @@
 /**
  * The card's own listening follows the engine (PLAN-V24 T4-3, T3-2's files): after a spoken
- * command, the card listens 5 seconds for "send it" wherever a voice engine runs, the browser's
- * service or the model on the device, as the voice bar's session picks it, and not with typing.
+ * command, the card listens for "send it" while it is open (PLAN-V33 choice 13) wherever a voice
+ * engine runs, the browser's service or the model on the device, as the voice bar's session picks
+ * it, and not with typing.
  * V's own change on the card says the model's download line while the model gets ready. A fake
  * mic, a fake clock and a fake server; nothing real is sent. Made-up names only: Sample Logistics
  * Pty Ltd.
@@ -65,7 +66,7 @@ describe('the card’s own listening follows the engine (T4-3)', () => {
     ['the model on an iPhone', 'browser_service', { browser: IPHONE }, true],
     ['no mic with typing', 'typing', {}, false],
   ])(
-    'after a spoken command, it listens 5 seconds for “send it”: %s',
+    'after a spoken command, it listens for “send it” while it is open: %s',
     async (_, tool, micOptions, listens) => {
       asLaptop()
       vi.useFakeTimers(CLOCK)

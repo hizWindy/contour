@@ -15,9 +15,10 @@
  *   from there: ask, or open the lead card or call prep. The keys 1, 2 and 3 pick.
  * - **HubSpot names stay out of Claude:** the rep's words as heard go with every read and with the
  *   start (`said`), never a choice's HubSpot name; the server works out the run's name.
- * - **"yes" by voice:** after a spoken command the card listens 5 seconds for "yes" or "cancel",
- *   as the review card does for "send it"; in a long conversation its ear reads each turn first,
- *   with no AI, and the voice bar shrinks to its pill beside the card.
+ * - **"yes" by voice:** after a spoken command the card listens for "yes" or "cancel" while it is
+ *   open, as the review card does for "send it" (PLAN-V33 choice 13). While a long conversation's
+ *   mic is on, its ear reads each turn first, with no AI, and the voice bar shrinks to its pill
+ *   beside the card; if the conversation stops, the card's own listening takes over.
  * - **A refusal** (403, 409, 422, 503) shows the problem's own plain words, and nothing starts.
  */
 import { Search } from 'lucide-react'
@@ -55,6 +56,7 @@ import {
   CHECKING,
   CLOSE,
   ITS_NEW,
+  LISTENING_YES,
   NO_NAME,
   SAY_YES,
   sayYesWords,
@@ -157,7 +159,9 @@ export function ResearchCard({
   const root = useRef<HTMLDivElement>(null)
   const startButton = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
+  // The pill's hint while the conversation listens; the card's own strip once it listens itself.
   const listenId = useId()
+  const stripId = useId()
   const reading = useRef<AbortController | null>(null)
 
   const research = stage.kind === 'settled' ? stage.research : null
@@ -262,52 +266,50 @@ export function ResearchCard({
     startRef.current = start
   })
 
-  // After a spoken command, the card listens 5 seconds for "yes" or "cancel" (as the review
-  // card's "send it", choice 23), once the voice tool is known and can run here. Never while a
-  // conversation listens: its ear reads the turns instead (below).
+  // After a spoken command, the card listens for "yes" or "cancel" while it is open (as the review
+  // card's "send it", PLAN-V33 choice 13), once the voice tool is known and can run here. One mic
+  // at a time: while the voice bar's mic is on (its pill shows), its ear reads the turns instead
+  // (below), and once it stops, the card's own listening takes over.
   const tool = voiceToolOf(options.data)
-  const [inConversation] = useState(() => conversation?.isLive() === true)
+  // Over for good: 2 minutes with no words, a hidden tab, or a mic that failed.
   const [listenOver, setListenOver] = useState(false)
+  const pillShown = pill !== null && micIsOn(pill.snapshot)
   const canListen =
     source === 'mic' &&
-    open &&
     canStart &&
     !options.isPending &&
     tool !== 'typing' &&
-    pickEngine(tool, env) !== null &&
-    !inConversation
-  const listening = canListen && !listenOver
-  const stopListen = useRef<((quietly?: boolean) => void) | null>(null)
+    pickEngine(tool, env) !== null
+  const listening = canListen && open && !listenOver && !pillShown
+  const closeRef = useRef(onClose)
+  useLayoutEffect(() => {
+    closeRef.current = onClose
+  })
   useEffect(() => {
-    if (!canListen) return undefined
+    if (!listening) return undefined
     const stop = listenForSendIt({
       onSend: () => {
         startRef.current()
       },
-      onCancel: onClose,
+      onCancel: () => {
+        closeRef.current()
+      },
       onEnd: () => {
         setListenOver(true)
       },
       tool,
       ...(env ? { env } : {}),
       ...(makeTool === undefined ? {} : { makeTool }),
-      ms: t.listen,
+      quietMs: t.quiet,
       read: (text) => {
         const answer = startOrNot(text)
         return answer === 'start' ? 'send' : answer
       },
     })
-    stopListen.current = stop
     return () => {
-      stopListen.current = null
       stop(true)
     }
-    // Once, as the card can listen: a key or a click ends it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canListen])
-  const stopListening = (): void => {
-    stopListen.current?.()
-  }
+  }, [listening, tool, env, makeTool, t.quiet])
 
   // In a long conversation, the card hears each turn first, with no AI (as the review card,
   // PLAN-V24 T2-3): "yes" starts, "cancel" closes, and anything else is asked again, so a new
@@ -354,13 +356,11 @@ export function ResearchCard({
     })
   }, [conversation, open])
 
-  const pillShown = pill !== null && micIsOn(pill.snapshot)
   const backToCard = (): void => {
     ;(startButton.current ?? closeButton.current)?.focus()
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    stopListening()
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
     if (plain && pickByKey(root.current, event.key)) {
       event.preventDefault()
@@ -410,7 +410,7 @@ export function ResearchCard({
         if (!next) onClose()
       }}
       onKeyDown={onKeyDown}
-      describedBy={listening ? listenId : undefined}
+      describedBy={listening ? stripId : undefined}
       onOpenAutoFocus={(event) => {
         event.preventDefault()
         const choice =
@@ -440,7 +440,6 @@ export function ResearchCard({
         data-slot="review-card"
         data-action="research"
         className="flex min-h-0 flex-col"
-        onPointerDown={stopListening}
       >
         <div className="flex flex-col gap-4 p-5">
           {stage.kind === 'settled' && stage.research.next !== 'needs_name' ? (
@@ -474,7 +473,7 @@ export function ResearchCard({
             />
           ) : null}
           {problem ? <PartProblem>{problem}</PartProblem> : null}
-          {listening ? <ListenStrip id={listenId} ms={t.listen} words={SAY_YES} /> : null}
+          {listening ? <ListenStrip id={stripId} words={LISTENING_YES} /> : null}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2 border-t px-5 py-3">
           <Button

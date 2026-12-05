@@ -6,20 +6,23 @@
  *
  * - **It listens** through `MicSession`: the mic check (each line passed by its real result), the
  *   bars, the voice tool and the name fix. The words count from the moment the mic is allowed.
- * - **The talk ends** after about 1.5 seconds with no new words (S1 may change it), at 60 seconds
- *   (TBC), or on V: the words are kept and go to the command step. Esc throws them away. With no
- *   word at all 6 seconds after the mic opened (TBC), it heard nothing.
+ * - **The talk ends** after a pause with no new words (`pauseFor`, PLAN-V33 choice 8: 2 seconds, or
+ *   4 when the words sound unfinished or pass 10 real words, TBC at L3), at 60 seconds (TBC), or on
+ *   V: the words are kept and go to the command step. Esc throws them away. With no word at all 6
+ *   seconds after the mic opened (TBC), it heard nothing.
  * - **Typing always works.** "Type instead" stops the mic and puts the words so far in the text
  *   line. Where the voice can't work (no speech service in this browser, a voice tool that isn't
  *   built, or a mic that can't be used), the bar opens on the text line and says why.
  * - **Working it out:** the words go to the command step with what is on screen (`on_page`). Its
  *   answer goes to `handOver` (`hand-over.ts`), the seam the review card fills (T3-3).
- * - **The mic is let go** as soon as the talk is over: on Esc at once, and after V or a silence as
+ * - **The mic is let go** as soon as the talk is over: on Esc at once, and after V or a pause as
  *   soon as the last words are written out. Our code never keeps or sends the sound: only the
  *   words go to the server.
  * - **Hold V** (PLAN-V23 choice 6): the V that started listening, still down after 0.4 seconds
- *   (TBC), is a hold. While it is held, no silence ends the talk; letting go does. A tap works as
- *   before. The bar tells the session about the key (`vDown`, `vUp`).
+ *   (TBC), is a hold. While it is held, no pause ends the talk; letting go does, or Esc, Done, or
+ *   2 minutes (`turn`, PLAN-V33 choice 12), with "Keep listening" on or off. A tap works as before.
+ *   The bar tells the session about the key (`vDown`, `vUp`), and lets it go when the window loses
+ *   focus.
  * - **The names** (PLAN-V23 T1-5): the names on screen and the hint list, for the name fix, and
  *   the hint list for the speech service (on-device mode only). The hint list may come in after
  *   the bar opened (`setNames`).
@@ -31,11 +34,11 @@
  * - **One mic for the whole conversation** (choice 5): a tap of V starts it, and the mic, the bars
  *   and the voice tool run until it ends. Each turn is handed over (`MicSession.handOver`), and the
  *   next starts at once, with no check and no second mic.
- * - **A turn ends after a smart pause** (choice 8, T2-2, `pauses.ts`): 1.2 seconds when the words
- *   sound finished, 3 seconds when they end on a joining word or a half command ("log a call
- *   with"), both TBC at S1. While V is held, no pause ends it. A turn also ends at 2 minutes
- *   (choice 9, TBC). Over the server's 2,000 characters, the words wait in the text line with the
- *   plan's line, and listening stops.
+ * - **A turn ends after a smart pause** (choice 8, T2-2, `pauses.ts`; PLAN-V33 choice 8): 2 seconds
+ *   when the words sound finished, 4 seconds when they end on a joining word or a half command
+ *   ("log a call with") or pass 10 real words, all TBC at L3. While V is held, no pause ends it.
+ *   A turn also ends at 2 minutes (choice 9, TBC). Over the server's 2,000 characters, the words
+ *   wait in the text line with the plan's line, and listening stops.
  * - **Turns are read in order** (choice 12): a turn said while the last is worked out waits for it.
  *   What each answer does is `handOver`'s, as with one command. A page opens and the conversation
  *   goes on; a card that can't hear the conversation (a pre-read's, `cardOpen`) ends it.
@@ -139,22 +142,28 @@ import { lastTurnOf } from './last-turn'
 import { endsConversation, isShortTurn } from './turns'
 
 export const TIMES = {
-  /** No new words for this long ends the talk (PLAN-V22 T3-1: about 1.5 seconds, S1 may change it). */
-  silence: 1500,
   /** No word at all this long after the mic opened: nothing was heard (TBC). */
   firstWords: 6000,
-  /** The longest talk (TBC). */
+  /** The longest talk of a tapped V with "Keep listening" off (TBC). */
   limit: 60_000,
   /** V still down this long is a hold: letting go ends the talk (PLAN-V23 choice 6, TBC). */
   hold: 400,
-  /** A conversation's turn ends after this pause, when its words sound finished (choice 8, TBC). */
-  pause: 1200,
   /**
-   * The pause when they sound unfinished: a joining word at the end, or a half command, like "log a
-   * call with" (choice 8, TBC at S1).
+   * A pause this long ends the talk, or a conversation's turn, when its words sound finished
+   * (`pauseFor`, PLAN-V33 choice 8, TBC at L3).
    */
-  longPause: 3000,
-  /** The longest turn of a conversation, and of a held V while it keeps listening (choice 9, TBC). */
+  pause: 2000,
+  /**
+   * The pause when they sound unfinished, a joining word at the end or a half command like "log a
+   * call with", or once they pass `longAfterWords` real words (PLAN-V33 choice 8, TBC at L3).
+   */
+  longPause: 4000,
+  /** Past this many real words ("um" doesn't count), the long pause (PLAN-V33 choice 8, TBC at L3). */
+  longAfterWords: 10,
+  /**
+   * The longest turn of a conversation (choice 9, TBC), and of a held V, with "Keep listening" on
+   * or off (PLAN-V33 choice 12): in case a key sticks.
+   */
   turn: 120_000,
   /** No words this long ends a conversation: the quiet stop (choice 10, TBC). */
   quiet: 120_000,
@@ -256,6 +265,18 @@ export interface BarSnapshot {
    * null: nothing to say.
    */
   notice?: Notice | null
+  /**
+   * The pause that will end the talk, or the turn, while it counts (PLAN-V33 choice 11): the bar
+   * shows it on Done. A new one each time words come. Left out or null: none counts (no words yet,
+   * V held, or the talk is over).
+   */
+  pause?: Pause | null
+}
+
+/** A pause that counts: how long it is, and a new id each time it starts again. */
+export interface Pause {
+  ms: number
+  id: number
 }
 
 /** A line said once, wherever it first shows (an object, so "once" knows it again). */
@@ -378,6 +399,7 @@ const STARTING: BarSnapshot = {
   conversation: null,
   live: null,
   notice: null,
+  pause: null,
 }
 
 const NEW_CONVERSATION: ConversationSnapshot = { working: null, waiting: 0, line: null, turns: 0 }
@@ -390,7 +412,7 @@ function wordsOf(text: string): string {
     .trim()
 }
 
-type TimerName = 'silence' | 'first' | 'limit' | 'turn' | 'quiet'
+type TimerName = 'pause' | 'first' | 'limit' | 'turn' | 'quiet'
 type Listener = () => void
 
 /** The V that started listening: not down, down for less than the hold, or held. */
@@ -544,6 +566,8 @@ export class BarSession {
   private mic: MicSession | null = null
   private unsubscribe: (() => void) | null = null
   private readonly timers = new Map<TimerName, number>()
+  /** The pauses started so far: each new one shows afresh on Done (PLAN-V33 choice 11). */
+  private pauses = 0
   /** The words heard so far, as `wordsOf` gives them: a change is a new word. */
   private heardWords = ''
   /**
@@ -995,8 +1019,8 @@ export class BarSession {
   }
 
   /**
-   * V or Done while listening: the talk is over, and the words go to the command step. In a
-   * conversation, V or Stop ends it: the turn in progress goes first.
+   * V while listening, or Done in one command: the talk is over, and the words go to the command
+   * step. In a conversation, V or Stop ends it: the turn in progress goes first.
    */
   done(): void {
     const { phase } = this.snapshot
@@ -1115,6 +1139,20 @@ export class BarSession {
   }
 
   /**
+   * Done, by its button or Enter (PLAN-V33 choice 9): the talk ends at once, and is never needed.
+   * In a conversation, the turn in progress goes and the mic listens on (`endTurn`); with nothing
+   * said yet, it listens on. In one command, or a held V, it is `done`. A live talk keeps its own
+   * Stop (PLAN-V28). True when Done did something.
+   */
+  pressDone(): boolean {
+    const { phase } = this.snapshot
+    if (this.over || this.talk || (phase !== 'starting' && phase !== 'listening')) return false
+    if (this.live) this.endTurn()
+    else this.done()
+    return true
+  }
+
+  /**
    * A plain V while the bar is open: while it listens, the talk is over (in a conversation, it
    * ends); while it shows a problem or a line, it listens again. True when V did something.
    */
@@ -1162,7 +1200,7 @@ export class BarSession {
 
   /**
    * V went down, and started (or is) the listening: held past `times.hold`, it is a hold, and no
-   * silence ends the talk while it is. In a conversation, a hold is one turn (PLAN-V24 choice 7).
+   * pause ends the talk while it is. In a conversation, a hold is one turn (PLAN-V24 choice 7).
    * Anywhere else, nothing.
    */
   vDown(): void {
@@ -1175,9 +1213,16 @@ export class BarSession {
     this.holdTimer = window.setTimeout(() => {
       if (this.hold !== 'down') return
       this.hold = 'held'
-      this.clear('silence')
+      this.clear('pause')
       this.clear('first')
       if (this.live) this.oneTurn()
+      else if (this.snapshot.phase === 'listening') {
+        // Held, it talks up to a turn's 2 minutes, not one command's 60 seconds (PLAN-V33 choice
+        // 12). Still starting, the limit starts with the listening (`onMic`).
+        this.restart('limit', this.times.turn, () => {
+          this.done()
+        })
+      }
     }, this.times.hold)
   }
 
@@ -1246,7 +1291,11 @@ export class BarSession {
             this.done()
           })
         }
-        this.restart('limit', this.keepsListening ? this.times.turn : this.times.limit, () => {
+        // A held V, or one that keeps listening, talks up to a turn's 2 minutes (PLAN-V33 choice
+        // 12); a tap with "Keep listening" off, one command's 60 seconds.
+        const longest =
+          this.hold === 'held' || this.keepsListening ? this.times.turn : this.times.limit
+        this.restart('limit', longest, () => {
           this.done()
         })
       }
@@ -1272,9 +1321,10 @@ export class BarSession {
   }
 
   /**
-   * New words: the talk goes on, and the silence counts from now (not while V is held). In a
-   * conversation, the turn ends after a smart pause (longer when the words sound unfinished), the
-   * quiet stop counts from now, and a turn's 2 minutes from its first word.
+   * New words: the talk goes on, and the pause counts from now (not while V is held). One rule in
+   * both modes (PLAN-V33 choice 8, `pauseFor`): the short pause, or the long one when the words
+   * sound unfinished or pass 10 real words. In a conversation, the pause ends the turn, the quiet
+   * stop counts from now, and a turn's 2 minutes from its first word.
    */
   private heard(text: string): void {
     const words = wordsOf(text)
@@ -1290,13 +1340,13 @@ export class BarSession {
           this.endTurn()
         })
       }
-      this.restart('silence', pauseFor(text, this.times), () => {
+      this.restart('pause', pauseFor(text, this.times), () => {
         this.endTurn()
       })
       return
     }
     if (this.hold === 'held') return
-    this.restart('silence', this.times.silence, () => {
+    this.restart('pause', pauseFor(text, this.times), () => {
       this.done()
     })
   }
@@ -1410,11 +1460,14 @@ export class BarSession {
 
   // --- A conversation's turns (PLAN-V24 Part 2) ---------------------------------------------------
 
-  /** A pause, or a turn's 2 minutes: the turn goes, and the mic listens on. */
-  private endTurn(): void {
+  /**
+   * A pause, a turn's 2 minutes, or Done (`pressDone`, PLAN-V33 choice 9): the turn goes, and the
+   * mic listens on. Only in a conversation; with no words, nothing goes.
+   */
+  endTurn(): void {
     const mic = this.mic
     if (!mic || !this.live) return
-    this.clear('silence')
+    this.clear('pause')
     this.clear('turn')
     const { text } = mic.handOver()
     this.heardWords = ''
@@ -1917,6 +1970,12 @@ export class BarSession {
       this.set({ phase: 'problem', words: '', problem: { kind: 'nothing_heard' } })
       return
     }
+    if (problem.status === 422 && problem.code === 'command_too_long') {
+      // Over the server's 2,000 characters (`COMMAND_MAX_CHARS`), like a long held V (PLAN-V33
+      // T2-4): not a failed send, but the words to shorten, in the text line, with the plan's line.
+      this.tooLong(text)
+      return
+    }
     this.set({
       phase: 'problem',
       problem: {
@@ -1936,17 +1995,27 @@ export class BarSession {
   // --- Timers -----------------------------------------------------------------------------------
 
   private restart(name: TimerName, ms: number, run: () => void): void {
-    this.clear(name)
+    this.stopTimer(name)
     this.timers.set(
       name,
       window.setTimeout(() => {
         this.timers.delete(name)
+        if (name === 'pause') this.showPause(null)
         run()
       }, ms),
     )
+    if (name === 'pause') {
+      this.pauses += 1
+      this.showPause({ ms, id: this.pauses })
+    }
   }
 
   private clear(name: TimerName): void {
+    this.stopTimer(name)
+    if (name === 'pause') this.showPause(null)
+  }
+
+  private stopTimer(name: TimerName): void {
     const timer = this.timers.get(name)
     if (timer !== undefined) window.clearTimeout(timer)
     this.timers.delete(name)
@@ -1955,5 +2024,12 @@ export class BarSession {
   private clearTimers(): void {
     for (const timer of this.timers.values()) window.clearTimeout(timer)
     this.timers.clear()
+    this.showPause(null)
+  }
+
+  /** The pause the bar shows on Done (PLAN-V33 choice 11): set only when it changes. */
+  private showPause(pause: Pause | null): void {
+    if (pause === null && !this.snapshot.pause) return
+    this.set({ pause })
   }
 }

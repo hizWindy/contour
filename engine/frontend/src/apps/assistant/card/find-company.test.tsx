@@ -58,8 +58,11 @@ const STILL_NO_CALL = "Still no 'Southwind'. Say it again, or pick it later in C
 const STILL_NO_TASK = "Still no 'Southwind'. Say it again, or pick it."
 const CONTACT_DETAILS =
   "Contact details left out. Phone numbers and emails can't be searched for. Take them out of the company's name, then try again."
-/** A short pause ends a turn; nothing else ends the conversation by itself here. */
-const TALK: Partial<Times> = { pause: 50, quiet: 600_000, turn: 600_000 }
+/**
+ * A short pause ends a turn, the long one too (a turn past 10 real words waits it: PLAN-V33 choice
+ * 8); nothing else ends the conversation by itself here.
+ */
+const TALK: Partial<Times> = { pause: 50, longPause: 50, quiet: 600_000, turn: 600_000 }
 
 /** "Log a call with North Wind": the command found it nowhere, and HubSpot wasn't searched. */
 function northWind(): AssistantCommand {

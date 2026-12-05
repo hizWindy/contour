@@ -71,8 +71,11 @@ const HOLD = 5000
  */
 const SORTED = { timeout: 5000 }
 const LONG_TEST = 15_000
-/** A short pause ends a turn; nothing else ends the conversation by itself here. */
-const TALK: Partial<Times> = { pause: 50, quiet: 600_000, turn: 600_000 }
+/**
+ * A short pause ends a turn, the long one too (a turn past 10 real words waits it: PLAN-V33 choice
+ * 8); nothing else ends the conversation by itself here.
+ */
+const TALK: Partial<Times> = { pause: 50, longPause: 50, quiet: 600_000, turn: 600_000 }
 
 /** "Log a call with North Wind": the command found the company nowhere, and heard Jo. */
 function northWind(change: Partial<AssistantCommand> = {}): AssistantCommand {

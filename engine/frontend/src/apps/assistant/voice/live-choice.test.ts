@@ -112,7 +112,7 @@ describe("choice 7: only the rep's own words send, cancel or start", () => {
     spoken.session.start('browser_service')
     await tick(100)
     spoken.mic.say(CALL_SAID)
-    await tick(TIMES.silence + 100)
+    await tick(TIMES.pause + 100)
     spoken.readings[0]?.answer(quick)
     await tick()
 
