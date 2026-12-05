@@ -17,6 +17,10 @@ Pat Owner).
 PLAN-V31 T1-1: a cut-off review is tried again at low effort and saved, a form miss keeps its
 second try, the log has both tries with their effort, and a cut-off that fills the day cap ends
 in the cap's words.
+
+PLAN-V32 T2-2: Claude gets the stage's missing fields by our names, and the saved review keeps
+where the deal stands, each step's kind and why, each missing field's line and the questions for
+the next call, with every unsourced line dropped and counted.
 """
 
 import re
@@ -34,9 +38,12 @@ from apps.companies.deals.review import (
     FORM_MISS,
     STEP,
     STUCK,
+    AnswerAction,
     AnswerEmail,
     AnswerFill,
     AnswerLine,
+    AnswerMissing,
+    AnswerStep,
     DealReviewAnswer,
     ReviewContext,
     ReviewRefused,
@@ -228,19 +235,37 @@ def line(text: str, *sources: str) -> AnswerLine:
     return AnswerLine(text=text, sources=list(sources))
 
 
+def step(text: str, *sources: str, why: AnswerLine) -> AnswerStep:
+    return AnswerStep(text=text, sources=list(sources), kind="task", why=why)
+
+
 async def test_a_line_with_no_fact_id_is_dropped_and_names_are_written_back(
     session_factory: async_sessionmaker[AsyncSession], session: AsyncSession
 ) -> None:
     await northwind(session)
     fake = FakeClaude(
         review_answer=DealReviewAnswer(
-            this_week=line("Call {person1} at {company} to agree the floors.", "C1"),
-            next_steps=[
-                line("A step that rests on nothing."),
-                line("A step that cites a fact we don't have.", "F99"),
-                line("Tag the decision maker on the deal.", "F1"),
+            where_it_stands=[
+                line("{company} needs two floors by March, said on the last call.", "C1"),
+                line("A line that rests on nothing."),
             ],
-            missing=[line("Who signs the contract.", "F1")],
+            this_week=AnswerAction(
+                text="Call {person1} at {company} to agree the floors.", sources=["C1"], kind="call"
+            ),
+            next_steps=[
+                step("A step that rests on nothing.", why=line("")),
+                step("A step that cites a fact we don't have.", "F99", why=line("")),
+                step(
+                    "Tag the decision maker on the deal.",
+                    "F1",
+                    why=line("{person1} is on the calls, and no one is tagged.", "C1"),
+                ),
+            ],
+            missing=[
+                AnswerMissing(field="close_date", text="No call gives a date yet.", sources=["C1"]),
+                AnswerMissing(field="deal_overview", text="It is filled.", sources=["F1"]),
+            ],
+            ask_next=[line("When must {company} be in the new floors?", "C1")],
             fills=[
                 AnswerFill(field="second_contact_talked_to", value="Yes, the COO", source="C1"),
                 AnswerFill(field="decision_maker_tagged", value="Yes", source="C1"),  # filled
@@ -261,15 +286,33 @@ async def test_a_line_with_no_fact_id_is_dropped_and_names_are_written_back(
     out = review_out(row)
     assert out.status == "ready" and out.review is not None
     body = out.review
+    assert [item.text for item in body.where_it_stands] == [
+        "Northwind needs two floors by March, said on the last call."
+    ]
     assert body.this_week is not None
     assert body.this_week.text == "Call Jo Sample at Northwind to agree the floors."
-    assert [step.text for step in body.next_steps] == ["Tag the decision maker on the deal."]
+    assert body.this_week.kind == "call"
+    assert [(item.text, item.kind, item.why, item.sources) for item in body.next_steps] == [
+        (
+            "Tag the decision maker on the deal.",
+            "task",
+            "Jo Sample is on the calls, and no one is tagged.",
+            ["F1", "C1"],
+        )
+    ]
+    # The deal misses its amount and close date: deal_overview is filled, so its line goes.
+    (facts,) = facts_sent(fake)
+    assert "- amount: amount\n- close_date: close date" in facts
+    assert [(item.field, item.text) for item in body.missing] == [
+        ("close_date", "No call gives a date yet.")
+    ]
+    assert [item.text for item in body.ask_next] == ["When must Northwind be in the new floors?"]
     assert [fill.field for fill in body.fills] == ["second_contact_talked_to"]
     assert body.fills[0].call_id == "301" and body.fills[0].source == "C1"
     assert body.email is not None and body.email.lines[0].text.startswith("Hi Jo Sample,")
-    assert body.dropped == 4  # two steps and two fills
+    assert body.dropped == 6  # a line, two steps, a missing field's line and two fills
     assert {source.id for source in out.sources} == {"C1", "F1"}
-    assert row.facts["dropped"] == 4
+    assert row.facts["dropped"] == 6
     # PLAN-V32 choice 6: each source's kind, and who was on a call, by name, for the reader
     found = {source.id: (source.kind, source.who) for source in out.sources}
     assert found == {"C1": ("call", "Pat Owner with Jo Sample"), "F1": ("deal", None)}

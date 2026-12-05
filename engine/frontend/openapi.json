@@ -21895,12 +21895,60 @@
         "title": "ResetPasswordOut",
         "type": "object"
       },
-      "ReviewBody": {
-        "description": "The checked review, as `companies.deal_reviews.review` keeps it.",
+      "ReviewAction": {
+        "description": "What to do this week: the action first, then its reason (PLAN-V32 choice 13).",
         "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "email",
+                  "task",
+                  "call"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "email: writing to someone (Draft the email). call: phoning someone (Call). task: anything else (Make it a task). None on reviews made before PLAN-V32",
+            "title": "Kind"
+          },
+          "sources": {
+            "description": "The ids of the facts it rests on, like F3 or C2",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "sources"
+        ],
+        "title": "ReviewAction",
+        "type": "object"
+      },
+      "ReviewBody": {
+        "description": "The checked review, as `companies.deal_reviews.review` keeps it. Every line cites real\nfact ids (`sources`); the review's `sources` list each one.",
+        "properties": {
+          "ask_next": {
+            "description": "Up to 3 questions for the next call that fill the gaps (Claude is asked for 2 or 3), like 'Has the board approved the new lease yet?'. Empty on reviews made before PLAN-V32",
+            "items": {
+              "$ref": "#/components/schemas/ReviewLine"
+            },
+            "title": "Ask Next",
+            "type": "array"
+          },
           "dropped": {
             "default": 0,
-            "description": "Lines left out: no source we have, or a bad fill",
+            "description": "Lines left out: no source we have, a missing field's line about a field the deal doesn't miss, or a bad fill",
             "title": "Dropped",
             "type": "integer"
           },
@@ -21922,15 +21970,17 @@
             "type": "array"
           },
           "missing": {
+            "description": "What the calls say about the stage's missing fields, at most one line a field, in Claude's order",
             "items": {
-              "$ref": "#/components/schemas/ReviewLine"
+              "$ref": "#/components/schemas/ReviewMissing"
             },
             "title": "Missing",
             "type": "array"
           },
           "next_steps": {
+            "description": "Up to 3 next steps, the most useful first",
             "items": {
-              "$ref": "#/components/schemas/ReviewLine"
+              "$ref": "#/components/schemas/ReviewStep"
             },
             "title": "Next Steps",
             "type": "array"
@@ -21938,12 +21988,21 @@
           "this_week": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ReviewLine"
+                "$ref": "#/components/schemas/ReviewAction"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "What to do this week. None: nothing kept and nothing to fall back on"
+          },
+          "where_it_stands": {
+            "description": "Up to 3 short lines from the calls: what the client wants, the budget, and what's blocking, like 'Budget of about A$1.2M, said on the 19 Oct call'. Empty on reviews made before PLAN-V32",
+            "items": {
+              "$ref": "#/components/schemas/ReviewLine"
+            },
+            "title": "Where It Stands",
+            "type": "array"
           }
         },
         "required": [
@@ -22132,6 +22191,41 @@
           "sources"
         ],
         "title": "ReviewLine",
+        "type": "object"
+      },
+      "ReviewMissing": {
+        "description": "What the calls say about one of the stage's missing fields (PLAN-V32 choice 14), like\n\"Tom Hale, CFO, named on the 19 Oct call\" or \"No call names a budget yet\".",
+        "properties": {
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Our name for the missing field it is about, like amount or decision_maker_tagged: one of the deal page's `missing` ids. None on reviews made before PLAN-V32, whose lines aren't tied to a field",
+            "title": "Field"
+          },
+          "sources": {
+            "description": "The ids of the facts it rests on, like F3 or C2",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "sources"
+        ],
+        "title": "ReviewMissing",
         "type": "object"
       },
       "ReviewOut": {
@@ -22407,6 +22501,58 @@
           "status"
         ],
         "title": "ReviewStatusBody",
+        "type": "object"
+      },
+      "ReviewStep": {
+        "description": "A next step, with its kind and one quiet line of why (PLAN-V32 choice 14). Its `sources`\nhold the step's facts, then its why's.",
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "email",
+                  "task",
+                  "call"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "email, call or task, as for this week's. None on reviews made before PLAN-V32",
+            "title": "Kind"
+          },
+          "sources": {
+            "description": "The ids of the facts it rests on, like F3 or C2",
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why, in one short line, like 'They asked about Green Star on the 19 Oct call.' None when Claude gave none, or its why cited no fact we have (the step stays)",
+            "title": "Why"
+          }
+        },
+        "required": [
+          "text",
+          "sources"
+        ],
+        "title": "ReviewStep",
         "type": "object"
       },
       "RivalOut": {

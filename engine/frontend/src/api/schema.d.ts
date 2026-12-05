@@ -12844,24 +12844,60 @@ export interface components {
             starting_password: string;
         };
         /**
+         * ReviewAction
+         * @description What to do this week: the action first, then its reason (PLAN-V32 choice 13).
+         */
+        ReviewAction: {
+            /**
+             * Kind
+             * @description email: writing to someone (Draft the email). call: phoning someone (Call). task: anything else (Make it a task). None on reviews made before PLAN-V32
+             */
+            kind?: ("email" | "task" | "call") | null;
+            /**
+             * Sources
+             * @description The ids of the facts it rests on, like F3 or C2
+             */
+            sources: string[];
+            /** Text */
+            text: string;
+        };
+        /**
          * ReviewBody
-         * @description The checked review, as `companies.deal_reviews.review` keeps it.
+         * @description The checked review, as `companies.deal_reviews.review` keeps it. Every line cites real
+         *     fact ids (`sources`); the review's `sources` list each one.
          */
         ReviewBody: {
             /**
+             * Ask Next
+             * @description Up to 3 questions for the next call that fill the gaps (Claude is asked for 2 or 3), like 'Has the board approved the new lease yet?'. Empty on reviews made before PLAN-V32
+             */
+            ask_next?: components["schemas"]["ReviewLine"][];
+            /**
              * Dropped
-             * @description Lines left out: no source we have, or a bad fill
+             * @description Lines left out: no source we have, a missing field's line about a field the deal doesn't miss, or a bad fill
              * @default 0
              */
             dropped: number;
             email: components["schemas"]["ReviewEmail"] | null;
             /** Fills */
             fills: components["schemas"]["ReviewFill"][];
-            /** Missing */
-            missing: components["schemas"]["ReviewLine"][];
-            /** Next Steps */
-            next_steps: components["schemas"]["ReviewLine"][];
-            this_week: components["schemas"]["ReviewLine"] | null;
+            /**
+             * Missing
+             * @description What the calls say about the stage's missing fields, at most one line a field, in Claude's order
+             */
+            missing: components["schemas"]["ReviewMissing"][];
+            /**
+             * Next Steps
+             * @description Up to 3 next steps, the most useful first
+             */
+            next_steps: components["schemas"]["ReviewStep"][];
+            /** @description What to do this week. None: nothing kept and nothing to fall back on */
+            this_week: components["schemas"]["ReviewAction"] | null;
+            /**
+             * Where It Stands
+             * @description Up to 3 short lines from the calls: what the client wants, the budget, and what's blocking, like 'Budget of about A$1.2M, said on the 19 Oct call'. Empty on reviews made before PLAN-V32
+             */
+            where_it_stands?: components["schemas"]["ReviewLine"][];
         };
         /** ReviewEmail */
         ReviewEmail: {
@@ -12929,6 +12965,25 @@ export interface components {
         };
         /** ReviewLine */
         ReviewLine: {
+            /**
+             * Sources
+             * @description The ids of the facts it rests on, like F3 or C2
+             */
+            sources: string[];
+            /** Text */
+            text: string;
+        };
+        /**
+         * ReviewMissing
+         * @description What the calls say about one of the stage's missing fields (PLAN-V32 choice 14), like
+         *     "Tom Hale, CFO, named on the 19 Oct call" or "No call names a budget yet".
+         */
+        ReviewMissing: {
+            /**
+             * Field
+             * @description Our name for the missing field it is about, like amount or decision_maker_tagged: one of the deal page's `missing` ids. None on reviews made before PLAN-V32, whose lines aren't tied to a field
+             */
+            field?: string | null;
             /**
              * Sources
              * @description The ids of the facts it rests on, like F3 or C2
@@ -13054,6 +13109,30 @@ export interface components {
              * @enum {string}
              */
             status: "watching" | "rejected";
+        };
+        /**
+         * ReviewStep
+         * @description A next step, with its kind and one quiet line of why (PLAN-V32 choice 14). Its `sources`
+         *     hold the step's facts, then its why's.
+         */
+        ReviewStep: {
+            /**
+             * Kind
+             * @description email, call or task, as for this week's. None on reviews made before PLAN-V32
+             */
+            kind?: ("email" | "task" | "call") | null;
+            /**
+             * Sources
+             * @description The ids of the facts it rests on, like F3 or C2
+             */
+            sources: string[];
+            /** Text */
+            text: string;
+            /**
+             * Why
+             * @description Why, in one short line, like 'They asked about Green Star on the 19 Oct call.' None when Claude gave none, or its why cited no fact we have (the step stays)
+             */
+            why?: string | null;
         };
         /**
          * RivalOut
