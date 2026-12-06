@@ -10,14 +10,16 @@ outlets only, the fake Claude, and an embedder that needs no model.
     the signed lease or move puts the company past the lead stage, "says property news", but only
     when the item names the lead's city (T3-5): one with no city never drops a company of the same
     name;
+  - only an outlet switched on now feeds runs (T3-5);
   - the replay check (PLAN-V27 choice 27): with the newsletters on, a run takes at least as many
     companies that count as new.
 """
 
 import json
+import logging
 import re
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final
 
@@ -45,8 +47,9 @@ from core.hubspot.matching import HubSpotMatch, clean_name
 from core.hubspot.models import HubSpotCompany
 from core.prefs.service import TEXT
 from core.runs.schemas import RunCreate
+from core.sources import reader
 from core.sources.newsletters.find import FoundCompany, Item, save_found
-from core.sources.newsletters.outlets import Outlet, OutletKind
+from core.sources.newsletters.outlets import Outlet, OutletKind, OutletsFile
 from core.sources.store import newsletter_ref
 from core.sources.types import CompanyProperty, PropertyRecord, SourceChecks
 from tests.core.runs_fakes import run_row, stored_json, wait_until_idle
@@ -77,6 +80,14 @@ def outlet(name: str, kind: OutletKind = "growth") -> Outlet:
 
 GROWTH = outlet("growth")
 PROPERTY = outlet("property", "property")
+
+
+@pytest.fixture(autouse=True)
+def the_made_up_outlets_are_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The made-up outlets are the ones switched on: only those feed runs (T3-5)."""
+    monkeypatch.setattr(
+        reader, "newsletter_outlets", lambda: OutletsFile(outlets=[GROWTH, PROPERTY])
+    )
 
 
 def link_of(name: str) -> str:
@@ -221,6 +232,36 @@ async def test_a_growth_company_comes_into_a_run_in_its_city_behind_the_switch(
         assert company.url == link_of(company.name)
         assert company.what_happened == f"{company.name} will hire 200 people (Sample Growth)."
         assert company.published == "2026-10-21"
+
+
+@db
+async def test_an_outlet_switched_off_feeds_no_run(
+    session: AsyncSession, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """T3-5: only the records of an outlet switched on now come into runs. A wrong outlets file
+    brings none, with a line in the log."""
+    await in_the_news(session, ROBOTICS, "fast_growth", "Perth")
+    since = datetime.now(UTC) - timedelta(days=1)
+
+    async def news() -> list[str]:
+        found = await reader.recent_items(session, ["Perth"], since, vias=["rss"])
+        return [item.company for item in found]
+
+    assert await news() == [ROBOTICS]
+    off = GROWTH.model_copy(update={"on": False})
+    monkeypatch.setattr(reader, "newsletter_outlets", lambda: OutletsFile(outlets=[off, PROPERTY]))
+    assert await news() == []
+
+    def broken() -> OutletsFile:
+        raise ValueError("two outlets have the same id: sample_growth")
+
+    monkeypatch.setattr(reader, "newsletter_outlets", broken)
+    with caplog.at_level(logging.WARNING, logger=reader.__name__):
+        assert await news() == []
+    logged = [
+        each for each in caplog.records if each.getMessage() == "newsletter_outlets_unreadable"
+    ]
+    assert len(logged) == 1
 
 
 @db
