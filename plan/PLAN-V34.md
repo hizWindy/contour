@@ -17,7 +17,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v34`. 
 - **Status:** written on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`befb5bd6`, PLAN-V33 built). Being built by a cloud session since 6 Dec 2026.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V33. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 5 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
+- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 6 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Lead Finder improvements wanted (6 Dec)" (items 1 to 11) and "The lead card: Option 3, a key numbers strip and question tabs";
@@ -676,8 +676,9 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v34` f
 
 ## Part 6: More to show
 
-- [ ] **T6-1. The new research facts.** (`apps/lead_finder/fields.py`, `prompts/research.md` and `prompts/extract.md`, with new prompt versions.) Choice 40. The `rule-change` skill.
+- [x] **T6-1. The new research facts.** (`apps/lead_finder/fields.py`, `prompts/research.md` and `prompts/extract.md`, with new prompt versions.) Choice 40. The `rule-change` skill.
   - **Done when:** the skill's free checks pass; the facts fill from the fake Claude's answer, and "Not known" is allowed; and no score or result changes (the free rejudge on the test data gives the same results). The paid test set waits for M1.
+  - **Done on 6 Dec 2026** (`15afede` to `f01a391`; joined in `7a2aeb3`). Five facts, not seven: one tender firm and one green fact, as choice 40 words them, so the second form fits the size checked live (see the Log). The paid test set, and the live form check before it, wait for M1.
 - [ ] **T6-2. ABN Lookup.** (A new client in `core/abn/`, its saved copy in `core/db/migrations/versions/0045_v34_abn.py`, and `research.py`.) Choice 41.
   - **Done when** tests with a fake ABN Lookup pass: an ABN from the company's own site is used first; a name match needs the same name and state; anything else is "Not known"; a saved answer is reused for a month; and with no key, nothing is asked.
 - [ ] **T6-3. Show them.** (F `lead/card/`: Why call now, Who to call, Size and office, and Facts.) Choices 40 to 43. The `ui-build` skill.
@@ -798,3 +799,11 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Decided in the lane (TBC):** the reader uses the engine's runtime HTTP library (no new package); https only, with at most 3 redirects; a generic reader name (an outlet's terms may want a named one, A3); at most 200 items a file; links lose `utm_` parts so one story is kept once; emails and phone numbers are hidden in titles and summaries before saving; "Run now" reads on weekends; the table shows in Admin's Data tab under Tools as "Newsletter items".
   - **For the db-migration skill:** `tests/core/test_v26_masking.py` fails if a new table is missing from the Data tab. The skill's checklist doesn't say so.
   - **Checks:** ruff and format clean (760 files), mypy clean (706 files), fast tests 5,060 passed and 45 skipped. `tests/core` with the database: 817 passed, 34 skipped, 21 failed, all the machine's (10 need the memory model, 10 need `COMPANIES.xlsx`, and 1 timing test under load passes alone).
+- 6 Dec 2026, **the new research facts (lane R, T6-1), joined into `plan-v34`** (`7a2aeb3`). The joined branch before it was green: fast tests 5,193 passed and 45 skipped; ruff and mypy clean (712 files).
+  - **Five card-only facts** in the second answer form, each a fact with a link, a date and a label, and "Not known" allowed: `tender_firm` (the firm and its role, like "Sample Advisory (tenant advisor)", never a person at the firm; Who to call), `sublease` (Why call now), `building` and `green` (the building's NABERS or Green Star rating, else "Company goal: ..."; Size and office), and `insolvency_notice` (yes, no or not known; "no" needs an asic.gov.au page as its link, and a notice older than 3 years counts as not known; Facts). Return to office and a merger are the signs the rules already have, and the fit-out's age is `last_fitout`. Emails and phone numbers are blanked.
+  - **The form's size:** a first draft had seven facts and made the second form 7,821 characters, 124 over the biggest form seen to work live (7,697, PLAN-V20 M1), and a refused form stops every run. Since this plan's push deploys, the facts were merged as choice 40 words them, and the form is now 7,653. The first form is byte for byte as before (7,632). A test holds both within 7,697.
+  - **No score or result changes:** `judge()` gives the same verdict with and without the facts, and the free rejudge on 24 made-up leads changed none. The research spends one search at most on them (ASIC's notices, on the money angle), within its cap.
+  - **Versions:** research `a8bb3310df47` (was `7afc736dd0b7`), extract `b1e20d47f025+e70b31` (was `d5f7a75f5b56+e70b31`). Rules, discover and why are unchanged.
+  - **For M1 (at the laptop, on Al-khair's word):** `uv run lead-finder forms --live --yes` first (a few cents), then the paid test set: watch the cost per company, and whether the money angle now finds administration notices that the existing rules (`healthy`, `financial_stress`) act on.
+  - **For Levi** (in `LEVI.md` and `Criteria_v2.md` section 12): should any of the five count in the score later; is 3 years right for a notice; should the card name the person at the tender firm; and which tender firm to keep when notes name more than one (the newest, for now).
+  - **Checks:** fast tests 5,129 passed and 45 skipped; mypy clean (698 files); `lead-finder forms` all ok; the contract gate passed. `tests/lead_finder` with the database: 403 passed, 12 skipped, 115 failed, the same 115 as before (the memory model).
