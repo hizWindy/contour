@@ -6,6 +6,8 @@
  *
  * Each change waits on its own answer (`mutateAsync`), as `use-mark.ts` does, so an Undo still
  * works after its rows have left the page. `onDone` runs once the change is made, to clear ticks.
+ * A Restore gives back its answer's promise, which never fails (a refusal is its toast), so its
+ * button can wait for it (`useOnce`).
  */
 import { toast } from 'sonner'
 import {
@@ -34,9 +36,9 @@ type Ids = readonly string[]
 
 export interface RunActions {
   reset: (runIds: Ids, onDone?: () => void) => void
-  restoreReset: (runIds: Ids) => void
+  restoreReset: (runIds: Ids) => Promise<void>
   remove: (runIds: Ids, onDone?: () => void) => void
-  restore: (runIds: Ids) => void
+  restore: (runIds: Ids) => Promise<void>
   /** True while one of them is on its way. */
   pending: boolean
 }
@@ -67,11 +69,10 @@ export function useRunActions(): RunActions {
         })
       }, toastProblem)
     },
-    restoreReset: (runIds) => {
-      void restoreReset.mutateAsync(runIds).then((back) => {
-        toast(restoredResetToast(back))
-      }, toastProblem)
-    },
+    restoreReset: (runIds) =>
+      restoreReset.mutateAsync(runIds).then((back) => {
+        toast(restoredResetToast(back, runIds.length))
+      }, toastProblem),
     remove: (runIds, onDone) => {
       void remove.mutateAsync(runIds).then((done) => {
         onDone?.()
@@ -90,18 +91,17 @@ export function useRunActions(): RunActions {
         })
       }, toastProblem)
     },
-    restore: (runIds) => {
-      void restore.mutateAsync(runIds).then((back) => {
+    restore: (runIds) =>
+      restore.mutateAsync(runIds).then((back) => {
         toast(runsRestoredToast(back))
-      }, toastProblem)
-    },
+      }, toastProblem),
     pending: reset.isPending || restoreReset.isPending || remove.isPending || restore.isPending,
   }
 }
 
 export interface LeadActions {
   remove: (leadIds: Ids, onDone?: () => void) => void
-  restore: (leadIds: Ids) => void
+  restore: (leadIds: Ids) => Promise<void>
   pending: boolean
 }
 
@@ -128,11 +128,10 @@ export function useLeadActions(): LeadActions {
         })
       }, toastProblem)
     },
-    restore: (leadIds) => {
-      void restore.mutateAsync(leadIds).then((back) => {
+    restore: (leadIds) =>
+      restore.mutateAsync(leadIds).then((back) => {
         toast(leadsRestoredToast(back))
-      }, toastProblem)
-    },
+      }, toastProblem),
     pending: remove.isPending || restore.isPending,
   }
 }

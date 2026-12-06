@@ -4,13 +4,15 @@
  * with Restore for admins (they alone see deleted runs). Plain outline badges with an icon and a
  * word, as Scheduled is: colour is saved for results.
  *
- * In a table row, Restore stops the row's own click, which would open the run.
+ * In a table row, Restore stops the row's own click, which would open the run. It sends once at a
+ * time (`useOnce`).
  */
 import { RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import type { Run } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useRunActions } from './use-actions'
+import { useOnce } from './use-once'
 import { DELETED, resetLabel, RESTORE, restoreDeletedLabel, restoreResetLabel } from './words'
 
 /** Stops the row's own click (which opens the run) when a button in it is pressed. */
@@ -37,13 +39,22 @@ export function DeletedMark() {
 }
 
 /** Restore, named for what it brings back, so a list of them reads apart. */
-function RestoreButton({ label, onRestore }: { label: string; onRestore: () => void }) {
+function RestoreButton({
+  label,
+  busy,
+  onRestore,
+}: {
+  label: string
+  busy: boolean
+  onRestore: () => void
+}) {
   return (
     <Button
       type="button"
       variant="outline"
       size="sm"
       aria-label={label}
+      disabled={busy}
       onClick={(event) => {
         stop(event)
         onRestore()
@@ -73,6 +84,7 @@ export function RunMarks({
   canRestoreDeleted: boolean
 }) {
   const actions = useRunActions()
+  const once = useOnce()
   if (!run.reset_at && !run.deleted_at) return null
   return (
     <span className="flex flex-wrap items-center gap-2">
@@ -82,8 +94,9 @@ export function RunMarks({
           {canRestoreDeleted ? (
             <RestoreButton
               label={restoreDeletedLabel(name)}
+              busy={once.busy}
               onRestore={() => {
-                actions.restore([run.id])
+                once.run(() => actions.restore([run.id]))
               }}
             />
           ) : null}
@@ -95,8 +108,9 @@ export function RunMarks({
           {canChange ? (
             <RestoreButton
               label={restoreResetLabel(name)}
+              busy={once.busy}
               onRestore={() => {
-                actions.restoreReset([run.id])
+                once.run(() => actions.restoreReset([run.id]))
               }}
             />
           ) : null}

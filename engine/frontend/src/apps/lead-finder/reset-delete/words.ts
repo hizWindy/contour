@@ -177,8 +177,16 @@ export function resetToast(done: ResetDone): string {
   return `${head} ${leads}`
 }
 
-/** "Restored 12 leads. 1 stayed a test lead, because its company has a newer lead." */
-export function restoredResetToast(back: ResetBack): string {
+/**
+ * "Restored 12 leads. 1 stayed a test lead, because its company has a newer lead." `asked`: how
+ * many runs were to be restored. None was: someone restored it first (the T1-6 check).
+ */
+export function restoredResetToast(back: ResetBack, asked = 1): string {
+  if (back.runs === 0) {
+    return asked === 1
+      ? "Nothing changed: this run isn't reset any more."
+      : "Nothing changed: these runs aren't reset any more."
+  }
   const head =
     back.restored > 0
       ? `Restored ${pluralise(back.restored, 'lead')}.`

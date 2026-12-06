@@ -3,13 +3,15 @@
  * "Reset" for a reset run's lead, "Test set" for the test set's, and "Deleted" with Restore for an
  * admin. Plain outline badges with an icon and a word, as Scheduled is: colour is saved for results.
  *
- * In a table row, Restore stops the row's own click, which would open the lead.
+ * In a table row, Restore stops the row's own click, which would open the lead. It sends once at a
+ * time (`useOnce`).
  */
 import { FlaskConical, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import { useCanWrite, useIsAdmin } from '@/auth/can'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useLeadActions } from './use-actions'
+import { useOnce } from './use-once'
 import { DELETED, RESET_LEAD, RESTORE, restoreDeletedLabel, TEST_SET_LEAD } from './words'
 
 /** A test lead's mark: a reset run's ("Reset"), or the test set's ("Test set"). Nothing for a real lead. */
@@ -39,6 +41,7 @@ export function DeletedLeadMark({ leadId, name }: { leadId: string; name: string
   const canChange = useCanWrite('lead_finder.results')
   const canRestore = isAdmin && canChange
   const actions = useLeadActions()
+  const once = useOnce()
   return (
     <span className="flex flex-wrap items-center gap-2">
       <Badge variant="outline">
@@ -51,9 +54,10 @@ export function DeletedLeadMark({ leadId, name }: { leadId: string; name: string
           variant="outline"
           size="sm"
           aria-label={restoreDeletedLabel(name)}
+          disabled={once.busy}
           onClick={(event) => {
             stop(event)
-            actions.restore([leadId])
+            once.run(() => actions.restore([leadId]))
           }}
           onKeyDown={stop}
         >

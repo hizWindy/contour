@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { DeleteRunsBox, ResetBox } from './boxes'
 import { useRunActions } from './use-actions'
+import { useOnce } from './use-once'
 import {
   ASK_AN_ADMIN,
   DELETE_RUN,
@@ -104,11 +105,15 @@ function Notice({
   )
 }
 
-/** What was done to the run, by whom, and Restore. Nothing for a run that is neither. */
+/**
+ * What was done to the run, by whom, and Restore. Nothing for a run that is neither. Restore sends
+ * once at a time (`useOnce`).
+ */
 export function RunChangeNotices({ run }: { run: RunMarks }) {
   const canChange = useCanWrite('lead_finder.results')
   const isAdmin = useIsAdmin()
   const actions = useRunActions()
+  const once = useOnce()
   if (!run.reset_at && !run.deleted_at) return null
   return (
     <>
@@ -123,9 +128,9 @@ export function RunChangeNotices({ run }: { run: RunMarks }) {
               type="button"
               variant="outline"
               aria-label={restoreDeletedLabel('this run')}
-              disabled={actions.pending}
+              disabled={once.busy}
               onClick={() => {
-                actions.restore([run.id])
+                once.run(() => actions.restore([run.id]))
               }}
             >
               <Undo2 aria-hidden="true" />
@@ -147,9 +152,9 @@ export function RunChangeNotices({ run }: { run: RunMarks }) {
               type="button"
               variant="outline"
               aria-label={restoreResetLabel('this run')}
-              disabled={actions.pending}
+              disabled={once.busy}
               onClick={() => {
-                actions.restoreReset([run.id])
+                once.run(() => actions.restoreReset([run.id]))
               }}
             >
               <Undo2 aria-hidden="true" />
