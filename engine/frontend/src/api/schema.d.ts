@@ -12466,6 +12466,11 @@ export interface components {
                 [key: string]: string[];
             };
             industries: components["schemas"]["IndustrySearches"];
+            /**
+             * Month Words
+             * @default true
+             */
+            month_words: boolean;
             /** Source Groups */
             source_groups: {
                 [key: string]: components["schemas"]["SourceGroup"];

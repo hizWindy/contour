@@ -21061,6 +21061,11 @@
           "industries": {
             "$ref": "#/components/schemas/IndustrySearches"
           },
+          "month_words": {
+            "default": true,
+            "title": "Month Words",
+            "type": "boolean"
+          },
           "source_groups": {
             "additionalProperties": {
               "$ref": "#/components/schemas/SourceGroup"

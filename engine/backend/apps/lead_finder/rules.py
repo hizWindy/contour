@@ -9,6 +9,7 @@ results stay explainable after the rules change.
 import hashlib
 import re
 import string
+from datetime import date
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -1276,6 +1277,15 @@ class Queries(Strict):
     sweeps: Sweeps  # PLAN-V21 T1-3
     # PLAN-V30 T2-2: Core Signal's free company search, for the trigger
     core_signal: CoreSignalSearch = Field(default_factory=CoreSignalSearch)
+    # PLAN-V34 T2-2 (choice 16): month words, like "December 2026", in the searches. On, as before.
+    # Off, `{month_year}` is nothing, so no search carries month words. TBC: the paid test set at
+    # the laptop runs both ways (M1), and the better one stays.
+    month_words: bool = True
+
+    def month_year(self, today: date) -> str:
+        """What `{month_year}` becomes in a search: today's month, like "December 2026", or nothing
+        while `month_words` is off (PLAN-V34 choice 16)."""
+        return f"{today:%B %Y}" if self.month_words else ""
 
     def groups_for_angle(self, angle: str) -> list[SourceGroup]:
         """The source groups a company's research asks in this angle."""

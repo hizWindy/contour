@@ -4,6 +4,11 @@
 # Every trigger in criteria.yaml needs at least one discovery template.
 # The areas and the wording are first drafts (TBC). The hand-test will show what works.
 
+# Month words (PLAN-V34 T2-2, choice 16): true fills {month_year} with today's month, like
+# "December 2026", as before. false leaves it out, so no search carries month words. TBC: the paid
+# test set at the laptop runs both ways (M1), and the better one stays.
+month_words: true
+
 areas:
   Melbourne:
     cbd: [Melbourne CBD, Docklands, Southbank]
