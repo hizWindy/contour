@@ -67,6 +67,7 @@ From `engine/frontend/`:
 | A deal's page (PLAN-V32 T2-4, T2-6): at most 1,300px tall at 1280 by 800, its parts side by side at 1280 and 1440, and stacked in order on a phone, in Chromium with the tests' sample deal and no backend | `node scripts/deal-page.js` |
 | A Research report (PLAN-V32 T3-4, T3-6): at most 1,400px tall at 1280 by 800, and nothing sideways or cut off on a phone, in Chromium with made-up reports and no backend | `node scripts/report-height.js` |
 | The side menu's gaps (PLAN-V33 T1-2): every row 2px from the next with a mouse and 4px on touch, open and folded, and each row takes its own clicks, in Chromium with made-up data and no backend | `node scripts/menu-gaps.js` |
+| The phone Home (PLAN-V33 T5-5): Home, Today, a company page and Start at 390 by 844 with touch (nothing sideways, nothing at the bottom covers a control, every tap target at least 44px, Back closes each sheet), then no phone part at 1440, 1280, 768 and 640px, in Chromium with made-up data and no backend (`SHOTS=1` saves screenshots, `API_LOG=1` lists the mocked requests; not `DEBUG=1`, which makes Tailwind's Vite plugin print its timings) | `node scripts/phone-home.js` |
 | The Tasks page (PLAN-V33 T3-4): the groups' order, nothing sideways or cut off, the panel's width and place, and 44px controls on a phone, at 1440 by 900, 1280 by 800 and 390 by 844, in Chromium with made-up tasks and no backend (`SHOTS=1` saves screenshots) | `node scripts/tasks-page.js` |
 
 **If Windows App Control blocks a command** (`engine.exe` and `mypy.exe` were blocked on 8 Nov, os error 4551): run the same code through Python, as Al-khair agreed then. `uv run --no-sync python -m core.cli <command>` instead of `uv run engine <command>` (like `python -m core.cli serve`), and `uv run --no-sync python -m mypy`. The commit hook already uses `python -m mypy`.
@@ -181,7 +182,13 @@ frontend/
                        (apps/assistant/needs-you.tsx, home-prefetch.ts). PLAN-V33: menu-list.ts (one
                        list of pages for the side menu and the phone's Menu, T1-1, T5-4),
                        bottom-menu.tsx (the Menu at the bottom of a phone page, T5-4) and
-                       in-frame.ts (MAIN_ID, the page's own box, where the focus goes after a sheet)
+                       in-frame.ts (MAIN_ID, the page's own box, where the focus goes after a sheet);
+                       phone-home.tsx (Home under 640px, T5-2: the big number, the quick actions,
+                       Your work; home-data.ts picks the actions and rows), status-line.tsx and
+                       status-facts.ts (each project's status line, T5-1) and open-state.ts (the
+                       account and command menus' open state, so Home's top row opens the same ones).
+                       A project gives the phone Home its parts through AppModule (nav.ts):
+                       phoneToday, phoneActions and mainPage; PHONE_ORDER in modules.ts orders them
   src/pwa/             the website as an installable app (Improvements 1, #9): sw.js is the service
                        worker (vite-pwa.ts writes it into dist/ with the list of files), register.ts
                        registers it and shows "A new version is ready", install.ts is Ctrl+K's Install
@@ -256,6 +263,7 @@ frontend/
 - **Rules are data.** Pydantic checks the YAML files at start-up, and the backend won't start if one is wrong.
 - **The rules engine is pure code.** The same company always gets the same result, with no AI and no database inside, so it's easy to test.
 - **One settings object** (`core/config.py`) reads `.env`. Nothing else reads environment variables.
+- **Keep the first visit small** (PLAN-V33 T5-1): if a file in the first visit imports a module's index (like `components/bottom-sheet`) that a late chunk imports too, the bundler (Rolldown) can split that module into a new first-visit file. Import the module's own file instead (like `bottom-sheet/leave`), load a page's icons late (as `apps/assistant/parts.ts` does), and check the files and bytes with `node scripts/bundle-report.js`.
 
 ### Types and data
 
