@@ -92,6 +92,10 @@ async def fill(world: World) -> None:
         await db.commit()
         for table in ("hubspot_companies", "hubspot_offices", "hubspot_deals", "hubspot_contacts"):
             await db.execute(text(f"ANALYZE core.{table}"))
+        # ANALYZE in a transaction that rolls back keeps no numbers, so commit it. Without this
+        # the planner used whatever an earlier test left: on 6 Dec 2026 a stale copy made it guess
+        # 2 matches for "company 12" (there are 1,000) and join row by row, 430 ms (PLAN-V34).
+        await db.commit()
 
 
 @asynccontextmanager
