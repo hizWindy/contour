@@ -17,7 +17,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v34`. 
 - **Status:** written on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`befb5bd6`, PLAN-V33 built). Being built by a cloud session since 6 Dec 2026.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V33. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 4 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
+- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 5 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Lead Finder improvements wanted (6 Dec)" (items 1 to 11) and "The lead card: Option 3, a key numbers strip and question tabs";
@@ -601,13 +601,14 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v34` f
     - With both off, neither does.
     - The replay check keeps at least as many new companies.
   - **Done on 6 Dec 2026** (`63229a8`; joined in `3abfffb`). A4's finding is in the Log.
-- [ ] **T3-2. The outlets and the reader.** (`core/sources/newsletters/`: `outlets.yaml`, `read.py` and `jobs.py`; `core/sources/models.py`; `core/db/migrations/versions/0043_v34_newsletters.py`; `core/schedules/core_jobs.py`.) Choices 21 and 22. The `db-migration` skill.
+- [x] **T3-2. The outlets and the reader.** (`core/sources/newsletters/`: `outlets.yaml`, `read.py` and `jobs.py`; `core/sources/models.py`; `core/db/migrations/versions/0043_v34_newsletters.py`; `core/schedules/core_jobs.py`.) Choices 21 and 22. The `db-migration` skill.
   - The migration adds `core.newsletter_items` (choice 22), and adds `newsletter` to the records' source list and `rss` to their via list.
   - The job reads only outlets that are on, and only `https` addresses.
   - **Done when** tests with a made-up RSS file and a made-up Atom file pass:
     - new items are saved once;
     - an outlet that's off isn't read;
     - a bad file, a file over 2 MB or an outlet slower than 10 s is skipped with a line in the job's log, and the next outlet is still read.
+  - **Done on 6 Dec 2026** (`10ca6c7`, `3176ed9`; joined in `f4b03dc`). Every outlet is off until A3.
 - [ ] **T3-3. Claude reads the headlines.** (`core/sources/newsletters/find.py` and its prompt, `apps/lead_finder/run_sources.py` and `core/config.py`.) Choices 23 and 24. The `rule-change` skill for the prompt.
   - **Done when** tests with the fake Claude pass for each of these:
     - A company with a growth sign comes into a run in its city, behind `newsletters_find_companies`, and faces the same checks.
@@ -791,3 +792,9 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **A4 (for Al-khair):** with the news items off, the lease list still adds companies, and at limits 50 and 100 the companies not in HubSpot go from 23 to 27. But at limit 20 they drop from 12 to 10, and at 25 from 17 to 15: two quiet HubSpot companies from the lease list outrank brand-new web companies (a lease ending scores 31, a web growth sign 26). A run a person starts stops at 20. So run the replay check on S1's real runs at M1, before A4 turns the news items off.
   - **For the screens:** Settings needs `lease_list_finds_companies` in the sources group (`admin/settings-groups.ts`), or it shows under Runs.
   - **Checks:** ruff and format clean, mypy clean (700 files), fast tests 5,120 passed and 45 skipped. The Lead Finder database folder with a stand-in memory model (a scratch pytest plugin, not committed): 522 passed, 12 skipped, 13 failed (12 need the real memory model; `test_sweeps.py::test_a_resume_in_the_middle_of_sweep_3_starts_at_sweep_3` fails on the base commit too).
+- 6 Dec 2026, **the newsletters' table and reader, and `found_by`'s column (lane E, first half), joined into `plan-v34`** (`f4b03dc`). The migrations run 0041, 0042 and 0043, one head.
+  - **T2-4's table half** (`25fe565`): `lead_finder.leads.found_by`, JSONB, empty by default and always an object, like `{"source": "web", "sign": "fast_growth", "industry": "", "place": "Perth", "job_id": "..."}`. Old leads keep it empty. The code that fills it, and the report, come next.
+  - **T3-2** (`10ca6c7`, `3176ed9`): `core.newsletter_items` (outlet, title, link, date, a 500-character plain summary, read and checked times; one row per link), and property records take source `newsletter` and via `rss`. `core/sources/newsletters/outlets.yaml` starts with Startup Daily and SmartCompany (growth news), both off, their RSS addresses and terms TBC (A3). The job `sources.newsletters.read` ("Read the newsletters") is off by default and runs at 6:30 Melbourne time on weekdays. A bad file, a file over 2 MB or an outlet slower than 10 s is skipped with a `newsletter_skipped` log line, and the next outlet is still read.
+  - **Decided in the lane (TBC):** the reader uses the engine's runtime HTTP library (no new package); https only, with at most 3 redirects; a generic reader name (an outlet's terms may want a named one, A3); at most 200 items a file; links lose `utm_` parts so one story is kept once; emails and phone numbers are hidden in titles and summaries before saving; "Run now" reads on weekends; the table shows in Admin's Data tab under Tools as "Newsletter items".
+  - **For the db-migration skill:** `tests/core/test_v26_masking.py` fails if a new table is missing from the Data tab. The skill's checklist doesn't say so.
+  - **Checks:** ruff and format clean (760 files), mypy clean (706 files), fast tests 5,060 passed and 45 skipped. `tests/core` with the database: 817 passed, 34 skipped, 21 failed, all the machine's (10 need the memory model, 10 need `COMPANIES.xlsx`, and 1 timing test under load passes alone).
