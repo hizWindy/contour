@@ -105,7 +105,7 @@ export function LeadPanel({ leadId, onClose, onOpenFullPage, rows }: LeadPanelPr
                   onOpenFullPage(leadHref(shown, tab))
                 }
               }}
-              className="inline-flex w-fit items-center gap-1 text-ui underline underline-offset-4"
+              className="inline-flex w-fit items-center gap-1 text-ui underline underline-offset-4 touch:min-h-11"
             >
               <ExternalLink aria-hidden="true" className="size-4" />
               Open the full page

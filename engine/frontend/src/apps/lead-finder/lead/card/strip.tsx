@@ -315,7 +315,7 @@ function TalkTile({
         <Button
           type="button"
           variant="link"
-          className="h-auto w-fit p-0 text-ui"
+          className="h-auto w-fit p-0 text-ui touch:min-h-11"
           onClick={onOpenWho}
         >
           {people.length > 0

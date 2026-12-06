@@ -68,7 +68,10 @@ export function ResearchSection({ lead }: { lead: LeadDetail }) {
         </p>
       ) : null}
       {lead.run_id ? (
-        <Link to={`/runs/${lead.run_id}`} className="w-fit underline-offset-4 hover:underline">
+        <Link
+          to={`/runs/${lead.run_id}`}
+          className="inline-flex w-fit items-center underline-offset-4 hover:underline touch:min-h-11"
+        >
           Open the run that found it
         </Link>
       ) : null}
@@ -82,7 +85,10 @@ export function ResearchSection({ lead }: { lead: LeadDetail }) {
             keyOf={(item) => item.id}
             render={(item) => (
               <span className="flex flex-wrap items-center gap-2">
-                <Link to={`/leads/${item.id}`} className="underline-offset-4 hover:underline">
+                <Link
+                  to={`/leads/${item.id}`}
+                  className="inline-flex items-center underline-offset-4 hover:underline touch:min-h-11"
+                >
                   {formatDate(item.created_at)}
                 </Link>
                 <ResultBadge result={item.result} />
