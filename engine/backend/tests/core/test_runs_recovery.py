@@ -8,10 +8,12 @@ Integration: the runs live in the test database.
 
 import asyncio
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
 import pytest
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from core.api.errors import Problem
@@ -175,6 +177,65 @@ async def test_only_an_interrupted_or_failed_run_can_be_resumed(
     problem = await problem_of(run_manager.resume(run_id))
     assert (problem.status, problem.code) == (409, "run_not_resumable")
     assert run_manager.active_run_ids == []
+
+
+@pytest.mark.parametrize(
+    ("mark", "words"),
+    [
+        ("deleted_at", "This run is deleted. An Admin can restore it first."),
+        ("reset_at", "This run was reset. Restore it first, or start a new run."),
+    ],
+)
+async def test_a_deleted_or_reset_run_is_not_resumed(
+    run_manager: RunManager,
+    session_factory: async_sessionmaker[AsyncSession],
+    fakes: FakeState,
+    mark: str,
+    words: str,
+) -> None:
+    # PLAN-V34 T1-6: a deleted run's new leads would land under a run Runs hides, and a reset
+    # run's whole cost would count as test spend
+    moment = datetime(2026, 12, 6, 9, 0, tzinfo=UTC)
+    run_id = await insert_run(session_factory, "interrupted", **{mark: moment})
+    problem = await problem_of(run_manager.resume(run_id))
+    assert (problem.status, problem.code, problem.title, problem.detail) == (
+        409,
+        "run_not_resumable",
+        "This run can't be resumed",
+        words,
+    )
+    assert run_manager.active_run_ids == []
+    row = await run_row(session_factory, run_id)
+    assert (row.status, row.counts.get("resumes", 0), fakes.handler_runs) == ("interrupted", 0, 0)
+
+
+async def test_a_delete_while_a_resume_starts_stops_the_resume(
+    run_manager: RunManager,
+    session_factory: async_sessionmaker[AsyncSession],
+    fakes: FakeState,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The checks pass, then a Delete lands before the run is reopened: it stays as it is."""
+    run_id = await insert_run(session_factory, "failed")
+    saver = run_manager._saver
+
+    async def deleted_meanwhile() -> Any:
+        async with session_factory() as session:
+            await session.execute(
+                update(Run)
+                .where(Run.id == run_id)
+                .values(deleted_at=datetime(2026, 12, 6, 9, 0, tzinfo=UTC))
+            )
+            await session.commit()
+        return await saver()
+
+    monkeypatch.setattr(run_manager, "_saver", deleted_meanwhile)
+    problem = await problem_of(run_manager.resume(run_id))
+    assert (problem.status, problem.code) == (409, "run_not_resumable")
+    await wait_until_idle(run_manager)
+    assert run_manager.active_run_ids == []
+    row = await run_row(session_factory, run_id)
+    assert (row.status, row.counts.get("resumes", 0), fakes.handler_runs) == ("failed", 0, 0)
 
 
 async def test_resume_of_an_unknown_run_is_a_404(run_manager: RunManager) -> None:

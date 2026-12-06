@@ -1474,6 +1474,27 @@ async def mark_deleted(
     return int(getattr(done, "rowcount", 0) or 0)
 
 
+def _moved_by_its_run() -> ColumnElement[bool]:
+    """A deleted lead its run's Delete moved: its run is deleted at the lead's own moment."""
+    return exists().where(Run.id == Lead.run_id, Run.deleted_at == Lead.deleted_at)
+
+
+async def undo_makers(
+    session: AsyncSession, lead_ids: Collection[uuid.UUID], at: datetime
+) -> dict[uuid.UUID, uuid.UUID | None]:
+    """The leads among these that a Delete made at `at` moved on their own, in id order, each
+    with who deleted it (None: nobody was signed in). A lead its run's Delete moved is left out:
+    the run's Undo brings it back, with its run (PLAN-V34 T1-6). The rows stay locked until the
+    transaction ends."""
+    rows = await session.execute(
+        select(Lead.id, Lead.deleted_by)
+        .where(Lead.id.in_(list(lead_ids)), Lead.deleted_at == at, ~_moved_by_its_run())
+        .order_by(Lead.id)
+        .with_for_update(of=Lead)
+    )
+    return {lead_id: by for lead_id, by in rows.all()}
+
+
 async def unmark_deleted(
     session: AsyncSession, lead_ids: Collection[uuid.UUID], *, at: datetime | None
 ) -> int:

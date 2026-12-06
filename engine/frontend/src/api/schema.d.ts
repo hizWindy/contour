@@ -2146,7 +2146,7 @@ export interface paths {
         put?: never;
         /**
          * Undo a Delete of leads
-         * @description The leads the Delete made at `deleted_at` come back to every list. A lead deleted at another moment, or not deleted, is left alone, so a second click changes nothing. One of the leads isn't there: 404 `lead_not_found`. Nothing changes then.
+         * @description The leads the Delete made at `deleted_at` come back to every list. A lead deleted at another moment, or not deleted, is left alone, so a second click changes nothing, and so is a lead its run's Delete moved (the run's Undo brings it back). Only the person who made the change, or an Admin, within 10 minutes of it: anyone else gets 403 `admin_only`, and a later Undo 409 `undo_too_late`. Nothing changes then. Later, an Admin can restore them. One of the leads isn't there: 404 `lead_not_found`. Nothing changes then.
          */
         post: operations["undo_delete_leads"];
         delete?: never;
@@ -2670,7 +2670,7 @@ export interface paths {
         put?: never;
         /**
          * Undo a Delete of runs
-         * @description The runs the Delete made at `deleted_at` come back, with the leads it moved. A run deleted at another moment, or not deleted, is left alone, so a second click changes nothing. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.
+         * @description The runs the Delete made at `deleted_at` come back, with the leads it moved. A run deleted at another moment, or not deleted, is left alone, so a second click changes nothing. Only the person who made the change, or an Admin, within 10 minutes of it: anyone else gets 403 `admin_only`, and a later Undo 409 `undo_too_late`. Nothing changes then. Later, an Admin can restore them. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.
          */
         post: operations["undo_delete_runs"];
         delete?: never;
@@ -2750,7 +2750,7 @@ export interface paths {
         put?: never;
         /**
          * Undo a Reset
-         * @description Every lead the Reset marked on these runs is a real lead again, and the runs lose their Reset label. Only the Reset made at `reset_at`: a run reset at another moment, or not reset, is left alone, so a second click changes nothing. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.
+         * @description Every lead the Reset marked on these runs is a real lead again, and the runs lose their Reset label. Only the Reset made at `reset_at`: a run reset at another moment, or not reset, is left alone, so a second click changes nothing. Only the person who made the change, or an Admin, within 10 minutes of it: anyone else gets 403 `admin_only`, and a later Undo 409 `undo_too_late`. Nothing changes then. Later, Restore is the tool: it skips a company with a newer lead. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.
          */
         post: operations["undo_reset"];
         delete?: never;
@@ -3274,7 +3274,7 @@ export interface paths {
         put?: never;
         /**
          * Continue an interrupted or failed run
-         * @description Continues from the saved progress without researching the same company twice. Answers 409 `run_not_resumable` for any other status, past the run cap, or after 3 resumes. Nothing resumes by itself.
+         * @description Continues from the saved progress without researching the same company twice. Answers 409 `run_not_resumable` for any other status, past the run cap, after 3 resumes, or for a run that is deleted or reset (PLAN-V34: restore it first). Nothing resumes by itself.
          */
         post: operations["resume_run"];
         delete?: never;

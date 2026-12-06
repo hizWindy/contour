@@ -15,7 +15,9 @@ How it behaves (section 4 of the design has the details):
   transaction, the totals are rebuilt from the search log, and the slot is freed.
 - `cancel` asks the task to stop once. The run ends `cancelled`. A stop caused by the backend
   shutting down ends `interrupted`, so the run can be resumed.
-- `resume` continues an `interrupted` or `failed` run from its checkpoint (`resume=True`).
+- `resume` continues an `interrupted` or `failed` run from its checkpoint (`resume=True`), unless
+  it is deleted or reset (PLAN-V34 T1-6): its new leads would land under a run Runs hides, or
+  their whole cost would count as test spend.
 - `recover` runs once at start-up and marks runs the last process left going as `interrupted`.
 - `subscribe` replays the events after a number, then follows live ones (`core.runs.events`).
 - After a run ends for good, its kind's `finished` hook runs, then each of `watchers`: what other
@@ -1034,7 +1036,8 @@ class RunManager:
 
     async def resume(self, run_id: UUID) -> RunOut:
         """Continues an interrupted or failed run. Raises Problem 409 `run_not_resumable`
-        (also past the cap or after 3 resumes). A run that is already going is returned as it is."""
+        (also past the cap, after 3 resumes, or for a run deleted or reset: PLAN-V34). A run that
+        is already going is returned as it is."""
         self._check_open()
         row = await self._row(run_id)
         if run_id in self._active:
@@ -1044,6 +1047,10 @@ class RunManager:
                 f"A run that is {row.status} can't be resumed. "
                 "Only an interrupted or failed run can."
             )
+        if row.deleted_at is not None:
+            raise self._not_resumable("This run is deleted. An Admin can restore it first.")
+        if row.reset_at is not None:
+            raise self._not_resumable("This run was reset. Restore it first, or start a new run.")
         kind = self.kinds.get((row.app, row.mode))
         if kind is None:
             raise self._not_resumable("This kind of run isn't available any more.")
@@ -1106,7 +1113,8 @@ class RunManager:
 
     async def _reopen(self, entry: _Entry, job: _Job) -> RunOut:
         """The compare-and-set that turns an interrupted or failed run back into `queued`, then
-        the task. Nothing else may do it first: only one caller's UPDATE finds the row."""
+        the task. Nothing else may do it first: only one caller's UPDATE finds the row. A Delete or
+        a Reset since the checks makes it find none, too."""
         run_id = entry.run_id
         try:
             with _database_errors():
@@ -1120,6 +1128,7 @@ class RunManager:
                                 "counts = jsonb_set(counts, '{resumes}', "
                                 "to_jsonb(COALESCE((counts->>'resumes')::int, 0) + 1), true) "
                                 "WHERE id = :id AND status IN ('interrupted', 'failed') "
+                                "AND deleted_at IS NULL AND reset_at IS NULL "
                                 "RETURNING id"
                             ),
                             {"id": run_id},

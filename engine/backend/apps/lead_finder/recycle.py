@@ -9,7 +9,10 @@
   the lists. Its cost stays in every total. The box's numbers come from a free preview (choice
   9: one lead has no box, many leads or a run do).
 - **Undo** (the toast): right after a Delete, exactly what it moved comes back: the leads, or the
-  runs with their leads, matched by the Delete's moment. A second click changes nothing.
+  runs with their leads, matched by the Delete's moment. A second click changes nothing. Only the
+  person who deleted them, or an Admin, within `UNDO_WINDOW` of the Delete (`check_undo` in
+  `reset.py`, PLAN-V34 T1-6), so an Undo is never a late Restore. A lead's Undo leaves a lead its
+  run's Delete moved: the run's Undo brings it back, with its run.
 - **Restore** (choice 10, admins): brings a lead or a run back from the recycle bin. A run's
   Restore brings back the leads its Delete moved; a lead deleted on its own stays in the bin
   until it is restored itself.
@@ -30,7 +33,7 @@ from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder import lead_store
-from apps.lead_finder.reset import pick_runs
+from apps.lead_finder.reset import check_undo, pick_runs
 from apps.lead_finder.schemas import (
     LeadsDeleted,
     LeadsRestored,
@@ -39,12 +42,14 @@ from apps.lead_finder.schemas import (
     RunsRestored,
 )
 from core.api.errors import Problem
+from core.auth.sessions import AuthContext
 from core.runs import marks
 from core.runs.models import Run
 
 log = logging.getLogger(__name__)
 
 DELETE_WORDS = "deleted or restored"  # what a run can be once it ends, in `run_going`'s words
+DELETE_LATER = "An Admin can restore it."  # what still works after a Delete's Undo
 
 
 def lead_not_found() -> Problem:
@@ -87,12 +92,20 @@ async def delete_leads(
 
 
 async def undo_leads(
-    session: AsyncSession, lead_ids: Sequence[uuid.UUID], deleted_at: datetime
+    session: AsyncSession,
+    lead_ids: Sequence[uuid.UUID],
+    deleted_at: datetime,
+    *,
+    who: AuthContext | None,
+    now: datetime,
 ) -> LeadsRestored:
     """Undoes the Delete made at `deleted_at`: its leads come back. A lead deleted at another
-    moment, or not deleted, is left alone."""
+    moment, or not deleted, is left alone, and so is a lead its run's Delete moved. Only the
+    person who deleted them, or an Admin, within `UNDO_WINDOW` (`check_undo`)."""
     await _leads(session, lead_ids)
-    back = await lead_store.unmark_deleted(session, lead_ids, at=deleted_at)
+    makers = await lead_store.undo_makers(session, lead_ids, deleted_at)
+    check_undo(who, makers.values(), deleted_at, now, did="deleted", later=DELETE_LATER)
+    back = await lead_store.unmark_deleted(session, list(makers), at=deleted_at) if makers else 0
     await session.commit()
     log.info("leads_delete_undone", extra={"leads": back})
     return LeadsRestored(restored=back)
@@ -163,12 +176,20 @@ async def _bring_back(session: AsyncSession, runs: list[Run], *, what: str) -> R
 
 
 async def undo_runs(
-    session: AsyncSession, run_ids: Sequence[uuid.UUID], deleted_at: datetime
+    session: AsyncSession,
+    run_ids: Sequence[uuid.UUID],
+    deleted_at: datetime,
+    *,
+    who: AuthContext | None,
+    now: datetime,
 ) -> RunsRestored:
     """Undoes the Delete made at `deleted_at`: its runs and the leads it moved come back. A run
-    deleted at another moment, or not deleted, is left alone."""
+    deleted at another moment, or not deleted, is left alone. Only the person who deleted the
+    runs, or an Admin, within `UNDO_WINDOW` (`check_undo`)."""
     runs = await _runs(session, run_ids, lock=True)
     chosen = [run for run in runs if run.deleted_at == deleted_at]
+    makers = [run.deleted_by for run in chosen]
+    check_undo(who, makers, deleted_at, now, did="deleted", later=DELETE_LATER)
     return await _bring_back(session, chosen, what="runs_delete_undone")
 
 

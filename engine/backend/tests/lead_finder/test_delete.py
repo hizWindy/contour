@@ -226,8 +226,12 @@ async def test_a_deleted_lead_is_gone_from_results_and_undo_brings_it_back(
     picked = [northwind.id, freight.id, logistics.id]
     later = NOW + timedelta(hours=1)
     await recycle.delete_leads(session, [logistics.id], by=None, now=later)
-    assert await recycle.undo_leads(session, picked, NOW) == LeadsRestored(restored=2)
-    assert await recycle.undo_leads(session, picked, NOW) == LeadsRestored(restored=0)
+    assert await recycle.undo_leads(session, picked, NOW, who=None, now=NOW) == LeadsRestored(
+        restored=2
+    )
+    assert await recycle.undo_leads(session, picked, NOW, who=None, now=NOW) == LeadsRestored(
+        restored=0
+    )
     states = await deleted_at(session)
     assert (states[northwind.id], states[freight.id], states[logistics.id]) == (None, None, later)
     # An admin's Restore brings back any deleted lead, whenever it went
@@ -296,10 +300,12 @@ async def test_deleting_a_run_hides_it_and_its_leads_but_the_sent_ones_and_keeps
         None,
     )
     # Undo brings back the run and the leads it moved; the lead deleted on its own stays
-    assert await recycle.undo_runs(session, [run_id, other_id], NOW) == RunsRestored(
-        runs=1, leads=3
+    assert await recycle.undo_runs(
+        session, [run_id, other_id], NOW, who=None, now=NOW
+    ) == RunsRestored(runs=1, leads=3)
+    assert await recycle.undo_runs(session, [run_id], NOW, who=None, now=NOW) == RunsRestored(
+        runs=0, leads=0
     )
-    assert await recycle.undo_runs(session, [run_id], NOW) == RunsRestored(runs=0, leads=0)
     states = await deleted_at(session)
     assert {states[lead.id] for lead in (northwind, rejected, tested, sent)} == {None}
     assert states[alone.id] == EARLIER
@@ -325,7 +331,7 @@ async def test_an_unknown_lead_or_run_or_a_run_still_going_changes_nothing(
     await add_all(session, done, going, queued, elsewhere, northwind)
     lead_calls: list[Callable[[list[uuid.UUID]], Awaitable[object]]] = [
         lambda ids: recycle.delete_leads(session, ids, by=None, now=NOW),
-        lambda ids: recycle.undo_leads(session, ids, NOW),
+        lambda ids: recycle.undo_leads(session, ids, NOW, who=None, now=NOW),
         lambda ids: recycle.restore_leads(session, ids),
     ]
     for call in lead_calls:
@@ -344,7 +350,7 @@ async def test_an_unknown_lead_or_run_or_a_run_still_going_changes_nothing(
     run_calls: list[Callable[[list[uuid.UUID]], Awaitable[object]]] = [
         lambda ids: recycle.preview_runs(session, ids),
         lambda ids: recycle.delete_runs(session, ids, by=None, now=NOW),
-        lambda ids: recycle.undo_runs(session, ids, NOW),
+        lambda ids: recycle.undo_runs(session, ids, NOW, who=None, now=NOW),
         lambda ids: recycle.restore_runs(session, ids),
     ]
     cases = [

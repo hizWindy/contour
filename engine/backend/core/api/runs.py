@@ -234,8 +234,9 @@ async def cancel_run(run_id: uuid.UUID, request: Request, access: AppAccessDep) 
     summary="Continue an interrupted or failed run",
     description=(
         "Continues from the saved progress without researching the same company twice. "
-        "Answers 409 `run_not_resumable` for any other status, past the run cap, or after "
-        "3 resumes. Nothing resumes by itself."
+        "Answers 409 `run_not_resumable` for any other status, past the run cap, after "
+        "3 resumes, or for a run that is deleted or reset (PLAN-V34: restore it first). Nothing "
+        "resumes by itself."
     ),
 )
 async def resume_run(run_id: uuid.UUID, request: Request, access: AppAccessDep) -> RunOut:

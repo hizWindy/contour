@@ -208,11 +208,16 @@ async def reset_runs(
     description=(
         "Every lead the Reset marked on these runs is a real lead again, and the runs lose their "
         "Reset label. Only the Reset made at `reset_at`: a run reset at another moment, or not "
-        "reset, is left alone, so a second click changes nothing. " + RUN_ERRORS
+        "reset, is left alone, so a second click changes nothing. "
+        + resets.UNDO_RULE
+        + " Later, Restore is the tool: it skips a company with a newer lead. "
+        + RUN_ERRORS
     ),
 )
-async def undo_reset(body: ResetUndo, session: SessionDep) -> ResetBack:
-    return await resets.undo(session, body.run_ids, body.reset_at)
+async def undo_reset(
+    body: ResetUndo, session: SessionDep, auth: SignedInDep, now: NowDep
+) -> ResetBack:
+    return await resets.undo(session, body.run_ids, body.reset_at, who=auth, now=now)
 
 
 @router.post(
@@ -274,11 +279,13 @@ async def delete_runs(
     description=(
         "The runs the Delete made at `deleted_at` come back, with the leads it moved. A run "
         "deleted at another moment, or not deleted, is left alone, so a second click changes "
-        "nothing. " + RUN_ERRORS
+        "nothing. " + resets.UNDO_RULE + " Later, an Admin can restore them. " + RUN_ERRORS
     ),
 )
-async def undo_delete_runs(body: RunDeleteUndo, session: SessionDep) -> RunsRestored:
-    return await recycle.undo_runs(session, body.run_ids, body.deleted_at)
+async def undo_delete_runs(
+    body: RunDeleteUndo, session: SessionDep, auth: SignedInDep, now: NowDep
+) -> RunsRestored:
+    return await recycle.undo_runs(session, body.run_ids, body.deleted_at, who=auth, now=now)
 
 
 @router.post(
