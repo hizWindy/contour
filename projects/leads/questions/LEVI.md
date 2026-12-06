@@ -71,6 +71,7 @@ Section 1 of QUESTIONS.docx.
 16. What does the team know that isn't written down? A simple spreadsheet is enough.
 17. Contacts: name and role only, or email and phone too? What does compliance say?
    - **Answer (2 Nov 2026, Levi to Al-khair):** yes to decision makers: the names and job titles of a company's senior people. Emails and phones are still open (PLAN-V4 Part E).
+   - **Built, off (PLAN-V34 Part 5, 6 Dec 2026):** Get email and Get phone on the lead card, on a click, and Save to HubSpot, which makes the person a HubSpot contact linked to the company. They stay off until Levi says yes and Al-khair sets each month's credit cap (A2). Contour keeps no email or phone: one shows on the card until the page closes, and goes to HubSpot only with a save. Work emails and phones are personal information under the Privacy Act, so Levi hears before reps start emailing (L3).
 18. Is scraping allowed? Who signs it off?
 19. What would success look like after 3 months?
 
