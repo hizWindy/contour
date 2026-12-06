@@ -7,6 +7,7 @@ test reaches a real site: each read goes through httpx2's mock transport.
 
 import asyncio
 import logging
+import socket
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import dataclass, field
@@ -41,6 +42,12 @@ from tests.core import newsletter_files as files
 
 ADDRESS = "https://news.example.test/rss"
 Handler = Callable[[httpx2.Request], Any]  # a plain or an async handler
+
+
+@pytest.fixture(autouse=True)
+def made_up_hosts_look_up_to_a_public_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No real lookup: the reader's private-address check (T3-5) sees a public address."""
+    monkeypatch.setattr(read, "resolve_host", files.public_host)
 
 
 def client_for(handler: Handler) -> httpx2.AsyncClient:
@@ -358,6 +365,130 @@ async def test_an_error_answer_or_no_connection_is_said_apart() -> None:
         with pytest.raises(FeedProblem) as problem:
             await fetch(client, ADDRESS)
     assert problem.value.code == "unreachable"
+
+
+# --- Never a private address (T3-5) ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("address", "public"),
+    [
+        (files.PUBLIC_ADDRESS, True),
+        ("2606:4700::1111", True),
+        ("127.0.0.1", False),  # loopback
+        ("10.1.2.3", False),  # private
+        ("172.16.0.5", False),
+        ("192.168.1.1", False),
+        ("169.254.169.254", False),  # link-local: where a cloud keeps its machine's secrets
+        ("100.64.0.1", False),  # shared, behind a carrier's network
+        ("0.0.0.0", False),  # unspecified
+        ("224.0.0.1", False),  # multicast
+        ("::1", False),
+        ("fe80::1%eth0", False),  # link-local, with its zone
+        ("fd12::1", False),  # unique local
+        ("fec0::1", False),  # site-local
+        ("ff02::1", False),  # multicast
+        ("::ffff:127.0.0.1", False),  # IPv4 written as IPv6
+        ("64:ff9b::a9fe:a9fe", False),  # NAT64 carrying 169.254.169.254
+        ("not an address", False),
+    ],
+)
+def test_only_a_public_address_counts_as_public(address: str, public: bool) -> None:
+    assert read.is_public(address) is public
+
+
+class Lookups:
+    """A made-up resolver: each host's addresses, and every host looked up, in order. A host it
+    doesn't know can't be found, as the system's resolver says."""
+
+    def __init__(self, answers: dict[str, list[str]]) -> None:
+        self.answers = answers
+        self.asked: list[str] = []
+
+    async def __call__(self, host: str) -> list[str]:
+        self.asked.append(host)
+        if host not in self.answers:
+            raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+        return self.answers[host]
+
+
+async def test_a_host_at_a_private_address_is_refused_before_anything_is_sent() -> None:
+    asked: list[str] = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        asked.append(str(request.url))
+        return httpx2.Response(200, content=files.RSS)
+
+    lookups = Lookups(
+        {
+            "news.example.test": [files.PUBLIC_ADDRESS],
+            "inside.example.test": ["10.0.0.7"],
+            "both.example.test": [files.PUBLIC_ADDRESS, "127.0.0.1"],  # one private is enough
+        }
+    )
+    private = [
+        "https://inside.example.test/rss",
+        "https://both.example.test/rss",
+        "https://169.254.169.254/latest/meta-data/",  # an address: nothing to look up
+        "https://[::1]/rss",
+    ]
+    async with client_for(answer) as client:
+        assert await fetch(client, ADDRESS, resolve=lookups) == files.RSS
+        for address in private:
+            with pytest.raises(FeedProblem) as problem:
+                await fetch(client, address, resolve=lookups)
+            assert problem.value.code == "private_address"
+            assert problem.value.words == (
+                "Its address leads to a private or local network, which we never read."
+            )
+    assert asked == [ADDRESS]  # only the public host was asked
+    assert lookups.asked == ["news.example.test", "inside.example.test", "both.example.test"]
+
+
+async def test_a_redirect_to_a_private_address_is_refused_before_it_is_followed() -> None:
+    asked: list[str] = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        asked.append(str(request.url))
+        return httpx2.Response(302, headers={"location": "https://inside.example.test/feed"})
+
+    lookups = Lookups(
+        {"news.example.test": [files.PUBLIC_ADDRESS], "inside.example.test": ["192.168.0.10"]}
+    )
+    async with client_for(answer) as client:
+        with pytest.raises(FeedProblem) as problem:
+            await fetch(client, ADDRESS, resolve=lookups)
+    assert problem.value.code == "private_address"
+    assert asked == [ADDRESS]  # the redirect was looked up, and never asked
+    assert lookups.asked == ["news.example.test", "inside.example.test"]
+
+
+async def test_a_host_that_cant_be_looked_up_is_unreachable() -> None:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        raise AssertionError("a host that can't be looked up is never asked")
+
+    async with client_for(answer) as client:
+        with pytest.raises(FeedProblem) as problem:
+            await fetch(client, "https://nowhere.example.test/rss", resolve=Lookups({}))
+    assert problem.value.code == "unreachable"
+
+
+async def test_an_outlet_at_a_private_address_is_skipped_with_the_reason_in_plain_words(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        raise AssertionError("a private address is never asked")
+
+    lookups = Lookups({"news.example.test": ["127.0.0.1"]})
+    with caplog.at_level(logging.INFO, logger=read.__name__):
+        async with client_for(answer) as client:
+            done = await read.read_newsletters(
+                [outlet()], sessions=async_sessionmaker(), client=client, resolve=lookups
+            )
+    assert done.outlets == (read.OutletRead("sample_news", problem="private_address"),)
+    [line] = [each for each in caplog.records if each.getMessage() == "newsletter_skipped"]
+    assert (line.__dict__["outlet"], line.__dict__["reason"]) == ("sample_news", "private_address")
+    assert line.__dict__["words"] == read.PROBLEMS["private_address"]
 
 
 # --- The job -------------------------------------------------------------------------------------
