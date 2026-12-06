@@ -205,7 +205,7 @@ const INVENTORY = {
   'facts.office_since': { probe: /2015-03/, places: ['size'] },
   'facts.last_fitout': { probe: /August 2019/, places: ['size'] },
   // What to pitch (T6-3), with the last fitout, the space it will need and the worth.
-  'facts.building': { probe: /Levels 9 and 10, Sample House/, places: ['size'] },
+  'facts.building': { probe: /Levels 9 and 10, Terrace Tower/, places: ['size'] },
   'facts.green': { probe: /5\.5 star NABERS Energy/, places: ['size'] },
 
   // The facts

@@ -5,8 +5,8 @@
  *   SHOTS=/some/folder node scripts/lead-card.js   # and a screenshot of each tab and width there
  *
  * It starts the website with Vite on a free port (no backend: every API call is answered here,
- * with the made-up lead in `src/apps/lead-finder/lead/full-lead.ts`), opens the card in Chromium,
- * and:
+ * with the made-up lead in `src/apps/lead-finder/lead/full-lead.ts` and two look-alike clients),
+ * opens the card in Chromium, and:
  *
  * 1. at 1440 by 900, opens each tab and measures its height, and says whether it fits one screen:
  *    the panel, with the tab names above it, no taller than the window under the top bar;
@@ -104,7 +104,34 @@ const ROW = {
   sign: '',
 }
 
-/** Answers the website's API calls: the made-up lead, and nothing else. */
+/** Two made-up clients with deals that read alike, so What to pitch names the most alike job. */
+const SIMILAR = {
+  basis: 'profile',
+  note: null,
+  deals: [
+    {
+      hubspot_id: '501',
+      name: 'Northwind Partners',
+      city: 'Perth',
+      industry: 'Professional services',
+      deal_names: ['Level 9 fitout'],
+      deal_status: 'closedwon',
+      similarity: 0.82,
+    },
+    {
+      hubspot_id: '502',
+      name: 'Harbour Group',
+      city: 'Sydney',
+      industry: null,
+      deal_names: [],
+      deal_status: null,
+      similarity: 0.71,
+    },
+  ],
+  leads: [],
+}
+
+/** Answers the website's API calls: the made-up lead and its look-alikes, and nothing else. */
 async function answer(route) {
   const url = new URL(route.request().url())
   const path = url.pathname.replace(/^\/api\/v1/, '')
@@ -112,7 +139,7 @@ async function answer(route) {
   if (path === '/auth/me') return json({ auth_required: false, user: null, session: null })
   if (path === `/lead-finder/leads/${LEAD_ID}`) return json(LEAD)
   if (path === `/lead-finder/leads/${LEAD_ID}/similar`) {
-    return json({ basis: 'none', note: 'No profile yet.', deals: [], leads: [] })
+    return json(SIMILAR)
   }
   if (path === '/lead-finder/leads') {
     return json({ items: [ROW], total: 1 })

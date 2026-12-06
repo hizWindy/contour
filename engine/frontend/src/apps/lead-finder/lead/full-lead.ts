@@ -247,7 +247,7 @@ export function fullLead(changes: Partial<LeadDetail> = {}): Required<LeadDetail
         'estimated',
         'https://leases.example.org/level-12',
       ),
-      building: fact('Levels 9 and 10, Sample House'),
+      building: fact('Levels 9 and 10, Terrace Tower'),
       green: fact('5.5 star NABERS Energy', 'estimated', 'https://green.example.org/sample-house'),
       insolvency_notice: fact(false, 'confirmed', ASIC),
     },
