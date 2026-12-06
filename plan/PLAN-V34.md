@@ -17,7 +17,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v34`. 
 - **Status:** written on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`befb5bd6`, PLAN-V33 built). Being built by a cloud session since 6 Dec 2026.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V33. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 20 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
+- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 21 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Lead Finder improvements wanted (6 Dec)" (items 1 to 11) and "The lead card: Option 3, a key numbers strip and question tabs";
@@ -631,9 +631,10 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v34` f
   - **Done when:** the website test covers the list, empty and with made-up outlets. Built, waiting for a look.
   - **Backend half done on 6 Dec 2026** (`5683cca`): `GET /api/v1/sources/newsletters`, Platform admin only (TBC), in `tests/core/test_newsletters_list.py` (6). The page waits for the website lane.
   - **Done on 6 Dec 2026** (the page: `44bae73`; joined in `fbdca04`). Built, waiting for a look: a Newsletters tab in Admin, right after Sources, read-only (no switch, no button, one GET). `admin/newsletters.test.tsx` (6): 4 made-up outlets, the empty list, the file's problem, a failed load and the words.
-- [ ] **T3-5. The check of Part 3.** The `review-agent` runs `security-check` (the reader's limits, prompt injection, and the outlets' terms) and `flow-trace` from an item to a lead, with the fakes.
+- [x] **T3-5. The check of Part 3.** The `review-agent` runs `security-check` (the reader's limits, prompt injection, and the outlets' terms) and `flow-trace` from an item to a lead, with the fakes.
   - **Done when:** the findings are fixed or in the Log.
   - **Checked on 6 Dec 2026** (the `review-agent`, with T2-5): Ready with notes. One should-fix and four notes, sent back to lane E (see the Log).
+  - **Done on 6 Dec 2026:** the should-fix and the four notes are fixed (`fd8dd91` to `e62ee71`; joined in `dc78086`), each with tests that fail without its fix. Left open (**TBC**): DNS rebinding (the reader checks the host's addresses, but httpx looks it up again when it connects), and a switched-off property outlet's old records still reach the research (the finding was about runs).
 
 ## Part 4: The lead card, Option 3
 
@@ -882,3 +883,9 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Undo:** all three Undos (a lead's Delete, a run's Delete and a Reset) are accepted only from the person who made the change, or an Admin, and only within 10 minutes (`UNDO_MINUTES`, **TBC** with Al-khair). Someone else gets 403 `admin_only` ("Only the person who deleted this, or an Admin, can undo it."); a late Undo, an Admin's too, gets 409 `undo_too_late` ("Too late to undo. An Admin can restore it."; a Reset: "Too late to undo. Restore the run from its page instead."). A lead's Undo leaves the leads its run's Delete moved. With sign-in off it stays open to anyone, but not late.
   - **Resume:** a deleted or reset run answers 409 `run_not_resumable` ("This run is deleted. An Admin can restore it first." or "This run was reset. Restore it first, or start a new run."), and the update that reopens a run needs both empty, so a Delete or Reset landing mid-resume stops it.
   - **Tests:** `tests/lead_finder/test_undo.py` (4, with the review's case over HTTP with real accounts) and 3 new cases in `tests/core/test_runs_recovery.py`; Part 1's files and the Resume tests 65 passed; the contract gate passed (only the routes' descriptions changed).
+- 6 Dec 2026, **Part 3's fixes from T3-5 (lane E), joined into `plan-v34`** (`dc78086`, no conflict; each commit's hook passed, and the contract didn't change).
+  - **Property news counts only in the lead's own city:** a `newsletter` record with no city no longer marks a same-named company elsewhere as past the lead stage (`property.py`'s `_here`). The research still has the record.
+  - **An outlet switched off feeds no run:** `recent_news` keeps only records whose outlet is on, in SQL before the 2,000-row limit; a wrong outlets file brings no records and logs `newsletter_outlets_unreadable`.
+  - **The daily cap keeps room for the dearest model:** the fixed US$0.05 reserve became `worst_cost_usd`, the longest request (120 items, about 29,000 tokens in and 8,000 out) at the dearest price in `pricing.py`: US$0.36.
+  - **The reader never reads a private address:** before the first request and before each redirect, the host is looked up and refused when any address isn't public (loopback, private, link-local, shared, reserved, multicast, unspecified, IPv6 site-local, and IPv4 inside IPv6). The problem's words: "Its address leads to a private or local network, which we never read."
+  - **Tests:** 29 new cases; the newsletters', sources' and property files 261 passed and 1 failed (the memory model; with a stand-in, 77 of 77).
