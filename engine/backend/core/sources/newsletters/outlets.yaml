@@ -1,7 +1,7 @@
 # The newsletters the Lead Finder reads by RSS (PLAN-V34 T3-2, choices 21 and 22).
 #
 # Each outlet has:
-#   id:     a short name of our own, in lower case (letters, digits and _)
+#   id:     a short name of our own, in lower case (letters, digits and _), 30 at most
 #   name:   the outlet's name as it writes it
 #   kind:   national, city, growth, trade or property. Property news only marks companies past
 #           the lead stage: it brings no company into a run (choice 24).

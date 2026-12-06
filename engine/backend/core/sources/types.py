@@ -8,6 +8,12 @@ Every record keeps three rules:
 - `summary` is one plain sentence written by our code, never text copied from the page.
 - No email address, no phone number and no person's name (TBC with Levi). The connectors drop them.
 - It has the link it came from (`url`) and the time we read it (`read_at`).
+
+Since PLAN-V34 (T3-3) a record can also come from a newsletter's headline (`RecordSource`
+`newsletter`, read by RSS): Claude reads the headlines, and our code writes the record. A
+growth outlet's record is `news`, with the growth sign the headline shows. A property outlet's
+is a `move`: a signed lease or a move, so the company has picked its next office. The research
+names these records "property news". `SourceId` stays the two tools.
 """
 
 from datetime import date, datetime
@@ -23,6 +29,14 @@ SOURCE_NAMES: Final[dict[SourceId, str]] = {
     "property_daily": "Property Daily",
     "arealytics": "Arealytics",
 }
+# Where a record came from: a tool, or a newsletter's headline (PLAN-V34 T3-3)
+RecordSource = Literal["property_daily", "arealytics", "newsletter"]
+NEWSLETTER: Final = "newsletter"
+RECORD_SOURCE_NAMES: Final[dict[RecordSource, str]] = {
+    "property_daily": SOURCE_NAMES["property_daily"],
+    "arealytics": SOURCE_NAMES["arealytics"],
+    "newsletter": "property news",  # choice 24: only a property outlet's records reach the words
+}
 
 # lease: a lease and its dates. move: the company moved, or will. requirement: it is looking for
 # space. fitout: a fitout, done or awarded. building: facts about the building. occupier: the
@@ -35,9 +49,10 @@ SourceStatus = Literal["found", "not_found", "off", "error", "not_checked"]
 
 
 class PropertyRecord(OutModel):
-    """One fact a tool gave us about a company's office, with its link and date."""
+    """One fact a tool, or a newsletter's headline, gave us about a company, with its link and
+    date."""
 
-    source: SourceId
+    source: RecordSource
     kind: RecordKind
     company: str = Field(min_length=1, max_length=300, description="As the tool wrote it")
     city: str | None = None

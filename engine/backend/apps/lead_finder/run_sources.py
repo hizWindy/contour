@@ -27,6 +27,14 @@ back, and with the lease list's switch off too it is ignored, so the run finds c
 only (`web_only`). The research still looks each company up in the tools (`property.py`), and their
 lease ends, sizes and signs count as before.
 
+**The newsletters (PLAN-V34 choices 23 and 24).** Claude reads the newsletters' headlines each
+morning (`core/sources/newsletters/find.py`), and each company with a growth sign is a record
+in our copy. While `newsletters_find_companies` is on (on by default), those records come into
+every discovery run like a tool's feed items: the run's signs and places only, and the same
+checks after. They aren't a tool, so a run's `sources` choice doesn't change them. A property
+newsletter's records never come in (choice 24). The Lead Finder gives the newsletters its growth
+signs (`news_signs`, `AppSpec.news_signs`), so the core never imports it.
+
 **Two ways to ask whether a tool is ready.** The Start page asks `live_source_options`, which reads
 `core.sources.reader.source_availability` (Track 2, joined at M1): it also knows a tool paused for
 24 hours after a block. The checks that must stay pure (a run's start, `picked_tools`) read the
@@ -43,7 +51,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.lead_finder.params import DiscoveryParams, LeadFinderRunParams, RunSource
-from apps.lead_finder.rules import LeadFinderRules
+from apps.lead_finder.rules import LeadFinderRules, load_rules
 from apps.lead_finder.sanitize import clean_company_name, one_line, safe_http_url
 from apps.lead_finder.schemas import SourceOption
 from apps.lead_finder.scoring import city_of
@@ -53,8 +61,15 @@ from core.api.errors import Problem
 from core.config import Settings
 from core.sources.reader import recent_items, source_availability
 from core.sources.service import availability, get_sources
-from core.sources.store import FEEDS, LEASE_LIST, NEWS_ITEMS, FeedVia, last_feed_day
-from core.sources.types import SOURCE_IDS, FeedItem, SourceId
+from core.sources.store import (
+    FEEDS,
+    LEASE_LIST,
+    NEWS_ITEMS,
+    NEWSLETTERS,
+    FeedVia,
+    last_feed_day,
+)
+from core.sources.types import NEWSLETTER, SOURCE_IDS, FeedItem, SourceId
 
 log = logging.getLogger(__name__)
 MELBOURNE = ZoneInfo("Australia/Melbourne")
@@ -63,6 +78,7 @@ EMAILS_NOT_READ = (
 )
 
 FEED_SLICE: Final = "feed:{source}"  # the slice id of a company a tool's feed found
+NEWS_SLICE: Final = FEED_SLICE.format(source=NEWSLETTER)  # and one a newsletter found (PLAN-V34)
 SOURCE_WORDS: Final[dict[RunSource, str]] = {
     "web": "The web",
     "property_daily": "Property Daily",
@@ -294,12 +310,27 @@ async def feed_candidates(
     settings: Settings,
 ) -> list[Found]:
     """The companies the picked tools' feeds found for this run, from our copy only (free): only
-    the records whose switch is on (`feed_vias`). An empty list when it picks none."""
-    vias = feed_vias(settings)
-    if not tools or not vias:
+    the records whose switch is on (`feed_vias`), and then the growth newsletters' while
+    `newsletters_find_companies` is on (PLAN-V34 choice 23), whichever tools the run picked. An
+    empty list when nothing counts."""
+    vias = feed_vias(settings) if tools else ()
+    news = settings.newsletters_find_companies
+    if not vias and not news:
         return []
     since = now - timedelta(days=params.since_days)
     national = is_national(params, rules)
     places = [rules.criteria.cities.national] if national else run_cities(params, rules)
-    items = await recent_items(session, places, since, vias)
-    return feed_found([item for item in items if item.source in tools], params, rules)
+    items = await recent_items(session, places, since, (*vias, *((NEWSLETTERS,) if news else ())))
+    picked = [
+        item for item in items if item.source in tools or (news and item.source == NEWSLETTER)
+    ]
+    return feed_found(picked, params, rules)
+
+
+def news_signs() -> list[tuple[str, str]]:
+    """The Lead Finder's hook for the newsletters (`AppSpec.news_signs`, PLAN-V34 T3-3): the growth
+    signs a headline may show (`score.growth_signs`), each with its label, so Claude names one of
+    ours. Quick and free."""
+    rules = load_rules()
+    labels = {trigger.id: trigger.label for trigger in rules.criteria.triggers.every}
+    return [(sign, labels[sign]) for sign in rules.criteria.score.growth_signs if sign in labels]

@@ -99,3 +99,6 @@ class ResearchContext:
     # of the four angles. Only the Assistant's research, and only while `assistant_research_style`
     # is `deep`.
     deep: bool = False
+    # What found the company in a discovery run (PLAN-V34 T2-4, `found_by.py`): a `FoundBy` dump,
+    # saved on its lead. None: no search or feed found it (a typed company, the watchlist)
+    found_by: dict[str, Any] | None = None

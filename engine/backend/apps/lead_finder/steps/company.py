@@ -25,6 +25,7 @@ from typing import Any
 
 from apps.lead_finder.context import OnFinding, ResearchContext, StepModels
 from apps.lead_finder.coresignal_company import is_core_signal_link
+from apps.lead_finder.found_by import found_by_words
 from apps.lead_finder.params import CompanyParams
 from apps.lead_finder.research import (
     APP,
@@ -265,7 +266,14 @@ async def research_one(run: RunCtx, task: CompanyTask) -> dict[str, Any]:
         request: ResearchRequest | None = None
         try:
             await save_signals(run, task)
-            await ctx.emit_event(CompanyStartedData(name=name, origin=task["origin"]))
+            found_by = task.get("found_by")  # what found it (PLAN-V34 T2-4)
+            await ctx.emit_event(
+                CompanyStartedData(
+                    name=name,
+                    origin=task["origin"],
+                    found_by=found_by_words(found_by, run.rules),
+                )
+            )
             settings = ctx.settings
             context = ResearchContext(
                 run_id=ctx.run_id,
@@ -287,6 +295,7 @@ async def research_one(run: RunCtx, task: CompanyTask) -> dict[str, Any]:
                 focus=task.get("focus", "growth"),  # tenure: the lease and tenure run (C2)
                 on_finding=findings_of(run, name),
                 deep=deep_research(run, settings),
+                found_by=found_by,
             )
             request = ResearchRequest(
                 company=name,

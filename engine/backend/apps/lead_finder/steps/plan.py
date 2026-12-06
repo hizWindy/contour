@@ -65,7 +65,8 @@ class Slice(BaseModel):
         return SWEEP_IDS[self.sweep - 1]
 
 
-def _slug(text: str) -> str:
+def place_slug(text: str) -> str:
+    """A place as a slice id starts with it: "gold-coast" for Gold Coast."""
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
@@ -140,7 +141,7 @@ def make_slices(
                 raise ValueError(f"The rules have no trigger {trigger_id!r}")
             slices.append(
                 Slice(
-                    id=f"{_slug(city)}:{trigger_id}{suffix}",
+                    id=f"{place_slug(city)}:{trigger_id}{suffix}",
                     trigger_id=trigger_id,
                     city=city,
                     area=area,
@@ -156,7 +157,7 @@ def make_slices(
                 raise ValueError(f"The rules have no industry {industry_id!r}")
             slices.append(
                 Slice(
-                    id=f"{_slug(city)}:industry:{industry_id}",
+                    id=f"{place_slug(city)}:industry:{industry_id}",
                     trigger_id=industries.sign,
                     city=city,
                     area=area,
@@ -214,7 +215,12 @@ def left_out_words(left_out: Sequence[str], asked: int, rules: LeadFinderRules) 
 def slice_job_id(run_id: uuid.UUID, slice_: Slice) -> uuid.UUID:
     """The `job_id` of a slice in the search log: the same slice of the same run always gets
     the same id, so a resume logs under it again. `core.searches.job_id` is a UUID."""
-    return uuid.uuid5(run_id, f"slice:{slice_.id}")
+    return job_id_of_slice(run_id, slice_.id)
+
+
+def job_id_of_slice(run_id: uuid.UUID, slice_id: str) -> uuid.UUID:
+    """`slice_job_id` from the slice's id alone, as the run's events keep it (the search report)."""
+    return uuid.uuid5(run_id, f"slice:{slice_id}")
 
 
 def focus_places(rules: LeadFinderRules, city: str, area: AreaId) -> list[str]:
