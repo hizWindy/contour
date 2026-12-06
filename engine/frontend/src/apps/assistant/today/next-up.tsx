@@ -167,6 +167,9 @@ function ThenLine({
   )
 }
 
+/** Next up's quiet line while it has no item: where the focus goes when nothing else can take it. */
+export const NEXT_UP_QUIET = '[data-next-up-quiet]'
+
 export interface NextUpTileProps {
   next: NextUpItem | null
   then: readonly NextUpItem[]
@@ -234,7 +237,16 @@ export function NextUpTile({
   return (
     <Tile name="next-up" title={NEXT_UP}>
       {clear || (empty && !clearDay) ? (
-        <div className={cn('flex flex-col gap-2 px-4 pb-5 sm:px-6', next && 'pb-3')}>
+        <div
+          // With no item, the quiet line can take the focus, as the last item leaves with its
+          // article (`NEXT_UP_QUIET`).
+          data-next-up-quiet={next ? undefined : ''}
+          tabIndex={next ? undefined : -1}
+          className={cn(
+            'flex flex-col gap-2 px-4 pb-5 focus-visible:-outline-offset-2 sm:px-6',
+            next && 'pb-3',
+          )}
+        >
           <p data-slot="next-up-clear" className="font-serif text-section text-foreground">
             {quiet}
           </p>

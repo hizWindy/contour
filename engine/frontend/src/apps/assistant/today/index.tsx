@@ -34,7 +34,7 @@
  */
 import { ArrowRight, ListPlus, ListTodo, Mail } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { useMe } from '@/api/hooks'
@@ -72,7 +72,7 @@ import { useVKeyOn } from '../voice/v-switch'
 import { ADD_TASK, EMAIL_THE_TEAM, SEE_ALL_TASKS, TODAY } from '../words'
 import { nextUpSays } from './context'
 import { MyWeekTile } from './my-week'
-import { NextUpTile } from './next-up'
+import { NEXT_UP_QUIET, NextUpTile } from './next-up'
 import { bringBackToday, putOffToday, useNotNowToday } from './not-now-today'
 import type { RowAct, RowBase } from './row-shell'
 import {
@@ -356,22 +356,41 @@ function TodayTiles({
     )
   }
 
+  // Next up's quiet line takes the focus once it has drawn, when Next up's last item left with the
+  // focus and no row was left to take it. Only a focus lost with the article: never one moved on.
+  const focusQuiet = useRef(false)
+  useLayoutEffect(() => {
+    if (!focusQuiet.current) return
+    const quietLine = document.querySelector<HTMLElement>(NEXT_UP_QUIET)
+    if (!quietLine) return
+    focusQuiet.current = false
+    if (document.activeElement === null || document.activeElement === document.body) {
+      quietLine.focus({ preventScroll: true })
+    }
+  })
+
   /**
-   * The focus doesn't leave with a row: it moves on to the next one. Next up stays: its item changes
-   * under it, so the focus goes to Next up itself, not to a button that may go.
+   * The focus doesn't leave with a row: it moves on to the next one. Next up stays while it has a
+   * next item: its item changes under it, so the focus goes to Next up itself, not to a button that
+   * may go. When its last item leaves (`leaves`: Done, or moved to another day; not Not now), its
+   * article goes too. Then the focus moves on to the next row (never the same task's row in the
+   * Tasks tile, which leaves as well), or with none, to Next up's quiet line once it has drawn.
    */
-  const moveOnFrom = (id: string): void => {
-    if (isNextUpRow(id)) {
-      const focused = document.activeElement?.closest(rowSelector(id))
-      if (activeId === id || focused) focusRow(id)
+  const moveOnFrom = (id: string, leaves = true): void => {
+    const focused = document.activeElement?.closest(rowSelector(id))
+    if (activeId !== id && !focused) return
+    if (isNextUpRow(id) && (!leaves || then.length > 0)) {
+      focusRow(id)
       return
     }
-    const following = nextRowId(ids, id)
-    const focused = document.activeElement?.closest(rowSelector(id))
-    if (activeId === id || focused) {
-      setActiveId(following)
-      if (following) focusRow(following)
-    }
+    const same = isNextUpRow(id) ? next?.row.id : undefined
+    const following = nextRowId(
+      ids.filter((one) => one !== same),
+      id,
+    )
+    setActiveId(following)
+    if (following) focusRow(following)
+    else if (isNextUpRow(id)) focusQuiet.current = true
   }
 
   const tickDone = (task: TodayTask, rowId: string): void => {
@@ -381,7 +400,8 @@ function TodayTiles({
 
   /** Not now (choice 22): the end of Next up's list for the rest of the day, with Undo. */
   const putOff = (item: NextUpItem): void => {
-    moveOnFrom(NEXT_UP_ROW)
+    // The item stays on the list, at its end: Next up always has one to show.
+    moveOnFrom(NEXT_UP_ROW, false)
     putOffToday(item.id)
     toast(putOffWords(nextUpSays(item, day, now).title), {
       action: {

@@ -21,7 +21,7 @@ import { asLaptop, asPhone } from '@/test/screen'
 import { closeCard } from '../card/store'
 import { showOnScreen } from '../voice/on-screen'
 import { closeVoiceBar } from '../voice/store'
-import { bentoDay, meeting, TEST_NOW, today } from './fixtures'
+import { bentoDay, meeting, task, TEST_NOW, today } from './fixtures'
 import TodayPage from './index'
 
 const TODAY = '/api/v1/companies/assistant/today'
@@ -216,9 +216,7 @@ describe('the main button, by kind (choice 22)', () => {
       await nextUp()
       expect(item()).toHaveTextContent('Off track')
       expect(item()).toHaveTextContent('Not contacted for 3 months: the CFO')
-      expect(main()).toHaveAccessibleName(
-        'Open the deal: Call the CFO: not contacted for 3 months',
-      )
+      expect(main()).toHaveAccessibleName('Open the deal: Call the CFO: not contacted for 3 months')
       expect(main()).toHaveAttribute('href', '/deals/501')
       expect(within(item()).getByRole('button', { name: /^Not now/ })).toBeInTheDocument()
       expect(within(item()).queryByRole('button', { name: /^Done/ })).toBeNull()
@@ -347,6 +345,70 @@ describe('Done and Not now, each with Undo (choice 22)', () => {
     })
     expect(document.activeElement).toBe(item())
     expect(item()).toHaveAttribute('aria-current', 'true')
+  })
+})
+
+describe('the focus when Next up’s last item leaves', () => {
+  /** Only the overdue task is next. A meeting at 3 pm can be in Your day, not yet in Next up. */
+  function lastOne(meetings: Today['meetings']): Today {
+    return today({
+      tasks: [task()],
+      meetings,
+      calls: { to_confirm: 0, needs_look: 0 },
+      deals: [],
+      deal_steps: [],
+    })
+  }
+  const LATER = meeting({
+    id: 'm9',
+    starts_at: '2026-11-19T15:00:00+11:00',
+    ends_at: '2026-11-19T16:00:00+11:00',
+  })
+  type Press = (user: ReturnType<typeof openToday>['user']) => Promise<void>
+  const PRESSES: [string, Press][] = [
+    [
+      'D',
+      async (user) => {
+        await user.keyboard('j')
+        await user.keyboard('d')
+      },
+    ],
+    [
+      'the Done button',
+      async (user) => {
+        await user.click(within(item()).getByRole('button', { name: /^Done/ }))
+      },
+    ],
+  ]
+
+  it.each(PRESSES)('moves on to the next row after %s, never to the page', async (_, press) => {
+    asLaptop()
+    const { posts, user } = openToday(taskServer(lastOne([LATER])))
+    await nextUp()
+    await press(user)
+    await waitFor(() => {
+      expect(posts(`${TASKS}/t1/done`)).toHaveLength(1)
+    })
+    // Not the task's own row in the Tasks tile, which leaves too: the meeting in Your day.
+    await waitFor(() => {
+      expect(document.activeElement).toHaveAttribute('data-row', 'meeting:m9')
+    })
+    expect(await screen.findByText('Nothing needs you right now.')).toBeInTheDocument()
+    expect(document.activeElement).toHaveAttribute('data-row', 'meeting:m9')
+  })
+
+  it.each(PRESSES)('with no row left after %s, goes to Next up’s quiet line', async (_, press) => {
+    asLaptop()
+    const { posts, user } = openToday(taskServer(lastOne([])))
+    await nextUp()
+    await press(user)
+    await waitFor(() => {
+      expect(posts(`${TASKS}/t1/done`)).toHaveLength(1)
+    })
+    await waitFor(() => {
+      expect(document.activeElement).toHaveTextContent('Nothing needs you today.')
+    })
+    expect(document.activeElement).not.toBe(document.body)
   })
 })
 
