@@ -11,7 +11,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 from pydantic_core import PydanticCustomError
 
 from apps.lead_finder.context import Origin
@@ -336,6 +336,11 @@ class LeadRow(BaseModel):
         "research found it on the web) or typed (a person typed the name)"
     )
     is_test: bool
+    reset_at: datetime | None = Field(
+        default=None,
+        description="When a Reset made this lead a test lead (PLAN-V34), so its company can be "
+        "researched again. Empty for every other lead, a test set's included.",
+    )
     useful: bool | None = Field(
         description="The mark (PLAN-V29 T1-4): Would call (true), Wouldn't call (false), or "
         "none yet (null)"
@@ -387,12 +392,17 @@ class LeadDetail(LeadCard):
     """The full lead card, and what a person has done with the lead."""
 
     # PLAN-V29 T1-4's reason, T2-3's growth numbers from the card, PLAN-V30's growth_problem
-    # and growth_state, and PLAN-V32's who_they_are are left out of `required` in the website's
-    # types, so the website's own cards, written before them, still type-check. The API always
-    # sends them. (This replaces the card's own `json_schema_extra`.)
+    # and growth_state, PLAN-V32's who_they_are and PLAN-V34's reset_at are left out of
+    # `required` in the website's types, so the website's own cards, written before them, still
+    # type-check. The API always sends them. (This replaces the card's own `json_schema_extra`.)
     model_config = ConfigDict(
         json_schema_extra=optional_in_types(
-            "useful_reason", "growth", "growth_problem", "growth_state", "who_they_are"
+            "useful_reason",
+            "growth",
+            "growth_problem",
+            "growth_state",
+            "who_they_are",
+            "reset_at",
         )
     )
 
@@ -413,6 +423,11 @@ class LeadDetail(LeadCard):
     run_id: UUID | None
     origin: Origin
     is_test: bool
+    reset_at: datetime | None = Field(
+        None,
+        description="When a Reset made this lead a test lead (PLAN-V34), so its company can be "
+        "researched again. Empty for every other lead, a test set's included.",
+    )
     updated_at: datetime
     previous: list[PreviousLead] = Field(
         description="Older researches of the same company, newest first"
@@ -748,5 +763,94 @@ class LeadMarkCounts(BaseModel):
     no_reason: int = Field(
         description="Wouldn't call marks with no reason: the older Not useful marks, or one "
         "sent without a reason",
+        examples=[1],
+    )
+
+
+# --- Reset (PLAN-V34 T1-2) ----------------------------------------------------------------------
+
+RESET_RUNS_MAX = 50  # runs ticked for one Reset (choice 7)
+
+
+def _unique_ids(ids: list[UUID]) -> list[UUID]:
+    return list(dict.fromkeys(ids))
+
+
+class RunPick(BaseModel):
+    """The runs a Reset, or a Restore, acts on: one run, or up to 50 ticked on Runs (choice 7)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_ids: list[UUID] = Field(
+        min_length=1,
+        max_length=RESET_RUNS_MAX,
+        description="The Lead Finder runs, 1 to 50. An id given twice counts once.",
+    )
+
+    _run_ids = field_validator("run_ids")(_unique_ids)
+
+
+class ResetUndo(RunPick):
+    """The Undo of one Reset: its runs and its moment, both from the Reset's answer."""
+
+    reset_at: AwareDatetime = Field(
+        description="The Reset's moment, from its answer, with its time zone. A run reset at "
+        "another moment (before, or again since) is left alone."
+    )
+
+
+class ResetNumbers(OutModel):
+    """What a Reset does, or did, to the runs and their leads (choice 4's numbers). Only an
+    untouched lead changes: status new, and not a test lead already."""
+
+    runs: int = Field(description="Runs the Reset marks", examples=[1])
+    runs_already_reset: int = Field(
+        description="Runs reset before, left alone. Restore one first to reset it again.",
+        examples=[0],
+    )
+    leads_reset: int = Field(
+        description="Untouched leads that become test leads, so the next runs can research their "
+        "companies again",
+        examples=[12],
+    )
+    leads_kept: int = Field(
+        description="Leads that stay as they are: the next three added up", examples=[3]
+    )
+    kept_in_hubspot: int = Field(description="Sent to HubSpot", examples=[2])
+    kept_rejected: int = Field(description="Rejected: they keep their companies out", examples=[1])
+    kept_watched: int = Field(description="Watched", examples=[0])
+    already_test: int = Field(
+        description="Test leads already, like a test set run's: nothing changes", examples=[0]
+    )
+
+
+class ResetPreview(ResetNumbers):
+    """The numbers for the Reset box. Free, and nothing changes."""
+
+    research_cap_usd: Decimal = Field(
+        description="The most one company's research costs (the company cap in the settings): "
+        "each company of a reset lead may be researched again at up to this",
+        examples=["2.50"],
+    )
+
+
+class ResetDone(ResetNumbers):
+    """What a Reset did. Its Undo sends `run_ids` and `reset_at` back."""
+
+    reset_at: datetime | None = Field(
+        description="The Reset's moment, on each run and each lead it marked. Empty when every "
+        "run was reset before, so nothing changed."
+    )
+    run_ids: list[UUID] = Field(description="The runs this Reset marked")
+
+
+class ResetBack(OutModel):
+    """What an Undo or a Restore brought back."""
+
+    runs: int = Field(description="Runs that are no longer reset", examples=[1])
+    restored: int = Field(description="Leads that are real leads again", examples=[12])
+    stayed_test: int = Field(
+        description="Leads that stayed test leads, because their companies have newer leads. "
+        "Always 0 for an Undo, which puts every lead back.",
         examples=[1],
     )

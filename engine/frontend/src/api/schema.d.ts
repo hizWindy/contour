@@ -2536,6 +2536,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lead-finder/runs/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset runs, so their companies can be researched again
+         * @description One run, or up to 50 ticked. Each run's untouched leads (status new, not test leads already) become test leads: Results hides them and the rules ignore them, so the next runs can research their companies again, without the old notes. Leads someone watched, rejected or sent stay as they are. The run keeps its cost, as test spend, and shows who reset it and when. A run reset before is left alone. Free in itself, but the website asks first, because later runs may research these companies again. Undo sends back `run_ids` and `reset_at`. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.
+         */
+        post: operations["reset_runs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lead-finder/runs/reset/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What a Reset of these runs would do
+         * @description The numbers for the Reset box: the untouched leads (status new) that become test leads, the leads that stay (sent to HubSpot, rejected or watched), the test leads already, the runs reset before (left alone), and the research cap, the most each company may cost if a later run researches it again. Free, and nothing changes. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.
+         */
+        post: operations["preview_reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lead-finder/runs/reset/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore reset runs
+         * @description Brings back exactly the leads each run's Reset marked, and the runs lose their Reset label. A lead whose company has a newer lead stays a test lead: `stayed_test` says how many. A run that isn't reset is left alone. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.
+         */
+        post: operations["restore_reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lead-finder/runs/reset/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo a Reset
+         * @description Every lead the Reset marked on these runs is a real lead again, and the runs lose their Reset label. Only the Reset made at `reset_at`: a run reset at another moment, or not reset, is left alone, so a second click changes nothing. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.
+         */
+        post: operations["undo_reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lead-finder/tests": {
         parameters: {
             query?: never;
@@ -9766,6 +9846,11 @@ export interface components {
             reject_reason: ("too_small" | "wrong_industry" | "already_talking" | "bad_timing" | "not_a_real_sign" | "other") | null;
             research: components["schemas"]["ResearchCost"];
             /**
+             * Reset At
+             * @description When a Reset made this lead a test lead (PLAN-V34), so its company can be researched again. Empty for every other lead, a test set's included.
+             */
+            reset_at?: string | null;
+            /**
              * Result
              * @enum {string}
              */
@@ -10244,6 +10329,11 @@ export interface components {
              * @description One line: why this result
              */
             reason: string;
+            /**
+             * Reset At
+             * @description When a Reset made this lead a test lead (PLAN-V34), so its company can be researched again. Empty for every other lead, a test set's included.
+             */
+            reset_at?: string | null;
             /**
              * Result
              * @enum {string}
@@ -13381,6 +13471,94 @@ export interface components {
              */
             started: boolean;
         };
+        /**
+         * ResetBack
+         * @description What an Undo or a Restore brought back.
+         */
+        ResetBack: {
+            /**
+             * Restored
+             * @description Leads that are real leads again
+             * @example 12
+             */
+            restored: number;
+            /**
+             * Runs
+             * @description Runs that are no longer reset
+             * @example 1
+             */
+            runs: number;
+            /**
+             * Stayed Test
+             * @description Leads that stayed test leads, because their companies have newer leads. Always 0 for an Undo, which puts every lead back.
+             * @example 1
+             */
+            stayed_test: number;
+        };
+        /**
+         * ResetDone
+         * @description What a Reset did. Its Undo sends `run_ids` and `reset_at` back.
+         */
+        ResetDone: {
+            /**
+             * Already Test
+             * @description Test leads already, like a test set run's: nothing changes
+             * @example 0
+             */
+            already_test: number;
+            /**
+             * Kept In Hubspot
+             * @description Sent to HubSpot
+             * @example 2
+             */
+            kept_in_hubspot: number;
+            /**
+             * Kept Rejected
+             * @description Rejected: they keep their companies out
+             * @example 1
+             */
+            kept_rejected: number;
+            /**
+             * Kept Watched
+             * @description Watched
+             * @example 0
+             */
+            kept_watched: number;
+            /**
+             * Leads Kept
+             * @description Leads that stay as they are: the next three added up
+             * @example 3
+             */
+            leads_kept: number;
+            /**
+             * Leads Reset
+             * @description Untouched leads that become test leads, so the next runs can research their companies again
+             * @example 12
+             */
+            leads_reset: number;
+            /**
+             * Reset At
+             * @description The Reset's moment, on each run and each lead it marked. Empty when every run was reset before, so nothing changed.
+             */
+            reset_at: string | null;
+            /**
+             * Run Ids
+             * @description The runs this Reset marked
+             */
+            run_ids: string[];
+            /**
+             * Runs
+             * @description Runs the Reset marks
+             * @example 1
+             */
+            runs: number;
+            /**
+             * Runs Already Reset
+             * @description Runs reset before, left alone. Restore one first to reset it again.
+             * @example 0
+             */
+            runs_already_reset: number;
+        };
         /** ResetPasswordIn */
         ResetPasswordIn: {
             /**
@@ -13397,6 +13575,83 @@ export interface components {
              * @description The new generated password, returned once here and never kept.
              */
             starting_password: string;
+        };
+        /**
+         * ResetPreview
+         * @description The numbers for the Reset box. Free, and nothing changes.
+         */
+        ResetPreview: {
+            /**
+             * Already Test
+             * @description Test leads already, like a test set run's: nothing changes
+             * @example 0
+             */
+            already_test: number;
+            /**
+             * Kept In Hubspot
+             * @description Sent to HubSpot
+             * @example 2
+             */
+            kept_in_hubspot: number;
+            /**
+             * Kept Rejected
+             * @description Rejected: they keep their companies out
+             * @example 1
+             */
+            kept_rejected: number;
+            /**
+             * Kept Watched
+             * @description Watched
+             * @example 0
+             */
+            kept_watched: number;
+            /**
+             * Leads Kept
+             * @description Leads that stay as they are: the next three added up
+             * @example 3
+             */
+            leads_kept: number;
+            /**
+             * Leads Reset
+             * @description Untouched leads that become test leads, so the next runs can research their companies again
+             * @example 12
+             */
+            leads_reset: number;
+            /**
+             * Research Cap Usd
+             * @description The most one company's research costs (the company cap in the settings): each company of a reset lead may be researched again at up to this
+             * @example 2.50
+             */
+            research_cap_usd: string;
+            /**
+             * Runs
+             * @description Runs the Reset marks
+             * @example 1
+             */
+            runs: number;
+            /**
+             * Runs Already Reset
+             * @description Runs reset before, left alone. Restore one first to reset it again.
+             * @example 0
+             */
+            runs_already_reset: number;
+        };
+        /**
+         * ResetUndo
+         * @description The Undo of one Reset: its runs and its moment, both from the Reset's answer.
+         */
+        ResetUndo: {
+            /**
+             * Reset At
+             * Format: date-time
+             * @description The Reset's moment, from its answer, with its time zone. A run reset at another moment (before, or again since) is left alone.
+             */
+            reset_at: string;
+            /**
+             * Run Ids
+             * @description The Lead Finder runs, 1 to 50. An id given twice counts once.
+             */
+            run_ids: string[];
         };
         /**
          * ReviewAction
@@ -14490,6 +14745,16 @@ export interface components {
             };
             /** Prompt Versions */
             prompt_versions: string;
+            /**
+             * Reset At
+             * @description When a Reset made the run's untouched leads test leads, so their companies can be researched again (PLAN-V34). Its cost counts as test spend. Empty: never reset, or restored.
+             */
+            reset_at?: string | null;
+            /**
+             * Reset By Name
+             * @description Who reset it, for the label (Reset 6 Dec by Jo Sample). Empty when nobody was signed in, or once that account is removed.
+             */
+            reset_by_name?: string | null;
             /** Rules Version */
             rules_version: string;
             /**
@@ -14523,6 +14788,17 @@ export interface components {
             items: components["schemas"]["RunOut"][];
             /** Total */
             total: number;
+        };
+        /**
+         * RunPick
+         * @description The runs a Reset, or a Restore, acts on: one run, or up to 50 ticked on Runs (choice 7).
+         */
+        RunPick: {
+            /**
+             * Run Ids
+             * @description The Lead Finder runs, 1 to 50. An id given twice counts once.
+             */
+            run_ids: string[];
         };
         /** RunProblemData */
         RunProblemData: {
@@ -35753,6 +36029,498 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunOptions"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    reset_runs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunPick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetDone"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    preview_reset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunPick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetPreview"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    restore_reset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunPick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetBack"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    undo_reset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetUndo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetBack"];
                 };
             };
             /** @description The request can't be understood */

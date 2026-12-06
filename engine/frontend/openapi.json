@@ -14767,6 +14767,19 @@
           "research": {
             "$ref": "#/components/schemas/ResearchCost"
           },
+          "reset_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a Reset made this lead a test lead (PLAN-V34), so its company can be researched again. Empty for every other lead, a test set's included.",
+            "title": "Reset At"
+          },
           "result": {
             "enum": [
               "pass",
@@ -16016,6 +16029,19 @@
             "description": "One line: why this result",
             "title": "Reason",
             "type": "string"
+          },
+          "reset_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a Reset made this lead a test lead (PLAN-V34), so its company can be researched again. Empty for every other lead, a test set's included.",
+            "title": "Reset At"
           },
           "result": {
             "enum": [
@@ -22906,6 +22932,147 @@
         "title": "ResearchStarted",
         "type": "object"
       },
+      "ResetBack": {
+        "description": "What an Undo or a Restore brought back.",
+        "properties": {
+          "restored": {
+            "description": "Leads that are real leads again",
+            "examples": [
+              12
+            ],
+            "title": "Restored",
+            "type": "integer"
+          },
+          "runs": {
+            "description": "Runs that are no longer reset",
+            "examples": [
+              1
+            ],
+            "title": "Runs",
+            "type": "integer"
+          },
+          "stayed_test": {
+            "description": "Leads that stayed test leads, because their companies have newer leads. Always 0 for an Undo, which puts every lead back.",
+            "examples": [
+              1
+            ],
+            "title": "Stayed Test",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs",
+          "restored",
+          "stayed_test"
+        ],
+        "title": "ResetBack",
+        "type": "object"
+      },
+      "ResetDone": {
+        "description": "What a Reset did. Its Undo sends `run_ids` and `reset_at` back.",
+        "properties": {
+          "already_test": {
+            "description": "Test leads already, like a test set run's: nothing changes",
+            "examples": [
+              0
+            ],
+            "title": "Already Test",
+            "type": "integer"
+          },
+          "kept_in_hubspot": {
+            "description": "Sent to HubSpot",
+            "examples": [
+              2
+            ],
+            "title": "Kept In Hubspot",
+            "type": "integer"
+          },
+          "kept_rejected": {
+            "description": "Rejected: they keep their companies out",
+            "examples": [
+              1
+            ],
+            "title": "Kept Rejected",
+            "type": "integer"
+          },
+          "kept_watched": {
+            "description": "Watched",
+            "examples": [
+              0
+            ],
+            "title": "Kept Watched",
+            "type": "integer"
+          },
+          "leads_kept": {
+            "description": "Leads that stay as they are: the next three added up",
+            "examples": [
+              3
+            ],
+            "title": "Leads Kept",
+            "type": "integer"
+          },
+          "leads_reset": {
+            "description": "Untouched leads that become test leads, so the next runs can research their companies again",
+            "examples": [
+              12
+            ],
+            "title": "Leads Reset",
+            "type": "integer"
+          },
+          "reset_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Reset's moment, on each run and each lead it marked. Empty when every run was reset before, so nothing changed.",
+            "title": "Reset At"
+          },
+          "run_ids": {
+            "description": "The runs this Reset marked",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Run Ids",
+            "type": "array"
+          },
+          "runs": {
+            "description": "Runs the Reset marks",
+            "examples": [
+              1
+            ],
+            "title": "Runs",
+            "type": "integer"
+          },
+          "runs_already_reset": {
+            "description": "Runs reset before, left alone. Restore one first to reset it again.",
+            "examples": [
+              0
+            ],
+            "title": "Runs Already Reset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs",
+          "runs_already_reset",
+          "leads_reset",
+          "leads_kept",
+          "kept_in_hubspot",
+          "kept_rejected",
+          "kept_watched",
+          "already_test",
+          "reset_at",
+          "run_ids"
+        ],
+        "title": "ResetDone",
+        "type": "object"
+      },
       "ResetPasswordIn": {
         "additionalProperties": false,
         "properties": {
@@ -22931,6 +23098,125 @@
           "starting_password"
         ],
         "title": "ResetPasswordOut",
+        "type": "object"
+      },
+      "ResetPreview": {
+        "description": "The numbers for the Reset box. Free, and nothing changes.",
+        "properties": {
+          "already_test": {
+            "description": "Test leads already, like a test set run's: nothing changes",
+            "examples": [
+              0
+            ],
+            "title": "Already Test",
+            "type": "integer"
+          },
+          "kept_in_hubspot": {
+            "description": "Sent to HubSpot",
+            "examples": [
+              2
+            ],
+            "title": "Kept In Hubspot",
+            "type": "integer"
+          },
+          "kept_rejected": {
+            "description": "Rejected: they keep their companies out",
+            "examples": [
+              1
+            ],
+            "title": "Kept Rejected",
+            "type": "integer"
+          },
+          "kept_watched": {
+            "description": "Watched",
+            "examples": [
+              0
+            ],
+            "title": "Kept Watched",
+            "type": "integer"
+          },
+          "leads_kept": {
+            "description": "Leads that stay as they are: the next three added up",
+            "examples": [
+              3
+            ],
+            "title": "Leads Kept",
+            "type": "integer"
+          },
+          "leads_reset": {
+            "description": "Untouched leads that become test leads, so the next runs can research their companies again",
+            "examples": [
+              12
+            ],
+            "title": "Leads Reset",
+            "type": "integer"
+          },
+          "research_cap_usd": {
+            "description": "The most one company's research costs (the company cap in the settings): each company of a reset lead may be researched again at up to this",
+            "examples": [
+              "2.50"
+            ],
+            "title": "Research Cap Usd",
+            "type": "string"
+          },
+          "runs": {
+            "description": "Runs the Reset marks",
+            "examples": [
+              1
+            ],
+            "title": "Runs",
+            "type": "integer"
+          },
+          "runs_already_reset": {
+            "description": "Runs reset before, left alone. Restore one first to reset it again.",
+            "examples": [
+              0
+            ],
+            "title": "Runs Already Reset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs",
+          "runs_already_reset",
+          "leads_reset",
+          "leads_kept",
+          "kept_in_hubspot",
+          "kept_rejected",
+          "kept_watched",
+          "already_test",
+          "research_cap_usd"
+        ],
+        "title": "ResetPreview",
+        "type": "object"
+      },
+      "ResetUndo": {
+        "additionalProperties": false,
+        "description": "The Undo of one Reset: its runs and its moment, both from the Reset's answer.",
+        "properties": {
+          "reset_at": {
+            "description": "The Reset's moment, from its answer, with its time zone. A run reset at another moment (before, or again since) is left alone.",
+            "format": "date-time",
+            "title": "Reset At",
+            "type": "string"
+          },
+          "run_ids": {
+            "description": "The Lead Finder runs, 1 to 50. An id given twice counts once.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Run Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_ids",
+          "reset_at"
+        ],
+        "title": "ResetUndo",
         "type": "object"
       },
       "ReviewAction": {
@@ -25239,6 +25525,31 @@
             "title": "Prompt Versions",
             "type": "string"
           },
+          "reset_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a Reset made the run's untouched leads test leads, so their companies can be researched again (PLAN-V34). Its cost counts as test spend. Empty: never reset, or restored.",
+            "title": "Reset At"
+          },
+          "reset_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who reset it, for the label (Reset 6 Dec by Jo Sample). Empty when nobody was signed in, or once that account is removed.",
+            "title": "Reset By Name"
+          },
           "rules_version": {
             "title": "Rules Version",
             "type": "string"
@@ -25357,6 +25668,28 @@
           "items"
         ],
         "title": "RunPage",
+        "type": "object"
+      },
+      "RunPick": {
+        "additionalProperties": false,
+        "description": "The runs a Reset, or a Restore, acts on: one run, or up to 50 ticked on Runs (choice 7).",
+        "properties": {
+          "run_ids": {
+            "description": "The Lead Finder runs, 1 to 50. An id given twice counts once.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Run Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_ids"
+        ],
+        "title": "RunPick",
         "type": "object"
       },
       "RunProblemData": {
@@ -58193,6 +58526,594 @@
           }
         ],
         "summary": "What the Start page offers",
+        "tags": [
+          "Lead Finder"
+        ]
+      }
+    },
+    "/lead-finder/runs/reset": {
+      "post": {
+        "description": "One run, or up to 50 ticked. Each run's untouched leads (status new, not test leads already) become test leads: Results hides them and the rules ignore them, so the next runs can research their companies again, without the old notes. Leads someone watched, rejected or sent stay as they are. The run keeps its cost, as test spend, and shows who reset it and when. A run reset before is left alone. Free in itself, but the website asks first, because later runs may research these companies again. Undo sends back `run_ids` and `reset_at`. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.",
+        "operationId": "reset_runs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunPick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetDone"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Reset runs, so their companies can be researched again",
+        "tags": [
+          "Lead Finder"
+        ]
+      }
+    },
+    "/lead-finder/runs/reset/preview": {
+      "post": {
+        "description": "The numbers for the Reset box: the untouched leads (status new) that become test leads, the leads that stay (sent to HubSpot, rejected or watched), the test leads already, the runs reset before (left alone), and the research cap, the most each company may cost if a later run researches it again. Free, and nothing changes. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.",
+        "operationId": "preview_reset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunPick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "What a Reset of these runs would do",
+        "tags": [
+          "Lead Finder"
+        ]
+      }
+    },
+    "/lead-finder/runs/reset/restore": {
+      "post": {
+        "description": "Brings back exactly the leads each run's Reset marked, and the runs lose their Reset label. A lead whose company has a newer lead stays a test lead: `stayed_test` says how many. A run that isn't reset is left alone. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.",
+        "operationId": "restore_reset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunPick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetBack"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Restore reset runs",
+        "tags": [
+          "Lead Finder"
+        ]
+      }
+    },
+    "/lead-finder/runs/reset/undo": {
+      "post": {
+        "description": "Every lead the Reset marked on these runs is a real lead again, and the runs lose their Reset label. Only the Reset made at `reset_at`: a run reset at another moment, or not reset, is left alone, so a second click changes nothing. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.",
+        "operationId": "undo_reset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetUndo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetBack"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Undo a Reset",
         "tags": [
           "Lead Finder"
         ]

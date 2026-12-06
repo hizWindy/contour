@@ -17,9 +17,12 @@ clocks change (a 25-hour and a 23-hour day) come out right.
 
 Two things named `RunEvent` exist: the table row in `core.runs.models` and the typed event in
 `core.runs.schemas`. This file imports the row as `RunEventRow` so they can't be mixed up.
+
+A run and a page of runs carry the name of who reset the run (PLAN-V34), for its label "Reset 6 Dec
+by Jo Sample", read from the accounts in the same session.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
@@ -31,6 +34,7 @@ from sqlalchemy.orm import QueryableAttribute
 
 from core.api.errors import Problem
 from core.api.models import INT32_MAX, OFFSET_MAX
+from core.auth.models import User
 from core.runs.models import Run
 from core.runs.models import RunEvent as RunEventRow
 from core.runs.schemas import (
@@ -60,13 +64,30 @@ def run_not_found() -> Problem:
     return Problem(404, "Run not found", "There is no run with this id.")
 
 
+async def _names(session: AsyncSession, ids: Collection[UUID | None]) -> dict[UUID, str]:
+    """The names of these accounts. An account that was removed has none (its id is empty)."""
+    wanted = {person for person in ids if person is not None}
+    if not wanted:
+        return {}
+    rows = await session.execute(select(User.id, User.name).where(User.id.in_(wanted)))
+    return {person: name for person, name in rows.all()}
+
+
+def _out(row: Run, names: Mapping[UUID, str]) -> RunOut:
+    """The run as the API sends it, with the name of who reset it."""
+    shown = RunOut.model_validate(row)
+    if row.reset_by is None:
+        return shown
+    return shown.model_copy(update={"reset_by_name": names.get(row.reset_by)})
+
+
 async def get_run(session_factory: async_sessionmaker[AsyncSession], run_id: UUID) -> RunOut:
     """One run. Raises Problem 404 for an unknown id."""
     async with session_factory() as session:
         row = await session.get(Run, run_id)
         if row is None:
             raise run_not_found()
-        return RunOut.model_validate(row)
+        return _out(row, await _names(session, [row.reset_by]))
 
 
 async def list_runs(
@@ -112,7 +133,8 @@ async def list_runs(
             .offset(offset)
         )
         rows = (await session.scalars(page)).all()
-        return RunPage(total=total or 0, items=[RunOut.model_validate(row) for row in rows])
+        names = await _names(session, [row.reset_by for row in rows])
+        return RunPage(total=total or 0, items=[_out(row, names) for row in rows])
 
 
 async def event_log(

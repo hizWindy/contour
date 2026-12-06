@@ -238,6 +238,11 @@ ROUTES = [
     ("POST", f"{LF}/tests/run"),
     ("GET", f"{LF}/tests"),
     ("GET", f"{LF}/tests/{{run_id}}"),
+    # Reset, its Undo and Restore (PLAN-V34 T1-2)
+    ("POST", f"{LF}/runs/reset/preview"),
+    ("POST", f"{LF}/runs/reset"),
+    ("POST", f"{LF}/runs/reset/undo"),
+    ("POST", f"{LF}/runs/reset/restore"),
 ]
 
 
@@ -406,9 +411,10 @@ def test_a_field_with_a_default_is_still_required_in_an_answer(schema: dict[str,
     # PLAN-V29 T1-1's two run counts are left out of `required` on purpose (`optional_in_types`):
     # the website's own counts were written before them. The API always sends them. So are T2-2's
     # industries in the Start page's defaults, T2-3's growth numbers on the lead card,
-    # PLAN-V30 T1-1's growth_problem and growth_state beside them, and PLAN-V32 T3-2's
-    # who_they_are.
+    # PLAN-V30 T1-1's growth_problem and growth_state beside them, PLAN-V32 T3-2's
+    # who_they_are, and PLAN-V34's Reset fields on a run.
     later = {
+        "RunOut": {"reset_at", "reset_by_name"},
         "RunCounts": {"past_stage_before", "past_stage_after"},
         "LeadFinderRunParams": {"industries"},
         "LeadCard": {"growth", "growth_problem", "growth_state", "who_they_are"},

@@ -6,7 +6,8 @@ marked, PLAN-V29 T1-4); and one lead with its older researches.
 Changing: what a person does to a lead (`patch_lead`): status, note, and the mark, Would call or
 Wouldn't call with a reason (the card's thumbs up or down before PLAN-V29). A change to the
 outcome is also saved to memory as ONE `lead_outcome` item per lead, so later research can learn
-from it.
+from it. A Reset (PLAN-V34 T1-2) makes a run's untouched leads test leads, and its Undo and Restore
+bring them back (`reset_counts`, `mark_reset`, `unmark_reset`).
 
 The filters are shared by the list, the facets, the export, the map and the marks' counts.
 `lead_conditions` turns them into SQL. Facets call it once for each filter with that filter left
@@ -39,6 +40,7 @@ from sqlalchemy import (
     or_,
     select,
     tuple_,
+    update,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -343,6 +345,7 @@ _ROW_COLUMNS: Final = (
     "run_id",
     "origin",
     "is_test",
+    "reset_at",  # PLAN-V34 T1-2: "Show reset leads" labels them
     "useful",
     "useful_reason",  # PLAN-V29 T1-4: a Results row shows the mark and its reason
     "note",
@@ -939,6 +942,7 @@ async def get_detail(session: AsyncSession, lead_id: uuid.UUID) -> LeadDetail | 
         "run_id": lead.run_id,
         "origin": lead.origin,
         "is_test": lead.is_test,
+        "reset_at": lead.reset_at,
         "updated_at": lead.updated_at,
         "previous": previous,
     }
@@ -1296,3 +1300,97 @@ async def mark_counts(session: AsyncSession, filters: LeadFilters) -> LeadMarkCo
         .group_by(Lead.useful, Lead.useful_reason)
     )
     return count_marks([(useful, reason, int(count)) for useful, reason, count in rows.all()])
+
+
+# --- Reset (PLAN-V34 T1-2) --------------------------------------------------------------------
+#
+# A Reset makes a run's untouched leads (status new, and not test leads already) test leads,
+# stamped with the reset's moment in `reset_at` (choice 1). Results hides test leads and the rules
+# ignore them, so the next runs can research those companies again. Its Undo and Restore bring
+# back exactly the leads stamped with the run's moment (choices 5 and 6). None of these changes
+# `updated_at`: it is when a person last decided something on the lead, and the rules read it.
+
+UNTOUCHED: Final = "new"  # the only status a Reset changes
+
+
+@dataclass(frozen=True)
+class ResetCounts:
+    """What a Reset does to the leads of some runs: choice 4's numbers."""
+
+    reset: int  # status new and not a test lead: they become test leads
+    in_hubspot: int  # sent: they stay
+    rejected: int  # they stay, and keep their companies out
+    watched: int  # they stay
+    already_test: int  # a test set's leads, or ones reset before: nothing changes
+
+
+async def reset_counts(session: AsyncSession, run_ids: Collection[uuid.UUID]) -> ResetCounts:
+    """How the leads of these runs would come out of a Reset. One count, no change."""
+    real = Lead.is_test.is_(False)
+    row = (
+        await session.execute(
+            select(
+                func.count().filter(real, Lead.status == UNTOUCHED),
+                func.count().filter(real, Lead.status == "sent"),
+                func.count().filter(real, Lead.status == "rejected"),
+                func.count().filter(real, Lead.status == "watching"),
+                func.count().filter(Lead.is_test.is_(True)),
+            ).where(Lead.run_id.in_(list(run_ids)))
+        )
+    ).one()
+    reset, in_hubspot, rejected, watched, already_test = (int(count) for count in row)
+    return ResetCounts(reset, in_hubspot, rejected, watched, already_test)
+
+
+async def mark_reset(session: AsyncSession, run_ids: Collection[uuid.UUID], at: datetime) -> int:
+    """Makes the runs' untouched leads test leads, stamped `at`. Returns how many. The caller
+    commits."""
+    done = await session.execute(
+        update(Lead)
+        .where(Lead.run_id.in_(list(run_ids)), Lead.status == UNTOUCHED, Lead.is_test.is_(False))
+        .values(is_test=True, reset_at=at, updated_at=Lead.updated_at)
+        .execution_options(synchronize_session=False)
+    )
+    return int(getattr(done, "rowcount", 0) or 0)
+
+
+def _stamped(lead: Any, resets: Sequence[tuple[uuid.UUID, datetime]]) -> ColumnElement[bool]:
+    """A test lead one of these resets marked: its run, with that run's reset moment."""
+    return and_(
+        lead.is_test.is_(True),
+        or_(*(and_(lead.run_id == run_id, lead.reset_at == at) for run_id, at in resets)),
+    )
+
+
+async def unmark_reset(
+    session: AsyncSession, resets: Sequence[tuple[uuid.UUID, datetime]], *, keep_newer: bool
+) -> tuple[int, int]:
+    """Brings back the leads these resets marked, each a (run id, reset moment): they are real
+    leads again. Returns (back, stayed test). The caller commits.
+
+    `keep_newer` (Restore, choice 6): a lead whose company has a newer lead stays a test lead. A
+    newer lead is a real one, deleted or not, or one this same call brings back (two runs restored
+    together that both found the company). A test set's lead never counts. Without it (Undo),
+    every lead comes back."""
+    if not resets:
+        return 0, 0
+    marked = _stamped(Lead, resets)
+    total = await session.scalar(select(func.count()).select_from(Lead).where(marked)) or 0
+    where = [marked]
+    if keep_newer:
+        newer = aliased(Lead)
+        where.append(
+            ~exists().where(
+                newer.company_key == Lead.company_key,
+                tuple_(newer.created_at, newer.id) > tuple_(Lead.created_at, Lead.id),
+                or_(newer.is_test.is_(False), _stamped(newer, resets)),
+            )
+        )
+    done = await session.execute(
+        update(Lead)
+        .where(*where)
+        .values(is_test=False, reset_at=None, updated_at=Lead.updated_at)
+        .execution_options(synchronize_session=False)
+    )
+    back = int(getattr(done, "rowcount", 0) or 0)
+    return back, int(total) - back

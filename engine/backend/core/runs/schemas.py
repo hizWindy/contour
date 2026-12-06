@@ -115,7 +115,12 @@ class RunCounts(OutModel):
 class RunOut(OutModel):
     """One run."""
 
-    model_config = ConfigDict(from_attributes=True)
+    # PLAN-V34's Reset fields are left out of `required` in the website's types, so the
+    # website's own runs, written before them, still type-check. The API always sends them.
+    model_config = ConfigDict(
+        from_attributes=True,
+        json_schema_extra=optional_in_types("reset_at", "reset_by_name"),
+    )
 
     id: UUID
     app: str = Field(examples=["lead_finder"])
@@ -147,6 +152,17 @@ class RunOut(OutModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    reset_at: datetime | None = Field(
+        None,
+        description="When a Reset made the run's untouched leads test leads, so their companies "
+        "can be researched again (PLAN-V34). Its cost counts as test spend. Empty: never reset, "
+        "or restored.",
+    )
+    reset_by_name: str | None = Field(
+        None,
+        description="Who reset it, for the label (Reset 6 Dec by Jo Sample). Empty when nobody "
+        "was signed in, or once that account is removed.",
+    )
 
     @computed_field(  # type: ignore[prop-decorator]
         description="The good leads the run reports against (PLAN-V16 T1-9). Empty: no goal."
