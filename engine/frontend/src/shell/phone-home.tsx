@@ -9,7 +9,7 @@
  *   others are Stone, with a thin border. Speak opens the voice bar, Find a company a sheet with
  *   Companies' search, and Start a run the Lead Finder's Start. Each shows only to someone it is
  *   open to, in `PHONE_ORDER`; Log a call takes Start a run's place when that one is hidden (A3,
- *   `home-data.ts`).
+ *   `home-data.ts`), only while call notes are on (T5-5), and its place is kept while that loads.
  * - **Your work:** one row for each project the person can see, in the side menu's order: its
  *   icon, its name, its status line (`AppModule.summary`) and an arrow. Each row is at least 72px
  *   tall and opens the project. A status line that can't load leaves the name and the arrow.
@@ -113,6 +113,33 @@ function QuickAction({ action }: { action: PhoneAction }) {
   )
 }
 
+/**
+ * One quick action in its place. One shown only while a switch is on (`onlyWhile`, like Log a call
+ * while call notes are on) keeps its place while the switch is on its way: the same face, unseen
+ * and out of reach, so nothing moves when it comes. Off, it isn't there.
+ */
+function ActionItem({ action }: { action: PhoneAction }) {
+  const item = (
+    <li className="flex min-w-0">
+      <QuickAction action={action} />
+    </li>
+  )
+  const OnlyWhile = action.onlyWhile
+  if (!OnlyWhile) return item
+  const waiting = (
+    <li aria-hidden="true" data-slot="action-waiting" className="invisible flex min-w-0">
+      <span className={ACTION}>
+        <Face action={action} />
+      </span>
+    </li>
+  )
+  return (
+    <Suspense fallback={waiting}>
+      <OnlyWhile waiting={waiting}>{item}</OnlyWhile>
+    </Suspense>
+  )
+}
+
 /** The quick actions in a row of three, each in its own place, under a title a screen reader says. */
 function QuickActions({ actions }: { actions: readonly PhoneAction[] }) {
   const titleId = useId()
@@ -123,9 +150,7 @@ function QuickActions({ actions }: { actions: readonly PhoneAction[] }) {
       </h2>
       <ul className="grid grid-cols-3 gap-2">
         {actions.map((action) => (
-          <li key={action.id} className="flex min-w-0">
-            <QuickAction action={action} />
-          </li>
+          <ActionItem key={action.id} action={action} />
         ))}
       </ul>
     </section>

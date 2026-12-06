@@ -1,9 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { ResolvedConfig } from 'vite'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   assetsAskedFor,
+  contourServiceWorker,
   describeBuild,
   filesUnder,
   serviceWorkerSource,
@@ -96,7 +98,43 @@ describe('reading a build', () => {
   })
 })
 
+/** The website's folder, where the plugin finds the worker's code (src/pwa/sw.js). */
+const FRONTEND = join(import.meta.dirname, '..', '..')
+
+/** The plugin's two steps, as Vite runs them at the end of a build into `dist`. */
+async function endOfBuild(dist: string, write: boolean): Promise<void> {
+  const plugin = contourServiceWorker()
+  const config = { root: FRONTEND, build: { outDir: dist, write } } as unknown as ResolvedConfig
+  const resolved = plugin.configResolved
+  const close = plugin.closeBundle
+  if (typeof resolved !== 'function' || typeof close !== 'object') {
+    throw new Error('The plugin no longer has its two steps.')
+  }
+  await resolved.call({} as never, config)
+  await close.handler.call({} as never)
+}
+
 describe('writing the worker', () => {
+  it('writes sw.js into a build that wrote its files', async () => {
+    const dist = aBuild()
+    await endOfBuild(dist, true)
+    expect(readFileSync(join(dist, 'sw.js'), 'utf8')).toMatch(/^const __BUILD__ = \{"version":/)
+  })
+
+  it('reads and writes nothing for a build that writes no files, like the bundle report (T5-5)', async () => {
+    // A fresh checkout: no dist at all, so there is nothing to read.
+    const fresh = mkdtempSync(join(tmpdir(), 'contour-fresh-'))
+    temporary.push(fresh)
+    const missing = join(fresh, 'dist')
+    await expect(endOfBuild(missing, false)).resolves.toBeUndefined()
+    expect(existsSync(join(missing, 'sw.js'))).toBe(false)
+    // An older build's dist: its worker stays as it was.
+    const dist = aBuild()
+    writeFileSync(join(dist, 'sw.js'), 'the older build’s worker')
+    await endOfBuild(dist, false)
+    expect(readFileSync(join(dist, 'sw.js'), 'utf8')).toBe('the older build’s worker')
+  })
+
   it('puts the build in front of the worker, as plain data the worker reads as __BUILD__', () => {
     const source = serviceWorkerSource('self.noop()', {
       version: 'abc',

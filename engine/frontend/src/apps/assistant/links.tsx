@@ -74,7 +74,7 @@ import { SwitchMark } from '@/components/ui/switch'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import { MenuCount } from '@/shell/menu-count'
-import type { CommandsProps } from '@/shell/nav'
+import type { CommandsProps, OnlyWhileProps } from '@/shell/nav'
 import { openCard } from './card/store'
 import { MEETINGS_PATH } from './paths'
 import { setKeepListening, useKeepListening } from './voice/keep-listening'
@@ -270,6 +270,18 @@ export function MicCheckHost() {
  */
 export const SpeakIcon = Mic
 export const LogCallIcon = NotebookPen
+
+/**
+ * The phone Home's Log a call shows only while call notes are on (PLAN-V33 T5-5), as Ctrl+K's
+ * entry does: off, its tap would land on "Call notes are switched off". While the switch is on its
+ * way, the action's place is kept, so nothing moves; off, or when it can't be read, nothing shows.
+ */
+export function CallNotesOn({ children, waiting }: OnlyWhileProps) {
+  const canSeeLogs = useCan('companies.call_logs')
+  const options = useCallNoteOptions(canSeeLogs)
+  if (options.data?.enabled === true) return children
+  return canSeeLogs && options.isPending ? waiting : null
+}
 
 /**
  * The top bar's mic button (choice 13): "Speak (V)" opens the voice bar, as V does, on every page.

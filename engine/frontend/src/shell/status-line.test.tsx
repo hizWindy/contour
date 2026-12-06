@@ -1,11 +1,12 @@
 /**
  * A project's status line (PLAN-V33 T5-1, choice 33), the rules on their own: the first fact with a
  * number above 0 shows, in bold, one and many read right, "Nothing new" with none, the room while a
- * fact before it loads, and no line when a read before it failed or there is nothing to say.
+ * fact before it loads, a fact that can't say skipped (T5-5), and no line when none is above 0 and
+ * one couldn't say, or there is nothing to say.
  */
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { countOf, statusOf, type StatusFact, type StatusWords } from './status-facts'
+import { countOf, listCount, statusOf, type StatusFact, type StatusWords } from './status-facts'
 import { StatusLine } from './status-line'
 
 const DEALS: StatusWords = {
@@ -59,10 +60,25 @@ describe('a status line (choice 33)', () => {
     expect(statusOf([fact(2), fact(undefined, CALLS)])).toMatchObject({ kind: 'fact' })
   })
 
-  it('has no line when a read before it failed, or with nothing to say', () => {
-    expect(statusOf([fact(null), fact(3, CALLS)])).toEqual({ kind: 'none' })
+  it('skips a fact that can’t say, a failed read or a list that says why it is empty (T5-5)', () => {
+    expect(statusOf([fact(null), fact(3, CALLS)])).toEqual({
+      kind: 'fact',
+      strong: '3 calls',
+      tail: 'prepped today',
+    })
+    expect(statusOf([fact(2), fact(null, CALLS)])).toMatchObject({ strong: '2 deals' })
+    // A fact after a skipped one still keeps the line's room while it loads.
+    expect(statusOf([fact(null), fact(undefined, CALLS)])).toEqual({ kind: 'pending' })
+  })
+
+  it('has no line, never "Nothing new", when none is above 0 and one couldn’t say', () => {
+    expect(statusOf([fact(null)])).toEqual({ kind: 'none' })
+    expect(statusOf([fact(null), fact(0, CALLS)])).toEqual({ kind: 'none' })
     expect(statusOf([fact(0), fact(null, CALLS)])).toEqual({ kind: 'none' })
-    expect(statusOf([fact(2), fact(null, CALLS)])).toMatchObject({ kind: 'fact' })
+    expect(statusOf([fact(null), fact(null, CALLS)])).toEqual({ kind: 'none' })
+  })
+
+  it('has no line with nothing to say', () => {
     expect(statusOf([])).toEqual({ kind: 'none' })
   })
 
@@ -76,6 +92,22 @@ describe('a status line (choice 33)', () => {
     expect(
       countOf<typeof page>({ data: undefined, isError: false }, (data) => data.total),
     ).toBeUndefined()
+  })
+
+  it('can’t count a list that is empty and says why, so it has no line (T5-5)', () => {
+    const why = 'Your account has no HubSpot user, so Me is empty.'
+    expect(listCount(0, why)).toBeNull()
+    expect(listCount(0, null)).toBe(0)
+    expect(listCount(0, '')).toBe(0)
+    expect(listCount(2, why)).toBe(2)
+    const empty = { total: 0, sentence: why }
+    expect(
+      statusOf([
+        fact(
+          countOf({ data: empty, isError: false }, (data) => listCount(data.total, data.sentence)),
+        ),
+      ]),
+    ).toEqual({ kind: 'none' })
   })
 })
 

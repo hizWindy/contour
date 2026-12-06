@@ -16,7 +16,7 @@
  * Home's quick actions' icons, whose squares are there without them (PLAN-V33 T5-2).
  */
 import { lazy, type ComponentType } from 'react'
-import type { CommandsProps } from '@/shell/nav'
+import type { CommandsProps, OnlyWhileProps } from '@/shell/nav'
 
 export const loadAssistantLinks = () => import('./links')
 export const loadHomeCard = () => import('./home-card')
@@ -74,4 +74,9 @@ export const SpeakIcon = late<Links, { className?: string }>(
 export const LogCallIcon = late<Links, { className?: string }>(
   loadAssistantLinks,
   (links) => links.LogCallIcon,
+)
+// Log a call only while call notes are on (PLAN-V33 T5-5): its place is kept while this loads.
+export const CallNotesOn = late<Links, OnlyWhileProps>(
+  loadAssistantLinks,
+  (links) => links.CallNotesOn,
 )

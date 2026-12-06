@@ -39,6 +39,7 @@ import {
   AssistantAccountItems,
   AssistantCommands,
   AssistantHomeCard,
+  CallNotesOn,
   LogCallIcon,
   SpeakButton,
   SpeakIcon,
@@ -178,7 +179,8 @@ export const ASSISTANT: AppModule = {
   // 32): its frame is here, its number and sheet load late.
   phoneToday: NeedsYouPhone,
   // The phone Home's quick actions (PLAN-V33 choice 34): Speak first, Navy, as V does (not for a
-  // Viewer, choice 18); Log a call takes Start a run's place when that is hidden (TBC, A3).
+  // Viewer, choice 18); Log a call takes Start a run's place when that is hidden (TBC, A3), while
+  // call notes are on.
   phoneActions: [
     {
       id: 'speak',
@@ -196,6 +198,8 @@ export const ASSISTANT: AppModule = {
       features: ['companies.call_logs'],
       write: true,
       inPlaceOf: 'start-run',
+      // Only while call notes are on, as Ctrl+K's entry (PLAN-V33 T5-5).
+      onlyWhile: CallNotesOn,
       to: LOG_A_CALL_HREF,
     },
   ],

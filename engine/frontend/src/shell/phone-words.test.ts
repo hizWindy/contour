@@ -4,9 +4,9 @@
  * the phone Home, word for word, so a change to them is made on purpose: Needs you today and its
  * big number, the quick actions, Your work, each project's status line, and the Menu.
  *
- * It also reads every piece of text in Part 5's files (`test/plan-words.ts`, the pattern of Part
- * 2's `voice-words.test.ts`), and fails on a deal's rating by its colour (like "Red"), a fact id
- * like "C1", and any ranking of people.
+ * It also reads every piece of text in Part 5's files (`test/page-words.ts`, which Part 3's words
+ * test uses too), and fails on a deal's rating by its colour (like "Red"), a fact id like "C1", and
+ * any ranking of people.
  */
 import { describe, expect, it } from 'vitest'
 import { thingsLine, thingsNeedYou, thingsNoun } from '@/apps/assistant/needs-you-lines'
@@ -23,15 +23,7 @@ import { START_A_RUN } from '@/apps/lead-finder/home-words'
 import { LEADS_WORTH_A_LOOK } from '@/apps/lead-finder/status'
 import { REPORTS_BEING_WRITTEN, REPORTS_READY_THIS_WEEK } from '@/apps/research/status'
 import { SPEAK as TOP_BAR_SPEAK } from '@/apps/assistant/voice/words'
-import {
-  collect,
-  FACT_ID,
-  isAppSource,
-  saysColour,
-  saysRanking,
-  textsOf,
-  where,
-} from '@/test/plan-words'
+import { appFiles, NEVER_SAID, textsOf, where } from '@/test/page-words'
 import { YOUR_WORK } from './home-words'
 import { NOTHING_NEW, statusOf, type StatusWords } from './status-facts'
 
@@ -67,7 +59,7 @@ const PART_5_FILES = [
   'apps/dashboards/summary.tsx',
 ]
 
-const files = [...PART_5_FILES, ...collect('components/bottom-sheet')].filter(isAppSource).sort()
+const files = appFiles(['components/bottom-sheet'], PART_5_FILES)
 const texts = files.flatMap(textsOf)
 
 /** A status line in plain words, with its bold part in stars: "**2 deals** need a next step". */
@@ -159,11 +151,7 @@ describe('what the phone Home never says', () => {
     }
   })
 
-  it.each([
-    { what: 'a deal’s rating by its colour', says: saysColour },
-    { what: 'a fact id like C1', says: (text: string) => FACT_ID.test(text) },
-    { what: 'a ranking of people', says: saysRanking },
-  ])('never says $what', ({ says }) => {
+  it.each(NEVER_SAID)('never says $what', ({ says }) => {
     expect(texts.filter(({ text }) => says(text)).map(where)).toEqual([])
   })
 })
