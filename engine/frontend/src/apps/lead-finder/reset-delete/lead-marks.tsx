@@ -54,7 +54,10 @@ function stop(event: { stopPropagation: () => void }): void {
   event.stopPropagation()
 }
 
-/** "Deleted" alone, as the lead card's header shows it: the card has no Restore. */
+/**
+ * "Deleted" alone: the lead card's header, a deleted run's leads on its page (the card and that
+ * list have no Restore), and a deleted run's mark on the Runs page.
+ */
 export function DeletedMark() {
   return (
     <Badge variant="outline">

@@ -7,14 +7,15 @@
  * In a table row, Restore stops the row's own click, which would open the run. It sends once at a
  * time (`useOnce`), and its mark goes once it is done, so the focus goes to `focusAfter`.
  */
-import { RotateCcw, Trash2, Undo2 } from 'lucide-react'
+import { RotateCcw, Undo2 } from 'lucide-react'
 import type { Run } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import type { FocusTargets } from './focus'
+import { DeletedMark } from './lead-marks'
 import { useRunActions } from './use-actions'
 import { useOnce } from './use-once'
-import { DELETED, resetLabel, RESTORE, restoreDeletedLabel, restoreResetLabel } from './words'
+import { resetLabel, RESTORE, restoreDeletedLabel, restoreResetLabel } from './words'
 
 /** Stops the row's own click (which opens the run) when a button in it is pressed. */
 function stop(event: { stopPropagation: () => void }): void {
@@ -26,15 +27,6 @@ export function ResetMark({ at, by }: { at: string; by?: string | null }) {
     <Badge variant="outline">
       <RotateCcw aria-hidden="true" />
       {resetLabel(at, by)}
-    </Badge>
-  )
-}
-
-export function DeletedMark() {
-  return (
-    <Badge variant="outline">
-      <Trash2 aria-hidden="true" />
-      {DELETED}
     </Badge>
   )
 }
