@@ -6,8 +6,9 @@ is on by default, every day at 6:00 am Melbourne time, so the company list is ne
 changed), `full` or `changes`.
 
 The others: the sign-in records' clean-up (core/auth/records.py), Property Daily's two jobs
-(core/sources/jobs.py) and Core Signal's monthly tracking (core/coresignal/tracking.py, PLAN-V30
-T2-3), each in its own module.
+(core/sources/jobs.py), the newsletters' read (core/sources/newsletters/jobs.py, PLAN-V34 T3-2)
+and Core Signal's monthly tracking (core/coresignal/tracking.py, PLAN-V30 T2-3), each in its own
+module.
 """
 
 from datetime import time
@@ -28,6 +29,7 @@ from core.schedules.jobs import (
     JobSpec,
 )
 from core.sources.jobs import SOURCE_JOBS
+from core.sources.newsletters.jobs import JOB as NEWSLETTERS_JOB
 
 HUBSPOT_SYNC = "core.hubspot_sync"
 MODES = ("auto", "full", "changes")
@@ -108,5 +110,6 @@ CORE_JOBS = (
     ),
     SIGN_IN_RECORDS_JOB,  # deletes nothing until Levi's OK (PLAN-V26 T3-4)
     *SOURCE_JOBS,  # Property Daily's feed and lease endings (PLAN-V16 T2-7), both off
+    NEWSLETTERS_JOB,  # the newsletters' RSS files, weekday mornings (PLAN-V34 T3-2), off
     TRACKING_JOB,  # Core Signal's monthly tracking (PLAN-V30 T2-3), off
 )

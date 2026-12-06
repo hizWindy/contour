@@ -4,8 +4,13 @@
   (`types.py`), saved once: `record_key` is a hash of the fields that say which fact it is, so
   reading the same item again changes nothing. `company_key` is the company's name cleaned the way
   HubSpot matching cleans it (`clean_name`). `via` says how it came: the daily feed, the lease
-  endings view, or a lookup of one company. `ref` is the tool's own id for the item, like
+  endings view, a lookup of one company, or a newsletter's RSS file (`rss`, PLAN-V34: source
+  `newsletter`, made from the headlines in T3-3). `ref` is the tool's own id for the item, like
   `report:1965`.
+- `core.newsletter_items` (PLAN-V34 T3-2): each item of a newsletter's RSS or Atom file, kept once
+  by its link: the outlet's id (`newsletters/outlets.yaml`), the title, the link, the item's date,
+  a plain-text summary of at most 500 characters, when we read it, and when Claude read its
+  headline (empty until then, T3-3). Emails and phone numbers are hidden before it is saved.
 - `core.property_lookups`: the 30-day memory. One row for each tool and company: when we last
   asked the tool live, what it said, and how many records it gave.
 - `core.source_reads`: one row for every page a tool served us: the kind of page, when, how it
@@ -39,9 +44,16 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from core.db.base import CORE_SCHEMA, Base
 
-SOURCES = ("property_daily", "arealytics")
+SOURCES = ("property_daily", "arealytics")  # the tools, in every table here
+# PLAN-V34 T3-2: a record can also come from a newsletter, read by RSS. The tools' own tables
+# (lookups, pages read, state) keep the two tools only.
+RECORD_SOURCES = (*SOURCES, "newsletter")
 KINDS = ("lease", "move", "requirement", "fitout", "building", "occupier", "news")
-VIAS = ("feed", "lease_endings", "lookup")
+VIAS = ("feed", "lease_endings", "lookup", "rss")
+# A newsletter item's limits (PLAN-V34 choice 22). The reader cuts and checks to these.
+ITEM_TITLE_MAX = 300
+ITEM_SUMMARY_MAX = 500
+ITEM_LINK_MAX = 2000  # a longer link can't sit in the unique index, and is never a real item's
 LOOKUP_STATUSES = ("found", "not_found", "error")
 # How a page went. `ok` and `not_found` are good reads; the rest are problems. The stop rules
 # (core.browser.stops) pause the tool for `captcha`, `lockout`, `forbidden`, `rate_limited` and
@@ -68,7 +80,7 @@ def _in_list(column: str, values: tuple[str, ...]) -> str:
 class PropertyRecordRow(Base):
     __tablename__ = "property_records"
     __table_args__ = (
-        CheckConstraint(_in_list("source", SOURCES), name="source"),
+        CheckConstraint(_in_list("source", RECORD_SOURCES), name="source"),
         CheckConstraint(_in_list("kind", KINDS), name="kind"),
         CheckConstraint(_in_list("via", VIAS), name="via"),
         CheckConstraint("area_m2 IS NULL OR area_m2 >= 0", name="area_m2"),
@@ -102,6 +114,37 @@ class PropertyRecordRow(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )
+
+
+class NewsletterItem(Base):
+    """One item of a newsletter's RSS or Atom file (PLAN-V34 T3-2, choice 22), kept once by its
+    link. The text is plain, cut to its limit, with emails and phone numbers hidden."""
+
+    __tablename__ = "newsletter_items"
+    __table_args__ = (
+        CheckConstraint(f"char_length(title) BETWEEN 1 AND {ITEM_TITLE_MAX}", name="title"),
+        CheckConstraint(f"char_length(summary) <= {ITEM_SUMMARY_MAX}", name="summary"),
+        CheckConstraint(
+            f"link ~ '^https?://' AND char_length(link) <= {ITEM_LINK_MAX}", name="link"
+        ),
+        UniqueConstraint("link", name="uq_newsletter_items_link"),
+        # An outlet's items in the last 30 days (Admin's list, T3-4), and its new ones.
+        Index("ix_newsletter_items_outlet_read_at", "outlet", "read_at"),
+        {"schema": CORE_SCHEMA},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(SaUuid, primary_key=True, default=uuid.uuid4)
+    outlet: Mapped[str] = mapped_column(String(40))  # the outlet's id in outlets.yaml
+    title: Mapped[str] = mapped_column(Text)
+    link: Mapped[str] = mapped_column(Text)  # the item's page: how an item is kept once
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # its date
+    summary: Mapped[str] = mapped_column(Text, server_default=text("''"))  # plain text, or ''
+    read_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )  # when the reader first saved it
+    # When Claude read its headline for companies (T3-3). Empty until then, so an item a stopped
+    # or capped read missed is read the next time.
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PropertyLookup(Base):

@@ -429,6 +429,22 @@ CORE_TABLES: Final = (
         search=("company", "city"),
         newest="looked_up_at",
     ),
+    DataTable(  # PLAN-V34 T3-2: each item of a newsletter's RSS file, kept once by its link
+        "core.newsletter_items",
+        "Newsletter items",
+        SOURCES,
+        (
+            C("outlet", "Newsletter"),
+            C("title", "Headline"),
+            C("published_at", "Published"),
+            C("summary", "Summary"),
+            C("link", "Link"),
+            C("read_at", "Read"),
+            C("checked_at", "Read by Claude"),
+        ),
+        search=("outlet", "title"),
+        newest="read_at",
+    ),
     DataTable(
         "core.source_reads",
         "Pages read",

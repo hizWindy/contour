@@ -62,7 +62,13 @@ from core.prefs.models import Setting, UserPref
 from core.runs.models import Run, RunEvent
 from core.schedules.models import Schedule
 from core.searches.models import SearchLog
-from core.sources.models import PropertyLookup, PropertyRecordRow, SourceRead, SourceState
+from core.sources.models import (
+    NewsletterItem,
+    PropertyLookup,
+    PropertyRecordRow,
+    SourceRead,
+    SourceState,
+)
 from tests.conftest import CHECKPOINT_SETUP_LOCK, LANGGRAPH_SCHEMA, TEST_TABLES
 
 if TYPE_CHECKING:
@@ -174,6 +180,11 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
                 ),
                 SourceRead(source="property_daily", kind="report", ok=True, outcome="ok", ms=900),
                 SourceState(source="property_daily"),
+                NewsletterItem(  # PLAN-V34 T3-2
+                    outlet="sample_news",
+                    title="Northwind Advisory to double its Perth team",
+                    link="https://news.example.test/northwind-advisory",
+                ),
             ]
         )
         await db_session.flush()
