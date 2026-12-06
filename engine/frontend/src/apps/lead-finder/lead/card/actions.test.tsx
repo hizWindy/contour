@@ -1,7 +1,8 @@
 /**
  * The action row (PLAN-V34 T4-3, choice 25): Send to HubSpot first, the card's one Navy button,
- * until the lead is sent, then "In HubSpot ↗", a link; Watch, Reject and Re-check after it; the
- * mark on the right; and a Viewer's view. (Delete comes with Part 1's route, after Re-check.)
+ * until the lead is sent, then "In HubSpot" with an arrow, a link; Watch, Reject and Re-check
+ * after it; the mark on the right; and a Viewer's view. (Delete comes with Part 1's route, after
+ * Re-check.)
  */
 import { screen, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
@@ -84,14 +85,16 @@ describe('the action row (PLAN-V34 T4-3)', () => {
     expect(screen.queryByRole('link', { name: 'Print the profile' })).toBeNull()
   })
 
-  it('makes "In HubSpot ↗" a link to the record once the lead is sent, and nothing Navy', async () => {
+  it('makes "In HubSpot" a link to the record once the lead is sent, and nothing Navy', async () => {
     openCard(fullLead({ status: 'sent', tier: 'A' }), {
       [`${BASE}/hubspot`]: makeWrite({ status: 'done', hubspot_url: RECORD }),
     })
     const link = await screen.findByRole('link', { name: 'In HubSpot, opens in a new tab' })
     expect(link).toHaveAttribute('href', RECORD)
     expect(link).toHaveAttribute('target', '_blank')
-    expect(link).toHaveTextContent('In HubSpot ↗')
+    expect(link).toHaveTextContent(/^In HubSpot, opens in a new tab$/)
+    // The arrow is Lucide's icon, not a character: DESIGN.md has no emoji.
+    expect(link.querySelector('svg.lucide-arrow-up-right')).not.toBeNull()
     expect(screen.queryByRole('button', { name: 'Send to HubSpot' })).toBeNull()
     expect(navy()).toEqual([])
     expect(screen.getByRole('link', { name: 'Print the profile' })).toBeInTheDocument()

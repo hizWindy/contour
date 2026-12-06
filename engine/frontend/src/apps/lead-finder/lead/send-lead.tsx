@@ -5,11 +5,13 @@
  * written until a person confirms. A send that didn't finish keeps the button, to try the rest
  * again.
  *
- * Once the lead is in HubSpot, the button becomes "In HubSpot ↗", a link to the record that opens
- * in a new tab, and no button on the card is Navy. Someone with no HubSpot user sees "In HubSpot"
- * without the link (PLAN-V23 T3-4). Only someone who may send sees the button.
+ * Once the lead is in HubSpot, the button becomes "In HubSpot" with an arrow up and to the right,
+ * a link to the record that opens in a new tab, and no button on the card is Navy. The arrow is
+ * Lucide's icon, not the plan's arrow character: DESIGN.md has no emoji, and its lint reads that
+ * character as one. Someone with no HubSpot user sees "In HubSpot" without the link (PLAN-V23
+ * T3-4). Only someone who may send sees the button.
  */
-import { CircleCheck, Send } from 'lucide-react'
+import { ArrowUpRight, CircleCheck, Send } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useLeadHubSpot, usePreviewLeadHubSpot, useSendLeadHubSpot } from '@/api/hooks'
@@ -44,7 +46,8 @@ function InHubSpot({ href, className }: { href: string | null; className?: strin
   return (
     <Button asChild variant="outline" className={className}>
       <a data-slot="in-hubspot-sent" href={href} target="_blank" rel="noopener noreferrer">
-        In HubSpot<span aria-hidden="true"> ↗</span>
+        In HubSpot
+        <ArrowUpRight aria-hidden="true" />
         <span className="sr-only">, opens in a new tab</span>
       </a>
     </Button>

@@ -1,7 +1,7 @@
 /**
  * The lead card's action row, under the strip (PLAN-V34 T4-3, choice 25): Send to HubSpot first,
- * the card's one Navy button ("In HubSpot ↗" once sent, `../send-lead.tsx`), then Watch, Reject
- * (with a reason) and Re-check, and Print the profile for a Tier A lead. The mark sits on the
+ * the card's one Navy button ("In HubSpot" and an arrow once sent, `../send-lead.tsx`), then
+ * Watch, Reject (with a reason) and Re-check, and Print the profile for a Tier A lead. The mark sits on the
  * right: Would call and Wouldn't call (PLAN-V29 T1-4, `../../marks.tsx`; they were Useful and Not
  * useful). On a phone the buttons are a grid of two columns, Send to HubSpot across both.
  *
