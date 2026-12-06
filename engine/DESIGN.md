@@ -102,7 +102,7 @@ Where a company came from (From HubSpot, Found, Typed) is a quiet mark, not a ba
 | Tables, forms and menus | 0.875rem (14px) | 400, and 600 for headers |
 | Labels and captions | 0.8125rem (13px) | 400 |
 | Home only: the greeting and a card's one number (`text-display`) | 2.25rem (36px) | 600 |
-| Home only: the Lead Finder's count of good leads (`text-figure`) | 4rem (64px) | 400 |
+| Home only: the Lead Finder's count of good leads, and on a phone the big number of things that need you today (`text-figure`) | 4rem (64px) | 400 |
 
 Sizes are in rem, so browser zoom works. Nothing is smaller than 13px. Sentence case everywhere, with no all-caps labels.
 
@@ -129,7 +129,7 @@ Sizes are in rem, so browser zoom works. Nothing is smaller than 13px. Sentence 
   - **On a phone** (under 640px, `shell/phone-home.tsx`, PLAN-V33 T5-2, choices 30 to 34; built and waiting for Al-khair's look, **TBC** A1 to A5), Home is its own page, top to bottom:
     - **The top row:** the account menu, "Contour" and search (the top bar's own, so they open the same menus).
     - **The date and the greeting,** as on a laptop.
-    - **Needs you today:** the big number of things ("4 things", in the figure type), the line that names them, and a sheet with the top 3. It counts Next up's list without the company, so it never disagrees with Today. A screen reader hears "4 things need you today". With nothing, or only a company, there is no number.
+    - **Needs you today:** the big number of things ("4 things", in `text-figure`), the line that names them, and a sheet with the top 3. It counts Next up's list without the company, so it never disagrees with Today. A screen reader hears "4 things need you today". With nothing, or only a company, there is no number.
     - **Three quick actions:** 64px squares with the 10px corner (not circles, no pills: **TBC** A4), each with its name under it. Speak is Navy, the page's one Navy button; Find a company and Start a run are Stone with a thin border. Log a call takes Start a run's place when that is hidden (A3). Each shows only to someone it is open to.
     - **Your work:** a row for each project the person can see, in the side menu's order, at least 72px tall: its icon, its name, its status line and an arrow.
     - **Runs and cost,** for the Platform admin only. "To be developed" is in the Menu at the bottom of the page.
