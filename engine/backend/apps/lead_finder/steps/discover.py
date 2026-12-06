@@ -179,7 +179,7 @@ def discover_request(rules: LeadFinderRules, slice_: Slice, since_days: int, tod
         "city": slice_.city,
         "area": area_text(rules, slice_.city, slice_.area),
         "year": today.year,
-        "month_year": today.strftime("%B %Y"),
+        "month_year": rules.queries.month_year(today),  # nothing while month words are off
         "company": "",
     }
     # The sweep's searches (PLAN-V21 T1-3): the sign's own in sweep 1; the source groups Levi names

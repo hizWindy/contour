@@ -331,8 +331,9 @@ class _Discovery(Strict):
         default_factory=list,
         max_length=INDUSTRIES_MAX,
         description=(
-            "Used by mode discovery only (PLAN-V29 T2-2). Levi's top industries to search, by id "
-            "(`industries` in the run options), each once. Each makes one more discovery request "
+            "Used by mode discovery only (PLAN-V29 T2-2). The industries to search, by id "
+            "(`industries` in the run options), each once: Levi's top 5, then 10 more, best first "
+            "(PLAN-V34 T2-3), so 15 at most. Each makes one more discovery request "
             "in each place: its companies hiring the roles it hires when it grows. Empty or left "
             "out: none. An automatic run searches all of them, whatever its schedule saved. When "
             "they don't all fit the run's search cap, the run keeps the first ones in the rules' "

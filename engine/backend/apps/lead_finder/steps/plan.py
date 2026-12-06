@@ -16,11 +16,12 @@ Levi's source groups for them (2), the signs by sector group (3) and the signs b
 `make_slices(params, rules, sweep)` gives one slice for each city and sign in every sweep; the
 sweep only changes the searches its request suggests (`sweep_searches`).
 
-**Industries** (PLAN-V29 T2-2, choice 12, TBC with Levi, L4). Each of Levi's top industries a run
-picks (`params.industries`) is one more slice in each place, in sweep 1 only: its companies hiring
-the roles it hires when it grows (queries.yaml `industries`). The run's search cap still holds:
-when the industries don't all fit it, `within_search_cap` keeps the first ones in the rules' order
-and says which it left out. The signs always come first.
+**Industries** (PLAN-V29 T2-2, choice 12, TBC with Levi, L4). Each industry a run picks
+(`params.industries`: Levi's top 5, then ten more since PLAN-V34 T2-3) is one more slice in each
+place, in sweep 1 only: its companies hiring the roles it hires when it grows (queries.yaml
+`industries`). The run's search cap still holds: when the industries don't all fit it,
+`within_search_cap` keeps the first ones in the rules' order and says which it left out. The signs
+always come first.
 """
 
 import re
@@ -255,7 +256,8 @@ def sweep_searches(rules: LeadFinderRules, slice_: Slice, values: dict[str, obje
 
     `values` holds what every template may use ({city}, {area}, {year}, {month_year} and an empty
     {company}); this adds {sector} and {terms} where a sweep needs them. Nothing here comes from
-    what a search found, so a page can't steer another search.
+    what a search found, so a page can't steer another search. An empty value, like {month_year}
+    while month words are off (PLAN-V34 choice 16), leaves no gap: each search's spaces are tidied.
     """
     sign = slice_.trigger_id
     wording = rules.queries.sweeps
@@ -265,27 +267,32 @@ def sweep_searches(rules: LeadFinderRules, slice_: Slice, values: dict[str, obje
         if industry is None:
             return []
         filled = {**values, "industry": industry.words, "roles": industry.roles_text}
-        return [template.format(**filled) for template in industries.searches]
+        return [_filled(template, filled) for template in industries.searches]
     if slice_.sweep == 1:
-        return [template.format(**values) for template in rules.queries.discovery[sign]]
+        return [_filled(template, values) for template in rules.queries.discovery[sign]]
     if slice_.sweep == 2:
         templates = [
             *(t for group in rules.queries.groups_for_sign(sign) for t in group.discovery),
             *wording.sources.get(sign, []),
         ]
-        return [template.format(**values) for template in templates]
+        return [_filled(template, values) for template in templates]
     terms = wording.terms.get(sign) or sign.replace("_", " ")
     if slice_.sweep == 3:
         return [
-            template.format(**{**values, "sector": group.words, "terms": terms})
+            _filled(template, {**values, "sector": group.words, "terms": terms})
             for group in wording.sector_groups
             for template in wording.sectors
         ]
     return [
-        template.format(**{**values, "area": place, "terms": terms})
+        _filled(template, {**values, "area": place, "terms": terms})
         for place in sweep_places(rules, slice_)
         for template in wording.areas
     ]
+
+
+def _filled(template: str, values: dict[str, object]) -> str:
+    """One search, filled in, with single spaces and none at either end."""
+    return " ".join(template.format(**values).split())
 
 
 def watchlist_batches[T](items: Sequence[T], size: int = WATCHLIST_BATCH_SIZE) -> list[list[T]]:

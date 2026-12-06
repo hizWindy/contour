@@ -1816,7 +1816,7 @@ def _angle_prompt(angle: SearchAngle, job: Job) -> str:
         "city": city,
         "area": city,
         "year": job.today.year,
-        "month_year": job.today.strftime("%B %Y"),
+        "month_year": job.rules.queries.month_year(job.today),  # nothing while month words are off
     }
     templates = job.rules.queries.company[angle]
     # Levi's source groups for this angle (PLAN-V16 T1-7): the sites he names
@@ -1824,7 +1824,7 @@ def _angle_prompt(angle: SearchAngle, job: Job) -> str:
         *templates,
         *(t for group in job.rules.queries.groups_for_angle(angle) for t in group.company),
     ]
-    examples = "\n".join(f"- {t.format(**values)}" for t in templates)
+    examples = "\n".join(f"- {' '.join(t.format(**values).split())}" for t in templates)
     return (
         f"{_hints(job)}{_property_hints(job)}\n\n"
         f"Angle: {angle}. Find facts about {ANGLE_FOCUS[angle]}.\n"

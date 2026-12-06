@@ -4,6 +4,11 @@
 # Every trigger in criteria.yaml needs at least one discovery template.
 # The areas and the wording are first drafts (TBC). The hand-test will show what works.
 
+# Month words (PLAN-V34 T2-2, choice 16): true fills {month_year} with today's month, like
+# "December 2026", as before. false leaves it out, so no search carries month words. TBC: the paid
+# test set at the laptop runs both ways (M1), and the better one stays.
+month_words: true
+
 areas:
   Melbourne:
     cbd: [Melbourne CBD, Docklands, Southbank]
@@ -58,46 +63,53 @@ areas:
 # opened comes too late: the company has probably chosen its fitout (Budget Direct, 6 Nov).
 # PLAN-V29 T1-1 (Levi, 23 Nov): look for companies thinking about space (outgrowing it, reviewing
 # options, a lease ending, hiring), never for ones that have signed a lease or moved.
+# PLAN-V34 T2-2 (choice 15, Al-khair, 6 Dec): the words Australian business news writes, like "to
+# create 200 jobs", "eyeing a new HQ", "sqm", "under one roof", "hub", "Asia Pacific headquarters",
+# "weighing a move", "shortlisted", "capital raising", "placement", "redevelopment", "vacant
+# possession" and "fit-out", in place of words news rarely writes, like "outgrowing its head office
+# reviewing options". Each sign still makes one request: its searches (3 at most) are suggestions
+# inside it, so the cost stays the same. TBC: the paid test set at the laptop (M1).
 discovery:
   lease_ending:
-    - "{city} office lease expiry {year} tenant"
-    - "{city} company outgrowing its head office reviewing options {year}"
-    - "{city} office lease renewal refurbishment"
+    - "{city} office tenant lease expires {year} weighing a move"
+    - "{city} building redevelopment tenants vacant possession {year}"
+    - "{city} tenant lease renewal office refurbishment fit-out {year}"
   merger_or_takeover:
     - "{city} company merger announced {month_year}"
-    - "ASX takeover {city} headquartered company"
+    - "ASX takeover offer {city}-based company {year}"
   big_new_contract:
     - "{city} company wins major contract {month_year}"
-    - "{city} contract awarded expansion jobs"
+    - "{city} company awarded contract to create 200 jobs {year}"
   fast_growth:
     - "{city} company expansion hiring {year}"
     - "{city} fastest growing companies {year}"
-    - "{city} company plans to double staff {year}"
+    - "{city} company expansion to create 200 jobs {year}"
   # PLAN-V9 B3: an overseas company opening its first or a much bigger office here (Levi, 5 Nov)
   new_to_australia:
-    - "international company plans to open Australian office {city} {year}"
-    - "{city} global firm plans Australian headquarters {year}"
-    - "overseas company plans to expand to {city} new office jobs {year}"
+    - "global company plans Asia Pacific headquarters {city} {year}"
+    - "overseas company plans Australian hub {city} new jobs {year}"
+    - "international company plans to expand into Australia {city} office {year}"
   # PLAN-V9 B4: one search for each booming industry (Levi, 2 Nov: energy transition, defence and
   # some mining; which kinds of mining is TBC). To add an industry, add a line here. No code change.
   hot_industry_growth:
-    - "{city} energy transition company expansion {year}"
-    - "{city} defence contractor plans new office {year}"
-    - "{city} critical minerals company expansion {year}"
+    - "{city} energy transition company expansion to create jobs {year}"
+    - "{city} defence contractor plans new hub {year}"
+    - "{city} critical minerals company head office expansion {year}"
   # PLAN-V16 T1-4 (Levi's section 4): a capital raise, a tenant advisor and a growth list. Their
   # sources are in his section 7 (AFR, SmartCompany, Startup Daily, Crunchbase, leasing news).
   capital_raise:
-    - "{city} company raises Series B funding {year}"
-    - "{city} private equity investment growth capital {month_year}"
-    - "{city} company IPO plans ASX listing {year}"
+    - "{city} company raises Series B funding to expand {year}"
+    - "ASX {city} company capital raising placement to fund growth {month_year}"
+    - "{city} company private equity investment or IPO growth plans {year}"
   tenant_advisor:
-    - "{city} company appoints tenant representative office search {year}"
-    - "{city} company seeking new office space leasing {month_year}"
+    - "{city} company eyeing a new HQ sqm {year}"
+    - "{city} tenant shortlisted buildings for new office {month_year}"
+    - "{city} tenant rep agent looking for office space sqm {year}"
   growth_list:
     - "AFR Fast 100 {year} {city} company"
     - "Deloitte Technology Fast 50 {year} {city}"
   office_consolidation:
-    - "{city} company consolidating offices into one headquarters"
+    - "{city} company plans to bring its offices under one roof {year}"
   return_to_office:
     - "{city} company return to office mandate {year}"
   restructure:
@@ -109,14 +121,14 @@ discovery:
     - "{city} company launches new business unit {month_year}"
   new_facility:
     - "{city} company plans new engineering or manufacturing facility with offices {year}"
-    - "{city} planned project facility headquarters office {year}"
+    - "{city} company plans new headquarters and innovation hub {year}"
   underperforming_workplace:
-    - "{city} company office underused workplace review {year}"
+    - "{city} company sublease surplus office space workplace review {year}"
     - "{city} company business downturn restructure offices {month_year}"
   culture_change:
     - "{city} company culture change program {year}"
   hiring_push:
-    - "{city} company hiring push {year}"
+    - "{city} company hiring spree {year}"
 
 # Levi's top 5 industries (PLAN-V29 T2-2, choice 12; Levi, 23 Nov: "our top five industries ... make
 # sure it picks up every trigger in those industries", like the roles a company hires when its
@@ -127,12 +139,17 @@ discovery:
 # When they don't all fit the run's search cap, the plan keeps the first ones in this order.
 # The first three are hot_industry_growth's (Levi, 2 Nov). The last two are priority sectors that
 # are tier 1 in the Target Customer Profile and hire for a growing project pipeline (our choice).
+# PLAN-V34 T2-3 (choice 17, Al-khair, 6 Dec): ten more after Levi's five, in order of value, so a
+# search cap that cuts from the end cuts the weakest first. Levi hears of the 15 (L2). The priority
+# sectors in criteria.yaml don't change: the first six fit sectors already there, and the last four
+# have no sector until Levi says yes (L2), so a company they find scores by the sector its research
+# files it in, as today. Their words and roles are our first draft (TBC).
 industries:
   sign: fast_growth # hiring as it grows
   searches:
     - "{city} {industry} company hiring {roles} {year}"
     - "SEEK {city} {industry} jobs {roles} {month_year}"
-    - "{city} {industry} company project pipeline expansion new jobs {year}"
+    - "{city} {industry} company expansion new hub to create jobs {year}"
   top:
     - id: energy_transition
       label: Energy transition
@@ -159,6 +176,54 @@ industries:
       words: technology or telecommunications
       sector: Technology and telecommunications
       roles: [software engineers, data engineers, network engineers, product managers]
+    # Al-khair's ten more (PLAN-V34 choice 17), best first
+    - id: insurance_finance
+      label: Insurance, super funds and mid-tier finance
+      words: insurance, superannuation or funds management
+      sector: Selected financial and corporate services
+      roles: [actuaries, underwriters, claims managers, risk and compliance analysts]
+    - id: professional_services # not legal: law firms are left out (exclusions in criteria.yaml)
+      label: Professional services and ESG consulting
+      words: accounting, consulting or ESG advisory
+      sector: Other corporate professional services
+      roles: [auditors, tax advisers, management consultants, sustainability analysts]
+    - id: ai_data
+      label: AI and data
+      words: AI or data analytics
+      sector: Technology and telecommunications
+      roles: [machine learning engineers, data scientists, data engineers, AI product managers]
+    - id: cyber_security
+      label: Cyber security
+      words: cyber security
+      sector: Technology and telecommunications
+      roles: [security analysts, security engineers, penetration testers, incident response analysts]
+    - id: data_centres
+      label: Data centres
+      words: data centre
+      sector: Technology and telecommunications
+      roles: [data centre engineers, critical facilities managers, electrical engineers, project managers]
+    - id: fintech_payments
+      label: Fintech and payments
+      words: fintech or payments
+      sector: Technology and telecommunications # or financial services: the code reads neither (TBC)
+      roles: [software engineers, payments specialists, risk and compliance analysts, product managers]
+    # The last four have no priority sector until Levi says yes (L2)
+    - id: clinical_medtech
+      label: Clinical research and medtech
+      words: clinical research or medtech
+      roles: [clinical research associates, regulatory affairs specialists, biomedical engineers, quality managers]
+    - id: shared_services # often in regional cities
+      label: Shared services and contact centres
+      words: shared services or contact centre
+      roles: [customer service consultants, contact centre team leaders, accounts payable officers, payroll officers]
+    - id: major_projects # like the building work for Brisbane's 2032 Olympic Games
+      label: Major projects, like the 2032 Olympic Games
+      words: major projects
+      roles: [project managers, quantity surveyors, town planners, cost managers]
+    - id: mets
+      label: Mining services and technology (METS)
+      words: mining equipment, technology and services
+      roles: [automation engineers, field service engineers, mining software developers, project engineers]
 
 # Watchlist: each company is searched from three angles: property, people and money, and then the
 # dampeners (PLAN-V16 T1-5). A lease and tenure run (Old offices on Start a run, PLAN-V11 C2) asks
@@ -239,10 +304,10 @@ source_groups:
       - "how long has {company} been at its {city} office address"
       - "{company} contact page {city} address Wayback Machine"
     discovery:
-      - "The Urban Developer {city} office lease expiring tenant reviewing options {year}"
-      - "AFR Commercial Real Estate {city} tenant considering a move as its lease nears end {year}"
-      - "{city} building redevelopment approval office tenants {year}"
-      - "{city} company running out of office space as it hires {year}"
+      - "The Urban Developer {city} office tenant weighing a move lease expiry {year}"
+      - "AFR Commercial Real Estate {city} tenant eyeing a new HQ shortlisted buildings {year}"
+      - "{city} building redevelopment approval tenants vacant possession {year}"
+      - "{city} company outgrown its office sqm as it hires {year}"
   recent_fitouts:
     label: Recent fitouts
     angles: [dampeners, property]
@@ -310,13 +375,13 @@ sweeps:
       - "AusTender {city} contract awarded company {year}"
       - "ASX announcement {city} company major contract win {year}"
     new_to_australia:
-      - "Austrade {city} international company opens Australian office {year}"
-      - "state government {city} global company new headquarters jobs announcement {year}"
+      - "Austrade {city} international company plans Asia Pacific headquarters {year}"
+      - "state government {city} global company Australian hub to create 200 jobs {year}"
     growth_list:
       - "SmartCompany Smart50 {year} {city}"
       - "AFR Most Innovative Companies {year} {city}"
     office_consolidation:
-      - "AFR Commercial Real Estate {city} company consolidating offices one headquarters {year}"
+      - "AFR Commercial Real Estate {city} company offices under one roof new headquarters {year}"
       - "The Urban Developer {city} company plans to consolidate offices into one building {year}"
     return_to_office:
       - "AFR {city} company return to office mandate more desks {year}"
@@ -330,19 +395,19 @@ sweeps:
     underperforming_workplace:
       - "AFR Commercial Real Estate {city} company subleasing surplus office space {year}"
     culture_change:
-      - "{city} company workplace transformation program trade press {year}"
+      - "{city} company workplace transformation program {year}"
   # Each sign in a few words, for {terms} in sweeps 3 and 4. Every sign a run can search needs one.
   terms:
-    lease_ending: office lease expiry or outgrowing its office
+    lease_ending: lease expires, weighing a move
     merger_or_takeover: merger or takeover
     big_new_contract: wins a major contract
     fast_growth: expansion and hiring
-    new_to_australia: opens its first Australian office
+    new_to_australia: plans its Asia Pacific headquarters or Australian hub
     hot_industry_growth: expansion and new office
-    capital_raise: raises growth funding
-    tenant_advisor: looking for new office space
+    capital_raise: capital raising or placement to fund growth
+    tenant_advisor: eyeing a new HQ, looking for sqm
     growth_list: on a fastest growing list
-    office_consolidation: consolidating its offices
+    office_consolidation: offices under one roof
     return_to_office: return to office
     restructure: restructure
     new_ceo: appoints a new CEO
@@ -350,7 +415,7 @@ sweeps:
     new_facility: plans a new facility with offices
     underperforming_workplace: office review or downturn
     culture_change: culture change program
-    hiring_push: hiring push
+    hiring_push: hiring spree
   # Sweep 3: Levi's seven priority sectors (industries.priority_sectors) in three groups. Each holds
   # its sectors once. {sector} is a group's words, one search for each group.
   sector_groups:

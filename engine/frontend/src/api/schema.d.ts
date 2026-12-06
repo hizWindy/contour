@@ -9249,9 +9249,10 @@ export interface components {
         };
         /**
          * IndustrySearches
-         * @description Levi's top industries and their searches (PLAN-V29 T2-2). The code is `steps/plan.py`: a
-         *     run that picks an industry makes one more discovery request in each of its places, for
-         *     companies in it hiring its roles. They show `sign`.
+         * @description The industries a run may search and their searches: Levi's top 5 (PLAN-V29 T2-2), then
+         *     Al-khair's 10 more (PLAN-V34 T2-3). The code is `steps/plan.py`: a run that picks an industry
+         *     makes one more discovery request in each of its places, for companies in it hiring its roles.
+         *     They show `sign`.
          *
          *     - `searches`: each names `{industry}`, and at least one names `{roles}`. Never a company.
          *     - `top`: the industries, in the order a run keeps them when they don't all fit its search cap.
@@ -9957,7 +9958,7 @@ export interface components {
             goal_leads: number | null;
             /**
              * Industries
-             * @description Used by mode discovery only (PLAN-V29 T2-2). Levi's top industries to search, by id (`industries` in the run options), each once. Each makes one more discovery request in each place: its companies hiring the roles it hires when it grows. Empty or left out: none. An automatic run searches all of them, whatever its schedule saved. When they don't all fit the run's search cap, the run keeps the first ones in the rules' order, and its feed says which it left out.
+             * @description Used by mode discovery only (PLAN-V29 T2-2). The industries to search, by id (`industries` in the run options), each once: Levi's top 5, then 10 more, best first (PLAN-V34 T2-3), so 15 at most. Each makes one more discovery request in each place: its companies hiring the roles it hires when it grows. Empty or left out: none. An automatic run searches all of them, whatever its schedule saved. When they don't all fit the run's search cap, the run keeps the first ones in the rules' order, and its feed says which it left out.
              * @example [
              *       "energy_transition",
              *       "defence"
@@ -12466,6 +12467,11 @@ export interface components {
                 [key: string]: string[];
             };
             industries: components["schemas"]["IndustrySearches"];
+            /**
+             * Month Words
+             * @default true
+             */
+            month_words: boolean;
             /** Source Groups */
             source_groups: {
                 [key: string]: components["schemas"]["SourceGroup"];
@@ -15072,11 +15078,14 @@ export interface components {
         };
         /**
          * SearchIndustry
-         * @description One of Levi's top industries (PLAN-V29 T2-2, choice 12, TBC with Levi, L4).
+         * @description One of the industries a run may search: Levi's top 5 (PLAN-V29 T2-2, choice 12, TBC with
+         *     Levi, L4), then Al-khair's 10 more (PLAN-V34 T2-3, choice 17, TBC with Levi, L2).
          *
          *     - `label`: its name for people, on the Start page and in the run feed.
          *     - `words`: what `{industry}` becomes in its searches, like "energy transition".
-         *     - `sector`: the priority sector it belongs to (`industries.priority_sectors` in criteria.yaml).
+         *     - `sector`: the priority sector it belongs to (`industries.priority_sectors` in criteria.yaml),
+         *       or none: it is searched, but adds no priority sector until Levi says yes (PLAN-V34 L2). The
+         *       sector never changes a score: a company scores by the sector its research files it in.
          *     - `roles`: 3 to 6 roles it hires when it grows. `{roles}` becomes "a, b or c".
          */
         SearchIndustry: {
@@ -15087,7 +15096,7 @@ export interface components {
             /** Roles */
             roles: string[];
             /** Sector */
-            sector: string;
+            sector?: string | null;
             /** Words */
             words: string;
         };

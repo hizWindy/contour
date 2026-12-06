@@ -13465,7 +13465,7 @@
       },
       "IndustrySearches": {
         "additionalProperties": false,
-        "description": "Levi's top industries and their searches (PLAN-V29 T2-2). The code is `steps/plan.py`: a\nrun that picks an industry makes one more discovery request in each of its places, for\ncompanies in it hiring its roles. They show `sign`.\n\n- `searches`: each names `{industry}`, and at least one names `{roles}`. Never a company.\n- `top`: the industries, in the order a run keeps them when they don't all fit its search cap.",
+        "description": "The industries a run may search and their searches: Levi's top 5 (PLAN-V29 T2-2), then\nAl-khair's 10 more (PLAN-V34 T2-3). The code is `steps/plan.py`: a run that picks an industry\nmakes one more discovery request in each of its places, for companies in it hiring its roles.\nThey show `sign`.\n\n- `searches`: each names `{industry}`, and at least one names `{roles}`. Never a company.\n- `top`: the industries, in the order a run keeps them when they don't all fit its search cap.",
         "properties": {
           "searches": {
             "items": {
@@ -13484,7 +13484,7 @@
             "items": {
               "$ref": "#/components/schemas/SearchIndustry"
             },
-            "maxItems": 5,
+            "maxItems": 15,
             "minItems": 1,
             "title": "Top",
             "type": "array"
@@ -15283,7 +15283,7 @@
             "title": "Goal Leads"
           },
           "industries": {
-            "description": "Used by mode discovery only (PLAN-V29 T2-2). Levi's top industries to search, by id (`industries` in the run options), each once. Each makes one more discovery request in each place: its companies hiring the roles it hires when it grows. Empty or left out: none. An automatic run searches all of them, whatever its schedule saved. When they don't all fit the run's search cap, the run keeps the first ones in the rules' order, and its feed says which it left out.",
+            "description": "Used by mode discovery only (PLAN-V29 T2-2). The industries to search, by id (`industries` in the run options), each once: Levi's top 5, then 10 more, best first (PLAN-V34 T2-3), so 15 at most. Each makes one more discovery request in each place: its companies hiring the roles it hires when it grows. Empty or left out: none. An automatic run searches all of them, whatever its schedule saved. When they don't all fit the run's search cap, the run keeps the first ones in the rules' order, and its feed says which it left out.",
             "examples": [
               [
                 "energy_transition",
@@ -15293,7 +15293,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 5,
+            "maxItems": 15,
             "title": "Industries",
             "type": "array"
           },
@@ -21061,6 +21061,11 @@
           "industries": {
             "$ref": "#/components/schemas/IndustrySearches"
           },
+          "month_words": {
+            "default": true,
+            "title": "Month Words",
+            "type": "boolean"
+          },
           "source_groups": {
             "additionalProperties": {
               "$ref": "#/components/schemas/SourceGroup"
@@ -26521,7 +26526,7 @@
       },
       "SearchIndustry": {
         "additionalProperties": false,
-        "description": "One of Levi's top industries (PLAN-V29 T2-2, choice 12, TBC with Levi, L4).\n\n- `label`: its name for people, on the Start page and in the run feed.\n- `words`: what `{industry}` becomes in its searches, like \"energy transition\".\n- `sector`: the priority sector it belongs to (`industries.priority_sectors` in criteria.yaml).\n- `roles`: 3 to 6 roles it hires when it grows. `{roles}` becomes \"a, b or c\".",
+        "description": "One of the industries a run may search: Levi's top 5 (PLAN-V29 T2-2, choice 12, TBC with\nLevi, L4), then Al-khair's 10 more (PLAN-V34 T2-3, choice 17, TBC with Levi, L2).\n\n- `label`: its name for people, on the Start page and in the run feed.\n- `words`: what `{industry}` becomes in its searches, like \"energy transition\".\n- `sector`: the priority sector it belongs to (`industries.priority_sectors` in criteria.yaml),\n  or none: it is searched, but adds no priority sector until Levi says yes (PLAN-V34 L2). The\n  sector never changes a score: a company scores by the sector its research files it in.\n- `roles`: 3 to 6 roles it hires when it grows. `{roles}` becomes \"a, b or c\".",
         "properties": {
           "id": {
             "maxLength": 40,
@@ -26547,9 +26552,16 @@
             "type": "array"
           },
           "sector": {
-            "minLength": 1,
-            "title": "Sector",
-            "type": "string"
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sector"
           },
           "words": {
             "maxLength": 60,
@@ -26562,7 +26574,6 @@
           "id",
           "label",
           "words",
-          "sector",
           "roles"
         ],
         "title": "SearchIndustry",

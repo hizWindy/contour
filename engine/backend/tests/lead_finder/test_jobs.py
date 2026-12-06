@@ -283,7 +283,7 @@ def test_an_automatic_runs_look_back_wins_over_one_its_schedule_saved() -> None:
     assert scheduled_params({"cities": ["Perth"]}, 180)["since_days"] == 180
     assert scheduled_params({"cities": ["Perth"], "since_days": 7}, 30)["since_days"] == 30
     words = (
-        "Searches Perth for the 8 main signs and the 5 top industries, looking back 180 days on "
+        "Searches Perth for the 8 main signs and the 15 top industries, looking back 180 days on "
         "its first run in 60 days, then 30 days."
     )
     assert describe_discovery({"cities": ["Perth"]}) == words

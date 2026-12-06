@@ -4,7 +4,7 @@ On 23 Oct 2026, Levi asked for the questions and information needed to build the
 
 Written up for Levi on 24 Oct 2026: [SUMMARY.pdf](../../../documents/SUMMARY.pdf) to read, and [QUESTIONS.docx](../../../documents/QUESTIONS.docx) to fill in. SUMMARY.docx is the editable copy of the PDF. This file is the source for the questions. Keep its numbering the same as QUESTIONS.docx.
 
-Last updated 2026-12-02 (the Lead Finder's Core Signal questions from PLAN-V30 at the end of "The questions", and L5's HubSpot question now says an unsure match isn't sent either; before that PLAN-V29's, 30 Nov).
+Last updated 2026-12-06 (PLAN-V34's L2, the ten more industries, at the end of "The questions"; before that, 2 Dec, the Lead Finder's Core Signal questions from PLAN-V30 at the end of "The questions", and L5's HubSpot question now says an unsure match isn't sent either; before that PLAN-V29's, 30 Nov).
 
 ## Summary of our discussion
 
@@ -117,6 +117,16 @@ Added 2 Dec 2026. These use [PLAN-V30](../../../plan/PLAN-V30.md)'s numbers (L1 
   - A capital raise from Core Signal: a Series B or later, private equity, an IPO or a debt raise in the last 18 months. Your section 4 says "a major debt raise, with stated growth plans": Core Signal can't show either, so any debt raise counts. Is that right?
   - Fast growth counts the headcount in Australia when Core Signal has it. Growth overseas doesn't need an office here.
   - Shrinking: 10% fewer people in 12 months takes 10 points off (moderate), unless a merger or an office consolidation explains it. Financial stress from news takes 20. Is 10% the right line, and is it moderate?
+
+### Lead Finder, more industries (PLAN-V34)
+
+Added 6 Dec 2026. These use [PLAN-V34](../../../plan/PLAN-V34.md)'s numbers. Each is **TBC** until Levi answers.
+
+- **L2. Ten more industries.** On 6 Dec, Al-khair added ten industries after your top 5, best first. Each adds one search in each place of a run, for its companies hiring the roles it hires when it grows. Automatic runs search all 15. A run short of money leaves out the last ones first.
+  - The ten: insurance, super funds and mid-tier finance; professional services and ESG consulting (not legal); AI and data; cyber security; data centres; fintech and payments; clinical research and medtech; shared services and contact centres; major projects, like the building work for the 2032 Olympic Games; and mining services and technology (METS).
+  - The first six fit your priority sectors already: financial and corporate services, professional services, and technology.
+  - Should the last four be priority sectors too? Today they are searched, but add no sector points.
+  - Is the order right?
 
 ## Answers
 

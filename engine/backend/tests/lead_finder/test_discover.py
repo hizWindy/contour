@@ -102,9 +102,9 @@ async def test_the_request_is_the_templates_the_city_the_trigger_the_places_and_
         "Only events from the last 30 days (today is 2026-10-26).\n"
         "\n"
         "Searches you could start with:\n"
-        "- Melbourne office lease expiry 2026 tenant\n"
-        "- Melbourne company outgrowing its head office reviewing options 2026\n"
-        "- Melbourne office lease renewal refurbishment"
+        "- Melbourne office tenant lease expires 2026 weighing a move\n"
+        "- Melbourne building redevelopment tenants vacant possession 2026\n"
+        "- Melbourne tenant lease renewal office refurbishment fit-out 2026"
     )
 
 
@@ -154,7 +154,7 @@ async def test_the_area_and_the_days_change_the_focus_and_the_dates() -> None:
         "\n"
         "Searches you could start with:\n"
         "- Adelaide company merger announced October 2026\n"
-        "- ASX takeover Adelaide headquartered company"
+        "- ASX takeover offer Adelaide-based company 2026"
     )
 
 
@@ -173,7 +173,7 @@ def test_the_national_request_says_australia_and_asks_for_each_companys_city() -
     assert "Focus on: Australia\n" in text
     assert "This search covers all of Australia." in text
     assert "give the Australian city of the office in city" in text
-    assert "- Australia office lease expiry 2026 tenant" in text
+    assert "- Australia office tenant lease expires 2026 weighing a move" in text
     # A request for one city has no such line
     assert "all of Australia" not in discover_request(RULES, a_slice(), 30, TODAY)
 

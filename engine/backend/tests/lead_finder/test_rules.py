@@ -457,8 +457,9 @@ def test_discovery_searches_look_for_plans_not_openings() -> None:
     every = [template for templates in discovery.values() for template in templates]
     assert [template for template in every if re.search(r"\bopens\b", template)] == []
     assert all("plans" in template for template in discovery["new_to_australia"])
-    assert "{city} defence contractor plans new office {year}" in discovery["hot_industry_growth"]
-    assert "{city} company plans to double staff {year}" in discovery["fast_growth"]
+    assert "{city} defence contractor plans new hub {year}" in discovery["hot_industry_growth"]
+    # PLAN-V34 T2-2: news writes "to create 200 jobs", rarely "plans to double staff"
+    assert "{city} company expansion to create 200 jobs {year}" in discovery["fast_growth"]
 
 
 def test_watchlist_searches_from_three_angles_the_tenure_questions_and_the_dampeners() -> None:
@@ -783,7 +784,7 @@ def test_typo_in_a_key_stops_start_up(tmp_path: Path) -> None:
 
 def test_unknown_placeholder_stops_start_up(tmp_path: Path) -> None:
     rules_dir = copy_rules(tmp_path)
-    edit(rules_dir / "queries.yaml", '"{city} company outgrowing', '"{town} company outgrowing')
+    edit(rules_dir / "queries.yaml", '"{city} company eyeing a new', '"{town} company eyeing a new')
     with pytest.raises(ValidationError, match="Unknown placeholder"):
         read_rules(rules_dir)
 
@@ -799,7 +800,7 @@ def test_trigger_without_templates_stops_start_up(tmp_path: Path) -> None:
     rules_dir = copy_rules(tmp_path)
     edit(
         rules_dir / "queries.yaml",
-        '  hiring_push:\n    - "{city} company hiring push {year}"\n',
+        '  hiring_push:\n    - "{city} company hiring spree {year}"\n',
         "",
     )
     with pytest.raises(ValidationError, match="No discovery templates for triggers: hiring_push"):
@@ -933,8 +934,8 @@ def test_another_booming_industry_is_one_more_line(tmp_path: Path) -> None:
     rules_dir = copy_rules(tmp_path)
     edit(
         rules_dir / "queries.yaml",
-        '    - "{city} critical minerals company expansion {year}"',
-        '    - "{city} critical minerals company expansion {year}"\n'
+        '    - "{city} critical minerals company head office expansion {year}"',
+        '    - "{city} critical minerals company head office expansion {year}"\n'
         '    - "{city} space industry company expansion {year}"',
     )
     assert len(read_rules(rules_dir).queries.discovery["hot_industry_growth"]) == 4
@@ -969,8 +970,7 @@ def test_a_sign_with_no_sweep_2_search_stops_start_up(tmp_path: Path) -> None:
     rules_dir = copy_rules(tmp_path)
     edit(
         rules_dir / "queries.yaml",
-        '    culture_change:\n      - "{city} company workplace transformation program trade press '
-        '{year}"\n',
+        '    culture_change:\n      - "{city} company workplace transformation program {year}"\n',
         "",
     )
     with pytest.raises(ValidationError, match=r"No sweep 2 searches .* for: culture_change"):
@@ -979,7 +979,7 @@ def test_a_sign_with_no_sweep_2_search_stops_start_up(tmp_path: Path) -> None:
 
 def test_a_sign_with_no_words_for_sweeps_3_and_4_stops_start_up(tmp_path: Path) -> None:
     rules_dir = copy_rules(tmp_path)
-    edit(rules_dir / "queries.yaml", "    hiring_push: hiring push\n", "")
+    edit(rules_dir / "queries.yaml", "    hiring_push: hiring spree\n", "")
     with pytest.raises(ValidationError, match=r"No sweeps.terms for: hiring_push"):
         read_rules(rules_dir)
 
@@ -1165,8 +1165,8 @@ def test_a_wrong_automatic_look_back_stops_start_up(
         ),
         (
             "queries",
-            '    - "{city} {industry} company project pipeline expansion new jobs {year}"',
-            '    - "{city} company project pipeline expansion new jobs {year}"',
+            '    - "{city} {industry} company expansion new hub to create jobs {year}"',
+            '    - "{city} company expansion new hub to create jobs {year}"',
             "Each industries.searches search needs {industry}",
         ),
         (
@@ -1235,15 +1235,15 @@ def test_wrong_industries_stop_start_up(
         read_rules(rules_dir)
 
 
-def test_more_than_levis_top_5_stop_start_up(tmp_path: Path) -> None:
+def test_more_than_15_industries_stop_start_up(tmp_path: Path) -> None:
+    """Levi's top 5 and the ten more (PLAN-V34 T2-3): INDUSTRIES_MAX is 15."""
     rules_dir = copy_rules(tmp_path)
-    sixth = (
-        "    - id: insurance\n"
-        "      label: Insurance\n"
-        "      words: insurance\n"
-        "      sector: Selected financial and corporate services\n"
-        "      roles: [actuaries, underwriters, claims managers]\n"
+    sixteenth = (
+        "    - id: retail_head_offices\n"
+        "      label: Retail head offices\n"
+        "      words: retail head office\n"
+        "      roles: [buyers, merchandisers, store operations managers]\n"
     )
-    edit(rules_dir / "queries.yaml", "\n# Watchlist:", f"{sixth}\n# Watchlist:")
-    with pytest.raises(ValidationError, match="List should have at most 5 items"):
+    edit(rules_dir / "queries.yaml", "\n# Watchlist:", f"{sixteenth}\n# Watchlist:")
+    with pytest.raises(ValidationError, match="List should have at most 15 items"):
         read_rules(rules_dir)

@@ -9,6 +9,7 @@ results stay explainable after the rules change.
 import hashlib
 import re
 import string
+from datetime import date
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -26,7 +27,9 @@ SWEEP_PLACEHOLDERS = {"city", "area", "year", "month_year", "sector", "terms"}
 # An industry's searches (PLAN-V29 T2-2): a discovery search's, with the industry's own words and
 # the roles it hires when it grows. Never a company: discovery doesn't know one yet.
 INDUSTRY_PLACEHOLDERS = {"city", "area", "year", "month_year", "industry", "roles"}
-INDUSTRIES_MAX = 5  # Levi's top 5 (L4). Each is one more discovery request in each place of a run
+# Levi's top 5 (PLAN-V29 L4), then Al-khair's 10 more (PLAN-V34 choice 17, 6 Dec; Levi hears of
+# it, PLAN-V34 L2). Each is one more discovery request in each place of a run
+INDUSTRIES_MAX = 15
 ROLES_MIN, ROLES_MAX = 3, 6  # the roles an industry hires when it grows (PLAN-V29 choice 12)
 # The four sweeps of a discovery run, in order (PLAN-V21 choice 2): the signs' own searches, Levi's
 # source groups for them, the signs by sector group, and the signs by area.
@@ -1148,18 +1151,21 @@ Role = Annotated[str, Field(min_length=1, max_length=40)]
 
 
 class SearchIndustry(Strict):
-    """One of Levi's top industries (PLAN-V29 T2-2, choice 12, TBC with Levi, L4).
+    """One of the industries a run may search: Levi's top 5 (PLAN-V29 T2-2, choice 12, TBC with
+    Levi, L4), then Al-khair's 10 more (PLAN-V34 T2-3, choice 17, TBC with Levi, L2).
 
     - `label`: its name for people, on the Start page and in the run feed.
     - `words`: what `{industry}` becomes in its searches, like "energy transition".
-    - `sector`: the priority sector it belongs to (`industries.priority_sectors` in criteria.yaml).
+    - `sector`: the priority sector it belongs to (`industries.priority_sectors` in criteria.yaml),
+      or none: it is searched, but adds no priority sector until Levi says yes (PLAN-V34 L2). The
+      sector never changes a score: a company scores by the sector its research files it in.
     - `roles`: 3 to 6 roles it hires when it grows. `{roles}` becomes "a, b or c".
     """
 
     id: str = Field(pattern=r"^[a-z][a-z_]*$", max_length=40)
     label: str = Field(min_length=1, max_length=60)
     words: str = Field(min_length=1, max_length=60)
-    sector: str = Field(min_length=1)
+    sector: str | None = Field(None, min_length=1)
     roles: list[Role] = Field(min_length=ROLES_MIN, max_length=ROLES_MAX)
 
     @property
@@ -1177,9 +1183,10 @@ class SearchIndustry(Strict):
 
 
 class IndustrySearches(Strict):
-    """Levi's top industries and their searches (PLAN-V29 T2-2). The code is `steps/plan.py`: a
-    run that picks an industry makes one more discovery request in each of its places, for
-    companies in it hiring its roles. They show `sign`.
+    """The industries a run may search and their searches: Levi's top 5 (PLAN-V29 T2-2), then
+    Al-khair's 10 more (PLAN-V34 T2-3). The code is `steps/plan.py`: a run that picks an industry
+    makes one more discovery request in each of its places, for companies in it hiring its roles.
+    They show `sign`.
 
     - `searches`: each names `{industry}`, and at least one names `{roles}`. Never a company.
     - `top`: the industries, in the order a run keeps them when they don't all fit its search cap.
@@ -1276,6 +1283,15 @@ class Queries(Strict):
     sweeps: Sweeps  # PLAN-V21 T1-3
     # PLAN-V30 T2-2: Core Signal's free company search, for the trigger
     core_signal: CoreSignalSearch = Field(default_factory=CoreSignalSearch)
+    # PLAN-V34 T2-2 (choice 16): month words, like "December 2026", in the searches. On, as before.
+    # Off, `{month_year}` is nothing, so no search carries month words. TBC: the paid test set at
+    # the laptop runs both ways (M1), and the better one stays.
+    month_words: bool = True
+
+    def month_year(self, today: date) -> str:
+        """What `{month_year}` becomes in a search: today's month, like "December 2026", or nothing
+        while `month_words` is off (PLAN-V34 choice 16)."""
+        return f"{today:%B %Y}" if self.month_words else ""
 
     def groups_for_angle(self, angle: str) -> list[SourceGroup]:
         """The source groups a company's research asks in this angle."""
@@ -1484,13 +1500,14 @@ class LeadFinderRules(Strict):
             )
 
     def _check_industries(self, searchable: set[str]) -> None:
-        """Levi's top industries (PLAN-V29 T2-2): their sign is one a search can look for, and each
-        belongs to one of his priority sectors."""
+        """The industries a run may search (PLAN-V29 T2-2, PLAN-V34 T2-3): their sign is one a
+        search can look for, and an industry with a sector names one of Levi's priority sectors.
+        One with none adds no priority sector until he says yes (PLAN-V34 L2)."""
         industries = self.queries.industries
         if industries.sign not in searchable:
             raise ValueError(f"industries.sign {industries.sign!r} isn't a sign a search can find")
         sectors = self.criteria.industries.priority_sectors
-        outside = [i.id for i in industries.top if i.sector not in sectors]
+        outside = [i.id for i in industries.top if i.sector is not None and i.sector not in sectors]
         if outside:
             raise ValueError(
                 f"industries.top has industries outside the priority sectors: {', '.join(outside)}"
