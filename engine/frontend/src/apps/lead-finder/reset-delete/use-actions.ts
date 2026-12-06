@@ -21,6 +21,7 @@ import {
 } from '@/api/hooks/reset-delete'
 import { toastProblem } from '@/lib/problems'
 import {
+  leadsDeletedNote,
   leadsDeletedToast,
   leadsRestoredToast,
   resetToast,
@@ -115,6 +116,7 @@ export function useLeadActions(): LeadActions {
         onDone?.()
         const at = done.deleted_at
         toast(leadsDeletedToast(done), {
+          description: leadsDeletedNote(done),
           action: at
             ? {
                 label: UNDO,
