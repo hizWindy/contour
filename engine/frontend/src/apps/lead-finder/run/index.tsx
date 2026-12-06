@@ -58,6 +58,7 @@ import { RunChangeButtons, RunChangeNotices } from '../reset-delete/run-page-par
 import { NO_PER_GOOD_FOR_TEST_SPEND } from '../reset-delete/words'
 import { FunnelLine, RunCostSplit, RunLeads, RunSetupCard } from './details'
 import { runSubject } from './details-data'
+import { foundByLine } from './found-by'
 import { GoalBlock, LeadSourcesLine } from './goal'
 import { goalProgress } from './goal-data'
 
@@ -366,6 +367,8 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
                 >
                   {[...state.feed].reverse().map((item) => {
                     const Icon = TONE_ICON[item.tone]
+                    // What found the company, under its "Researching ..." line (PLAN-V34 T2-4)
+                    const foundBy = foundByLine(item.event)
                     return (
                       <li key={item.seq} className="flex items-start gap-3 text-ui">
                         <Icon
@@ -378,7 +381,14 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
                             item.tone === 'info' && 'text-muted-foreground',
                           )}
                         />
-                        <span className="min-w-0 flex-1">{item.message}</span>
+                        {foundBy ? (
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span>{item.message}</span>
+                            <span className="text-caption text-muted-foreground">{foundBy}</span>
+                          </span>
+                        ) : (
+                          <span className="min-w-0 flex-1">{item.message}</span>
+                        )}
                         <time
                           className="shrink-0 text-caption text-muted-foreground"
                           dateTime={item.at}
