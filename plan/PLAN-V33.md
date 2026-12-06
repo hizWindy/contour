@@ -11,10 +11,10 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v33`. 
 
 **TBC** means to be confirmed.
 
-- **Status:** drafted on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`640cde3e`, PLAN-V32 built). Not built yet.
+- **Status:** drafted on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`640cde3e`, PLAN-V32 built). Built on 6 Dec 2026 in a cloud session, on `plan-v33`, and joined into `master` and pushed the same day, on Al-khair's word (a push to `master` deploys; the deploy check waits for the laptop). See the Log.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V32. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 22 of 23. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2 (S1 waits for Al-khair and Levi). Parts 1 to 5: 22 of 23 (T2-6's mic test waits for the laptop; the screens wait for a look). M1 to M4: 1 of 4 (M4 is done; `master` moved and was pushed, and M1's and M2's laptop checks and M3 wait).
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Command voice: a longer pause, Enter optional (PLAN-V33)", "A Tasks page inside the Assistant", "Today and Tasks: build them like the design draft" and "The menu: tabs close and balanced";
@@ -436,7 +436,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
   - Check that the newest migration is still `0040_v31_stages`. This plan adds none. If a step finds it needs a table, it uses the `db-migration` skill and says why in the Log.
   - **Done when:** the fast backend tests and the website tests pass, and the Log has the baseline.
   - **Done on 6 Dec 2026,** in the cloud session. The baseline is in the Log.
-- [ ] **S1. Ask Levi (Al-khair, at any time).** L1 to L4 under "Waiting on". The build doesn't wait: each step uses the answer that is there when it starts, or the default this plan gives.
+- [ ] **S1. Ask Levi (Al-khair, at any time).** L1 to L5 under "Waiting on". The build doesn't wait: each step uses the answer that is there when it starts, or the default this plan gives.
   - **Done when:** the answers are in the Log.
 
 ## Part 1: Even gaps in the side menu
@@ -683,13 +683,17 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
   - Run the mic test (T2-6) and the checks the cloud can't run: the full suite with the memory model, and `npm run build`.
   - Run the `merge-check` skill.
   - Then `master` moves to `plan-v33`. **No push.**
+  - **In the cloud on 6 Dec 2026,** on Al-khair's word: the `merge-check` skill said Ready with notes, and its Should fix items are fixed. Then `master` moved to `plan-v33` by a fast-forward (see the Log). The laptop's checks wait: `npm ci`, the mic test (T2-6), the full suite with the memory model, and `npm run build`.
 - [ ] **M2. Deploy** (`deploy v33`). Push `master`, which deploys. Check that the deploy is active, and that Today, Tasks and the phone Home open.
+  - **Pushed on 6 Dec 2026** in the cloud, on Al-khair's word, so the push deploys it. The deploy check waits for the laptop.
+  - **Before a rollback:** the code before this plan reads every value this plan saves. A pre-read's `sent_to` keeps who sent it to each person (`by`), and older code ignores it. Not now is kept in the browser only.
 - [ ] **M3. Live check.**
   - Al-khair looks at each screen marked "waiting for a look", against the mockups.
-  - Levi tries Today, Tasks, the voice and the phone Home, and answers what is still open of L1 to L4.
-- [ ] **M4. The docs.**
+  - Levi tries Today, Tasks, the voice and the phone Home, and answers what is still open of L1 to L5.
+- [x] **M4. The docs.**
   - DESIGN.md: the side menu's gaps, the voice bar and card, the Tasks page, Today's bento, the phone Home and "Screens" (Phone).
   - `AGENTS.md`'s map and `engine/AGENTS.md`.
+  - **Done on 6 Dec 2026** (`be80617` to `4551937`, and the root `AGENTS.md`, DESIGN.md's Speed and `engine/AGENTS.md`'s deal note with this plan's last commit).
 
 ## Waiting on
 
@@ -707,6 +711,7 @@ The build doesn't wait for these. Each step uses the answer that is there when i
 - L2. Keep listening: on by default, as since his 20 Nov ask (planned, choice 14), or off.
 - L3. The voice's numbers, at a test with him: 2 s, 4 s and 10 words (choice 8). If it still cuts him off, raise them, or make Enter the normal way to finish.
 - L4. Who may see whose tasks under My team: the people in my HubSpot teams, as in Meetings (planned, choice 17), or fewer people.
+- L5. Deal values on Today (added at the merge-check, 6 Dec): a deal's name, stage and value now show to people with the Call logs or Meetings tick but not the Deals tick (Today's context and Your day, Since yesterday and the task panel), and to people with the Research tick (the picks' context), as choices 21 to 23 ask. Keep it (planned), or show them only with the Deals tick.
 
 ## Risks
 
@@ -920,3 +925,25 @@ The build doesn't wait for these. Each step uses the answer that is there when i
     - On a laptop, "See all tasks" shows in the header and in the Tasks tile; at 1440, My week is about 500px tall for three lines.
     - If the picks never answer, the tiles wait for the read's 20 s limit (from the code, not measured).
   - **Checks** (the lane's tree is the joined one): 5,369 website tests passed in 308 files; lint, types and `npx tsc -b && npx vite build` clean; `today-page.js` 71 of 71 (with the new sizes), `phone-home.js` 72 of 72 and `tasks-page.js` 37 of 37. Ctrl+K's fuzzy search still lists Today, last, for "deals", through its "relationships" keyword.
+- 6 Dec 2026, **the final checks and the `merge-check` (M1's cloud half), then `master` moved to `plan-v33` and was pushed, on Al-khair's word.**
+  - **Fixed at the gate, before the check** (`ef97023`):
+    - The Assistant's phone tabs (T4-5) took the tab underline from the motion kit's index, so every motion part came into the first visit: about 27 kB raw, 6.4 kB gzip and 4 more files. `tabs.tsx` now imports the part's own file, as the kit's notes ask, and the phone Menu takes its sheet from its own file too.
+    - A new test, `src/test/first-visit.test.ts`, follows the static imports from `main.tsx` and fails if the first visit goes through the motion or bottom-sheet index.
+    - Prettier on four of Today's files, so `npm run format:check` passes again.
+  - **Size:** the first visit's JavaScript is 268,490 bytes gzip in 66 files, from 263,802 in 65 on `master` (+4,688 bytes, 1.8%). It is the phone Menu and its sheet, the Assistant's tabs and Needs you's new list. The motion parts now come with the pages that use them: opening Today adds 59 kB (12 kB of it its own) and opening Tasks 45 kB.
+  - **Checks on the joined branch** (`ef97023`, and `093d6a1` for the check's fixes):
+    - Website: 5,372 tests passed in 309 files (Today's page tests, 59, again on `093d6a1`); lint, types and `npm run format:check` clean; `npx tsc -b && npx vite build` passed. The browser checks all passed: `menu-gaps.js` (91 checks), `tasks-page.js` (37), `today-page.js` (71) and `phone-home.js` (72).
+    - Backend: ruff, the format check, mypy and the fast tests passed in the commit hook on `093d6a1` (the backend is as checked at `d3fdc4e`, but for the prompt version). With `RUN_GATES=1` and the database, in parts on a fresh test database, with `HF_HUB_OFFLINE=1` so the memory model's tests fail at once (without it, the Lead Finder's part ran past 40 minutes): gates 3 passed, dashboards 27, core 810, Companies 753, e2e 7 and the Lead Finder 401. The failures are this machine's. 136 need the memory model, which can't download here: 20 in core, the e2e Signal Hire sample, and 115 in the Lead Finder (81 raise the model's error, and the rest fail because the research that needs it failed). The same 115 fail on `master`'s code here too. Two timing tests failed while other jobs ran, and pass alone on a fresh database: core's storm of cancels (3 of 3) and Companies' speed (2 of 2).
+    - The joins: the contract and the types match a fresh run (no diff), one migration head (`0040_v31_stages`; this plan adds none), and the schema map matches. No package changed (`package-lock.json` and `uv.lock` as on `master`). The lanes' worktrees are clean, and each join's files are its part's.
+  - **The `merge-check`** (review-agent: `security-check`, `flow-trace` and `design-review` on the whole diff, at `ef97023`) said Ready with notes, with no Blockers. One ticked step per Part held at HEAD (T1-1, T2-1, T3-3, T4-1 and T5-2). Access, the HubSpot writes, what the browser keeps and the words held. Tasks, Today, the panel, Home and the phone Home read one list and share one set of changes.
+    - **Should fix, all fixed** (`093d6a1`, and this plan's last commit):
+      - The command prompt gained the tasks page (T3-4) but kept its version. It is `assistant-6` now, which each run saves.
+      - On a phone, Today's loading view drew the laptop's order, so the page moved under Next up when Today answered. It now comes in the phone's order, with the room of the buttons and Sync, and a test checks both orders.
+      - Two docs were behind: this plan's Status line, and DESIGN.md's Speed, which now has the first visit after this plan.
+    - **Notes:**
+      - The voice hasn't met a real mic (T2-6). The check advised pushing only after T2-6. Al-khair's word was to push, so it is pushed, and T2-6 is the first thing to try at the laptop. If the voice cuts people off, L3 says what to change.
+      - A deal's name, stage and value now reach people without the Deals tick: Today's context and Your day, Since yesterday, the task panel, and the picks' context. Choices 21 to 23 ask for this, and `engine/AGENTS.md` says so now. Levi's OK is **TBC** (L5).
+      - Today runs about 35 database statements a view, and two reads have no index (see the backend check above). Fine at today's size; worth watching.
+  - **Then** `master` moved from `640cde3` to `plan-v33` by a fast-forward and was pushed, on Al-khair's word ("After implementing merge to the main branch and then push it to the github"). A push to `master` deploys, so this deploys PLAN-V33. The deploy check waits for the laptop (M2).
+  - **Before a rollback:** the code before this plan reads every value this plan saves. A pre-read's `sent_to` now keeps who sent it to each person (`by`), and older code ignores it. Not now is kept in the browser only.
+  - **Still open:** T2-6's mic test; M1's laptop checks (`npm ci`, the full suite with the memory model, and `npm run build`); M2's deploy check; M3 (Al-khair's look at each screen marked "waiting for a look", and Levi's try); S1 (L1 to L5; L5 is deal values on Today); and A1 to A5.
