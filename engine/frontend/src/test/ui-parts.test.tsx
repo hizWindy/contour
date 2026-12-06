@@ -603,6 +603,29 @@ describe('Field and Form with React Hook Form and zod', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a number.')
   })
 
+  it('gives a checkbox a 44px hit area and a 44px row on touch, so rows never overlap (PLAN-V33 T5-5)', () => {
+    renderWithProviders(
+      <div>
+        <Field orientation="horizontal" data-testid="lease">
+          <Checkbox id="lease" />
+          <FieldLabel htmlFor="lease">Lease ending in 1 to 3 years</FieldLabel>
+        </Field>
+        <Field orientation="horizontal" data-testid="growth">
+          <Checkbox id="growth" />
+          <FieldLabel htmlFor="growth">Fast growth</FieldLabel>
+        </Field>
+      </div>,
+    )
+
+    // The box's invisible ::after: 22px with a mouse, 44px where a finger taps.
+    const box = screen.getByRole('checkbox', { name: 'Fast growth' })
+    expect(box).toHaveClass('after:-inset-1', 'touch:after:-inset-3.75')
+    // Each row is at least as tall as that hit area, so the next box's never covers this one's.
+    for (const id of ['lease', 'growth']) {
+      expect(screen.getByTestId(id)).toHaveClass('touch:has-[>[role=checkbox]]:min-h-11')
+    }
+  })
+
   const schema = z.object({ city: z.string().min(2, 'Enter a city.') })
 
   function CityForm({ onValid }: { onValid: (values: z.infer<typeof schema>) => void }) {
