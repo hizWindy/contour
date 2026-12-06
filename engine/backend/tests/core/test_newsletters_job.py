@@ -4,6 +4,7 @@
 - An outlet that is off isn't read: its address is never asked.
 - A bad file, a file over 2 MB or an outlet slower than its time is skipped with a line in the
   job's log, and the next outlet is still read.
+- The job reads the files, then a made-up Claude reads the new headlines (T3-3).
 
 The files are made up (`tests/core/newsletter_files.py`) and every address ends in `.test`: each
 read goes through httpx2's mock transport.
@@ -19,7 +20,7 @@ from typing import Any
 import httpx2
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from core.schedules.jobs import JobContext
@@ -29,6 +30,7 @@ from core.sources.newsletters.outlets import Outlet, OutletKind, OutletsFile
 from core.sources.newsletters.read import OutletRead, read_newsletters
 from core.sources.newsletters.store import count_items
 from tests.core import newsletter_files as files
+from tests.core.test_newsletters_find import NewsClaude, Says
 
 pytestmark = pytest.mark.integration
 Factory = async_sessionmaker[AsyncSession]
@@ -196,13 +198,18 @@ async def test_a_fault_of_ours_skips_that_outlet_only(
     assert (line["reason"], line["error"]) == ("failed", "RuntimeError")
 
 
-async def test_the_job_reads_in_the_background_and_keeps_the_items(
+async def test_the_job_reads_in_the_background_then_claude_reads_the_headlines(
     session_factory: Factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """The whole morning (T3-2 and T3-3): the files are read and their items kept, then the
+    made-up Claude reads the new headlines with the projects' signs, and a growth company
+    becomes a record."""
     sites = Sites({"growth": files.RSS})
+    claude = NewsClaude(says=[Says("Northwind", "Northwind Robotics", "fast_growth", city="Perth")])
 
     fake_sources = SimpleNamespace(tasks={})
     monkeypatch.setattr(jobs, "get_sources", lambda: fake_sources)
+    monkeypatch.setattr(jobs, "get_claude", lambda: claude)
     monkeypatch.setattr(
         jobs,
         "newsletter_outlets",
@@ -212,6 +219,7 @@ async def test_the_job_reads_in_the_background_and_keeps_the_items(
     monkeypatch.setattr(read, "make_client", lambda transport=None: client)
     app = FastAPI()
     app.state.session_factory = session_factory
+    app.state.apps = [SimpleNamespace(name="sample", news_signs=lambda: [("fast_growth", "Grows")])]
     context = JobContext(app=app, schedule_id=uuid.uuid4(), settings={}, now=NOW)
 
     result = await jobs.start(context)
@@ -224,5 +232,14 @@ async def test_the_job_reads_in_the_background_and_keeps_the_items(
             "Sample Analytics raises $12,500,000 in a Series B",
         ]
     }
-    async with session_factory() as session:  # T3-2 makes no company record: T3-3 will
-        assert await session.scalar(select(PropertyRecordRow.id)) is None
+    [asked] = claude.asked
+    assert "- fast_growth: Grows" in asked["prompt"]
+    async with session_factory() as session:
+        rows = (
+            await session.execute(select(PropertyRecordRow.company, PropertyRecordRow.ref))
+        ).all()
+        unread = await session.scalar(
+            select(func.count()).where(NewsletterItem.checked_at.is_(None))
+        )
+    assert [tuple(row) for row in rows] == [("Northwind Robotics", "growth:fast_growth")]
+    assert unread == 0

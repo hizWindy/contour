@@ -123,6 +123,10 @@ class AppSpec:
     # like Companies' deal reviews and the Lead Finder's runs: one part a kind, each reading the
     # person's own tasks running now or finished in the last 10 minutes, in one small query.
     ai_work: "tuple[AiWorkPart, ...]" = ()
+    # PLAN-V34 T3-3: the growth signs a newsletter's headline may show, as (id, label), like the
+    # Lead Finder's `score.growth_signs`, so the newsletters' read never imports a project. Asked
+    # once each morning. Quick and free.
+    news_signs: "Callable[[], Sequence[tuple[str, str]]] | None" = None
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

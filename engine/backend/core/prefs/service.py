@@ -490,6 +490,20 @@ TEXT: dict[str, tuple[str, str]] = {
         "lease on it in a run's places comes into the run as a company found, even with the news "
         "items' switch off. Off: the research still reads the list for each company.",
     ),
+    "newsletters_find_companies": (
+        "Newsletters find companies",
+        "On: a company with a growth sign in a newsletter's headline comes into a run in its "
+        "city, and faces the same checks as every other company. Off: the newsletters' companies "
+        "stay in our copy, and the research still reads them. A property newsletter's company "
+        "never comes in: its signed lease or move only shows the company has picked its next "
+        "office.",
+    ),
+    "newsletters_cap_usd": (
+        "Newsletters: daily limit (US$)",
+        "The most Claude's read of the newsletters' headlines may cost in a day (Melbourne days). "
+        "At the limit the job stops, says so in its log, and reads the rest the next morning. 0: "
+        "Claude reads no headline. US$1 to start, TBC.",
+    ),
     "assistant_research_style": (
         "Research style",
         "How a research of one company searches, from the Research tab or the Assistant. "

@@ -1,15 +1,19 @@
-"""The newsletters' outlets file, reader and job, without the database (PLAN-V34 T3-2).
+"""The newsletters' outlets file, reader and job, without the database (PLAN-V34 T3-2, and the
+job's second half, Claude's read of the headlines, from T3-3).
 
 The files are made up (`tests/core/newsletter_files.py`), and every address ends in `.test`, so no
 test reaches a real site: each read goes through httpx2's mock transport.
 """
 
 import asyncio
+import logging
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time
+from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx2
@@ -18,10 +22,12 @@ from fastapi import FastAPI
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from core.config import Settings
 from core.schedules.calc import Cadence
 from core.schedules.core_jobs import CORE_JOBS
 from core.schedules.jobs import JobContext, JobSettingsError, JobSkipped
 from core.sources.newsletters import jobs, read
+from core.sources.newsletters.find import Sign
 from core.sources.newsletters.outlets import (
     OUTLETS_FILE,
     Outlet,
@@ -365,11 +371,14 @@ class FakeSources:
 class World:
     sources: FakeSources
     reads: list[list[str]]
+    finds: list[tuple[list[str], list[str]]] = field(default_factory=list)  # outlets, signs
+    find_fails: bool = False
 
 
 @pytest.fixture
 def world(monkeypatch: pytest.MonkeyPatch) -> Iterator[World]:
-    """The job with one outlet on, made-up sources, and a reader that only notes who it read."""
+    """The job with one outlet on, made-up sources, a reader that only notes who it read, and a
+    headlines' read that only notes which outlets and signs it was given."""
     state = World(FakeSources(), [])
     monkeypatch.setattr(jobs, "get_sources", lambda: state.sources)
     monkeypatch.setattr(
@@ -379,7 +388,18 @@ def world(monkeypatch: pytest.MonkeyPatch) -> Iterator[World]:
     async def fake_read(outlets: list[Outlet], **kwargs: Any) -> None:
         state.reads.append([each.id for each in outlets])
 
+    async def fake_find(outlets: list[Outlet], *, signs: list[Sign], **kwargs: Any) -> None:
+        if state.find_fails:
+            raise RuntimeError("a fault of ours")
+        state.finds.append(([each.id for each in outlets], [sign.id for sign in signs]))
+
+    async def no_settings(sessions: Any) -> Settings:
+        return Settings(_env_file=None)
+
     monkeypatch.setattr(jobs, "read_newsletters", fake_read)
+    monkeypatch.setattr(jobs, "find_companies", fake_find)
+    monkeypatch.setattr(jobs, "_settings", no_settings)
+    monkeypatch.setattr(jobs, "get_claude", lambda: None)
     yield state
 
 
@@ -387,9 +407,15 @@ def outlet_off() -> Outlet:
     return outlet(id="sample_off", name="Sample Off", rss="https://off.example.test/", on=False)
 
 
+def a_project(name: str, signs: Callable[[], list[tuple[str, str]]] | None) -> SimpleNamespace:
+    """A made-up project that gives the newsletters its growth signs (`AppSpec.news_signs`)."""
+    return SimpleNamespace(name=name, news_signs=signs)
+
+
 def context(now: datetime, *, by_hand: bool = False) -> JobContext:
     app = FastAPI()
     app.state.session_factory = async_sessionmaker()  # never used: the reader is a fake here
+    app.state.apps = [a_project("sample", lambda: [("fast_growth", "Fast growth")])]
     return JobContext(app=app, schedule_id=uuid.uuid4(), settings={}, now=now, by_hand=by_hand)
 
 
@@ -402,7 +428,43 @@ async def test_the_job_reads_the_outlets_that_are_on_in_the_background(world: Wo
     assert result.ref == "newsletters:2026-12-07"
     await world.sources.tasks[read.JOB_KEY]
     assert world.reads == [["sample_news"]]  # the outlet that is off isn't given to the reader
+    assert world.finds == [(["sample_news"], ["fast_growth"])]  # then Claude reads the headlines
     assert not await jobs.running(context(MONDAY))
+
+
+async def test_a_failed_headlines_read_never_undoes_the_files_read(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    world.find_fails = True
+    with caplog.at_level(logging.ERROR, logger=jobs.__name__):
+        await jobs.start(context(MONDAY))
+        await world.sources.tasks[read.JOB_KEY]
+    assert world.reads == [["sample_news"]]
+    assert [each.message for each in caplog.records] == ["newsletters_find_failed"]
+
+
+def test_the_signs_come_from_each_project_once_and_a_broken_project_gives_none(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def broken() -> list[tuple[str, str]]:
+        raise RuntimeError("a fault of ours")
+
+    app = FastAPI()
+    app.state.apps = [
+        a_project("first", lambda: [("fast_growth", "Fast growth"), ("capital_raise", "Raise")]),
+        a_project("none", None),
+        a_project("broken", broken),
+        a_project("second", lambda: [("fast_growth", "Grows fast"), ("new_to_australia", "New")]),
+    ]
+    with caplog.at_level(logging.ERROR, logger=jobs.__name__):
+        signs = jobs.signs_of(app)
+    assert signs == [
+        Sign("fast_growth", "Fast growth"),  # the first project's label
+        Sign("capital_raise", "Raise"),
+        Sign("new_to_australia", "New"),
+    ]
+    assert [each.message for each in caplog.records] == ["newsletters_signs_failed"]
+    assert jobs.signs_of(None) == []
 
 
 async def test_the_job_skips_a_weekend_on_time_but_run_now_reads(world: World) -> None:
@@ -428,17 +490,44 @@ async def test_the_job_skips_while_no_outlet_is_on_or_its_last_start_runs(
     never_done.cancel()
 
 
-async def test_the_job_is_free_off_by_default_weekday_mornings_at_630_and_has_no_choices() -> None:
+def test_the_job_is_off_by_default_weekday_mornings_at_630_and_has_no_choices() -> None:
     assert jobs.JOB in CORE_JOBS
     assert (jobs.JOB.key, jobs.JOB.project) == ("sources.newsletters.read", "core")
     assert jobs.JOB.default is not None and not jobs.JOB.default.enabled
     assert jobs.JOB.default.cadence == Cadence(every=1, unit="days", at=time(6, 30))
-    estimate = await jobs.estimate(context(MONDAY))
-    assert estimate.typical_usd == estimate.worst_usd == 0
-    assert jobs.describe({}) == "Reads the RSS file of each newsletter switched on: 0 of 2 are on."
+    assert jobs.describe({}) == (
+        "Reads the RSS file of each newsletter switched on (0 of 2 are on), then Claude reads the "
+        "new headlines for companies with a growth sign, a lease or a move."
+    )
     assert jobs.check_settings({}) == {}
     with pytest.raises(JobSettingsError, match="no choices"):
         jobs.check_settings({"outlets": ["startup_daily"]})
+
+
+@pytest.mark.parametrize(
+    ("spent", "typical", "worst", "left"),
+    [
+        ("0", "0.01", "0.05", "1"),  # about a cent, at most the reserve for one request
+        ("0.97", "0.01", "0.03", "0.03"),  # near the day's limit: at most what is left
+        ("1.20", "0", "0", "0"),  # past it: the files are still read, free
+    ],
+)
+async def test_the_estimate_is_about_a_cent_within_the_newsletters_daily_limit(
+    monkeypatch: pytest.MonkeyPatch, spent: str, typical: str, worst: str, left: str
+) -> None:
+    async def no_settings(sessions: Any) -> Settings:
+        return Settings(_env_file=None)
+
+    async def spent_today(session: Any, now: datetime) -> Decimal:
+        return Decimal(spent)
+
+    monkeypatch.setattr(jobs, "_settings", no_settings)
+    monkeypatch.setattr(jobs, "spent_today", spent_today)
+    estimate = await jobs.estimate(context(MONDAY))
+    assert (estimate.valid, estimate.problem) == (True, None)
+    assert (estimate.typical_usd, estimate.worst_usd) == (Decimal(typical), Decimal(worst))
+    assert (estimate.cap_usd, estimate.daily_left_usd) == (Decimal(1), Decimal(left))
+    assert "cheapest model" in estimate.basis
 
 
 def test_a_wrong_outlets_file_never_breaks_the_schedules_page(

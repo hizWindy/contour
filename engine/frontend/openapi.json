@@ -20792,7 +20792,7 @@
         "type": "object"
       },
       "PropertyRecord": {
-        "description": "One fact a tool gave us about a company's office, with its link and date.",
+        "description": "One fact a tool, or a newsletter's headline, gave us about a company, with its link and\ndate.",
         "properties": {
           "address": {
             "anyOf": [
@@ -20931,7 +20931,8 @@
           "source": {
             "enum": [
               "property_daily",
-              "arealytics"
+              "arealytics",
+              "newsletter"
             ],
             "title": "Source",
             "type": "string"

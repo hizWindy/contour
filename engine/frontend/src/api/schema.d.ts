@@ -12365,7 +12365,8 @@ export interface components {
         };
         /**
          * PropertyRecord
-         * @description One fact a tool gave us about a company's office, with its link and date.
+         * @description One fact a tool, or a newsletter's headline, gave us about a company, with its link and
+         *     date.
          */
         PropertyRecord: {
             /** Address */
@@ -12418,7 +12419,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "property_daily" | "arealytics";
+            source: "property_daily" | "arealytics" | "newsletter";
             /**
              * Summary
              * @description One plain sentence, written by our code

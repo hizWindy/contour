@@ -214,7 +214,7 @@ async def plan(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
         problem = await read_new_emails(ctx.session_factory, ctx.settings, datetime.now(UTC))
         if problem is not None:
             await ctx.emit_event(RunProblemData(message=problem))
-    if tools:
+    if tools or ctx.settings.newsletters_find_companies:  # and the newsletters (PLAN-V34)
         async with ctx.session() as session:
             feed = await feed_candidates(
                 session, ctx.params, run.rules, tools, datetime.now(UTC), settings=ctx.settings

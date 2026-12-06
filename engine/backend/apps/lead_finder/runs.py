@@ -33,6 +33,7 @@ from apps.lead_finder.params import (
 from apps.lead_finder.rules import LeadFinderRules, load_rules
 from apps.lead_finder.run_email import run_finished
 from apps.lead_finder.run_sources import (
+    NEWS_SLICE,
     SOURCE_WORDS,
     check_sources,
     feed_candidates,
@@ -365,17 +366,36 @@ async def _estimate_discovery(
 ) -> RunEstimate:
     slices = len(make_slices(ctx.params, rules))
     # The property tools' new items are in our copy, so they are counted now, free (PLAN-V16
-    # T1-8). A slice keeps at most 10 companies; how many it finds isn't known before the run.
+    # T1-8), and so are the newsletters' companies (PLAN-V34 T3-3), apart. A slice keeps at most
+    # 10 companies; how many it finds isn't known before the run.
     tools = picked_tools(ctx.params, ctx.settings)
-    feed = 0
-    if tools:
+    feed = news = 0
+    if tools or ctx.settings.newsletters_find_companies:
         async with ctx.session() as session:
             found = await feed_candidates(
                 session, ctx.params, rules, tools, datetime.now(UTC), settings=ctx.settings
             )
-        feed = len(found)
+        news = sum(1 for company in found if company.slice_id == NEWS_SLICE)
+        feed = len(found) - news
+    estimate = _estimate_feed(ctx, slices, feed, news, tools)
+    if news:
+        estimate.warnings.append(news_words(news))
+    return estimate
+
+
+def news_words(news: int) -> str:
+    """The estimate's line for the newsletters' companies (PLAN-V34 T3-3)."""
+    companies = "1 company" if news == 1 else f"{news} companies"
+    return f"The newsletters found {companies} in the run's places. Each faces the same checks."
+
+
+def _estimate_feed(
+    ctx: EstimateContext[DiscoveryParams], slices: int, feed: int, news: int, tools: list[Any]
+) -> RunEstimate:
+    """The estimate's numbers and first line, with the tools' items and the newsletters' companies
+    counted."""
     # No goal stops a run (PLAN-V20): it researches every company it chooses, up to its limits.
-    companies = min(ctx.caps.max_companies, slices * MAX_CANDIDATES + feed)
+    companies = min(ctx.caps.max_companies, slices * MAX_CANDIDATES + feed + news)
     if slices and not ctx.scheduled:  # it has a target, and may sweep (PLAN-V21 T1-4)
         return _estimate_target(ctx, slices, feed, tools)
     names = " and ".join(SOURCE_WORDS[tool] for tool in tools)

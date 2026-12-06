@@ -103,6 +103,10 @@ EDITABLE_KEYS: Final[list[str]] = [
     "hubspot_quiet_months",
     "tool_feeds_find_companies",
     "lease_list_finds_companies",  # PLAN-V34 choice 20: the lease list's own switch
+    # The newsletters (PLAN-V34 choice 23): their growth companies come into runs, and what
+    # Claude's read of their headlines may cost in a day
+    "newsletters_find_companies",
+    "newsletters_cap_usd",
     # Quick Deep Research, a test (PLAN-V27 Part 5)
     "assistant_research_style",
     "model_deep",
@@ -217,6 +221,7 @@ CEILINGS: Final[dict[str, str]] = {
     "daily_cap_usd": "hard_daily_cap_usd",
     "prep_cap_usd": "hard_company_cap_usd",
     "search_ahead_cap_usd": "hard_daily_cap_usd",
+    "newsletters_cap_usd": "hard_daily_cap_usd",  # PLAN-V34 choice 23
     "deal_review_cap_usd": "hard_daily_cap_usd",  # PLAN-V29 T5-3
     "deal_reviews_ahead_cap_usd": "hard_daily_cap_usd",  # PLAN-V31 T1-4
     "deal_reviews_ahead_at_once": "hard_concurrency",
@@ -631,6 +636,14 @@ class Settings(BaseSettings):
     # companies into a run while this is on, whatever `tool_feeds_find_companies` says (PLAN-V34
     # choice 20). Off: the research still reads the list for each company.
     lease_list_finds_companies: StrictBool = True
+    # The newsletters (PLAN-V34 choices 23 and 24). Claude reads the new headlines of the outlets
+    # that are on, after the newsletters' read (`core/sources/newsletters/find.py`). A growth
+    # company it finds comes into a run in its city while this is on, and faces the same checks as
+    # every other company. A property outlet's company never comes in: the research reads its
+    # record. What the headlines' read may cost in a Melbourne day: US$1 (A7). At it, the job
+    # stops and says so in its log. 0: Claude reads no headline.
+    newsletters_find_companies: StrictBool = True
+    newsletters_cap_usd: Decimal = Field(Decimal("1"), ge=Decimal("0"), le=Decimal("20"))
     # Quick Deep Research (PLAN-V27 Part 5, a test): `deep` makes the Assistant's research search
     # with the loop of questions (apps/lead_finder/deep.py) in place of the four angles. It stays
     # `standard` until the paid comparison (T5-2) passes the keep rule and Al-khair says so (T5-3).
