@@ -255,6 +255,16 @@ class Lead(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), onupdate=func.now()
     )
+    # PLAN-V34 T1-1 (choice 1): when a Reset made this lead a test lead, so its company can be
+    # researched again. Restore brings back exactly the leads a reset marked, and empties it.
+    reset_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # PLAN-V34 T1-1 (choice 8): the recycle bin. A deleted lead is hidden from every list, but the
+    # rules still read it. `deleted_by` is the person: empty with sign-in off, or once the account
+    # is removed.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey(f"{CORE_SCHEMA}.users.id", ondelete="SET NULL")
+    )
 
 
 # Newest first: the results page and the "latest" view read leads in this order.
