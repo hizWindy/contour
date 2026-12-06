@@ -37,6 +37,9 @@ function emptyLead(): LeadDetail {
     office_m2: null,
     office_m2_estimated: false,
     signalhire_people: [],
+    signalhire_movers: [],
+    coresignal_company: null,
+    people: [],
     contact_role: null,
     growth: null,
     growth_problem: null,
@@ -85,7 +88,7 @@ describe('the strip (PLAN-V34 T4-2)', () => {
     expect(within(talk).getByText('Jo Sample')).toBeInTheDocument()
     expect(within(talk).getByText('Head of Operations')).toBeInTheDocument()
     expect(within(talk).getByText('Role to ask for: Head of Property')).toBeInTheDocument()
-    await user.click(within(talk).getByRole('button', { name: '2 people to call →' }))
+    await user.click(within(talk).getByRole('button', { name: '4 people to call →' }))
     expect(onOpenWho).toHaveBeenCalledOnce()
   })
 

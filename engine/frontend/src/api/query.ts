@@ -164,6 +164,17 @@ export const queryKeys = {
     detail: (leadId: string) => ['leads', 'detail', leadId] as const,
     similar: (leadId: string) => ['leads', 'similar', leadId] as const,
   },
+  /**
+   * Get email, Get phone and Save to HubSpot on the lead card (PLAN-V34 T5-3 to T5-5), apart from
+   * `leads`, so a change to the leads never reads them again. `found` holds what a click found,
+   * in this page's memory only: it is never fetched.
+   */
+  leadContacts: {
+    all: ['lead-contacts'] as const,
+    offer: () => ['lead-contacts', 'offer'] as const,
+    found: (leadId: string, person: string) => ['lead-contacts', 'found', leadId, person] as const,
+    phone: (requestId: string) => ['lead-contacts', 'phone', requestId] as const,
+  },
   runOptions: {
     all: ['run-options'] as const,
   },

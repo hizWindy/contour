@@ -45,6 +45,7 @@ from core.coresignal.ledger import (
     month_of,
 )
 from core.coresignal.record import (
+    DETAIL_FIELDS,
     FIELDS,
     JOB_FIELDS,
     MONTHS_KEPT,
@@ -62,7 +63,10 @@ from tests.core.coresignal_fake import (
     KEY,
     NORTHWIND,
     NORTHWIND_ANSWER,
+    NORTHWIND_EMAIL,
     NORTHWIND_ID,
+    NORTHWIND_PHONE,
+    NOT_KEPT_CONTACTS,
     OFFICE_MANAGER_AD,
     PERSON_WORDS,
     SAMPLE_LOGISTICS_ID,
@@ -158,17 +162,22 @@ async def test_enrich_sends_the_website_the_bundle_and_only_the_fields_it_reads(
     assert request.url.path == "/cdapi/v2/company_multi_source/enrich"
     assert request.url.params.get_list("website") == [NORTHWIND]
     assert request.url.params.get_list("bundle") == [BUNDLE] == ["growth_signals"]
-    assert request.url.params.get_list("fields") == [*FIELDS, *MORE_FIELDS]
+    assert request.url.params.get_list("fields") == [*FIELDS, *MORE_FIELDS, *DETAIL_FIELDS]
     assert request.headers["apikey"] == KEY
     assert KEY not in str(request.url)  # the key is in a header, never in the address
     assert CREDITS_PER_COMPANY == 14  # the core record (10) and one bundle (4)
 
 
 def test_no_field_asked_for_is_a_person_a_phone_or_an_email() -> None:
+    """PLAN-V34 T5-1 asks for the company's own phone and email (choice 33) and its key
+    executives' names (choice 34), and nothing else about a person: no profile, no featured
+    employee, no member's details."""
+    for name in {*FIELDS, *MORE_FIELDS, *JOB_FIELDS, *DETAIL_FIELDS}:
+        assert not any(word in name for word in ("employee_profile", "featured", "member")), name
     for name in {*FIELDS, *MORE_FIELDS, *JOB_FIELDS}:
-        assert not any(
-            word in name for word in ("phone", "email", "employee_profile", "featured", "member")
-        ), name
+        assert not any(word in name for word in ("phone", "email")), name
+    asked = [name for name in DETAIL_FIELDS if "phone" in name or "email" in name]
+    assert asked == ["company_phone_numbers", "company_emails"]  # the company's own only
     assert "description" not in JOB_FIELDS  # a job ad's text can name a recruiter
 
 
@@ -186,7 +195,7 @@ async def test_collect_reads_a_company_by_core_signals_id_for_14_credits() -> No
         f"/cdapi/v2/company_multi_source/collect/{NORTHWIND_ID}",
     )
     assert request.url.params.get_list("bundle") == ["growth_signals"]
-    assert request.url.params.get_list("fields") == [*FIELDS, *MORE_FIELDS]
+    assert request.url.params.get_list("fields") == [*FIELDS, *MORE_FIELDS, *DETAIL_FIELDS]
     assert rows_of(ledger) == [("collect", "tracking", 200, 14, None)]
     assert ledger.rows[0].run_id == run and ledger.rows[0].credits_left == 2000 - 14
     assert server.charged == 14
@@ -219,14 +228,31 @@ async def test_a_refused_field_list_is_asked_once_more_with_the_plan_v29_fields(
         )
 
     assert numbers(found) == NORTHWIND_NUMBERS
-    first, second = server.requests
-    assert first.url.params.get_list("fields") == [*FIELDS, *MORE_FIELDS]
-    assert second.url.params.get_list("fields") == list(FIELDS)
+    first, second, third = server.requests
+    assert first.url.params.get_list("fields") == [*FIELDS, *MORE_FIELDS, *DETAIL_FIELDS]
+    assert second.url.params.get_list("fields") == [*FIELDS, *MORE_FIELDS]
+    assert third.url.params.get_list("fields") == list(FIELDS)
     assert rows_of(ledger) == [
+        ("enrich", "research", 400, 0, "Core Signal didn't accept the request"),
         ("enrich", "research", 400, 0, "Core Signal didn't accept the request"),
         ("enrich", "research", 200, 14, None),
     ]
     assert "coresignal_fields_refused" in caplog.text
+
+
+async def test_a_refused_detail_field_keeps_the_growth_numbers_and_costs_14() -> None:
+    """PLAN-V34 T5-1: the details' names are TBC. A refusal of one of them asks once more
+    without the details, never charged, so the PLAN-V30 numbers still come and the read still
+    costs 14 credits."""
+    server = FakeCoreSignalServer(refuse_fields=frozenset({"key_executives"}))
+    ledger = MemoryLedger(clock=lambda: NOW)
+    found = await served(server, ledger=ledger).company_by_website(NORTHWIND, purpose="research")
+
+    assert found is not None and found.headcount_au == 280  # a PLAN-V30 number
+    first, second = server.requests
+    assert first.url.params.get_list("fields") == [*FIELDS, *MORE_FIELDS, *DETAIL_FIELDS]
+    assert second.url.params.get_list("fields") == [*FIELDS, *MORE_FIELDS]
+    assert [row[3] for row in rows_of(ledger)] == [0, 14] and server.charged == 14
 
 
 # --- What a company read keeps --------------------------------------------------------------------
@@ -271,10 +297,61 @@ def test_nothing_about_a_person_is_ever_kept() -> None:
     """The answer has the company's public phone and email, one of its people, and each
     executive's name, id and profile link: none of it is read, and no street either."""
     kept = read_record(NORTHWIND_ANSWER).model_dump(mode="json")
-    assert set(kept) == set(GrowthRecord.model_fields)
+    assert set(kept) == set(GrowthRecord.model_fields) - {"details"}
     text = str(kept)
     for word in (*PERSON_WORDS, "Sample St", "Sample Rd", "Sample Ventures", "member"):
         assert word not in text, word
+
+
+def test_the_company_read_keeps_its_own_details_and_never_writes_them_out() -> None:
+    """PLAN-V34 T5-1 (choices 33 and 34): the industry, description, founded year, size range,
+    ownership, main phone, general email, every office and the current senior people (name, job
+    title, since when). A person's mobile and own email, a number in the description, a profile
+    link and anyone who left are never kept; and a dump (a snapshot) holds none of it."""
+    record = read_record(NORTHWIND_ANSWER, details=True)
+    details = record.details
+    assert details is not None
+    assert (details.industry, details.founded_year, details.size_range, details.ownership) == (
+        "Freight and logistics",
+        2009,
+        "201-500 employees",
+        "private",
+    )
+    assert (details.phone, details.email) == (NORTHWIND_PHONE, NORTHWIND_EMAIL)
+    assert details.description is not None and "5550" not in details.description
+    assert [office.city for office in details.offices] == ["Melbourne", "Sydney"]
+    assert [(p.name, p.title, p.since, p.coresignal_id) for p in details.leaders] == [
+        ("Alex Example", "Chief Executive Officer", date(2019, 3, 1), 78),
+        ("Jo Sample", "Chief Operating Officer", date(2026, 9, 14), 77),
+    ]  # Sam Example left, so is not a current leader
+    text = str(details.model_dump(mode="json"))
+    for word in (*NOT_KEPT_CONTACTS, "network.example", "Sam Example"):
+        assert word not in text, word
+    # Never written out: a snapshot keeps company numbers only
+    assert "details" not in record.model_dump(mode="json")
+    assert read_record(NORTHWIND_ANSWER).details is None  # an alert's or a probe's read
+
+
+@pytest.mark.parametrize(
+    ("numbers", "emails", "phone", "email"),
+    [
+        (["+61 412 345 678"], ["Jo.Sample@x.example"], None, None),  # a person's: never kept
+        (
+            [{"number": "1300 000 000"}],
+            [{"email": "Info@x.example"}],
+            "1300 000 000",
+            "info@x.example",
+        ),
+        ("(02) 9000 0000", "enquiries@x.example", "(02) 9000 0000", "enquiries@x.example"),
+        ([12345678], ["not an email"], None, None),
+    ],
+)
+def test_only_a_main_line_and_a_shared_mailbox_are_kept(
+    numbers: Any, emails: Any, phone: str | None, email: str | None
+) -> None:
+    answer = answer_for(NORTHWIND, company_phone_numbers=numbers, company_emails=emails)
+    details = read_record(answer, details=True).details
+    assert details is not None and (details.phone, details.email) == (phone, email)
 
 
 def test_australia_falls_back_to_the_region_and_says_so() -> None:
@@ -628,6 +705,7 @@ async def test_a_refused_request_asks_once_more_with_fewer_fields_then_says_so(
     assert not isinstance(caught.value, CoreSignalUnavailable | CoreSignalTimeout)
     assert KEY not in str(caught.value)
     assert [request.url.params.get_list("fields") for request in calls] == [
+        [*FIELDS, *MORE_FIELDS, *DETAIL_FIELDS],
         [*FIELDS, *MORE_FIELDS],
         list(FIELDS),
     ]
@@ -750,7 +828,7 @@ async def test_a_busy_answer_counts_each_try_and_a_refusal_counts_nothing() -> N
 
     for status in (400, 403, 422):
         refused = MemoryLedger(clock=lambda: NOW)
-        server = FakeCoreSignalServer(fail=[(status, {}), (status, {})])
+        server = FakeCoreSignalServer(fail=[(status, {})] * 3)  # each of the three field lists
         with pytest.raises(CoreSignalError) as caught:
             await served(server, [], ledger=refused).company_by_id(NORTHWIND_ID, purpose="research")
         assert not caught.value.maybe_charged
@@ -956,11 +1034,14 @@ async def test_a_paid_call_whose_budget_cant_be_read_is_not_sent() -> None:
 def test_the_prices_and_the_lists_match_their_types() -> None:
     from typing import get_args
 
-    assert PURPOSES == get_args(Purpose) == ("research", "trigger", "tracking", "check", "alerts")
+    assert get_args(Purpose) == PURPOSES
+    assert PURPOSES == ("research", "trigger", "tracking", "check", "alerts", "contacts")
     assert get_args(CallKind) == CALL_KINDS
     assert set(PRICES) == set(CALL_KINDS)
-    assert {kind for kind, price in PRICES.items() if price} == {"enrich", "collect", "job_read"}
+    paid = {kind for kind, price in PRICES.items() if price}
+    assert paid == {"enrich", "collect", "job_read", "contact"}
     assert (PRICES["enrich"], PRICES["collect"], PRICES["job_read"]) == (14, 14, 1)
+    assert PRICES["contact"] == 10  # Get email, a person (PLAN-V34 T5-3)
 
 
 def test_a_month_is_a_melbourne_month() -> None:

@@ -1,9 +1,10 @@
 """Signal Hire: how many people a company has, in all and in a city, and its senior people.
 
 Names and current job titles of a company's senior people come back from a search
-(`senior_people`), because Levi said yes to decision makers (2 Nov 2026, PLAN-V4 C5). There is no
-method here for contact details: not the Person API, not an employee list. So no email or phone
-can come back through this file. Contact details are TBC with Levi (PLAN-V4 Part E).
+(`senior_people`), because Levi said yes to decision makers (2 Nov 2026, PLAN-V4 C5). The one
+method for contact details is `ask_contacts` (PLAN-V34 T5-3, Get phone): the Person API, only on a
+person's click behind `contacts_on_click_ok`, sent once and never asked again. Its answer comes
+later, at our callback address (core/signalhire/person.py), never through this file's answers.
 
 Projects depend on the `SignalHire` protocol, not on this class, so tests swap in a fake that
 returns saved answers and costs nothing. What a call costs (Signal Hire's API pricing, TBC
@@ -25,12 +26,14 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, Literal, Protocol, Self
 
 import httpx2
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from core.config import Settings, get_settings
+from core.signalhire.person import PERSON_PATH
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +45,8 @@ MAX_WAIT_SECONDS = 10.0
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 MAX_OFFICES = 20
 MAX_PEOPLE = 10  # the most profiles one people search asks for
+# The likely keys of a job's start in a profile's experience (TBC: PLAN-V34 T5-2)
+STARTED_KEYS = ("started", "startDate", "start_date", "dateFrom", "from")
 
 ProfileStatus = Literal["current", "past", "both"]
 
@@ -70,6 +75,11 @@ class SignalHireOutOfQuota(SignalHireError):
     """No company credits left, or the daily search quota is used up (HTTP 402)."""
 
 
+class SignalHireMaybeCharged(SignalHireError):
+    """Get phone's ask reached Signal Hire and failed in a way that may still have been charged:
+    no answer in time, or a 5xx (PLAN-V34 T5-3). It is never asked again."""
+
+
 @dataclass(frozen=True)
 class CompanyRef:
     id: int
@@ -87,11 +97,13 @@ class Office:
 
 @dataclass(frozen=True)
 class PersonOnFile:
-    """A person Signal Hire has on file at a company now: the name and current job title only."""
+    """A person Signal Hire has on file at a company now: the name, the current job title and
+    since when (PLAN-V34 T5-2, when the profile says) only."""
 
     signalhire_id: str  # Signal Hire's own id, to ask for a contact later (Part E)
     name: str
     title: str | None
+    since: date | None = None
 
 
 @dataclass(frozen=True)
@@ -152,6 +164,19 @@ def _whole(value: Any) -> int | None:
 
 def _flag(value: Any) -> bool | None:
     return value if isinstance(value, bool) else None
+
+
+def _day(value: Any) -> date | None:
+    """A day written 2026-10-14 (or longer), or a month written 2026-10 (its first day)."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()[:10]
+    if len(text) == len("2026-10"):
+        text = f"{text}-01"
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
 
 
 class _Reply(BaseModel):
@@ -228,11 +253,22 @@ class _Total(_Reply):
 
 class _Job(_Reply):
     title: str | None = None
+    # PLAN-V34 T5-2: when the job started, when the profile says. The key's name is TBC (the
+    # docs read so far don't show it), so the likely ones are tried, in `_since`.
+    started: date | None = None
 
     @field_validator("title", mode="before")
     @classmethod
     def _plain(cls, value: Any) -> str | None:
         return _text(value)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _since(cls, value: Any) -> Any:
+        if not isinstance(value, dict):
+            return value
+        found = next((d for key in STARTED_KEYS if (d := _day(value.get(key))) is not None), None)
+        return {**value, "started": found}
 
 
 class _Person(_Reply):
@@ -290,6 +326,21 @@ def _problem(status: int, path: str) -> SignalHireError:
             "Signal Hire is busy", "Too many requests (429). Try again in a moment."
         )
     return SignalHireError("Signal Hire had a problem", f"It answered with error {status}.")
+
+
+def _person_problem(status: int) -> SignalHireError:
+    """A refused Get phone ask, in plain words (PLAN-V34 T5-3). Nothing was charged."""
+    if status == 402:
+        return SignalHireOutOfQuota(
+            "Signal Hire has no credits left",
+            "Get phone uses Signal Hire's credits. An admin can buy more.",
+        )
+    if status == 403:
+        return SignalHireUnavailable(
+            "Signal Hire said no",
+            "This account can't look up contacts. An admin needs to check the Signal Hire account.",
+        )
+    return _problem(status, PERSON_PATH)
 
 
 class HttpSignalHire:
@@ -376,9 +427,40 @@ class HttpSignalHire:
                 person = _Person.model_validate(item)
             except ValidationError:
                 continue  # one odd profile is skipped, not an error
-            current = person.experience[0].title if person.experience else None
-            people.append(PersonOnFile(person.uid, person.full_name, current))
+            job = person.experience[0] if person.experience else None
+            title, since = (job.title, job.started) if job is not None else (None, None)
+            people.append(PersonOnFile(person.uid, person.full_name, title, since))
         return people
+
+    async def ask_contacts(self, person_id: str, callback_url: str) -> str | None:
+        """Asks the Person API for one person's contacts, by Signal Hire's own id for them
+        (PLAN-V34 T5-3, Get phone). The answer comes later, at `callback_url`; this gives Signal
+        Hire's request id, if it sent one. Sent once, never asked again, even after a 429 or a
+        5xx: a repeat could be charged twice. Not in the protocol: only Get phone needs it."""
+        body = {"items": [person_id], "callbackUrl": callback_url}
+        try:
+            response = await self._send("POST", PERSON_PATH, None, body)
+        except SignalHireUnavailable:
+            raise  # never reached: nothing was charged
+        except SignalHireError as error:  # no answer in time: it may have been charged
+            raise SignalHireMaybeCharged(error.title, error.detail) from error
+        status = response.status_code
+        if status >= 500:
+            raise SignalHireMaybeCharged(
+                "Signal Hire had a problem", f"It answered with error {status}."
+            )
+        if status not in (200, 201):
+            raise _person_problem(status)
+        try:
+            data = response.json()
+        except ValueError:
+            return None
+        found = data.get("requestId") if isinstance(data, dict) else None
+        return (
+            str(found)[:60]
+            if isinstance(found, str | int) and not isinstance(found, bool)
+            else None
+        )
 
     async def credits(self) -> int:
         """The account's credit balance (`GET /credits`). It reads the balance and spends nothing,

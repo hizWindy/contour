@@ -1,7 +1,8 @@
 """The HubSpot client (PLAN-V5 B1): what it sends, how it pages, waits, retries and fails, that a
 write is never sent twice, and that the key never reaches a log line. PLAN-V17 T1-3: the links a
 new call, task, note or meeting is made with, the batch read of links, and the write probes for
-each kind. No real request is made."""
+each kind. PLAN-V34 T5-4: a new contact's link to its company, and a link to a record HubSpot has
+(`add_link`). No real request is made."""
 
 import json
 import logging
@@ -366,6 +367,64 @@ async def test_a_new_activity_is_linked_to_its_company_person_and_deal(
     ]
 
 
+async def test_a_new_contact_is_linked_to_its_company_when_it_is_made() -> None:
+    """Save to HubSpot (PLAN-V34 T5-4): HubSpot's unlabelled "contact to company", 279."""
+    seen: list[httpx2.Request] = []
+    await make(recorder(seen), writes=True).create_object(
+        "contacts",
+        {"firstname": "Jo", "lastname": "Sample", "email": "jo.sample@example.com"},
+        links=[Link("companies", "201")],
+    )
+    (request,) = seen
+    assert (request.method, request.url.path) == ("POST", "/crm/objects/2026-09/contacts")
+    assert links_in(request) == [("201", "HUBSPOT_DEFINED", 279)]
+
+
+async def test_add_link_sends_one_default_link_once_and_reads_its_errors() -> None:
+    seen: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        return answer(200, {"status": "COMPLETE", "results": [{"from": {"id": "701"}}]})
+
+    await make(handler, writes=True).add_link("contacts", " 701 ", Link("companies", "201"))
+    (request,) = seen
+    assert (request.method, request.url.path) == (
+        "POST",
+        "/crm/associations/2026-09/contacts/companies/batch/associate/default",
+    )
+    assert json.loads(request.content) == {"inputs": [{"from": {"id": "701"}, "to": {"id": "201"}}]}
+
+    # An error in the answer (HubSpot's 207): refused, in its category's words only
+    refused = {
+        "status": "COMPLETE",
+        "results": [],
+        "errors": [{"category": "VALIDATION_ERROR", "message": "jo.sample@example.com said no"}],
+    }
+    client = make(lambda r: answer(207, refused), writes=True)
+    with pytest.raises(HubSpotRejected) as caught:
+        await client.add_link("contacts", "701", Link("companies", "201"))
+    assert caught.value.detail == "It didn't make the link (VALIDATION_ERROR)."
+
+    # A timeout: never sent again; writing off, a pair with no number or a bad id: never sent
+    calls: list[str] = []
+
+    def slow(request: httpx2.Request) -> httpx2.Response:
+        calls.append(request.method)
+        raise httpx2.ReadTimeout("slow", request=request)
+
+    with pytest.raises(HubSpotWriteUncertain):
+        await make(slow, writes=True).add_link("contacts", "701", Link("companies", "201"))
+    assert calls == ["POST"]
+    with pytest.raises(HubSpotWritesOff):
+        await make(slow).add_link("contacts", "701", Link("companies", "201"))
+    with pytest.raises(ValueError, match="no HubSpot link number"):
+        await make(slow, writes=True).add_link("companies", "201", Link("contacts", "701"))
+    with pytest.raises(ValueError, match="record id"):
+        await make(slow, writes=True).add_link("contacts", "701", Link("companies", "2/../0"))
+    assert calls == ["POST"]
+
+
 async def test_a_link_twice_is_sent_once_and_no_links_send_no_associations() -> None:
     seen: list[httpx2.Request] = []
     client = make(recorder(seen), writes=True)
@@ -404,7 +463,7 @@ async def test_a_value_hubspot_refuses_is_rejected_not_uncertain() -> None:
         await client.update_object("companies", "1", {"industry": "NOT_A_CODE"})
 
 
-@pytest.mark.parametrize("what", ["companies", "calls", "notes", "tasks", "meetings"])
+@pytest.mark.parametrize("what", ["companies", "calls", "notes", "tasks", "meetings", "contacts"])
 @pytest.mark.parametrize(
     ("status", "body", "expected"),
     [

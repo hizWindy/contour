@@ -52,6 +52,18 @@ export type LeadStatus = LeadRow['status']
 export type HubSpotStatus = LeadRow['hubspot_status']
 /** Where the company came from: the HubSpot watchlist, found on the web, or typed by a person. */
 export type LeadOrigin = LeadRow['origin']
+/** One person on the lead card's Who to call (PLAN-V34 T5-2). Never an email or a phone. */
+export type PersonRow = Schemas['PersonRow']
+/** Core Signal's details for a lead's company, from the same read as its growth (PLAN-V34 T5-1). */
+export type CompanyDetails = Schemas['CompanyDetails']
+// Get email, Get phone and Save to HubSpot on the lead card (PLAN-V34 T5-3 to T5-5)
+export type ContactsOffer = Schemas['ContactsOffer']
+export type ContactPrice = Schemas['ContactPrice']
+export type EmailOut = Schemas['EmailOut']
+export type PhoneLookupOut = Schemas['PhoneLookupOut']
+/** A phone's lookup: looking_up ("Looking up…"), found, none or failed. */
+export type PhoneState = PhoneLookupOut['status']
+export type ContactSaveOut = Schemas['ContactSaveOut']
 
 // Lead Finder
 export type RunOptions = Schemas['RunOptions']

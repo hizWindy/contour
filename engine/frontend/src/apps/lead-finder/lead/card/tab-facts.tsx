@@ -2,8 +2,9 @@
  * The Facts tab (PLAN-V34 T4-4, choice 26): each fact with how sure it is, where it came from
  * and what the other sources said; the flags where sources disagree; the numbers HubSpot and
  * Signal Hire filled in; Signal Hire's own record of the company; who they are, in the research's
- * words; and Can they pay (T6-3). The staff, the open roles, the office's facts and the space it
- * will need are on Size and office, so each is said once.
+ * words; Can they pay (T6-3); and Core Signal's record of the company (T5-5, choice 33). The
+ * staff, the open roles, the office's facts and the space it will need are on Size and office,
+ * and the people on Who to call, so each is said once.
  */
 import type { LeadDetail, Schemas } from '@/api/types'
 import { SourceLink } from '@/components/source-link'
@@ -15,6 +16,8 @@ import { NOT_KNOWN_YET } from './top-words'
 import { sourceOf, websiteHref, yesNo, type Fact } from './words'
 
 type SignalHireCompany = Schemas['SignalHireCompany']
+type CompanyDetails = Schemas['CompanyDetails']
+type CoreSignalPlace = NonNullable<CompanyDetails['offices']>[number]
 
 /** The numbers another source filled in where the web research found none: one plain note each. */
 function FromSource({ title, notes }: { title: string; notes: string[] }) {
@@ -180,6 +183,64 @@ function SignalHireRecord({ company }: { company: SignalHireCompany }) {
   )
 }
 
+/** A place as Core Signal writes it, like `Perth, Western Australia, Australia`. */
+function coreSignalPlace(office: CoreSignalPlace): string {
+  return [office.city, office.state, office.country].filter(Boolean).join(', ') || 'Place not given'
+}
+
+const OWNERSHIP_WORDS = { private: 'Private', public: 'Public' } as const
+
+/**
+ * What Core Signal says about the company (PLAN-V34 T5-1 and T5-5, choice 33), from the same read
+ * as its growth numbers: its industry, what it does, when it was founded, its size, whether it is
+ * private or public, its main phone and general email, and its offices with the head office
+ * marked. The phone and the email are the company's own, like its reception's, never a person's.
+ * Its senior people are on Who to call. Every text came from Core Signal, so all of it is plain
+ * text.
+ */
+function CoreSignalRecord({ company }: { company: CompanyDetails }) {
+  const offices = company.offices ?? []
+  const rows: [string, string][] = []
+  if (company.industry) rows.push(['Industry', company.industry])
+  if (company.founded_year) rows.push(['Founded', String(company.founded_year)])
+  if (company.size_range) rows.push(['Size', company.size_range])
+  if (company.ownership) rows.push(['Ownership', OWNERSHIP_WORDS[company.ownership]])
+  if (company.phone) rows.push(['Main phone', company.phone])
+  if (company.email) rows.push(['General email', company.email])
+  return (
+    <Section title="Core Signal's record">
+      {rows.length > 0 ? (
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
+          {rows.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="font-semibold">{label}</dt>
+              <dd className="min-w-0 break-words">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {company.description ? <p className="max-w-prose">{company.description}</p> : null}
+      {offices.length > 0 ? (
+        <div className="flex flex-col gap-1">
+          <p className="font-semibold">Offices</p>
+          <ul className="list-disc pl-5" aria-label="Offices on Core Signal">
+            {offices.map((office, index) => (
+              <li key={`${coreSignalPlace(office)}-${index}`}>
+                {coreSignalPlace(office)}
+                {office.hq ? ' (head office)' : ''}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <p className="text-caption text-muted-foreground">
+        From Core Signal's company read, with its growth numbers. The phone and the email are the
+        company's own, like its reception's. Its senior people are on Who to call.
+      </p>
+    </Section>
+  )
+}
+
 /** "ASIC" for a page on ASIC's own site: the backend keeps a "no notice" only with one. */
 function asicName(url: string | null): string | null {
   const host = hostOf(url)
@@ -250,6 +311,7 @@ export function FactsTab({ lead }: { lead: LeadDetail }) {
           <WhoTheyAre lead={lead} />
           <CanTheyPay lead={lead} />
           {lead.signalhire_company ? <SignalHireRecord company={lead.signalhire_company} /> : null}
+          {lead.coresignal_company ? <CoreSignalRecord company={lead.coresignal_company} /> : null}
         </>
       }
     />

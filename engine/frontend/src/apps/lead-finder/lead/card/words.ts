@@ -3,7 +3,7 @@
  * source, and which source gave a fact. Plain values and functions, apart from the parts that draw.
  */
 import { CircleCheck, CircleHelp, CircleX, Flag, UserCheck, type LucideIcon } from 'lucide-react'
-import type { LeadDetail, Schemas } from '@/api/types'
+import type { LeadDetail, PersonRow, Schemas } from '@/api/types'
 
 export type RuleCheck = Schemas['RuleCheck']
 export type Fact = Schemas['Fact_str_'] | Schemas['Fact_int_'] | Schemas['Fact_bool_']
@@ -196,50 +196,106 @@ export function fitoutAge(text: string | null | undefined, today: string): strin
   return `${when.words}, ${ago}`
 }
 
+/** Where a person on Who to call was found (PLAN-V34 T5-2): a page, Signal Hire or Core Signal. */
+export type PersonSource = PersonRow['sources'][number]
+
+/** A source's name on the people list. A public page shows as its link instead. */
+export const PERSON_SOURCE_WORDS: Record<Exclude<PersonSource, 'page'>, string> = {
+  signalhire: 'Signal Hire',
+  coresignal: 'Core Signal',
+}
+
 /** One person to call: a name, a job title when a source gave one, and where they were found. */
 export interface PersonToCall {
+  /**
+   * The person on the server's list (`people`), which Get email, Get phone and Save to HubSpot
+   * name. Null on a card without the list, which has no buttons.
+   */
+  key: string | null
   name: string
   title: string | null
   /** The public page that names them, and its date. */
   page: { url: string; date: string | null } | null
-  /** Signal Hire has them on file too. */
-  signalhire: boolean
+  /** Where they come from, the row's own first. */
+  sources: PersonSource[]
+  /** When they started in the job, when a source says (a day, like 2024-03-01). */
+  since: string | null
+  /** An office, facilities, workplace or HR manager: the people who run a move (choice 35). */
+  runsMove: boolean
+  /** Whether Get email and Get phone can look them up. */
+  emailLookup: boolean
+  phoneLookup: boolean
+}
+
+/** The day of the public page that names a person, from the research's people. */
+function pageDate(lead: LeadDetail, url: string): string | null {
+  return lead.facts.decision_makers.find((person) => person.source_url === url)?.source_date ?? null
 }
 
 /**
- * The people to call (PLAN-V34 T4-2), from the source the rules list first for decision makers:
- * the people public pages name, and the senior people Signal Hire has. A name both give counts
- * once, with both sources. The first one is Talk to first.
+ * The people to call (PLAN-V34 T5-2 and T5-5, choice 36): the server's one list (`people`), a row
+ * a person from the public pages, Signal Hire and Core Signal, Talk to first at the top. A card
+ * without it (the website's own older test cards) gets the people public pages name and the
+ * senior people Signal Hire has, from the source the rules list first for decision makers, a name
+ * both give counted once.
  */
 export function peopleToCall(lead: LeadDetail): PersonToCall[] {
-  const pages: PersonToCall[] = lead.facts.decision_makers.map((person) => ({
-    name: person.name,
-    title: person.role || null,
-    page: { url: person.source_url, date: person.source_date },
-    signalhire: false,
-  }))
-  const signalhire: PersonToCall[] = lead.signalhire_people.map((person) => ({
-    name: person.name,
-    title: person.title || null,
-    page: null,
-    signalhire: true,
-  }))
+  if (lead.people) {
+    return lead.people.map((row) => ({
+      key: row.key,
+      name: row.name,
+      title: row.title,
+      page: row.url ? { url: row.url, date: pageDate(lead, row.url) } : null,
+      sources: row.sources,
+      since: row.since,
+      runsMove: row.runs_moves,
+      emailLookup: row.email_lookup,
+      phoneLookup: row.phone_lookup,
+    }))
+  }
+  const person = (
+    name: string,
+    title: string | null,
+    page: PersonToCall['page'],
+    source: PersonSource,
+  ): PersonToCall => ({
+    key: null,
+    name,
+    title,
+    page,
+    sources: [source],
+    since: null,
+    runsMove: false,
+    emailLookup: false,
+    phoneLookup: false,
+  })
+  const pages = lead.facts.decision_makers.map((found) =>
+    person(
+      found.name,
+      found.role || null,
+      { url: found.source_url, date: found.source_date },
+      'page',
+    ),
+  )
+  const signalhire = lead.signalhire_people.map((found) =>
+    person(found.name, found.title || null, null, 'signalhire'),
+  )
   const ordered =
     peopleFirst(lead) === 'claude' ? [...pages, ...signalhire] : [...signalhire, ...pages]
   const people = new Map<string, PersonToCall>()
-  for (const person of ordered) {
-    const key = person.name.trim().toLowerCase()
+  for (const found of ordered) {
+    const key = found.name.trim().toLowerCase()
     if (key === '') continue
     const known = people.get(key)
     if (known) {
       people.set(key, {
         ...known,
-        title: known.title ?? person.title,
-        page: known.page ?? person.page,
-        signalhire: known.signalhire || person.signalhire,
+        title: known.title ?? found.title,
+        page: known.page ?? found.page,
+        sources: [...new Set([...known.sources, ...found.sources])],
       })
     } else {
-      people.set(key, person)
+      people.set(key, found)
     }
   }
   return [...people.values()]

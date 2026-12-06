@@ -5755,6 +5755,119 @@
         "title": "CompanyDetail",
         "type": "object"
       },
+      "CompanyDetails": {
+        "description": "The company's own details from Core Signal's read (PLAN-V34 choices 33 and 34). Each is\nempty when the read doesn't hold it. The phone and the email are the company's (a main line\nand a shared mailbox, TBC with Levi, L3), never a person's, and never go to Claude.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its own words, with no email or phone",
+            "title": "Description"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its general email, like info@",
+            "title": "Email"
+          },
+          "founded_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Founded Year"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "leaders": {
+            "default": [],
+            "description": "Its current senior people, best known first",
+            "items": {
+              "$ref": "#/components/schemas/CompanyLeader"
+            },
+            "title": "Leaders",
+            "type": "array"
+          },
+          "offices": {
+            "default": [],
+            "description": "Every office: city, state, country and the head office first",
+            "items": {
+              "$ref": "#/components/schemas/CoreSignalOffice"
+            },
+            "title": "Offices",
+            "type": "array"
+          },
+          "ownership": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "public"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "private or public",
+            "title": "Ownership"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its main phone, like a reception's",
+            "title": "Phone"
+          },
+          "size_range": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "201-500 employees"
+            ],
+            "title": "Size Range"
+          }
+        },
+        "title": "CompanyDetails",
+        "type": "object"
+      },
       "CompanyDoneData": {
         "properties": {
           "cost_usd": {
@@ -6418,6 +6531,63 @@
           "link"
         ],
         "title": "CompanyLead",
+        "type": "object"
+      },
+      "CompanyLeader": {
+        "description": "One of the company's current senior people, as Core Signal's read names them (PLAN-V34\nchoice 34): the name, the job title and since when. Never a profile link, an email or a\nphone.",
+        "properties": {
+          "coresignal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Core Signal's id for the person, to look up a work email on a click",
+            "title": "Coresignal Id"
+          },
+          "name": {
+            "examples": [
+              "Jo Sample"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When they started in the job, or the month's first day. Empty if not known",
+            "title": "Since"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Chief Operating Officer"
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "name",
+          "title"
+        ],
+        "title": "CompanyLeader",
         "type": "object"
       },
       "CompanyNote": {
@@ -7393,6 +7563,215 @@
           "checked_at"
         ],
         "title": "ConnectionCheck",
+        "type": "object"
+      },
+      "ContactPrice": {
+        "properties": {
+          "credits": {
+            "description": "What one click costs: Core Signal's credits for an email, Signal Hire's for a phone. The button shows it, like Get email · 10 credits",
+            "title": "Credits",
+            "type": "integer"
+          },
+          "set_up": {
+            "description": "The service is set up here: its key, and for a phone the live site's address. Not set up: a click answers 503 `contacts_not_set_up`",
+            "title": "Set Up",
+            "type": "boolean"
+          },
+          "used_up": {
+            "description": "This month's credits are used up, or the month's cap is 0 (off): a click answers 429 `credits_used_up`",
+            "title": "Used Up",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "credits",
+          "used_up",
+          "set_up"
+        ],
+        "title": "ContactPrice",
+        "type": "object"
+      },
+      "ContactSaveOut": {
+        "description": "How a Save to HubSpot went. Each save is one row in the HubSpot writes log.",
+        "properties": {
+          "contact_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The contact's page in HubSpot, when HubSpot's answer had it",
+            "title": "Contact Url"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed or is uncertain, in plain words",
+            "title": "Detail"
+          },
+          "outcome": {
+            "description": "saved (a new contact, linked to the company), already_in_hubspot (HubSpot had the email: that contact is linked to the company and left as it was), failed (saving again is safe) or uncertain (HubSpot didn't answer: check HubSpot before saving again)",
+            "enum": [
+              "saved",
+              "already_in_hubspot",
+              "failed",
+              "uncertain"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "write_id": {
+            "description": "Its row in the HubSpot writes log",
+            "format": "uuid",
+            "title": "Write Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "detail",
+          "contact_url",
+          "write_id"
+        ],
+        "title": "ContactSaveOut",
+        "type": "object"
+      },
+      "ContactToSave": {
+        "additionalProperties": false,
+        "description": "Save to HubSpot: the person on the lead's Who to call, with the email and the phone Get\nemail and Get phone found. They go to HubSpot and are never kept here.",
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "pattern": "^[^@\\s]{1,64}@[^@\\s]+\\.[^@\\s]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The work email Get email found. Sent to HubSpot only: never kept or logged",
+            "title": "Email"
+          },
+          "person": {
+            "description": "The person's `key` on the lead's `people` list",
+            "pattern": "^[0-9a-f]{16}$",
+            "title": "Person",
+            "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "pattern": "^\\+?[0-9][0-9 ().-]{4,38}[0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The phone Get phone found. Sent to HubSpot only: never kept or logged",
+            "title": "Phone"
+          }
+        },
+        "required": [
+          "person"
+        ],
+        "title": "ContactToSave",
+        "type": "object"
+      },
+      "ContactsOffer": {
+        "description": "Whether Get email, Get phone and Save to HubSpot show, and what they cost.",
+        "properties": {
+          "can_click": {
+            "description": "On, and you may click: a Viewer can't",
+            "title": "Can Click",
+            "type": "boolean"
+          },
+          "email": {
+            "$ref": "#/components/schemas/ContactPrice"
+          },
+          "on": {
+            "description": "Get email, Get phone and Save to HubSpot are switched on (Levi's OK). Off: the buttons don't show, and their routes answer 403 `contacts_off`",
+            "title": "On",
+            "type": "boolean"
+          },
+          "phone": {
+            "$ref": "#/components/schemas/ContactPrice"
+          },
+          "save": {
+            "$ref": "#/components/schemas/SaveOffer"
+          }
+        },
+        "required": [
+          "on",
+          "can_click",
+          "email",
+          "phone",
+          "save"
+        ],
+        "title": "ContactsOffer",
+        "type": "object"
+      },
+      "CoreSignalOffice": {
+        "description": "One of the company's offices on the lead card (PLAN-V34 T5-1): its own name in the API,\napart from the card's current office.",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "hq": {
+            "description": "True for the head office",
+            "title": "Hq",
+            "type": "boolean"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          }
+        },
+        "required": [
+          "city",
+          "state",
+          "country",
+          "hq"
+        ],
+        "title": "CoreSignalOffice",
         "type": "object"
       },
       "CoreSignalSearch": {
@@ -10535,6 +10914,47 @@
           "items"
         ],
         "title": "EditsOut",
+        "type": "object"
+      },
+      "EmailOut": {
+        "description": "Get email's answer. Shown until the page closes; never kept.",
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How sure Core Signal is, like 95% or verified, when it says",
+            "title": "Confidence"
+          },
+          "credits": {
+            "description": "What the click cost: 0 when nothing was charged",
+            "title": "Credits",
+            "type": "integer"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The work email, or null when Core Signal has none",
+            "title": "Email"
+          }
+        },
+        "required": [
+          "email",
+          "confidence",
+          "credits"
+        ],
+        "title": "EmailOut",
         "type": "object"
       },
       "EndpointTrafficOut": {
@@ -13997,6 +14417,17 @@
             "description": "The strategic hook, like post-merger integration",
             "title": "Contour Angle"
           },
+          "coresignal_company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompanyDetails"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Core Signal's details for the company, from the same read as `growth` (PLAN-V34 T5-1): its industry, description, founded year, size range, private or public, main phone, general email, every office and its current senior people (name, job title and since when). The phone and email are the company's own, never a person's, and never go to Claude. Empty unless Core Signal is on and its record is this company's, and for a card made before it."
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -14180,6 +14611,15 @@
             ],
             "title": "Opening Line"
           },
+          "people": {
+            "description": "Who to call (PLAN-V34 T5-2, choice 36): one row a person, from the public pages (`facts.decision_makers`), Signal Hire (`signalhire_people` and `signalhire_movers`) and Core Signal (`coresignal_company.leaders`), each with its name, job title, sources, since when and whether an email or a phone can be looked up. Talk to first is the top row, in the order the website's firstPerson uses. Never an email or a phone. Worked out from the card, never saved apart.",
+            "items": {
+              "$ref": "#/components/schemas/PersonRow"
+            },
+            "readOnly": true,
+            "title": "People",
+            "type": "array"
+          },
           "problems": {
             "description": "Searches that failed, or caps that were reached",
             "items": {
@@ -14267,6 +14707,14 @@
               }
             ],
             "description": "Signal Hire's details for the company: its checked name, website, industry, offices and staff in all. Empty unless Signal Hire is on and knows the company."
+          },
+          "signalhire_movers": {
+            "description": "The people who run an office move, from Signal Hire's search (PLAN-V34 T5-2): office, facilities, workplace and HR managers at the company in the city. Name, job title and since when only, never contact details. Empty unless Signal Hire is on, and for a card made before it.",
+            "items": {
+              "$ref": "#/components/schemas/SignalHirePerson"
+            },
+            "title": "Signalhire Movers",
+            "type": "array"
           },
           "signalhire_people": {
             "description": "Senior people Signal Hire has on file at the company in the city: name and job title only, never contact details. Empty unless Signal Hire is on.",
@@ -14556,6 +15004,17 @@
             "description": "The strategic hook, like post-merger integration",
             "title": "Contour Angle"
           },
+          "coresignal_company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompanyDetails"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Core Signal's details for the company, from the same read as `growth` (PLAN-V34 T5-1): its industry, description, founded year, size range, private or public, main phone, general email, every office and its current senior people (name, job title and since when). The phone and email are the company's own, never a person's, and never go to Claude. Empty unless Core Signal is on and its record is this company's, and for a card made before it."
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -14776,6 +15235,15 @@
             "title": "Origin",
             "type": "string"
           },
+          "people": {
+            "description": "Who to call (PLAN-V34 T5-2, choice 36): one row a person, from the public pages (`facts.decision_makers`), Signal Hire (`signalhire_people` and `signalhire_movers`) and Core Signal (`coresignal_company.leaders`), each with its name, job title, sources, since when and whether an email or a phone can be looked up. Talk to first is the top row, in the order the website's firstPerson uses. Never an email or a phone. Worked out from the card, never saved apart.",
+            "items": {
+              "$ref": "#/components/schemas/PersonRow"
+            },
+            "readOnly": true,
+            "title": "People",
+            "type": "array"
+          },
           "previous": {
             "description": "Older researches of the same company, newest first",
             "items": {
@@ -14935,6 +15403,14 @@
               }
             ],
             "description": "Signal Hire's details for the company: its checked name, website, industry, offices and staff in all. Empty unless Signal Hire is on and knows the company."
+          },
+          "signalhire_movers": {
+            "description": "The people who run an office move, from Signal Hire's search (PLAN-V34 T5-2): office, facilities, workplace and HR managers at the company in the city. Name, job title and since when only, never contact details. Empty unless Signal Hire is on, and for a card made before it.",
+            "items": {
+              "$ref": "#/components/schemas/SignalHirePerson"
+            },
+            "title": "Signalhire Movers",
+            "type": "array"
           },
           "signalhire_people": {
             "description": "Senior people Signal Hire has on file at the company in the city: name and job title only, never contact details. Empty unless Signal Hire is on.",
@@ -19413,6 +19889,26 @@
         "title": "PartRule",
         "type": "object"
       },
+      "PersonAnswersReceived": {
+        "properties": {
+          "people": {
+            "description": "How many people the answer had",
+            "title": "People",
+            "type": "integer"
+          },
+          "taken": {
+            "description": "How many lookups waiting for them took an answer",
+            "title": "Taken",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "people",
+          "taken"
+        ],
+        "title": "PersonAnswersReceived",
+        "type": "object"
+      },
       "PersonCreatedOut": {
         "properties": {
           "active": {
@@ -19977,6 +20473,155 @@
           }
         },
         "title": "PersonPatch",
+        "type": "object"
+      },
+      "PersonPick": {
+        "additionalProperties": false,
+        "description": "Which person on the lead's Who to call.",
+        "properties": {
+          "person": {
+            "description": "The person's `key` on the lead's `people` list",
+            "pattern": "^[0-9a-f]{16}$",
+            "title": "Person",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person"
+        ],
+        "title": "PersonPick",
+        "type": "object"
+      },
+      "PersonRow": {
+        "description": "One person on Who to call. Never an email or a phone.",
+        "properties": {
+          "email_lookup": {
+            "description": "Whether Get email can look them up: Core Signal's id for them, or the company's website with the name",
+            "title": "Email Lookup",
+            "type": "boolean"
+          },
+          "key": {
+            "description": "The person on this card, for Get email, Get phone and Save to HubSpot: made from the name, the same each time the card is read",
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "phone_lookup": {
+            "description": "Whether Get phone can: Signal Hire's id for them",
+            "title": "Phone Lookup",
+            "type": "boolean"
+          },
+          "runs_moves": {
+            "description": "An office, facilities, workplace or HR manager from Signal Hire's search for the people who run a move (PLAN-V34 choice 35)",
+            "title": "Runs Moves",
+            "type": "boolean"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When they started in the job, when a source says",
+            "title": "Since"
+          },
+          "sources": {
+            "description": "Where they come from, the row's own first: page (a public page Claude read), signalhire or coresignal",
+            "items": {
+              "enum": [
+                "page",
+                "signalhire",
+                "coresignal"
+              ],
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Their job title, as the first source has it",
+            "title": "Title"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The public page that names them, for a page's person",
+            "title": "Url"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "title",
+          "sources",
+          "since",
+          "url",
+          "runs_moves",
+          "email_lookup",
+          "phone_lookup"
+        ],
+        "title": "PersonRow",
+        "type": "object"
+      },
+      "PhoneLookupOut": {
+        "description": "Get phone's lookup. The answer comes later: ask again by its `request_id` until it isn't\n`looking_up`. It waits 10 minutes at most, then it is gone (404).",
+        "properties": {
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The phone, once found. Never kept",
+            "title": "Phone"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "status": {
+            "description": "looking_up (show Looking up…), found, none (Signal Hire has no phone) or failed",
+            "enum": [
+              "looking_up",
+              "found",
+              "none",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "status",
+          "phone"
+        ],
+        "title": "PhoneLookupOut",
         "type": "object"
       },
       "PlanReadyData": {
@@ -21339,7 +21984,8 @@
               "trigger",
               "tracking",
               "check",
-              "alerts"
+              "alerts",
+              "contacts"
             ],
             "title": "Purpose",
             "type": "string"
@@ -26466,6 +27112,34 @@
         "title": "RunsRestored",
         "type": "object"
       },
+      "SaveOffer": {
+        "description": "Whether Save to HubSpot can go now (PLAN-V34 T5-4).",
+        "properties": {
+          "can_save": {
+            "description": "On, you may send to HubSpot, HubSpot is connected and writing to it is switched on. The lead's company must be in HubSpot too, or the button says Send the company first",
+            "title": "Can Save",
+            "type": "boolean"
+          },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it can't go yet, in plain words, like Waiting for write access. Null when it can, or when it is off",
+            "title": "Waiting For"
+          }
+        },
+        "required": [
+          "can_save",
+          "waiting_for"
+        ],
+        "title": "SaveOffer",
+        "type": "object"
+      },
       "ScheduleCheckOut": {
         "properties": {
           "enabled": {
@@ -28284,7 +28958,7 @@
         "type": "object"
       },
       "SignalHirePerson": {
-        "description": "A senior person Signal Hire has on file at the company now: the name and job title only.\nNo contact details. Levi said yes to decision makers' names (2 Nov 2026).",
+        "description": "A person Signal Hire has on file at the company now: the name, the job title and since\nwhen only. No contact details. Levi said yes to decision makers' names (2 Nov 2026).",
         "properties": {
           "name": {
             "title": "Name",
@@ -28294,6 +28968,19 @@
             "description": "Signal Hire's id, to ask for a contact later",
             "title": "Signalhire Id",
             "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When they started in the job, when Signal Hire's profile says (PLAN-V34 T5-2). Empty when it doesn't, and for a card made before it.",
+            "title": "Since"
           },
           "title": {
             "anyOf": [
@@ -29699,11 +30386,11 @@
             "type": "string"
           },
           "step": {
-            "description": "company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again); due (a task moved to another day, PLAN-V33); fields (a deal's empty fields filled, PLAN-V29)",
+            "description": "company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again); due (a task moved to another day, PLAN-V33); fields (a deal's empty fields filled, PLAN-V29); contact (a new contact, linked to its company) or link (a contact HubSpot had, linked to the company: Already in HubSpot, PLAN-V34)",
             "examples": [
               "task:1"
             ],
-            "pattern": "^(?:company|note|list|call|fields|task:[1-9][0-9]*|meeting|fyi|status|due)$",
+            "pattern": "^(?:company|note|list|call|fields|task:[1-9][0-9]*|meeting|fyi|status|due|contact|link)$",
             "title": "Step",
             "type": "string"
           }
@@ -34425,7 +35112,7 @@
                 "type": "null"
               }
             ],
-            "description": "An activity's person in HubSpot",
+            "description": "An activity's person in HubSpot, or the contact HubSpot had already for a person saved",
             "title": "Contact Id"
           },
           "deal_id": {
@@ -34460,12 +35147,13 @@
           },
           "kind": {
             "default": "company",
-            "description": "company: the Lead Finder's send (a company, a note, a list). activity: a call, field changes, follow-up tasks and a note on one company (PLAN-V17). task: one task ticked done or opened again (PLAN-V22), or moved to another day (PLAN-V33). deal: a deal's empty fields filled (PLAN-V29)",
+            "description": "company: the Lead Finder's send (a company, a note, a list). activity: a call, field changes, follow-up tasks and a note on one company (PLAN-V17). task: one task ticked done or opened again (PLAN-V22), or moved to another day (PLAN-V33). deal: a deal's empty fields filled (PLAN-V29). contact: a person saved to HubSpot from a lead card and linked to its company (PLAN-V34)",
             "enum": [
               "company",
               "activity",
               "task",
-              "deal"
+              "deal",
+              "contact"
             ],
             "title": "Kind",
             "type": "string"
@@ -34539,6 +35227,18 @@
             ],
             "description": "The rep's HubSpot owner id. null: HubSpot shows it as unassigned",
             "title": "Owner Id"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A person saved as a contact (PLAN-V34), in words: the name, the job title, and whether an email or a phone went with them. Never the email or the phone",
+            "title": "Person"
           },
           "tasks": {
             "description": "Each follow-up task in words: what, when it is due, and for whom",
@@ -52917,6 +53617,294 @@
         ]
       }
     },
+    "/lead-finder/contacts": {
+      "get": {
+        "description": "For the lead card's Who to call (PLAN-V34 T5-3 and T5-4). `on` is the switch (Levi's OK): off, the buttons don't show. `can_click` is on, for someone who may click (not a Viewer). Each kind has its price in credits, whether this month's credits are used up (a cap of 0, the default, is always used up) and whether it is set up here. `save` says whether Save to HubSpot can go now, or what it waits for. Free: no outside call.",
+        "operationId": "get_contacts_offer",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactsOffer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Whether Get email, Get phone and Save to HubSpot show, and what they cost",
+        "tags": [
+          "Lead Finder",
+          "contacts"
+        ]
+      }
+    },
+    "/lead-finder/contacts/phone/{request_id}": {
+      "get": {
+        "description": "The lookup a Get phone click started, for the person who clicked only: `looking_up` (show Looking up…), `found` with the phone, `none` or `failed`. Free. 403 `contacts_off`. 404 `lookup_gone` after 10 minutes, or for someone else's lookup.",
+        "operationId": "get_phone_lookup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneLookupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Where one Get phone lookup is",
+        "tags": [
+          "Lead Finder",
+          "contacts"
+        ]
+      }
+    },
     "/lead-finder/leads": {
       "get": {
         "description": "One page of leads, best score first unless `sort` says otherwise. By default each company shows once (its newest research, `latest`, which is off when `run_id` is given) and test-set leads are left out. Repeat a filter key to match several values. `offset` can't pass 1000000, and a number filter can't pass 2147483647.",
@@ -57518,6 +58506,486 @@
         "tags": [
           "Lead Finder",
           "leads"
+        ]
+      }
+    },
+    "/lead-finder/leads/{lead_id}/contacts/email": {
+      "post": {
+        "description": "Asks Core Signal's Contact Enrichment for the work email of one person on the lead's `people` list (`person`: the row's `key`), with its confidence. Costs 10 credits when Core Signal answers, found or not. The email is in this answer only: never kept, logged or sent to Claude. The click log keeps who asked, when, the company, the kind and the credits. 403 `contacts_off` while the switch is off; `viewer_read_only` for a Viewer. 404 `lead_not_found`, `person_not_found`. 409 `cant_look_up` without the company's website or Core Signal's record of the person. 429 `credits_used_up` past this month's cap (0, the default, means off). 502 `lookup_failed` when Core Signal didn't answer well. 503 `contacts_not_set_up` without Core Signal's key.",
+        "operationId": "post_email",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lead_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Lead Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonPick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Get email: one person's work email, on a click",
+        "tags": [
+          "Lead Finder",
+          "contacts"
+        ]
+      }
+    },
+    "/lead-finder/leads/{lead_id}/contacts/hubspot": {
+      "post": {
+        "description": "Makes a contact in HubSpot with the person's name and job title (from the card) and the `email` and `phone` Get email and Get phone found (at least one), linked to the lead's company (PLAN-V34 T5-4). If HubSpot has the email already, that contact is linked instead and left as it was (`already_in_hubspot`). The website holds the click 5 seconds with Undo, then calls this once. Each save is one row in the HubSpot writes log; the email and the phone go to HubSpot only, never kept or logged here. A save HubSpot refuses or doesn't answer comes back `failed` or `uncertain` with plain words. 403 `contacts_off`, `viewer_read_only`. 404 `lead_not_found`, `person_not_found`. 409 `send_company_first` while the company isn't in HubSpot (a possible match isn't), `hubspot_write_off` while writing to HubSpot is off (nothing is sent), `hubspot_contacts_missing` while the key can't write contacts. 422 without an email or a phone. 503 `hubspot_key_missing`, `hubspot_unavailable`.",
+        "operationId": "post_save_to_hubspot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lead_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Lead Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactToSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactSaveOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Save to HubSpot: one person, as a contact linked to the lead's company",
+        "tags": [
+          "Lead Finder",
+          "contacts"
+        ]
+      }
+    },
+    "/lead-finder/leads/{lead_id}/contacts/phone": {
+      "post": {
+        "description": "Asks Signal Hire's Person API for the phone of one person on the lead's `people` list (`person`: the row's `key`). Signal Hire answers later, at our callback address, so this answers 202 with a `request_id`: ask `GET /lead-finder/contacts/phone/{request_id}` until it isn't `looking_up`. The phone waits in memory for 10 minutes at most, for you only, and is never kept, logged or sent to Claude. 403 `contacts_off`, `viewer_read_only`. 404 `lead_not_found`, `person_not_found`. 409 `cant_look_up` without Signal Hire's record of the person. 429 `credits_used_up`. 502 `lookup_failed`. 503 `contacts_not_set_up` without Signal Hire's key or the live site's address.",
+        "operationId": "post_phone",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lead_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Lead Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonPick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneLookupOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Get phone: ask for one person's phone, on a click",
+        "tags": [
+          "Lead Finder",
+          "contacts"
         ]
       }
     },
@@ -67003,6 +68471,139 @@
         "summary": "Put one setting back to its default",
         "tags": [
           "settings"
+        ]
+      }
+    },
+    "/signalhire/person/{secret}": {
+      "post": {
+        "description": "Where Signal Hire posts a Person API answer for Get phone (PLAN-V34 T5-3). No session: the long random secret in the address is the check. While contacts on a click are off (the default), with no secret set, or with a wrong one, every call answers 404 and keeps nothing. The body is at most 64 KB of JSON. Each person's first phone waits in memory for the person who asked, 10 minutes at most, and is never saved or logged.",
+        "operationId": "signalhire_person",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "secret",
+            "required": true,
+            "schema": {
+              "title": "Secret",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonAnswersReceived"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "summary": "Signal Hire's answer to Get phone (off until Levi's OK)",
+        "tags": [
+          "signalhire"
         ]
       }
     },

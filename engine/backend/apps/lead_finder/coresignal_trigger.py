@@ -65,10 +65,12 @@ from apps.lead_finder.context import CreditMeter
 from apps.lead_finder.coresignal_company import (
     SOURCE,
     SOURCE_URL,
+    build_details,
     domain_of,
     read_day,
     record_grows,
     record_words,
+    save_details,
 )
 from apps.lead_finder.rules import LeadFinderRules
 from apps.lead_finder.sanitize import clean_company_name, one_line
@@ -563,13 +565,16 @@ async def _read(
 async def _keep(
     factory: async_sessionmaker[AsyncSession], domain: str, record: GrowthRecord, now: datetime
 ) -> None:
-    """The read as the company's snapshot for the month. A failure here is logged: the run still
-    has the numbers that were paid for."""
+    """The read as the company's snapshot for the month, and as the research's saved copy with
+    the company's own details (PLAN-V34 T5-1: a snapshot keeps numbers only, so the research
+    that follows finds them there). A failure here is logged: the run still has the numbers that
+    were paid for."""
     try:
         async with factory() as session:
             await save_snapshot(
                 session, domain=domain, record=record, purpose="trigger", read_at=now
             )
+            await save_details(session, build_details(record, domain, now))
             await session.commit()
     except Exception as error:
         log.warning("coresignal_trigger_snapshot_failed", extra={"reason": type(error).__name__})

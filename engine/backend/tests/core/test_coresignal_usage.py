@@ -62,6 +62,7 @@ async def test_the_usage_has_every_purpose_for_each_month_this_month_first(
         ("tracking", 1, 240),
         ("check", 0, 0),
         ("alerts", 0, 0),
+        ("contacts", 0, 0),  # Get email (PLAN-V34 T5-3)
     ]
     assert (found.months[1].calls, found.months[1].credits) == (1, 140)
     assert (found.months[2].calls, found.months[2].credits) == (0, 0)

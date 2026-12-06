@@ -117,7 +117,10 @@ async def test_with_the_tick_every_lead_finder_route_is_open(world: World) -> No
             if path in ADMINS_ONLY:  # an Admin's Restore from the recycle bin (PLAN-V34)
                 assert answer.json()["code"] == "admin_only", (method, path, answer.text)
                 continue
-            assert answer.status_code != 403, (method, path, answer.text)
+            # Get email, Get phone and Save to HubSpot answer 403 while their switch is off
+            # (PLAN-V34 T5-3 and T5-4): that is the switch, not the access check.
+            switch_off = answer.status_code == 403 and answer.json()["code"] == "contacts_off"
+            assert answer.status_code != 403 or switch_off, (method, path, answer.text)
         for path in ("rules", "leads", "leads/facets", "leads/reject-reasons"):
             assert (await client.get(f"{LF}/{path}")).status_code == 200, path
         assert (await client.get("/api/v1/runs?app=lead_finder")).status_code != 403
