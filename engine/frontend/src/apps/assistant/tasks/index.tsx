@@ -7,8 +7,9 @@
  * - **At the top, the filters:** whose tasks (Mine, the default; My team; Assigned by me), then
  *   the types (Calls, Emails, To-dos: none picked is every type), and the search, by subject or
  *   company, which filters as you type, on the page: typing never waits on HubSpot. Each is in the
- *   address, so Back and a link keep them. Assigned by me says what it can't show: "Tasks you gave
- *   through Contour. Tasks made in HubSpot itself don't show here."
+ *   address, so Back and a link keep them; the search goes there once typing stops (250ms) or the
+ *   box is left. Assigned by me says what it can't show: "Tasks you gave through Contour. Tasks
+ *   made in HubSpot itself don't show here."
  * - **Then the five groups:** Overdue, Today, This week (to Sunday, Melbourne time), Later and No
  *   date, soonest due first. A group with no task is left out. At the cap, "Showing the first 500
  *   tasks." goes over them, as the tasks left out are the oldest overdue ones. Then "Done lately"
@@ -31,8 +32,17 @@
  *   this page's first read can ask HubSpot for up to 500 tasks, so it waits to be opened.
  */
 import { ChevronRight, ClipboardList, Info, RotateCcw, Search } from 'lucide-react'
-import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { NavigationType, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { useMe } from '@/api/hooks/auth'
 import { useTasks } from '@/api/hooks/assistant'
 import { useCallNoteOptions } from '@/api/hooks/call-note-counts'
@@ -55,6 +65,7 @@ import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
+import { useDebounced } from '@/hooks/useDebounced'
 import { useListKeyboard } from '@/hooks/useListKeyboard'
 import { melbourneDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -62,7 +73,7 @@ import { SYNC_TASKS_NOTE, TRY_AGAIN } from '../today/words'
 import { showOnScreen } from '../voice/on-screen'
 import { TASKS, TASKS_PURPOSE } from '../words'
 import { TaskPanel } from './panel'
-import { readTasks, writeTasks, type TasksAddress } from './params'
+import { readTasks, searchOf, writeTasks, type TasksAddress } from './params'
 import { TaskRow } from './row'
 import {
   doneRowId,
@@ -133,8 +144,38 @@ function focusRow(id: string): boolean {
   return true
 }
 
+/**
+ * The address follows the search box this long after the last key, as Meetings' does (DESIGN.md
+ * "Speed"). The list doesn't wait: it follows the box at once.
+ */
+const ADDRESS_SETTLE_MS = 250
+
+/** The mark on the page's own changes to its address. */
+const OWN_WRITE = { tasksPage: true } as const
+
+/**
+ * True when the page's address changed because the page wrote it: a replace with its mark. Back,
+ * Forward and a link are someone else's, even to an address the page once wrote.
+ */
+function ownWrite(state: unknown, type: NavigationType): boolean {
+  return (
+    type === NavigationType.Replace &&
+    typeof state === 'object' &&
+    state !== null &&
+    'tasksPage' in state
+  )
+}
+
 /** The search box: it filters at once, as you type (choice 17). */
-function SearchBox({ value, onChange }: { value: string; onChange: (q: string) => void }) {
+function SearchBox({
+  value,
+  onChange,
+  onBlur,
+}: {
+  value: string
+  onChange: (q: string) => void
+  onBlur: () => void
+}) {
   return (
     <div className="relative w-72 max-sm:w-full">
       <Search
@@ -152,6 +193,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (q: string) =
         onChange={(event) => {
           onChange(event.target.value)
         }}
+        onBlur={onBlur}
       />
     </div>
   )
@@ -264,6 +306,8 @@ function DoneLately({
 function TasksContent() {
   const [params, setParams] = useSearchParams()
   const address = readTasks(params)
+  const location = useLocation()
+  const navigationType = useNavigationType()
   const signIn = useMe().data
   // Whose tasks needs a "me": with sign-in off there is none, so the choice is left out.
   const signedOff = signIn?.state === 'off'
@@ -277,13 +321,15 @@ function TasksContent() {
   const logOn = canLogCalls && callsOn
   const changes = useTaskChanges()
 
-  // The search box follows the typing at once, and the address follows it (Back keeps it).
+  // The search box: the list follows what is typed at once, and the address follows once typing
+  // stops (Back keeps it). When the address changes by itself (Back, a link), the box follows it.
+  // The page's own writes never put words in the box: one that lands late would take the letters
+  // typed since (the PLAN-V33 T3-5 check).
   const [typed, setTyped] = useState(address.q)
-  const [outside, setOutside] = useState(address.q)
-  if (address.q !== outside) {
-    // The address changed by itself (Back, a link): the box follows it.
-    setOutside(address.q)
-    setTyped(address.q)
+  const [seen, setSeen] = useState(address.q)
+  if (address.q !== seen) {
+    setSeen(address.q)
+    if (!ownWrite(location.state, navigationType)) setTyped(address.q)
   }
   const filter: TaskFilter = { kinds: address.kinds, q: typed }
 
@@ -296,12 +342,26 @@ function TasksContent() {
   // The row Log call was opened from: the focus goes back to it as Log call closes.
   const logRow = useRef<string | null>(null)
 
+  /** Writes the address, with the box's words unless `next` says others, and the page's mark. */
   const change = (next: Partial<TasksAddress>): void => {
-    setParams((current) => writeTasks(current, next), {
+    setParams((current) => writeTasks(current, { q: typed, ...next }), {
       replace: true,
       preventScrollReset: true,
+      state: OWN_WRITE,
     })
   }
+
+  /** The box's words into the address, once typing stops or the box is left. */
+  const writeSearch = (q: string): void => {
+    if (searchOf(q) !== address.q) change({ q })
+  }
+  const settled = useDebounced(typed, ADDRESS_SETTLE_MS)
+  const settle = useEffectEvent((q: string) => {
+    writeSearch(q)
+  })
+  useEffect(() => {
+    settle(settled)
+  }, [settled])
 
   const data = list.data?.view === view ? list.data : undefined
   const open = data ? data.tasks.filter((task) => matches(task, filter)) : []
@@ -431,7 +491,6 @@ function TasksContent() {
 
   const clearFilters = (): void => {
     setTyped('')
-    setOutside('')
     change({ kinds: [], q: '' })
   }
 
@@ -551,10 +610,11 @@ function TasksContent() {
         />
         <SearchBox
           value={typed}
-          onChange={(q) => {
-            setTyped(q)
-            setOutside(q)
-            change({ q })
+          onChange={setTyped}
+          // Leaving the box writes the address at once, so a page opened right after typing
+          // comes back to this search.
+          onBlur={() => {
+            writeSearch(typed)
           }}
         />
       </div>

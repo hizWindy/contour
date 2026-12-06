@@ -7,7 +7,11 @@
  * Ltd, Northwind Pty Ltd, Sam Sample and Jo Sample.
  */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { useLocation } from 'react-router'
+import {
+  UNSAFE_createMemoryHistory as createMemoryHistory,
+  unstable_HistoryRouter as HistoryRouter,
+  useLocation,
+} from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
@@ -21,7 +25,7 @@ import type {
 import type { Feature } from '@/auth/can'
 import { melbourneDate } from '@/lib/format'
 import { mockApi, type Call } from '@/test/mock-api'
-import { createTestQueryClient, renderWithProviders } from '@/test/render'
+import { createTestQueryClient, renderWithProviders, startManualClock } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import { VoiceKey } from '../voice/key'
 import { onScreen, showOnScreen } from '../voice/on-screen'
@@ -333,7 +337,10 @@ describe.each(WIDTHS)('the Tasks page at %s', (_, setWidth) => {
       await user.click(screen.getByRole('button', { name: 'Calls' }))
       await user.type(screen.getByRole('searchbox', { name: 'Search tasks or companies' }), 'north')
       expect(rowNames()).toEqual(['To-do: Book the site visit', 'Email: Send the lease summary'])
-      expect(where()).toBe('/assistant/tasks?q=north')
+      // The address follows once typing stops.
+      await waitFor(() => {
+        expect(where()).toBe('/assistant/tasks?q=north')
+      })
       // Typing never waits on HubSpot: the list was read once.
       expect(reads()).toEqual(['?view=mine'])
     })
@@ -708,6 +715,120 @@ describe.each(WIDTHS)('the Tasks page at %s', (_, setWidth) => {
         '/companies/301',
       )
     })
+  })
+})
+
+describe('the search box keeps every letter (the T3-5 check)', () => {
+  /** The page hears each change of address this late, as on a slow laptop. */
+  const LATE = 60
+  /** The address follows the box this long after the last key, as Meetings' does. */
+  const SETTLE = 250
+
+  /** A history whose router hears each change `LATE` ms after it was made. */
+  function lateHistory(entries: string[]) {
+    const history = createMemoryHistory({ initialEntries: entries, v5Compat: true })
+    const late = Object.create(history) as typeof history
+    late.listen = (listener) =>
+      history.listen((update) => {
+        setTimeout(() => {
+          listener(update)
+        }, LATE)
+      })
+    return late
+  }
+
+  function openLate() {
+    const history = lateHistory(['/assistant/tasks'])
+    mockApi(taskServer())
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.auth.me(), signedIn())
+    const view = renderWithProviders(
+      <HistoryRouter history={history}>
+        <TasksPage />
+        <Where />
+      </HistoryRouter>,
+      { queryClient, withRouter: false },
+    )
+    const search = () => screen.getByRole('searchbox', { name: 'Search tasks or companies' })
+    return { history, search, ...view }
+  }
+
+  async function wait(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  }
+
+  /** Typing stops: the page writes the address, and its router hears it `LATE` ms on. */
+  async function settleAndLand() {
+    // Two steps: React runs the write as `act` ends, so its late landing starts after the first.
+    await wait(SETTLE)
+    await wait(LATE)
+  }
+
+  beforeEach(() => {
+    asLaptop()
+    // The clock moves only when a test moves it, so each key's time is exact.
+    startManualClock()
+  })
+
+  it('types "northwind" a key every 30ms, though the address lands 60ms late', async () => {
+    const { search, user } = openLate()
+    await loaded()
+    await user.click(search())
+    for (const letter of 'northwind') {
+      await user.keyboard(letter)
+      await wait(30)
+    }
+    expect(search()).toHaveValue('northwind')
+    // The list follows the box at once.
+    expect(rowNames()).toEqual(['To-do: Book the site visit', 'Email: Send the lease summary'])
+    // The address waits for the typing to stop, then follows, and the box keeps every letter.
+    expect(where()).toBe('/assistant/tasks')
+    await settleAndLand()
+    expect(where()).toBe('/assistant/tasks?q=northwind')
+    expect(search()).toHaveValue('northwind')
+  })
+
+  it('leaving the box writes the address at once, so a page opened next comes back to it', async () => {
+    const { search, user } = openLate()
+    await loaded()
+    await user.type(search(), 'north')
+    await user.tab()
+    // Well before typing would have settled.
+    await wait(LATE)
+    expect(where()).toBe('/assistant/tasks?q=north')
+    expect(search()).toHaveValue('north')
+  })
+
+  it('Back puts the old search back in the box, and a link to the page starts afresh', async () => {
+    const { history, search, user } = openLate()
+    await loaded()
+    await user.type(search(), 'north')
+    await settleAndLand()
+    expect(where()).toBe('/assistant/tasks?q=north')
+
+    // A link to the page, as the menu's Tasks row is: no search.
+    act(() => {
+      history.push('/assistant/tasks')
+    })
+    await wait(LATE)
+    expect(where()).toBe('/assistant/tasks')
+    expect(search()).toHaveValue('')
+    expect(rowNames()).toHaveLength(5)
+
+    // Back: the old search, in the box and in the list.
+    act(() => {
+      history.go(-1)
+    })
+    await wait(LATE)
+    expect(where()).toBe('/assistant/tasks?q=north')
+    expect(search()).toHaveValue('north')
+    expect(rowNames()).toEqual(['To-do: Book the site visit', 'Email: Send the lease summary'])
+    // Nothing is written again.
+    await settleAndLand()
+    expect(where()).toBe('/assistant/tasks?q=north')
+    expect(search()).toHaveValue('north')
   })
 })
 
