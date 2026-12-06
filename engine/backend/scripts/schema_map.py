@@ -221,6 +221,10 @@ COLUMN_NOTES = {
     "core.sessions.remember": "Keep me signed in. Such a session has no idle limit.",
     "core.audit_log.details": "Facts about the entry. Never a password, a token or a typed login.",
     "lead_finder.leads.card": "Everything on the lead card: facts, sources and rule checks.",
+    "lead_finder.leads.found_by": (
+        "What found the lead (PLAN-V34): the way in, the sign or industry, the place and the "
+        "search log's job id. Empty for an older lead."
+    ),
     "core.hubspot_companies.source": '"api" from the sync, "export" from an upload.',
     "core.hubspot_deals.stage": "The stage's label from its pipeline, never guessed from the id.",
     "core.hubspot_writes.subject": 'What the write is about, like "lead:<id>".',

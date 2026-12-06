@@ -179,6 +179,8 @@ class Lead(Base):
             name="useful_reason",
         ),
         CheckConstraint("useful_reason IS NULL OR useful IS FALSE", name="useful_reason_needs_no"),
+        # PLAN-V34 T2-4: what found the lead is a JSON object, when it is known
+        CheckConstraint("found_by IS NULL OR jsonb_typeof(found_by) = 'object'", name="found_by"),
         Index("ix_leads_run_id", "run_id"),
         Index("ix_leads_company_key", "company_key"),
         Index("ix_leads_domain", "domain"),
@@ -265,6 +267,13 @@ class Lead(Base):
     deleted_by: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey(f"{CORE_SCHEMA}.users.id", ondelete="SET NULL")
     )
+    # PLAN-V34 T2-4 (choice 19): what found this lead, for the search report. Keys: `source` (the
+    # way in: `web` for a Claude request with web search, else the feed or tool, like
+    # `property_daily`), `sign` (a trigger id), `industry` (an industry's id, or None), `place` (a
+    # city, or "Australia" for the national run) and `job_id` (the search log's job id of the
+    # request, or None). Empty for an older lead, and for one no run's search found (a typed
+    # company, the test set, the watchlist).
+    found_by: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
 
 # Newest first: the results page and the "latest" view read leads in this order.
