@@ -19,12 +19,13 @@
  *   HubSpot for this task only, as plain text with no email address or phone number.
  *
  * - **On a laptop the list stays usable beside it:** it doesn't block the page, so a click on
- *   another task, or Enter on another row, shows that one. J and K move on the list while the
- *   focus is there. Esc or Close shuts it, and the page puts the focus back on the row. V works
- *   over it, and a command that names no company uses the task's company. D and L work in it,
- *   outside a box.
+ *   another task, or Enter on another row, shows that one. J and K move on the list from in it
+ *   too, when the page gives `onListKey` (Tasks does): the focus goes to the new row, and the
+ *   panel stays on its task until Enter there. Esc or Close shuts it, and the page puts the focus
+ *   back on the row. V works over it, and a command that names no company uses the task's
+ *   company. D, L, J and K work in it, outside a box.
  * - **On a phone it holds the screen:** Back, Esc, a tap outside and Close shut it, and the focus
- *   goes back to the row.
+ *   goes back to the row. J and K do nothing in it, as the list is out of sight.
  * - **Every state:** the start's words at once, the facts as a still skeleton after 200ms, and the
  *   facts' failure in plain words, with Try again. The buttons work through all of it.
  */
@@ -151,6 +152,8 @@ export interface TaskPanelProps {
   focusBack?: () => boolean
   /** On a phone: where the focus goes when the control that opened it has gone (its row left). */
   returnFocus?: () => HTMLElement | null
+  /** On a laptop, J or K pressed in it, outside a box: the page moves on its list, as they do there. */
+  onListKey?: ((key: 'j' | 'k') => void) | null
 }
 
 /** The task's group today: the server's, else worked out from its due day. */
@@ -519,6 +522,7 @@ export function TaskPanel({
   onChanged,
   focusBack,
   returnFocus,
+  onListKey = null,
 }: TaskPanelProps) {
   const onPhone = useMediaQuery(PHONE)
   const client = useQueryClient()
@@ -604,6 +608,10 @@ export function TaskPanel({
     } else if (key === 'l' && logCall) {
       event.preventDefault()
       logCall()
+    } else if ((key === 'j' || key === 'k') && onListKey) {
+      // Only the first press: the focus is on the list after it, where a held key keeps moving.
+      event.preventDefault()
+      onListKey(key)
     }
   }
 

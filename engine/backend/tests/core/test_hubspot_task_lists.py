@@ -24,6 +24,7 @@ from core.hubspot.tasks import (
 from tests.core.hubspot_fake import FakeHubSpot
 
 NOW = datetime(2026, 11, 4, 9, 0, tzinfo=UTC)  # 8 pm Wednesday 4 Nov in Melbourne
+WEEK_ENDS = datetime(2026, 11, 8, 13, 0, tzinfo=UTC)  # midnight as Monday 9 Nov starts there
 SECRET_WORDS = "Ring jo.sample@sample.example on 0412 345 678"
 
 
@@ -68,9 +69,11 @@ async def test_open_tasks_of_any_date_and_with_no_due_date_are_kept() -> None:
     a_task(fake, "505", NOW, hubspot_owner_id="12")  # another rep's
     a_task(fake, "506", NOW, hs_task_status="COMPLETED")  # done
     a_task(fake, "507", None, companies=())  # no due date, no company
-    read = await open_tasks_of(fake, ["11"])
-    assert {task.id for task in read.tasks[:2]} == {"504", "507"}  # no due date: first
-    assert [task.id for task in read.tasks[2:]] == ["503", "502", "501"]  # then latest due
+    a_task(fake, "508", NOW + timedelta(days=30))
+    read = await open_tasks_of(fake, ["11"], week_ends=WEEK_ENDS)
+    # Due by Sunday, latest first; then the later ones, soonest first; then no due date.
+    assert [task.id for task in read.tasks[:4]] == ["502", "501", "508", "503"]
+    assert {task.id for task in read.tasks[4:]} == {"504", "507"}
     assert read.more == 0
     no_date = next(task for task in read.tasks if task.id == "504")
     assert (no_date.due_at, no_date.kind, no_date.owner_id, no_date.done) == (
@@ -85,37 +88,66 @@ async def test_open_tasks_of_any_date_and_with_no_due_date_are_kept() -> None:
         "503": "201",
         "502": "202",  # the first one linked
         "501": "201",
+        "508": "201",
     }
-    # Two searches (no due date, then a due date), then one read of their companies.
-    assert fake.calls == ["search_tasks", "search_tasks", "linked_tasks_companies"]
+    # Three searches (due by Sunday, due later, no due date), then one read of their companies.
+    assert fake.calls == ["search_tasks"] * 3 + ["linked_tasks_companies"]
 
 
-async def test_the_open_read_stops_at_the_cap_and_says_how_many_more() -> None:
+async def test_past_the_cap_the_overdue_and_this_weeks_stay_and_the_furthest_ahead_go() -> None:
     fake = FakeHubSpot()  # 100 tasks a page, as HubSpot gives them
+    for number in range(3):
+        a_task(fake, str(800 + number), None)
+    for number in range(30):  # overdue, the oldest 30 days ago
+        a_task(fake, str(1000 + number), NOW - timedelta(days=1 + number))
+    for number in range(10):  # today, before 8 pm
+        a_task(fake, str(1100 + number), NOW - timedelta(minutes=10 + number))
+    for number in range(5):  # Thursday to Sunday
+        a_task(fake, str(1200 + number), NOW + timedelta(days=1, hours=number))
+    for number in range(560):  # next week and on
+        a_task(fake, str(2000 + number), WEEK_ENDS + timedelta(hours=number))
+    read = await open_tasks_of(fake, ["11"], week_ends=WEEK_ENDS)
+    kept = {task.id for task in read.tasks}
+    assert len(read.tasks) == LIST_CAP == 500
+    assert read.more == 108  # 608 open, 500 kept: 105 far ahead and the 3 with no due date
+    assert read.total == 608
+    assert {str(1000 + number) for number in range(30)} <= kept  # every overdue one, ...
+    assert {str(1100 + number) for number in range(10)} <= kept  # ... today's ...
+    assert {str(1200 + number) for number in range(5)} <= kept  # ... and the week's
+    assert {"2000", "2454"} <= kept  # then the soonest later ones
+    assert "2455" not in kept and "2559" not in kept  # the furthest ahead go
+    assert {"800", "801", "802"}.isdisjoint(kept)  # and those with no due date
+    # One page due by Sunday, five pages of later ones, one to count those with no due date.
+    assert fake.calls == ["search_tasks"] * 7 + ["linked_tasks_companies"]
+
+
+async def test_the_oldest_overdue_go_only_when_those_due_by_sunday_fill_the_cap() -> None:
+    fake = FakeHubSpot()
     for number in range(3):
         a_task(fake, str(800 + number), None)
     for number in range(600):
         a_task(fake, str(1000 + number), NOW - timedelta(days=number))
-    read = await open_tasks_of(fake, ["11"])
-    assert len(read.tasks) == LIST_CAP == 500
-    assert read.more == 103  # 603 open, 500 kept
-    assert read.total == 603
+    for number in range(2):
+        a_task(fake, str(2000 + number), WEEK_ENDS + timedelta(days=number))
+    read = await open_tasks_of(fake, ["11"], week_ends=WEEK_ENDS)
     kept = {task.id for task in read.tasks}
-    assert {"800", "801", "802"} <= kept  # no due date: never the ones left out
-    assert "1000" in kept and "1496" in kept  # the latest due ...
-    assert "1497" not in kept and "1599" not in kept  # ... and only the oldest overdue go
-    # One page for the three with no due date, five pages of 100 for the rest, then the links.
-    assert fake.calls == ["search_tasks"] * 6 + ["linked_tasks_companies"]
+    assert len(read.tasks) == 500
+    assert read.more == 105  # 605 open, 500 kept
+    assert "1000" in kept and "1499" in kept  # the latest due ...
+    assert "1500" not in kept and "1599" not in kept  # ... so the oldest overdue go
+    assert {"800", "2000"}.isdisjoint(kept)  # the room was full: counted, not read
+    # Five pages of 100, then one search each to count the later ones and those with no date.
+    assert fake.calls == ["search_tasks"] * 7 + ["linked_tasks_companies"]
 
 
 async def test_a_smaller_cap_still_counts_what_is_left_out() -> None:
     fake = FakeHubSpot()
     for number in range(4):
         a_task(fake, str(800 + number), None)
-    for number in range(10):
+    for number in range(10):  # 5 due by Sunday, then 5 later
         a_task(fake, str(1000 + number), NOW + timedelta(days=number))
-    read = await open_tasks_of(fake, ["11"], cap=3, companies=False)
-    assert [task.id for task in read.tasks] == ["803", "802", "801"]  # no due date fills it
+    read = await open_tasks_of(fake, ["11"], week_ends=WEEK_ENDS, cap=3, companies=False)
+    assert [task.id for task in read.tasks] == ["1004", "1003", "1002"]  # due by Sunday fill it
     assert read.more == 11
     assert "linked_tasks_companies" not in fake.calls
 
@@ -127,19 +159,19 @@ async def test_my_teams_open_tasks_are_one_search_of_several_owners() -> None:
     a_task(fake, "503", None, hubspot_owner_id="12")
     a_task(fake, "504", NOW, hubspot_owner_id="13")  # not in the team
     a_task(fake, "505", NOW, hubspot_owner_id=None)  # nobody's
-    read = await open_tasks_of(fake, ["11", "12", "11", ""])
+    read = await open_tasks_of(fake, ["11", "12", "11", ""], week_ends=WEEK_ENDS)
     assert [(task.id, task.owner_id) for task in read.tasks] == [
-        ("503", "12"),
         ("502", "12"),
         ("501", "11"),
+        ("503", "12"),
     ]
     owners = [found[0] for found in fake.filters]
-    assert owners == [Filter("hubspot_owner_id", "IN", values=("11", "12"))] * 2
+    assert owners == [Filter("hubspot_owner_id", "IN", values=("11", "12"))] * 3
 
 
 async def test_no_owner_reads_nothing() -> None:
     fake = FakeHubSpot()
-    read = await open_tasks_of(fake, ["", "  "])
+    read = await open_tasks_of(fake, ["", "  "], week_ends=WEEK_ENDS)
     assert (read.tasks, read.more) == ((), 0)
     assert fake.calls == []
 
@@ -155,12 +187,12 @@ async def test_the_open_read_asks_hubspot_100_a_page_and_follows_the_next_page()
         if not request.url.path.endswith("/tasks/search"):
             return httpx2.Response(200, json={"status": "COMPLETE", "results": []})
         sent.append(body)
-        empty = any(
-            item["operator"] == "NOT_HAS_PROPERTY" for item in body["filterGroups"][0]["filters"]
-        )
-        if empty:
+        operator = body["filterGroups"][0]["filters"][2]["operator"]
+        if operator == "NOT_HAS_PROPERTY":
             record = {"id": "509", "properties": {"hubspot_owner_id": "11"}}
             return httpx2.Response(200, json={"total": 1, "results": [record]})
+        if operator == "GTE":  # nothing due after this week
+            return httpx2.Response(200, json={"total": 0, "results": []})
         page = int(body.get("after") or 0)
         results = [
             {
@@ -183,26 +215,38 @@ async def test_the_open_read_asks_hubspot_100_a_page_and_follows_the_next_page()
         requests_per_second=1000,
         searches_per_second=1000,
     )
-    read = await open_tasks_of(client, ["11"])
+    read = await open_tasks_of(client, ["11"], week_ends=WEEK_ENDS)
     assert len(read.tasks) == 121 and read.more == 0
-    no_date, first, second = sent
-    assert no_date["filterGroups"] == [
+    first, second, later, no_date = sent
+    open_ones = [
+        {"propertyName": "hubspot_owner_id", "operator": "EQ", "value": "11"},
+        {"propertyName": "hs_task_status", "operator": "NEQ", "value": "COMPLETED"},
+    ]
+    week_ends = ms(WEEK_ENDS)
+    assert first["filterGroups"] == [
         {
             "filters": [
-                {"propertyName": "hubspot_owner_id", "operator": "EQ", "value": "11"},
-                {"propertyName": "hs_task_status", "operator": "NEQ", "value": "COMPLETED"},
-                {"propertyName": "hs_timestamp", "operator": "NOT_HAS_PROPERTY"},
+                *open_ones,
+                {"propertyName": "hs_timestamp", "operator": "LT", "value": week_ends},
             ]
         }
     ]
-    assert no_date["sorts"] == [{"propertyName": "hs_createdate", "direction": "DESCENDING"}]
-    assert first["filterGroups"][0]["filters"][2] == {
-        "propertyName": "hs_timestamp",
-        "operator": "HAS_PROPERTY",
-    }
     assert first["sorts"] == [{"propertyName": "hs_timestamp", "direction": "DESCENDING"}]
     assert (first["limit"], second["limit"]) == (100, 100)
     assert "after" not in first and second["after"] == "100"
+    assert later["filterGroups"] == [
+        {
+            "filters": [
+                *open_ones,
+                {"propertyName": "hs_timestamp", "operator": "GTE", "value": week_ends},
+            ]
+        }
+    ]
+    assert later["sorts"] == [{"propertyName": "hs_timestamp", "direction": "ASCENDING"}]
+    assert no_date["filterGroups"] == [
+        {"filters": [*open_ones, {"propertyName": "hs_timestamp", "operator": "NOT_HAS_PROPERTY"}]}
+    ]
+    assert no_date["sorts"] == [{"propertyName": "hs_createdate", "direction": "DESCENDING"}]
     assert "hs_task_body" not in first["properties"]  # a list never reads a task's note
 
 
@@ -264,7 +308,7 @@ async def test_tasks_by_ids_read_100_ids_a_search_in_the_order_given() -> None:
     assert [(task.id, task.done) for task in every.tasks] == [("999", True), ("1000", False)]
 
 
-async def test_tasks_by_ids_stop_at_the_cap_and_count_the_ids_left() -> None:
+async def test_tasks_by_ids_stop_at_the_cap_and_count_the_ones_left() -> None:
     fake = FakeHubSpot()
     for number in range(5):
         a_task(fake, str(1000 + number), NOW)
@@ -272,6 +316,39 @@ async def test_tasks_by_ids_stop_at_the_cap_and_count_the_ids_left() -> None:
     assert [task.id for task in read.tasks] == ["1000", "1001"]
     assert read.more == 3
     assert (await tasks_by_ids(fake, [])).tasks == ()
+
+
+async def test_tasks_by_ids_read_every_id_so_done_and_skipped_ones_take_no_room() -> None:
+    fake = FakeHubSpot()
+    newest = [str(1000 + number) for number in range(4)]
+    for task_id in newest:  # given last, done since
+        a_task(fake, task_id, NOW, hubspot_owner_id="12", hs_task_status="COMPLETED")
+    a_task(fake, "1100", NOW, hubspot_owner_id="11")  # mine now: not given anyone
+    a_task(fake, "1101", NOW, hubspot_owner_id=None)  # nobody's
+    older = [str(1200 + number) for number in range(5)]
+    for task_id in older:
+        a_task(fake, task_id, NOW, hubspot_owner_id="12")
+    read = await tasks_by_ids(
+        fake,
+        [*newest, "1100", "1101", *older],
+        open_only=True,
+        skip_owners=(None, "11"),
+        cap=3,
+        companies=False,
+    )
+    assert [task.id for task in read.tasks] == older[:3]  # the open ones, in the order given
+    assert read.more == 2  # the open ones past the cap: not the done or skipped ones
+
+
+async def test_tasks_by_ids_read_at_most_1000_ids_in_10_searches() -> None:
+    fake = FakeHubSpot()
+    wanted = [str(10_000 + number) for number in range(1_050)]
+    for task_id in wanted:
+        a_task(fake, task_id, NOW, hubspot_owner_id="12")
+    read = await tasks_by_ids(fake, wanted, open_only=True, companies=False)
+    assert fake.calls.count("search_tasks") == 10
+    assert (len(read.tasks), read.more) == (LIST_CAP, 500)  # 1,000 read, 500 kept
+    assert read.tasks[0].id == "10000"
 
 
 # --- Each keeps today's rules ---------------------------------------------------------------------
@@ -291,7 +368,7 @@ async def test_subjects_are_one_line_blanked_and_logs_hold_counts_only(
         hs_task_completion_date=ms(NOW),
     )
     with caplog.at_level(logging.DEBUG, logger="core.hubspot.tasks"):
-        [listed] = (await open_tasks_of(fake, ["11"])).tasks
+        [listed] = (await open_tasks_of(fake, ["11"], week_ends=WEEK_ENDS)).tasks
         [done] = (await done_tasks(fake, "11", since=NOW - timedelta(days=1))).tasks
         [by_id] = (await tasks_by_ids(fake, ["501"])).tasks
     blanked = "Ring [email left out] on [number left out] about the lease"

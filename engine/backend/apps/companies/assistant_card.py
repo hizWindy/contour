@@ -99,6 +99,7 @@ WEEK: Final = 7
 PAGE_WORDS: Final = {
     "home": "Home",
     "today": "Today",
+    "tasks": "Tasks",
     "meetings": "Meetings",
     "call_logs": "Call logs",
     "companies": "Companies",

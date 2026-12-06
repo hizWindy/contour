@@ -178,6 +178,28 @@ describe('simple parts', () => {
     expect(screen.getByLabelText('Reason')).toHaveValue('Too small')
   })
 
+  it('makes every button but the extra small ones 44px on a touch screen (PLAN-V33 T5-5)', () => {
+    renderWithProviders(
+      <div>
+        <Button>Save</Button>
+        <Button size="sm">Back to Companies</Button>
+        <Button size="icon" aria-label="Close" />
+        <Button size="icon-sm" aria-label="More" />
+        <Button size="xs">Clear</Button>
+      </div>,
+    )
+
+    // A mouse keeps its sizes; a finger gets 44px (the `touch:` variant in index.css).
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveClass('h-9', 'touch:h-11')
+    expect(screen.getByRole('button', { name: 'Back to Companies' })).toHaveClass(
+      'h-8',
+      'touch:h-11',
+    )
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('size-9', 'touch:size-11')
+    expect(screen.getByRole('button', { name: 'More' })).toHaveClass('size-8', 'touch:size-11')
+    expect(screen.getByRole('button', { name: 'Clear' })).toHaveClass('h-6', 'touch:h-8')
+  })
+
   it('has no pulse on the skeleton and no pill on the badge, switch and progress', () => {
     renderWithProviders(
       <div>
@@ -579,6 +601,29 @@ describe('Field and Form with React Hook Form and zod', () => {
 
     expect(screen.getByLabelText('Staff')).toBeInvalid()
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a number.')
+  })
+
+  it('gives a checkbox a 44px hit area and a 44px row on touch, so rows never overlap (PLAN-V33 T5-5)', () => {
+    renderWithProviders(
+      <div>
+        <Field orientation="horizontal" data-testid="lease">
+          <Checkbox id="lease" />
+          <FieldLabel htmlFor="lease">Lease ending in 1 to 3 years</FieldLabel>
+        </Field>
+        <Field orientation="horizontal" data-testid="growth">
+          <Checkbox id="growth" />
+          <FieldLabel htmlFor="growth">Fast growth</FieldLabel>
+        </Field>
+      </div>,
+    )
+
+    // The box's invisible ::after: 22px with a mouse, 44px where a finger taps.
+    const box = screen.getByRole('checkbox', { name: 'Fast growth' })
+    expect(box).toHaveClass('after:-inset-1', 'touch:after:-inset-3.75')
+    // Each row is at least as tall as that hit area, so the next box's never covers this one's.
+    for (const id of ['lease', 'growth']) {
+      expect(screen.getByTestId(id)).toHaveClass('touch:has-[>[role=checkbox]]:min-h-11')
+    }
   })
 
   const schema = z.object({ city: z.string().min(2, 'Enter a city.') })

@@ -11,6 +11,9 @@
  * - **What it says:** a title and a line under it, in Today's words. A big move says the server's
  *   words ("Jump on this now: a new COO"), then Core Signal and its day. A company worth a call
  *   says so, then its strongest reason.
+ * - **The phone Home's big number** (PLAN-V33 T5-2, choice 31): how many things ("4 things"), what
+ *   a screen reader hears ("4 things need you today"), and the line that names them ("2 calls to
+ *   confirm, 1 meeting at 2:00 pm, 1 deal step").
  */
 import {
   Briefcase,
@@ -29,9 +32,9 @@ import type { Today, TodayTask } from '@/api/types'
 import { callLogsHref } from '@/apps/companies/call-logs/params'
 import { preReadHref } from '@/apps/companies/meetings/params'
 import { dayText } from '@/apps/companies/meetings/words'
-import { needsLookTail, toConfirmTail } from '@/apps/companies/words'
+import { needsLookTail, toConfirmTail, toConfirmWords } from '@/apps/companies/words'
 import { WORTH_A_CALL_THIS_MONTH } from '@/apps/research/account-words'
-import { formatDate, formatTime } from '@/lib/format'
+import { formatDate, formatNumber, formatTime, pluralise } from '@/lib/format'
 import { NEEDS_YOU_COUNT } from './needs-you-shape'
 import { TODAY_PATH } from './paths'
 import {
@@ -40,6 +43,8 @@ import {
   moveHref,
   moveReason,
   topOfToday,
+  type NextUpItem,
+  type NextUpKind,
   type NextUpOptions,
   type TodayRow,
 } from './today/rows'
@@ -201,4 +206,64 @@ export function needsYouLines(
     const line = lineOf(row, day, canCompanies)
     return line ? [line] : []
   })
+}
+
+// --- The phone Home's big number (PLAN-V33 T5-2, choice 31) ---------------------------------------
+
+/** The word after the big number: "4 things", "1 thing". */
+export function thingsNoun(count: number): string {
+  return count === 1 ? 'thing' : 'things'
+}
+
+/** The big number as a screen reader hears it: "4 things need you today". */
+export function thingsNeedYou(count: number): string {
+  return `${formatNumber(count)} ${count === 1 ? 'thing needs' : 'things need'} you today`
+}
+
+/** How many kinds of thing the line names before "and 3 more". */
+export const LINE_KINDS = 3
+
+/** One kind's words in the line: "2 calls to confirm", "1 meeting at 2:00 pm", "1 deal step". */
+function kindWords(kind: NextUpKind, items: readonly NextUpItem[]): string {
+  const count = items.reduce((sum, item) => sum + item.count, 0)
+  switch (kind) {
+    case 'overdue_task':
+      return pluralise(count, 'overdue task')
+    case 'today_task':
+      return `${pluralise(count, 'task')} due today`
+    case 'meeting': {
+      const [only] = items
+      return count === 1 && only?.row.kind === 'meeting'
+        ? `1 meeting at ${formatTime(only.row.meeting.starts_at)}`
+        : pluralise(count, 'meeting')
+    }
+    case 'off_track_step':
+      return pluralise(count, 'deal step')
+    case 'calls':
+      return toConfirmWords(count)
+    case 'pre_read':
+      return `${pluralise(count, 'pre-read')} for you`
+    case 'company':
+      return pluralise(count, 'company', 'companies')
+  }
+}
+
+/**
+ * The line under the big number that names the things, in Next up's order (choice 22): each kind
+ * once, with its count, like "2 calls to confirm, 1 meeting at 2:00 pm, 1 deal step". After 3
+ * kinds, the rest are counted: "and 3 more". The company worth a call isn't one of the things.
+ */
+export function thingsLine(items: readonly NextUpItem[]): string {
+  const kinds = new Map<NextUpKind, NextUpItem[]>()
+  for (const item of items) {
+    if (item.kind === 'company') continue
+    kinds.set(item.kind, [...(kinds.get(item.kind) ?? []), item])
+  }
+  const groups = [...kinds.entries()]
+  const named = groups.slice(0, LINE_KINDS).map(([kind, group]) => kindWords(kind, group))
+  const more = groups
+    .slice(LINE_KINDS)
+    .reduce((sum, [, group]) => sum + group.reduce((total, item) => total + item.count, 0), 0)
+  const line = named.join(', ')
+  return more > 0 ? `${line} and ${formatNumber(more)} more` : line
 }

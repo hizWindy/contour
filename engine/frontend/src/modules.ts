@@ -46,6 +46,14 @@ export const HOME_ORDER: readonly AppModule[] = [
 ]
 
 /**
+ * The order of the phone Home's quick actions (PLAN-V33 choice 34): the Assistant's Speak, then
+ * Companies' Find a company, then the Lead Finder's Start a run. An action that stands in for
+ * another (`PhoneAction.inPlaceOf`) takes its place when that one is hidden: the Assistant's Log a
+ * call, where Start a run is (A3). A project not listed here brings no quick action to the phone.
+ */
+export const PHONE_ORDER: readonly AppModule[] = [ASSISTANT, COMPANIES, LEAD_FINDER]
+
+/**
  * The projects still to be developed, in Levi's order: the 30 Oct meeting put calendar scheduling
  * and call notes right after the Lead Finder. Sources: PROJECTS.md and the meeting notes in
  * "minutes of meeting/". When one is built, it moves to MODULES. On Home, a project with `when`

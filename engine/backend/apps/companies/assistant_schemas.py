@@ -52,7 +52,7 @@ AssistantAction = Literal[
 ]
 # The pages a command can open. `company` is one company's page, with `company_key`.
 AssistantPageName = Literal[
-    "home", "today", "meetings", "call_logs", "companies", "company", "lead_finder"
+    "home", "today", "tasks", "meetings", "call_logs", "companies", "company", "lead_finder"
 ]
 CommandSource = Literal["mic", "typed"]
 # How sure code is of what it found (PLAN-V25 choice 1). sure: the card uses it at once, with
@@ -1476,8 +1476,10 @@ class AssistantTasks(Out):
         "to the cap comes, so the type filter and the search work on the page"
     )
     more: int = Field(
-        description="Open tasks HubSpot has past the cap (the oldest overdue ones). Over 0: "
-        "'Showing the first 500 tasks.'"
+        description="Open tasks HubSpot has past the cap, which aren't listed: those with no due "
+        "date first, then the furthest ahead, and the oldest overdue only when the tasks due by "
+        "Sunday fill the cap on their own. Assigned by me: the open tasks I gave past the cap "
+        "(of my newest 1,000 given, TBC). Over 0: 'Showing the first 500 tasks.'"
     )
     cap: int = Field(description="The most open tasks a view lists: 500 (TBC)")
     done: list[AssistantTaskItem] = Field(

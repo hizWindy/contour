@@ -44,9 +44,15 @@ export function writeTasks(
   for (const kind of KINDS) {
     if (now.kinds.includes(kind)) next.append('type', kind)
   }
-  if (now.q.trim() === '') next.delete('q')
-  else next.set('q', now.q)
+  const q = searchOf(now.q)
+  if (q === '') next.delete('q')
+  else next.set('q', q)
   return next
+}
+
+/** The words searched as the address keeps them: only spaces is no search. */
+export function searchOf(q: string): string {
+  return q.trim() === '' ? '' : q
 }
 
 /** The page, on one view: `/assistant/tasks`, or `/assistant/tasks?view=team`. */

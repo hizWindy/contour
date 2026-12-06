@@ -170,10 +170,11 @@ export function RunsCostCard() {
         <h2 id={TITLE_ID} className="flex-1 text-section font-semibold text-foreground">
           {TAB?.label ?? 'Runs and cost'}
         </h2>
+        {/* 44px tall on touch: the phone Home shows this card too (PLAN-V33 choice 39). */}
         <Link
           to={TAB?.to ?? '/admin/runs'}
           aria-label="Open Runs and cost in Admin"
-          className="inline-flex shrink-0 items-center gap-1 rounded-sm text-ui text-link underline-offset-4 hover:underline"
+          className="inline-flex shrink-0 items-center gap-1 rounded-sm text-ui text-link underline-offset-4 hover:underline touch:min-h-11"
         >
           Admin
           <ArrowRight aria-hidden="true" className="size-4" />

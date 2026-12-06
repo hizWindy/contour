@@ -17,7 +17,7 @@ import { MODULES, PLANNED } from '@/modules'
 import { routes } from '@/router'
 import { prefetchPage } from '@/shell/prefetch'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
-import { asLaptop, asPhone } from '@/test/screen'
+import { asLaptop, asPhone, asWidth } from '@/test/screen'
 import { RESEARCH } from './module'
 import { meAnswer, REPORT_ID, reportPage, reportRow, signedInAs, SIGN_IN_OFF } from './test-reports'
 
@@ -145,9 +145,16 @@ describe('who sees Research', () => {
   })
 })
 
+// Home's cards show from 640px up. On a phone, Research is a row of Home's "Your work" with its
+// status line instead (PLAN-V33 T5-2), checked in `shell/phone-home.test.tsx`.
 describe.each([
   ['a laptop (1440px)', asLaptop],
-  ['a phone (390px)', asPhone],
+  [
+    'a tablet (768px)',
+    () => {
+      asWidth(768)
+    },
+  ],
 ])("Home's Research card on %s", (_, width) => {
   it('lists the newest reports, each a link to its own page', async () => {
     width()

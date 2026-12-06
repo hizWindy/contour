@@ -1,6 +1,6 @@
 import { PanelLeft } from 'lucide-react'
 import { Fragment, lazy, Suspense, useEffect, useState, type ComponentType } from 'react'
-import { Link, useMatches } from 'react-router'
+import { Link, useLocation, useMatches } from 'react-router'
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -11,9 +11,11 @@ import {
 } from '@/components/ui/breadcrumb'
 import { Button } from '@/components/ui/button'
 import { useSidebar } from '@/components/ui/sidebar'
+import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { CommandMenu } from './command-menu'
 import { crumbsOf } from './crumbs'
 import { useBottomMenuShows } from './menu-list'
+import { HOME } from './nav'
 import { UserMenu } from './user-menu'
 import { useVisibleModules } from './visible-modules'
 
@@ -62,13 +64,24 @@ function ProjectButtons() {
  * On a phone it also holds the account menu, and it stays at the top while the page scrolls, so
  * the account is always one tap away (PLAN-V15 T2-5). Under 640px its menu button steps aside
  * while the Menu at the bottom shows, so a page has one menu button (PLAN-V33 choice 36). It
- * comes back while a page pins its own bar at the bottom, and opens the same sheet.
+ * comes back while a page pins its own bar at the bottom, and opens the same sheet. Its buttons
+ * are 44px on a phone.
+ *
+ * **Home on a phone** has its own row instead (PLAN-V33 T5-2, choice 31): the account menu on the
+ * left, "Contour" in the middle and the command menu (search) on the right. They are the same two
+ * menus, moved, not copies: each keeps whether it is open in a small store (`open-state.ts`), so
+ * one that is open stays open while the bar changes rows. The sign of AI work stays while AI work
+ * runs. Speak leaves the bar there, because it is one of Home's quick actions. Every other page
+ * keeps this bar, with its breadcrumbs (A5).
  */
 export function TopBar() {
   const { toggleSidebar, open, isMobile, openMobile } = useSidebar()
   const bottomMenu = useBottomMenuShows()
   const crumbs = crumbsOf(useMatches())
   const here = crumbs.at(-1)?.label
+  const phone = useMediaQuery(PHONE)
+  const { pathname } = useLocation()
+  const homeRow = phone && pathname === HOME.to
 
   const [scrolled, setScrolled] = useState(
     () => typeof window !== 'undefined' && window.scrollY > 0,
@@ -90,26 +103,56 @@ export function TopBar() {
   }, [])
 
   const expanded = isMobile ? openMobile : open
+  const menuButton = bottomMenu ? null : (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      className="shrink-0 touch:size-11"
+      aria-label="Show or hide the menu"
+      aria-expanded={expanded}
+      // The page's one menu button, for the bottom sheet to give the focus back to.
+      data-menu-button=""
+      onClick={toggleSidebar}
+    >
+      <PanelLeft aria-hidden="true" />
+    </Button>
+  )
+  // The shell's own sign of AI work (PLAN-V31 T2-4): "AI working: 2" while something runs. It comes
+  // first after the breadcrumbs (or the name), so its coming moves nothing on its right.
+  const aiWork = (
+    <Suspense fallback={null}>
+      <AiWorkSign />
+    </Suspense>
+  )
+  const bar = `sticky top-0 z-20 h-14 shrink-0 border-b px-3 ${scrolled ? 'glass-bar' : 'bg-background'}`
+
+  if (homeRow) {
+    return (
+      <header
+        data-scrolled={scrolled ? 'true' : undefined}
+        data-slot="home-row"
+        className={`${bar} grid grid-cols-[1fr_auto_1fr] items-center gap-2`}
+      >
+        <div className="flex min-w-0 items-center gap-1">
+          {menuButton}
+          <UserMenu align="start" />
+        </div>
+        <p className="text-section font-semibold text-foreground">{APP_NAME}</p>
+        <div className="flex min-w-0 items-center justify-end gap-2">
+          {aiWork}
+          <CommandMenu />
+        </div>
+      </header>
+    )
+  }
+
   return (
     <header
       data-scrolled={scrolled ? 'true' : undefined}
-      className={`sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b px-3 sm:gap-3 sm:px-4 ${scrolled ? 'glass-bar' : 'bg-background'}`}
+      className={`${bar} flex items-center gap-2 sm:gap-3 sm:px-4`}
     >
-      {bottomMenu ? null : (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="shrink-0"
-          aria-label="Show or hide the menu"
-          aria-expanded={expanded}
-          // The page's one menu button, for the bottom sheet to give the focus back to.
-          data-menu-button=""
-          onClick={toggleSidebar}
-        >
-          <PanelLeft aria-hidden="true" />
-        </Button>
-      )}
+      {menuButton}
       {/* One line, however narrow: the earlier crumbs keep their words, and the page you are on
           shortens with "..." when it must. */}
       <Breadcrumb className="min-w-0 flex-1">
@@ -122,7 +165,8 @@ export function TopBar() {
                   <BreadcrumbPage className="block truncate">{crumb.label}</BreadcrumbPage>
                 ) : (
                   <BreadcrumbLink asChild>
-                    <Link to={crumb.to} className="touch:py-2.5">
+                    {/* 44px tall on a touch screen: 20px of words and 12px above and below. */}
+                    <Link to={crumb.to} className="touch:py-3">
                       {crumb.label}
                     </Link>
                   </BreadcrumbLink>
@@ -132,11 +176,7 @@ export function TopBar() {
           ))}
         </BreadcrumbList>
       </Breadcrumb>
-      {/* The shell's own sign of AI work (PLAN-V31 T2-4): "AI working: 2" while something runs.
-          It comes first after the breadcrumbs, so its coming moves nothing on its right. */}
-      <Suspense fallback={null}>
-        <AiWorkSign />
-      </Suspense>
+      {aiWork}
       <ProjectButtons />
       <CommandMenu />
       {/* From a tablet up, the account is at the foot of the left menu. */}

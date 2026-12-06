@@ -12,7 +12,8 @@
  * A part is downloaded only when it is drawn, so never for a person who doesn't see the Assistant.
  * If its file can't be downloaded (an old file gone after a deploy), it shows nothing, as when its
  * switch is off. Each is drawn inside a `Suspense`, with no fallback but for the rows of "Needs you
- * today", which keep their room (`needs-you.tsx`).
+ * today" and the phone Home's big number, which keep their room (`needs-you.tsx`), and the phone
+ * Home's quick actions' icons, whose squares are there without them (PLAN-V33 T5-2).
  */
 import { lazy, type ComponentType } from 'react'
 import type { CommandsProps } from '@/shell/nav'
@@ -20,6 +21,7 @@ import type { CommandsProps } from '@/shell/nav'
 export const loadAssistantLinks = () => import('./links')
 export const loadHomeCard = () => import('./home-card')
 export const loadNeedsYou = () => import('./needs-you-rows')
+export const loadNeedsYouPhone = () => import('./needs-you-phone')
 
 type Links = Awaited<ReturnType<typeof loadAssistantLinks>>
 
@@ -60,3 +62,16 @@ export const SpeakButton = late(loadAssistantLinks, (links) => links.SpeakButton
 export const AssistantHomeCard = late(loadHomeCard, (card) => card.AssistantHomeCard)
 // The rows of Home's "Needs you today" (PLAN-V31 T3-2, choice 25): its frame is in the first visit.
 export const NeedsYouRows = late(loadNeedsYou, (rows) => rows.NeedsYouRows)
+// The phone Home's "Needs you today" (PLAN-V33 T5-2): its big number, its line and its sheet. Its
+// frame is in the first visit, with the laptop's.
+export const NeedsYouPhoneBody = late(loadNeedsYouPhone, (body) => body.NeedsYouPhoneBody)
+// The phone Home's quick actions' icons (PLAN-V33 T5-2): the mic and the notebook load with the
+// links, so the squares are in the first visit and their icons are not.
+export const SpeakIcon = late<Links, { className?: string }>(
+  loadAssistantLinks,
+  (links) => links.SpeakIcon,
+)
+export const LogCallIcon = late<Links, { className?: string }>(
+  loadAssistantLinks,
+  (links) => links.LogCallIcon,
+)

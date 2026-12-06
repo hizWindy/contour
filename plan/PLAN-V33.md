@@ -14,7 +14,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v33`. 
 - **Status:** drafted on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`640cde3e`, PLAN-V32 built). Not built yet.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V32. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 13 of 23. M1 to M4: 0 of 4.
+- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 18 of 23. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Command voice: a longer pause, Enter optional (PLAN-V33)", "A Tasks page inside the Assistant", "Today and Tasks: build them like the design draft" and "The menu: tabs close and balanced";
@@ -562,7 +562,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - With writing off, nothing is sent.
     - The note has no email address or phone number, and no log line holds it.
   - **Done on 6 Dec 2026** (`9a15840`, joined in `a5735cd`). See the Log.
-- [ ] **T3-4. The page.** (A new F `apps/assistant/tasks/`; F `apps/assistant/module.tsx` and `paths.ts`; Today's header.) Choices 15 to 18 and 20.
+- [x] **T3-4. The page.** (A new F `apps/assistant/tasks/`; F `apps/assistant/module.tsx` and `paths.ts`; Today's header.) Choices 15 to 18 and 20.
   - `/assistant/tasks` sits between Today and Meetings. Today's header gets "See all tasks".
   - The filters and the search are at the top. Then come the five groups, Done lately with Open again, and the cap's line.
   - The task you pick opens in a side panel on a laptop, and as a sheet on a phone. It has its main button by type, Done, and Move it to (Tomorrow, Next Monday, and Pick a day with F `components/ui/calendar.tsx`).
@@ -576,9 +576,11 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - Each main button opens its flow.
     - J, K, Enter, D, L and V work as on Today, and none of them runs while a box has the focus.
   - Built, waiting for a look.
-- [ ] **T3-5. The check of Part 3.**
+  - **Done on 6 Dec 2026** (`200d32a`, with `a86fd9c`, `d623207`, `99e0863`, `0a356db`, `bf684d8`, `a31edde`, `205cd29`, `bca5c83` and `a5fcfb3`; joined in `91d09b1`; "open my tasks" in `9a76f31`), built, waiting for a look. See the Log.
+- [x] **T3-5. The check of Part 3.**
   - The `review-agent` runs `flow-trace`, `security-check` (others' tasks, the note and the HubSpot writes) and `user-sim` (keyboard only, and the phone's sheet) on Part 3. Part 3's words test passes.
   - **Done when:** the check's findings are fixed or in the Log. Built, waiting for a look.
+  - **Done on 6 Dec 2026**: the check ran, and its findings are fixed (the website in `e654803`, `b629684`, `798ca6a`, `39dcd8f` and `d398952`, joined in `2752134`; the backend in lane C's fixes, joined in `d3fdc4e`) or in the Log. Built, waiting for a look. See the Log.
 
 ## Part 4: Today as a bento
 
@@ -597,11 +599,12 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - Nothing asks Claude.
     - The number of database queries doesn't grow with the number of tasks.
   - **Done on 6 Dec 2026** (`fcabe73`, `4bbed8c`, `9a8d2a4`, `f9f5a04`, `31e6efd`, `5874451` and `40d0043`; joined in `f1b3f9e`). See the Log.
-- [ ] **T4-2. Next up's list.** (F `apps/assistant/today/rows.ts`, beside `topOfToday`.) Choice 22.
+- [x] **T4-2. Next up's list.** (F `apps/assistant/today/rows.ts`, beside `topOfToday`.) Choice 22.
   - One function makes Next up's list from Today's answer, in choice 22's order. Next up is its first item, and "Then:" shows the next two.
   - Home's Needs you today and Part 5's big number read the same list, so they never disagree with Today. Home's top 3 then follow Next up's order (TBC at the look).
   - "Not now" moves an item to the end of the list for the rest of the day, Melbourne time. It is kept in the browser, like Keep listening, so no table is needed.
   - **Done when:** tests pass for each step of choice 22's order, for Not now and its Undo, and for an empty list.
+  - **Done on 6 Dec 2026** (`0e8ef2a`, joined in `8f30f15`). Home's top 3 follow it (TBC at the look). See the Log.
 - [ ] **T4-3. The tiles.** (F `apps/assistant/today/`: a part for each tile, and a shorter `index.tsx`.) Choices 21, 27 and 28.
   - Next up, Your day, Tasks, Waiting on you, My week, and Worth a call this month come in that order, with Since yesterday under the greeting.
   - Your day shows today's meetings on a short timeline with a "now" line, and folds tomorrow.
@@ -625,7 +628,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
 
 ## Part 5: A phone Home in the GoTyme style
 
-- [ ] **T5-1. The status lines.** (Each project's `summary`, in its `module.tsx`; F `shell/home.tsx` for the Deals card.) Choice 33.
+- [x] **T5-1. The status lines.** (Each project's `summary`, in its `module.tsx`; F `shell/home.tsx` for the Deals card.) Choice 33.
   - Each line uses a route Home already reads, where it can. The new reads (Deals' `no_next_step` total, and Research's counts from the newest 25) start after the page shows.
   - **Done when** tests pass for each of these:
     - Each line shows its first fact above 0, with the number in bold. One and many read right ("1 deal needs", "2 deals need").
@@ -633,7 +636,8 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - A line shows only what the person may see, like Companies' picks with the Research tick.
     - On a laptop, the Deals card shows its line.
     - Nothing asks Claude.
-- [ ] **T5-2. Home on a phone.** (F `shell/home.tsx`, and a new F `shell/phone-home.tsx`.) Choices 30 to 32 and 34.
+  - **Done on 6 Dec 2026** (`fb32545`, `103abbd` and `8f30653`; joined in `9cf2345`). See the Log.
+- [x] **T5-2. Home on a phone.** (F `shell/home.tsx`, and a new F `shell/phone-home.tsx`.) Choices 30 to 32 and 34.
   - Under 640px: the top row, the date and greeting, Needs you today with its big number and sheet, the three quick actions, Your work's rows, then Runs and cost for the Platform admin.
   - The account menu and the command menu each get a small store for their open state (like F `apps/assistant/voice/store.ts`), so Home's top row opens the same ones.
   - **Done when** tests pass at 390px for each of these:
@@ -643,6 +647,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - Speak is the one Navy button.
     - At 640px and up, Home is unchanged.
   - Built, waiting for a look.
+  - **Done on 6 Dec 2026** (`e8a06c5`, with `cdb4c7b`, `bc69180` and `6019942`; joined in `9cf2345`), built, waiting for a look. See the Log.
 - [x] **T5-3. Sheets from the bottom.** (F `components/ui/sheet.tsx`, or a small piece on top of it.) Choice 35.
   - **Done when** tests pass for each of these:
     - The phone's Back button, Esc and a tap outside each close a sheet.
@@ -666,6 +671,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - at 1440, 1280, 768 and 640px, no phone part shows.
   - The `review-agent` runs `flow-trace`, `security-check`, `user-sim` and `design-review` on Part 5. Part 5's words test passes.
   - **Done when:** the script passes, and the check's findings are fixed or in the Log. Built, waiting for a look.
+  - The script is built and passes (`a0f913c`, `5f0996f`, and the 44px fixes in `46f27bd`, `bd05d4b`, `73c9e23`, `80ddf87`, `c469215` and `a6d1c27`; joined in `9cf2345`). The check waits for its findings. See the Log.
 
 ## Merge, checks and going live
 
@@ -786,3 +792,81 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Decided in the lane (TBC):** calls count from 00:00 Monday (Reporting counts the last 7 days); a third pre-read state, "drafting"; public holidays aren't known; a deal made in the window counts as moved; pre-reads I sent myself don't count; a task ticked Done shows in the count at the next read of my tasks (within 5 minutes); My week's calls count only my own Contour logs; a meeting's deal is the company's active deal, because our copy doesn't link meetings to deals.
   - **Speed (TBC):** My week reads HubSpot calls by owner and time, with no index for that. That is fine at today's size; an index needs a migration.
   - **Checks:** the hook passed on all 8 commits. `tests/companies`, `tests/dashboards` and the contract tests: 1,666 passed, 25 skipped, 1 failed (the memory model). The contract and types made again on the joined branch matched.
+- 6 Dec 2026, **the check of Part 2 (T2-6, the cloud half), and its fixes, joined into `plan-v33`** (`b729255`, then `cb0d50e`), and pushed.
+  - **The check** (review-agent: flow-trace, security-check and user-sim, with the fake speech service) found 2 Must fix and 2 Should fix. Lane B fixed all four:
+    - The card never listened again once a company was picked from its search box (the box went away with the focus in it, so it never saw a blur). Fixed in `ae5f238`.
+    - The research card started a paid run (about US$0.34 to 0.42) the moment its mic heard a lone "yeah". A spoken "yes" now waits in the shared 5 s hold, with Undo: "Starting research in 5 s." (new words, TBC). Enter and a tap still start at once. Fixed in `823b730`.
+    - With Keep listening on, a "send it" turn still sent while the rep typed in a box. Now "send it" and "cancel" wait, and the card says "You're typing in a box. Leave it, then say it again." (new words, TBC). Fixed in `2619676`.
+    - On a phone the strips said "or press Enter". On touch they now say "Listening. Say 'send it', or tap Send." and "Listening. Say 'yes', or tap Start research.", and the pill's hints match (TBC). Fixed in `a96cc5d` and `9b903e6`.
+  - **A second look** found one more: on a card opened with no words said (Add task, Email the team, a typed command), "send it" in a conversation was refused for good once the rep had typed in it. Fixed in `56e42cb`.
+  - **Still open:** the mic test with a real mic (T2-6's laptop half), at M1. T2-6 stays unticked until its notes are here, for Levi's test (L3).
+  - **Checks:** shell, voice, card, lib and components tests: 1,768 passed in 113 files; types clean.
+- 6 Dec 2026, **the Tasks page (lane D, T3-4), joined into `plan-v33`** (`91d09b1`), and pushed.
+  - `/assistant/tasks`, between Today and Meetings, for Today's ticks. All my open HubSpot tasks in five groups (Overdue, Today, This week, Later, No date), then Done lately with Open again, and the cap's line.
+  - Mine, My team and Assigned by me, the three types and the search filter on the page as you type. The address keeps them. Sync reads again.
+  - **A task's panel** (`tasks/panel.tsx`): a side panel on a laptop, a sheet on a phone. At the top, its main button by type (Log a call, Write the email, or Open the company), Done or Open again, and Move it to (Tomorrow, Next Monday, or Pick a day). Then when it is due, the company, its last contact, the deal, the owner, who made it and its note. A teammate's task is read-only: "Only Jo Sample can change this task."
+  - Done, Open again and Move it to show at once on every copy of a task (each view of Tasks, Today and the panel), with Undo. Move's Undo sends the old due time back. Today's Done now uses the same code.
+  - J, K, Enter, D, L and V work as on Today, never in a box. On a laptop the list stays usable beside the panel.
+  - Today's header has "See all tasks".
+  - **Part 3's words test** is `tasks/tasks-words.test.ts`. Its checks live in `src/test/page-words.ts`, so Part 4's and Part 5's tests use them too.
+  - **The browser check** is `scripts/tasks-page.js` (free, made-up data, no backend), at 1440 by 900, 1280 by 800 and 390 by 844: the groups' order, nothing scrolls sideways or is cut off, the panel's width and place, and 44px controls on the phone.
+  - **Fixed in the lane:** "Pick a day" showed the browser's today, not Melbourne's, outside Melbourne (`a31edde`). A task ticked done in its sheet left the focus nowhere (`bf684d8`).
+  - **Decided in the lane (TBC at the look):** Write the email opens the task in HubSpot, as the plan says; the calendar's code loads only when "Pick a day" is near.
+  - **After the join:** the voice's "open my tasks" now opens the page. The command's page list gets `tasks`, the card reads back "Open Tasks.", and the contract and types were made again.
+  - **Checks:** 5,129 website tests passed in the lane; lint and types clean; `npx tsc -b && npx vite build` passed. On the joined branch, the Assistant, shell, components and router tests: 1,983 passed in 123 files.
+- 6 Dec 2026, **Next up's list (lane F, T4-2) and the picks' context (lane T), joined into `plan-v33`** (`8f30f15`, `30b40c3`), and pushed.
+  - `nextUpList` in `today/rows.ts` makes Next up's list from Today's answer and the first company worth a call, in choice 22's order: overdue tasks (the most overdue first), a meeting that starts within 2 hours or is on now (TBC), Off track deal steps, then (TBC at the look) today's tasks, the calls to confirm, the pre-reads sent to me and the first company worth a call.
+  - Each item says its kind, its main button and what follows it (Done or Not now). `nextUpOf` gives Next up and the two for "Then:". `needsYouCount` gives the phone Home's big number, without the company.
+  - **Not now** puts an item last for the rest of the day, Melbourne time. It is kept in this browser (`not-now-today.ts`), like Keep listening. Undo puts it back in its place.
+  - **Home's "Needs you today"** now shows the top 3 of the same list, so it follows Next up's order and Not now (TBC at the look). Core Signal's newest big move is no longer kept among the three; Today's "Jump on this now" still shows it.
+  - **The picks' context:** `GET /companies/accounts/picks` gives each pick the same `context` as Today's items (the last contact, the newest call's note on one line, the active deal). One query reads it for the whole page, and it fails on its own.
+  - **Checks:** Today, needs-you and Home tests: 192 passed; types clean. Backend picks tests: 243 passed, 1 failed (the memory model).
+- 6 Dec 2026, **the phone Home (lane F, T5-1, T5-2 and T5-5's script), joined into `plan-v33`** (`9cf2345`), and pushed.
+  - **T5-1, the status lines:** each project's row on Home says its first fact above 0, with the number in bold ("**2 deals** need a next step"), or "Nothing new". A failed read shows the row's name and arrow only. Each line shows only what the person may see. On a laptop, the Deals card shows its line. Every read is a GET, and the new ones (Deals' `no_next_step` total, Research's counts) start after the page shows.
+  - **T5-2, Home on a phone** (`shell/phone-home.tsx`), under 640px: the top row, the date and greeting, Needs you today with its big number and its sheet, the three quick actions (Speak in Navy, Find a company, and Start a run or Log a call), Your work's rows, then Runs and cost for the Platform admin. At 640px and up, Home is as it was.
+    - The big number counts Next up's list without the company, so it never disagrees with Today. A screen reader hears "4 things need you today".
+    - The account menu and the command menu each got a small store for their open state, so Home's top row opens the same ones.
+    - Part 5's words test is `shell/phone-words.test.ts`, with `src/test/plan-words.ts`.
+  - **T5-5's script** is `scripts/phone-home.js` (free, made-up data, no backend): Home and three pages with their own bottom bar (Today, a company page, Start) at 390 by 844, then 1440, 1280, 768 and 640px. All 72 checks pass.
+    - At first 3 failed, on shared parts at 390px: Today's source links (18px tall), the company page's "Back to Companies" (40px) and website link (20px), and Start's checkboxes (39px, the first cut to 26px by the next), its "25", "50" and "70" (40px wide) and "Lower the limits for this run" (40px).
+    - Fixed on touch only, as DESIGN.md's "Touch" rule and choice 39 ask (a mouse keeps its sizes): `sm` and `icon-sm` buttons are 44px, each segment is at least 44px wide, a checkbox's hit area is 44px and a row with one is at least 44px tall, and a source link that stands on its own line is at least 44px tall. The script skips a link inside running text, as WCAG does, and lists each one it skips (none on these pages).
+    - On a phone, pages grow a little: Today by 78px, the company page by 28px and Start by 83px.
+  - **Decided in the lane (TBC at the look):**
+    - Next up: a pre-read means one sent to me; the calls to confirm are one item that counts each call; a meeting counts as soon from 2 hours before it starts until it ends; Off track means red; Not now lasts for the Melbourne day.
+    - Core Signal's moves are out of Next up, so Home's Needs you no longer keeps the newest move (this changes PLAN-V31 choice 25). Today's "Jump on this now" still shows it.
+    - Status lines: the Assistant's "pre-reads to fill" means today's and tomorrow's unsent ones; Reporting's line comes from the first report with a headline number.
+    - The phone Home: Log a call doesn't check the call notes switch; the Lead Finder row opens Results, or Start without Results; "Add a step" opens the deal's page; a Viewer gets Open for a task; Done closes the sheet first, so the toast's Undo can be reached; the line names up to 3 kinds, then "and 2 more"; with nothing to do, or only a company, there is no number.
+    - Top-bar controls and breadcrumb links are 44px on touch, on every page.
+  - **For the look:** in Home's top row, the account is a ghost button while search is an outline (a ghost search might look calmer); a wrapped detail line in the sheet can leave its "·" at the end of a line.
+  - **Left as they were (TBC):** with a mouse, a checkbox's hit area is 22px, not DESIGN.md's 24px; on touch, `xs` and `icon-xs` buttons stay 32px (17 uses, like sign-in's show-password) and the `sm` toggle 40px; Admin's access ticks are label rows 28px apart, so on touch one's hit area is cut by the next.
+  - **Checks:** 5,286 website tests passed in 306 files; lint and types clean; `npx tsc -b && npx vite build` passed. The first visit is 262 kB of JavaScript gzip in 67 files (260 kB after lane A). The joined tree is the lane's own, so these runs hold for it.
+- 6 Dec 2026, **the backend check of Parts 3 and 4, and its fixes (lane C), joined into `plan-v33`** (`d3fdc4e`), and pushed.
+  - **The check** (review-agent: flow-trace and security-check on the Tasks routes, Today's new parts and the picks' context) was "Not ready", with 1 Must fix and 2 Should fix. Access, the note, the HubSpot writes, Today's new parts and the code's layering all held.
+  - **Must fix, fixed in `b4efbbc`:** a pre-read sent again by a teammate counted as the first sender's. Mia's Assigned by me showed Lee's task, her panel opened it though Jo was outside her teams, and Lee got 403 on the task he gave. Each pre-read task now records who sent it (`made_by`), and Assigned by me, the panel and Today's Since yesterday read it. Old rows fall back to `sent_by`.
+  - **Should fix, fixed:**
+    - Past the 500 cap, tasks due far ahead pushed out the overdue and today's (`727478f`). Three searches now fill the room: the tasks due by Sunday (latest first), then later ones (soonest first), then those with no due date. Past 500, no date drops first, then the furthest ahead. `more` counts every task left out.
+    - Move it to worked on a done task (`fd83c75`). It now answers 409 `task_done`: "This task is done. Open it again first, then move it."
+  - **Smaller fixes:** the panel reads a task's owner first and its note only when it may open it, so a refused open is 1 HubSpot request and an unknown id answers 403 like a refused one (`08b579b`); Assigned by me reads the newest 1,000 tasks given and counts the open ones it leaves out (`0afd993`, `7986f17`); the Tasks copy lets go of a view nobody asked for in an hour (`ac94959`).
+  - **Decided in the lane (TBC):**
+    - `made_by` is kept for each task in the write's request, never sent to HubSpot. No migration.
+    - The Activity page's pre-read count and the name in Today's "my pre-reads" still go by the first sender (`sent_by`).
+    - Today's own task copy keeps its entries: one per HubSpot owner, so it can't grow past the team, and the mic's name hints read it.
+    - My team still has one cap for the whole team. Tasks given before the newest 1,000 aren't checked.
+  - **Notes from the check, left for later (TBC):** Today now runs about 35 database statements a view (about 25 more than before), and Home reads the same answer. Assigned by me reads up to 2,000 write-log rows on each view, and the panel finds a task's maker with a search on `result`, which has no index. Deal amounts now reach people with only the Call logs or Meetings tick (Today, the panel) and the Research tick (the picks), as choice 21 plans: worth Levi knowing. A task with no due date has no Undo after a move, because it had no date to put back.
+  - **Not confirmed yet:** how real HubSpot takes the split searches, `NOT_HAS_PROPERTY`, an `IN` search on 100 ids and the `hs_task_completion_date` field. Only the fake HubSpot was used.
+  - **Checks:** the hook passed on all 7 commits. `tests/companies` with the core task, activity, alert and safe-deploy tests: 1,464 passed. The contract changed only in its words (a new 409 `task_done`).
+- 6 Dec 2026, **the check of Part 3 (T3-5), and its fixes, joined into `plan-v33`** (`2752134`), and pushed.
+  - **The check** (review-agent: flow-trace, security-check and user-sim, keyboard only and the phone's sheet, at `cb0d50e`) was "Not ready": 2 Must fix and 2 Should fix. Part 3's words test passed (12 of 12), and the rules for others' tasks, the note and the HubSpot writes all worked as planned.
+  - **Must fix, both fixed:**
+    - Holding D marked a run of tasks done in HubSpot: a letter key ran again on every key repeat, and D moved the focus to the next row (J then a held D sent Done for 5 tasks). Today had the same path from before PLAN-V33. A held letter now runs once; J, K and the arrows still repeat (`e654803`).
+    - The search box dropped letters: the page wrote the address on every key and copied it back into the box, so a late update wiped newer letters ("northwind" typed fast became "d" or "wind"). The list now filters from the box's own text, and the address follows 250 ms after the last key, as on Meetings (`b629684`, with `798ca6a` for the tests' clock).
+  - **Should fix, both fixed:** after Done on the last open row, the focus went nowhere. It now goes to the task itself if it is still listed, else Done lately's button, the empty line or the page (`39dcd8f`). The other, the pre-read's sender, was the backend check's Must fix (see the entry above).
+  - **Notes:** J and K in a task's panel now move the list beside it on a laptop, as the panel's comment said (`d398952`); on a phone they do nothing.
+  - **Left as they are (TBC):**
+    - On a phone, "Log a call" from a task's sheet, then Back, leaves Tasks for the page before, because Log call adds no Back step of its own. That was so before, and is now reachable from the sheet.
+    - Undo in the toast by keyboard leaves the focus on the page's body, as the toast library does on Today too.
+    - A task with no due date gets no Undo after a move, because there is no old date to put back.
+    - A held Enter still repeats: on Today, holding Enter on a row whose button opens HubSpot would open a tab for each repeat.
+    - The search boxes on Meetings and Companies have a smaller form of the same race. Not fixed.
+    - Other test files that freeze the clock with `startManualClock()` may stop Motion's frames the same way (meetings, deals, the research box, the shell and the voice). A shared fix belongs in `src/test/`.
+  - **Checks:** on the joined branch, the Assistant, hooks, components and shell tests: 2,137 passed in 132 files; types clean. `scripts/tasks-page.js`: 37 of 37. A held D, fast typing at 6x CPU slowdown, the focus after the last Done and J and K from the panel were also tried in Chromium (10 of 10).

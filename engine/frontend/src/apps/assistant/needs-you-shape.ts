@@ -13,3 +13,9 @@ export const NEEDS_YOU_COUNT = 3
 
 /** One row: a link 56px tall at least, with its icon, its title and the line under it. */
 export const ROW = 'flex min-h-14 items-center gap-3 px-6 py-2.5'
+
+/**
+ * "See all in Today"'s mark (`data-slot`), for the phone Home's sheet to give it the focus as it
+ * closes when the big number that opened it has gone (nothing left to do).
+ */
+export const SEE_ALL_SLOT = 'needs-you-see-all'

@@ -33,8 +33,49 @@ import { useNotNowToday } from './today/not-now-today'
 import { nothingToday } from './today/rows'
 import { NEEDS_YOU_FAILED, NOTHING_NEEDS_YOU } from './today/words'
 
-function NeedsYouRow({ line }: { line: NeedsYouLine }) {
+/** A row's icon: a status's (a call that needs a look) in its colour, with words beside it. */
+export function RowIcon({ line }: { line: NeedsYouLine }) {
   const Icon = line.icon
+  return (
+    <Icon aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground', line.ink)} />
+  )
+}
+
+/**
+ * A row's words: its title, after what its icon says for a screen reader ("Call:"), and the line
+ * under it. Also the phone Home's sheet's (`needs-you-phone.tsx`), where `titleId` names the title
+ * for its button.
+ */
+export function RowWords({ line, titleId }: { line: NeedsYouLine; titleId?: string }) {
+  return (
+    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span id={titleId} className="font-semibold break-words text-foreground">
+        {line.heard ? <span className="sr-only">{line.heard} </span> : null}
+        {line.title}
+      </span>
+      {line.detail.length > 0 ? (
+        <span className="flex flex-wrap items-center gap-x-1.5 text-caption text-muted-foreground">
+          {line.detail.map((part, index) => (
+            <Fragment key={`${String(index)}:${part.text}`}>
+              {index > 0 ? <span aria-hidden="true">·</span> : null}
+              <span
+                className={cn(
+                  'inline-flex min-w-0 items-center gap-1 break-words',
+                  part.late && 'text-review-ink',
+                )}
+              >
+                {part.late ? <Clock aria-hidden="true" className="size-3.5 shrink-0" /> : null}
+                {part.text}
+              </span>
+            </Fragment>
+          ))}
+        </span>
+      ) : null}
+    </span>
+  )
+}
+
+function NeedsYouRow({ line }: { line: NeedsYouLine }) {
   return (
     <li>
       <Link
@@ -44,34 +85,8 @@ function NeedsYouRow({ line }: { line: NeedsYouLine }) {
           'transition-colors duration-150 hover:bg-muted focus-visible:-outline-offset-2',
         )}
       >
-        <Icon
-          aria-hidden="true"
-          className={cn('size-4 shrink-0 text-muted-foreground', line.ink)}
-        />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="font-semibold break-words text-foreground">
-            {line.heard ? <span className="sr-only">{line.heard} </span> : null}
-            {line.title}
-          </span>
-          {line.detail.length > 0 ? (
-            <span className="flex flex-wrap items-center gap-x-1.5 text-caption text-muted-foreground">
-              {line.detail.map((part, index) => (
-                <Fragment key={`${String(index)}:${part.text}`}>
-                  {index > 0 ? <span aria-hidden="true">·</span> : null}
-                  <span
-                    className={cn(
-                      'inline-flex min-w-0 items-center gap-1 break-words',
-                      part.late && 'text-review-ink',
-                    )}
-                  >
-                    {part.late ? <Clock aria-hidden="true" className="size-3.5 shrink-0" /> : null}
-                    {part.text}
-                  </span>
-                </Fragment>
-              ))}
-            </span>
-          ) : null}
-        </span>
+        <RowIcon line={line} />
+        <RowWords line={line} />
         <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       </Link>
     </li>

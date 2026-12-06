@@ -182,6 +182,14 @@ describe("a company's own page", () => {
     expect(document.documentElement.style.scrollPaddingBottom).toBe('')
   })
 
+  it('on a phone makes the website link 44px tall, its words level with the facts beside it (PLAN-V33 T5-5)', async () => {
+    asPhone()
+    mockServer()
+    renderPage()
+    const website = await screen.findByRole('link', { name: /^samplelogistics\.com\.au/ })
+    expect(website).toHaveClass('touch:min-h-11', 'touch:pb-6')
+  })
+
   it('on a laptop has no bar at the bottom, so the page keeps no room for one', async () => {
     mockServer()
     renderPage()

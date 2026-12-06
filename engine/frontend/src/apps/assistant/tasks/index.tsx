@@ -7,8 +7,9 @@
  * - **At the top, the filters:** whose tasks (Mine, the default; My team; Assigned by me), then
  *   the types (Calls, Emails, To-dos: none picked is every type), and the search, by subject or
  *   company, which filters as you type, on the page: typing never waits on HubSpot. Each is in the
- *   address, so Back and a link keep them. Assigned by me says what it can't show: "Tasks you gave
- *   through Contour. Tasks made in HubSpot itself don't show here."
+ *   address, so Back and a link keep them; the search goes there once typing stops (250ms) or the
+ *   box is left. Assigned by me says what it can't show: "Tasks you gave through Contour. Tasks
+ *   made in HubSpot itself don't show here."
  * - **Then the five groups:** Overdue, Today, This week (to Sunday, Melbourne time), Later and No
  *   date, soonest due first. A group with no task is left out. At the cap, "Showing the first 500
  *   tasks." goes over them, as the tasks left out are the oldest overdue ones. Then "Done lately"
@@ -17,7 +18,8 @@
  * - **A task's row** opens its panel (`panel.tsx`): a side panel on a laptop, a sheet on a phone,
  *   with its main button by type, Done and Move it to. Done is on my own open task's row too.
  *   A teammate's task is read-only. Done, Open again and Move it to show at once, with Undo
- *   (`use-changes.ts`), and the focus moves on to the next row.
+ *   (`use-changes.ts`), and the focus moves on to the next row. With no row left, it goes to
+ *   Done lately's button, else the empty line, never the page's body (`landingPlace`).
  * - **The keys,** as on Today (choice 20): J and K move, Enter opens the task's panel, D ticks it
  *   done, L logs a call with its company (Call logs' panel, as on Today), and V on a row that names
  *   no company uses the row's. None of them runs while a box has the focus.
@@ -31,8 +33,17 @@
  *   this page's first read can ask HubSpot for up to 500 tasks, so it waits to be opened.
  */
 import { ChevronRight, ClipboardList, Info, RotateCcw, Search } from 'lucide-react'
-import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { NavigationType, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { useMe } from '@/api/hooks/auth'
 import { useTasks } from '@/api/hooks/assistant'
 import { useCallNoteOptions } from '@/api/hooks/call-note-counts'
@@ -55,14 +66,16 @@ import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
+import { useDebounced } from '@/hooks/useDebounced'
 import { useListKeyboard } from '@/hooks/useListKeyboard'
 import { melbourneDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { MAIN_ID } from '@/shell/in-frame'
 import { SYNC_TASKS_NOTE, TRY_AGAIN } from '../today/words'
 import { showOnScreen } from '../voice/on-screen'
 import { TASKS, TASKS_PURPOSE } from '../words'
 import { TaskPanel } from './panel'
-import { readTasks, writeTasks, type TasksAddress } from './params'
+import { readTasks, searchOf, writeTasks, type TasksAddress } from './params'
 import { TaskRow } from './row'
 import {
   doneRowId,
@@ -116,25 +129,101 @@ function rowSelector(id: string): string {
   return `[data-row="${CSS.escape(id)}"]`
 }
 
-/** A row on screen, never one that is leaving (it is inert while it fades). */
-function rowElement(id: string | null): HTMLElement | null {
-  if (!id) return null
-  for (const row of document.querySelectorAll<HTMLElement>(rowSelector(id))) {
-    if (!row.closest('[inert]')) return row
+/** The first element on screen for `selector`, never one that is leaving (inert while it fades). */
+function live(selector: string): HTMLElement | null {
+  for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+    if (!element.closest('[inert]')) return element
   }
   return null
 }
 
-function focusRow(id: string): boolean {
-  const row = rowElement(id)
-  if (!row) return false
-  row.focus({ preventScroll: true })
-  row.scrollIntoView({ block: 'nearest' })
+function rowElement(id: string | null): HTMLElement | null {
+  return id ? live(rowSelector(id)) : null
+}
+
+function focusOn(element: HTMLElement | null): boolean {
+  if (!element) return false
+  element.focus({ preventScroll: true })
+  element.scrollIntoView({ block: 'nearest' })
   return true
 }
 
+function focusRow(id: string): boolean {
+  return focusOn(rowElement(id))
+}
+
+/**
+ * Where the focus goes when a change leaves no row to move on to (WCAG 2.4.3), never the page's
+ * body, where J and K do nothing (the PLAN-V33 T3-5 check): the task itself while it is still
+ * listed (moved to another day, or opened again), else Done lately's button, else the empty line,
+ * else the page.
+ */
+function landingPlace(rowId: string): HTMLElement | null {
+  const task = { id: taskIdOfRow(rowId) }
+  return (
+    rowElement(taskRowId(task)) ??
+    rowElement(doneRowId(task)) ??
+    live('[data-done-lately]') ??
+    live('[data-slot="tasks-empty"]') ??
+    document.getElementById(MAIN_ID)
+  )
+}
+
+/** True when the focus went with a change: to the page's body, or still on the leaving row. */
+function focusLost(rowId: string): boolean {
+  const focused = document.activeElement
+  return (
+    focused === null ||
+    focused === document.body ||
+    focused.closest(`[inert], ${rowSelector(rowId)}`) !== null
+  )
+}
+
+/**
+ * A change that left no row to move on to: the focus lands once the page has drawn it, as the
+ * leaving row is still there before that.
+ */
+interface Landing {
+  /** The row the change was made on. */
+  row: string
+  /** The tasks before the change: once the page draws others, the change is drawn. */
+  before: AssistantTasks | undefined
+  /** Made in the task's panel: the focus lands as the panel closes, not before. */
+  inPanel: boolean
+}
+
+/**
+ * The address follows the search box this long after the last key, as Meetings' does (DESIGN.md
+ * "Speed"). The list doesn't wait: it follows the box at once.
+ */
+const ADDRESS_SETTLE_MS = 250
+
+/** The mark on the page's own changes to its address. */
+const OWN_WRITE = { tasksPage: true } as const
+
+/**
+ * True when the page's address changed because the page wrote it: a replace with its mark. Back,
+ * Forward and a link are someone else's, even to an address the page once wrote.
+ */
+function ownWrite(state: unknown, type: NavigationType): boolean {
+  return (
+    type === NavigationType.Replace &&
+    typeof state === 'object' &&
+    state !== null &&
+    'tasksPage' in state
+  )
+}
+
 /** The search box: it filters at once, as you type (choice 17). */
-function SearchBox({ value, onChange }: { value: string; onChange: (q: string) => void }) {
+function SearchBox({
+  value,
+  onChange,
+  onBlur,
+}: {
+  value: string
+  onChange: (q: string) => void
+  onBlur: () => void
+}) {
   return (
     <div className="relative w-72 max-sm:w-full">
       <Search
@@ -152,6 +241,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (q: string) =
         onChange={(event) => {
           onChange(event.target.value)
         }}
+        onBlur={onBlur}
       />
     </div>
   )
@@ -241,7 +331,14 @@ function DoneLately({
       <h2 id={headingId} className="text-ui font-semibold text-foreground">
         {/* Its padding sits outside the column, so the chevron lines up with the group titles. */}
         <CollapsibleTrigger asChild>
-          <Button type="button" variant="ghost" size="sm" className="-ml-3 touch:h-11">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="-ml-3 touch:h-11"
+            // Where the focus goes when the last open task is done (`landingPlace`).
+            data-done-lately
+          >
             <ChevronRight
               aria-hidden="true"
               className={cn('transition-transform duration-150', open && 'rotate-90')}
@@ -264,6 +361,8 @@ function DoneLately({
 function TasksContent() {
   const [params, setParams] = useSearchParams()
   const address = readTasks(params)
+  const location = useLocation()
+  const navigationType = useNavigationType()
   const signIn = useMe().data
   // Whose tasks needs a "me": with sign-in off there is none, so the choice is left out.
   const signedOff = signIn?.state === 'off'
@@ -277,13 +376,15 @@ function TasksContent() {
   const logOn = canLogCalls && callsOn
   const changes = useTaskChanges()
 
-  // The search box follows the typing at once, and the address follows it (Back keeps it).
+  // The search box: the list follows what is typed at once, and the address follows once typing
+  // stops (Back keeps it). When the address changes by itself (Back, a link), the box follows it.
+  // The page's own writes never put words in the box: one that lands late would take the letters
+  // typed since (the PLAN-V33 T3-5 check).
   const [typed, setTyped] = useState(address.q)
-  const [outside, setOutside] = useState(address.q)
-  if (address.q !== outside) {
-    // The address changed by itself (Back, a link): the box follows it.
-    setOutside(address.q)
-    setTyped(address.q)
+  const [seen, setSeen] = useState(address.q)
+  if (address.q !== seen) {
+    setSeen(address.q)
+    if (!ownWrite(location.state, navigationType)) setTyped(address.q)
   }
   const filter: TaskFilter = { kinds: address.kinds, q: typed }
 
@@ -296,12 +397,26 @@ function TasksContent() {
   // The row Log call was opened from: the focus goes back to it as Log call closes.
   const logRow = useRef<string | null>(null)
 
+  /** Writes the address, with the box's words unless `next` says others, and the page's mark. */
   const change = (next: Partial<TasksAddress>): void => {
-    setParams((current) => writeTasks(current, next), {
+    setParams((current) => writeTasks(current, { q: typed, ...next }), {
       replace: true,
       preventScrollReset: true,
+      state: OWN_WRITE,
     })
   }
+
+  /** The box's words into the address, once typing stops or the box is left. */
+  const writeSearch = (q: string): void => {
+    if (searchOf(q) !== address.q) change({ q })
+  }
+  const settled = useDebounced(typed, ADDRESS_SETTLE_MS)
+  const settle = useEffectEvent((q: string) => {
+    writeSearch(q)
+  })
+  useEffect(() => {
+    settle(settled)
+  }, [settled])
 
   const data = list.data?.view === view ? list.data : undefined
   const open = data ? data.tasks.filter((task) => matches(task, filter)) : []
@@ -328,17 +443,41 @@ function TasksContent() {
     }
   }, [companyKey, companyName])
 
-  /** The focus doesn't leave with a row: it moves on to the next one. */
-  const moveOnFrom = (rowId: string): void => {
+  // A change that left no row to move on to (see `Landing`).
+  const landing = useRef<Landing | null>(null)
+  useEffect(() => {
+    const waiting = landing.current
+    if (!waiting || waiting.inPanel || data === waiting.before) return
+    landing.current = null
+    if (focusLost(waiting.row)) focusOn(landingPlace(waiting.row))
+  })
+
+  /**
+   * The focus doesn't leave with a row: it moves on to the next one (the one before, after the
+   * last). With no row left to move on to, it lands where `landingPlace` says.
+   */
+  const moveOnFrom = (rowId: string, inPanel = false): void => {
     const next = nextRowId(ids, rowId)
     const focused = document.activeElement?.closest(rowSelector(rowId))
     if (activeId === rowId || focused) {
       setActiveId(next)
       if (next) focusRow(next)
+      else landing.current = { row: rowId, before: data, inPanel }
     }
   }
 
+  /**
+   * As the panel closes after a change made in it left no row to move on to: where the focus
+   * goes. The change is drawn by then: it shows at once, in the same click as the close.
+   */
+  const landFromPanel = (): HTMLElement | null => {
+    const waiting = landing.current
+    landing.current = null
+    return waiting ? landingPlace(waiting.row) : null
+  }
+
   const openPanel = (rowId: string): void => {
+    landing.current = null
     setActiveId(rowId)
     setOpenRow(rowId)
   }
@@ -362,7 +501,21 @@ function TasksContent() {
   /** As the panel closes on a laptop: back to the active row, unless Log call takes the focus. */
   const panelBack = (): boolean => {
     if (logRow.current !== null) return true
+    if (landing.current?.inPanel) {
+      focusOn(landFromPanel())
+      return true
+    }
     return activeId !== null && focusRow(activeId)
+  }
+
+  /** J and K pressed in the panel, on a laptop: they move on the list, as `useListKeyboard`'s do. */
+  const moveFromPanel = (key: 'j' | 'k'): void => {
+    const index = activeId ? ids.indexOf(activeId) : -1
+    const to = key === 'j' ? index + 1 : Math.max(0, index - 1)
+    const rowId = ids[Math.min(ids.length - 1, to)]
+    if (rowId === undefined || rowId === activeId) return
+    setActiveId(rowId)
+    focusRow(rowId)
   }
 
   const tickDone = (task: AssistantTaskItem, rowId: string): void => {
@@ -431,7 +584,6 @@ function TasksContent() {
 
   const clearFilters = (): void => {
     setTyped('')
-    setOutside('')
     change({ kinds: [], q: '' })
   }
 
@@ -490,7 +642,12 @@ function TasksContent() {
             {capWords(data.cap)}
           </p>
         ) : null}
-        {empty}
+        {empty ? (
+          // The focus can land here, when the last open task leaves (`landingPlace`).
+          <div data-slot="tasks-empty" tabIndex={-1} className="outline-none">
+            {empty}
+          </div>
+        ) : null}
         {/* A group leaves with its last task, fading as a row does, so nothing jumps. Not a list
             for a screen reader: each group is a list of its own, under its title. */}
         <ListExit role="none" className="flex flex-col gap-6">
@@ -551,10 +708,11 @@ function TasksContent() {
         />
         <SearchBox
           value={typed}
-          onChange={(q) => {
-            setTyped(q)
-            setOutside(q)
-            change({ q })
+          onChange={setTyped}
+          // Leaving the box writes the address at once, so a page opened right after typing
+          // comes back to this search.
+          onBlur={() => {
+            writeSearch(typed)
           }}
         />
       </div>
@@ -584,10 +742,11 @@ function TasksContent() {
             : null
         }
         onChanged={(taskId) => {
-          if (openRow && taskIdOfRow(openRow) === taskId) moveOnFrom(openRow)
+          if (openRow && taskIdOfRow(openRow) === taskId) moveOnFrom(openRow, true)
         }}
         focusBack={panelBack}
-        returnFocus={() => rowElement(activeId)}
+        returnFocus={() => (landing.current?.inPanel ? landFromPanel() : rowElement(activeId))}
+        onListKey={moveFromPanel}
       />
       {logAsked ? (
         <Suspense fallback={null}>

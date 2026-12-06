@@ -9,14 +9,17 @@
  * from here shows the list at once. A call prepped today opens that company.
  *
  * The box to find a company is one of Home's quick actions since PLAN-V31 T3-2 (choice 25), so it
- * sits above the cards, and Home has it once (`FindCompany`, here).
+ * sits above the cards, and Home has it once (`FindCompany`, here). On the phone Home it is in a
+ * sheet that its square opens (PLAN-V33 T5-2, choice 34).
  */
 import { ArrowRight, Building2, Search } from 'lucide-react'
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent, type RefObject } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useCompanies, useHubSpotSyncs, useTodayPreps } from '@/api/hooks'
 import type { PrepChip } from '@/api/types'
 import { useCan } from '@/auth/can'
+// By its own file: this card is in the first visit, and the sheet's index would split it.
+import { useLeaveSheet } from '@/components/bottom-sheet/leave'
 // By its own file: this card is in the first visit (see the kit's index.ts).
 import { RollingNumber } from '@/components/motion/rolling-number'
 import { PendingText } from '@/components/skeletons'
@@ -25,6 +28,7 @@ import { Input } from '@/components/ui/input'
 import { formatRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { TONE_CLASSES } from '@/shell/tone'
+import { FIND_A_COMPANY, FIND_A_COMPANY_LABEL } from './home-words'
 import { HOME_COMPANIES } from './prefetch'
 
 const TITLE_ID = 'home-companies'
@@ -70,26 +74,32 @@ function Count() {
 /**
  * The box, among Home's quick actions (PLAN-V31 T3-2): Enter opens Companies with the name in its
  * search. Its width follows Home's quick actions: the whole column beside "Needs you today", or a
- * fixed width in their row.
+ * fixed width in their row. On the phone Home it is in a sheet (PLAN-V33 T5-2): `focusRef` puts the
+ * focus in its field as the sheet opens, and the sheet closes before Companies opens.
  */
-export function FindCompany() {
+export function FindCompany({ focusRef }: { focusRef?: RefObject<HTMLInputElement | null> }) {
   const navigate = useNavigate()
+  const leave = useLeaveSheet()
   const inputId = useId()
   const [text, setText] = useState('')
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const q = text.trim()
-    void navigate(q ? `/companies?${new URLSearchParams({ q }).toString()}` : '/companies')
+    const to = q ? `/companies?${new URLSearchParams({ q }).toString()}` : '/companies'
+    // In a sheet, the sheet and its step in the history go first, so Back comes back to Home.
+    leave(() => {
+      void navigate(to)
+    })
   }
   return (
     <form
       role="search"
-      aria-label="Find a company"
+      aria-label={FIND_A_COMPANY}
       onSubmit={onSubmit}
       className="flex w-full max-w-sm flex-col gap-1.5 @xl:w-80"
     >
       <label htmlFor={inputId} className="text-caption text-muted-foreground">
-        Find a company and prep a call
+        {FIND_A_COMPANY_LABEL}
       </label>
       <div className="relative">
         <Search
@@ -97,6 +107,7 @@ export function FindCompany() {
           className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
         />
         <Input
+          ref={focusRef}
           id={inputId}
           type="search"
           value={text}

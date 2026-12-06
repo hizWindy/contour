@@ -292,3 +292,9 @@ export function putOffWords(title: string): string {
 
 /** A day with nothing in Next up's list, but something later (TBC). */
 export const NOTHING_RIGHT_NOW = 'Nothing needs you right now.'
+
+// --- The phone Home's "Needs you today" (PLAN-V33 T5-2, choices 31 and 32) ------------------------
+// Its sheet's button for the calls to confirm is Next up's `CONFIRM`, above: one word for both.
+
+/** The sheet's one button for an Off track deal step: the deal, where its next step is set. */
+export const ADD_A_STEP = 'Add a step'
