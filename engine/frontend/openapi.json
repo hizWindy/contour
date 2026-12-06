@@ -5985,13 +5985,9 @@
             "title": "Fitout Contractors",
             "type": "array"
           },
-          "green_goal": {
+          "green": {
             "$ref": "#/components/schemas/Fact_str_",
-            "description": "What to pitch: the company's own green goal, like 'Net zero by 2030'. Null if no note says."
-          },
-          "green_rating": {
-            "$ref": "#/components/schemas/Fact_str_",
-            "description": "What to pitch: the NABERS or Green Star rating of that office's building, like 'NABERS Energy 5.5 stars'. Null if no note says."
+            "description": "What to pitch: the building's NABERS or Green Star rating, or the company's green goal, saying which, like 'Company goal: net zero by 2030'. Null if no note says."
           },
           "growth_by": {
             "$ref": "#/components/schemas/Fact_str_",
@@ -6068,10 +6064,6 @@
             "$ref": "#/components/schemas/Fact_str_",
             "description": "Like 'ASX-listed, Australian' or 'Private, UK-owned'"
           },
-          "project_manager_firm": {
-            "$ref": "#/components/schemas/Fact_str_",
-            "description": "Who runs their tender: the project manager running its office project or fit-out tender, as the firm's name. Null if no note names one."
-          },
           "size_needed_m2": {
             "$ref": "#/components/schemas/Fact_int_",
             "description": "The floor area in square metres of the office it says it will need after that growth. Null if no note says."
@@ -6106,9 +6098,9 @@
             "title": "Talking Points",
             "type": "array"
           },
-          "tenant_advisor_firm": {
+          "tender_firm": {
             "$ref": "#/components/schemas/Fact_str_",
-            "description": "Who runs their tender: the property agent or tenant advisor acting for the company in its search for space, as the firm's name, like 'Sample Advisory'. Null if no note names one."
+            "description": "Who runs their tender: the firm and its role, like 'Sample Advisory (tenant advisor)'. Null if no note names one."
           },
           "tender_only": {
             "$ref": "#/components/schemas/Fact_bool_",
