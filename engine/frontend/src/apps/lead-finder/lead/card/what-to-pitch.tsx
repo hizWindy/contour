@@ -6,25 +6,28 @@
  *
  * Each is said once: the last fitout and the size and worth moved here from the Office section,
  * and the space it will need from the Facts tab. The research's building shows when it found one,
- * or when the property record below names none. A card researched before the building and green
- * questions has neither line.
+ * or when the property record below names none. When both name the office, the building's row
+ * says what the property record says too, like "Property Daily says Level 9, Terrace Tower", so
+ * two floors never stand on one tab without each other (T6-4's check). A card researched before
+ * the building and green questions says "Not known yet" for them: the backend sends the newer
+ * facts as unknown for every saved card (`NEWER_FACTS` in `fields.py`).
  *
  * Every text came from a web page or from Claude, so all of it is plain text, and every link goes
  * through `SourceLink`.
  */
 import { useLeadSimilar } from '@/api/hooks'
-import type { LeadDetail, Schemas } from '@/api/types'
+import type { LeadDetail, Office, Schemas } from '@/api/types'
 import { Money } from '@/components/money'
 import { PendingText } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
 import { formatM2, melbourneDate } from '@/lib/format'
-import { FactRow, FactTable, PlainRow, SourceFlags } from './fact-table'
+import { FactRow, FactTable, PlainRow, SourceFlags, type OtherSays } from './fact-table'
 import { Section } from './parts'
 import { useOpenTab } from './tabs'
 import { NOT_KNOWN_YET } from './top-words'
-import { hasOffice, officeAddress } from './v16-words'
+import { hasOffice, officeAddress, officeSource } from './v16-words'
 import { WhyLine } from './why-now'
-import { fitoutAge, sourceOf, type Fact } from './words'
+import { fitoutAge, sourceOf, whenWords, type Fact } from './words'
 
 /** "Like Northwind Partners (Level 9 fitout)": a client with deals, and its first deal's name. */
 function likeWords(deal: Schemas['DealLookalike']): string {
@@ -67,14 +70,29 @@ function LikeOurJob({ leadId }: { leadId: string }) {
   )
 }
 
-/** The space the company says it will need, and by when. */
+/** The space the company says it will need, and by when: "About 800 m² by June 2027". */
 function spaceWords(lead: LeadDetail): string {
   const needed = lead.facts.size_needed_m2.value
-  const by = lead.facts.growth_by.value
+  const when = lead.facts.growth_by.value
+  const by = when ? (whenWords(when) ?? when) : null
   if (needed === null) {
     return by ? `Size not known yet, by ${by}` : NOT_KNOWN_YET
   }
   return `About ${formatM2(needed)}${by ? ` by ${by}` : ''}`
+}
+
+/**
+ * The property record's office, as the building's second source: "Property Daily says Level 9,
+ * Terrace Tower, 140 St Georges Terrace". Nothing when the record names no office.
+ */
+function officeSays(office: Office | null): OtherSays | null {
+  const address = hasOffice(office) ? officeAddress(office) : null
+  if (office === null || address === null) {
+    return null
+  }
+  const source = officeSource(office)
+  const who = source ? `${source.charAt(0).toUpperCase()}${source.slice(1)}` : 'The property record'
+  return { who, value: address, url: null }
 }
 
 /** A text fact's words, or "Not known yet". */
@@ -87,14 +105,20 @@ export function WhatToPitch({ lead }: { lead: LeadDetail }) {
   const why = lead.why_now
   const lastFitout = facts.last_fitout.value
   const { building, green } = facts
-  // The property record below names the building when the research found none.
-  const officeNamed = hasOffice(lead.office) && officeAddress(lead.office) !== null
+  // The property record below names the building when the research found none, and is the
+  // building's second source when it found one.
+  const office = officeSays(lead.office)
   return (
     <Section title="What to pitch">
       <SourceFlags lead={lead} facts={['last_fitout']} />
       <FactTable caption={`What to pitch to ${lead.company}, with sources`}>
-        {building && (building.value || !officeNamed) ? (
-          <FactRow label="Building" value={words(building)} fact={building} />
+        {building && (building.value || !office) ? (
+          <FactRow
+            label="Building"
+            value={words(building)}
+            fact={building}
+            also={building.value && office ? [office] : []}
+          />
         ) : null}
         <FactRow
           label="Last move or fitout"

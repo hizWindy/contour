@@ -484,7 +484,7 @@ describe('the lead page', () => {
     const office = within(size).getByRole('table', { name: /The office of Acme Software/ })
     expect(within(office).getByText('2016')).toBeInTheDocument()
     const pitch = within(size).getByRole('table', { name: /What to pitch to Acme Software/ })
-    expect(within(pitch).getByText('About 1,500 m² by 2027-06')).toBeInTheDocument()
+    expect(within(pitch).getByText('About 1,500 m² by June 2027')).toBeInTheDocument()
     expect(within(pitch).getByText(/^May 2024, \d+ years? ago$/)).toBeInTheDocument()
   })
 

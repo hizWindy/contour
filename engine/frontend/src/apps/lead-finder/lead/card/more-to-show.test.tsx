@@ -3,8 +3,9 @@
  * tender on Who to call; when to call on Why call now; what to pitch on Size and office, with
  * Contour's most alike job and a link to the look-alikes; and can they pay on Facts, with ABN
  * Lookup's row in the facts table (choice 41). Each new fact shows with its day, how sure it is
- * and its page; "Not known yet" when no note says; and nothing on a card researched before the
- * question was asked.
+ * and its page, and "Not known yet" when no note says. A card researched before a question says
+ * that too: the backend sends the newer facts as unknown for every saved card (`NEWER_FACTS` in
+ * `fields.py`). Only a lead without the field at all, which the API never sends, has no line.
  */
 import { screen, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
@@ -102,7 +103,8 @@ describe('What to pitch, on Size and office (PLAN-V34 T6-3)', () => {
       /^Last move or fitoutAugust 2019, \d+ years agoConfirmedClaudeafr\.com/,
     )
     expect(row(pitch, 'Space it says it needs')).toHaveTextContent(
-      /^Space it says it needsAbout 1,500 m² by 2027-06EstimatedClaude/,
+      // "June 2027", the card's way, never the research's "2027-06" (T6-4's check).
+      /^Space it says it needsAbout 1,500 m² by June 2027EstimatedClaude/,
     )
     // With no Why now, the fitout's worth from the score's size.
     expect(row(pitch, 'Fitout worth')).toHaveTextContent(
@@ -155,6 +157,20 @@ describe('What to pitch, on Size and office (PLAN-V34 T6-3)', () => {
   })
 })
 
+describe("the Office box's move-in, the card's way (PLAN-V34 T6-4)", () => {
+  it('says "March 2015", never the research\'s "2015-03"', async () => {
+    renderCard(withFacts({ office_since: fact('2015-03') }))
+    const panel = await screen.findByRole('tabpanel', { name: 'Size and office' })
+    const office = within(panel).getByRole('table', {
+      name: 'The office of Acme Software, with sources',
+    })
+    expect(row(office, 'At this address since')).toHaveTextContent(
+      /^At this address sinceMarch 2015ConfirmedClaude/,
+    )
+    expect(panel).not.toHaveTextContent('2015-03')
+  })
+})
+
 describe('the building and its green rating, in What to pitch (PLAN-V34 T6-3)', () => {
   it('names the building and floors, and the green rating, each with how sure and its page', async () => {
     renderCard(
@@ -169,6 +185,14 @@ describe('the building and its green rating, in What to pitch (PLAN-V34 T6-3)', 
     )
     expect(row(pitch, 'Green rating or goal')).toHaveTextContent(
       /^Green rating or goal5\.5 star NABERS EnergyEstimatedClaudeafr\.com/,
+    )
+  })
+
+  it("names the property record's office as the building's second source (T6-4)", async () => {
+    renderCard(withFacts({ building: fact('Levels 9 and 10, Sample House') }, FULL_RECORD))
+    // Two floors on one tab, each with who says it: never one without the other.
+    expect(row(await pitchTable(), 'Building')).toHaveTextContent(
+      /^BuildingLevels 9 and 10, Sample HouseConfirmedClaudeafr\.com.*Property Daily says Level 12, Acme Tower, 120 Collins Street, Melbourne$/,
     )
   })
 
@@ -187,7 +211,7 @@ describe('the building and its green rating, in What to pitch (PLAN-V34 T6-3)', 
     expect(row(await pitchTable(), 'Building')).toHaveTextContent(/^BuildingNot known yet$/)
   })
 
-  it('has neither line on a card researched before the questions', async () => {
+  it('has neither line for a lead without the two fields, which the API always sends', async () => {
     renderCard(makeLead())
     const pitch = await pitchTable()
     expect(within(pitch).queryByRole('rowheader', { name: 'Building' })).toBeNull()
@@ -215,7 +239,7 @@ describe('Who runs their tender, on Who to call (PLAN-V34 T6-3)', () => {
     )
   })
 
-  it('has no part on a card researched before the question', async () => {
+  it('has no part for a lead without the field, which the API always sends', async () => {
     renderCard(makeLead(), { tab: 'who' })
     const panel = await screen.findByRole('tabpanel', { name: 'Who to call' })
     expect(within(panel).queryByText('Who runs their tender')).toBeNull()
@@ -260,7 +284,7 @@ describe('When to call, on Why call now (PLAN-V34 T6-3)', () => {
     )
   })
 
-  it('has no sublease line on a card researched before the question', async () => {
+  it('has no sublease line for a lead without the field, which the API always sends', async () => {
     renderCard(makeLead(), { tab: 'why' })
     const when = await screen.findByLabelText('When to call')
     expect(when).not.toHaveTextContent('Space for sublease')
@@ -309,7 +333,7 @@ describe('Can they pay, on Facts (PLAN-V34 T6-3)', () => {
     expect(await canTheyPay()).toHaveTextContent(/^Can they payInsolvency notices: Not known yet$/)
   })
 
-  it('has no part on a card researched before the question', async () => {
+  it('has no part for a lead without the field, which the API always sends', async () => {
     renderCard(makeLead(), { tab: 'facts' })
     const panel = await screen.findByRole('tabpanel', { name: 'Facts' })
     expect(within(panel).queryByText('Can they pay')).toBeNull()
@@ -404,8 +428,8 @@ describe("ABN Lookup's row, on Facts (PLAN-V34 T6-3, choice 41)", () => {
   })
 
   it.each([
-    ['none was found', null],
-    ['the card was researched before ABN Lookup', undefined],
+    ['ABN Lookup found none, or the card is older than it', null],
+    ['the lead has no ABN field at all', undefined],
   ])('says Not known yet when %s', async (_, abn) => {
     renderCard(makeLead({ abn }), { tab: 'facts' })
     const part = await abnRow()

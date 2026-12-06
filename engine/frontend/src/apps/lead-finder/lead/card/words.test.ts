@@ -7,6 +7,7 @@ import {
   abnPage,
   abnStatus,
   officeLine,
+  whenWords,
   type AbnFacts,
 } from './words'
 
@@ -51,6 +52,19 @@ describe('the office line (PLAN-V11 B5)', () => {
     expect(line(null)).toBe('Not known yet.')
     expect(line('some time ago')).toBe('Not known yet.')
     expect(line('2017-13')).toBe('Not known yet.')
+  })
+})
+
+describe("a date the card's way (PLAN-V34 T6-4)", () => {
+  it('writes a month as "March 2015" and a year as it is, and leaves other text alone', () => {
+    expect(whenWords('2015-03')).toBe('March 2015')
+    expect(whenWords('2015-3')).toBe('March 2015')
+    expect(whenWords('2015-03-14')).toBe('March 2015')
+    expect(whenWords(' 2015 ')).toBe('2015')
+    expect(whenWords('mid-2028')).toBeNull()
+    expect(whenWords('2028 or later')).toBeNull()
+    expect(whenWords('2015-13')).toBeNull()
+    expect(whenWords(null)).toBeNull()
   })
 })
 

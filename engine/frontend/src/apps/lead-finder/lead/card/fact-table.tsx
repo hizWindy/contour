@@ -76,22 +76,41 @@ function FactMeta({ fact, entry }: { fact: Fact; entry?: FactSource }) {
   )
 }
 
+/** What another source says about the same thing: "Property Daily says Level 9, Terrace Tower". */
+export interface OtherSays {
+  /** Who says it, like "Property Daily". */
+  who: string
+  value: string
+  url: string | null
+}
+
 /**
  * One fact: its value, how sure it is, and where it came from. `entry` is what the backend says
  * about the source when it isn't plainly Claude's web research: the source that was used, what
- * the other sources said, and nothing more (the flag is shown above the table).
+ * the other sources said, and nothing more (the flag is shown above the table). `also` adds what
+ * another part of the card says, like the property record's office beside the research's building.
  */
 export function FactRow({
   label,
   value,
   fact,
   entry,
+  also = [],
 }: {
   label: string
   value: ReactNode
   fact: Fact
   entry?: FactSource
+  also?: readonly OtherSays[]
 }) {
+  const others: OtherSays[] = [
+    ...(entry?.others ?? []).map((other) => ({
+      who: SOURCE_WORDS[other.source],
+      value: other.value,
+      url: other.url,
+    })),
+    ...also,
+  ]
   return (
     <PlainRow label={label}>
       <div className="flex flex-col gap-0.5">
@@ -99,12 +118,12 @@ export function FactRow({
           <span className="min-w-0 break-words">{value}</span>
           {fact.value !== null ? <FactMeta fact={fact} entry={entry} /> : null}
         </div>
-        {entry?.others.map((other) => (
+        {others.map((other) => (
           <span
-            key={`${other.source}-${other.value}`}
+            key={`${other.who}-${other.value}`}
             className="flex flex-wrap items-center gap-x-2 text-caption text-muted-foreground"
           >
-            <span>{`${SOURCE_WORDS[other.source]} says ${other.value}`}</span>
+            <span>{`${other.who} says ${other.value}`}</span>
             {other.url ? <SourceLink href={other.url} /> : null}
           </span>
         ))}

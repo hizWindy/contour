@@ -150,6 +150,17 @@ function officeDate(text: string | null | undefined): OfficeDate | null {
 }
 
 /**
+ * A date the card's way: "March 2015" for "2015-03" (or a day in it), and "2015" for "2015", like
+ * the office line. Null for any other text, which shows as it is.
+ */
+export function whenWords(text: string | null | undefined): string | null {
+  const trimmed = text?.trim() ?? ''
+  return /^\d{4}(?:-\d{1,2}(?:-\d{1,2})?)?$/.test(trimmed)
+    ? (officeDate(trimmed)?.words ?? null)
+    : null
+}
+
+/**
  * The office line the Overview's Summary starts with (PLAN-V11 B5), like "At this address since
  * 2017 (9 years). Last fitout May 2024.", because the years at the address now weigh more in the
  * score. The years count like the backend's, so the card and the rules agree. `today` is a

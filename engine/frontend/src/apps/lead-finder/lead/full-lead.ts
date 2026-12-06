@@ -43,15 +43,18 @@ export const FULL_PEOPLE = {
   robin: '3a1b2c3d4e5f6a7b',
 } as const
 
-/** The current office, from Property Daily. */
+/**
+ * The current office, from Property Daily. Its `since` is the research's `office_since`, as the
+ * backend writes it, so the Office box and the property record agree.
+ */
 const OFFICE: Office = {
   address: '140 St Georges Terrace',
   building: 'Terrace Tower',
   floor: 'Level 9',
   area_m2: 520,
   area_basis: 'confirmed',
-  since: '2016',
-  since_words: 'At this address since at least 2016.',
+  since: '2015-03',
+  since_words: 'At this address since at least 2015.',
   lease_end: '2028-06-30',
   lease_end_basis: 'confirmed',
   fitout_by: 'Quay Projects',
