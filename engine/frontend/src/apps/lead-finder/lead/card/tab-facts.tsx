@@ -50,14 +50,13 @@ function Facts({ lead }: { lead: LeadDetail }) {
             entry={nameEntry}
           />
         ) : null}
+        {/* The site's host alone: with the domain as its label too, it said the same name twice
+            and was too wide for the card's column (PLAN-V34 T6-3's browser check). */}
         <FactRow
           label="Website"
           value={
             websiteHref(facts.website.value) ? (
-              <SourceLink
-                href={websiteHref(facts.website.value)}
-                label={String(facts.website.value)}
-              />
+              <SourceLink href={websiteHref(facts.website.value)} />
             ) : (
               'Not known'
             )
