@@ -130,7 +130,7 @@ from core.hubspot.tasks import DONE_DAYS, LIST_CAP, OpenTask, TaskItem, TaskList
 
 log = logging.getLogger(__name__)
 
-READ_SECONDS: Final = 20.0  # the longest wait for one view's read: up to 8 searches (TBC)
+READ_SECONDS: Final = 20.0  # the longest wait for one view's read: up to 10 searches (TBC)
 PANEL_SECONDS: Final = 10.0  # the longest wait for one task's four reads (TBC)
 WEEKDAYS: Final = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 GROUPS: Final[tuple[TaskListGroup, ...]] = ("overdue", "today", "this_week", "later", "no_date")
