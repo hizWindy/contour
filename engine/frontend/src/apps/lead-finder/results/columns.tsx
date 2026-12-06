@@ -51,6 +51,8 @@ function companyColumn(mode: TickMode) {
         score_checked: checked,
         city,
         is_test: isTest,
+        reset_at: resetAt,
+        deleted_at: deletedAt,
         origin,
         status,
       } = info.row.original
@@ -58,9 +60,20 @@ function companyColumn(mode: TickMode) {
       const name = info.getValue()
       return (
         <span className="flex min-w-0 items-start gap-3">
-          {mode === 'none' ? null : <RowTick id={id} name={name} sent={status === 'sent'} />}
+          {mode === 'none' ? null : (
+            <RowTick id={id} name={name} sent={status === 'sent'} deleted={Boolean(deletedAt)} />
+          )}
           <span className="flex min-w-0 flex-col gap-1">
-            <CompanyName name={name} points={points} city={city} isTest={isTest} origin={origin} />
+            <CompanyName
+              id={id}
+              name={name}
+              points={points}
+              city={city}
+              isTest={isTest}
+              resetAt={resetAt}
+              deletedAt={deletedAt}
+              origin={origin}
+            />
             {/* On a phone the Mark column is hidden, so the mark sits here. */}
             <MarkCell lead={info.row.original} place="name" />
           </span>

@@ -5,12 +5,15 @@
  * Two pages tick leads: the review page (PLAN-V9 C3), whose box for the whole page is in its bar,
  * and Results for the bulk add to HubSpot (PLAN-V27 T3-2), whose box is in the Company header
  * ("Select all on this page"). There a lead already sent can't be ticked, and says why.
+ *
+ * A test lead says "Reset" or "Test set", and a deleted one (admins, with Show deleted) says
+ * "Deleted", with Restore; it can't be ticked (PLAN-V34 choices 8, 10 and 13).
  */
 import { useContext } from 'react'
 import type { LeadRow } from '@/api/types'
 import { SourceMark } from '@/components/source-mark'
-import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
+import { DeletedLeadMark, TestLeadMark } from '../reset-delete/lead-marks'
 import { TickContext } from './tick-context'
 
 /** The tick boxes: which leads are ticked, and how to change that. */
@@ -34,11 +37,13 @@ function tickWords(tick: Tick) {
         page: 'Select all on this page',
         row: (name: string) => `Select ${name}`,
         sent: (name: string) => `${name} was sent to HubSpot already`,
+        deleted: (name: string) => `${name} is deleted`,
       }
     : {
         page: 'Tick every lead on this page',
         row: (name: string) => `Tick ${name}`,
         sent: (name: string) => `Tick ${name}`,
+        deleted: (name: string) => `${name} is deleted`,
       }
 }
 
@@ -73,21 +78,25 @@ export function RowTick({
   id,
   name,
   sent = false,
+  deleted = false,
 }: {
   id: string
   name: string
   /** The lead was sent to HubSpot: for the bulk add it can't be ticked, and says why. */
   sent?: boolean
+  /** The lead is in the recycle bin (admins, with Show deleted): it can't be ticked. */
+  deleted?: boolean
 }) {
   const tick = useContext(TickContext)
   if (!tick) return null
   const words = tickWords(tick)
-  const locked = Boolean(tick.forSending) && sent
+  const why = deleted ? words.deleted(name) : tick.forSending && sent ? words.sent(name) : null
+  const locked = why !== null
   return (
     <span className="pt-0.5" onClick={stop} onKeyDown={stop}>
       <Checkbox
-        aria-label={locked ? words.sent(name) : words.row(name)}
-        title={locked ? words.sent(name) : undefined}
+        aria-label={why ?? words.row(name)}
+        title={why ?? undefined}
         disabled={locked}
         checked={!locked && tick.selected.has(id)}
         onCheckedChange={(next) => {
@@ -99,16 +108,24 @@ export function RowTick({
 }
 
 export function CompanyName({
+  id,
   name,
   points,
   city,
   isTest,
+  resetAt = null,
+  deletedAt = null,
   origin,
 }: {
+  id: string
   name: string
   points: string
   city: string | null
   isTest: boolean
+  /** A reset run's lead: "Reset" rather than "Test set". */
+  resetAt?: string | null
+  /** In the recycle bin: "Deleted", with Restore for an admin. */
+  deletedAt?: string | null
   origin: LeadRow['origin']
 }) {
   return (
@@ -120,8 +137,9 @@ export function CompanyName({
         >
           {name}
         </button>
-        {isTest ? <Badge variant="outline">Test set</Badge> : null}
+        <TestLeadMark isTest={isTest} resetAt={resetAt} />
       </span>
+      {deletedAt ? <DeletedLeadMark leadId={id} name={name} /> : null}
       <span className="flex min-w-0 items-center gap-x-2">
         <SourceMark origin={origin} />
         {/* On a phone the score and city columns are hidden, so they sit under the name. */}

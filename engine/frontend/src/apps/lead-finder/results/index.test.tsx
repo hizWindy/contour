@@ -372,7 +372,7 @@ describe('the results page', () => {
     })
     await user.keyboard('{Escape}')
 
-    await user.click(within(panel).getByRole('checkbox', { name: 'Show test set leads too' }))
+    await user.click(within(panel).getByRole('checkbox', { name: 'Show reset leads' }))
     expect(address().get('include_tests')).toBe('true')
     await user.click(within(panel).getByRole('button', { name: 'Show 2 leads' }))
     await waitFor(() => {
@@ -383,7 +383,7 @@ describe('the results page', () => {
     expect(within(bar).getByRole('button', { name: 'Filters, 2 in use' })).toBeInTheDocument()
     const chips = screen.getByRole('list', { name: 'Filters in use' })
     expect(within(chips).getByText('Status: Watching')).toBeInTheDocument()
-    expect(within(chips).getByText('Test set leads shown')).toBeInTheDocument()
+    expect(within(chips).getByText('Reset leads shown')).toBeInTheDocument()
   })
 
   it('marks where each company came from, and filters by it', async () => {

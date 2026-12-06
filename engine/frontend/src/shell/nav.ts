@@ -13,6 +13,7 @@ import {
   FileSearch,
   House,
   ListChecks,
+  Newspaper,
   Settings2,
   SlidersHorizontal,
   Table2,
@@ -360,6 +361,14 @@ export const ADMIN_TABS: readonly NavItem[] = [
     icon: Building2,
     keywords: ['property daily', 'arealytics', 'leases', 'tools', 'browser'],
     purpose: 'The property tools: on or off, signed in, pages read.',
+  },
+  {
+    // PLAN-V34 T3-4: the newsletters, read only. One goes on in the outlets file (choice 21).
+    to: '/admin/newsletters',
+    label: 'Newsletters',
+    icon: Newspaper,
+    keywords: ['rss', 'news', 'outlets', 'headlines'],
+    purpose: 'The newsletters: on or off, last read, and what each found.',
   },
   {
     to: '/admin/people',

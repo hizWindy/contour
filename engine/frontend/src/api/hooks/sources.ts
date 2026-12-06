@@ -1,7 +1,13 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, unwrap, type ApiProblem } from '../client'
 import { queryKeys } from '../query'
-import type { PropertySource, ToolList, ToolOut } from '../types'
+import type { ToolList, ToolOut } from '../types'
+
+/**
+ * A property tool's id. The records' sources hold more since PLAN-V34 (`newsletter`), but only the
+ * two tools have a sign-in check and a pause.
+ */
+type ToolId = ToolOut['id']
 
 /**
  * Property Daily and Arealytics for Admin's Sources tab (PLAN-V16 T3-6, the contract's part 4):
@@ -27,7 +33,7 @@ function putSource(queryClient: QueryClient, source: ToolOut): void {
 /** "Check now": a free sign-in check that reads one page. A failed check fills `last_problem`. */
 export function useCheckSource() {
   const queryClient = useQueryClient()
-  return useMutation<ToolOut, ApiProblem, PropertySource>({
+  return useMutation<ToolOut, ApiProblem, ToolId>({
     mutationFn: async (sourceId) =>
       unwrap(
         await api.POST('/sources/{source_id}/check', {
@@ -43,7 +49,7 @@ export function useCheckSource() {
 /** "Resume": lifts a 24-hour pause. */
 export function useResumeSource() {
   const queryClient = useQueryClient()
-  return useMutation<ToolOut, ApiProblem, PropertySource>({
+  return useMutation<ToolOut, ApiProblem, ToolId>({
     mutationFn: async (sourceId) =>
       unwrap(
         await api.POST('/sources/{source_id}/resume', {

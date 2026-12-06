@@ -11,6 +11,9 @@
  *
  * The numbers come from the live events (`useRunEvents`). The run row (`useRun`) gives the start:
  * the kind of run, its caps and its status, and the final truth once the run has ended.
+ *
+ * Once it has ended, Reset run and Delete run sit in the header (PLAN-V34 T1-5), and a reset or
+ * deleted run says so under it, with Restore. Its reset leads show with "Show reset leads".
  */
 import {
   CircleCheck,
@@ -51,8 +54,11 @@ import { isTerminalRunStatus, RESULT_ORDER, RUN_MODE_LABELS } from '@/lib/labels
 import { cn } from '@/lib/utils'
 import { GoodLeadsLine } from '../good-leads'
 import { goodLeads } from '../good-leads-data'
+import { RunChangeButtons, RunChangeNotices } from '../reset-delete/run-page-parts'
+import { NO_PER_GOOD_FOR_TEST_SPEND } from '../reset-delete/words'
 import { FunnelLine, RunCostSplit, RunLeads, RunSetupCard } from './details'
 import { runSubject } from './details-data'
+import { foundByLine } from './found-by'
 import { GoalBlock, LeadSourcesLine } from './goal'
 import { goalProgress } from './goal-data'
 
@@ -248,9 +254,11 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
                 {resume.isPending ? 'Resuming.' : 'Resume'}
               </Button>
             ) : null}
+            <RunChangeButtons run={run} ended={ended} />
           </>
         }
       />
+      <RunChangeNotices run={run} />
       {cancel.error ? <ErrorState error={cancel.error} /> : null}
       {resume.error ? <ErrorState error={resume.error} /> : null}
       {final.error && ended ? (
@@ -334,6 +342,7 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
             <RunLeads
               runId={runId}
               markTopUp={final.mode === 'discovery'}
+              hasTestLeads={run.test_spend === true}
               className="max-lg:order-4"
             />
           ) : null}
@@ -358,6 +367,8 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
                 >
                   {[...state.feed].reverse().map((item) => {
                     const Icon = TONE_ICON[item.tone]
+                    // What found the company, under its "Researching ..." line (PLAN-V34 T2-4)
+                    const foundBy = foundByLine(item.event)
                     return (
                       <li key={item.seq} className="flex items-start gap-3 text-ui">
                         <Icon
@@ -370,7 +381,14 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
                             item.tone === 'info' && 'text-muted-foreground',
                           )}
                         />
-                        <span className="min-w-0 flex-1">{item.message}</span>
+                        {foundBy ? (
+                          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                            <span>{item.message}</span>
+                            <span className="text-caption text-muted-foreground">{foundBy}</span>
+                          </span>
+                        ) : (
+                          <span className="min-w-0 flex-1">{item.message}</span>
+                        )}
                         <time
                           className="shrink-0 text-caption text-muted-foreground"
                           dateTime={item.at}
@@ -395,8 +413,16 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
               <CostMeter cost={cost} cap={caps.run_cap_usd} status={status} />
               <p>
                 Good leads (Tier A or B):{' '}
-                <GoodLeadsLine counts={counts} cost={cost} className="font-semibold" />
+                <GoodLeadsLine
+                  counts={counts}
+                  cost={cost}
+                  testSpend={run.test_spend === true}
+                  className="font-semibold"
+                />
               </p>
+              {run.test_spend ? (
+                <p className="text-caption text-muted-foreground">{NO_PER_GOOD_FOR_TEST_SPEND}</p>
+              ) : null}
               <p className="text-caption text-muted-foreground">
                 {formatNumber(state.lastSeq > 0 ? state.claudeRequests : final.claude_requests)}{' '}
                 Claude requests,{' '}

@@ -37,8 +37,8 @@ describe('the results address', () => {
         `&industry_group=Tech&hubspot_status=new&status=watching&origin=hubspot&origin=web` +
         `&run_id=${RUN}&min_score=60` +
         `&office_m2_min=1000&office_m2_max=5000&created_since=2026-10-01&created_until=2026-10-26` +
-        `&trigger_since=2026-01-01&q=acme&include_tests=true&facts_missing=true` +
-        `&show_in_hubspot=true` +
+        `&trigger_since=2026-01-01&q=acme&include_tests=true&include_deleted=true` +
+        `&facts_missing=true&show_in_hubspot=true` +
         `&sort=company&order=asc&page=3` +
         `&view=map&lead=${LEAD}`,
     )
@@ -72,6 +72,8 @@ describe('the results address', () => {
         trigger_since: '2026-01-01',
         q: 'acme',
         include_tests: true,
+        // PLAN-V34: Show deleted, for admins.
+        include_deleted: true,
         facts_missing: true,
         show_in_hubspot: true,
       },
