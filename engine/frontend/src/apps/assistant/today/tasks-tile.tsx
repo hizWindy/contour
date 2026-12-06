@@ -13,7 +13,16 @@
  * - **On a phone** (`compact`) it is a small number tile beside Waiting on you: the number, the
  *   overdue, and "See all tasks". The tasks themselves are on the Tasks tab.
  */
-import { ArrowRight, Circle, Clock, ListTodo, Mail, Phone, RotateCcw, type LucideIcon } from 'lucide-react'
+import {
+  ArrowRight,
+  Circle,
+  Clock,
+  ListTodo,
+  Mail,
+  Phone,
+  RotateCcw,
+  type LucideIcon,
+} from 'lucide-react'
 import { useId } from 'react'
 import { Link } from 'react-router'
 import type { Today, TodayTask } from '@/api/types'

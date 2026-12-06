@@ -22,7 +22,7 @@
 import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { BottomSheet } from '@/components/bottom-sheet'
+import { BottomSheet } from '@/components/bottom-sheet/bottom-sheet'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useSidebar } from '@/components/ui/sidebar'

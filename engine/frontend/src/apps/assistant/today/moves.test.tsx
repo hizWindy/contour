@@ -174,9 +174,7 @@ describe("Today's Worth a call this month, with Jump on this now first (PLAN-V33
       expect(coo.getByText('Jump on this now')).toBeInTheDocument()
       // A tag for each move, its whole words on hover too.
       expect(coo.getByText('A new COO').closest('[title]')).toHaveAttribute('title', 'A new COO')
-      expect(
-        coo.getByText('Headcount up 18% since the last read (220 to 260)'),
-      ).toBeInTheDocument()
+      expect(coo.getByText('Headcount up 18% since the last read (220 to 260)')).toBeInTheDocument()
       expect(coo.getByText('Core Signal')).toBeInTheDocument()
       expect(coo.getByText('12 Nov 2026')).toBeInTheDocument()
       expect(coo.getByRole('link', { name: /^Open: Sample Freight Pty Ltd/ })).toHaveAttribute(

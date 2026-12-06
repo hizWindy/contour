@@ -14,7 +14,7 @@
  *   page's code comes, and the underline slides from tab to tab.
  */
 import { Link, Outlet, useLocation } from 'react-router'
-import { TabIndicator } from '@/components/motion'
+import { TabIndicator } from '@/components/motion/tab-indicator'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
 import type { NavItem } from '@/shell/nav'
@@ -49,7 +49,9 @@ export function AssistantTabs({ pages }: { pages: readonly NavItem[] }) {
             className={cn(
               // The focus ring is drawn just inside, so the row's edge never clips it.
               'relative flex min-h-11 min-w-0 flex-1 items-center justify-center px-1 text-ui whitespace-nowrap transition-colors duration-150 focus-visible:outline-offset-[-2px]',
-              active ? 'font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground',
+              active
+                ? 'font-semibold text-foreground'
+                : 'text-muted-foreground hover:text-foreground',
             )}
           >
             <span className="truncate">{page.label}</span>

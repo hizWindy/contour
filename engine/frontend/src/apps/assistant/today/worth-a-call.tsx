@@ -120,8 +120,7 @@ export function WorthTile({ rows, rowProps, logOf, seeAll, className }: WorthTil
             to={seeAll}
             className="inline-flex items-center gap-1 rounded-sm text-ui text-link underline-offset-4 hover:underline touch:min-h-11"
           >
-            {SEE_ALL}{' '}
-            <span className="sr-only">in {MY_ACCOUNTS}</span>
+            {SEE_ALL} <span className="sr-only">in {MY_ACCOUNTS}</span>
             <ArrowRight aria-hidden="true" className="size-4" />
           </Link>
         </TileFoot>
