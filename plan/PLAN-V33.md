@@ -14,7 +14,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v33`. 
 - **Status:** drafted on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`640cde3e`, PLAN-V32 built). Not built yet.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V32. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 15 of 23. M1 to M4: 0 of 4.
+- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 17 of 23. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Command voice: a longer pause, Enter optional (PLAN-V33)", "A Tasks page inside the Assistant", "Today and Tasks: build them like the design draft" and "The menu: tabs close and balanced";
@@ -627,7 +627,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
 
 ## Part 5: A phone Home in the GoTyme style
 
-- [ ] **T5-1. The status lines.** (Each project's `summary`, in its `module.tsx`; F `shell/home.tsx` for the Deals card.) Choice 33.
+- [x] **T5-1. The status lines.** (Each project's `summary`, in its `module.tsx`; F `shell/home.tsx` for the Deals card.) Choice 33.
   - Each line uses a route Home already reads, where it can. The new reads (Deals' `no_next_step` total, and Research's counts from the newest 25) start after the page shows.
   - **Done when** tests pass for each of these:
     - Each line shows its first fact above 0, with the number in bold. One and many read right ("1 deal needs", "2 deals need").
@@ -635,7 +635,8 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - A line shows only what the person may see, like Companies' picks with the Research tick.
     - On a laptop, the Deals card shows its line.
     - Nothing asks Claude.
-- [ ] **T5-2. Home on a phone.** (F `shell/home.tsx`, and a new F `shell/phone-home.tsx`.) Choices 30 to 32 and 34.
+  - **Done on 6 Dec 2026** (`fb32545`, `103abbd` and `8f30653`; joined in `9cf2345`). See the Log.
+- [x] **T5-2. Home on a phone.** (F `shell/home.tsx`, and a new F `shell/phone-home.tsx`.) Choices 30 to 32 and 34.
   - Under 640px: the top row, the date and greeting, Needs you today with its big number and sheet, the three quick actions, Your work's rows, then Runs and cost for the Platform admin.
   - The account menu and the command menu each get a small store for their open state (like F `apps/assistant/voice/store.ts`), so Home's top row opens the same ones.
   - **Done when** tests pass at 390px for each of these:
@@ -645,6 +646,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - Speak is the one Navy button.
     - At 640px and up, Home is unchanged.
   - Built, waiting for a look.
+  - **Done on 6 Dec 2026** (`e8a06c5`, with `cdb4c7b`, `bc69180` and `6019942`; joined in `9cf2345`), built, waiting for a look. See the Log.
 - [x] **T5-3. Sheets from the bottom.** (F `components/ui/sheet.tsx`, or a small piece on top of it.) Choice 35.
   - **Done when** tests pass for each of these:
     - The phone's Back button, Esc and a tap outside each close a sheet.
@@ -668,6 +670,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - at 1440, 1280, 768 and 640px, no phone part shows.
   - The `review-agent` runs `flow-trace`, `security-check`, `user-sim` and `design-review` on Part 5. Part 5's words test passes.
   - **Done when:** the script passes, and the check's findings are fixed or in the Log. Built, waiting for a look.
+  - The script is built and passes (`a0f913c`, `5f0996f`, and the 44px fixes in `46f27bd`, `bd05d4b`, `73c9e23`, `80ddf87`, `c469215` and `a6d1c27`; joined in `9cf2345`). The check waits for its findings. See the Log.
 
 ## Merge, checks and going live
 
@@ -817,3 +820,22 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Home's "Needs you today"** now shows the top 3 of the same list, so it follows Next up's order and Not now (TBC at the look). Core Signal's newest big move is no longer kept among the three; Today's "Jump on this now" still shows it.
   - **The picks' context:** `GET /companies/accounts/picks` gives each pick the same `context` as Today's items (the last contact, the newest call's note on one line, the active deal). One query reads it for the whole page, and it fails on its own.
   - **Checks:** Today, needs-you and Home tests: 192 passed; types clean. Backend picks tests: 243 passed, 1 failed (the memory model).
+- 6 Dec 2026, **the phone Home (lane F, T5-1, T5-2 and T5-5's script), joined into `plan-v33`** (`9cf2345`), and pushed.
+  - **T5-1, the status lines:** each project's row on Home says its first fact above 0, with the number in bold ("**2 deals** need a next step"), or "Nothing new". A failed read shows the row's name and arrow only. Each line shows only what the person may see. On a laptop, the Deals card shows its line. Every read is a GET, and the new ones (Deals' `no_next_step` total, Research's counts) start after the page shows.
+  - **T5-2, Home on a phone** (`shell/phone-home.tsx`), under 640px: the top row, the date and greeting, Needs you today with its big number and its sheet, the three quick actions (Speak in Navy, Find a company, and Start a run or Log a call), Your work's rows, then Runs and cost for the Platform admin. At 640px and up, Home is as it was.
+    - The big number counts Next up's list without the company, so it never disagrees with Today. A screen reader hears "4 things need you today".
+    - The account menu and the command menu each got a small store for their open state, so Home's top row opens the same ones.
+    - Part 5's words test is `shell/phone-words.test.ts`, with `src/test/plan-words.ts`.
+  - **T5-5's script** is `scripts/phone-home.js` (free, made-up data, no backend): Home and three pages with their own bottom bar (Today, a company page, Start) at 390 by 844, then 1440, 1280, 768 and 640px. All 72 checks pass.
+    - At first 3 failed, on shared parts at 390px: Today's source links (18px tall), the company page's "Back to Companies" (40px) and website link (20px), and Start's checkboxes (39px, the first cut to 26px by the next), its "25", "50" and "70" (40px wide) and "Lower the limits for this run" (40px).
+    - Fixed on touch only, as DESIGN.md's "Touch" rule and choice 39 ask (a mouse keeps its sizes): `sm` and `icon-sm` buttons are 44px, each segment is at least 44px wide, a checkbox's hit area is 44px and a row with one is at least 44px tall, and a source link that stands on its own line is at least 44px tall. The script skips a link inside running text, as WCAG does, and lists each one it skips (none on these pages).
+    - On a phone, pages grow a little: Today by 78px, the company page by 28px and Start by 83px.
+  - **Decided in the lane (TBC at the look):**
+    - Next up: a pre-read means one sent to me; the calls to confirm are one item that counts each call; a meeting counts as soon from 2 hours before it starts until it ends; Off track means red; Not now lasts for the Melbourne day.
+    - Core Signal's moves are out of Next up, so Home's Needs you no longer keeps the newest move (this changes PLAN-V31 choice 25). Today's "Jump on this now" still shows it.
+    - Status lines: the Assistant's "pre-reads to fill" means today's and tomorrow's unsent ones; Reporting's line comes from the first report with a headline number.
+    - The phone Home: Log a call doesn't check the call notes switch; the Lead Finder row opens Results, or Start without Results; "Add a step" opens the deal's page; a Viewer gets Open for a task; Done closes the sheet first, so the toast's Undo can be reached; the line names up to 3 kinds, then "and 2 more"; with nothing to do, or only a company, there is no number.
+    - Top-bar controls and breadcrumb links are 44px on touch, on every page.
+  - **For the look:** in Home's top row, the account is a ghost button while search is an outline (a ghost search might look calmer); a wrapped detail line in the sheet can leave its "·" at the end of a line.
+  - **Left as they were (TBC):** with a mouse, a checkbox's hit area is 22px, not DESIGN.md's 24px; on touch, `xs` and `icon-xs` buttons stay 32px (17 uses, like sign-in's show-password) and the `sm` toggle 40px; Admin's access ticks are label rows 28px apart, so on touch one's hit area is cut by the next.
+  - **Checks:** 5,286 website tests passed in 306 files; lint and types clean; `npx tsc -b && npx vite build` passed. The first visit is 262 kB of JavaScript gzip in 67 files (260 kB after lane A). The joined tree is the lane's own, so these runs hold for it.
