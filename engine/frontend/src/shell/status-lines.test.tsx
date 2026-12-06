@@ -1,8 +1,8 @@
 /**
  * Each project's status line (PLAN-V33 T5-1, choice 33), drawn as Home draws it: the module's
- * `summary`, loaded late with its own room. Its facts in order, one and many, "Nothing new",
- * no line for a failed read, only what the person may see, and nothing that asks Claude. Made-up
- * names only: Northwind, Jo Sample.
+ * `summary`, loaded late with its own room. Its facts in order, one and many, "Nothing new", a
+ * fact that can't say skipped and no line when it leaves nothing (T5-5), only what the person may
+ * see, and nothing that asks Claude. Made-up names only: Northwind, Jo Sample.
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -73,6 +73,10 @@ function reporting(
     })),
   }
 }
+
+/** Why the picks are empty while My accounts' scan is off: the normal state until it is on. */
+const SCAN_OFF =
+  'Your accounts are picked once a month, and the monthly scan is off for now. Your Platform admin can switch it on in Admin, Schedules.'
 
 function failed() {
   return Response.json({ title: 'Something went wrong', status: 500 }, { status: 500 })
@@ -191,18 +195,26 @@ describe('Companies’ line', () => {
     await expectLine(renderLine('companies'), 'Nothing new')
   })
 
-  it('has no line when the picks can’t be read', async () => {
-    const calls = mockApi({ [ROUTES.picks]: failed, [ROUTES.preps]: [{ id: 1 }] })
+  it('skips the picks when they can’t be read, and says the calls prepped today (T5-5)', async () => {
+    mockApi({ [ROUTES.picks]: failed, [ROUTES.preps]: [{ id: 1 }] })
+    await expectLine(renderLine('companies'), '1 call prepped today', '1 call')
+  })
+
+  it('has no line, never "Nothing new", when the picks can’t be read and none is prepped', async () => {
+    const calls = mockApi({ [ROUTES.picks]: failed, [ROUTES.preps]: [] })
     await expectNoLine(renderLine('companies'), calls, 2)
   })
 
-  it('has no line, never "Nothing new", when the picks say why there are none (T5-5)', async () => {
-    const calls = mockApi({
-      [ROUTES.picks]: noPicks(
-        'Your account has no HubSpot user, so it owns no HubSpot companies to pick from.',
-      ),
-      [ROUTES.preps]: [],
+  it('skips the picks when they say why there are none, as with the scan off (T5-5)', async () => {
+    mockApi({
+      [ROUTES.picks]: noPicks(SCAN_OFF),
+      [ROUTES.preps]: [{ id: 1 }, { id: 2 }, { id: 3 }],
     })
+    await expectLine(renderLine('companies'), '3 calls prepped today', '3 calls')
+  })
+
+  it('has no line, never "Nothing new", when the picks say why and none is prepped (T5-5)', async () => {
+    const calls = mockApi({ [ROUTES.picks]: noPicks(SCAN_OFF), [ROUTES.preps]: [] })
     await expectNoLine(renderLine('companies'), calls, 2)
   })
 })

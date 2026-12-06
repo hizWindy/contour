@@ -4,11 +4,13 @@
  *
  * - **The first fact with a number above 0** shows, its number and what it counts in bold: "**2
  *   deals** need a next step". One and many read right: "1 deal needs", "2 deals need".
- * - **With none above 0,** it says "Nothing new".
  * - **While a fact before it loads,** the line keeps its room, so nothing jumps.
- * - **A read that failed** before it: no line, so the row shows its name and arrow only. The same
- *   for a list that is empty and says why (`listCount`), like Deals for an account not linked to
- *   a HubSpot owner: "Nothing new" would be wrong there (PLAN-V33 T5-5).
+ * - **A fact that can't say** is skipped, and the next one may show (PLAN-V33 T5-5): a read that
+ *   failed, or a list that is empty and says why (`listCount`), like the picks while My accounts'
+ *   scan is off. So Companies can still say "**3 calls** prepped today".
+ * - **With none above 0,** it says "Nothing new", but only when every fact could say: with one
+ *   that couldn't, no line, so the row shows its name and arrow only. "Nothing new" would be wrong
+ *   there, like Deals for an account not linked to a HubSpot owner.
  * - **Only what the person may see:** a project leaves a fact off its list for someone without
  *   its tick, like Companies' picks without the Research tick. With no facts, no line.
  */
@@ -40,9 +42,13 @@ export type Status =
 /** The first fact above 0, in the list's order (choice 33). Pure, so each rule has its test. */
 export function statusOf(facts: readonly StatusFact[]): Status {
   if (facts.length === 0) return { kind: 'none' }
+  let couldNotSay = false
   for (const { count, noun, tail } of facts) {
     if (count === undefined) return { kind: 'pending' }
-    if (count === null) return { kind: 'none' }
+    if (count === null) {
+      couldNotSay = true
+      continue
+    }
     if (count > 0) {
       const one = count === 1
       return {
@@ -52,7 +58,7 @@ export function statusOf(facts: readonly StatusFact[]): Status {
       }
     }
   }
-  return { kind: 'nothing_new' }
+  return couldNotSay ? { kind: 'none' } : { kind: 'nothing_new' }
 }
 
 /**
