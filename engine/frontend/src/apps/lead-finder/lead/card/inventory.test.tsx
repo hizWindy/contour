@@ -76,6 +76,7 @@ const INVENTORY = {
   score_checked: { probe: /could check 88 of the 100 points/, places: ['score'] },
   score_parts: { probe: /Change and timing/, places: ['score'] },
   band: { notShown: 'The band from before tiers (Investigate). Not on the card yet.' },
+  tiers: { notShown: "The rules' lowest score of each tier. Not on the card yet." },
   confidence: { probe: /\bMedium\b/, places: ['quick'] },
   confidence_why: { probe: /most key facts are checked/, places: ['quick'] },
   what_changed: { probe: /New: the first research of this company/, places: ['quick'] },

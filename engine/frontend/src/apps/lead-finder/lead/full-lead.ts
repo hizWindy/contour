@@ -499,6 +499,7 @@ export function fullLead(changes: Partial<LeadDetail> = {}): Required<LeadDetail
     growth_problem: null,
     growth_state: 'numbers',
     who_they_are: ['Advises mid-sized companies on tax and audit.'],
+    tiers: { a: 75, b: 55, c: 40 },
   }
   return { ...lead, ...changes }
 }

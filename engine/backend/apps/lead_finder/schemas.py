@@ -18,7 +18,7 @@ from apps.lead_finder.context import Origin
 from apps.lead_finder.output import Headcount, Office, Space, WhatChanged
 from apps.lead_finder.params import AreaId, LeadFinderRunParams, RunSource
 from apps.lead_finder.research import LeadCard
-from apps.lead_finder.rules import Result
+from apps.lead_finder.rules import Result, Tiers, load_rules
 from apps.lead_finder.scoring import Band, Confidence, Dampener, Excluded, Tier
 from core.api.models import OutModel, SafeText, optional_in_types
 from core.hubspot.matching import Status
@@ -387,12 +387,12 @@ class LeadDetail(LeadCard):
     """The full lead card, and what a person has done with the lead."""
 
     # PLAN-V29 T1-4's reason, T2-3's growth numbers from the card, PLAN-V30's growth_problem
-    # and growth_state, and PLAN-V32's who_they_are are left out of `required` in the website's
-    # types, so the website's own cards, written before them, still type-check. The API always
-    # sends them. (This replaces the card's own `json_schema_extra`.)
+    # and growth_state, PLAN-V32's who_they_are and PLAN-V34's tiers are left out of `required`
+    # in the website's types, so the website's own cards, written before them, still type-check.
+    # The API always sends them. (This replaces the card's own `json_schema_extra`.)
     model_config = ConfigDict(
         json_schema_extra=optional_in_types(
-            "useful_reason", "growth", "growth_problem", "growth_state", "who_they_are"
+            "useful_reason", "growth", "growth_problem", "growth_state", "who_they_are", "tiers"
         )
     )
 
@@ -421,6 +421,12 @@ class LeadDetail(LeadCard):
         default_factory=list,
         description="Rivals to check: competitors found because this is a good lead in a booming "
         "industry (PLAN-V9 B5). Empty for most leads.",
+    )
+    tiers: Tiers = Field(
+        default_factory=lambda: load_rules().criteria.score.tiers,
+        description="The lowest score of each tier in the rules today (PLAN-V34 T4-2): the card "
+        "draws them as lines on the score's bar. The rules' page has them too, but not everyone "
+        "may read it.",
     )
 
 
