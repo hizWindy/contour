@@ -237,8 +237,10 @@ const INVENTORY = {
   'facts.owner': { probe: /Privately owned, Australian/, places: ['facts'] },
   'facts.local_team_runs_project': { probe: /Local team runs the project/, places: ['facts'] },
   'facts.healthy': { probe: /Healthy business/, places: ['facts'] },
-  // Can they pay (T6-3). ABN Lookup's years trading join it with T6-2.
+  // Can they pay (T6-3).
   'facts.insolvency_notice': { probe: /No insolvency notice in 3 years · ASIC/, places: ['facts'] },
+  // ABN Lookup's record (T6-2 and T6-3, choice 41): one row of the facts table.
+  abn: { probe: /Trading since 2009 · 17 years · ABN Lookup/, places: ['facts'] },
   'facts.office_matters': { probe: /The office matters/, places: ['facts'] },
   'facts.expected_move': { probe: /Early 2028/, places: ['facts'] },
   'facts.tier_group': {

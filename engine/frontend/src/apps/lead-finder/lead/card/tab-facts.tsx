@@ -1,19 +1,30 @@
 /**
  * The Facts tab (PLAN-V34 T4-4, choice 26): each fact with how sure it is, where it came from
- * and what the other sources said; the flags where sources disagree; the numbers HubSpot and
- * Signal Hire filled in; Signal Hire's own record of the company; who they are, in the research's
- * words; Can they pay (T6-3); and Core Signal's record of the company (T5-5, choice 33). The
- * staff, the open roles, the office's facts and the space it will need are on Size and office,
- * and the people on Who to call, so each is said once.
+ * and what the other sources said, with the company's ABN from ABN Lookup among them (T6-3,
+ * choice 41); the flags where sources disagree; the numbers HubSpot and Signal Hire filled in;
+ * Signal Hire's own record of the company; who they are, in the research's words; Can they pay
+ * (T6-3); and Core Signal's record of the company (T5-5, choice 33). The staff, the open roles,
+ * the office's facts and the space it will need are on Size and office, and the people on Who to
+ * call, so each is said once.
  */
 import type { LeadDetail, Schemas } from '@/api/types'
 import { SourceLink } from '@/components/source-link'
 import { formatDate, formatNumber } from '@/lib/format'
 import { hostOf } from '@/lib/safe-href'
-import { FactCaption, FactRow, FactTable, SourceFlags } from './fact-table'
-import { Section, TabColumns } from './parts'
+import { FactCaption, FactRow, FactTable, PlainRow, SourceFlags } from './fact-table'
+import { CheckLine, Section, TabColumns } from './parts'
 import { NOT_KNOWN_YET } from './top-words'
-import { sourceOf, websiteHref, yesNo, type Fact } from './words'
+import {
+  abnDetails,
+  abnNameCheck,
+  abnPage,
+  abnStatus,
+  sourceOf,
+  websiteHref,
+  yesNo,
+  type AbnFacts,
+  type Fact,
+} from './words'
 
 type SignalHireCompany = Schemas['SignalHireCompany']
 type CompanyDetails = Schemas['CompanyDetails']
@@ -33,6 +44,42 @@ function FromSource({ title, notes }: { title: string; notes: string[] }) {
         ))}
       </ul>
     </div>
+  )
+}
+
+/**
+ * The company's ABN, from ABN Lookup (PLAN-V34 T6-3, choice 41), as one row of the facts table:
+ * "Trading since 2009 · 17 years · ABN Lookup" and the ABN's page on ABN Lookup, then the number
+ * as the ABR writes it with the entity type and the state, and a Check when ABN Lookup's name
+ * isn't the card's. A cancelled ABN says so, never "trading". An ABN read from the company's own
+ * site has that page as its second link. Every text came from ABN Lookup or the site, so all of it
+ * is plain text, and the links go through `SourceLink`. "Not known yet" when there is none.
+ */
+function AbnRow({ abn }: { abn: AbnFacts | null | undefined }) {
+  if (!abn) {
+    return <PlainRow label="ABN">{NOT_KNOWN_YET}</PlainRow>
+  }
+  const page = abnPage(abn.number)
+  const ownPage = abn.how_found === 'own_site' ? abn.source_url : null
+  const check = abnNameCheck(abn)
+  return (
+    <PlainRow label="ABN">
+      <div data-slot="abn" className="flex flex-col gap-0.5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="min-w-0 break-words">
+            {abnStatus(abn)}
+            <span className="text-muted-foreground"> · ABN Lookup</span>
+          </span>
+          {page ? <SourceLink href={page} /> : null}
+        </div>
+        <span className="flex flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
+          <span className="min-w-0 break-words">{abnDetails(abn)}</span>
+          {/* Its words may wrap: on a phone the label and the host don't fit one line. */}
+          {ownPage ? <SourceLink href={ownPage} label="On its site" wrap /> : null}
+        </span>
+        {check ? <CheckLine slot="abn-check" words={check} /> : null}
+      </div>
+    </PlainRow>
   )
 }
 
@@ -86,6 +133,8 @@ function Facts({ lead }: { lead: LeadDetail }) {
           fact={facts.local_team_runs_project}
         />
         <FactRow label="Healthy business" value={yesNo(facts.healthy.value)} fact={facts.healthy} />
+        {/* How long it has traded, by its ABN, next to how healthy the research found it. */}
+        <AbnRow abn={lead.abn} />
         <FactRow
           label="The office matters"
           value={yesNo(facts.office_matters.value)}
@@ -252,6 +301,8 @@ function asicName(url: string | null): string | null {
  * company in the last 3 years, from ASIC's published notices: the answer and its source's name,
  * like "No insolvency notice in 3 years · ASIC", then the page's day, how sure it is and the
  * page. It changes no score or result yet. A card researched before the question has no part.
+ * How long the company has traded is the facts table's ABN row (choice 41), with the other facts
+ * that have a source and a page.
  */
 function CanTheyPay({ lead }: { lead: LeadDetail }) {
   const notice = lead.facts.insolvency_notice
@@ -279,8 +330,6 @@ function CanTheyPay({ lead }: { lead: LeadDetail }) {
           </>
         )}
       </div>
-      {/* T6-2 adds ABN Lookup's years trading here, like "Trading since 2009 · 17 years · ABN
-          Lookup", with a Check when its official name differs (choice 41). */}
     </Section>
   )
 }

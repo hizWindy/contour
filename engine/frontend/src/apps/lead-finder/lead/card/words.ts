@@ -4,6 +4,7 @@
  */
 import { CircleCheck, CircleHelp, CircleX, Flag, UserCheck, type LucideIcon } from 'lucide-react'
 import type { LeadDetail, PersonRow, Schemas } from '@/api/types'
+import { pluralise } from '@/lib/format'
 
 export type RuleCheck = Schemas['RuleCheck']
 export type Fact = Schemas['Fact_str_'] | Schemas['Fact_int_'] | Schemas['Fact_bool_']
@@ -299,4 +300,62 @@ export function peopleToCall(lead: LeadDetail): PersonToCall[] {
     }
   }
   return [...people.values()]
+}
+
+/** What ABN Lookup says about the company's ABN (PLAN-V34 T6-2 and T6-3, choice 41). */
+export type AbnFacts = Schemas['AbnFacts']
+
+/** Eleven digits, the only ABN this card writes in groups or links to. */
+const ABN_DIGITS = /^\d{11}$/
+
+/** "ABN 12 345 678 901": the number the way the ABR writes it, in groups of 2, 3, 3 and 3. */
+export function abnNumber(number: string): string {
+  return ABN_DIGITS.test(number)
+    ? `ABN ${number.slice(0, 2)} ${number.slice(2, 5)} ${number.slice(5, 8)} ${number.slice(8)}`
+    : `ABN ${number}`
+}
+
+/** ABN Lookup's own page for the ABN, or nothing when the number isn't 11 digits. */
+export function abnPage(number: string): string | null {
+  return ABN_DIGITS.test(number) ? `https://abr.business.gov.au/ABN/View?abn=${number}` : null
+}
+
+/**
+ * The ABN's status, before its source's name: "Trading since 2009 · 17 years" for an active ABN
+ * with its start day, "ABN active" without one, and "ABN cancelled since 2021" or "ABN cancelled"
+ * for a cancelled one, which is never "trading".
+ */
+export function abnStatus(abn: AbnFacts): string {
+  const year = /^(\d{4})-/.exec(abn.status_since ?? '')?.[1]
+  if (abn.status === 'cancelled') {
+    return year ? `ABN cancelled since ${year}` : 'ABN cancelled'
+  }
+  if (!year) {
+    return 'ABN active'
+  }
+  const years = abn.years_trading
+  if (years === null) {
+    return `Trading since ${year}`
+  }
+  return `Trading since ${year} · ${years < 1 ? 'under a year' : pluralise(years, 'year')}`
+}
+
+/** "ABN 12 345 678 901 · Australian Private Company · WA": the number, then what else is known. */
+export function abnDetails(abn: AbnFacts): string {
+  return [abnNumber(abn.number), abn.entity_type ?? '', abn.state ?? '']
+    .map((part) => part.trim())
+    .filter((part) => part !== '')
+    .join(' · ')
+}
+
+/**
+ * "ABN Lookup's name is NORTHWIND SAMPLE PTY LTD.": the official name as the ABR writes it, often
+ * in capitals (title case would spoil a name like "ABC"). Nothing when the names agree.
+ */
+export function abnNameCheck(abn: AbnFacts): string | null {
+  const name = abn.official_name.trim()
+  if (!abn.name_differs || name === '') {
+    return null
+  }
+  return `ABN Lookup's name is ${name}${name.endsWith('.') ? '' : '.'}`
 }
