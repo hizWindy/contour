@@ -671,7 +671,9 @@ async def test_a_run_without_the_web_finds_its_companies_in_property_dailys_feed
     )
     asked: list[list[str]] = []
 
-    async def recent(session: AsyncSession, cities: Any, since: datetime) -> list[FeedItem]:
+    async def recent(
+        session: AsyncSession, cities: Any, since: datetime, vias: Any = ()
+    ) -> list[FeedItem]:
         asked.append(list(cities or []))
         return [item]
 

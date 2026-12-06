@@ -102,6 +102,7 @@ EDITABLE_KEYS: Final[list[str]] = [
     # New leads only (PLAN-V27 choices 3 and 8)
     "hubspot_quiet_months",
     "tool_feeds_find_companies",
+    "lease_list_finds_companies",  # PLAN-V34 choice 20: the lease list's own switch
     # Quick Deep Research, a test (PLAN-V27 Part 5)
     "assistant_research_style",
     "model_deep",
@@ -623,8 +624,13 @@ class Settings(BaseSettings):
     # Property Daily and Arealytics are triggers, not sources of leads (PLAN-V27 choice 8). Off: a
     # run finds companies on the web only, and the research still reads the tools for each one.
     # On (the default until S2 and A6, so no new lead is lost on deploy, decision 7): their new
-    # items come in as companies found too, as before PLAN-V27.
+    # items come in as companies found too, as before PLAN-V27. Since PLAN-V34 (choice 20) it is
+    # Property Daily's news items only: the lease list has its own switch, below.
     tool_feeds_find_companies: StrictBool = True
+    # Property Daily's lease list (leases that end in 12 to 36 months, read on Mondays) brings
+    # companies into a run while this is on, whatever `tool_feeds_find_companies` says (PLAN-V34
+    # choice 20). Off: the research still reads the list for each company.
+    lease_list_finds_companies: StrictBool = True
     # Quick Deep Research (PLAN-V27 Part 5, a test): `deep` makes the Assistant's research search
     # with the loop of questions (apps/lead_finder/deep.py) in place of the four angles. It stays
     # `standard` until the paid comparison (T5-2) passes the keep rule and Al-khair says so (T5-3).

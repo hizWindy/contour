@@ -10,6 +10,7 @@
 import uuid
 from collections.abc import Iterable, Sequence
 from datetime import date, datetime
+from typing import Final, Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -22,7 +23,13 @@ from core.sources.models import PropertyLookup, PropertyRecordRow, SourceRead, S
 from core.sources.property_daily.parse import Parsed
 from core.sources.types import PropertyRecord, SourceId
 
-FEEDS = ("feed", "lease_endings")
+# The records that can bring companies into a run, by how they came in (`via`), each with its own
+# switch (PLAN-V34 choice 20): Property Daily's daily news items, and its lease list (read on
+# Mondays). A lookup's records never do: they are about a company already found.
+type FeedVia = Literal["feed", "lease_endings"]
+NEWS_ITEMS: Final = "feed"
+LEASE_LIST: Final = "lease_endings"
+FEEDS: Final[tuple[FeedVia, ...]] = (NEWS_ITEMS, LEASE_LIST)
 SIGN_IN_PROBLEMS = frozenset({"signin_page", "signin_failed", "signin_twice"})
 
 
@@ -95,11 +102,18 @@ async def records_for(
 
 
 async def recent_records(
-    session: AsyncSession, cities: Sequence[str] | None, since: datetime
+    session: AsyncSession,
+    cities: Sequence[str] | None,
+    since: datetime,
+    vias: Sequence[FeedVia] = FEEDS,
 ) -> list[PropertyRecord]:
-    """What the feeds brought since `since`, for these cities (None: every city)."""
+    """What the feeds in `vias` brought since `since`, for these cities (None: every city).
+    Both feeds when `vias` is left out; none when it is empty."""
+    kinds = [via for via in FEEDS if via in vias]
+    if not kinds:
+        return []
     query = select(PropertyRecordRow).where(
-        PropertyRecordRow.via.in_(FEEDS), PropertyRecordRow.read_at >= since
+        PropertyRecordRow.via.in_(kinds), PropertyRecordRow.read_at >= since
     )
     if cities:
         query = query.where(PropertyRecordRow.city.in_(list(cities)))
@@ -112,7 +126,7 @@ async def recent_records(
 async def last_feed_day(session: AsyncSession, source: SourceId) -> date | None:
     return await session.scalar(
         select(func.max(PropertyRecordRow.published_on)).where(
-            PropertyRecordRow.source == source, PropertyRecordRow.via == "feed"
+            PropertyRecordRow.source == source, PropertyRecordRow.via == NEWS_ITEMS
         )
     )
 

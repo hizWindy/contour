@@ -210,7 +210,8 @@ async def test_a_run_with_no_web_search_is_never_topped_up(
 
 # --- Property Daily is a trigger, not a source of leads (PLAN-V27 T2-1, choice 8) ---------------
 
-WEB_ONLY = {**READY, "tool_feeds_find_companies": False}  # choice 8, once S2 and A6 allow
+# Choice 8, once S2 and A6 allow, with the lease list's own switch off too (PLAN-V34 choice 20)
+WEB_ONLY = {**READY, "tool_feeds_find_companies": False, "lease_list_finds_companies": False}
 
 
 async def test_a_run_finds_companies_on_the_web_only_and_reads_no_new_email(

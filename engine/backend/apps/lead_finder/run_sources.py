@@ -18,11 +18,14 @@ the contract part 2).
   to a firm) is never a reason to look at a company. The merge then makes a company found by a tool
   and by the web one candidate.
 
-**Web only (PLAN-V27 choice 8).** Property Daily and Arealytics are triggers, not sources of leads:
-while `tool_feeds_find_companies` is off (on until S2 and A6), a run reads no tool's feed and no new
-emails, and a saved `sources` is ignored (`web_only`), so it finds companies on the web only. The
-research still looks each company up in the tools (`property.py`), and their lease ends, sizes and
-signs count as before. Switched on, the feed works as described above.
+**Each kind of record has its own switch (PLAN-V27 choice 8, PLAN-V34 choice 20).** Property
+Daily's news items (its daily emails) bring companies in while `tool_feeds_find_companies` is on
+(on until S2 and A6), and its lease list while `lease_list_finds_companies` is on (on by default),
+whatever the other says (`feed_vias`). With the news items' switch off, a run reads no new emails
+and always searches the web: a saved `sources` keeps its tools for the lease list and gets the web
+back, and with the lease list's switch off too it is ignored, so the run finds companies on the web
+only (`web_only`). The research still looks each company up in the tools (`property.py`), and their
+lease ends, sizes and signs count as before.
 
 **Two ways to ask whether a tool is ready.** The Start page asks `live_source_options`, which reads
 `core.sources.reader.source_availability` (Track 2, joined at M1): it also knows a tool paused for
@@ -50,7 +53,7 @@ from core.api.errors import Problem
 from core.config import Settings
 from core.sources.reader import recent_items, source_availability
 from core.sources.service import availability, get_sources
-from core.sources.store import last_feed_day
+from core.sources.store import FEEDS, LEASE_LIST, NEWS_ITEMS, FeedVia, last_feed_day
 from core.sources.types import SOURCE_IDS, FeedItem, SourceId
 
 log = logging.getLogger(__name__)
@@ -126,32 +129,62 @@ async def live_source_options(
     return found
 
 
+def feed_vias(settings: Settings) -> tuple[FeedVia, ...]:
+    """The records that bring companies into a run, each by its own switch (PLAN-V34 choice 20):
+    Property Daily's news items while `tool_feeds_find_companies` is on, and its lease list while
+    `lease_list_finds_companies` is on. Empty: the run finds companies on the web only."""
+    on = {
+        NEWS_ITEMS: settings.tool_feeds_find_companies,
+        LEASE_LIST: settings.lease_list_finds_companies,
+    }
+    return tuple(via for via in FEEDS if on[via])
+
+
+def sources_used(sources: list[RunSource] | None, settings: Settings) -> list[RunSource] | None:
+    """A run's `sources` as it uses them (None: the web and every ready tool). With
+    `tool_feeds_find_companies` off, the run always searches the web, as it did before the lease
+    list had its own switch (PLAN-V27 choice 8): the saved tools stay for the lease list and the
+    web comes back, or, with the lease list's switch off too, the saved choice is ignored
+    (PLAN-V34 choice 20)."""
+    if settings.tool_feeds_find_companies or sources is None:
+        return sources
+    if not settings.lease_list_finds_companies:
+        return None
+    return sources if "web" in sources else ["web", *sources]
+
+
 def web_only[P: (DiscoveryParams, LeadFinderRunParams)](params: P, settings: Settings) -> P:
-    """The params as a run uses them: with `tool_feeds_find_companies` off, a saved `sources` is
-    ignored, so the run searches the web (PLAN-V27 choice 8)."""
-    if settings.tool_feeds_find_companies or params.sources is None:
+    """The params as a run uses them (`sources_used`): the same params when nothing changes."""
+    used = sources_used(params.sources, settings)
+    if used is params.sources:
         return params
-    return params.model_copy(update={"sources": None})
+    return params.model_copy(update={"sources": used})
 
 
 def picked_tools(
     params: DiscoveryParams | LeadFinderRunParams, settings: Settings
 ) -> list[SourceId]:
     """The tools whose feed the run reads: the ones it names, or every ready one when it names
-    none. A tool it names must be ready (`check_sources`). None while the feeds don't find
-    companies (PLAN-V27 choice 8)."""
-    if not settings.tool_feeds_find_companies:
+    none. None while no record brings companies in (`feed_vias`). With the news items' switch on,
+    a tool it names must be ready (`check_sources`). Off, nothing is checked at the start, so a
+    named tool that isn't ready is left out here (PLAN-V34 choice 20)."""
+    if not feed_vias(settings):
         return []
     ready = tool_readiness(settings)
     if params.sources is None:
         return [tool for tool in SOURCE_IDS if ready[tool].ready]
-    return [tool for tool in SOURCE_IDS if tool in params.sources]
+    named = [tool for tool in SOURCE_IDS if tool in params.sources]
+    if settings.tool_feeds_find_companies:
+        return named
+    return [tool for tool in named if ready[tool].ready]
 
 
 def check_sources(params: DiscoveryParams, settings: Settings) -> None:
     """Raises a 422 `source_not_ready` when the run names a tool that isn't ready, with the tool's
     own sentence. Pure: the run manager and the estimate both call it. Nothing to check while
-    the feeds don't find companies: `sources` is ignored then (PLAN-V27 choice 8)."""
+    the news items' switch is off: `sources` is ignored then, or kept for the lease list, which
+    reads only a ready tool (PLAN-V27 choice 8, PLAN-V34 choice 20), so a saved run never stops
+    starting."""
     if params.sources is None or not settings.tool_feeds_find_companies:
         return
     ready = tool_readiness(settings)
@@ -231,9 +264,13 @@ async def read_new_emails(
     factory: async_sessionmaker[AsyncSession], settings: Settings, now: datetime
 ) -> str | None:
     """Reads Property Daily's new daily emails into our copy, before the run looks at its feed
-    (PLAN-V21 T1-5): only when the tool is ready (on, with a login, and not paused after a block)
-    and our copy's last email is older than today in Melbourne. Free: about 1 page a day. Returns
-    one sentence for the run's feed when the read failed, else None. Never raises."""
+    (PLAN-V21 T1-5): only while their news items bring companies in (`tool_feeds_find_companies`;
+    the lease list has its own Monday job), when the tool is ready (on, with a login, and not
+    paused after a block) and our copy's last email is older than today in Melbourne. Free: about 1
+    page a day. Returns one sentence for the run's feed when the read failed, else None. Never
+    raises."""
+    if not settings.tool_feeds_find_companies:
+        return None
     async with factory() as session:
         ready = (await availability(session, settings))["property_daily"].ready
         last = await last_feed_day(session, "property_daily")
@@ -253,13 +290,16 @@ async def feed_candidates(
     rules: LeadFinderRules,
     tools: Sequence[SourceId],
     now: datetime,
+    *,
+    settings: Settings,
 ) -> list[Found]:
-    """The companies the picked tools' feeds found for this run, from our copy only (free). An
-    empty list when it picks none."""
-    if not tools:
+    """The companies the picked tools' feeds found for this run, from our copy only (free): only
+    the records whose switch is on (`feed_vias`). An empty list when it picks none."""
+    vias = feed_vias(settings)
+    if not tools or not vias:
         return []
     since = now - timedelta(days=params.since_days)
     national = is_national(params, rules)
     places = [rules.criteria.cities.national] if national else run_cities(params, rules)
-    items = await recent_items(session, places, since)
+    items = await recent_items(session, places, since, vias)
     return feed_found([item for item in items if item.source in tools], params, rules)
