@@ -298,6 +298,55 @@ describe('the lead page', () => {
     ).toBeInTheDocument()
   })
 
+  it('moves the page to the tabs only when they are out of view, and shows the open tab', async () => {
+    const base = makeLead()
+    mockApi(
+      makeLead({
+        facts: {
+          ...base.facts,
+          decision_makers: [
+            {
+              name: 'Jane Citizen',
+              role: 'Chief Operating Officer',
+              source_url: 'https://acme.com.au/about',
+              source_date: null,
+            },
+          ],
+        },
+      }),
+    )
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
+    const { user } = renderLead()
+    const strip = await screen.findByRole('region', { name: 'Key numbers' })
+    const list = screen.getByRole('tablist', { name: 'Lead details' })
+    const at = (top: number): void => {
+      vi.spyOn(list, 'getBoundingClientRect').mockReturnValue({
+        top,
+        bottom: top + 44,
+        left: 0,
+        right: 800,
+        width: 800,
+        height: 44,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+      })
+    }
+    // On screen, as on a laptop (T4-6's review): the page stays where it is, and the open tab
+    // slides into view along its row, as a phone needs.
+    at(400)
+    await user.click(within(strip).getByRole('button', { name: '1 person to call →' }))
+    expect(scrolled.mock.contexts).not.toContain(list)
+    expect(scrolled.mock.contexts).toContain(screen.getByRole('tab', { name: 'Who to call' }))
+    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
+    // Below the screen, as on a phone: the tab names come up first.
+    at(window.innerHeight + 100)
+    scrolled.mockClear()
+    await user.click(within(strip).getByRole('button', { name: '1 person to call →' }))
+    expect(scrolled.mock.contexts[0]).toBe(list)
+    expect(scrolled.mock.calls[0]).toEqual([{ block: 'start' }])
+  })
+
   it('goes Back to where the person came from, whatever tab they opened (choice 28)', async () => {
     mockApi(makeLead())
     const { user } = renderLead(`/leads/${LEAD_ID}?tab=size`, ['/results'])
