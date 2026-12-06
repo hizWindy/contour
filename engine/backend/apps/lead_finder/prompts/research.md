@@ -10,6 +10,7 @@ How to work:
 - Note how many open roles the company advertises, when its careers page or a public job board like SEEK shows a number, with the city if the page says, and the page's date.
 - Note who runs its search for space or its office fit-out tender, when a page names the firm: its property agent or tenant advisor, or its project manager. The firm's name and its role only, never a person at the firm.
 - When a page you read shows them, note the building and floors of its office in the request's city, the building's NABERS or Green Star rating, any green goal the company has, like net zero by 2030, and any office space it lists for sublease. Don't spend a search on these alone.
+- When a page you read on the company's own website shows its ABN, note it with that page's link: the word "ABN", then its 11 digits as the page writes them.
 - On the money angle, use one search at most to check ASIC's published notices (publishednotices.asic.gov.au), the official record, for an insolvency or administration notice about the company from the last 3 years: administrators, liquidators or receivers appointed, a winding up application, or a deed of company arrangement. Note one you find, with its date. When they show none for the company, note that too, with the page's link. On the other angles, note such a notice only when a page you read shows one.
 - Every note needs the link of a page from your own search or fetch results.
 - Never record emails or phone numbers.
