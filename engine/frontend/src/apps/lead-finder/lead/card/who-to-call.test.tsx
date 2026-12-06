@@ -237,6 +237,54 @@ describe('Who to call (PLAN-V34 T5-5)', () => {
     expect(asks).toBe(2) // found: no more asking
   })
 
+  it('moves the focus to the answer when its button goes, so a keyboard keeps its place', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user } = renderWho(fullLead(), {
+      [`${LEAD}/contacts/email`]: { email: EMAIL, confidence: '95%', credits: 10 },
+      [`${LEAD}/contacts/phone`]: { request_id: REQUEST_ID, status: 'looking_up', phone: null },
+      [`${LF}/contacts/phone/${REQUEST_ID}`]: {
+        request_id: REQUEST_ID,
+        status: 'found',
+        phone: PHONE,
+      },
+    })
+    const pat = await row('Pat Example')
+    await user.click(await within(pat).findByRole('button', { name: 'Get email · 10 credits' }))
+    const emailLine = (await within(pat).findByText(EMAIL)).closest('p')
+    await waitFor(() => {
+      expect(emailLine).toHaveFocus()
+    })
+
+    await user.click(within(pat).getByRole('button', { name: 'Get phone · 1 credit' }))
+    await wait(3_000)
+    const phoneLine = (await within(pat).findByText(PHONE)).closest('p')
+    await waitFor(() => {
+      expect(phoneLine).toHaveFocus()
+    })
+  })
+
+  it('leaves the focus where the person moved it while the phone was looked up', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user } = renderWho(fullLead(), {
+      [`${LEAD}/contacts/phone`]: { request_id: REQUEST_ID, status: 'looking_up', phone: null },
+      [`${LF}/contacts/phone/${REQUEST_ID}`]: {
+        request_id: REQUEST_ID,
+        status: 'found',
+        phone: PHONE,
+      },
+    })
+    const pat = await row('Pat Example')
+    await user.click(await within(pat).findByRole('button', { name: 'Get phone · 1 credit' }))
+    expect(await within(pat).findByRole('button', { name: 'Looking up…' })).toBeDisabled()
+    const elsewhere = within(await row('Jo Sample')).getByRole('button', { name: /^Get email/ })
+    act(() => {
+      elsewhere.focus()
+    })
+    await wait(3_000)
+    expect(await within(pat).findByText(PHONE)).toBeInTheDocument()
+    expect(elsewhere).toHaveFocus()
+  })
+
   it('holds Save to HubSpot 5 seconds with Undo, then sends it once', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const { calls, user } = renderWho(fullLead(), {
