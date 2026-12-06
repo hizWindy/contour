@@ -59,6 +59,7 @@ import { FeatureGuard } from '@/auth/guard'
 import { ErrorState } from '@/components/error-state'
 import { PageHeader } from '@/components/page-header'
 import { Pending, SkeletonLines } from '@/components/skeletons'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { useListKeyboard } from '@/hooks/useListKeyboard'
 import { melbourneDate } from '@/lib/format'
@@ -201,23 +202,59 @@ function layoutOf(yourDay: boolean, small: number, worth: boolean) {
 
 const GRID = 'grid grid-cols-1 gap-6 @xl/today:grid-cols-2 @4xl/today:grid-cols-6'
 
-/** The page's shape while Today loads: its tiles, still, after 200ms. */
-function TodayPending() {
+/**
+ * The page's shape while Today loads: its tiles, still, after 200ms, in the order they come, so
+ * nothing jumps when Today answers (DESIGN.md "Check before showing any screen" 10).
+ */
+function TodayPending({ phone, canSend }: { phone: boolean; canSend: boolean }) {
   const layout = layoutOf(true, 3, true)
-  const tile = (count: number, className: string) => (
-    <div className={cn('rounded-lg border bg-card p-6', className)}>
+  const tile = (count: number, name: string, className?: string) => (
+    <div
+      data-slot="today-pending"
+      data-tile={name}
+      className={cn('rounded-lg border bg-card p-6', className)}
+    >
       <SkeletonLines count={count} />
     </div>
   )
+  if (phone) {
+    // A phone's order (`TodayTiles`): Next up, the room of the header's buttons and of the Checked
+    // line with Sync (`PhoneTools`), the small tiles two by two, then Your day.
+    return (
+      <Pending label={LOADING_TODAY}>
+        <div className="flex flex-col gap-4">
+          {tile(5, 'next-up')}
+          <div data-slot="today-pending" data-tile="tools" className="flex flex-col gap-3">
+            {canSend ? (
+              <div className="flex gap-2">
+                <Skeleton className="h-11 w-28" />
+                <Skeleton className="h-11 w-36" />
+              </div>
+            ) : null}
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-4 flex-1" />
+              <Skeleton className="h-11 w-20 shrink-0" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {tile(3, 'tasks')}
+            {tile(3, 'waiting')}
+            {tile(2, 'my-week', 'col-span-2')}
+          </div>
+          {tile(7, 'your-day')}
+        </div>
+      </Pending>
+    )
+  }
   return (
     <Pending label={LOADING_TODAY}>
       <div className="@container/today">
         <div className={GRID}>
-          {tile(5, layout.next)}
-          {tile(7, layout.day)}
-          {tile(3, layout.smallAt(0))}
-          {tile(3, layout.smallAt(1))}
-          {tile(2, layout.smallAt(2))}
+          {tile(5, 'next-up', layout.next)}
+          {tile(7, 'your-day', layout.day)}
+          {tile(3, 'tasks', layout.smallAt(0))}
+          {tile(3, 'waiting', layout.smallAt(1))}
+          {tile(2, 'my-week', layout.smallAt(2))}
         </div>
       </div>
     </Pending>
@@ -925,7 +962,7 @@ function TodayContent() {
             {/* The Checked line's room, so the tiles don't move when it comes. A phone's comes
                 under Next up. */}
             {phone ? null : <div aria-hidden="true" className="min-h-5" />}
-            <TodayPending />
+            <TodayPending phone={phone} canSend={canSend} />
           </>
         )}
       </>

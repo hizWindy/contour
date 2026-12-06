@@ -730,6 +730,23 @@ describe('every state', () => {
     })
   })
 
+  it.each([
+    ['a laptop', asLaptop, ['next-up', 'your-day', 'tasks', 'waiting', 'my-week']],
+    // Next up, then the room of its buttons and Sync, as the tiles come: nothing jumps under it.
+    ['a phone (390px)', asPhone, ['next-up', 'tools', 'tasks', 'waiting', 'my-week', 'your-day']],
+  ])('loading on %s: the shapes come in the order of the tiles', (_, size, order) => {
+    size()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => undefined)),
+    )
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.auth.me(), { state: 'off' })
+    renderWithProviders(<TodayPage />, { queryClient })
+    const shapes = [...document.querySelectorAll('[data-slot="today-pending"]')]
+    expect(shapes.map((one) => one.getAttribute('data-tile'))).toEqual(order)
+  })
+
   it('no HubSpot link: the server’s sentence in Tasks, the rest still shows, and nothing to retry', async () => {
     const sentence = 'Today needs your account linked to HubSpot. Ask Sam Sample to link it.'
     openToday({
