@@ -1,7 +1,7 @@
 """The `engine` command: serve, migrate, import-hubspot, hubspot-check, hubspot-sync, openapi,
 rebuild-profiles, purge, ai-check (the quality test for the AI tasks' defaults, PLAN-V31 T1-6),
-and the four that run the sign-in from the server: create-admin, reset-password, rename and
-sign-out-everyone.
+searches report (what each search found and cost, PLAN-V34 T2-4), and the four that run the
+sign-in from the server: create-admin, reset-password, rename and sign-out-everyone.
 
 A project may add its own (PLAN-V30 T4-4, `AppSpec.commands`): `engine <project> <command>`,
 like `engine dashboards check`. The core loads that one project only when its name is the first
@@ -29,6 +29,8 @@ from sqlalchemy.exc import OperationalError
 from core.config import BACKEND_DIR, ENGINE_DIR, get_settings
 from core.logs import setup_logging
 from core.runtime import disable_tracing, loop_factory
+from core.searches.report import DAYS_DEFAULT as REPORT_DAYS
+from core.searches.report import DAYS_MAX
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -697,6 +699,32 @@ async def _ai_check_send(
         await get_engine().dispose()
 
 
+# --- searches report -----------------------------------------------------------------------------
+
+
+def _report_days(text: str) -> int:
+    try:
+        days = int(text)
+    except ValueError:
+        days = 0
+    if not 1 <= days <= DAYS_MAX:
+        raise argparse.ArgumentTypeError(f"use a whole number of days, from 1 to {DAYS_MAX}")
+    return days
+
+
+async def _searches_report(days: int) -> str:
+    """`engine searches report` (PLAN-V34 T2-4, core/searches/report.py). Free."""
+    from core.apps import load_apps
+    from core.db.engine import get_engine, get_sessionmaker
+    from core.searches.report import search_report
+
+    specs = load_apps(get_settings().apps)
+    try:
+        return await search_report(get_sessionmaker(), specs, days, datetime.now(UTC))
+    finally:
+        await get_engine().dispose()
+
+
 def _positive_count(text: str) -> int:
     try:
         count = int(text)
@@ -820,6 +848,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="Where the samples and the answers go. Default: engine/backend/ai-check",
     )
+    searches_cmd = commands.add_parser("searches", help="Reports from the search log (free).")
+    searches_part = searches_cmd.add_subparsers(dest="searches_command", required=True)
+    report_cmd = searches_part.add_parser(
+        "report",
+        help=(
+            "What each search found and cost: requests, companies found, good leads, cost per "
+            "good lead and pages from Australia. Counts only, no names (free)."
+        ),
+    )
+    report_cmd.add_argument(
+        "--days",
+        type=_report_days,
+        default=REPORT_DAYS,
+        help=f"How many days back it looks (default {REPORT_DAYS})",
+    )
     purge_cmd = commands.add_parser(
         "purge", help="Delete the saved events of old finished runs. The runs are kept."
     )
@@ -921,6 +964,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             text, ok = _ai_check(args)
             print(text, file=sys.stdout if ok else sys.stderr)
             return 0 if ok else 1
+        elif args.command == "searches":
+            print(asyncio.run(_searches_report(args.days), loop_factory=loop_factory()))
         elif args.command == "rebuild-profiles":
             message = asyncio.run(_rebuild_profiles(), loop_factory=loop_factory())
             if message is None:

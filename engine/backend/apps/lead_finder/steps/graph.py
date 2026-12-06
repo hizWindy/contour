@@ -214,7 +214,7 @@ async def plan(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
         problem = await read_new_emails(ctx.session_factory, ctx.settings, datetime.now(UTC))
         if problem is not None:
             await ctx.emit_event(RunProblemData(message=problem))
-    if tools:
+    if tools or ctx.settings.newsletters_find_companies:  # and the newsletters (PLAN-V34)
         async with ctx.session() as session:
             feed = await feed_candidates(
                 session, ctx.params, run.rules, tools, datetime.now(UTC), settings=ctx.settings
@@ -346,6 +346,7 @@ async def discover(task: SliceTask, runtime: Runtime[RunCtx]) -> dict[str, Any]:
                     )
                 )
                 return nothing
+            job_id = slice_job_id(ctx.run_id, slice_)
             if result.reply is not None:
                 hold.actual = result.reply.cost_usd
                 async with ctx.session() as session:
@@ -354,7 +355,7 @@ async def discover(task: SliceTask, runtime: Runtime[RunCtx]) -> dict[str, Any]:
                         result.reply,
                         app=APP,
                         step="discover",
-                        job_id=slice_job_id(ctx.run_id, slice_),
+                        job_id=job_id,
                         run_id=ctx.run_id,
                         subject=slice_.label,
                         prompt_version=discover_prompt().version,
@@ -384,7 +385,9 @@ async def discover(task: SliceTask, runtime: Runtime[RunCtx]) -> dict[str, Any]:
                     searches=reply.usage.web_searches if reply else 0,
                 )
             )
-            return {"candidates": [found.model_dump(mode="json") for found in result.candidates]}
+            # Each keeps the search log's job id of the request that found it (PLAN-V34 T2-4)
+            found = [c.model_copy(update={"job_id": str(job_id)}) for c in result.candidates]
+            return {"candidates": [company.model_dump(mode="json") for company in found]}
         finally:
             hold.release()
             share.release(hold.actual)
@@ -406,7 +409,7 @@ async def merge_step(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
 
 
 def _task_of_merged(company: Merged, today: str, recheck: bool) -> CompanyTask:
-    return CompanyTask(
+    task = CompanyTask(
         name=company.name,
         city=company.city,
         website=company.website,
@@ -427,6 +430,9 @@ def _task_of_merged(company: Merged, today: str, recheck: bool) -> CompanyTask:
         ],
         today=today,
     )
+    if company.found_by is not None:  # what found it (PLAN-V34 T2-4)
+        task["found_by"] = company.found_by.model_dump(mode="json")
+    return task
 
 
 def _merged_of_task(task: CompanyTask) -> Merged:

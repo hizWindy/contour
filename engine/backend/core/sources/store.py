@@ -21,15 +21,21 @@ from core.browser.stops import Outcome
 from core.hubspot.matching import clean_name
 from core.sources.models import PropertyLookup, PropertyRecordRow, SourceRead, SourceState
 from core.sources.property_daily.parse import Parsed
-from core.sources.types import PropertyRecord, SourceId
+from core.sources.types import NEWSLETTER, PropertyRecord, SourceId
 
 # The records that can bring companies into a run, by how they came in (`via`), each with its own
 # switch (PLAN-V34 choice 20): Property Daily's daily news items, and its lease list (read on
-# Mondays). A lookup's records never do: they are about a company already found.
-type FeedVia = Literal["feed", "lease_endings"]
+# Mondays). A lookup's records never do: they are about a company already found. Since PLAN-V34
+# T3-3 a growth newsletter's records do too (`rss`, `newsletters_find_companies`): they aren't a
+# tool's feed, so `FEEDS` stays the two tools' and `recent_news` reads them.
+type FeedVia = Literal["feed", "lease_endings", "rss"]
 NEWS_ITEMS: Final = "feed"
 LEASE_LIST: Final = "lease_endings"
+NEWSLETTERS: Final = "rss"
 FEEDS: Final[tuple[FeedVia, ...]] = (NEWS_ITEMS, LEASE_LIST)
+# A newsletter's record keeps its outlet and what the headline shows in `ref`, as "outlet:what",
+# like "startup_daily:fast_growth" (a growth sign) or "property_news:move" (PLAN-V34 T3-3).
+GROWTH_NEWS: Final = "news"  # a growth outlet's record: the kind with a growth sign
 SIGN_IN_PROBLEMS = frozenset({"signin_page", "signin_failed", "signin_twice"})
 
 
@@ -62,9 +68,20 @@ async def save_records(session: AsyncSession, parsed: Iterable[Parsed], *, via: 
     return len(saved)
 
 
+def newsletter_ref(outlet: str, what: str) -> str:
+    """A newsletter record's `ref`: its outlet and what the headline shows (a sign, or `move`)."""
+    return f"{outlet}:{what}"
+
+
+def ref_parts(ref: str | None) -> tuple[str | None, str | None]:
+    """(outlet, what) of a newsletter record's `ref`. (None, None) for anything else."""
+    outlet, colon, what = (ref or "").partition(":")
+    return (outlet, what) if colon and outlet and what else (None, None)
+
+
 def _record(row: PropertyRecordRow) -> PropertyRecord:
     return PropertyRecord(
-        source=row.source,  # the table's check keeps it to the two tools
+        source=row.source,  # the table's check keeps it to the two tools and newsletters
         kind=row.kind,
         company=row.company,
         city=row.city,
@@ -82,11 +99,12 @@ def _record(row: PropertyRecordRow) -> PropertyRecord:
     )
 
 
-def _newest_first(records: list[PropertyRecord]) -> list[PropertyRecord]:
-    def when(record: PropertyRecord) -> date:
-        return record.happened_on or record.published_on or record.lease_start or date.min
+def _newest_key(record: PropertyRecord) -> date:
+    return record.happened_on or record.published_on or record.lease_start or date.min
 
-    return sorted(records, key=when, reverse=True)
+
+def _newest_first(records: list[PropertyRecord]) -> list[PropertyRecord]:
+    return sorted(records, key=_newest_key, reverse=True)
 
 
 async def records_for(
@@ -107,8 +125,9 @@ async def recent_records(
     since: datetime,
     vias: Sequence[FeedVia] = FEEDS,
 ) -> list[PropertyRecord]:
-    """What the feeds in `vias` brought since `since`, for these cities (None: every city).
-    Both feeds when `vias` is left out; none when it is empty."""
+    """What the tools' feeds in `vias` brought since `since`, for these cities (None: every
+    city). Both feeds when `vias` is left out; none when it is empty. A newsletter's records
+    (`rss`) are `recent_news`'."""
     kinds = [via for via in FEEDS if via in vias]
     if not kinds:
         return []
@@ -121,6 +140,28 @@ async def recent_records(
         await session.scalars(query.order_by(PropertyRecordRow.read_at.desc()).limit(2000))
     ).all()
     return _newest_first([_record(row) for row in rows])
+
+
+async def recent_news(session: AsyncSession, since: datetime) -> list[tuple[PropertyRecord, str]]:
+    """The growth newsletters' records read since `since`, newest first, each with the growth
+    sign its headline shows (PLAN-V34 T3-3). Every city: the run checks each record's place, since
+    Claude writes the city as the item does. A property outlet's records (`move`) are never here:
+    they bring no company in (choice 24)."""
+    rows = (
+        await session.scalars(
+            select(PropertyRecordRow)
+            .where(
+                PropertyRecordRow.source == NEWSLETTER,
+                PropertyRecordRow.via == NEWSLETTERS,
+                PropertyRecordRow.kind == GROWTH_NEWS,
+                PropertyRecordRow.read_at >= since,
+            )
+            .order_by(PropertyRecordRow.read_at.desc())
+            .limit(2000)
+        )
+    ).all()
+    found = [(_record(row), sign) for row in rows if (sign := ref_parts(row.ref)[1])]
+    return sorted(found, key=lambda pair: _newest_key(pair[0]), reverse=True)
 
 
 async def last_feed_day(session: AsyncSession, source: SourceId) -> date | None:

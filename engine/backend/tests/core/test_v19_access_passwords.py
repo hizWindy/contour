@@ -188,6 +188,7 @@ async def test_role_ladder_platform_admin_vs_admin_for_admin_settings_and_team_t
         ("GET", "/api/v1/sources", None),
         ("POST", "/api/v1/sources/property_daily/check", None),
         ("POST", "/api/v1/sources/property_daily/resume", None),
+        ("GET", "/api/v1/sources/newsletters", None),  # PLAN-V34 T3-4
         ("GET", "/api/v1/coresignal/usage", None),  # PLAN-V30 T1-2
         ("GET", "/api/v1/hubspot/summary", None),
         ("GET", "/api/v1/hubspot/status", None),
@@ -227,6 +228,7 @@ async def test_role_ladder_platform_admin_vs_admin_for_admin_settings_and_team_t
             ("GET", "/api/v1/settings", None),
             ("GET", "/api/v1/ai/tasks", None),  # PLAN-V31 T1-5
             ("GET", "/api/v1/sources", None),
+            ("GET", "/api/v1/sources/newsletters", None),  # PLAN-V34 T3-4
             ("GET", "/api/v1/hubspot/owners", None),
             ("GET", "/api/v1/lead-finder/tests", None),
         ):

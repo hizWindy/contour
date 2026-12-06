@@ -108,6 +108,13 @@ class Found(BaseModel):
     # PLAN-V29 T1-1: Claude says the only news is that it has already picked its next office. False
     # for a company a property tool's feed or the rivals table brought in
     office_news_only: bool = False
+    # What found it (PLAN-V34 T2-4, `found_by.py`): a search's industry (None: a sign's search),
+    # its place (the city, or "Australia"), its sweep, and its job id in the search log, set when
+    # the slice is logged. None or 1 for a company a feed, Core Signal or the rivals brought in.
+    industry: str | None = None
+    place: str | None = None
+    sweep: int = 1
+    job_id: str | None = None
 
     @property
     def dated(self) -> bool:
@@ -365,6 +372,9 @@ def check_candidates(
                 published=published,
                 slice_id=slice_.id,
                 office_news_only=company.office_news_only is True,
+                industry=slice_.industry,
+                place=slice_.city,
+                sweep=slice_.sweep,
             )
         )
 
