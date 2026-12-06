@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 OUTLETS_FILE = Path(__file__).with_name("outlets.yaml")
 OutletKind = Literal["national", "city", "growth", "trade", "property"]
 ADDRESS_MAX = 500
+COVERS_MAX = 80  # what an outlet covers: a city or an industry
 
 
 def is_https(address: str) -> bool:
@@ -44,7 +45,10 @@ class Outlet(BaseModel):
     name: str = Field(min_length=1, max_length=80, description="As the outlet writes it")
     kind: OutletKind
     covers: str | None = Field(
-        None, min_length=1, max_length=80, description="The city or industry. None: Australia"
+        None,
+        min_length=1,
+        max_length=COVERS_MAX,
+        description="The city or industry. None: Australia",
     )
     rss: str | None = Field(None, max_length=ADDRESS_MAX, description="https only. None: TBC")
     terms: str | None = Field(None, max_length=ADDRESS_MAX, description="Its terms of use page")

@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from core.claude.client import ClaudeError, Reply, Thinking, WebTools
 from core.claude.daily import DailyLimitReached
 from core.claude.forms import form_schema, form_size
-from core.claude.pricing import PRICES, Usage
+from core.claude.pricing import PRICES, Price, Usage
 from core.config import ClaudeModel, Settings
 from core.hubspot import writer
 from core.hubspot.models import HubSpotWrite
@@ -199,6 +199,27 @@ def test_it_asks_the_engines_cheapest_model_at_low_effort() -> None:
     assert MODEL == "claude-haiku-5-5"
     assert all(price(MODEL) <= price(model) for model in get_args(ClaudeModel))
     assert find.EFFORT == "low"
+
+
+def test_the_cap_keeps_free_what_the_dearest_model_could_cost(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """T3-5: the client lets a dearer model answer when the cheapest declines (`fallbacks`), so
+    the reserve is the longest request priced at the dearest model, worked out from the limits."""
+    worst = find.worst_cost_usd(SIGNS)
+    # About 30,000 tokens in at US$5 a million and 8,000 out at US$25: about US$0.35
+    assert Decimal("0.30") <= worst <= Decimal("0.40")
+    assert worst == worst.quantize(Decimal("0.01"))  # rounded up to the cent
+    cheapest = (30_000 * PRICES[MODEL].input + 8_000 * PRICES[MODEL].output) / 1_000_000
+    assert worst > 10 * cheapest  # the old reserve, US$0.05, was sized for the cheapest
+    assert len(find.longest_request(SIGNS)) > ITEMS_MAX * (300 + 500)  # every item at its longest
+
+    dearer = Price(Decimal(10), Decimal(50), Decimal(1))  # twice the dearest today
+    monkeypatch.setitem(PRICES, "claude-made-up", dearer)  # the table `find` reads
+    assert find.worst_cost_usd(SIGNS) > 2 * worst - Decimal("0.02")  # a dearer model raises it
+    monkeypatch.delitem(PRICES, "claude-made-up")
+    monkeypatch.setattr(find, "ITEMS_MAX", 10)
+    assert find.worst_cost_usd(SIGNS) < worst  # fewer items lower it
 
 
 def test_the_answer_form_is_small_strict_and_every_field_is_asked_for() -> None:
@@ -503,6 +524,34 @@ async def test_at_the_days_cap_claude_is_not_asked_and_the_log_says_so(
 
     raised = await run_find(session_factory, claude, newsletters_cap_usd=Decimal("2"))
     assert raised.companies == 1 and len(claude.asked) == 1  # a higher limit lets it read
+
+
+@db
+async def test_the_cap_stops_it_when_a_dearer_model_could_go_over(session_factory: Factory) -> None:
+    """T3-5: US$0.70 spent of US$1 leaves room for the cheapest model, but not for the dearest,
+    which may answer instead. So Claude isn't asked."""
+    await add_items(session_factory, news(GROWTH, "Northwind Robotics to create 200 jobs", 1))
+    async with session_factory.begin() as session:
+        log_reply(
+            session,
+            await NewsClaude(cost=Decimal("0.70")).ask(
+                system="", prompt="<items>\n\n</items>", form=NewsCompanies
+            ),
+            app="core",
+            step="newsletters",
+        )
+    claude = NewsClaude(says=[Says("Northwind", "Northwind Robotics", "fast_growth")])
+    assert (
+        Decimal("0.70") + Decimal("0.05")
+        <= Decimal(1)
+        < Decimal("0.70") + find.worst_cost_usd(SIGNS)
+    )
+
+    assert (await run_find(session_factory, claude)).stopped == "cap"
+    assert claude.asked == []
+    room = Decimal("0.70") + find.worst_cost_usd(SIGNS)
+    assert (await run_find(session_factory, claude, newsletters_cap_usd=room)).stopped is None
+    assert len(claude.asked) == 1  # with room for the worst, it reads
 
 
 @db

@@ -26,7 +26,7 @@ from core.config import Settings
 from core.schedules.calc import Cadence
 from core.schedules.core_jobs import CORE_JOBS
 from core.schedules.jobs import JobContext, JobSettingsError, JobSkipped
-from core.sources.newsletters import jobs, read
+from core.sources.newsletters import find, jobs, read
 from core.sources.newsletters.find import Sign
 from core.sources.newsletters.listing import FILE_PROBLEM
 from core.sources.newsletters.outlets import (
@@ -505,10 +505,14 @@ def test_the_job_is_off_by_default_weekday_mornings_at_630_and_has_no_choices() 
         jobs.check_settings({"outlets": ["startup_daily"]})
 
 
+# The most one read may cost with the made-up project's one sign (T3-5): about US$0.36
+RESERVE = str(find.worst_cost_usd([Sign("fast_growth", "Fast growth")]))
+
+
 @pytest.mark.parametrize(
     ("spent", "typical", "worst", "left"),
     [
-        ("0", "0.01", "0.05", "1"),  # about a cent, at most the reserve for one request
+        ("0", "0.01", RESERVE, "1"),  # about a cent, at most what a dearer model could cost
         ("0.97", "0.01", "0.03", "0.03"),  # near the day's limit: at most what is left
         ("1.20", "0", "0", "0"),  # past it: the files are still read, free
     ],
