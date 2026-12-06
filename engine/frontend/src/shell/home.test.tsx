@@ -619,6 +619,28 @@ describe('the Deals card on Home (PLAN-V33 T5-1)', () => {
     expect(dealsCard()).not.toHaveTextContent('Nothing new')
     expect(dealsCard().querySelector('[data-slot="status-line"]')).toBeNull()
   })
+
+  it('has no line when the list says why it is empty, like an account with no HubSpot owner (T5-5)', async () => {
+    const calls = stubBackend({
+      deals: {
+        items: [],
+        total: 0,
+        limit: 1,
+        offset: 0,
+        sentence:
+          'Your account has no HubSpot user, so Me is empty. Everyone shows all active deals.',
+      },
+    })
+    renderHome()
+    await vi.waitFor(() => {
+      expect(calls.some((call) => call.path === '/api/v1/companies/deals')).toBe(true)
+    })
+    await vi.waitFor(() => {
+      expect(dealsCard().querySelector('[data-slot="status-room"]')).toBeNull()
+    })
+    expect(dealsCard()).not.toHaveTextContent('Nothing new')
+    expect(dealsCard().querySelector('[data-slot="status-line"]')).toBeNull()
+  })
 })
 
 describe('Runs and cost on Home', () => {

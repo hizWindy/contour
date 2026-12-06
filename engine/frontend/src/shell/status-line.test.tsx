@@ -5,7 +5,7 @@
  */
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { countOf, statusOf, type StatusFact, type StatusWords } from './status-facts'
+import { countOf, listCount, statusOf, type StatusFact, type StatusWords } from './status-facts'
 import { StatusLine } from './status-line'
 
 const DEALS: StatusWords = {
@@ -76,6 +76,22 @@ describe('a status line (choice 33)', () => {
     expect(
       countOf<typeof page>({ data: undefined, isError: false }, (data) => data.total),
     ).toBeUndefined()
+  })
+
+  it('can’t count a list that is empty and says why, so it has no line (T5-5)', () => {
+    const why = 'Your account has no HubSpot user, so Me is empty.'
+    expect(listCount(0, why)).toBeNull()
+    expect(listCount(0, null)).toBe(0)
+    expect(listCount(0, '')).toBe(0)
+    expect(listCount(2, why)).toBe(2)
+    const empty = { total: 0, sentence: why }
+    expect(
+      statusOf([
+        fact(
+          countOf({ data: empty, isError: false }, (data) => listCount(data.total, data.sentence)),
+        ),
+      ]),
+    ).toEqual({ kind: 'none' })
   })
 })
 

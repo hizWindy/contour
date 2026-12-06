@@ -10,7 +10,7 @@ import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
 import type { Today } from '@/api/types'
 import { meeting, TEST_NOW, today } from '@/apps/assistant/today/fixtures'
-import { picksPage, THREE_PICKS } from '@/apps/research/test-accounts'
+import { noPicks, picksPage, THREE_PICKS } from '@/apps/research/test-accounts'
 import { reportPage, reportRow, runningRow, signedInAs } from '@/apps/research/test-reports'
 import type { Feature } from '@/auth/can'
 import { MODULES } from '@/modules'
@@ -195,6 +195,16 @@ describe('Companies’ line', () => {
     const calls = mockApi({ [ROUTES.picks]: failed, [ROUTES.preps]: [{ id: 1 }] })
     await expectNoLine(renderLine('companies'), calls, 2)
   })
+
+  it('has no line, never "Nothing new", when the picks say why there are none (T5-5)', async () => {
+    const calls = mockApi({
+      [ROUTES.picks]: noPicks(
+        'Your account has no HubSpot user, so it owns no HubSpot companies to pick from.',
+      ),
+      [ROUTES.preps]: [],
+    })
+    await expectNoLine(renderLine('companies'), calls, 2)
+  })
 })
 
 describe('Research’s line', () => {
@@ -265,6 +275,17 @@ describe('Deals’ line', () => {
 
   it('has no line when the deals can’t be read', async () => {
     const calls = mockApi({ [ROUTES.deals]: failed })
+    await expectNoLine(renderLine('deals'), calls, 1)
+  })
+
+  it('has no line, never "Nothing new", when the list says why it is empty (T5-5)', async () => {
+    const calls = mockApi({
+      [ROUTES.deals]: {
+        ...deals(0),
+        sentence:
+          "Your account isn't linked to a HubSpot owner yet, so Me is empty. Everyone shows all active deals.",
+      },
+    })
     await expectNoLine(renderLine('deals'), calls, 1)
   })
 })
