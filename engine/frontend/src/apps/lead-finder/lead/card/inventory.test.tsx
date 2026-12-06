@@ -135,8 +135,17 @@ const INVENTORY = {
   'facts.boosters': { probe: /Raised A\$4M from its partners/, places: ['why'] },
 
   // People and what to say
-  'facts.decision_makers': { probe: /Jo Sample/, places: ['strip', 'who'] },
-  signalhire_people: { probe: /Pat Example/, places: ['who'] },
+  // Who to call's one list (T5-5, choice 36): a row a person from the four sources below.
+  people: { probe: /Jo Sample/, places: ['strip', 'who'] },
+  'facts.decision_makers': {
+    partOf: 'people',
+    why: "The people public pages name, in Who to call's one list.",
+  },
+  signalhire_people: { partOf: 'people', why: "Signal Hire's senior people, in the one list." },
+  signalhire_movers: {
+    partOf: 'people',
+    why: "Signal Hire's people who run a move, in the one list.",
+  },
   contact_role: { probe: /Head of Property/, places: ['strip', 'who'] },
   contact_roles: { probe: /Managing Partner, Workplace Lead/, places: ['who'] },
   'facts.fitout_contractors': { probe: /Harbour Fitouts/, places: ['who'] },
@@ -247,6 +256,8 @@ const INVENTORY = {
   from_hubspot: { probe: /HubSpot lists 41 contacts/, places: ['facts'] },
   from_signalhire: { probe: /Signal Hire lists 46 people/, places: ['facts'] },
   signalhire_company: { probe: /NORTHWIND ADVISORY/, places: ['facts'] },
+  // Core Signal's record (T5-5, choice 33). Its senior people are in Who to call's list.
+  coresignal_company: { probe: /51-200 employees/, places: ['facts'] },
   form_failed: { probe: /Facts missing\./, places: ['warnings'], variant: 'formFailed' },
 
   // HubSpot

@@ -26,8 +26,26 @@ likely names listed here (TBC with T1-4).
 
 A job ad keeps its title, city, country, day posted, department, seniority and its company's
 website. Never its text, which can name a recruiter or hold contact details.
+
+**The company's own details** (PLAN-V34 T5-1, choices 33 and 34), from the same read, at no extra
+credit (TBC: PLAN-V30 T1-4's read at the laptop confirms the names and the price). The company
+read asks for `DETAIL_FIELDS` too, and `read_record(..., details=True)` reads them into
+`GrowthRecord.details` (`CompanyDetails`):
+- the industry, a short description (every email and phone in it blanked), the founded year, the
+  size range, and private or public;
+- the main phone and the general email (a reception, like info@): company details, not a
+  person's (TBC with Levi, L3). An email is kept only when it is a shared mailbox (`MAILBOXES`),
+  and a number only when it isn't a mobile, so a person's own never gets in;
+- every office: city, state, country, and whether it is the head office. No street;
+- its current senior people (`CompanyLeader`): the name, the job title and since when, from the
+  key executives and the new arrivals, less anyone who left. Never a profile link, an email or
+  a phone: the read gives none of a person's.
+`details` is never written out (`exclude`): a snapshot, an alert and the monthly tracking keep
+company numbers only, as before. Only the Lead Finder's saved copy keeps the details, for
+`coresignal_details_fresh_days` (30), and the lead card shows them. They never go to Claude.
 """
 
+import re
 from collections.abc import Callable, Iterable
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -36,6 +54,7 @@ from typing import Any, Final, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from core.coresignal.errors import CoreSignalError
+from core.hubspot.meetings import without_contact_details
 
 # --- What is asked for --------------------------------------------------------------------------
 
@@ -66,6 +85,22 @@ MORE_FIELDS: Final = (
     "key_executive_departures",
     "company_locations_full",
     "funding_rounds",
+)
+# PLAN-V34 T5-1 (choices 33 and 34): the company's own details and its current senior people, in
+# the core record, so the read still costs 14 credits. TBC: the names follow Core Signal's
+# multi-source company data dictionary as far as we know it; PLAN-V30 T1-4's read at the laptop
+# confirms them. If Core Signal refuses them (a 400 or 422, never charged), the client asks once
+# more without them, so a wrong name here can't stop the growth numbers.
+DETAIL_FIELDS: Final = (
+    "industry",
+    "description",
+    "founded_year",
+    "size_range",
+    "type",
+    "is_public",
+    "company_phone_numbers",  # the company's own numbers: only a main line is kept
+    "company_emails",  # the company's own addresses: only a shared mailbox is kept
+    "key_executives",  # name, job title and since when; never a profile, email or phone
 )
 # A job ad's fields (the docs' names, TBC). Never `description`.
 JOB_FIELDS: Final = (
@@ -104,8 +139,50 @@ ROUND_KEYS: Final = ("name", "round_name", "funding_round_name", "round_type", "
 ANNOUNCED_KEYS: Final = ("announced_date", "announced_on", "date")
 AMOUNT_KEYS: Final = ("amount_raised", "amount", "money_raised")
 CURRENCY_KEYS: Final = ("amount_raised_currency", "currency", "money_raised_currency")
+# PLAN-V34 T5-1's part keys (TBC with T1-4)
+NAME_KEYS: Final = ("member_full_name", "full_name", "name")
+PERSON_ID_KEYS: Final = ("member_id", "employee_id", "id")
+SINCE_KEYS: Final = (
+    "member_position_start_date",
+    "position_start_date",
+    "start_date",
+    "date_from",
+    "arrival_date",
+)
+NUMBER_KEYS: Final = ("phone_number", "number", "phone", "value")
+EMAIL_KEYS: Final = ("email", "address", "value")
+PUBLIC_TYPES: Final = frozenset({"public company", "public", "publicly held", "public listed"})
+PRIVATE_TYPES: Final = frozenset({"privately held", "private", "private company"})
+# The shared mailboxes a general email may be (TBC with Levi, L3): anything else may be a person's.
+MAILBOXES: Final = frozenset(
+    {
+        "admin",
+        "contact",
+        "contactus",
+        "enquiries",
+        "enquiry",
+        "hello",
+        "info",
+        "inquiries",
+        "inquiry",
+        "mail",
+        "office",
+        "reception",
+        "sales",
+        "service",
+        "support",
+        "team",
+    }
+)
+MAX_LEADERS: Final = 10  # the most current senior people kept from one read (TBC)
+DESCRIPTION_CHARS: Final = 600
+_EMAIL_SHAPE: Final = re.compile(r"[a-z0-9._%+'-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+")
+_NUMBER_SHAPE: Final = re.compile(r"\+?[0-9 ().-]{6,24}")
+# An Australian mobile, which is a person's (04..., +61 4...): never kept as the main phone (TBC)
+_MOBILE: Final = re.compile(r"(?:61|0)4\d{8}")  # its digits only
 
 AustraliaScope = Literal["australia", "australia_new_zealand"]
+Ownership = Literal["private", "public"]
 
 
 # --- What is kept --------------------------------------------------------------------------------
@@ -143,6 +220,47 @@ class FundingRound(Kept):
     currency: str | None = Field(examples=["USD"])
 
 
+class CoreSignalOffice(Office):
+    """One of the company's offices on the lead card (PLAN-V34 T5-1): its own name in the API,
+    apart from the card's current office."""
+
+
+class CompanyLeader(Kept):
+    """One of the company's current senior people, as Core Signal's read names them (PLAN-V34
+    choice 34): the name, the job title and since when. Never a profile link, an email or a
+    phone."""
+
+    name: str = Field(examples=["Jo Sample"])
+    title: str | None = Field(examples=["Chief Operating Officer"])
+    since: date | None = Field(
+        None,
+        description="When they started in the job, or the month's first day. Empty if not known",
+    )
+    coresignal_id: int | None = Field(
+        None, description="Core Signal's id for the person, to look up a work email on a click"
+    )
+
+
+class CompanyDetails(Kept):
+    """The company's own details from Core Signal's read (PLAN-V34 choices 33 and 34). Each is
+    empty when the read doesn't hold it. The phone and the email are the company's (a main line
+    and a shared mailbox, TBC with Levi, L3), never a person's, and never go to Claude."""
+
+    industry: str | None = None
+    description: str | None = Field(None, description="Its own words, with no email or phone")
+    founded_year: int | None = None
+    size_range: str | None = Field(None, examples=["201-500 employees"])
+    ownership: Ownership | None = Field(None, description="private or public")
+    phone: str | None = Field(None, description="Its main phone, like a reception's")
+    email: str | None = Field(None, description="Its general email, like info@")
+    offices: tuple[CoreSignalOffice, ...] = Field(
+        default=(), description="Every office: city, state, country and the head office first"
+    )
+    leaders: tuple[CompanyLeader, ...] = Field(
+        default=(), description="Its current senior people, best known first"
+    )
+
+
 class GrowthRecord(Kept):
     """A company's numbers as Core Signal's record has them. A number is None, and a list empty,
     when the record doesn't hold it. Monthly lines run oldest first and keep 3 years."""
@@ -164,6 +282,9 @@ class GrowthRecord(Kept):
     leaders_left: tuple[LeaderMove, ...] = ()
     offices: tuple[Office, ...] = ()
     funding: tuple[FundingRound, ...] = ()  # newest first
+    # PLAN-V34 T5-1: the company's own details, read only for the Lead Finder's company read
+    # (`read_record(..., details=True)`). Never written out, so a snapshot never keeps them.
+    details: CompanyDetails | None = Field(None, exclude=True)
 
 
 class JobAd(Kept):
@@ -317,6 +438,16 @@ class _Record(_Reply):
     key_executive_departures: list[dict[str, Any]] = Field(default_factory=list)
     company_locations_full: list[dict[str, Any]] = Field(default_factory=list)
     funding_rounds: list[dict[str, Any]] = Field(default_factory=list)
+    # PLAN-V34 T5-1's details: kept raw here, read only by `_details`
+    industry: Any = None
+    description: Any = None
+    founded_year: Any = None
+    size_range: Any = None
+    type: Any = None
+    is_public: Any = None
+    company_phone_numbers: Any = None
+    company_emails: Any = None
+    key_executives: list[dict[str, Any]] = Field(default_factory=list)
 
     @field_validator("id", "company_id", mode="before")
     @classmethod
@@ -355,6 +486,7 @@ class _Record(_Reply):
         "key_executive_departures",
         "company_locations_full",
         "funding_rounds",
+        "key_executives",
         mode="before",
     )
     @classmethod
@@ -400,9 +532,10 @@ def _unreadable() -> CoreSignalError:
     )
 
 
-def read_record(data: dict[str, Any]) -> GrowthRecord:
+def read_record(data: dict[str, Any], *, details: bool = False) -> GrowthRecord:
     """The company numbers in one company answer (Enrich or Collect). Nothing else in it is
-    kept."""
+    kept, except the company's own details with `details` (PLAN-V34 T5-1: the company read
+    only), which are never written out."""
     try:
         record = _Record.model_validate(data)
     except ValidationError as error:
@@ -433,6 +566,7 @@ def read_record(data: dict[str, Any]) -> GrowthRecord:
         leaders_left=_moves(record.key_executive_departures, DEPARTURE_KEYS),
         offices=_offices(record.company_locations_full),
         funding=_rounds(record.funding_rounds),
+        details=_details(record) if details else None,
     )
 
 
@@ -581,6 +715,115 @@ def _rounds(items: list[dict[str, Any]]) -> tuple[FundingRound, ...]:
             found.append(round_)
     found.sort(key=lambda item: item.announced_on or date.min, reverse=True)
     return tuple(found[:MAX_KEPT])
+
+
+# --- PLAN-V34 T5-1: the company's own details ------------------------------------------------
+
+
+def _details(record: _Record) -> CompanyDetails:
+    """The company's own details: each one read leniently, and empty when it doesn't read."""
+    description = _text(record.description, DESCRIPTION_CHARS)
+    return CompanyDetails(
+        industry=_text(record.industry, TITLE_CHARS),
+        description=without_contact_details(description) if description else None,
+        founded_year=_year(record.founded_year),
+        size_range=_text(record.size_range, 40),
+        ownership=_ownership(record.type, record.is_public),
+        phone=_main_phone(record.company_phone_numbers),
+        email=_general_email(record.company_emails),
+        offices=tuple(
+            CoreSignalOffice.model_validate(office.model_dump())
+            for office in _offices(record.company_locations_full)
+        ),
+        leaders=_leaders(record),
+    )
+
+
+def _year(value: Any) -> int | None:
+    if isinstance(value, str) and value.strip().isdigit():
+        value = int(value.strip())
+    year = _whole(value)
+    return year if year is not None and 1700 <= year <= 2100 else None
+
+
+def _ownership(kind: Any, is_public: Any) -> Ownership | None:
+    """Private or public: from the company's type, like "Privately Held", else the public flag."""
+    text = _text(kind, 60)
+    if text is not None and text.casefold() in PUBLIC_TYPES:
+        return "public"
+    if text is not None and text.casefold() in PRIVATE_TYPES:
+        return "private"
+    if isinstance(is_public, bool):
+        return "public" if is_public else "private"
+    return None
+
+
+def _values(value: Any, keys: tuple[str, ...]) -> list[str]:
+    """The texts in a list (or one text): plain strings, or objects read by `keys`."""
+    items = value if isinstance(value, list) else [value]
+    found: list[str] = []
+    for item in items[:MAX_IN]:
+        text = _first(item, keys, _text) if isinstance(item, dict) else _text(item)
+        if text is not None:
+            found.append(text)
+    return found
+
+
+def _main_phone(value: Any) -> str | None:
+    """The first number that looks like a phone and isn't a mobile (a mobile is a person's)."""
+    for text in _values(value, NUMBER_KEYS):
+        digits = re.sub(r"\D", "", text)
+        if not _NUMBER_SHAPE.fullmatch(text) or not 6 <= len(digits) <= 15:
+            continue
+        if _MOBILE.fullmatch(digits):
+            continue
+        return text
+    return None
+
+
+def _general_email(value: Any) -> str | None:
+    """The first shared mailbox, like info@ or hello@. Any other address may be a person's."""
+    for text in _values(value, EMAIL_KEYS):
+        email = text.strip().casefold()
+        if not _EMAIL_SHAPE.fullmatch(email) or len(email) > 120:
+            continue
+        mailbox = email.split("@", 1)[0].split("+", 1)[0]
+        if re.sub(r"[^a-z]", "", mailbox) in MAILBOXES:
+            return email
+    return None
+
+
+def _leaders(record: _Record) -> tuple[CompanyLeader, ...]:
+    """The current senior people: the key executives, then the new arrivals not listed, less
+    anyone who left. The name, the job title, since when and Core Signal's id only. A name with
+    a digit or an @ in it isn't a name; each person once, at most MAX_LEADERS."""
+    left = {
+        name.casefold()
+        for item in record.key_executive_departures
+        if (name := _first(item, NAME_KEYS, lambda value: _text(value, TITLE_CHARS)))
+    }
+    found: dict[str, CompanyLeader] = {}
+    for item in [*record.key_executives, *record.key_executive_arrivals]:
+        name = _first(item, NAME_KEYS, lambda value: _text(value, TITLE_CHARS))
+        title = _first(item, TITLE_KEYS, lambda value: _text(value, TITLE_CHARS))
+        if (
+            name is None
+            or any(char.isdigit() for char in name)
+            or "@" in name
+            or (title is not None and ("@" in title or sum(map(str.isdigit, title)) >= 6))
+            or name.casefold() in left
+        ):
+            continue
+        since = _first(item, SINCE_KEYS, _day)
+        known = found.get(name.casefold())
+        if known is None:
+            person = _first(item, PERSON_ID_KEYS, _id)
+            found[name.casefold()] = CompanyLeader(
+                name=name, title=title, since=since, coresignal_id=person
+            )
+        elif known.since is None and since is not None:
+            found[name.casefold()] = known.model_copy(update={"since": since})
+    return tuple(list(found.values())[:MAX_LEADERS])
 
 
 def read_job(data: dict[str, Any]) -> JobAd:

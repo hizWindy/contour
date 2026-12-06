@@ -63,6 +63,7 @@ os.environ["POSTGRES_DB"] = f"leadfinder_test{TEST_DB_SUFFIX}"
 os.environ.setdefault("EMBEDDING_THREADS", "2")
 os.environ["SIGNALHIRE_API_KEY"] = ""  # whatever engine/.env holds, no test reaches Signal Hire
 os.environ["CORESIGNAL_API_KEY"] = ""  # nor Core Signal (PLAN-V29 T2-3)
+os.environ["ABN_LOOKUP_GUID"] = ""  # nor ABN Lookup (PLAN-V34 T6-2)
 os.environ["HUBSPOT_SERVICE_KEY"] = ""  # nor HubSpot
 os.environ["HUBSPOT_WRITE_ENABLED"] = "false"  # and nothing can write to it
 os.environ["HUBSPOT_SYNC_MAX_AGE_HOURS"] = "0"  # a test backend never syncs when it starts
@@ -109,6 +110,7 @@ TEST_TABLES = (
     "core.audit_log",
     "core.sessions",
     "core.user_prefs",  # PLAN-V30 T3-1
+    "core.contact_clicks",  # PLAN-V34 T5-3
     "core.users",
     "lead_finder.rivals",
     "lead_finder.leads",
@@ -137,6 +139,7 @@ TEST_TABLES = (
     "core.source_reads",
     "core.source_state",
     "core.newsletter_items",  # PLAN-V34 T3-2
+    "core.abn_lookups",  # PLAN-V34 T6-2
 )
 LANGGRAPH_SCHEMA = "langgraph"
 CHECKPOINT_SETUP_LOCK = 7_244_001  # a Postgres advisory lock key: one saver.setup() at a time

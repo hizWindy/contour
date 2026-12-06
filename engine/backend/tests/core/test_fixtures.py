@@ -38,8 +38,10 @@ from apps.companies.tables import (
     ScriptStyle,
 )
 from apps.lead_finder.tables import CoreSignalDetails, Lead, Rival, SignalHireDetails
+from core.abn.models import AbnAnswer
 from core.auth.models import AuditEntry, User, UserSession
 from core.config import get_settings
+from core.contacts.models import ContactClick
 from core.coresignal.models import CompanyGrowth, CoreSignalCall, CoreSignalChange
 from core.data.models import AdminEdit
 from core.hubspot.models import (
@@ -185,6 +187,12 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
                     title="Northwind Advisory to double its Perth team",
                     link="https://news.example.test/northwind-advisory",
                 ),
+                AbnAnswer(  # PLAN-V34 T6-2: a name search with no sure match
+                    kind="name",
+                    asked="northwindadvisory|WA",
+                    state="WA",
+                    read_at=datetime.now(UTC),
+                ),
             ]
         )
         await db_session.flush()
@@ -197,6 +205,15 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
                 ),
                 AuditEntry(event="sign_in", user_id=person.id),
                 UserPref(user_id=person.id, key="dashboards.star", value="bd"),  # PLAN-V30
+                ContactClick(  # PLAN-V34 T5-3: never the email or the phone
+                    user_id=person.id,
+                    app="lead_finder",
+                    ref=str(uuid.uuid4()),
+                    company="Northwind Advisory",
+                    kind="email",
+                    status="found",
+                    credits=10,
+                ),
                 HubSpotOffice(hubspot_company_id="1", label="Melbourne"),
                 HubSpotContact(hubspot_id="c1", hubspot_company_id="1", name="Pat Lee"),
                 HubSpotCall(hubspot_id="k1", hubspot_company_id="1", note="A call."),

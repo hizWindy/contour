@@ -1,6 +1,7 @@
 """The connection check (PLAN-V5 B2) and each project's readiness (B3), on the fake HubSpot.
 PLAN-V17 T1-3: a probe for calls, notes, tasks and meetings each, one for logging them, and the
-scopes HubSpot asks for when one is missing."""
+scopes HubSpot asks for when one is missing. PLAN-V34 T5-4: the same row tries a contact too,
+and says so when HubSpot refuses only that, without changing the row's state."""
 
 import re
 
@@ -8,6 +9,8 @@ import pytest
 
 from core.hubspot.check import (
     ACTIVITY_WRITE_SCOPE,
+    CONTACTS_REFUSED,
+    CONTACTS_WRITE_SCOPE,
     DEALS_WRITE_SCOPE,
     KNOWN_SCOPES,
     MISSING_DETAIL,
@@ -128,9 +131,41 @@ async def test_logging_calls_tasks_and_notes_is_yes_only_when_all_three_may_be_w
     monkeypatch.setattr(fake, "probe_write_scope", probe)
     found = scope(await check_connection(fake), ACTIVITY_WRITE_SCOPE)
     assert (found.access, found.state) == ("write", expected)
-    assert found.label == "Log calls, tasks and notes (HubSpot's scope name TBC)"
-    assert {"probe_calls", "probe_notes", "probe_tasks"} <= set(fake.calls)
+    assert found.label == (
+        "Log calls, tasks and notes, and save people as contacts (HubSpot's scope name TBC)"
+    )
+    assert {"probe_calls", "probe_notes", "probe_tasks", "probe_contacts"} <= set(fake.calls)
     assert not any(call.startswith(("create", "update")) for call in fake.calls)
+
+
+@pytest.mark.parametrize(
+    ("answers", "state", "detail"),
+    [
+        ((True, True, True, False), "yes", CONTACTS_REFUSED),  # call notes go on
+        ((True, True, True, True), "yes", None),
+        ((True, False, True, False), "no", MISSING_DETAIL),
+        ((True, None, True, False), "unknown", "HubSpot's answer didn't say either way."),
+        ((True, True, True, None), "yes", None),
+    ],
+)
+async def test_a_contact_refused_on_its_own_is_said_and_never_changes_the_rows_state(
+    answers: tuple[bool | None, ...],
+    state: str,
+    detail: str | None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """PLAN-V34 T5-4: contacts share the row's scope name. Call notes wait while the row says no,
+    so a contact HubSpot refuses on its own only adds words, for the admin."""
+    fake = FakeHubSpot()
+    given = dict(zip(("calls", "notes", "tasks", "contacts"), answers, strict=True))
+
+    async def probe(what: WriteScopeProbe) -> bool | None:
+        return given.get(what, True)
+
+    monkeypatch.setattr(fake, "probe_write_scope", probe)
+    assert CONTACTS_WRITE_SCOPE == ACTIVITY_WRITE_SCOPE  # one row answers for both
+    found = scope(await check_connection(fake), CONTACTS_WRITE_SCOPE)
+    assert (found.state, found.detail) == (state, detail)
 
 
 async def test_the_fake_key_logs_activities_once_it_has_the_scope() -> None:

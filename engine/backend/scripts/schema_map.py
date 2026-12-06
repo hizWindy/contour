@@ -107,6 +107,18 @@ PURPOSE = {
         'numbers kept, and its big moves, which make "Jump on this now". Company numbers and '
         "job titles only, never a person."
     ),
+    "core.contact_clicks": (
+        "The click log of Get email and Get phone (PLAN-V34): who asked, when, the project and "
+        "its own reference (a lead's id), the company's name, the kind, how it went and the "
+        "credits. A month's credits of each kind are counted from it for its cap. Never the email, "
+        "the phone or the person's name."
+    ),
+    "core.abn_lookups": (
+        "ABN Lookup's answers (PLAN-V34 T6-2), each used again for a month: an ABN's record "
+        "(kind abn: the official name, active or cancelled and since when, the entity type and "
+        "the state) and a search by name in one state (kind name: the ABN it matched, or none). "
+        "Public register data about a business, with no contact details."
+    ),
     "core.hubspot_companies": (
         "Our copy of HubSpot's companies, from the sync (source api) or an export upload "
         "(source export)."
@@ -235,6 +247,25 @@ COLUMN_NOTES = {
     "core.newsletter_items.checked_at": (
         "When Claude read its headline for companies. Empty until then, so a missed item is read "
         "the next time."
+    ),
+    "core.contact_clicks.user_id": "Who asked. Empty where sign-in is off, or once removed.",
+    "core.contact_clicks.ref": "The project's own reference, like the lead's id.",
+    "core.contact_clicks.status": (
+        "asked (a phone's answer not in yet), found, none (nothing found) or failed."
+    ),
+    "core.contact_clicks.credits": (
+        "What it cost: its price while asked, when found, or when it may have been charged; else 0."
+    ),
+    "core.abn_lookups.asked": (
+        'An ABN\'s 11 digits (kind abn), or a name as compared and a state, like "northwind|VIC" '
+        "(kind name)."
+    ),
+    "core.abn_lookups.abn": (
+        "The ABN the answer is about. Empty: the ABR has no such ABN, or the name search found no "
+        "sure match."
+    ),
+    "core.abn_lookups.status_since": (
+        "When the status began: for an active ABN, when it became active (the years trading)."
     ),
     "core.hubspot_companies.source": '"api" from the sync, "export" from an upload.',
     "core.hubspot_deals.stage": "The stage's label from its pipeline, never guessed from the id.",

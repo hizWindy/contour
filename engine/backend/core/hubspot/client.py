@@ -25,7 +25,9 @@ What it does for every caller, so no project needs its own copy:
 - **Links** (PLAN-V17 T1-3): a new call, task, note or meeting is linked to its company, person
   and deal in the same request that makes it, with HubSpot's own number for each pair
   (`LINK_TYPES`). A pair that isn't in the table is refused before anything is sent. `linked`
-  reads the links of many records at once, 100 at a time.
+  reads the links of many records at once, 100 at a time. A new contact is linked to its company
+  the same way, and `add_link` links a record HubSpot has already, like a contact it found by its
+  email (PLAN-V34 T5-4).
 - **Owners' emails** (PLAN-V17 T1-4): `owners` keeps an owner's id and name, never the email.
   `owner_emails` gives the active owners' emails, only so the sync can match accounts to owners
   in memory (`core.hubspot.owners`). The emails are never saved, logged or shown.
@@ -71,8 +73,10 @@ MAX_DETAIL_CHARS = 300
 # (PLAN-V17).
 ObjectType = Literal["companies", "deals", "notes", "contacts", "calls", "tasks", "meetings"]
 # What `probe_write_scope` can try: a record kind (a change to record 0), or a list. deals: filling
-# a deal's empty fields (PLAN-V29 T5-4).
-WriteScopeProbe = Literal["companies", "deals", "lists", "calls", "notes", "tasks", "meetings"]
+# a deal's empty fields (PLAN-V29 T5-4). contacts: saving a person (PLAN-V34 T5-4).
+WriteScopeProbe = Literal[
+    "companies", "deals", "lists", "calls", "notes", "tasks", "meetings", "contacts"
+]
 # The kinds of record a new record can be linked to when it is made.
 LinkKind = Literal["companies", "contacts", "deals"]
 # Searches that are reads: HubSpot uses POST for them, so the method alone can't say.
@@ -108,6 +112,10 @@ LINK_TYPES: Mapping[tuple[ObjectType, LinkKind], int] = MappingProxyType(
         ("meetings", "contacts"): 200,
         ("meetings", "companies"): 188,
         ("meetings", "deals"): 212,
+        # A new contact and its company (PLAN-V34 T5-4): HubSpot's unlabelled "contact to
+        # company", from HubSpot's list of link numbers (TBC at the laptop, S1). Not the primary
+        # label (1): HubSpot makes a contact's first company its primary one by itself (TBC).
+        ("contacts", "companies"): 279,
     }
 )
 PRIMARY_COMPANY_LABEL = "Primary"
@@ -397,6 +405,12 @@ class HubSpot(Protocol):
     ) -> HubSpotObject: ...
 
     async def add_to_list(self, list_id: str, record_ids: Sequence[str]) -> None: ...
+
+    async def add_link(self, object_type: ObjectType, object_id: str, link: Link) -> None:
+        """Links a record HubSpot has to another, with HubSpot's default link for the pair, like
+        a contact to a company (PLAN-V34 T5-4). Linking twice changes nothing. Raises
+        `ValueError` for a pair `LINK_TYPES` doesn't list, before anything is sent."""
+        ...
 
     async def probe_write_scope(self, what: WriteScopeProbe) -> bool | None:
         """Whether the key may write `what`: True, False, or None when HubSpot's answer says
@@ -1025,6 +1039,16 @@ class HttpHubSpot:
         path = self._path("crm/lists", f"/{_id(list_id)}/memberships/add")
         await self._call("PUT", path, body=[_id(record) for record in record_ids])
 
+    async def add_link(self, object_type: ObjectType, object_id: str, link: Link) -> None:
+        # HubSpot's batch link with its default type for the pair (TBC at the laptop, S1). The
+        # pair and the ids are checked first, so nothing is sent for a bad one, writing on or off.
+        if (object_type, link.kind) not in LINK_TYPES:
+            raise ValueError(f"no HubSpot link number from {object_type!r} to {link.kind!r}")
+        body = {"inputs": [{"from": {"id": _id(object_id)}, "to": {"id": _id(link.id)}}]}
+        self._check_writes()
+        path = self._path("crm/associations", f"/{object_type}/{link.kind}/batch/associate/default")
+        _link_answer(await self._call("POST", path, body=body))
+
     async def probe_write_scope(self, what: WriteScopeProbe) -> bool | None:
         body: Any
         if what == "lists":
@@ -1219,6 +1243,20 @@ def _associations(object_type: ObjectType, links: Iterable[Link]) -> list[dict[s
             },
         )
     return list(found.values())
+
+
+def _link_answer(data: Any) -> None:
+    """A batch link's answer: an error in it (HubSpot answers 207 for one) means HubSpot didn't
+    make the link. Only its category is repeated, never its message."""
+    errors = data.get("errors") if isinstance(data, dict) else None
+    if not errors:
+        return
+    first = errors[0] if isinstance(errors, list) else None
+    category = str(first.get("category") or "") if isinstance(first, dict) else ""
+    raise HubSpotRejected(
+        "HubSpot didn't accept the request",
+        f"It didn't make the link ({category or 'an error'}).",
+    )
 
 
 def _targets(found: Iterable[_AssocTarget]) -> tuple[Association, ...]:

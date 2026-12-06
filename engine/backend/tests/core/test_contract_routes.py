@@ -198,6 +198,7 @@ ROUTES = [
     ("GET", f"{API}/sources/newsletters"),  # Admin's newsletters list (PLAN-V34 T3-4)
     ("GET", f"{API}/coresignal/usage"),  # Core Signal's credits, for Admin (PLAN-V30 T1-2)
     ("POST", f"{API}/coresignal/changes/{{secret}}"),  # its change alerts, off (PLAN-V30 T2-5)
+    ("POST", f"{API}/signalhire/person/{{secret}}"),  # Get phone's answer, off (PLAN-V34 T5-3)
     ("POST", f"{API}/hubspot/import"),
     ("GET", f"{API}/hubspot/summary"),
     ("POST", f"{API}/hubspot/profiles/rebuild"),
@@ -233,6 +234,12 @@ ROUTES = [
     ("POST", f"{LF}/leads/hubspot/send-many"),
     ("GET", f"{LF}/leads/{{lead_id}}/profile"),  # PLAN-V16 T1-10
     ("GET", f"{LF}/watchlist"),
+    # Get email and Get phone, off until Levi's OK (PLAN-V34 T5-3)
+    ("GET", f"{LF}/contacts"),
+    ("POST", f"{LF}/leads/{{lead_id}}/contacts/email"),
+    ("POST", f"{LF}/leads/{{lead_id}}/contacts/phone"),
+    ("POST", f"{LF}/leads/{{lead_id}}/contacts/hubspot"),  # Save to HubSpot (PLAN-V34 T5-4)
+    ("GET", f"{LF}/contacts/phone/{{request_id}}"),
     ("GET", f"{LF}/review/{{run_id}}"),
     ("POST", f"{LF}/review/status"),
     ("POST", f"{LF}/review/send"),
@@ -421,12 +428,22 @@ def test_a_field_with_a_default_is_still_required_in_an_answer(schema: dict[str,
     # the website's own counts were written before them. The API always sends them. So are T2-2's
     # industries in the Start page's defaults, T2-3's growth numbers on the lead card,
     # PLAN-V30 T1-1's growth_problem and growth_state beside them, PLAN-V32 T3-2's
-    # who_they_are, and PLAN-V34's Reset and Delete fields and test spend on a run.
+    # who_they_are, PLAN-V34's Reset and Delete fields and test spend on a run, PLAN-V34
+    # T5-1's Core Signal details and T5-2's people, and T6-2's ABN Lookup record.
     later = {
         "RunOut": {"reset_at", "reset_by_name", "deleted_at", "deleted_by_name", "test_spend"},
         "RunCounts": {"past_stage_before", "past_stage_after"},
         "LeadFinderRunParams": {"industries"},
-        "LeadCard": {"growth", "growth_problem", "growth_state", "who_they_are"},
+        "LeadCard": {
+            "growth",
+            "growth_problem",
+            "growth_state",
+            "who_they_are",
+            "coresignal_company",
+            "signalhire_movers",
+            "people",
+            "abn",  # PLAN-V34 T6-2
+        },
         "SettingField": {"nullable"},  # PLAN-V30 choice 5: a target that may be blank
     }
     for name in ("RunOut", "RunCaps", "RunCounts", "RunEstimate", "SettingField", "ImportResult"):

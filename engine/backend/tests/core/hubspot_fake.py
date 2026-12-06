@@ -34,6 +34,10 @@ touches no real data. It follows the `HubSpot` protocol (core/hubspot/client.py)
   wants that refusal queues it in `fail["linked_deals_contacts"]`.
 - A deal's fields are written with the deals write scope (PLAN-V29 T5-4, `DEALS_WRITE_SCOPE`).
   The fake key starts without it, as Contour's did on 15 Nov 2026 (A4): `grant_deal_writes`.
+- Contacts (PLAN-V34 T5-4) are made and linked with the contacts write scope
+  (`CONTACTS_WRITE_SCOPE`, which `grant_writes` gives). Like HubSpot, it keeps one contact an
+  email: a new contact with an email it has already is refused (409 CONFLICT). `add_link` links a
+  record it has to another, once, both ways as `linked` reads them.
 """
 
 import fnmatch
@@ -43,7 +47,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import count
 
-from core.hubspot.check import ACTIVITY_WRITE_SCOPE, DEALS_WRITE_SCOPE
+from core.hubspot.check import ACTIVITY_WRITE_SCOPE, CONTACTS_WRITE_SCOPE, DEALS_WRITE_SCOPE
 from core.hubspot.client import (
     LINK_TYPES,
     PAGE_SIZE,
@@ -185,6 +189,8 @@ def deal_definitions(leave_out: Sequence[str] = ()) -> list[PropertyInfo]:
 def _write_scope(object_type: str) -> str:
     if object_type == "deals":
         return DEALS_WRITE_SCOPE
+    if object_type == "contacts":
+        return CONTACTS_WRITE_SCOPE
     return ACTIVITY_WRITE_SCOPE if object_type in ACTIVITY_WRITES else "crm.objects.companies.write"
 
 
@@ -528,6 +534,16 @@ class FakeHubSpot:
         links: Sequence[Link] = (),
     ) -> HubSpotObject:
         self._write(f"create_{object_type}", _write_scope(object_type))
+        email = (properties.get("email") or "").strip().casefold()
+        if (
+            object_type == "contacts"
+            and email
+            and any(
+                (record.properties.get("email") or "").strip().casefold() == email
+                for record in self.contacts.values()
+            )
+        ):  # HubSpot keeps one contact an email
+            raise HubSpotRejected("HubSpot didn't accept the request", "It answered 409 CONFLICT.")
         wanted: dict[tuple[str, str], None] = {}  # (kind, id), each once, in the order given
         for link in links:
             if (object_type, link.kind) not in LINK_TYPES:
@@ -579,6 +595,21 @@ class FakeHubSpot:
             raise HubSpotNotFound("Not in HubSpot", "HubSpot has no list with this id.")
         members = self.list_members.setdefault(list_id, [])
         members += [record for record in record_ids if record not in members]
+
+    async def add_link(self, object_type: ObjectType, object_id: str, link: Link) -> None:
+        name = f"link_{object_type}_{link.kind}"
+        if (object_type, link.kind) not in LINK_TYPES:  # the client refuses it too, before sending
+            raise ValueError(f"no HubSpot link number from {object_type!r} to {link.kind!r}")
+        self._write(name, _write_scope(object_type))
+        record = self._store(object_type).get(object_id.strip())
+        if record is None or link.id.strip() not in self._store(link.kind):
+            raise HubSpotRejected(
+                "HubSpot didn't accept the request", "It didn't make the link (OBJECT_NOT_FOUND)."
+            )
+        if link.id.strip() not in record.links_to(link.kind):
+            kept = (*record.links_to(link.kind), link.id.strip())
+            setattr(record, link.kind, kept)
+        self._after(name)
 
     async def probe_write_scope(self, what: WriteScopeProbe) -> bool | None:
         self.calls.append(f"probe_{what}")

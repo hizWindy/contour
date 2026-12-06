@@ -28,12 +28,20 @@ from zoneinfo import ZoneInfo
 from core.auth.clock import utcnow
 
 # Why a call was made. The caller passes it: research (a Lead Finder research's growth numbers),
-# trigger (PLAN-V30 T2-2), tracking (T2-3), check (Admin's Health row) and alerts (T2-5).
-Purpose = Literal["research", "trigger", "tracking", "check", "alerts"]
-# What kind of call it was.
-CallKind = Literal["search", "enrich", "collect", "job_search", "job_read", "subscribe"]
+# trigger (PLAN-V30 T2-2), tracking (T2-3), check (Admin's Health row), alerts (T2-5) and
+# contacts (Get email on a click, PLAN-V34 T5-3).
+Purpose = Literal["research", "trigger", "tracking", "check", "alerts", "contacts"]
+# What kind of call it was. contact: one person's work email (PLAN-V34 T5-3).
+CallKind = Literal["search", "enrich", "collect", "job_search", "job_read", "subscribe", "contact"]
 # Both in a fixed order, the order Admin lists them in (a test keeps them equal to the types).
-PURPOSES: Final[tuple[Purpose, ...]] = ("research", "trigger", "tracking", "check", "alerts")
+PURPOSES: Final[tuple[Purpose, ...]] = (
+    "research",
+    "trigger",
+    "tracking",
+    "check",
+    "alerts",
+    "contacts",
+)
 CALL_KINDS: Final[tuple[CallKind, ...]] = (
     "search",
     "enrich",
@@ -41,6 +49,7 @@ CALL_KINDS: Final[tuple[CallKind, ...]] = (
     "job_search",
     "job_read",
     "subscribe",
+    "contact",
 )
 
 MONTH_ZONE: Final = ZoneInfo("Australia/Melbourne")  # Melbourne months, like the other caps

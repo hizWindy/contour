@@ -74,6 +74,8 @@ from tests.conftest import alembic_config, server_conninfo
 from tests.core.coresignal_fake import (
     NORTHWIND,
     NORTHWIND_ANSWER,
+    NORTHWIND_EMAIL,
+    NOT_KEPT_CONTACTS,
     SAMPLE_HIRING,
     SAMPLE_LOGISTICS,
     FakeCoreSignal,
@@ -92,7 +94,8 @@ TODAY = date(2026, 11, 2)
 
 
 def details(**changes: Any) -> CoreSignalCompany:
-    """Northwind's numbers as the lookup keeps them: 250 to 310 people (24%), 14 job ads open."""
+    """Northwind's numbers as the lookup keeps them: 250 to 310 people (24%), 14 job ads open,
+    with the company's own details from the same read (PLAN-V34 T5-1)."""
     base = CoreSignalCompany(
         website=NORTHWIND,
         name="Northwind Logistics Pty Ltd",
@@ -101,6 +104,7 @@ def details(**changes: Any) -> CoreSignalCompany:
         headcount_12m_ago=250,
         open_jobs=14,
         fetched_at=READ_ON,
+        company=read_record(NORTHWIND_ANSWER, details=True).details,
     )
     return base.model_copy(update=changes)
 
@@ -637,8 +641,13 @@ async def test_a_company_is_read_once_and_saved(session: AsyncSession) -> None:
     assert fake.calls == [NORTHWIND] and credits.used == CREDITS_PER_COMPANY
     (row,) = await saved_rows(session)
     assert (row.domain, row.fetched_at) == (NORTHWIND, READ_ON)
-    assert set(row.details) == set(CoreSignalCompany.model_fields)  # counts and a name, no more
-    assert "@" not in str(row.details) and "Jo Sample" not in str(row.details)
+    assert set(row.details) == set(CoreSignalCompany.model_fields)  # counts, a name, details
+    # PLAN-V34 T5-1: the company's own phone and email, and its leaders' names and titles, are
+    # kept (choices 33 and 34); a person's email, mobile or profile never is
+    text = str(row.details)
+    assert text.count("@") == 1 and NORTHWIND_EMAIL in text
+    for word in (*NOT_KEPT_CONTACTS, "network.example"):
+        assert word not in text, word
 
 
 @db

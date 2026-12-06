@@ -26,6 +26,7 @@ export const PURPOSES: Record<CoreSignalPurpose, { label: string; meaning: strin
   tracking: { label: 'Monthly tracking', meaning: 'The companies we follow, read again' },
   check: { label: 'Checks', meaning: "Health's free check, and test reads" },
   alerts: { label: 'Change alerts', meaning: "Core Signal's daily changes" },
+  contacts: { label: 'Get email', meaning: "A person's work email, on a click" },
 }
 
 /** "1 Jan", from a calendar date like "2027-01-01". */

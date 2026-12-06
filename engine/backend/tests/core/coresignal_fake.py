@@ -40,6 +40,13 @@ from core.coresignal.client import (
     HttpCoreSignal,
     Pace,
 )
+from core.coresignal.contacts import (
+    CONTACT_CREDITS,
+    CONTACT_KEYS,
+    CONTACT_PATH,
+    EmailAnswer,
+    WorkEmail,
+)
 from core.coresignal.errors import CoreSignalError
 from core.coresignal.ledger import CallKind, Ledger, Purpose
 from core.coresignal.models import CoreSignalCall
@@ -163,13 +170,40 @@ NORTHWIND_ANSWER: dict[str, Any] = {
             "lead_investors": ["Sample Ventures"],
         }
     ],
+    # PLAN-V34 T5-1: the company's own details, asked for since then and kept only in
+    # `GrowthRecord.details` (never in a snapshot). A person's mobile and own email are in the
+    # lists too, and are never kept: only the main line and the shared mailbox are.
+    "industry": "Freight and logistics",
+    "description": "Northwind moves freight across Australia. Call (03) 5550 0199 to book.",
+    "founded_year": 2009,
+    "size_range": "201-500 employees",
+    "type": "Privately Held",
+    "company_phone_numbers": ["0400 000 000", "(03) 5550 0100"],
+    "company_emails": ["jo.sample@northwind.example", "hello@northwind.example"],
+    "key_executives": [
+        {
+            "member_id": 78,
+            "member_full_name": "Alex Example",
+            "member_position_title": "Chief Executive Officer",
+            "member_position_start_date": "2019-03-01",
+            "member_professional_network_url": "https://network.example/in/alex-example",
+        },
+        {
+            "member_id": 79,
+            "member_full_name": "Sam Example",
+            "member_position_title": "Head of Property",
+        },
+    ],
     # In the record, never asked for, never kept
-    "company_phone_numbers": ["(03) 5550 0100"],
-    "company_emails": ["hello@northwind.example"],
     "featured_employees": [
         {"id": "fe_1", "full_name": "Jo Sample", "headline": "CEO at Northwind"},
     ],
 }
+# What Northwind's details keep (PLAN-V34 T5-1): the main line and the shared mailbox only
+NORTHWIND_PHONE = "(03) 5550 0100"
+NORTHWIND_EMAIL = "hello@northwind.example"
+# What they never keep: a person's mobile and own email, and a number in the description
+NOT_KEPT_CONTACTS = ("0400 000 000", "jo.sample@northwind.example", "5550 0199")
 
 # Sample Logistics grew 5% (200 to 210) and has 3 job ads open: no sign.
 SAMPLE_LOGISTICS_ANSWER: dict[str, Any] = {
@@ -310,8 +344,12 @@ class FakeCoreSignal:
         job_ids: Sequence[int] = (OFFICE_MANAGER_AD,),
         failure: CoreSignalError | None = None,
         failing: Collection[CallKind] | None = None,
+        emails: Mapping[int | str, str | None] | None = None,
     ) -> None:
         self.answers = dict(ANSWERS if answers is None else answers)
+        # PLAN-V34 T5-3, Get email: by Core Signal's id for the person, else by the name. None
+        # is an answer with no email (charged); one not listed is a 404 (free).
+        self.emails = dict(emails or {})
         self.companies = dict(COMPANIES if companies is None else companies)
         self.job_ads = dict(JOB_ADS if job_ads is None else job_ads)
         self.search_ids = list(search_ids)
@@ -341,7 +379,7 @@ class FakeCoreSignal:
         if data is None:
             return None
         self.credits_used += CREDITS_PER_COMPANY
-        return read_record(deepcopy(data))
+        return read_record(deepcopy(data), details=True)  # as the real client's company read
 
     async def company_by_website(
         self, website: str, *, purpose: Purpose, run_id: uuid.UUID | None = None
@@ -403,6 +441,19 @@ class FakeCoreSignal:
         self._ask("search", "check", None, "check")
         return min(1, len(self.search_ids))
 
+    async def work_email(
+        self, *, name: str, website: str | None, person_id: int | None
+    ) -> EmailAnswer:
+        """PLAN-V34 T5-3: the email in `emails`, with a confidence of 95%. An answer costs
+        `CONTACT_CREDITS`, found or not, as Core Signal's call log books it."""
+        who: int | str = person_id if person_id is not None else name
+        self._ask("contact", "contacts", None, f"{who}|{website or ''}")
+        if who not in self.emails:
+            return EmailAnswer(None, charged=False)
+        self.credits_used += CONTACT_CREDITS
+        email = self.emails[who]
+        return EmailAnswer(None if email is None else WorkEmail(email, "95%"), charged=True)
+
     async def subscribe(
         self, company_ids: Sequence[int], *, url: str, fields: Sequence[str] = WATCHED_FIELDS
     ) -> int:
@@ -434,6 +485,8 @@ class FakeCoreSignalServer:
     job_ids: list[Any] = field(default_factory=lambda: [OFFICE_MANAGER_AD])
     fail: list[tuple[int, dict[str, str]]] = field(default_factory=list)
     refuse_fields: frozenset[str] = frozenset()
+    # PLAN-V34 T5-3, Get email: Contact Enrichment's answer by the person's id or name (as text)
+    contacts: dict[str, dict[str, Any]] = field(default_factory=dict)
     charged: int = 0
     requests: list[httpx2.Request] = field(default_factory=list)
 
@@ -446,7 +499,7 @@ class FakeCoreSignalServer:
             return httpx2.Response(status, json={"detail": f"error {status}"}, headers=headers)
         path = str(request.url).removeprefix(BASE_URL).split("?")[0]
         if request.method == "POST":
-            return self._search(path)
+            return self._search(path, request)
         fields = set(request.url.params.get_list("fields"))
         if fields & self.refuse_fields:
             return httpx2.Response(400, json={"detail": "Unknown field"})
@@ -460,7 +513,11 @@ class FakeCoreSignalServer:
             return self._paid(1, self.job_ads.get(int(path.rsplit("/", 1)[1])))
         return httpx2.Response(404, json={"detail": "Not found"})
 
-    def _search(self, path: str) -> httpx2.Response:
+    def _search(self, path: str, request: httpx2.Request) -> httpx2.Response:
+        if path == CONTACT_PATH:
+            body = json.loads(request.content)
+            who = body.get(CONTACT_KEYS["person"]) or body.get(CONTACT_KEYS["name"])
+            return self._paid(CONTACT_CREDITS, self.contacts.get(str(who)))
         if path == SUBSCRIBE_PATH:  # PLAN-V30 T2-5: the shape of its answer is TBC
             return httpx2.Response(200, json={"status": "subscribed"})
         if path in ("/company_multi_source/search/filter", "/company_multi_source/search/es_dsl"):

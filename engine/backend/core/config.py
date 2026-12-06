@@ -541,6 +541,30 @@ class Settings(BaseSettings):
     # `python -c "import secrets; print(secrets.token_urlsafe(48))"`). Empty: every call is a 404.
     coresignal_alerts_secret: SecretStr | None = None
 
+    # --- Contacts on a click (PLAN-V34 T5-3, choice 37; env-only, off) ------------------
+    # Get email (Core Signal's Contact Enrichment, 10 credits a person) and Get phone (Signal
+    # Hire's Person API) on the lead card. Off until Levi says yes (L3, LEVI.md question 17):
+    # while it is off the buttons don't show and their routes answer 403. Same exact-text rule.
+    # An email or a phone is never kept in our database, a log line, a Claude request or the
+    # click log (core/contacts).
+    contacts_on_click_ok: StrictBool = False
+    # Each month's credits for each (Melbourne months). 0, the default, means off: every click
+    # answers that this month's credits are used up. Al-khair sets them (A2).
+    contact_email_month_credits: int = Field(0, ge=0, le=100_000)
+    contact_phone_month_credits: int = Field(0, ge=0, le=100_000)
+    # Get phone's callback: Signal Hire posts its answer to
+    # /api/v1/signalhire/person/<secret> on the public address (PUBLIC_ORIGIN). 32 to 200
+    # letters, digits, - or _, like the alerts' secret. Empty: Get phone isn't set up.
+    signalhire_callback_secret: SecretStr | None = None
+
+    # --- ABN Lookup (PLAN-V34 T6-2, choice 41; free; env-only): core/abn ----------------
+    # The ABR's free web services give the lead card a company's ABN record: the official name,
+    # active or cancelled, the entity type, the state and the date it became active (the years
+    # trading). The GUID is free from the ABR. Empty (the default) turns it off: nothing is asked,
+    # and the card says "Not known". The ABR wants it in each request's address, so no log line
+    # holds an address of ours, and core/logs.py removes the GUID from any line.
+    abn_lookup_guid: SecretStr | None = None
+
     # --- Email (PLAN-V9 C1, env-only): core/email/sender.py ---------------------------
     # log writes each email to the log and sends nothing (the laptop and the tests). resend sends
     # through Resend's web API, with EMAIL_API_KEY and EMAIL_FROM.
@@ -891,6 +915,7 @@ class Settings(BaseSettings):
         "hubspot_names_to_signalhire_ok",
         "coresignal_hubspot_ok",
         "coresignal_alerts_enabled",
+        "contacts_on_click_ok",
         "browser_speech_ok",
         "sign_in_records_ok",
         "hubspot_write_enabled",
@@ -946,12 +971,14 @@ class Settings(BaseSettings):
     def _public_origin(cls, value: str | None) -> str | None:
         return None if value is None else _clean_public_origin(value)
 
-    @field_validator("coresignal_alerts_secret", mode="before")
+    @field_validator(
+        "coresignal_alerts_secret", "signalhire_callback_secret", "abn_lookup_guid", mode="before"
+    )
     @classmethod
     def _blank_secret_is_not_set(cls, value: Any) -> Any:
-        """Empty is none. Its shape is checked where it is used (core/coresignal/alerts.py), so no
-        settings error can ever repeat it: one too short or with other characters opens
-        nothing."""
+        """Empty is none. A secret's shape is checked where it is used (core/coresignal/alerts.py),
+        or not at all (ABN Lookup's GUID: the ABR says whether it knows it), so no settings error
+        can ever repeat it: one too short or with other characters opens nothing."""
         if isinstance(value, str) and not value.strip():
             return None
         return value

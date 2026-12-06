@@ -26,6 +26,12 @@
 #   CORESIGNAL_ALERTS_ENABLED=true, only after Levi's OK (L1). Without both, every alert is a 404.
 #   CORESIGNAL_HUBSPOT_OK=true (PLAN-V30 T2-3) lets the monthly tracking read companies in our
 #   HubSpot copy: only on Levi's word too.
+#   SIGNALHIRE_CALLBACK_SECRET (PLAN-V34 T5-3: Get phone's answer comes to an address with it, a
+#   long random one), with CONTACTS_ON_CLICK_OK=true and the month caps CONTACT_EMAIL_MONTH_CREDITS
+#   and CONTACT_PHONE_MONTH_CREDITS, only after Levi's OK (L3). Without them, Get email and Get
+#   phone stay off.
+#   ABN_LOOKUP_GUID (PLAN-V34 T6-2: ABN Lookup, free from the ABR). Without it, nothing is asked
+#   and the lead card's years trading say "Not known".
 # Paste the HubSpot key last, after Levi's OK to keep HubSpot data on a server in Sydney: with the
 # key in place the backend copies HubSpot into the database at start and every day.
 # Do not apply this file again over a running app with `doctl apps update` without first exporting
