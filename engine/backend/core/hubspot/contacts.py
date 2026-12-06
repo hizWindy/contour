@@ -126,9 +126,11 @@ async def save_contact(
     connection: this commits as it goes.
 
     Raises `HubSpotWritesOff` while writing is off, `HubSpotMissingScope` when the key can't write
-    contacts, `ValueError` for a company id that isn't HubSpot's (digits), and any `HubSpotError`
-    from the search, each before anything is saved. A make or a link HubSpot refuses or doesn't
-    answer is the write's failed or uncertain step, never raised."""
+    contacts (a free probe) or can't read them for the search by email (`CONTACTS_READ_SCOPE`,
+    which Admin's check asks for while contacts are on), `ValueError` for a company id that isn't
+    HubSpot's (digits), and any other `HubSpotError` from the search, each before anything is
+    saved. A make or a link HubSpot refuses or doesn't answer is the write's failed or uncertain
+    step, never raised."""
     if not getattr(hubspot, "writes_allowed", False):
         raise HubSpotWritesOff
     company = company_id.strip()

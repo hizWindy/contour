@@ -26,6 +26,7 @@ import json
 import logging
 import uuid
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -38,6 +39,7 @@ from apps.lead_finder.api_contacts import (
     contacts_coresignal_dependency,
     contacts_signalhire_dependency,
 )
+from apps.lead_finder.app import APP
 from apps.lead_finder.contacts import EMAIL_HELD_BACK, EMAIL_HELD_BACK_NOTE, ContactToSave
 from apps.lead_finder.fields import DecisionMaker
 from apps.lead_finder.headcount import SignalHirePerson
@@ -53,7 +55,14 @@ from core.contacts.inbox import LIFE_SECONDS, PhoneInbox
 from core.contacts.models import ContactClick
 from core.coresignal.errors import CoreSignalError, CoreSignalTimeout
 from core.coresignal.record import CompanyDetails, CompanyLeader
-from core.hubspot.check import CONTACTS_WRITE_SCOPE
+from core.hubspot.check import (
+    CONTACTS_READ_SCOPE,
+    CONTACTS_WRITE_SCOPE,
+    PROBES,
+    ConnectionCheck,
+    ScopeOut,
+)
+from core.hubspot.connection import project_readiness
 from core.hubspot.models import HubSpotCompany, HubSpotWrite
 from core.memory.embedder import get_embedder
 from core.signalhire.client import SignalHireError, SignalHireMaybeCharged, SignalHireOutOfQuota
@@ -770,3 +779,50 @@ def test_save_to_hubspot_takes_every_email_and_phone_a_click_can_show() -> None:
     assert ContactToSave(person=JO, email=EMAIL).email == EMAIL
     with pytest.raises(ValidationError):
         ContactToSave(person=JO, email="j" * 65 + "@example.com")  # Get email drops it too
+
+
+@db
+async def test_a_key_that_cant_read_contacts_saves_nothing(world: World) -> None:
+    """Save to HubSpot searches by the email first, so it reads contacts: a key without that
+    scope is refused like one that can't write them, before anything is saved."""
+    use(world, contacts_settings(hubspot_write_enabled=True), FakeCoreSignal(), FakePersonApi())
+    fake = a_hubspot(world)
+    fake.scopes.discard(CONTACTS_READ_SCOPE)
+    await people_and_lead(world)
+    await make_person(world, "sender", "staff", SAVE_TICKS)
+    lead_id = await lead_in_hubspot(world)
+
+    async with signed_in(world, "sender") as sender:
+        missing = await sender.post(save_url(lead_id), json={"person": JO, "email": EMAIL})
+    assert (missing.status_code, missing.json()["code"]) == (409, "hubspot_contacts_missing")
+    assert fake.calls == ["probe_contacts", "search_contacts"] and fake.contacts == {}
+    assert await writes_logged(world) == []
+
+
+def every_scope(**states: str) -> ConnectionCheck:
+    """The connection check, with each scope yes unless given."""
+    return ConnectionCheck(
+        key_set=True,
+        connected=True,
+        scopes=[
+            ScopeOut(
+                scope=p.scope, access=p.access, label=p.label, state=states.get(p.scope, "yes")
+            )
+            for p in PROBES
+        ],
+        checked_at=datetime.now(UTC),
+    )
+
+
+def test_admins_check_asks_for_reading_contacts_only_while_contacts_are_on() -> None:
+    check = every_scope(**{CONTACTS_READ_SCOPE: "no"})
+    [off] = project_readiness(
+        [APP], check, contacts_settings(contacts_on_click_ok=False, hubspot_write_enabled=True)
+    )
+    assert off.summary == "Lead Finder: reading ready. Sending ready." and off.waiting_for == []
+    [on] = project_readiness([APP], check, contacts_settings(hubspot_write_enabled=True))
+    assert on.waiting_for == [CONTACTS_READ_SCOPE]
+    assert on.summary == (
+        "Lead Finder: reading ready. Sending ready. Saving people as contacts waits for "
+        "crm.objects.contacts.read."
+    )

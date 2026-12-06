@@ -17,12 +17,19 @@ from apps.lead_finder.run_sources import news_signs
 from apps.lead_finder.runs import RUN_KINDS
 from apps.lead_finder.search_report import search_report
 from core.apps import AppSpec
-from core.hubspot.check import CONTACTS_WRITE_SCOPE
+from core.config import Settings
+from core.hubspot.check import CONTACTS_READ_SCOPE, CONTACTS_WRITE_SCOPE
 from core.hubspot.needs import HubSpotNeeds, WritePart
+
+
+def _contacts_on(settings: Settings) -> bool:
+    return settings.contacts_on_click_ok
+
 
 # What the Lead Finder uses HubSpot for (PLAN-V5, "What each project needs from HubSpot"). Save to
 # HubSpot (PLAN-V34 T5-4) saves a person as a contact with the contacts write scope: a part of its
-# own, so sending leads never waits for it.
+# own, so sending leads never waits for it. It searches by the email first, so it reads contacts
+# too: asked only while Get email and Get phone are on, so Admin's check doesn't ask while off.
 HUBSPOT_NEEDS = HubSpotNeeds(
     read=(
         "crm.objects.companies.read",
@@ -37,7 +44,10 @@ HUBSPOT_NEEDS = HubSpotNeeds(
         "HubSpot' check. Sends a lead as a company (empty fields only), a note and the "
         "'AI suggested' list, and saves a person from a lead card as a contact."
     ),
-    parts=(WritePart(CONTACTS_WRITE_SCOPE, "Saving people as contacts"),),
+    parts=(
+        WritePart(CONTACTS_WRITE_SCOPE, "Saving people as contacts"),
+        WritePart(CONTACTS_READ_SCOPE, "Saving people as contacts", needed=_contacts_on),
+    ),
 )
 
 APP = AppSpec(

@@ -208,8 +208,9 @@ async def post_phone(
         "`contacts_off`, `viewer_read_only`. 404 `lead_not_found`, `person_not_found`. 409 "
         "`send_company_first` while the company isn't in HubSpot (a possible match isn't), "
         "`hubspot_write_off` while writing to HubSpot is off (nothing is sent), "
-        "`hubspot_contacts_missing` while the key can't write contacts. 422 without an email or "
-        "a phone, or with one that isn't one. 503 `hubspot_key_missing`, `hubspot_unavailable`."
+        "`hubspot_contacts_missing` while the key can't write contacts, or read them for the "
+        "search by email. 422 without an email or a phone, or with one that isn't one. 503 "
+        "`hubspot_key_missing`, `hubspot_unavailable`."
     ),
 )
 async def post_save_to_hubspot(
