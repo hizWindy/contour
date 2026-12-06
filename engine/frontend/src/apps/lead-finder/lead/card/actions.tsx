@@ -1,21 +1,30 @@
 /**
  * The lead card's action row, under the strip (PLAN-V34 T4-3, choice 25): Send to HubSpot first,
  * the card's one Navy button ("In HubSpot" and an arrow once sent, `../send-lead.tsx`), then
- * Watch, Reject (with a reason) and Re-check, and Print the profile for a Tier A lead. The mark sits on the
- * right: Would call and Wouldn't call (PLAN-V29 T1-4, `../../marks.tsx`; they were Useful and Not
- * useful). On a phone the buttons are a grid of two columns, Send to HubSpot across both.
+ * Watch, Reject (with a reason), Re-check and Delete, and Print the profile for a Tier A lead. The
+ * mark sits on the right: Would call and Wouldn't call (PLAN-V29 T1-4, `../../marks.tsx`; they
+ * were Useful and Not useful). On a phone the buttons are a grid of two columns, Send to HubSpot
+ * across both.
  *
  * Watch, Reject and the mark change the lead, and each shows a toast with Undo, which sends back
  * the exact values from before. Reject asks for a reason from a fixed list (PLAN-V9 D1), and so
  * does Wouldn't call ("Why not?"). Re-check costs money, so it asks first, with the cost, and has
- * no Undo. Send to HubSpot previews first and writes once only. A person who may only look (a
- * Viewer) sees the mark in words, a sent lead's link, and no buttons.
+ * no Undo. Send to HubSpot previews first and writes once only.
+ *
+ * Delete (PLAN-V34 choices 8 to 10) moves the lead to the recycle bin at once, with no box: the
+ * toast's Undo brings it back (choice 9). A lead in HubSpot stays there, and the toast says so.
+ * Then the card leaves (`onDeleted`): its page goes back, and Results' side panel closes. A deleted
+ * card, opened by its id, has no Delete.
+ *
+ * A person who may only look (a Viewer) sees the mark in words, a sent lead's link, and no buttons.
  */
-import { Bookmark, BookmarkCheck, Printer, RefreshCw, XCircle } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Bookmark, BookmarkCheck, Printer, RefreshCw, Trash2, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { usePatchLead, useRecheckLead } from '@/api/hooks'
+import { undoDeleteLeads, useDeleteLeads, type LeadsDeleted } from '@/api/hooks/lead-delete'
 import type { LeadDetail, LeadPatch } from '@/api/types'
 import { useCan, useCanWrite } from '@/auth/can'
 import { Money } from '@/components/money'
@@ -48,10 +57,36 @@ function before(lead: LeadDetail, patch: LeadPatch): LeadPatch {
   return previous
 }
 
-export function Actions({ lead }: { lead: LeadDetail }) {
+/** The toast after a Delete: what happened, and Undo when this Delete moved the lead. */
+function deletedToast(answer: LeadsDeleted, undo: (deletedAt: string) => void): void {
+  if (answer.deleted === 0 || answer.deleted_at === null) {
+    toast('This lead was already deleted.')
+    return
+  }
+  const deletedAt = answer.deleted_at
+  toast('Lead deleted.', {
+    description: answer.in_hubspot > 0 ? 'It stays in HubSpot.' : undefined,
+    action: {
+      label: 'Undo',
+      onClick: () => {
+        undo(deletedAt)
+      },
+    },
+  })
+}
+
+export interface ActionsProps {
+  lead: LeadDetail
+  /** After a Delete: the card's page goes back, and Results' side panel closes. */
+  onDeleted?: () => void
+}
+
+export function Actions({ lead, onDeleted }: ActionsProps) {
   const navigate = useNavigate()
   const patchLead = usePatchLead()
   const recheck = useRecheckLead()
+  const queryClient = useQueryClient()
+  const deleteLeads = useDeleteLeads()
   const [rejecting, setRejecting] = useState(false)
   const canResultsWrite = useCanWrite('lead_finder.results')
   const canSeeHubSpot = useCan('lead_finder.send_to_hubspot')
@@ -80,6 +115,20 @@ export function Actions({ lead }: { lead: LeadDetail }) {
         onError: toastProblem,
       },
     )
+  }
+
+  const remove = (): void => {
+    deleteLeads.mutate([lead.id], {
+      onSuccess: (answer) => {
+        deletedToast(answer, (deletedAt) => {
+          void undoDeleteLeads(queryClient, { leadIds: answer.lead_ids, deletedAt }).catch(
+            toastProblem,
+          )
+        })
+        onDeleted?.()
+      },
+      onError: toastProblem,
+    })
   }
 
   const watching = lead.status === 'watching'
@@ -165,8 +214,17 @@ export function Actions({ lead }: { lead: LeadDetail }) {
               </AlertDialogContent>
             </AlertDialog>
           ) : null}
-          {/* PLAN-V34 Part 1 (choice 9): Delete goes here, after Re-check. One lead's Delete has no
-              box: the lead goes at once, with Undo in the toast. */}
+          {canResultsWrite && !lead.deleted_at ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deleteLeads.isPending}
+              onClick={remove}
+            >
+              <Trash2 aria-hidden="true" />
+              Delete
+            </Button>
+          ) : null}
         </div>
       ) : null}
       {/* Levi's one-page profile, for a Tier A lead (PLAN-V16 T3-7). */}

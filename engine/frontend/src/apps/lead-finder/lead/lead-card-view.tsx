@@ -14,6 +14,8 @@
  *   person can compare the same tab across leads. Without them, the card keeps its own.
  * - The strip's "4 people to call →" opens Who to call, and brings its tab into view. A part inside
  *   a tab opens another the same way (`useOpenTab`), like Size and office's "Look-alikes →".
+ * - After a Delete, the page that shows the card takes it away (`onDeleted`): the lead page goes
+ *   back, and the side panel closes (PLAN-V34 choice 9).
  *
  * Every text came from a web page or from Claude, so all of it is rendered as plain text, and every
  * link goes through `SourceLink` (http and https only, opens in a new tab, shows the host).
@@ -47,9 +49,11 @@ export interface LeadCardViewProps {
   /** The open tab, when the page around the card keeps it. */
   tab?: CardTabId
   onTabChange?: (tab: CardTabId) => void
+  /** After the lead is deleted (the toast has its Undo). */
+  onDeleted?: () => void
 }
 
-export function LeadCardView({ lead, tab, onTabChange }: LeadCardViewProps) {
+export function LeadCardView({ lead, tab, onTabChange, onDeleted }: LeadCardViewProps) {
   // The card shows a tab change at once. The page's address follows a moment later (a router
   // change is a transition), and a new address, like Back to `?tab=who`, opens its tab.
   const [open, setOpen] = useState<CardTabId>(tab ?? FIRST_TAB)
@@ -85,7 +89,7 @@ export function LeadCardView({ lead, tab, onTabChange }: LeadCardViewProps) {
               openTab('who')
             }}
           />
-          <Actions lead={lead} />
+          <Actions lead={lead} onDeleted={onDeleted} />
         </div>
         <Tabs
           value={open}

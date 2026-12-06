@@ -4,10 +4,11 @@
  *
  * The open tab is in the address (PLAN-V34 choice 28): `/leads/{id}?tab=who` opens on Who to
  * call, and a link can open the card on any tab. A tab change replaces the address, so Back still
- * returns to where the person came from, never to the tab before.
+ * returns to where the person came from, never to the tab before. After a Delete, the page goes
+ * back there too (PLAN-V34 choice 9).
  */
 import { Table2 } from 'lucide-react'
-import { useParams, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useLead } from '@/api/hooks'
 import { FeatureGuard } from '@/auth/guard'
 import { BackButton } from '@/components/back-button'
@@ -23,6 +24,9 @@ function LeadContent() {
   const { leadId = '' } = useParams()
   const lead = useLead(leadId, { missingIsPage: true })
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
+  // A page the site opened itself has a key, as for Back: the first page of a visit has "default".
+  const opened = useLocation().key !== 'default'
   const tab = cardTab(params.get('tab'))
   const changeTab = (next: CardTabId): void => {
     setParams(
@@ -69,7 +73,15 @@ function LeadContent() {
         description={identityLine(lead.data)}
         meta={<LeadBadges lead={lead.data} />}
       />
-      <LeadCardView lead={lead.data} tab={tab} onTabChange={changeTab} />
+      <LeadCardView
+        lead={lead.data}
+        tab={tab}
+        onTabChange={changeTab}
+        onDeleted={() => {
+          // Back where the person came from, like Back; from a link, to Results.
+          void (opened ? navigate(-1) : navigate('/results'))
+        }}
+      />
     </>
   )
 }
