@@ -79,7 +79,8 @@ function Person({
 /**
  * Who runs their tender (PLAN-V34 T6-3, choice 40): their property agent, tenant advisor or project
  * manager, as the firm and its role, never a person at the firm. A card researched before the
- * question was asked has none.
+ * question was asked says "Not known yet": the server sends the fact as unknown for every saved
+ * card.
  */
 function TenderFirm({ lead }: { lead: LeadDetail }) {
   const firm = lead.facts.tender_firm
