@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SignedInUser, SignIn } from '@/api/hooks'
+import { todayKey } from '@/api/hooks/assistant'
 import { queryKeys } from '@/api/query'
 import type {
   CompanyDetail,
@@ -16,6 +17,7 @@ import type {
 import { readDueDate } from '@/lib/due-date'
 import { melbourneDate } from '@/lib/format'
 import { SAMPLE_USER } from '@/test/fake-auth'
+import { today } from '@/apps/assistant/today/fixtures'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asPhone } from '@/test/screen'
 import CompaniesPage from '../index'
@@ -638,6 +640,39 @@ describe('Save and next', () => {
     fireEvent.keyDown(document.body, { key: 'l' })
     const again = await screen.findByRole('dialog', { name: 'Log call' })
     expect(within(again).getByRole('textbox', { name: 'Call note' })).toHaveValue('Wrong company.')
+  })
+
+  it('Today reads its calls to confirm again once the server has the note, and after Undo (PLAN-V33 T4-5)', async () => {
+    const backend = mockBackend({ save: 'wait' })
+    const view = renderCompanies()
+    // Today was read earlier, and is kept while the rep is on Companies.
+    view.queryClient.setQueryData(todayKey(), today())
+    const isOld = () => view.queryClient.getQueryState(todayKey())?.isInvalidated
+    const panel = await logFirstRow(view)
+    await view.user.type(within(panel).getByRole('textbox', { name: 'Call note' }), 'Spoke to Jo.')
+    await view.user.keyboard('{Control>}{Enter}{/Control}')
+    await waitFor(() => {
+      expect(posts(backend)).toHaveLength(1)
+    })
+    // Not before the server has it: a read then would miss the note.
+    expect(isOld()).toBe(false)
+    await act(async () => {
+      backend.release()
+      await Promise.resolve()
+    })
+    await waitFor(() => {
+      expect(isOld()).toBe(true)
+    })
+
+    view.queryClient.setQueryData(todayKey(), today())
+    expect(isOld()).toBe(false)
+    await view.user.click(await screen.findByRole('button', { name: 'Undo' }))
+    await waitFor(() => {
+      expect(backend.sent.some((item) => item.method === 'DELETE')).toBe(true)
+    })
+    await waitFor(() => {
+      expect(isOld()).toBe(true)
+    })
   })
 
   it('Undo before the save has answered: the delete follows the answer', async () => {
