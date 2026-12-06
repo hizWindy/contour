@@ -17,7 +17,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v34`. 
 - **Status:** written on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`befb5bd6`, PLAN-V33 built). Being built by a cloud session since 6 Dec 2026.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V33. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 2 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
+- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 4 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Lead Finder improvements wanted (6 Dec)" (items 1 to 11) and "The lead card: Option 3, a key numbers strip and question tabs";
@@ -573,9 +573,10 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v34` f
 
 ## Part 2: Search wide
 
-- [ ] **T2-1. Australia for every web search.** (`core/claude/client.py`, the web settings it reads, and the callers in `steps/discover.py`, `research.py` and the sweeps.) Choice 14.
+- [x] **T2-1. Australia for every web search.** (`core/claude/client.py`, the web settings it reads, and the callers in `steps/discover.py`, `research.py` and the sweeps.) Choice 14.
   - **Done when** tests with the fake Claude show `user_location` on every web search: the country only for the national run, and the city, state and time zone for Perth. The web fetch tool doesn't get it.
-- [ ] **T2-2. The words Australian news uses.** (`apps/lead_finder/rules/queries.yaml`, the rules model in `rules.py`, `steps/discover.py` and `research.py`.) Choices 15 and 16. The `rule-change` skill.
+  - **Done on 6 Dec 2026** (`d82cdf4`; joined in `3abfffb`).
+- [x] **T2-2. The words Australian news uses.** (`apps/lead_finder/rules/queries.yaml`, the rules model in `rules.py`, `steps/discover.py` and `research.py`.) Choices 15 and 16. The `rule-change` skill.
   - **Done when:** the skill's free checks pass, each sign still makes one request, and the month-words switch fills the searches both ways. The paid comparison waits for M1.
   - **Done on 6 Dec 2026** (`484c57b`, `babcf6e`, `96481da`; joined in `2e3cc60`). The month words are `month_words` in `queries.yaml`, on by default. The paid comparison waits for M1.
 - [x] **T2-3. Ten more industries.** (`queries.yaml`, `rules.py`'s `INDUSTRIES_MAX`, `params.py`, and the Start page's industry list.) Choices 17 and 18. The `rule-change` skill.
@@ -583,7 +584,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v34` f
   - Count a scheduled run's requests in each place with 15 industries, against its room (about 100), and write the numbers in the Log.
   - **Done when:** the rules load with 15 industries, the Start page lists them in order, a manual run with all 15 ticked warns and cuts from the end as today, and the Log has the counts.
   - **Done on 6 Dec 2026** (`2d88a3b`, `96481da`; joined in `2e3cc60`). The counts are in the Log. The Start page needed no change: it lists the run options in order.
-- [x] **T2-4. What found each lead, and the search report.** (`core/db/migrations/versions/0042_v34_found_by.py`, `tables.py`, `steps/graph.py`, `steps/discover.py`, and a new free script, `uv run engine searches report`.) Choice 19.
+- [ ] **T2-4. What found each lead, and the search report.** (`core/db/migrations/versions/0042_v34_found_by.py`, `tables.py`, `steps/graph.py`, `steps/discover.py`, and a new free script, `uv run engine searches report`.) Choice 19.
   - Each new lead keeps `found_by`. Old leads keep it empty.
   - The report covers the last 30 days (or the days asked for). For each sign or industry and place: the requests, companies found, good leads, cost, and cost per good lead. Then the share of pages read that are Australian (an address ending in `.au`; the rest are "not sure").
   - It also counts the companies left out, by reason, from the runs' feeds. That gives PLAN-V27 S2 its script.
@@ -594,11 +595,12 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v34` f
 
 ## Part 3: Newsletters and the lease list
 
-- [ ] **T3-1. The lease list's own switch.** (`core/config.py`, `apps/lead_finder/run_sources.py`, and the settings' list.) Choice 20.
+- [x] **T3-1. The lease list's own switch.** (`core/config.py`, `apps/lead_finder/run_sources.py`, and the settings' list.) Choice 20.
   - **Done when** tests pass for each of these:
     - With `tool_feeds_find_companies` off and `lease_list_finds_companies` on, lease records bring companies in, and news items don't.
     - With both off, neither does.
     - The replay check keeps at least as many new companies.
+  - **Done on 6 Dec 2026** (`63229a8`; joined in `3abfffb`). A4's finding is in the Log.
 - [ ] **T3-2. The outlets and the reader.** (`core/sources/newsletters/`: `outlets.yaml`, `read.py` and `jobs.py`; `core/sources/models.py`; `core/db/migrations/versions/0043_v34_newsletters.py`; `core/schedules/core_jobs.py`.) Choices 21 and 22. The `db-migration` skill.
   - The migration adds `core.newsletter_items` (choice 22), and adds `newsletter` to the records' source list and `rss` to their via list.
   - The job reads only outlets that are on, and only `https` addresses.
@@ -781,3 +783,11 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Decided in the lane (TBC):** with month words off nothing takes the month's place; fintech is filed under Technology; the ten new industries' words and roles are a first draft; "fit-out" is in the lease-renewal search only.
   - **For the screens:** the Start page's list is 3 times longer (8 rows, 15 on a phone). The ten more could fold away (TBC at the look).
   - **Checks:** ruff and mypy clean (696 files); fast tests 5,075 passed and 45 skipped; the contract gate passed; rejudge on 8 made-up leads changed none. Lead Finder integration tests: 401 passed, 12 skipped, and 115 failed, all for the missing memory model (the machine). The paid test set waits for M1.
+- 6 Dec 2026, **the web search's place and the lease list's switch (lane C), joined into `plan-v34`** (`3abfffb`).
+  - **T2-1:** `WebTools.place` (`core/claude/client.py`) adds `user_location` to every web search, from the table in `core/claude/place.py` (the plan's 8 cities, each a real IANA zone). A Perth run sends the city, Western Australia, AU and Australia/Perth on every sweep, industry slice and company research; the national run's discovery sends AU only. The web fetch tool never gets it. The other callers send it too: Quick Deep Research, the rivals search, My accounts' news and call prep.
+  - **Decided in the lane (TBC):** in the national run, each company's own research says the company's city when it's a capital; a regional city or a suburb says Australia only; each city now has its own cached copy of the instructions (a small cost, not measured).
+  - **T3-1:** `lease_list_finds_companies`, on by default, in Settings ("The lease list finds companies"). The old switch now reads "Property Daily's news items become companies found". With the news items off and the lease list on, lease records come in, news items don't, and no new email is read. Both off, neither. A saved choice without the web gets the web back, so no run loses its web search.
+  - **The replay check:** with both switches on, as they ship, `choose` picks the same companies at limits 10, 20, 25, 50 and 100.
+  - **A4 (for Al-khair):** with the news items off, the lease list still adds companies, and at limits 50 and 100 the companies not in HubSpot go from 23 to 27. But at limit 20 they drop from 12 to 10, and at 25 from 17 to 15: two quiet HubSpot companies from the lease list outrank brand-new web companies (a lease ending scores 31, a web growth sign 26). A run a person starts stops at 20. So run the replay check on S1's real runs at M1, before A4 turns the news items off.
+  - **For the screens:** Settings needs `lease_list_finds_companies` in the sources group (`admin/settings-groups.ts`), or it shows under Runs.
+  - **Checks:** ruff and format clean, mypy clean (700 files), fast tests 5,120 passed and 45 skipped. The Lead Finder database folder with a stand-in memory model (a scratch pytest plugin, not committed): 522 passed, 12 skipped, 13 failed (12 need the real memory model; `test_sweeps.py::test_a_resume_in_the_middle_of_sweep_3_starts_at_sweep_3` fails on the base commit too).
