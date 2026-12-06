@@ -1,0 +1,72 @@
+/**
+ * The Assistant's four pages as tabs at the top, on a phone (PLAN-V33 T4-5, choice 26): Today,
+ * Tasks, Meetings and Call logs, those this person may see, in the menu's order.
+ *
+ * - **Only on a phone** (under 640px, `PHONE`), and only on the four pages themselves: a pre-read's
+ *   own page keeps its own top. A laptop has the side menu.
+ * - **Links, not a tab list:** each page has its own address, so Back works and a page can be
+ *   shared, as Admin's tabs are. The page you are on is marked for a screen reader
+ *   (`aria-current`), and the accent's underline slides to it (the motion kit's `TabIndicator`;
+ *   with reduced motion it just moves).
+ * - **One row, equal widths,** each at least 44px tall, so a thumb finds each one. Words only: four
+ *   names with their icons wouldn't fit 390px.
+ * - **Drawn once for the four pages** (the Assistant's route holds it), so it stays put while a
+ *   page's code comes, and the underline slides from tab to tab.
+ */
+import { Link, Outlet, useLocation } from 'react-router'
+import { TabIndicator } from '@/components/motion'
+import { PHONE, useMediaQuery } from '@/lib/use-media-query'
+import { cn } from '@/lib/utils'
+import type { NavItem } from '@/shell/nav'
+import { useVisiblePages } from '@/shell/visible-pages'
+import { ASSISTANT_NAME } from './words'
+
+/** A path without its last slash: "/assistant/" is "/assistant". */
+function bare(path: string): string {
+  return path.length > 1 ? path.replace(/\/+$/, '') : path
+}
+
+export function AssistantTabs({ pages }: { pages: readonly NavItem[] }) {
+  const phone = useMediaQuery(PHONE)
+  const { pathname } = useLocation()
+  const shown = useVisiblePages(pages)
+  const here = bare(pathname)
+  if (!phone || shown.length < 2 || !shown.some((page) => page.to === here)) return null
+  return (
+    <nav
+      aria-label={ASSISTANT_NAME}
+      data-slot="assistant-tabs"
+      className="-mx-4 -mt-2 flex border-b px-2"
+    >
+      {shown.map((page) => {
+        // The page itself, with or without its last slash: "/assistant/" is Today.
+        const active = page.to === here
+        return (
+          <Link
+            key={page.to}
+            to={page.to}
+            aria-current={active ? 'page' : undefined}
+            className={cn(
+              // The focus ring is drawn just inside, so the row's edge never clips it.
+              'relative flex min-h-11 min-w-0 flex-1 items-center justify-center px-1 text-ui whitespace-nowrap transition-colors duration-150 focus-visible:outline-offset-[-2px]',
+              active ? 'font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            <span className="truncate">{page.label}</span>
+            <TabIndicator group="assistant-tabs" active={active} />
+          </Link>
+        )
+      })}
+    </nav>
+  )
+}
+
+/** The Assistant's pages, with the tabs over them on a phone. */
+export function AssistantPages({ pages }: { pages: readonly NavItem[] }) {
+  return (
+    <>
+      <AssistantTabs pages={pages} />
+      <Outlet />
+    </>
+  )
+}
