@@ -50,6 +50,7 @@ import { formatDateTime, formatNumber, formatTime, pluralise, shortId } from '@/
 import { isTerminalRunStatus, RESULT_ORDER, RUN_MODE_LABELS } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 import { GoodLeadsLine } from '../good-leads'
+import { NO_PER_GOOD_FOR_TEST_SPEND } from '../reset-delete/words'
 import { goodLeads } from '../good-leads-data'
 import { FunnelLine, RunCostSplit, RunLeads, RunSetupCard } from './details'
 import { runSubject } from './details-data'
@@ -395,8 +396,16 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
               <CostMeter cost={cost} cap={caps.run_cap_usd} status={status} />
               <p>
                 Good leads (Tier A or B):{' '}
-                <GoodLeadsLine counts={counts} cost={cost} className="font-semibold" />
+                <GoodLeadsLine
+                  counts={counts}
+                  cost={cost}
+                  testSpend={run.test_spend === true}
+                  className="font-semibold"
+                />
               </p>
+              {run.test_spend ? (
+                <p className="text-caption text-muted-foreground">{NO_PER_GOOD_FOR_TEST_SPEND}</p>
+              ) : null}
               <p className="text-caption text-muted-foreground">
                 {formatNumber(state.lastSeq > 0 ? state.claudeRequests : final.claude_requests)}{' '}
                 Claude requests,{' '}

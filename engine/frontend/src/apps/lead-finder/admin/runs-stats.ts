@@ -2,6 +2,10 @@
  * Runs and cost's pure parts (PLAN-V13 T1-8): the three stats (this round, this month, cost per
  * good lead), the days each one charts, and the words for a day. Days are Melbourne days, as the
  * backend counts them.
+ *
+ * Test spend (PLAN-V34 choice 3): a test set run's or a reset run's cost. Every total keeps it,
+ * because it was spent. Cost per good lead leaves it out, with those runs' good leads, so it stays
+ * fair: the day's cost less its test spend, over the good leads of the runs that aren't test spend.
  */
 import type { LeadFinderRound, Run, RunSummary } from '@/api/types'
 import { melbourneDate } from '@/lib/format'
@@ -12,9 +16,12 @@ export type StatId = 'round' | 'month' | 'per-good'
 
 export interface Day {
   date: string // YYYY-MM-DD, a Melbourne day
-  cost: number // US dollars
+  cost: number // US dollars, test spend included
   runs: number
   good: number // good leads from the runs made that day
+  testCost: number // US dollars: the test set runs' and the reset runs' cost
+  testRuns: number
+  realGood: number // good leads from the runs that aren't test spend: cost per good lead's
 }
 
 export interface Stat {
@@ -68,24 +75,49 @@ function plural(count: number, one: string, many = `${one}s`): string {
   return `${count.toLocaleString('en-AU')} ${count === 1 ? one : many}`
 }
 
-/** Each day from `from` to `to`: its cost and runs from the summary, its good leads from the runs. */
+/**
+ * Each day from `from` to `to`: its cost, test spend and runs from the summary, its good leads
+ * from the runs.
+ */
 export function daysOf(summary: RunSummary, runs: readonly Run[], from: string, to: string): Day[] {
   const cost = new Map(summary.days.map((day) => [day.date, day]))
   const good = new Map<string, number>()
+  const realGood = new Map<string, number>()
   for (const run of runs) {
     const day = melbourneDate(run.created_at)
-    good.set(day, (good.get(day) ?? 0) + goodLeads(run.counts))
+    const count = goodLeads(run.counts)
+    good.set(day, (good.get(day) ?? 0) + count)
+    if (!run.test_spend) realGood.set(day, (realGood.get(day) ?? 0) + count)
   }
   return daysFrom(from, to).map((date) => ({
     date,
     cost: dollars(cost.get(date)?.cost_usd ?? '0'),
     runs: cost.get(date)?.runs ?? 0,
     good: good.get(date) ?? 0,
+    testCost: dollars(cost.get(date)?.test_cost_usd ?? '0'),
+    testRuns: cost.get(date)?.test_runs ?? 0,
+    realGood: realGood.get(date) ?? 0,
   }))
 }
 
-function sum(days: readonly Day[], key: 'cost' | 'runs' | 'good'): number {
+type Summed = 'cost' | 'runs' | 'good' | 'testCost' | 'testRuns' | 'realGood'
+
+function sum(days: readonly Day[], key: Summed): number {
   return days.reduce((total, day) => total + day[key], 0)
+}
+
+/** The cost that counts for cost per good lead: the day's, less its test spend. */
+function realCost(day: Pick<Day, 'cost' | 'testCost'>): number {
+  return Math.max(0, day.cost - day.testCost)
+}
+
+/** This month's test spend, for its line: what it cost (a money string) and how many runs. */
+export function monthTestSpend(
+  days: readonly Day[],
+  today: string,
+): { cost: string; runs: number } {
+  const month = days.filter((day) => day.date >= monthStart(today))
+  return { cost: sum(month, 'testCost').toFixed(2), runs: sum(month, 'testRuns') }
 }
 
 /** The three stats, from the round, the days and today. */
@@ -97,6 +129,8 @@ export function statsOf(
   const month = days.filter((day) => day.date >= monthStart(today))
   const monthCost = sum(month, 'cost')
   const monthGood = sum(month, 'good')
+  const monthRealCost = realCost({ cost: monthCost, testCost: sum(month, 'testCost') })
+  const monthRealGood = sum(month, 'realGood')
   const started = round?.round.started_at ? melbourneDate(round.round.started_at) : null
   const roundFrom = round?.enabled && started ? started : addDays(today, 1 - ROUND_OFF_DAYS)
   const roundState = round?.round
@@ -120,28 +154,33 @@ export function statsOf(
     {
       id: 'per-good',
       label: 'Cost per good lead',
-      value: costPerGoodLead(monthCost.toFixed(2), monthGood),
+      value: costPerGoodLead(monthRealCost.toFixed(2), monthRealGood),
       detail:
-        monthGood === 0
+        monthRealGood === 0
           ? 'No good lead yet this month'
-          : `This month, ${plural(monthGood, 'good lead')}`,
+          : `This month, ${plural(monthRealGood, 'good lead')}`,
       from: monthStart(today),
     },
   ]
 }
 
-/** What a day's bar shows for a stat: its cost, or its cost per good lead (null with none). */
+/**
+ * What a day's bar shows for a stat: its cost, or its cost per good lead (null with none), which
+ * leaves out the test spend.
+ */
 export function barValue(day: Day, stat: StatId): number | null {
   if (stat !== 'per-good') return day.cost
-  return day.good > 0 ? day.cost / day.good : null
+  return day.realGood > 0 ? realCost(day) / day.realGood : null
 }
 
 /** A day in words, for the line under the chart and the tooltip. */
 export function dayLine(day: Day, stat: StatId): string {
   const money = `US$${day.cost.toFixed(2)}`
   if (stat === 'per-good') {
-    if (day.good === 0) return `${dayWords(day.date)}: ${money}, no good lead.`
-    return `${dayWords(day.date)}: US$${(day.cost / day.good).toFixed(2)} a good lead (${plural(day.good, 'good lead')}, ${money}).`
+    const counted = `US$${realCost(day).toFixed(2)}`
+    const test = day.testCost > 0 ? `, without US$${day.testCost.toFixed(2)} of test spend` : ''
+    if (day.realGood === 0) return `${dayWords(day.date)}: ${counted}, no good lead${test}.`
+    return `${dayWords(day.date)}: US$${(realCost(day) / day.realGood).toFixed(2)} a good lead (${plural(day.realGood, 'good lead')}, ${counted}${test}).`
   }
   return `${dayWords(day.date)}: ${plural(day.runs, 'run')}, ${money}.`
 }

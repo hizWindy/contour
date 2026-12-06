@@ -8,6 +8,9 @@
  * then Undo in the toast. A run that is still going can't be ticked, and says why. A reset run
  * shows "Reset 6 Dec by Jo Sample" with Restore. Admins see deleted runs with "Show deleted", each
  * marked "Deleted" with Restore. A Viewer sees the table alone.
+ *
+ * Test spend (choice 3): a test set run's or a reset run's cost per good lead says "Test spend",
+ * because cost per good lead leaves it out. Its cost stays in the Cost column.
  */
 import { createColumnHelper } from '@tanstack/react-table'
 import { ListChecks, RotateCcw, Trash2 } from 'lucide-react'
@@ -38,6 +41,7 @@ import {
   runGoingWords,
   runsTickedWords,
   SHOW_DELETED,
+  TEST_SPEND,
   TICK_PAGE_OF_RUNS,
   TICK_RUNS,
   tickRunWords,
@@ -194,6 +198,9 @@ const columns = [
     enableSorting: false,
     meta: { align: 'right', hideBelow: 'md' },
     cell: (info) => {
+      if (info.row.original.test_spend) {
+        return <span className="text-muted-foreground">{TEST_SPEND}</span>
+      }
       const each = info.getValue()
       return each === null ? (
         <span className="text-muted-foreground">{NO_GOOD_LEADS}</span>

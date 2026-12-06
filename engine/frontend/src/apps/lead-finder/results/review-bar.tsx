@@ -9,7 +9,7 @@
  * - **Watch.**
  *
  * The bar also says what the run found: its city, good leads, Watch and Drop, and the cost of each
- * good lead.
+ * good lead. A test set run or a reset run has none: it's test spend (PLAN-V34 choice 3).
  */
 import { Bookmark, Send, XCircle } from 'lucide-react'
 import { useState } from 'react'
@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button'
 import { formatNumber, pluralise } from '@/lib/format'
 import { toastProblem } from '@/lib/problems'
 import { RejectDialog } from '../reject-reasons'
+import { NO_PER_GOOD_FOR_TEST_SPEND } from '../reset-delete/words'
 import { PageTick, type Tick } from './company-cell'
 
 /** One toast for a whole action: how many worked, and each lead that didn't, with why. */
@@ -85,7 +86,9 @@ export function ReviewBar({
             {data.cities.join(', ') || 'Lead Finder'}: {pluralise(data.good_leads, 'good lead')}{' '}
             (Pass or Director review), {formatNumber(data.watch)} Watch, {formatNumber(data.drop)}{' '}
             Drop. Cost <Money value={data.cost_usd} />
-            {data.cost_per_good_lead_usd ? (
+            {data.test_spend ? (
+              `. ${NO_PER_GOOD_FOR_TEST_SPEND}`
+            ) : data.cost_per_good_lead_usd ? (
               <>
                 , <Money value={data.cost_per_good_lead_usd} /> per good lead.
               </>

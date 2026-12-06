@@ -4,6 +4,9 @@
  * with one bar lit in the accent (the day you point at, or today) and the rest muted. Then a compact
  * table of the newest runs, and why leads were rejected (PLAN-V9 D1).
  *
+ * Test spend (PLAN-V34 choice 3): a line over the chart says this month's, from the test set runs
+ * and the reset runs. Every total keeps it; cost per good lead leaves it out (`runs-stats.ts`).
+ *
  * The chart (DESIGN.md "The accent", the dataviz method): one series, so no legend; bars at most
  * 24px wide with a 4px rounded top on one baseline; recessive hairline grid. The muted bars are the
  * muted ink at 70%, which keeps them 3:1 on the card in light and dark (checked with the palette
@@ -44,12 +47,14 @@ import { formatDate, formatNumber, melbourneDate } from '@/lib/format'
 import { RUN_MODE_LABELS } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 import { goodLeads } from '../good-leads-data'
+import { testSpendLine } from '../reset-delete/words'
 import {
   addDays,
   barValue,
   dayLine,
   dayWords,
   daysOf,
+  monthTestSpend,
   statsOf,
   type Day,
   type Stat,
@@ -429,7 +434,9 @@ export default function AdminRunsTab() {
     return <PendingCards label="Loading the runs and their cost" cards={2} lines={6} />
   }
   const items = runs.data.items
-  const stats = statsOf(round.data, daysOf(summary.data, items, since, today), today)
+  const days = daysOf(summary.data, items, since, today)
+  const stats = statsOf(round.data, days, today)
+  const testSpend = monthTestSpend(days, today)
   const stat = stats.find((item) => item.id === selected) ?? stats[0]
   const shown = stat ? daysOf(summary.data, items, stat.from, today) : []
   const monthRuns = items.filter((run) => melbourneDate(run.created_at) >= `${today.slice(0, 8)}01`)
@@ -441,8 +448,11 @@ export default function AdminRunsTab() {
           role="tabpanel"
           id={panelId}
           aria-labelledby={`${panelId}-${selected}`}
-          className="p-4 sm:p-6"
+          className="flex flex-col gap-4 p-4 sm:p-6"
         >
+          <p className="text-caption text-muted-foreground">
+            {testSpendLine(testSpend.cost, testSpend.runs)}
+          </p>
           {stat ? (
             <SpendChart
               key={stat.id}

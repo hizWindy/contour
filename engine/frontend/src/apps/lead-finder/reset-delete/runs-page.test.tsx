@@ -2,6 +2,7 @@
  * Reset and Delete on the Runs page (PLAN-V34 T1-5, choices 4, 7, 9, 10 and 11): tick runs, one
  * box for all of them with the preview's numbers, the toast with Undo, a reset run's label and
  * Restore, and an admin's Show deleted with Restore. A Viewer sees no box to tick and no button.
+ * And the runs' test spend (T1-4's website half, choice 3).
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
@@ -397,5 +398,21 @@ describe('who sees what (choice 10)', () => {
     )
     expect(await screen.findByText('Run restored, with its 14 leads.')).toBeInTheDocument()
     expect(posts(calls, '/lead-finder/runs/delete/restore')).toEqual([{ run_ids: [RUN_DELETED] }])
+  })
+})
+
+describe('test spend (choice 3)', () => {
+  it('a test set run or a reset run has no cost per good lead: it says "Test spend"', async () => {
+    serve(STAFF, [
+      run(RUN_A, { mode: 'testset', test_spend: true }),
+      run(RUN_B, { cost_usd: '3.60' }),
+    ])
+    renderRuns()
+    const runs = await table()
+    expect(within(runs).getByText('Test spend')).toBeInTheDocument()
+    // The other run keeps its cost per good lead: US$3.60 over 3 good leads.
+    expect(within(runs).getByText('US$1.20')).toBeInTheDocument()
+    // Its cost stays in the Cost column.
+    expect(within(runs).getAllByText('US$3.60')).toHaveLength(2)
   })
 })
