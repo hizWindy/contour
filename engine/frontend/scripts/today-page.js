@@ -17,7 +17,10 @@
  * 2. on a phone (390 by 844): the same order with the small number tiles side by side under Next
  *    up, the Assistant's four pages as tabs at the top, Next up and its main button above the
  *    pinned Speak bar without a scroll, nothing sideways or cut off, every button, box,
- *    link-button and tab at least 44px each way, and a task as a sheet from the bottom.
+ *    link-button and tab at least 44px each way, and a task as a sheet from the bottom;
+ * 3. on smaller phones (375 by 667 and 360 by 740), and with a long task first in Next up at all
+ *    three phone sizes: Next up's main button above the Speak bar without a scroll, its title in
+ *    two lines at most, and nothing sideways or cut off.
  *
  * It ends with "All checks passed." and code 0, or the failed checks and code 1. With SHOTS, it
  * also saves each width in light, and in dark. Nothing is sent anywhere: an API call it doesn't
@@ -38,6 +41,11 @@ const SHOTS = process.env.SHOTS ?? null
 const LAPTOP = { width: 1440, height: 900 }
 const SMALL_LAPTOP = { width: 1280, height: 800 }
 const PHONE = { width: 390, height: 844 }
+/** Smaller phones: an iPhone SE's window, and a small Android's. */
+const SMALL_PHONES = [
+  { width: 375, height: 667 },
+  { width: 360, height: 740 },
+]
 /** The side panel's width from a tablet up (DESIGN.md "List and detail"). */
 const PANEL_WIDTH = 576
 /** A fingertip's room, each way (DESIGN.md "Touch"). */
@@ -161,6 +169,28 @@ function busyDay() {
     ],
     deal_steps: [...(day.deal_steps ?? []), fx.amberStep()],
   })
+}
+
+/** The busy day, with a long task first in Next up: on a phone its title shows in 2 lines. */
+function longTitleDay() {
+  const day = busyDay()
+  return {
+    ...day,
+    tasks: [
+      fx.task({
+        id: 't9',
+        subject:
+          'Send the updated floor plan, the furniture schedule and the revised quote to the facilities manager before the board meets',
+        kind: 'call',
+        group: 'overdue',
+        due: '2026-11-16',
+        due_at: '2026-11-16T09:00:00+11:00',
+        company: LONG_COMPANY,
+        context: fx.context(),
+      }),
+      ...day.tasks,
+    ],
+  }
 }
 
 /** A day whose "Then:" holds a task: for the phone's sheet. */
@@ -318,6 +348,16 @@ async function nextUpShows(page, at) {
   )
 }
 
+/** Next up's title, in lines: at most 2 on a phone. */
+function titleLines(page) {
+  return page.evaluate(() => {
+    const title = document.querySelector('[data-slot=next-up-title]')
+    if (!title) return null
+    const line = Number.parseFloat(getComputedStyle(title).lineHeight)
+    return Math.round(title.getBoundingClientRect().height / line)
+  })
+}
+
 /**
  * Saves the page: all of it, or only the window while a panel or a sheet is open (a whole-page
  * shot stretches the window, and a panel fixed to it with it).
@@ -386,6 +426,29 @@ async function laptopAt(browser, size) {
   await page.close()
 }
 
+/** A phone's first screen, at this size: Next up's main button above Speak, and its title. */
+async function phoneAt(browser, size, day, name) {
+  const sized = `${size.width.toString()}x${size.height.toString()}`
+  const at = `on a phone at ${sized}, ${name}`
+  const page = await browser.newPage({
+    ...MELBOURNE,
+    viewport: size,
+    isMobile: true,
+    hasTouch: true,
+  })
+  await page.route('**/api/v1/**', answerWith(day))
+  await open(page)
+  await nextUpShows(page, at)
+  const lines = await titleLines(page)
+  check(
+    lines !== null && lines >= 1 && lines <= 2,
+    `${at}: Next up's title is 2 lines at most (${lines === null ? 'none' : lines.toString()})`,
+  )
+  report(at, await measure(page, '#page', true), true)
+  await shot(page, `today-${sized}-${name.replace(/\s+/g, '-')}`, false)
+  await page.close()
+}
+
 const browser = await chromium.launch()
 try {
   // --- Laptops -------------------------------------------------------------------------------
@@ -436,6 +499,12 @@ try {
   report('on a phone, the tiles', await measure(phone, '#page', true), true)
   await shot(phone, 'today-phone')
   await phone.close()
+
+  // Smaller phones, and a long task first in Next up at each phone size.
+  for (const size of SMALL_PHONES) await phoneAt(browser, size, busyDay(), 'the busy day')
+  for (const size of [PHONE, ...SMALL_PHONES]) {
+    await phoneAt(browser, size, longTitleDay(), 'a long task')
+  }
 
   // A task as a sheet, from "Then:".
   const sheetPage = await browser.newPage({

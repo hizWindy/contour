@@ -21,7 +21,7 @@ import { asLaptop, asPhone } from '@/test/screen'
 import { closeCard } from '../card/store'
 import { showOnScreen } from '../voice/on-screen'
 import { closeVoiceBar } from '../voice/store'
-import { bentoDay, meeting, task, TEST_NOW, today } from './fixtures'
+import { bentoDay, meeting, since, task, TEST_NOW, today } from './fixtures'
 import TodayPage from './index'
 
 const TODAY = '/api/v1/companies/assistant/today'
@@ -448,6 +448,16 @@ describe('"Then:" (choice 22)', () => {
   })
 })
 
+/**
+ * Today is in, while the tiles may still wait: its header says Since yesterday. (A phone's Sync
+ * comes with the tiles, under Next up.)
+ */
+async function todayIsIn(): Promise<void> {
+  await waitFor(() => {
+    expect(document.querySelector('[data-slot="since-yesterday"]')).not.toBeNull()
+  })
+}
+
 /** An answer held back until the test lets it go: a read still on its way. */
 function heldBack(body: () => unknown): { answer: Answer; release: () => void } {
   let release = (): void => undefined
@@ -466,8 +476,9 @@ describe('Next up never changes under the pointer (DESIGN.md: nothing jumps whil
       setWidth()
       const slow = heldBack(options)
       openToday({ more: { [OPTIONS]: slow.answer } })
-      // Today is in: its Sync shows. The tiles still wait, so "Open the task" never flashes.
-      await screen.findByRole('button', { name: /^Sync/ })
+      // Today is in: its header says Since yesterday. The tiles still wait, so "Open the task"
+      // never flashes.
+      await todayIsIn()
       expect(screen.queryByRole('region', { name: 'Next up' })).toBeNull()
       expect(screen.getByText('Loading your day.')).toBeInTheDocument()
       act(() => {
@@ -487,10 +498,11 @@ describe('Next up never changes under the pointer (DESIGN.md: nothing jumps whil
         meetings: [],
         calls: { to_confirm: 0, needs_look: 0 },
         deals: [],
+        since_yesterday: since(),
       }),
       more: { [PICKS]: slow.answer },
     })
-    await screen.findByRole('button', { name: /^Sync/ })
+    await todayIsIn()
     expect(screen.queryByRole('region', { name: 'Next up' })).toBeNull()
     act(() => {
       slow.release()
