@@ -69,6 +69,7 @@ from apps.lead_finder.fields import (
     Note,
     TriggerFound,
 )
+from apps.lead_finder.headcount import MOVE_TITLES
 from apps.lead_finder.rivals import RivalCandidate, RivalCandidates
 from apps.lead_finder.rules import LeadFinderRules
 from apps.lead_finder.signalhire_company import build_details
@@ -907,8 +908,10 @@ class FakeSignalHire:
     - `known`: the companies `find_company` knows, by slug. Culture Amp by default.
     - `people` and `senior`: what `count_people` answers (all people, and the senior ones).
     - `leaders`: what `senior_people` answers (made-up names and job titles).
-    - `failures`: a step to raise an error at: `"find"`, `"info"`, `"people"`, `"senior"` or
-      `"leaders"`.
+    - `movers`: what `senior_people` answers to the search for the people who run a move
+      (`headcount.MOVE_TITLES`, PLAN-V34 T5-2), recorded as `movers:...`. None by default.
+    - `failures`: a step to raise an error at: `"find"`, `"info"`, `"people"`, `"senior"`,
+      `"leaders"` or `"movers"`.
     Nothing here costs a credit or reaches the network.
     """
 
@@ -921,8 +924,10 @@ class FakeSignalHire:
         people: int = 210,
         senior: int = 14,
         leaders: Sequence[PersonOnFile] = SAMPLE_LEADERS,
+        movers: Sequence[PersonOnFile] = (),
     ) -> None:
         self.known = {ref.slug: ref for ref in known}
+        self.movers = list(movers)
         self.info = info
         self.failures = failures or {}
         self.people = people
@@ -958,6 +963,10 @@ class FakeSignalHire:
     async def senior_people(
         self, *, company: str, location: str, titles: str, size: int
     ) -> list[PersonOnFile]:
+        if titles == MOVE_TITLES:  # PLAN-V34 T5-2: the people who run a move
+            self.calls.append(f"movers:{company}|{location}|{size}")
+            self._fail("movers")
+            return list(self.movers[:size])
         self.calls.append(f"leaders:{company}|{location}|{size}")
         self._fail("leaders")
         return list(self.leaders[:size])

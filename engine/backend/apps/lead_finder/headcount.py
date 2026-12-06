@@ -16,6 +16,7 @@ import logging
 import re
 from collections.abc import Awaitable
 from dataclasses import dataclass, field
+from datetime import date
 
 from pydantic import BaseModel, Field
 
@@ -44,6 +45,12 @@ SENIOR_TITLES = (
     "Facilities OR Workplace"
 )
 SENIOR_WORDS = "job titles like CEO, CFO, COO, Director, Head, property, facilities, workplace"
+# PLAN-V34 T5-2 (choice 35): the people who run an office move, in Signal Hire's search words:
+# office, facilities, workplace and HR managers (TBC with Levi: which titles count).
+MOVE_TITLES = (
+    '"Office Manager" OR "Facilities Manager" OR "Workplace Manager" OR "HR Manager" OR '
+    '"Human Resources" OR "People and Culture" OR "Head of People"'
+)
 COUNTRY = "Australia"
 MAX_SLUGS = 4
 MAX_OFFICES_SHOWN = 8
@@ -386,16 +393,23 @@ async def _name_to_count(
 # --- The research's step: senior people to talk to (PLAN-V4 C5) ----------------------------------
 
 MAX_LEADERS = 5  # senior people kept from Signal Hire for "Who to talk to"
+MAX_MOVERS = 3  # the people who run a move kept from Signal Hire (PLAN-V34 T5-2, TBC)
 PEOPLE_PROBLEM = "Signal Hire senior people"  # starts each line this step adds to the problems
+MOVERS_PROBLEM = "Signal Hire office and HR managers"  # the same for the movers' search
 
 
 class SignalHirePerson(BaseModel):
-    """A senior person Signal Hire has on file at the company now: the name and job title only.
-    No contact details. Levi said yes to decision makers' names (2 Nov 2026)."""
+    """A person Signal Hire has on file at the company now: the name, the job title and since
+    when only. No contact details. Levi said yes to decision makers' names (2 Nov 2026)."""
 
     name: str
     title: str | None
     signalhire_id: str = Field(description="Signal Hire's id, to ask for a contact later")
+    since: date | None = Field(
+        None,
+        description="When they started in the job, when Signal Hire's profile says (PLAN-V34 "
+        "T5-2). Empty when it doesn't, and for a card made before it.",
+    )
 
 
 def wants_people(
@@ -443,7 +457,7 @@ async def find_leaders(
     except Exception as error:  # a bug here must not lose a lead the research already paid for
         log.warning("signalhire_people_failed", extra={"reason": type(error).__name__})
         return [], [], [f"{PEOPLE_PROBLEM}: they couldn't be read."]
-    people = _clean_people(found)
+    people = _clean_people(found, MAX_LEADERS)
     notes = []
     if people and not checked:
         notes.append(
@@ -453,8 +467,42 @@ async def find_leaders(
     return people, notes, []
 
 
-def _clean_people(found: list[PersonOnFile]) -> list[SignalHirePerson]:
-    """One line each, no contact details, each person once, at most MAX_LEADERS. The text is
+async def find_movers(
+    client: SignalHire,
+    *,
+    company: str,
+    website: str | None,
+    city: str,
+    rules: LeadFinderRules,
+    resolved: Resolved | None = None,
+) -> tuple[list[SignalHirePerson], list[str]]:
+    """Up to MAX_MOVERS people who run an office move at the company in the city (PLAN-V34 T5-2,
+    choice 35): office, facilities, workplace and HR managers (`MOVE_TITLES`). One more search
+    from the free daily quota, never a credit: the name check is the senior search's own
+    (`resolved`), so it asks Signal Hire nothing else. The people and the problems; it never
+    raises."""
+    try:
+        async with asyncio.timeout(STEP_SECONDS):
+            name, _, why_not = await _name_to_count(
+                client, company, website, rules.criteria.size.headcount_tool_name_check, resolved
+            )
+            if name is None:
+                return [], [f"{MOVERS_PROBLEM}: {why_not} No one was noted."]
+            found = await client.senior_people(
+                company=name, location=f"{city}, {COUNTRY}", titles=MOVE_TITLES, size=MAX_MOVERS
+            )
+    except SignalHireError as error:
+        return [], [f"{MOVERS_PROBLEM}: {error.title}. {error.detail}"]
+    except TimeoutError:
+        return [], [f"{MOVERS_PROBLEM}: Signal Hire took too long."]
+    except Exception as error:  # a bug here must not lose a lead the research already paid for
+        log.warning("signalhire_movers_failed", extra={"reason": type(error).__name__})
+        return [], [f"{MOVERS_PROBLEM}: they couldn't be read."]
+    return _clean_people(found, MAX_MOVERS), []
+
+
+def _clean_people(found: list[PersonOnFile], limit: int) -> list[SignalHirePerson]:
+    """One line each, no contact details, each person once, at most `limit`. The text is
     Signal Hire's, not ours, so it goes through `one_line`."""
     kept: list[SignalHirePerson] = []
     names: set[str] = set()
@@ -470,8 +518,12 @@ def _clean_people(found: list[PersonOnFile]) -> list[SignalHirePerson]:
         ):
             continue
         names.add(name.casefold())
-        kept.append(SignalHirePerson(name=name, title=title, signalhire_id=person.signalhire_id))
-    return kept[:MAX_LEADERS]
+        kept.append(
+            SignalHirePerson(
+                name=name, title=title, signalhire_id=person.signalhire_id, since=person.since
+            )
+        )
+    return kept[:limit]
 
 
 def _number(value: int | None) -> str:

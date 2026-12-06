@@ -112,6 +112,7 @@ from apps.lead_finder.headcount import (
     SignalHirePerson,
     StaffReading,
     find_leaders,
+    find_movers,
     read_staff,
     resolve,
     wants_details,
@@ -134,6 +135,7 @@ from apps.lead_finder.params import (
     clean_typed_city,
     clean_typed_domain,
 )
+from apps.lead_finder.people import PersonRow, people_rows
 from apps.lead_finder.prompts import Prompt, extract_prompt, research_prompt, versions, why_prompt
 from apps.lead_finder.property import (
     apply_office_sources,
@@ -351,6 +353,8 @@ CARD_ADDED: Final = (
     "growth_state",
     "who_they_are",
     "coresignal_company",
+    "signalhire_movers",
+    "people",
 )
 
 
@@ -432,6 +436,13 @@ class LeadCard(BaseModel):
         default_factory=list,
         description="Senior people Signal Hire has on file at the company in the city: name and "
         "job title only, never contact details. Empty unless Signal Hire is on.",
+    )
+    signalhire_movers: list[SignalHirePerson] = Field(
+        default_factory=list,
+        description="The people who run an office move, from Signal Hire's search (PLAN-V34 "
+        "T5-2): office, facilities, workplace and HR managers at the company in the city. Name, "
+        "job title and since when only, never contact details. Empty unless Signal Hire is on, "
+        "and for a card made before it.",
     )
     signalhire_company: SignalHireCompany | None = Field(
         default=None,
@@ -571,6 +582,31 @@ class LeadCard(BaseModel):
     @builtins.property  # the card has a field named `property`
     def growth_state(self) -> GrowthState:
         return growth_state_of(self.growth is not None, self.problems)
+
+    @computed_field(  # type: ignore[prop-decorator]
+        description="Who to call (PLAN-V34 T5-2, choice 36): one row a person, from the public "
+        "pages (`facts.decision_makers`), Signal Hire (`signalhire_people` and "
+        "`signalhire_movers`) and Core Signal (`coresignal_company.leaders`), each with its "
+        "name, job title, sources, since when and whether an email or a phone can be looked up. "
+        "Talk to first is the top row, in the order the website's firstPerson uses. Never an "
+        "email or a phone. Worked out from the card, never saved apart."
+    )
+    @builtins.property  # the card has a field named `property`
+    def people(self) -> list[PersonRow]:
+        leaders = self.coresignal_company.leaders if self.coresignal_company is not None else ()
+        pages_first = any(
+            entry.fact == "decision_makers" and entry.used == "claude"
+            for entry in self.fact_sources
+        )
+        website = self.facts.website.value or (self.growth.website if self.growth else None)
+        return people_rows(
+            decision_makers=self.facts.decision_makers,
+            signalhire_people=self.signalhire_people,
+            signalhire_movers=self.signalhire_movers,
+            leaders=leaders,
+            pages_first=pages_first,
+            website=website,
+        )
 
 
 @dataclass
@@ -1101,7 +1137,7 @@ async def _judge_and_card(
     facts = with_growth_sign(facts, growth, rules)
     # The other signs Core Signal's numbers show, and its "can pay" (PLAN-V30 T2-4)
     facts = with_boosters(with_signs(facts, step.more.signs), step.more.boosters)
-    staff, from_signalhire, signalhire_people = await _signalhire_step(
+    staff, from_signalhire, signalhire_people, movers = await _signalhire_step(
         session, job, facts, metro, website, signalhire
     )
     # The staff number: the first source in size.staff_sources that has one. The others stay on the
@@ -1146,6 +1182,7 @@ async def _judge_and_card(
         from_hubspot=from_hubspot,
         from_signalhire=from_signalhire,
         signalhire_people=signalhire_people,
+        signalhire_movers=movers,
         signalhire_company=details,
         growth=growth,
         coresignal_company=step.company,
@@ -1469,35 +1506,38 @@ async def _signalhire_step(
     city: str | None,
     website: str | None,
     given: SignalHire | None,
-) -> tuple[StaffCandidate | None, list[str], list[SignalHirePerson]]:
+) -> tuple[StaffCandidate | None, list[str], list[SignalHirePerson], list[SignalHirePerson]]:
     """What Signal Hire adds: its staff count in the city as a candidate (`wants_signalhire`), the
-    company's senior people (`wants_people`), and the notes for them. Nothing without a key (or a
-    fake). `choose_staff` decides whether the count is used. Whatever goes wrong is a line in the
-    card's problems: the lead is still saved and the run goes on."""
+    company's senior people (`wants_people`) and, with them, the people who run a move (PLAN-V34
+    T5-2: one more search from the free daily quota, never a credit), and the notes for them.
+    Nothing without a key (or a fake). `choose_staff` decides whether the count is used.
+    Whatever goes wrong is a line in the card's problems: the lead is still saved and the run
+    goes on."""
     if job.no_signalhire:
-        return None, [], []
+        return None, [], [], []
     origin = job.context.origin
     staff = wants_signalhire(job.rules, job.settings, origin=origin, city=city)
     leaders = job.too_small is None and wants_people(
         job.rules, job.settings, origin=origin, city=city
     )
     if city is None or not (staff or leaders):
-        return None, [], []
+        return None, [], [], []
     early = job.early_staff if job.early_city == city else None
     if early is not None:  # read before the search for this city: not asked again
         staff = False
         early = _as_hint_if_site_heavy(early, facts, city, job.rules)
         job.problems.extend(early.problems)
         if not leaders:
-            return early.candidate, list(early.notes), []
+            return early.candidate, list(early.notes), [], []
     owned = None if given is not None else get_signalhire(job.settings)  # closed below
     client: SignalHire | None = given if given is not None else owned
     if client is None:  # no key: Signal Hire is off
-        return None, [], []
+        return None, [], [], []
     await session.rollback()  # no connection waits on Signal Hire (an answer can be slow)
     candidate: StaffCandidate | None = early.candidate if early is not None else None
     notes: list[str] = list(early.notes) if early is not None else []
     people: list[SignalHirePerson] = []
+    movers: list[SignalHirePerson] = []
     try:
         resolved = await _resolved(client, job, website)
         if staff:
@@ -1524,10 +1564,20 @@ async def _signalhire_step(
             )
             notes += more
             job.problems.extend(problems)
+            if not problems:  # the senior search worked, so the name is good for this one too
+                movers, problems = await find_movers(
+                    client,
+                    company=job.company,
+                    website=website,
+                    city=city,
+                    rules=job.rules,
+                    resolved=resolved,
+                )
+                job.problems.extend(problems)
     finally:
         if owned is not None:
             await owned.aclose()
-    return candidate, notes, people
+    return candidate, notes, people, movers
 
 
 @dataclass

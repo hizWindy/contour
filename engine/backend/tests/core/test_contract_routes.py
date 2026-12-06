@@ -417,6 +417,8 @@ def test_a_field_with_a_default_is_still_required_in_an_answer(schema: dict[str,
             "growth_state",
             "who_they_are",
             "coresignal_company",
+            "signalhire_movers",
+            "people",
         },
         "SettingField": {"nullable"},  # PLAN-V30 choice 5: a target that may be blank
     }

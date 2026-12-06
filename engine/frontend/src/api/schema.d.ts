@@ -9637,6 +9637,11 @@ export interface components {
             /** Opening Line */
             opening_line: string | null;
             /**
+             * People
+             * @description Who to call (PLAN-V34 T5-2, choice 36): one row a person, from the public pages (`facts.decision_makers`), Signal Hire (`signalhire_people` and `signalhire_movers`) and Core Signal (`coresignal_company.leaders`), each with its name, job title, sources, since when and whether an email or a phone can be looked up. Talk to first is the top row, in the order the website's firstPerson uses. Never an email or a phone. Worked out from the card, never saved apart.
+             */
+            readonly people?: components["schemas"]["PersonRow"][];
+            /**
              * Problems
              * @description Searches that failed, or caps that were reached
              */
@@ -9675,6 +9680,11 @@ export interface components {
             score_parts: components["schemas"]["ScorePart"][];
             /** @description Signal Hire's details for the company: its checked name, website, industry, offices and staff in all. Empty unless Signal Hire is on and knows the company. */
             signalhire_company: components["schemas"]["SignalHireCompany"] | null;
+            /**
+             * Signalhire Movers
+             * @description The people who run an office move, from Signal Hire's search (PLAN-V34 T5-2): office, facilities, workplace and HR managers at the company in the city. Name, job title and since when only, never contact details. Empty unless Signal Hire is on, and for a card made before it.
+             */
+            signalhire_movers?: components["schemas"]["SignalHirePerson"][];
             /**
              * Signalhire People
              * @description Senior people Signal Hire has on file at the company in the city: name and job title only, never contact details. Empty unless Signal Hire is on.
@@ -9844,6 +9854,11 @@ export interface components {
              */
             origin: "typed" | "web" | "hubspot";
             /**
+             * People
+             * @description Who to call (PLAN-V34 T5-2, choice 36): one row a person, from the public pages (`facts.decision_makers`), Signal Hire (`signalhire_people` and `signalhire_movers`) and Core Signal (`coresignal_company.leaders`), each with its name, job title, sources, since when and whether an email or a phone can be looked up. Talk to first is the top row, in the order the website's firstPerson uses. Never an email or a phone. Worked out from the card, never saved apart.
+             */
+            readonly people?: components["schemas"]["PersonRow"][];
+            /**
              * Previous
              * @description Older researches of the same company, newest first
              */
@@ -9901,6 +9916,11 @@ export interface components {
             score_parts: components["schemas"]["ScorePart"][];
             /** @description Signal Hire's details for the company: its checked name, website, industry, offices and staff in all. Empty unless Signal Hire is on and knows the company. */
             signalhire_company: components["schemas"]["SignalHireCompany"] | null;
+            /**
+             * Signalhire Movers
+             * @description The people who run an office move, from Signal Hire's search (PLAN-V34 T5-2): office, facilities, workplace and HR managers at the company in the city. Name, job title and since when only, never contact details. Empty unless Signal Hire is on, and for a card made before it.
+             */
+            signalhire_movers?: components["schemas"]["SignalHirePerson"][];
             /**
              * Signalhire People
              * @description Senior people Signal Hire has on file at the company in the city: name and job title only, never contact details. Empty unless Signal Hire is on.
@@ -11967,6 +11987,54 @@ export interface components {
              * @description Lower case, no @, not taken (409 `username_taken`). null or empty: no username, so they sign in with their email
              */
             username?: string | null;
+        };
+        /**
+         * PersonRow
+         * @description One person on Who to call. Never an email or a phone.
+         */
+        PersonRow: {
+            /**
+             * Email Lookup
+             * @description Whether Get email can look them up: Core Signal's id for them, or the company's website with the name
+             */
+            email_lookup: boolean;
+            /**
+             * Key
+             * @description The person on this card, for Get email, Get phone and Save to HubSpot: made from the name, the same each time the card is read
+             */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Phone Lookup
+             * @description Whether Get phone can: Signal Hire's id for them
+             */
+            phone_lookup: boolean;
+            /**
+             * Runs Moves
+             * @description An office, facilities, workplace or HR manager from Signal Hire's search for the people who run a move (PLAN-V34 choice 35)
+             */
+            runs_moves: boolean;
+            /**
+             * Since
+             * @description When they started in the job, when a source says
+             */
+            since: string | null;
+            /**
+             * Sources
+             * @description Where they come from, the row's own first: page (a public page Claude read), signalhire or coresignal
+             */
+            sources: ("page" | "signalhire" | "coresignal")[];
+            /**
+             * Title
+             * @description Their job title, as the first source has it
+             */
+            title: string | null;
+            /**
+             * Url
+             * @description The public page that names them, for a page's person
+             */
+            url: string | null;
         };
         /** PlanReadyData */
         PlanReadyData: {
@@ -15549,8 +15617,8 @@ export interface components {
         };
         /**
          * SignalHirePerson
-         * @description A senior person Signal Hire has on file at the company now: the name and job title only.
-         *     No contact details. Levi said yes to decision makers' names (2 Nov 2026).
+         * @description A person Signal Hire has on file at the company now: the name, the job title and since
+         *     when only. No contact details. Levi said yes to decision makers' names (2 Nov 2026).
          */
         SignalHirePerson: {
             /** Name */
@@ -15560,6 +15628,11 @@ export interface components {
              * @description Signal Hire's id, to ask for a contact later
              */
             signalhire_id: string;
+            /**
+             * Since
+             * @description When they started in the job, when Signal Hire's profile says (PLAN-V34 T5-2). Empty when it doesn't, and for a card made before it.
+             */
+            since?: string | null;
             /** Title */
             title: string | null;
         };

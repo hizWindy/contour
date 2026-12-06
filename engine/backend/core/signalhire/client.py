@@ -25,10 +25,11 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, Literal, Protocol, Self
 
 import httpx2
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from core.config import Settings, get_settings
 
@@ -42,6 +43,8 @@ MAX_WAIT_SECONDS = 10.0
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 MAX_OFFICES = 20
 MAX_PEOPLE = 10  # the most profiles one people search asks for
+# The likely keys of a job's start in a profile's experience (TBC: PLAN-V34 T5-2)
+STARTED_KEYS = ("started", "startDate", "start_date", "dateFrom", "from")
 
 ProfileStatus = Literal["current", "past", "both"]
 
@@ -87,11 +90,13 @@ class Office:
 
 @dataclass(frozen=True)
 class PersonOnFile:
-    """A person Signal Hire has on file at a company now: the name and current job title only."""
+    """A person Signal Hire has on file at a company now: the name, the current job title and
+    since when (PLAN-V34 T5-2, when the profile says) only."""
 
     signalhire_id: str  # Signal Hire's own id, to ask for a contact later (Part E)
     name: str
     title: str | None
+    since: date | None = None
 
 
 @dataclass(frozen=True)
@@ -152,6 +157,19 @@ def _whole(value: Any) -> int | None:
 
 def _flag(value: Any) -> bool | None:
     return value if isinstance(value, bool) else None
+
+
+def _day(value: Any) -> date | None:
+    """A day written 2026-10-14 (or longer), or a month written 2026-10 (its first day)."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()[:10]
+    if len(text) == len("2026-10"):
+        text = f"{text}-01"
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
 
 
 class _Reply(BaseModel):
@@ -228,11 +246,22 @@ class _Total(_Reply):
 
 class _Job(_Reply):
     title: str | None = None
+    # PLAN-V34 T5-2: when the job started, when the profile says. The key's name is TBC (the
+    # docs read so far don't show it), so the likely ones are tried, in `_since`.
+    started: date | None = None
 
     @field_validator("title", mode="before")
     @classmethod
     def _plain(cls, value: Any) -> str | None:
         return _text(value)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _since(cls, value: Any) -> Any:
+        if not isinstance(value, dict):
+            return value
+        found = next((d for key in STARTED_KEYS if (d := _day(value.get(key))) is not None), None)
+        return {**value, "started": found}
 
 
 class _Person(_Reply):
@@ -376,8 +405,9 @@ class HttpSignalHire:
                 person = _Person.model_validate(item)
             except ValidationError:
                 continue  # one odd profile is skipped, not an error
-            current = person.experience[0].title if person.experience else None
-            people.append(PersonOnFile(person.uid, person.full_name, current))
+            job = person.experience[0] if person.experience else None
+            title, since = (job.title, job.started) if job is not None else (None, None)
+            people.append(PersonOnFile(person.uid, person.full_name, title, since))
         return people
 
     async def credits(self) -> int:

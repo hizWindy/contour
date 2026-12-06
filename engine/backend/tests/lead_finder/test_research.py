@@ -405,6 +405,7 @@ async def test_signalhire_gives_the_staff_number_when_nobody_else_found_one(
         "info:7",  # its details: 1 company credit
         "people:Acme Software|Melbourne, Australia|",  # the staff count
         "leaders:Acme Software|Melbourne, Australia|5",  # the senior people
+        "movers:Acme Software|Melbourne, Australia|3",  # who runs a move (PLAN-V34 T5-2)
     ]
     assert [(p.name, p.title) for p in card.signalhire_people] == [
         ("Pat Example", "Chief Financial Officer"),
@@ -1036,7 +1037,7 @@ async def test_hubspot_at_20_staff_is_still_stopped_at_no_cost(session: AsyncSes
         "Too small: 20 staff (HubSpot), 4 staff (Signal Hire), under 30."
     )
     assert card.research.claude_requests == 0 and card.research.cost_usd == 0
-    assert not any(call.startswith("leaders:") for call in fake.calls)  # no people search either
+    assert not any(call.startswith(("leaders:", "movers:")) for call in fake.calls)  # nor people
     assert await count(session, Lead, result="drop") == 1
 
 
