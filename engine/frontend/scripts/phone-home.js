@@ -22,7 +22,8 @@
  *    middle of each control (so a larger hit area counts, and a part covered by something else
  *    doesn't): a plain box exactly, a larger hit area to about 1px. A control that is smaller but
  *    has a label you can tap passes by its label. Not counted: the breadcrumb's page you're on,
- *    which can't be tapped, and "Skip to the page", which shows only for the keyboard;
+ *    which can't be tapped, "Skip to the page", which shows only for the keyboard, and a link
+ *    inside running text, which WCAG lets keep the text's height (it is listed, with why);
  * 5. Back closes a sheet and stays on the page: "Needs you today", "Find a company" and the Menu
  *    on Home, and the Menu from the top bar on a page with its own bar. Inside each sheet open,
  *    nothing scrolls sideways and everything is at least 44px too.
@@ -507,13 +508,42 @@ function measure({ within, tap, near }) {
   }
   const sizeOf = (one) =>
     `${one.width >= FAR * 2 ? `${(FAR * 2).toString()}+` : one.width.toFixed(1)} by ${one.height >= FAR * 2 ? `${(FAR * 2).toString()}+` : one.height.toFixed(1)}px`
+  // A link inside running text, like "See the report for more.": WCAG's target size rules let it
+  // keep the text's height (their inline exception), so it isn't measured, only listed. It is a
+  // link laid out as text, not as an item of a flex or grid row, with words beside it in its
+  // block. A link alone on its line, or among a few words in a flex row, is measured.
+  const inRunningText = (element) => {
+    if (element.tagName !== 'A') return false
+    for (let child = element, up = element.parentElement; up; child = up, up = up.parentElement) {
+      const display = getComputedStyle(up).display
+      if (display.includes('flex') || display.includes('grid')) return false
+      const words = [...up.childNodes].some(
+        (node) =>
+          node !== child &&
+          (node.nodeType === Node.TEXT_NODE
+            ? (node.textContent ?? '').trim() !== ''
+            : node instanceof HTMLElement &&
+              getComputedStyle(node).display.startsWith('inline') &&
+              (node.textContent ?? '').trim() !== ''),
+      )
+      if (words) return true
+      if (!display.startsWith('inline')) return false
+    }
+    return false
+  }
+
   const small = []
   const byLabel = []
   const unreachable = []
   const onFocus = []
+  const inText = []
   let measured = 0
   let smallest = null
   for (const element of controls) {
+    if (inRunningText(element)) {
+      inText.push(nameOf(element))
+      continue
+    }
     element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
     // Off the screen even then, like "Skip to the page": it shows only for the keyboard.
     const rect = element.getBoundingClientRect()
@@ -557,6 +587,7 @@ function measure({ within, tap, near }) {
     byLabel,
     unreachable,
     onFocus,
+    inText,
     sideways,
     past,
     covered,
@@ -593,6 +624,9 @@ function report(at, found) {
   if (found.smallest) note(`the smallest: ${found.smallest.name}, ${found.smallest.size}`)
   for (const line of found.byLabel) note(`by its label: ${line}`)
   for (const line of found.onFocus) note(`shows only for the keyboard: ${line}`)
+  for (const line of found.inText) {
+    note(`not measured, a link inside running text (WCAG lets it keep the text's height): ${line}`)
+  }
   check(
     found.unreachable.length === 0,
     `${at}: the middle of every control can be tapped${found.unreachable.length > 0 ? `, but not ${found.unreachable.join('; ')}` : ''}`,
