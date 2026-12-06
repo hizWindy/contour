@@ -11,7 +11,8 @@ B and B is C, all three are one):
 
 Every signal is kept. So "Unyte" and "Unyte Health" are one company when they share a domain, and
 stay apart when nothing but a shared first word says so (the core-name guard: "Apex" is not "Apex
-Plumbing"). A name that cleans to nothing never matches another name.
+Plumbing"). A name that cleans to nothing never matches another name. Of all that found one
+company, one gets the credit (`found_by.py`, PLAN-V34 T2-4).
 
 The result does not depend on the order the companies came in. Slices finish in any order, so
 the input is sorted first, and the answer is sorted by name.
@@ -23,6 +24,7 @@ from collections.abc import Iterable, Sequence
 from pydantic import BaseModel, ConfigDict
 
 from apps.lead_finder.context import Signal
+from apps.lead_finder.found_by import FoundBy, first_found_by
 from apps.lead_finder.steps.discover import Found
 from apps.lead_finder.tables import company_key
 from core.hubspot.matching import clean_name, names_are_close
@@ -42,6 +44,9 @@ class Merged(BaseModel):
     city: str | None  # the city most often found
     names: list[str]  # every name it was found under, `name` first
     signals: list[Signal]  # every signal found, each once, in a fixed order
+    # What found it (PLAN-V34 T2-4): when several did, the one `first_found_by` picks. None for a
+    # company from before PLAN-V34, or one no slice or feed found
+    found_by: FoundBy | None = None
 
     @property
     def keys(self) -> list[str]:
@@ -174,6 +179,7 @@ def merge(candidates: Iterable[Found], fuzzy_min: int = FUZZY_MIN_DEFAULT) -> li
                 city=_most_common(found.city for found in group if found.city),
                 names=[name, *others],
                 signals=_signals(group),
+                found_by=first_found_by(group),
             )
         )
     return sorted(merged, key=lambda m: (m.name.casefold(), m.name))

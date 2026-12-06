@@ -4,6 +4,9 @@
   the day's limit, records in our copy, a pause, and the last problem in one plain sentence.
 - `POST /sources/{id}/check`: a free sign-in check. It opens one page (two, with a sign-in).
 - `POST /sources/{id}/resume`: lifts a 24-hour pause.
+- `GET /sources/newsletters` (PLAN-V34 T3-4): each newsletter in `outlets.yaml`, its kind, on or
+  off, when it was last read, and the items read and companies found in the last 30 days. Read
+  only: switching one on is a commit at the laptop.
 
 The switch itself is a setting (`property_daily_enabled`, on the Settings page). Arealytics is
 listed, but isn't connected: its site refused automated access (15 Nov), so it has no switch, no
@@ -20,11 +23,13 @@ from pydantic import BaseModel, Field
 from core.api.deps import SessionDep
 from core.api.errors import Problem
 from core.api.models import OutModel
-from core.api.signin import PlatformAdminDep
+from core.api.signin import NowDep, PlatformAdminDep
 from core.browser.reader import SourceStopped
 from core.browser.worker import BrowserError
 from core.prefs.service import effective_settings
 from core.sources import store
+from core.sources.newsletters.listing import DAYS, newsletter_status
+from core.sources.newsletters.outlets import OutletKind
 from core.sources.service import availability, get_sources
 from core.sources.types import SOURCE_NAMES, SourceId
 
@@ -109,6 +114,67 @@ async def _source_out(session: SessionDep, source: SourceId) -> ToolOut:
         records=await store.count_records(session, source),
         paused_until=paused,
         last_problem=PROBLEM_WORDS.get(problem) if problem else None,
+    )
+
+
+class NewsletterOut(OutModel):
+    id: str = Field(examples=["startup_daily"], description="Our own short name for it")
+    name: str = Field(examples=["Startup Daily"])
+    kind: OutletKind = Field(
+        description="national, city, growth, trade or property. Property news brings no company "
+        "into a run: it only marks a company past the lead stage"
+    )
+    covers: str | None = Field(
+        examples=["Perth"], description="The city or industry it covers. None: all of Australia"
+    )
+    on: bool = Field(description="Read each weekday morning while the newsletters' job is on")
+    last_read_at: datetime | None = Field(
+        description="When it was last read without a problem. None: never"
+    )
+    items_30_days: int = Field(examples=[12], description="Items first read in the last 30 days")
+    companies_30_days: int = Field(
+        examples=[2], description="Companies its items named in the last 30 days, each once"
+    )
+
+
+class NewsletterList(BaseModel):
+    days: int = Field(examples=[30], description="The days the counts cover")
+    items: list[NewsletterOut] = Field(description="In the outlets file's order")
+    problem: str | None = Field(
+        description="Why the list is empty when the outlets can't be read, in one plain sentence"
+    )
+
+
+@router.get(
+    "/newsletters",
+    response_model=NewsletterList,
+    summary="The newsletters and how each is doing",
+    description=(
+        "Each outlet, its kind, on or off, when it was last read, and the items read and "
+        "companies found in the last 30 days. Read only: an outlet is switched on in a commit. "
+        "Free. Platform admin only, as the tools."
+    ),
+)
+async def list_newsletters(
+    session: SessionDep, admin: PlatformAdminDep, now: NowDep
+) -> NewsletterList:
+    status = await newsletter_status(session, now)
+    return NewsletterList(
+        days=DAYS,
+        items=[
+            NewsletterOut(
+                id=one.outlet.id,
+                name=one.outlet.name,
+                kind=one.outlet.kind,
+                covers=one.outlet.covers,
+                on=one.outlet.on,
+                last_read_at=one.last_read_at,
+                items_30_days=one.items,
+                companies_30_days=one.companies,
+            )
+            for one in status.outlets
+        ],
+        problem=status.problem,
     )
 
 

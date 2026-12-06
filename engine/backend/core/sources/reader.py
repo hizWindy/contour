@@ -140,12 +140,20 @@ async def recent_items(
 
     `cities` None, empty, or holding "Australia" means every city. `vias`: which feeds, Property
     Daily's news items (`feed`) and its lease list (`lease_endings`); both when left out, none
-    when empty (PLAN-V34 choice 20). From our copy only.
+    when empty (PLAN-V34 choice 20). With `rss` (PLAN-V34 T3-3), the growth newsletters' records
+    too, each with the growth sign its headline shows, from every city: the run checks each one's
+    place. From our copy only.
     """
     every = not cities or any(city.strip().lower() == EVERY_CITY for city in cities)
     records = await store.recent_records(session, None if every else cities, since, vias)
     today = datetime.now(UTC).date()
-    return [as_feed_item(record, today) for record in records]
+    items = [as_feed_item(record, today) for record in records]
+    if store.NEWSLETTERS in vias:
+        news = await store.recent_news(session, since)
+        items += [
+            FeedItem(**record.model_dump(), sign_id=sign, dampener_id=None) for record, sign in news
+        ]
+    return items
 
 
 async def source_availability(

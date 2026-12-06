@@ -3,7 +3,8 @@
 - **Sent leads** (`sent_leads`): each lead sent to HubSpot (`status` sent, with its HubSpot
   company), with when its send finished: the first of its writes in `core.hubspot_writes` that
   landed (done, or partial: the company was made). A lead that went to a company HubSpot already
-  had counts too (TBC, T4-4). Test-set leads never count.
+  had counts too (TBC, T4-4). Test-set leads never count, and neither do deleted leads
+  (PLAN-V34 T1-3): the lead stays in HubSpot, but Reporting leaves it out like every list.
 
 Ids and times only: no name, no card.
 """
@@ -37,7 +38,12 @@ async def sent_leads(session: AsyncSession, since: datetime, until: datetime) ->
                 HubSpotWrite.status.in_(LANDED),
             ),
         )
-        .where(Lead.status == "sent", Lead.hubspot_id.is_not(None), Lead.is_test.is_(False))
+        .where(
+            Lead.status == "sent",
+            Lead.hubspot_id.is_not(None),
+            Lead.is_test.is_(False),
+            Lead.deleted_at.is_(None),
+        )
         .group_by(Lead.id, Lead.hubspot_id)
         .having(sent_at > since, sent_at <= until)
         .order_by(sent_at, Lead.id)

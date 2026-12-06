@@ -189,8 +189,8 @@ async def lead_lookalikes(
     session: AsyncSession, lead: Lead, profile: MemoryItem, limit: int
 ) -> list[LeadLookalike]:
     """Other researched companies whose profiles are nearest, nearest first, one row for each
-    company: its newest research. Left out: this lead, other researches of the same company,
-    and test-set leads."""
+    company: its newest research that isn't deleted. Left out: this lead, other researches of the
+    same company, test-set leads and deleted leads (PLAN-V34 T1-3)."""
     rows = (await session.execute(nearest_profiles(profile, app=APP, limit=CANDIDATE_POOL))).all()
 
     # Which lead does each profile belong to? By id when it names one, else by company name.
@@ -198,14 +198,19 @@ async def lead_lookalikes(
     known: dict[uuid.UUID, tuple[str, bool]] = {}
     if owners:
         found = await session.execute(
-            select(Lead.id, Lead.company_key, Lead.is_test).where(Lead.id.in_(list(owners)))
+            select(
+                Lead.id,
+                Lead.company_key,
+                or_(Lead.is_test.is_(True), Lead.deleted_at.is_not(None)),
+            ).where(Lead.id.in_(list(owners)))
         )
-        known = {lead_id: (key, is_test) for lead_id, key, is_test in found.all()}
+        known = {lead_id: (key, hidden) for lead_id, key, hidden in found.all()}
     candidates: list[_Candidate] = []
     for item, d in rows:
         owner = owner_of(item)
         if owner is not None:
-            if owner not in known or known[owner][1]:  # a deleted lead, or a test lead
+            # A lead removed for good, a test lead, or one in the recycle bin
+            if owner not in known or known[owner][1]:
                 continue
             key = known[owner][0]
         elif item.subject:
@@ -220,7 +225,11 @@ async def lead_lookalikes(
     if keys:
         shown = await session.execute(
             select(Lead.id, Lead.company, Lead.company_key, Lead.result, Lead.score)
-            .where(Lead.company_key.in_(sorted(keys)), Lead.is_test.is_(False))
+            .where(
+                Lead.company_key.in_(sorted(keys)),
+                Lead.is_test.is_(False),
+                Lead.deleted_at.is_(None),
+            )
             .ext(distinct_on(Lead.company_key))
             .order_by(Lead.company_key, Lead.created_at.desc(), Lead.id.desc())
         )

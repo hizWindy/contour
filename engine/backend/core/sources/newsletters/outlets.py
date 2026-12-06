@@ -39,7 +39,8 @@ class Outlet(BaseModel):
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    id: str = Field(pattern=r"^[a-z][a-z0-9_]{1,39}$", description="Our own short name")
+    # At most 30 characters, so "outlet:sign" fits a record's `ref` (64, `find.py`)
+    id: str = Field(pattern=r"^[a-z][a-z0-9_]{1,29}$", description="Our own short name")
     name: str = Field(min_length=1, max_length=80, description="As the outlet writes it")
     kind: OutletKind
     covers: str | None = Field(

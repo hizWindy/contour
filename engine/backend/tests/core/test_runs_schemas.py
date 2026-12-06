@@ -439,7 +439,14 @@ def test_the_summary_is_a_list_of_days() -> None:
         total_runs=2,
     )
     dumped = summary.model_dump(mode="json")
-    assert dumped["days"][0] == {"date": "2026-10-26", "cost_usd": "3.20", "runs": 2}
+    assert dumped["days"][0] == {
+        "date": "2026-10-26",
+        "cost_usd": "3.20",
+        "runs": 2,
+        "test_cost_usd": "0",  # PLAN-V34's test spend: none unless counted
+        "test_runs": 0,
+    }
+    assert (dumped["total_test_cost_usd"], dumped["total_test_runs"]) == ("0", 0)
     assert TypeAdapter(RunSummary).validate_python(dumped) == summary
 
 

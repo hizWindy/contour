@@ -57,6 +57,8 @@ from apps.lead_finder.sourcing import (
 )
 from core.config import Settings
 from core.sources.types import (
+    NEWSLETTER,
+    RECORD_SOURCE_NAMES,
     SOURCE_IDS,
     SOURCE_NAMES,
     CompanyProperty,
@@ -83,17 +85,36 @@ def tools_in_use(found: CompanyProperty | None) -> set[SourceId]:
     return {tool for tool in SOURCE_IDS if getattr(found.checked, tool) != "off"}
 
 
-def records_in_use(found: CompanyProperty | None) -> list[PropertyRecord]:
+def tool_records(found: CompanyProperty | None) -> list[PropertyRecord]:
     """The records of the tools in use, newest first, as the lookup gave them."""
     tools = tools_in_use(found)
     return [record for record in found.records if record.source in tools] if found else []
 
 
+def records_in_use(found: CompanyProperty | None) -> list[PropertyRecord]:
+    """The records of the tools in use, and the newsletters' (PLAN-V34 choice 24: a signed lease
+    or a move in property news reaches the past-the-lead-stage check), newest first, as the
+    lookup gave them. Code reads them: none goes to Claude as it is, and the prompts get only the
+    tools' office readings."""
+    tools = tools_in_use(found)
+    return (
+        [
+            record
+            for record in found.records
+            if record.source in tools or record.source == NEWSLETTER
+        ]
+        if found
+        else []
+    )
+
+
 def for_card(found: CompanyProperty | None) -> CompanyProperty | None:
-    """What the card keeps: the records of the tools in use, at most `MAX_CARD_RECORDS`."""
+    """What the card keeps: the records of the tools in use, at most `MAX_CARD_RECORDS`. A
+    newsletter's record isn't one (the leads list's "has a property record" filter reads them):
+    the stage it shows is on the card as the expected move, with its link."""
     if found is None:
         return None
-    return found.model_copy(update={"records": records_in_use(found)[:MAX_CARD_RECORDS]})
+    return found.model_copy(update={"records": tool_records(found)[:MAX_CARD_RECORDS]})
 
 
 def _metro(record: PropertyRecord, rules: LeadFinderRules) -> str | None:
@@ -487,7 +508,7 @@ def _newest_fitout(
 
 
 def _sign(record: PropertyRecord, sign_id: str, day: date | None) -> TriggerFound:
-    name = SOURCE_NAMES[record.source]
+    name = RECORD_SOURCE_NAMES[record.source]
     return TriggerFound(
         id=sign_id,
         what_happened=one_line(f"{name}: {record.summary}", MAX_SIGN_CHARS),
@@ -522,7 +543,7 @@ def _stage_mark(
         source_date=page.isoformat() if page else None,
         label="confirmed",
         stage=stage,
-        evidence=f"{record.summary.strip().rstrip('.')}, says {SOURCE_NAMES[record.source]}",
+        evidence=f"{record.summary.strip().rstrip('.')}, says {RECORD_SOURCE_NAMES[record.source]}",
     )
 
 
