@@ -27,6 +27,7 @@ from apps.lead_finder import lead_store, override, recycle
 from apps.lead_finder.context import Origin
 from apps.lead_finder.hubspot_pick import pick_match
 from apps.lead_finder.lead_store import SORT_COLUMNS, lead_conditions, newest_only
+from apps.lead_finder.reset import UNDO_RULE
 from apps.lead_finder.rules import Result, load_rules
 from apps.lead_finder.schemas import (
     CityGroupFilter,
@@ -353,12 +354,17 @@ async def delete_leads(
     summary="Undo a Delete of leads",
     description=(
         "The leads the Delete made at `deleted_at` come back to every list. A lead deleted at "
-        "another moment, or not deleted, is left alone, so a second click changes nothing. "
+        "another moment, or not deleted, is left alone, so a second click changes nothing, and so "
+        "is a lead its run's Delete moved (the run's Undo brings it back). "
+        + UNDO_RULE
+        + " Later, an Admin can restore them. "
         + LEAD_ERRORS
     ),
 )
-async def undo_delete_leads(body: LeadDeleteUndo, session: SessionDep) -> LeadsRestored:
-    return await recycle.undo_leads(session, body.lead_ids, body.deleted_at)
+async def undo_delete_leads(
+    body: LeadDeleteUndo, session: SessionDep, auth: SignedInDep, now: NowDep
+) -> LeadsRestored:
+    return await recycle.undo_leads(session, body.lead_ids, body.deleted_at, who=auth, now=now)
 
 
 @router.post(

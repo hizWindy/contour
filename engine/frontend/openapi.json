@@ -53937,7 +53937,7 @@
     },
     "/lead-finder/leads/delete/undo": {
       "post": {
-        "description": "The leads the Delete made at `deleted_at` come back to every list. A lead deleted at another moment, or not deleted, is left alone, so a second click changes nothing. One of the leads isn't there: 404 `lead_not_found`. Nothing changes then.",
+        "description": "The leads the Delete made at `deleted_at` come back to every list. A lead deleted at another moment, or not deleted, is left alone, so a second click changes nothing, and so is a lead its run's Delete moved (the run's Undo brings it back). Only the person who made the change, or an Admin, within 10 minutes of it: anyone else gets 403 `admin_only`, and a later Undo 409 `undo_too_late`. Nothing changes then. Later, an Admin can restore them. One of the leads isn't there: 404 `lead_not_found`. Nothing changes then.",
         "operationId": "undo_delete_leads",
         "requestBody": {
           "content": {
@@ -60058,7 +60058,7 @@
     },
     "/lead-finder/runs/delete/undo": {
       "post": {
-        "description": "The runs the Delete made at `deleted_at` come back, with the leads it moved. A run deleted at another moment, or not deleted, is left alone, so a second click changes nothing. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.",
+        "description": "The runs the Delete made at `deleted_at` come back, with the leads it moved. A run deleted at another moment, or not deleted, is left alone, so a second click changes nothing. Only the person who made the change, or an Admin, within 10 minutes of it: anyone else gets 403 `admin_only`, and a later Undo 409 `undo_too_late`. Nothing changes then. Later, an Admin can restore them. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.",
         "operationId": "undo_delete_runs",
         "requestBody": {
           "content": {
@@ -60646,7 +60646,7 @@
     },
     "/lead-finder/runs/reset/undo": {
       "post": {
-        "description": "Every lead the Reset marked on these runs is a real lead again, and the runs lose their Reset label. Only the Reset made at `reset_at`: a run reset at another moment, or not reset, is left alone, so a second click changes nothing. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.",
+        "description": "Every lead the Reset marked on these runs is a real lead again, and the runs lose their Reset label. Only the Reset made at `reset_at`: a run reset at another moment, or not reset, is left alone, so a second click changes nothing. Only the person who made the change, or an Admin, within 10 minutes of it: anyone else gets 403 `admin_only`, and a later Undo 409 `undo_too_late`. Nothing changes then. Later, Restore is the tool: it skips a company with a newer lead. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.",
         "operationId": "undo_reset",
         "requestBody": {
           "content": {

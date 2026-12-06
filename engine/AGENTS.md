@@ -143,8 +143,8 @@ backend/
       lead_store.py    lead filters, sorting, facets, the map and the CSV, and the marks (PLAN-V29 T1-4):
                        Would call or Wouldn't call (`leads.useful`) with one reason (`useful_reason`),
                        set by PATCH /leads/{id}, and their counts for Results or a run (GET /leads/marks)
-      reset.py         Reset a run (PLAN-V34 T1-2): its untouched leads become test leads, so the next runs research those companies again, without the old notes; Undo, and Restore later
-      recycle.py       Delete (PLAN-V34 T1-3): leads and runs go to a recycle bin. Every list leaves them out (Show deleted is for admins), but the rules still read them; Undo, and an admin's Restore
+      reset.py         Reset a run (PLAN-V34 T1-2): its untouched leads become test leads, so the next runs research those companies again, without the old notes; Undo (only by whoever made the change, or an Admin, within 10 minutes: `check_undo`, shared with Delete), and Restore later
+      recycle.py       Delete (PLAN-V34 T1-3): leads and runs go to a recycle bin. Every list leaves them out (Show deleted is for admins), but the rules still read them; Undo (its maker or an Admin, within 10 minutes; a lead's Undo leaves a lead its run's Delete moved), and an admin's Restore
       similar.py       look-alikes; watchlist.py the HubSpot watchlist; testing.py the test set report
       headcount.py     Signal Hire's numbers: the `headcount` command, who the company is, and the research's staff and people steps (on while `headcount_tool` is in `size.staff_sources`, since 2 Nov)
       signalhire_company.py  Signal Hire's company details, read before Claude searches: the saved copy (a month), the run's credit cap, the hints for Claude

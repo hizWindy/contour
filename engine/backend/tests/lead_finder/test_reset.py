@@ -283,7 +283,7 @@ async def test_undo_puts_back_every_lead_of_that_reset_and_only_of_that_reset(
     assert (done.run_ids, done.runs_already_reset, done.leads_reset) == ([first.id], 1, 1)
     await add_all(session, make_lead("Northwind Advisory"))  # a newer research: Undo still undoes
 
-    assert await resets.undo(session, [first.id, second.id], NOW) == ResetBack(
+    assert await resets.undo(session, [first.id, second.id], NOW, who=None, now=NOW) == ResetBack(
         runs=1, restored=1, stayed_test=0
     )
     states = await lead_states(session)
@@ -291,7 +291,9 @@ async def test_undo_puts_back_every_lead_of_that_reset_and_only_of_that_reset(
     assert states[logistics.id] == (True, earlier, "new")  # the earlier reset stays
     assert await run_marks(session, first.id) == (None, None)
     assert await run_marks(session, second.id) == (earlier, None)
-    assert await resets.undo(session, [first.id], NOW) == NOTHING_BACK  # a second click
+    assert (
+        await resets.undo(session, [first.id], NOW, who=None, now=NOW) == NOTHING_BACK
+    )  # a second click
 
 
 @db
@@ -304,7 +306,7 @@ async def test_an_unknown_run_or_one_still_going_changes_nothing(session: AsyncS
     calls: list[Callable[[list[uuid.UUID]], Awaitable[object]]] = [
         lambda ids: resets.preview(session, ids, Decimal("2.50")),
         lambda ids: resets.reset(session, ids, by=None, now=NOW),
-        lambda ids: resets.undo(session, ids, NOW),
+        lambda ids: resets.undo(session, ids, NOW, who=None, now=NOW),
         lambda ids: resets.restore(session, ids),
     ]
     cases = [

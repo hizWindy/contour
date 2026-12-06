@@ -6,7 +6,10 @@
   Leads someone watched, rejected or sent stay as they are. The run keeps its cost, as test spend
   (choice 3), and shows "Reset 6 Dec by Jo Sample" with a Restore button.
 - **The preview** (choice 4): the numbers for the box, before anything changes. Free.
-- **Undo** (choice 5): right after a Reset, every lead it marked comes back.
+- **Undo** (choice 5): right after a Reset, every lead it marked comes back. Only the person
+  who reset the run, or an Admin, within `UNDO_WINDOW` of it (`check_undo`, PLAN-V34 T1-6, which a
+  Delete's Undo in `recycle.py` uses too). Later, Restore is the tool: it skips a company with a
+  newer lead, where a late Undo would leave two real leads for it.
 - **Restore** (choice 6): later, from the run's page. Exactly the leads the reset marked come
   back, except a lead whose company has a newer lead: it stays a test lead, and the answer says
   how many did.
@@ -22,8 +25,8 @@ Claude request is made.
 
 import logging
 import uuid
-from collections.abc import Sequence
-from datetime import datetime
+from collections.abc import Iterable, Sequence
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -32,6 +35,8 @@ from apps.lead_finder import lead_store
 from apps.lead_finder.research import APP
 from apps.lead_finder.schemas import ResetBack, ResetDone, ResetNumbers, ResetPreview
 from core.api.errors import Problem
+from core.auth.features import is_admin
+from core.auth.sessions import AuthContext
 from core.runs import marks
 from core.runs.models import Run
 
@@ -74,6 +79,48 @@ async def pick_runs(
     if any(run.status in marks.GOING for run in runs):
         raise run_going(done)
     return runs
+
+
+# --- Undo: right after the change, by the person who made it (PLAN-V34 T1-6) ---------------
+
+UNDO_MINUTES = 10  # how long the toast's Undo stays open after a Reset or a Delete (TBC Al-khair)
+UNDO_WINDOW = timedelta(minutes=UNDO_MINUTES)
+UNDO_RULE = (
+    f"Only the person who made the change, or an Admin, within {UNDO_MINUTES} minutes of it: "
+    "anyone else gets 403 `admin_only`, and a later Undo 409 `undo_too_late`. Nothing changes "
+    "then."
+)
+RESET_LATER = "Restore the run from its page instead."  # what still works after a Reset's Undo
+
+
+def check_undo(
+    who: AuthContext | None,
+    makers: Iterable[uuid.UUID | None],
+    at: datetime,
+    now: datetime,
+    *,
+    did: str,
+    later: str,
+) -> None:
+    """An Undo is the toast's, right after the change, never a late Restore. Only the person who
+    made the change (`makers`: who made it for each item the Undo would bring back, None when
+    nobody was signed in) or an Admin may, and only within `UNDO_WINDOW` of `at`. Otherwise a
+    Problem: 403 `admin_only` for anyone else, and 409 `undo_too_late` once the time is up, whose
+    words say what still works (`later`). With sign-in off (`who` is None) anyone may, as with
+    every route, but not late either."""
+    if (
+        who is not None
+        and not is_admin(who.user.role)
+        and any(maker != who.user.id for maker in makers)
+    ):
+        raise Problem(
+            403,
+            "Admins only",
+            f"Only the person who {did} this, or an Admin, can undo it.",
+            code="admin_only",
+        )
+    if now - at > UNDO_WINDOW:
+        raise Problem(409, "Too late to undo", f"Too late to undo. {later}", code="undo_too_late")
 
 
 def _numbers(runs: int, already: int, counts: lead_store.ResetCounts) -> ResetNumbers:
@@ -137,17 +184,21 @@ async def _bring_back(
 
 
 async def undo(
-    session: AsyncSession, run_ids: Sequence[uuid.UUID], reset_at: datetime
+    session: AsyncSession,
+    run_ids: Sequence[uuid.UUID],
+    reset_at: datetime,
+    *,
+    who: AuthContext | None,
+    now: datetime,
 ) -> ResetBack:
     """Undoes the Reset made at `reset_at`: every lead it marked on these runs comes back. A run
-    reset at another moment, or not reset, is left alone."""
+    reset at another moment, or not reset, is left alone. Only the person who reset the runs, or
+    an Admin, within `UNDO_WINDOW` (`check_undo`)."""
     runs = await pick_runs(session, run_ids, for_update=True)
-    return await _bring_back(
-        session,
-        [run for run in runs if run.reset_at == reset_at],
-        keep_newer=False,
-        what="reset_undone",
-    )
+    chosen = [run for run in runs if run.reset_at == reset_at]
+    makers = [run.reset_by for run in chosen]
+    check_undo(who, makers, reset_at, now, did="reset", later=RESET_LATER)
+    return await _bring_back(session, chosen, keep_newer=False, what="reset_undone")
 
 
 async def restore(session: AsyncSession, run_ids: Sequence[uuid.UUID]) -> ResetBack:
