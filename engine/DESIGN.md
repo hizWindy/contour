@@ -101,10 +101,12 @@ Where a company came from (From HubSpot, Found, Typed) is a quiet mark, not a ba
 | Reading text, like the lead card summary | 1rem (16px) | 400 |
 | Tables, forms and menus | 0.875rem (14px) | 400, and 600 for headers |
 | Labels and captions | 0.8125rem (13px) | 400 |
-| Home only: the greeting and a card's one number (`text-display`) | 2.25rem (36px) | 600 |
+| Home: the greeting and a card's one number. The lead card: its score in the strip (`text-display`) | 2.25rem (36px) | 600 |
 | Home only: the Lead Finder's count of good leads, and on a phone the big number of things that need you today (`text-figure`) | 4rem (64px) | 400 |
 
 Sizes are in rem, so browser zoom works. Nothing is smaller than 13px. Sentence case everywhere, with no all-caps labels.
+
+The big sizes are for Home, and for the lead card's strip (PLAN-V34 choice 31). Al-khair picked the strip (Option 3 of the "Lead card redesign" canvas) on 6 Dec 2026: its numbers are facts to act on, not vanity numbers. See "Lead card".
 
 - **Line breaks:** headings balance their lines (`text-wrap: balance`), and paragraphs avoid a lone word on the last line (`text-wrap: pretty`). (principles 01 #12)
 - **Line length:** reading text, like the lead card summary, stops at about 65 characters a line (`max-w-prose`). Tables and forms are not reading text. (principles 01 #15)
@@ -264,8 +266,10 @@ Smooth and quick, like a well-made phone app (PLAN-V13, 11 Nov 2026). Motion sho
 ## Actions and forms
 
 - **Act at once, undo after.** An action that can be undone (Reject, Watch, ticking a task) shows its result at once, with an Undo toast. If the server says no, the result rolls back and a toast says why. Whether each action does this today is **TBC**. (principles 01 #6; 04 #2, #5)
-- **A real confirmation** is only for what can't be undone or leaves Contour: Send to HubSpot (an Alert Dialog with the preview), and starting a run that costs money (the cost shows first). Never "Are you sure?" for something an Undo can fix.
-- **The 5-second hold** for a send to HubSpot started from a card or a dialog: the preview first, then 5 seconds with Undo before it sends (`src/lib/hold.ts`). Focus moves to Undo, and Undo, Esc or closing sends nothing. The Assistant's card, Results' bulk add, and a deal's Fill in HubSpot (its dialog still says "Update HubSpot?") and Make it a task use it (PLAN-V29 choice 34).
+- **A real confirmation** is only for what can't be undone or leaves Contour: Send to HubSpot (an Alert Dialog with the preview), starting a run that costs money (the cost shows first), Reset, and a delete of many leads or of a run. Never "Are you sure?" for something an Undo can fix.
+  - **Reset** always asks first, because the next runs may research its companies again at a cost. The box gives the numbers from a fresh preview, like "12 leads become test leads, so the next runs can research these companies again, at up to US$2.50 each. 3 stay as they are: 2 in HubSpot and 1 rejected." Then Undo, and Restore later on the run's page (PLAN-V34 choices 4 to 7).
+  - **Delete** is a recycle bin. One lead has no box, just the Undo toast ("Lead deleted."). Many leads, or a run, get one box with the numbers, then Undo. Each box says which tool does what: Reject is for a bad lead, Reset for an old test run, and Delete for clutter, like a duplicate (PLAN-V34 choices 8 to 11).
+- **The 5-second hold** for a send to HubSpot started from a card or a dialog: the preview first, then 5 seconds with Undo before it sends (`src/lib/hold.ts`). Focus moves to Undo, and Undo, Esc or closing sends nothing. The Assistant's card, Results' bulk add, a deal's Fill in HubSpot (its dialog still says "Update HubSpot?") and Make it a task use it (PLAN-V29 choice 34), and so does Save to HubSpot for a person on the lead card's Who to call (PLAN-V34 choice 38): one click, then 5 seconds with Undo, then the contact is made and linked to the company.
 - **The command voice waits for you to finish** (PLAN-V33 Part 2, choices 8 to 14; built and waiting for a look, and the numbers are **TBC** at Levi's test, L3). One pause rule in both modes: 2 seconds of quiet ends the talk, or 4 seconds when the words sound unfinished or pass 10 real words ("um" doesn't count). The numbers live only in `TIMES` (`apps/assistant/voice/bar-session.ts`).
   - **Done is never needed, and always there:** the Navy button, with Enter, ends the talk at once. In a conversation it ends the turn and the mic listens on; Stop, an outline, ends the conversation. The bar's buttons: Type instead, Cancel (Esc), Stop (in a conversation only) and Done (Enter). The hint: "Pause when you finish, or press Enter." ("or tap Done" on a phone).
   - **Enter is Done only when nothing else wants it:** a box, a focused button or link, or an open dialog or menu keeps its own Enter.
