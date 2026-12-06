@@ -36,7 +36,7 @@ import {
   useLeads,
 } from '@/api/hooks'
 import type { LeadPage, MapOut } from '@/api/types'
-import { useCanWrite } from '@/auth/can'
+import { useCanWrite, useIsAdmin } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
 import { CityMap } from '@/components/city-map'
 import { DataTable, DensityToggle } from '@/components/data-table'
@@ -177,7 +177,8 @@ function ResultsContent() {
   const navigate = useNavigate()
   const canReviewWrite = useCanWrite('lead_finder.results')
   const canSendHubSpot = useCanWrite('lead_finder.send_to_hubspot')
-  const state = readResults(params)
+  const admin = useIsAdmin()
+  const state = readResults(params, { admin })
   const [compact, setCompact] = useState(savedCompact)
   const [active, setActive] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)

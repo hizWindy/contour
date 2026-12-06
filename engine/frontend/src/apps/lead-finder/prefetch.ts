@@ -19,7 +19,7 @@ import {
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
 import type { QueryOf } from '@/api/types'
-import { canUse, type Feature } from '@/auth/can'
+import { canUse, isAdmin, type Feature } from '@/auth/can'
 import type { PrefetchArgs } from '@/shell/crumbs'
 import { EVERY_LEAD } from './home-words'
 import { filterQuery, listQuery, readResults } from './results/params'
@@ -40,8 +40,12 @@ export const TOP_LEADS = {
   limit: 3,
 } satisfies QueryOf<'list_leads'>
 
+function signedIn(client: QueryClient): SignIn | undefined {
+  return client.getQueryData<SignIn>(queryKeys.auth.me())
+}
+
 function allowed(client: QueryClient, ...features: Feature[]): boolean {
-  return canUse(client.getQueryData<SignIn>(queryKeys.auth.me()), ...features)
+  return canUse(signedIn(client), ...features)
 }
 
 /**
@@ -82,7 +86,7 @@ export function prefetchRun({ client, params }: PrefetchArgs): void {
  */
 export function prefetchResults({ client, search }: PrefetchArgs): void {
   if (!allowed(client, 'lead_finder.results')) return
-  const state = readResults(search)
+  const state = readResults(search, { admin: isAdmin(signedIn(client)) })
   const filters = filterQuery(state.filters)
   void client.prefetchQuery(leadsQueryOptions(listQuery(state)))
   void client.prefetchQuery(leadFacetsQueryOptions(filters))

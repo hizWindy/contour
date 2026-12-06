@@ -21,8 +21,8 @@ import {
 const RUN = '0f3c9a2e-1111-4222-8333-444455556666'
 const LEAD = '99999999-2222-3333-4444-555555555555'
 
-function read(search: string) {
-  return readResults(new URLSearchParams(search))
+function read(search: string, admin = true) {
+  return readResults(new URLSearchParams(search), { admin })
 }
 
 describe('the results address', () => {
@@ -79,7 +79,14 @@ describe('the results address', () => {
       },
     })
     // Written back, it reads the same.
-    expect(readResults(writeResults(state))).toEqual(state)
+    expect(readResults(writeResults(state), { admin: true })).toEqual(state)
+  })
+
+  it('reads Show deleted for an admin only: anyone else opens the link without it', () => {
+    // The T1-6 check: a Staff user opening an admin's link read "Admins only".
+    expect(read('include_deleted=true').filters.include_deleted).toBe(true)
+    expect(read('include_deleted=true', false).filters.include_deleted).toBe(false)
+    expect(read('include_deleted=true&include_tests=true', false).filters.include_tests).toBe(true)
   })
 
   it('ignores values it cannot read, so a bad link still opens the page', () => {

@@ -248,8 +248,12 @@ function uuid(value: string | null): string | null {
   return value !== null && UUID.test(value) ? value.toLowerCase() : null
 }
 
-/** The page's state from the address. */
-export function readResults(params: URLSearchParams): ResultsState {
+/**
+ * The page's state from the address. Show deleted is an admin's alone (the backend says 403
+ * `admin_only` to anyone else), so a link with it opens as if it weren't there for anyone else
+ * (the T1-6 check: a Staff user opening an admin's link read "Admins only").
+ */
+export function readResults(params: URLSearchParams, { admin }: { admin: boolean }): ResultsState {
   const sort = params.get('sort')
   const order = params.get('order')
   const page = wholeNumber(params.get('page'))
@@ -276,7 +280,7 @@ export function readResults(params: URLSearchParams): ResultsState {
     run_id: uuid(params.get('run_id')),
     q: (params.get('q') ?? '').slice(0, MAX_TEXT),
     include_tests: params.get('include_tests') === 'true',
-    include_deleted: params.get('include_deleted') === 'true',
+    include_deleted: admin && params.get('include_deleted') === 'true',
     facts_missing: params.get('facts_missing') === 'true',
     show_in_hubspot: params.get('show_in_hubspot') === 'true',
   }
