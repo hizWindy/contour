@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation, useNavigate } from 'react-router'
+import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LeadFacets, LeadRow, MapPoint } from '@/api/types'
 import { asLaptop, asPhone } from '@/test/screen'
@@ -157,6 +158,16 @@ function mockApi(changes: Partial<Backend> = {}): Backend {
         return Response.json(makeLead())
       case `/api/v1/lead-finder/leads/${LEAD_ID}/similar`:
         return Response.json({ basis: 'none', note: null, deals: [], leads: [] })
+      case `/api/v1/lead-finder/leads/${OTHER_ID}`:
+        return Response.json(makeLead({ id: OTHER_ID, company: 'Basalt Mining' }))
+      case '/api/v1/lead-finder/leads/delete':
+        return Response.json({
+          deleted: 1,
+          in_hubspot: 0,
+          already_deleted: 0,
+          deleted_at: '2026-12-06T03:00:00Z',
+          lead_ids: [],
+        })
     }
     return Response.json({ title: 'Not found', status: 404 }, { status: 404 })
   }
@@ -201,6 +212,8 @@ function renderResults(search = '') {
 
 afterEach(() => {
   window.localStorage.clear()
+  // Sonner keeps its toasts for the whole file.
+  toast.dismiss()
 })
 
 describe('the results page', () => {
@@ -428,6 +441,35 @@ describe('the results page', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
     expect(address().has('lead')).toBe(false)
+  })
+
+  it('after a Delete in the side panel, makes the next row active, with the keyboard on it', async () => {
+    mockApi()
+    const { user } = renderResults()
+    const table = await screen.findByRole('table', { name: 'Leads' })
+    const name = (company: string) => within(table).getByRole('button', { name: company })
+    const remove = async (company: string): Promise<void> => {
+      const panel = await screen.findByRole('dialog', { name: company })
+      const actions = await within(panel).findByRole('group', { name: 'Actions' })
+      await user.click(within(actions).getByRole('button', { name: 'Delete' }))
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      })
+    }
+    // The lead's row leaves the list (T4-6's review): the next one takes its place.
+    await user.click(await within(table).findByRole('button', { name: 'Acme Software' }))
+    await remove('Acme Software')
+    await waitFor(() => {
+      expect(name('Basalt Mining')).toHaveFocus()
+    })
+    expect(name('Basalt Mining').closest('tr')).toHaveAttribute('aria-selected', 'true')
+    // The last row's goes to the row before it.
+    await user.click(name('Basalt Mining'))
+    await remove('Basalt Mining')
+    await waitFor(() => {
+      expect(name('Acme Software')).toHaveFocus()
+    })
+    expect(name('Acme Software').closest('tr')).toHaveAttribute('aria-selected', 'true')
   })
 
   it('opens the full page on the tab open in the side panel (PLAN-V34 T4-4)', async () => {
