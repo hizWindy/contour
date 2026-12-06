@@ -14,10 +14,10 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v34`. 
 
 **TBC** means to be confirmed.
 
-- **Status:** written on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`befb5bd6`, PLAN-V33 built). Being built by a cloud session since 6 Dec 2026.
+- **Status:** written on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`befb5bd6`, PLAN-V33 built). Built on 6 Dec 2026 in a cloud session, in lanes, on `plan-v34`, and joined into `master` and pushed the same day, on Al-khair's word (a push to `master` deploys; the deploy check waits for the laptop). See the Log.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V33. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 32 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
+- **Progress:** Before the build: 1 of 3 (S1 and S2 wait for Al-khair and Levi). Parts 1 to 6: 32 of 32 (the screens wait for a look, and the paid and real-data checks for M1 at the laptop). M1 to M4: 1 of 4 (M4 is done but for the AI Brain's note; `master` moved and was pushed, and M1's and M2's laptop checks and M3 wait).
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Lead Finder improvements wanted (6 Dec)" (items 1 to 11) and "The lead card: Option 3, a key numbers strip and question tabs";
@@ -34,7 +34,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v34`. 
   - **PLAN-V4 Part E** (contacts on a click) is built here, in Part 5.
   - **PLAN-V30 T1-4** (the Core Signal check at the laptop) also confirms the fields Part 5 keeps.
   - **The lead card's layout** becomes Option 3 (Part 4). Nothing on it is dropped.
-  - **`engine/AGENTS.md`** still says Core Signal is "Built, but off (the list is empty)". It has been on since `c99b5ad1` (4 Dec). M4 fixes it.
+  - **`engine/AGENTS.md`** said Core Signal was "Built, but off (the list is empty)". It has been on since `c99b5ad1` (4 Dec), and the guide says so since `40a645e` (M4).
 
 ## What it does
 
@@ -748,10 +748,11 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v34` f
   - The lease list: Property Daily's permission (S1), then `property_daily_enabled` and its schedule (PLAN-V21 W1).
   - Each outlet once A3 is answered; the ten industries in a scheduled run once A5 is; contacts once L3, A2 and the HubSpot permission are; and ABN Lookup with its key.
   - Al-khair looks at each screen marked "waiting for a look", and compares the card with the canvas. Levi tries the card.
-- [ ] **M4. The docs.**
+- [x] **M4. The docs.**
   - DESIGN.md: choice 31's four changes.
   - `engine/AGENTS.md`: Core Signal is on (since `c99b5ad1`), the newsletters, ABN Lookup, and the Safety words if T5-5 didn't change them.
   - `AGENTS.md`'s map, LEVI.md and the AI Brain.
+  - **Done on 6 Dec 2026,** but for the AI Brain's note, which waits for the laptop (the cloud can't reach it). DESIGN.md's choice 31 in `06cd346` and `12fdeb6`, and the card's later rows with their parts; `engine/AGENTS.md`'s Core Signal line and the contact rules in `40a645e`, the map's `core/sources` in `95b6051`, and ABN Lookup and the company's own phone and email with their lanes; `LEVI.md`'s question 17 in `40a645e`; the run book's new keys and deploy checks (`engine/deploy/README.md`), and the root `AGENTS.md`, with this plan's last commits.
 
 ## Waiting on
 

@@ -238,6 +238,7 @@ This is what was done on 6 Nov, in this order. Do it the same way for a second a
 3. **The spec.** Settings, App Spec, Edit: delete everything, paste `.do/app.yaml` and Save. This deploys the real app.
 4. **The keys.** Settings, App-Level Environment Variables, Edit. Scope **Run time**, and tick **Encrypt**: `ANTHROPIC_API_KEY`, `FIRST_ADMIN_EMAIL`, `FIRST_ADMIN_PASSWORD` (14 characters or more), `SIGNALHIRE_API_KEY` if you use it, and `HUBSPOT_SERVICE_KEY` only after Levi agrees to HubSpot data in Sydney. Saving deploys again.
    - **Core Signal** (PLAN-V30): `CORESIGNAL_API_KEY` (encrypted; set on the live app on 2 Dec). A key alone reads nothing: Core Signal stays off until the Lead Finder's rules list it, which they do since 4 Dec 2026. `CORESIGNAL_MONTHLY_CREDITS` (2,000 to start, TBC) is the month's budget for every call together; the monthly tracking's share of it is on the Settings page. A run spends at most `CORESIGNAL_MAX_CREDITS_PER_RUN` (280), and the trigger pays to read at most `CORESIGNAL_TRIGGER_READS_PER_RUN` companies a run (10, 140 credits, TBC). Only on Levi's word: `CORESIGNAL_HUBSPOT_OK=true` (the monthly tracking may then read companies in our HubSpot copy), and for the change alerts `CORESIGNAL_ALERTS_ENABLED=true` with `CORESIGNAL_ALERTS_SECRET` (encrypted, a long random one: see `engine/.env.example`).
+   - **ABN Lookup and contacts** (PLAN-V34), all off until set. `ABN_LOOKUP_GUID` (encrypted, free from the ABR) gives the lead card a company's ABN record; empty, nothing is asked. Get email and Get phone need `CONTACTS_ON_CLICK_OK=true` and each month's credits, `CONTACT_EMAIL_MONTH_CREDITS` and `CONTACT_PHONE_MONTH_CREDITS` (0 means off, A2), and Get phone also `SIGNALHIRE_CALLBACK_SECRET` (encrypted, a long random one: see `engine/.env.example`). Only after Levi's OK (L3). Save to HubSpot also needs HubSpot writing on and the contacts permissions (`crm.objects.contacts.write` and `crm.objects.contacts.read`). Until Levi answers PLAN-V29's L5 (`CORESIGNAL_HUBSPOT_OK`), Get email works only for a lead that isn't a HubSpot company.
 5. In that deploy's `migrate` log, look for `Made the first Admin account for ...`. Sign in, then delete `FIRST_ADMIN_PASSWORD` from the variables.
 
 ### Updates and the one-backend lock
@@ -264,6 +265,12 @@ Then sign in in the browser and open `https://contour-hq-mxeqw.ondigitalocean.ap
    - The top bar shows "AI working: 1" while a deal review you started runs.
    - Admin, Settings has the "AI tasks" group for the Platform admin. Each row says "Not enough requests yet" until 5 of its requests have a time.
    - Admin, Schedules lists "Deals: morning reviews" (`companies.deal_reviews_ahead`), **off**. Switch it on only on Al-khair's word: it spends up to its own cap each weekday morning.
+5. **After PLAN-V34's deploy.**
+   - The `migrate` log runs `0041_v34_reset_delete`, `0042_v34_found_by`, `0043_v34_newsletters`, `0044_v34_contact_clicks` and `0045_v34_abn`.
+   - Runs, Results and a lead card open. The card has its key numbers strip and six tabs.
+   - Admin, Schedules lists "Read the newsletters" (`sources.newsletters.read`), **off**, and every outlet in `outlets.yaml` is off. Switch them on only on Al-khair's word (A3).
+   - Who to call shows no Get email or Get phone button while contacts are off.
+   - **Before a rollback:** older code ignores the new columns, so deleted leads would show again, while reset leads stay hidden as test leads. Switch the newsletters off first: older code doesn't know their source.
 
 ### Day to day
 
