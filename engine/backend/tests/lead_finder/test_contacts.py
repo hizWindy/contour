@@ -30,6 +30,7 @@ from typing import Any
 
 import httpx
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -37,6 +38,7 @@ from apps.lead_finder.api_contacts import (
     contacts_coresignal_dependency,
     contacts_signalhire_dependency,
 )
+from apps.lead_finder.contacts import ContactToSave
 from apps.lead_finder.fields import DecisionMaker
 from apps.lead_finder.headcount import SignalHirePerson
 from apps.lead_finder.people import person_key
@@ -670,3 +672,16 @@ async def test_send_the_company_first_and_nothing_goes_while_writing_is_off(
 
     assert fake.contacts == {} and off.contacts == {}
     assert await writes_logged(world) == []  # nothing went, so nothing was logged
+
+
+def test_save_to_hubspot_takes_every_email_and_phone_a_click_can_show() -> None:
+    """One shape for both sides (core/contacts/shapes.py): a phone is saved as Signal Hire wrote
+    it, like (03) 9000 0000, and what a click never shows is refused (422)."""
+    for phone in ("(03) 9000 0000", "+61 (0)4 0000 0000", PHONE, "1300 000 000"):
+        assert ContactToSave(person=JO, phone=phone).phone == phone
+    for phone in ("12345", "+" + "1" * 16, "(03) 9000 000x", ") 9000 0000"):
+        with pytest.raises(ValidationError):
+            ContactToSave(person=JO, phone=phone)
+    assert ContactToSave(person=JO, email=EMAIL).email == EMAIL
+    with pytest.raises(ValidationError):
+        ContactToSave(person=JO, email="j" * 65 + "@example.com")  # Get email drops it too

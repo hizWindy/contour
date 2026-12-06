@@ -21,7 +21,7 @@ from datetime import datetime
 from typing import Final, Self
 
 from fastapi import FastAPI
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder import lead_store
@@ -35,6 +35,13 @@ from core.contacts import service
 from core.contacts.clicks import CreditsUsedUp
 from core.contacts.inbox import PhoneInbox, PhoneState
 from core.contacts.models import ContactKind
+from core.contacts.shapes import (
+    EMAIL_SHAPE,
+    MAX_EMAIL_CHARS,
+    MAX_PHONE_CHARS,
+    PHONE_SHAPE,
+    is_phone,
+)
 from core.coresignal.client import CoreSignal
 from core.coresignal.errors import CoreSignalError
 from core.hubspot.client import HubSpotError, HubSpotMissingScope
@@ -47,10 +54,9 @@ log = logging.getLogger(__name__)
 
 APP: Final = "lead_finder"
 PERSON_KEY: Final = rf"^[0-9a-f]{{{KEY_CHARS}}}$"
-# What Save to HubSpot takes: the shapes only, HubSpot checks the rest. The values are never
-# echoed back in an error (the 422 answer names the field only).
-EMAIL_SHAPE: Final = r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]+$"
-PHONE_SHAPE: Final = r"^\+?[0-9][0-9 ().-]{4,38}[0-9]$"
+# What Save to HubSpot takes is core/contacts/shapes.py's, the shapes Get email and Get phone
+# read by, so a found email or phone can always be saved. HubSpot checks the rest. The values are
+# never echoed back in an error (the 422 answer names the field only).
 HUBSPOT_NOT_CONNECTED: Final = "HubSpot isn't connected yet. Ask an admin."
 
 
@@ -137,16 +143,24 @@ class ContactToSave(PersonPick):
 
     email: str | None = Field(
         None,
-        max_length=254,
+        max_length=MAX_EMAIL_CHARS,
         pattern=EMAIL_SHAPE,
         description="The work email Get email found. Sent to HubSpot only: never kept or logged",
     )
     phone: str | None = Field(
         None,
-        max_length=40,
+        max_length=MAX_PHONE_CHARS,
         pattern=PHONE_SHAPE,
-        description="The phone Get phone found. Sent to HubSpot only: never kept or logged",
+        description="The phone Get phone found, as it was shown, like (03) 9000 0000: 6 to 15 "
+        "digits. Sent to HubSpot only: never kept or logged",
     )
+
+    @field_validator("phone")
+    @classmethod
+    def _phone_digits(cls, value: str | None) -> str | None:
+        if value is not None and not is_phone(value):
+            raise ValueError("A phone has 6 to 15 digits.")
+        return value
 
     @model_validator(mode="after")
     def _email_or_phone(self) -> Self:

@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from core.config import Settings
+from core.contacts.shapes import is_phone
 
 PERSON_PATH: Final = "/candidate/search"  # TBC
 CALLBACK_ROUTE: Final = "/api/v1/signalhire/person"
@@ -28,7 +29,6 @@ SECRET_SHAPE: Final = re.compile(r"[A-Za-z0-9_-]{32,200}")
 MAX_BODY_BYTES: Final = 64 * 1024
 MAX_ITEMS: Final = 100
 FOUND: Final = frozenset({"success", "found", "ok"})
-_PHONE: Final = re.compile(r"\+?[0-9 ().-]{6,30}")
 
 
 @dataclass(frozen=True)
@@ -69,15 +69,15 @@ class CallbackUnreadable(Exception):
 
 
 def _phone(contacts: Any) -> str | None:
-    """The first contact of type phone whose value looks like a phone."""
+    """The first contact of type phone that Save to HubSpot would take as it is (one shape for
+    both, core/contacts/shapes.py), like "(03) 9000 0000". One that doesn't fit is passed over, so
+    the card never shows a phone it can't save."""
     for contact in contacts[:20] if isinstance(contacts, list) else []:
         if not isinstance(contact, dict) or contact.get("type") != "phone":
             continue
         value = contact.get("value")
-        if isinstance(value, str) and _PHONE.fullmatch(value.strip()):
-            digits = sum(char.isdigit() for char in value)
-            if 6 <= digits <= 15:
-                return value.strip()
+        if isinstance(value, str) and is_phone(value.strip()):
+            return value.strip()
     return None
 
 

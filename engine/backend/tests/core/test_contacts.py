@@ -27,6 +27,7 @@ from pydantic import ValidationError
 
 from core.config import Settings
 from core.contacts.inbox import LIFE_SECONDS, MAX_WAITING, PhoneInbox, on_the_loop
+from core.contacts.shapes import is_email, is_phone
 from core.coresignal.client import BASE_URL as CORESIGNAL_URL
 from core.coresignal.client import REQUESTS_PER_SECOND, Heard, HttpCoreSignal, Pace
 from core.coresignal.contacts import (
@@ -102,6 +103,8 @@ def test_get_email_sends_the_persons_id_else_the_name_and_the_website() -> None:
         ({"work_email": "not an email", "email": EMAIL}, (EMAIL, None)),
         ({"work_email": None}, None),
         ({"work_email": "jo@" + "x" * 300 + ".example"}, None),  # too long to be one
+        # Over 64 characters before the @: Save to HubSpot wouldn't take it, so it isn't shown
+        ({"work_email": "j" * 65 + "@example.com"}, None),
         ("jo.sample@example.com", None),  # not an object
     ],
 )
@@ -293,6 +296,33 @@ def test_the_callback_reads_each_persons_first_phone_and_nothing_else() -> None:
     for unreadable in ("text", 42, None):
         with pytest.raises(CallbackUnreadable):
             read_callback(unreadable)
+
+
+@pytest.mark.parametrize(
+    ("written", "kept"),
+    [
+        ("(03) 9000 0000", "(03) 9000 0000"),  # kept as Signal Hire wrote it
+        ("+61 (0)4 0000 0000", "+61 (0)4 0000 0000"),
+        (" 0400 000 000 ", "0400 000 000"),
+        ("1300 000 000", "1300 000 000"),
+        ("12345", None),  # too few digits to be a phone
+        ("+61 400 000 000 000 000", None),  # too many
+        (") 9000 0000", None),
+        ("0400 000 000 ext. 12", None),
+    ],
+)
+def test_get_phone_keeps_a_phone_as_written_when_save_to_hubspot_takes_it(
+    written: str, kept: str | None
+) -> None:
+    [answer] = read_callback(callback_item("sh-1", {"type": "phone", "value": written}))
+    assert answer.phone == kept
+    assert kept is None or is_phone(kept)  # the shape Save to HubSpot checks
+
+
+def test_one_shape_for_an_email_and_a_phone() -> None:
+    assert is_email(EMAIL) and not is_email("jo at home") and not is_email("j" * 65 + "@x.example")
+    assert is_phone(PHONE) and is_phone("(03) 9000 0000") and not is_phone("0400")
+    assert not is_phone("+" + "1" * 16)  # an international number has 15 digits at most
 
 
 # --- The inbox: the asker's only, and gone after 10 minutes --------------------------------------

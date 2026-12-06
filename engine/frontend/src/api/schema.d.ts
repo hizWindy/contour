@@ -2390,7 +2390,7 @@ export interface paths {
         put?: never;
         /**
          * Save to HubSpot: one person, as a contact linked to the lead's company
-         * @description Makes a contact in HubSpot with the person's name and job title (from the card) and the `email` and `phone` Get email and Get phone found (at least one), linked to the lead's company (PLAN-V34 T5-4). If HubSpot has the email already, that contact is linked instead and left as it was (`already_in_hubspot`). The website holds the click 5 seconds with Undo, then calls this once. Each save is one row in the HubSpot writes log; the email and the phone go to HubSpot only, never kept or logged here. A save HubSpot refuses or doesn't answer comes back `failed` or `uncertain` with plain words. 403 `contacts_off`, `viewer_read_only`. 404 `lead_not_found`, `person_not_found`. 409 `send_company_first` while the company isn't in HubSpot (a possible match isn't), `hubspot_write_off` while writing to HubSpot is off (nothing is sent), `hubspot_contacts_missing` while the key can't write contacts. 422 without an email or a phone. 503 `hubspot_key_missing`, `hubspot_unavailable`.
+         * @description Makes a contact in HubSpot with the person's name and job title (from the card) and the `email` and `phone` Get email and Get phone found (at least one), linked to the lead's company (PLAN-V34 T5-4). If HubSpot has the email already, that contact is linked instead and left as it was (`already_in_hubspot`). The website holds the click 5 seconds with Undo, then calls this once. Each save is one row in the HubSpot writes log; the email and the phone go to HubSpot only, never kept or logged here. A save HubSpot refuses or doesn't answer comes back `failed` or `uncertain` with plain words. 403 `contacts_off`, `viewer_read_only`. 404 `lead_not_found`, `person_not_found`. 409 `send_company_first` while the company isn't in HubSpot (a possible match isn't), `hubspot_write_off` while writing to HubSpot is off (nothing is sent), `hubspot_contacts_missing` while the key can't write contacts. 422 without an email or a phone, or with one that isn't one. 503 `hubspot_key_missing`, `hubspot_unavailable`.
          */
         post: operations["post_save_to_hubspot"];
         delete?: never;
@@ -7096,7 +7096,7 @@ export interface components {
             person: string;
             /**
              * Phone
-             * @description The phone Get phone found. Sent to HubSpot only: never kept or logged
+             * @description The phone Get phone found, as it was shown, like (03) 9000 0000: 6 to 15 digits. Sent to HubSpot only: never kept or logged
              */
             phone?: string | null;
         };
