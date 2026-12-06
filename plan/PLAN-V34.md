@@ -14,10 +14,10 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v34`. 
 
 **TBC** means to be confirmed.
 
-- **Status:** written on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`befb5bd6`, PLAN-V33 built). Not started.
+- **Status:** written on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`befb5bd6`, PLAN-V33 built). Being built by a cloud session since 6 Dec 2026.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V33. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Before the build: 0 of 3. Parts 1 to 6: 0 of 32. M1 to M4: 0 of 4. Not started.
+- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 0 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Lead Finder improvements wanted (6 Dec)" (items 1 to 11) and "The lead card: Option 3, a key numbers strip and question tabs";
@@ -517,12 +517,13 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v34` f
 
 ## Before the build starts
 
-- [ ] **S0. The branch and the computer** (the cloud session).
+- [x] **S0. The branch and the computer** (the cloud session).
   - `plan-v34` is on GitHub with this plan: `git fetch origin`, `git switch plan-v34`, `git pull`.
   - Set up the computer, as in PLAN-V29.
   - Run the baseline and write the counts in the Log.
   - Check that the newest migration is still `0040_v31_stages`. This plan adds one migration for each part that needs one, in one chain from `0041`: Part 1 (Reset and Delete), Part 2 (what found each lead), Part 3 (newsletters), Part 5 (the click log) and Part 6 (ABN Lookup's saved copy).
   - **Done when:** the fast backend tests and the website tests pass, and the Log has the baseline.
+  - **Done on 6 Dec 2026,** in the cloud session. The baseline is in the Log.
 - [ ] **S1. At the laptop (Al-khair, any time).** The build doesn't wait for these. The live switches in M3 do.
   - First, PLAN-V33's deploy check (its M2) and mic test (its T2-6).
   - Keys and accounts:
@@ -751,3 +752,18 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **The code** was read the same day by four read-only agents, with spot checks (see "What exists already").
   - **The branch:** `plan-v34` was made from `master` in `../contour-v34` and pushed with this plan, so the cloud session can start on it.
   - **Names:** Docker was down, so new outlet names couldn't be checked against the HubSpot copy. This plan names an outlet only if its name was already on GitHub, and describes the rest by kind.
+- 6 Dec 2026, **S0, the cloud session** (Al-khair: "implement plan34 as a whole and then after that merge it to the main branch and push it to the github". So, as for PLAN-V31 to PLAN-V33, `master` takes the plan in the cloud, and the push deploys it).
+  - `plan-v34` was on GitHub (`021c0c7`). The session's own branch, `claude/awesome-johnson-yj5cll`, is kept at the same commits as `plan-v34`.
+  - **The computer:** uv's Python 3.12.13 (the system's 3.12.3 isn't used, as in PLAN-V29 to PLAN-V33). The database is the computer's PostgreSQL 16 with pgvector, on port 5433. `engine/.env` holds the `POSTGRES_*` lines only.
+  - **Baseline:**
+    - Backend: ruff and the format check clean (746 files), mypy clean (695 files), fast tests 5,031 passed and 45 skipped (3 min 2 s).
+    - Website: lint and types clean, and 5,374 tests passed in 309 files (3 min 55 s, while four lanes started).
+  - The newest migration is still `0040_v31_stages`.
+  - **Keys:** no Contour key (Claude, HubSpot, Signal Hire, Core Signal, Google or ABN Lookup) is in the environment.
+  - **How it is built:** in lanes, each in its own worktree and branch, joined into `plan-v34` as merge commits, like PLAN-V33.
+    - A (`plan-v34-a`): Part 1's backend (T1-1 to T1-3, and T1-4's backend half). T1-1's migration is joined first, so the next migrations can follow it.
+    - B (`plan-v34-b`): Part 4, the card (T4-1 to T4-5, and T4-6's script).
+    - R (`plan-v34-r`): Part 2's words and industries (T2-2, T2-3).
+    - C (`plan-v34-c`): Australia for every web search (T2-1) and the lease list's own switch (T3-1).
+    - Then Part 2's and Part 3's migrations and the newsletters (T2-4, T3-2, T3-3), Part 1's screens once A is joined, and Parts 5 and 6 once the card is joined.
+  - **S1 and S2** wait for Al-khair and Levi.
