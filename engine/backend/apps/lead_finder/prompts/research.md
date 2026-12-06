@@ -8,6 +8,9 @@ How to work:
 - Record only what a page says. Never guess a fact. If you find nothing useful, return an empty list.
 - Note what the company has done about its next office in the request's city, with the date: still thinking about it, looking for space, a lease signed or a space committed, a design or fitout started, or already moved in. When a note is about its office in another city, name that city.
 - Note how many open roles the company advertises, when its careers page or a public job board like SEEK shows a number, with the city if the page says, and the page's date.
+- Note who runs its search for space or its office fit-out tender, when a page names the firm: its property agent or tenant advisor, or its project manager. The firm's name and its role only, never a person at the firm.
+- Note the building and floors of its office in the request's city, the building's NABERS or Green Star rating, any green goal the company has, like net zero by 2030, and any office space it lists for sublease.
+- Note any insolvency or administration notice about the company from the last 3 years, with its date: administrators, liquidators or receivers appointed, a winding up application, or a deed of company arrangement. ASIC's published notices (publishednotices.asic.gov.au) are the official record. When they show none for the company in the last 3 years, note that too, with the page's link.
 - Every note needs the link of a page from your own search or fetch results.
 - Never record emails or phone numbers.
 - Record a person's name only for the company's leaders (the CEO, COO, CFO, or the head of property, facilities or workplace), always with their job title, and only when a public page names them in that role: the company's own website, its annual report, ASX announcements or news. Nobody else's name. Job titles alone, like "CFO", are fine.

@@ -6,16 +6,26 @@ too. Each kept link gets a source kind, which feeds the score. The website is ke
 domain, and only if a page on that site was read. Otherwise it becomes unknown. A decision maker
 (a leader's name and job title) needs a read page too, and never one behind a login. A sign
 Claude's instructions don't list, like one only the code adds from Core Signal's numbers, is
-removed whatever its link (PLAN-V30's review).
+removed whatever its link (PLAN-V30's review). "No insolvency notice" needs ASIC's own page, and a
+notice from before the last 3 years is unknown (PLAN-V34 T6-1).
 """
 
+import calendar
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 from urllib.parse import SplitResult, urlsplit
 
-from apps.lead_finder.fields import CompanyFacts, DampenerFinding, ExpectedMove, Fact
+from apps.lead_finder.fields import (
+    INSOLVENCY_YEARS,
+    MORE_TO_SHOW,
+    CompanyFacts,
+    DampenerFinding,
+    ExpectedMove,
+    Fact,
+)
 from apps.lead_finder.rules import Criteria
 from apps.lead_finder.sanitize import clean_domain, one_line, safe_http_url
 
@@ -38,6 +48,7 @@ FACT_FIELDS = (
     "last_fitout",
     "tender_only",
     "open_roles",  # PLAN-V29 T2-2
+    *MORE_TO_SHOW,  # PLAN-V34 T6-1
 )
 BLOCKED = "blocked"
 # Why a sign Claude reported is dropped when only the code may add it (PLAN-V30's review)
@@ -45,6 +56,9 @@ CODE_SIGN = "a sign only the code adds"
 ID_MAX_CHARS = 40  # a trigger or booster id, when it is echoed in a message
 # People's pages on these sites need a login, so they are never a decision maker's source.
 LOGIN_SITES = ("linkedin.com",)
+# "No insolvency notice" stands only on ASIC's own site, like its published notices
+# (publishednotices.asic.gov.au): no other page can say a notice doesn't exist (PLAN-V34 T6-1).
+ASIC_SITES = ("asic.gov.au",)
 
 
 def _split(url: str) -> SplitResult | None:
@@ -181,9 +195,54 @@ def _unknown(fact: Fact[Any]) -> Fact[Any]:
     )
 
 
+def _latest_day(text: str | None) -> date | None:
+    """The latest day a page's date can mean: '2023' is 31 Dec 2023, '2023-05' is 31 May 2023 and
+    '2023-05-14' is that day. None when it can't be read. So a date that may still be inside a
+    window is never called too old."""
+    match = re.match(r"^(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?", (text or "").strip())
+    if match is None:
+        return None
+    year, month, day = match.groups()
+    try:
+        if month is None:
+            return date(int(year), 12, 31)
+        if day is None:
+            return date(int(year), int(month), calendar.monthrange(int(year), int(month))[1])
+        return date(int(year), int(month), int(day))
+    except ValueError:  # a month or day that doesn't exist
+        return None
+
+
+def _years_before(today: date, years: int) -> date:
+    """The same day `years` years before, or 28 Feb for a 29 Feb."""
+    try:
+        return today.replace(year=today.year - years)
+    except ValueError:
+        return today.replace(year=today.year - years, day=28)
+
+
+def _checked_notice(notice: Fact[Any], today: date | None) -> str | None:
+    """Why an insolvency notice (PLAN-V34 T6-1, choice 40) can't stand, or None. "No notice" is
+    something only ASIC's own pages can show, so a false needs one as its link. A notice from
+    before the last `INSOLVENCY_YEARS` years isn't one in them, so it is unknown too: whether
+    there is a newer one isn't known (only with `today`, the research's day)."""
+    if notice.value is False and not on_site(host_of(notice.source_url or ""), ASIC_SITES):
+        return '"no notice" needs ASIC\'s own page as its link'
+    day = _latest_day(notice.source_date) if notice.value is True else None
+    if today is not None and day is not None and day < _years_before(today, INSOLVENCY_YEARS):
+        return f"the notice is older than {INSOLVENCY_YEARS} years"
+    return None
+
+
 def check_sources(
-    facts: CompanyFacts, seen_urls: Iterable[str], criteria: Criteria
+    facts: CompanyFacts,
+    seen_urls: Iterable[str],
+    criteria: Criteria,
+    today: date | None = None,
 ) -> CheckedFacts:
+    """The facts with every claim that has no good source made unknown or removed, and what was
+    dropped, and why. `today`, the research's day, also drops an insolvency notice from before the
+    last 3 years; without it, no notice is dropped for its age."""
     seen = {url_key(url) for url in seen_urls}
     seen_hosts = {key.split("/", 1)[0].split("?", 1)[0] for key in seen}
     dropped: list[str] = []
@@ -233,6 +292,11 @@ def check_sources(
         elif issue:
             dropped.append(f"{name}: {issue}. Marked unknown.")
             update[name] = _unknown(fact)
+
+    notice: Fact[Any] = update.get("insolvency_notice", facts.insolvency_notice)
+    if (issue := _checked_notice(notice, today)) is not None:
+        dropped.append(f"insolvency_notice: {issue}. Marked unknown.")
+        update["insolvency_notice"] = _unknown(notice)
 
     # The expected move claims its stage too (PLAN-V29 T1-1): a stage, like a date, stands only
     # with a page we read. Without one it is unknown, so no page can make a lead "past the lead

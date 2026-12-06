@@ -30,6 +30,15 @@ What each fact means:
 - open_roles: how many open roles the company advertises, in that city if the page says, else in Australia, from its careers page or a public job board like SEEK. Give that page's link and date. Only a number a note shows. null if no note gives one.
 - owner: who owns it, like "ASX-listed, Australian" or "Private, UK-owned". Write "Government-owned corporation" for a corporation a government owns, and "Member-owned" for an industry super fund or a member-owned insurer.
 - tender_only: true only if a note says the company buys its office fitouts solely through formal public tender portals (AusTender, Tenders VIC, Tenders WA, SA Tenders). false if a note says it buys some other way. null if no note says.
+- tenant_advisor_firm: who runs its search for space: the property agent or tenant advisor acting for the company. The firm's name only, like "Sample Advisory". A landlord's leasing agent is not this. null if no note names one.
+- project_manager_firm: who runs its office project or its fit-out tender: the project manager it appointed. The firm's name only, like "Sample Project Management". null if no note names one.
+- sublease: office space the company lists for sublease, in a few words: where and how much, like "Level 12 at 1 Sample Street, about 1,200 m²". null if no note says.
+- building: the building and floors of its current office in that city, like "Levels 9 and 10, 1 Sample Street". Not an office it hasn't moved into yet. null if no note says.
+- green_rating: the NABERS or Green Star rating of that office's building, like "NABERS Energy 5.5 stars" or "5 Star Green Star". null if no note says.
+- green_goal: the company's own green goal, like "Net zero by 2030". null if no note says.
+- insolvency_notice: true if a note shows an insolvency or administration notice about the company from the last 3 years: administrators, liquidators or receivers appointed, a winding up application, or a deed of company arrangement. Give the notice's link and date. A notice about another company in its group is not this. false only if a note says ASIC's published notices show none for the company in the last 3 years: give that page's link. null if no note says.
+
+The last seven facts, from tenant_advisor_firm to insolvency_notice, name firms and places only: never a person's name, an email or a phone number.
 
 Triggers are signs of an office change. Use these ids only:
 $triggers
