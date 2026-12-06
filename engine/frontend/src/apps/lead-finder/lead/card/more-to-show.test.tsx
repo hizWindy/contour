@@ -1,9 +1,10 @@
 /**
  * Part 6's "More to show" on the lead card (PLAN-V34 T6-3, choices 40 to 43): who runs their
  * tender on Who to call; when to call on Why call now; what to pitch on Size and office, with
- * Contour's most alike job and a link to the look-alikes; and can they pay on Facts. Each new fact
- * shows with its day, how sure it is and its page; "Not known yet" when no note says; and nothing
- * on a card researched before the question was asked.
+ * Contour's most alike job and a link to the look-alikes; and can they pay on Facts, with ABN
+ * Lookup's row in the facts table (choice 41). Each new fact shows with its day, how sure it is
+ * and its page; "Not known yet" when no note says; and nothing on a card researched before the
+ * question was asked.
  */
 import { screen, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
@@ -12,7 +13,7 @@ import type { LeadDetail } from '@/api/types'
 import { mockApi } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
 import LeadPage from '../index'
-import { fact, FULL_RECORD, LEAD_ID, makeLead, WHY_NOW } from '../test-lead'
+import { fact, FULL_RECORD, HOSTILE, LEAD_ID, makeLead, WHY_NOW } from '../test-lead'
 
 const NO_PROFILE = { basis: 'none', note: 'No profile yet.', deals: [], leads: [] }
 
@@ -312,5 +313,125 @@ describe('Can they pay, on Facts (PLAN-V34 T6-3)', () => {
     renderCard(makeLead(), { tab: 'facts' })
     const panel = await screen.findByRole('tabpanel', { name: 'Facts' })
     expect(within(panel).queryByText('Can they pay')).toBeNull()
+  })
+})
+
+describe("ABN Lookup's row, on Facts (PLAN-V34 T6-3, choice 41)", () => {
+  /** A made-up ABN record for Acme: the number fails the ABN's check digits, so it is nobody's. */
+  const ABN: NonNullable<LeadDetail['abn']> = {
+    number: '12345678901',
+    official_name: 'ACME SOFTWARE PTY LTD',
+    status: 'active',
+    status_since: '2009-05-14',
+    years_trading: 17,
+    entity_type: 'Australian Private Company',
+    state: 'VIC',
+    how_found: 'own_site',
+    source_url: 'https://acme.example/contact',
+    name_differs: false,
+    read_at: '2026-12-01T00:00:00Z',
+  }
+  const ABR = 'https://abr.business.gov.au/ABN/View?abn=12345678901'
+
+  async function factsTable(): Promise<HTMLElement> {
+    return screen.findByRole('table', { name: 'Facts about Acme Software, with their sources' })
+  }
+
+  /** The ABN row of the facts table. */
+  async function abnRow(): Promise<HTMLElement> {
+    return row(await factsTable(), 'ABN')
+  }
+
+  function hrefs(part: HTMLElement): (string | null)[] {
+    return within(part)
+      .queryAllByRole('link')
+      .map((link) => link.getAttribute('href'))
+  }
+
+  it('says how long it has traded, with the number, the entity type, the state and both pages', async () => {
+    renderCard(makeLead({ abn: ABN }), { tab: 'facts' })
+    const part = await abnRow()
+    expect(part).toHaveTextContent('Trading since 2009 · 17 years · ABN Lookup')
+    expect(part).toHaveTextContent('ABN 12 345 678 901 · Australian Private Company · VIC')
+    // ABN Lookup's page for the number, then the company's own page that shows it.
+    expect(hrefs(part)).toEqual([ABR, 'https://acme.example/contact'])
+    expect(within(part).getByRole('link', { name: /^On its site/ })).toHaveTextContent(
+      /^On its site\(acme\.example\)/,
+    )
+    expect(part.querySelector('[data-slot="abn-check"]')).toBeNull()
+    // Next to how healthy the research found the business.
+    const names = within(await factsTable())
+      .getAllByRole('rowheader')
+      .map((header) => header.textContent)
+    expect(names.indexOf('ABN')).toBe(names.indexOf('Healthy business') + 1)
+  })
+
+  it('links only ABN Lookup when a name search found the ABN', async () => {
+    renderCard(makeLead({ abn: { ...ABN, how_found: 'name_search', source_url: null } }), {
+      tab: 'facts',
+    })
+    expect(hrefs(await abnRow())).toEqual([ABR])
+  })
+
+  it('says a cancelled ABN is cancelled, never trading', async () => {
+    renderCard(
+      makeLead({
+        abn: { ...ABN, status: 'cancelled', status_since: '2021-07-01', years_trading: null },
+      }),
+      { tab: 'facts' },
+    )
+    const part = await abnRow()
+    expect(part).toHaveTextContent('ABN cancelled since 2021 · ABN Lookup')
+    expect(part).not.toHaveTextContent(/trading|years/i)
+  })
+
+  it('says an active ABN with no day is active, with no "since" and no years', async () => {
+    renderCard(makeLead({ abn: { ...ABN, status_since: null, years_trading: null } }), {
+      tab: 'facts',
+    })
+    const part = await abnRow()
+    expect(part).toHaveTextContent('ABN active · ABN Lookup')
+    expect(part).not.toHaveTextContent(/since|years|trading/i)
+  })
+
+  it("asks for a check when ABN Lookup's name differs, as the ABR writes it", async () => {
+    renderCard(
+      makeLead({ abn: { ...ABN, name_differs: true, official_name: 'ABC SAMPLE PTY LTD' } }),
+      { tab: 'facts' },
+    )
+    const check = (await abnRow()).querySelector('[data-slot="abn-check"]')
+    expect(check).toHaveTextContent("Check. ABN Lookup's name is ABC SAMPLE PTY LTD.")
+  })
+
+  it.each([
+    ['none was found', null],
+    ['the card was researched before ABN Lookup', undefined],
+  ])('says Not known yet when %s', async (_, abn) => {
+    renderCard(makeLead({ abn }), { tab: 'facts' })
+    const part = await abnRow()
+    expect(part).toHaveTextContent(/^ABNNot known yet$/)
+    expect(hrefs(part)).toEqual([])
+  })
+
+  it("shows ABN Lookup's and the site's words as plain text, and links only web pages", async () => {
+    renderCard(
+      makeLead({
+        abn: {
+          ...ABN,
+          official_name: HOSTILE,
+          entity_type: HOSTILE,
+          name_differs: true,
+          source_url: 'javascript:alert(1)',
+        },
+      }),
+      { tab: 'facts' },
+    )
+    const part = await abnRow()
+    expect(part.querySelector('img')).toBeNull()
+    expect(part).toHaveTextContent(`ABN 12 345 678 901 · ${HOSTILE} · VIC`)
+    expect(part.querySelector('[data-slot="abn-check"]')).toHaveTextContent(
+      `ABN Lookup's name is ${HOSTILE}.`,
+    )
+    expect(hrefs(part)).toEqual([ABR])
   })
 })

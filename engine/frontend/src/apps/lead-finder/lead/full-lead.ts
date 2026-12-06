@@ -393,6 +393,22 @@ export function fullLead(changes: Partial<LeadDetail> = {}): Required<LeadDetail
       ],
       fetched_at: '2026-11-30T01:00:00Z',
     },
+    // ABN Lookup's record, read from the ABN on its own site (PLAN-V34 T6-2 and T6-3, choice 41).
+    // Its official name isn't the card's, so the row asks for a check. The number fails the ABN's
+    // check digits, so it is nobody's.
+    abn: {
+      number: '12345678901',
+      official_name: 'NORTHWIND SAMPLE PTY LTD',
+      status: 'active',
+      status_since: '2009-05-14',
+      years_trading: 17,
+      entity_type: 'Australian Private Company',
+      state: 'WA',
+      how_found: 'own_site',
+      source_url: 'https://northwind-advisory.example/contact',
+      name_differs: true,
+      read_at: '2026-11-30T02:00:00Z',
+    },
     fact_sources: [
       {
         fact: 'staff_in_city',
