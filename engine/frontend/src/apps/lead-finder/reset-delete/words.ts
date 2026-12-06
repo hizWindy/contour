@@ -304,6 +304,9 @@ export const TEST_LEADS_HIDDEN =
 /** A deleted run, for someone who isn't an admin. */
 export const ASK_AN_ADMIN = 'Only an admin can restore it.'
 
+/** A deleted run's list of companies, for someone who isn't an admin: its leads aren't listed. */
+export const DELETED_LEADS_HIDDEN = 'Its leads are in the recycle bin with it.'
+
 // --- Test spend (choice 3) ----------------------------------------------------------------------
 
 /** A test set run's or a reset run's cost per good lead, on the review bar and the run's page. */

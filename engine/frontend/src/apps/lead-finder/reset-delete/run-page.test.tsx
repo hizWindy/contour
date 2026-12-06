@@ -221,3 +221,137 @@ describe('a deleted run’s page (choices 8 and 10)', () => {
     expect(within(notice).queryByRole('button')).toBeNull()
   })
 })
+
+describe('Resume on a run’s page (the T1-6 check)', () => {
+  it('a failed run has Resume, with its own icon, apart from Reset run’s', async () => {
+    serve(STAFF, run(RUN_A, { status: 'failed' }))
+    renderRun()
+    const resume = await screen.findByRole('button', { name: 'Resume' })
+    expect(resume.querySelector('svg.lucide-play')).not.toBeNull()
+    const reset = screen.getByRole('button', { name: 'Reset run' })
+    expect(reset.querySelector('svg.lucide-rotate-ccw')).not.toBeNull()
+    expect(resume.querySelector('svg.lucide-rotate-ccw')).toBeNull()
+  })
+
+  it('a reset run has no Resume: it is restored first', async () => {
+    serve(
+      STAFF,
+      run(RUN_A, {
+        status: 'failed',
+        reset_at: RESET_AT,
+        reset_by_name: 'Jo Sample',
+        test_spend: true,
+      }),
+    )
+    renderRun()
+    await screen.findByRole('region', { name: 'This run is reset' })
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull()
+  })
+
+  it('a deleted run has no Resume, and neither Reset run nor Delete run', async () => {
+    serve(
+      ADMIN,
+      run(RUN_A, { status: 'interrupted', deleted_at: DELETED_AT, deleted_by_name: 'Jo Sample' }),
+    )
+    renderRun()
+    await screen.findByRole('region', { name: 'This run is deleted' })
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Reset run' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete run' })).toBeNull()
+  })
+
+  it('shows the server’s words when it says no, as it does for a run reset meanwhile', async () => {
+    mockApi({
+      '/api/v1/auth/me': STAFF,
+      [`/api/v1/runs/${RUN_A}`]: run(RUN_A, { status: 'failed' }),
+      '/api/v1/lead-finder/leads': { total: 0, items: [] },
+      [`/api/v1/runs/${RUN_A}/resume`]: () =>
+        Response.json(
+          {
+            title: "This run can't be resumed",
+            status: 409,
+            detail: 'This run was reset. Restore it first, or start a new run.',
+            code: 'run_not_resumable',
+          },
+          { status: 409 },
+        ),
+    })
+    const { user } = renderRun()
+    await user.click(await screen.findByRole('button', { name: 'Resume' }))
+    expect(await screen.findByText("This run can't be resumed")).toBeInTheDocument()
+    expect(
+      screen.getByText(/This run was reset\. Restore it first, or start a new run\./),
+    ).toBeInTheDocument()
+  })
+})
+
+describe('a deleted run’s leads (the T1-6 check)', () => {
+  const MOVED = lead('11111111-aaaa-bbbb-cccc-000000000003', {
+    company: 'Sample Duplicate',
+    deleted_at: DELETED_AT,
+  })
+  const SENT = lead('11111111-aaaa-bbbb-cccc-000000000004', {
+    company: 'Sample Freight',
+    status: 'sent',
+    hubspot_status: 'in_hubspot',
+  })
+
+  function serveDeleted(me: unknown): Call[] {
+    return mockApi({
+      '/api/v1/auth/me': me,
+      [`/api/v1/runs/${RUN_A}`]: run(RUN_A, {
+        deleted_at: DELETED_AT,
+        deleted_by_name: 'Jo Sample',
+      }),
+      // Its lead in HubSpot stays in every list; the ones it moved only with include_deleted.
+      '/api/v1/lead-finder/leads': (call: Call) =>
+        Response.json(
+          call.search.includes('include_deleted=true')
+            ? { total: 2, items: [SENT, MOVED] }
+            : { total: 1, items: [SENT] },
+        ),
+    })
+  }
+
+  function leadsAsked(calls: Call[]): string[] {
+    return calls
+      .filter((call) => call.path === '/api/v1/lead-finder/leads')
+      .map((call) => call.search)
+  }
+
+  it('an admin sees the leads its Restore brings back, each marked Deleted', async () => {
+    const calls = serveDeleted(ADMIN)
+    renderRun()
+    await heading()
+    const row = (await screen.findByText('Sample Duplicate')).closest('tr')
+    if (!row) throw new Error('no row')
+    expect(within(row).getByText('Deleted')).toBeInTheDocument()
+    const sent = screen.getByText('Sample Freight').closest('tr')
+    expect(sent && within(sent).queryByText('Deleted')).toBeNull()
+    expect(leadsAsked(calls).every((search) => search.includes('include_deleted=true'))).toBe(true)
+  })
+
+  it('Staff see its leads in HubSpot alone, and never ask for the deleted ones', async () => {
+    const calls = serveDeleted(STAFF)
+    renderRun()
+    await heading()
+    expect(await screen.findByText('Sample Freight')).toBeInTheDocument()
+    expect(screen.queryByText('Sample Duplicate')).toBeNull()
+    expect(leadsAsked(calls).some((search) => search.includes('include_deleted'))).toBe(false)
+  })
+
+  it('with none left in the lists, Staff read where its leads are', async () => {
+    mockApi({
+      '/api/v1/auth/me': STAFF,
+      [`/api/v1/runs/${RUN_A}`]: run(RUN_A, {
+        deleted_at: DELETED_AT,
+        deleted_by_name: 'Jo Sample',
+      }),
+      '/api/v1/lead-finder/leads': { total: 0, items: [] },
+    })
+    renderRun()
+    await heading()
+    expect(await screen.findByText('Its leads are in the recycle bin with it.')).toBeInTheDocument()
+    expect(screen.queryByText('No company researched yet.')).toBeNull()
+  })
+})

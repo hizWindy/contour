@@ -3,7 +3,8 @@
  *
  * - `RunChangeButtons`: "Reset run" and "Delete run" in the header, once the run has ended, for
  *   anyone who may Watch and Reject. Each asks first in its box, then the toast has Undo. They are
- *   outline buttons: the Navy one stays Resume's.
+ *   outline buttons: the Navy one stays Resume's. A deleted run has neither: it is in the
+ *   recycle bin, and Restore comes first.
  * - `RunChangeNotices`: under the header, what was done and by whom: "Reset 6 Dec by Jo Sample"
  *   with Restore, or "Deleted 6 Dec by Jo Sample" with Restore for admins.
  */
@@ -38,7 +39,7 @@ export function RunChangeButtons({ run, ended }: { run: RunMarks; ended: boolean
   const runIds = [run.id]
   return (
     <>
-      {run.reset_at ? null : (
+      {run.reset_at || run.deleted_at ? null : (
         <Button
           type="button"
           variant="outline"

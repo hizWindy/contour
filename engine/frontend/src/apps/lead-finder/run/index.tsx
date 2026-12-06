@@ -13,7 +13,10 @@
  * the kind of run, its caps and its status, and the final truth once the run has ended.
  *
  * Once it has ended, Reset run and Delete run sit in the header (PLAN-V34 T1-5), and a reset or
- * deleted run says so under it, with Restore. Its reset leads show with "Show reset leads".
+ * deleted run says so under it, with Restore. Its reset leads show with "Show reset leads". A reset
+ * or deleted run has no Resume (the server says no too, 409 `run_not_resumable`), and Resume's
+ * icon is its own, apart from Reset run's (the T1-6 check). An admin sees a deleted run's leads
+ * too, marked Deleted: the ones its Restore brings back.
  */
 import {
   CircleCheck,
@@ -21,7 +24,7 @@ import {
   CircleX,
   Info,
   ListChecks,
-  RotateCcw,
+  Play,
   Square,
   Table2,
   TriangleAlert,
@@ -182,7 +185,9 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
   const caps = state.caps ?? final.caps
   const progress = progressOf({ ...state, counts })
   const stopping = (cancel.isPending || final.cancel_requested_at !== null) && !ended
-  const canResume = status === 'interrupted' || status === 'failed'
+  // A reset or deleted run is restored first, if at all.
+  const canResume =
+    (status === 'interrupted' || status === 'failed') && !run.reset_at && !run.deleted_at
   const byResult = RESULT_ORDER.filter((result) => (counts.by_result[result] ?? 0) > 0)
   // The goal of good leads (PLAN-V16 T3-3): the live results while it runs, then the backend's
   // own count. Its "ended short" line says why, so the stop reason isn't repeated under it. Only an
@@ -250,7 +255,7 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
                   })
                 }}
               >
-                <RotateCcw aria-hidden="true" />
+                <Play aria-hidden="true" />
                 {resume.isPending ? 'Resuming.' : 'Resume'}
               </Button>
             ) : null}
@@ -343,6 +348,7 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
               runId={runId}
               markTopUp={final.mode === 'discovery'}
               hasTestLeads={run.test_spend === true}
+              deleted={Boolean(run.deleted_at)}
               className="max-lg:order-4"
             />
           ) : null}

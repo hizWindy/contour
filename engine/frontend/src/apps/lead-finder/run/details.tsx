@@ -16,7 +16,9 @@
  *   under its name in the tables (PLAN-V21 T3-4).
  *
  * A reset run's or a test set run's leads are test leads, which the lists hide. "Show reset leads"
- * lists them too, each marked "Reset" or "Test set" (PLAN-V34 choice 13).
+ * lists them too, each marked "Reset" or "Test set" (PLAN-V34 choice 13). A deleted run's leads
+ * are in the recycle bin with it: an admin sees them, each marked "Deleted", so they know what its
+ * Restore brings back (the T1-6 check); anyone else reads where they are.
  */
 import { EVERY_TIER } from '@/lib/labels'
 import { createColumnHelper } from '@tanstack/react-table'
@@ -24,6 +26,7 @@ import { useId, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useLeads, useRunOptions, useSearches } from '@/api/hooks'
 import type { LeadRow, Run, RunCounts } from '@/api/types'
+import { useIsAdmin } from '@/auth/can'
 import { DataTable, type DataTableProps } from '@/components/data-table'
 import { Money } from '@/components/money'
 import { ResultBadge } from '@/components/result-badge'
@@ -35,7 +38,8 @@ import { Switch } from '@/components/ui/switch'
 import { formatNumber, pluralise } from '@/lib/format'
 import { MarkCounts } from '../mark-counts'
 import { TestLeadMark } from '../reset-delete/lead-marks'
-import { SHOW_RESET_LEADS, TEST_LEADS_HIDDEN } from '../reset-delete/words'
+import { DeletedMark } from '../reset-delete/run-marks'
+import { DELETED_LEADS_HIDDEN, SHOW_RESET_LEADS, TEST_LEADS_HIDDEN } from '../reset-delete/words'
 import { costSplit, logIsPartial, setupLines, timingLines, type DetailLine } from './details-data'
 import { groupRunLeads } from './goal-data'
 
@@ -140,6 +144,7 @@ const companyColumn = (markTopUp: boolean) =>
             {info.getValue()}
           </button>
           <TestLeadMark isTest={info.row.original.is_test} resetAt={info.row.original.reset_at} />
+          {info.row.original.deleted_at ? <DeletedMark /> : null}
         </span>
         {markTopUp && info.row.original.origin === 'hubspot' ? (
           <SourceMark origin="hubspot" />
@@ -261,6 +266,7 @@ export function RunLeads({
   runId,
   markTopUp = false,
   hasTestLeads = false,
+  deleted = false,
   className,
 }: {
   runId: string
@@ -268,17 +274,22 @@ export function RunLeads({
   markTopUp?: boolean
   /** A reset run or a test set run: its leads are test leads, and "Show reset leads" shows. */
   hasTestLeads?: boolean
+  /** A deleted run: its leads are in the recycle bin, which only an admin may list. */
+  deleted?: boolean
   className?: string
 }) {
   const navigate = useNavigate()
   const switchId = useId()
+  const isAdmin = useIsAdmin()
   const [showReset, setShowReset] = useState(false)
   const withTests = hasTestLeads && showReset
+  const withDeleted = deleted && isAdmin
   // Every tier: the run's Discards and excluded leads have groups of their own (PLAN-V20 S4)
   const shown = {
     run_id: runId,
     tier: [...EVERY_TIER],
     ...(withTests ? { include_tests: true } : {}),
+    ...(withDeleted ? { include_deleted: true } : {}),
   }
   const leads = useLeads({ ...shown, sort: 'score', order: 'desc', limit: 100 })
   const items = leads.data?.items ?? []
@@ -313,7 +324,11 @@ export function RunLeads({
             loading={leads.isFetching}
             empty={
               <span className="text-muted-foreground">
-                {hasTestLeads && !withTests ? TEST_LEADS_HIDDEN : 'No company researched yet.'}
+                {deleted && !withDeleted
+                  ? DELETED_LEADS_HIDDEN
+                  : hasTestLeads && !withTests
+                    ? TEST_LEADS_HIDDEN
+                    : 'No company researched yet.'}
               </span>
             }
           />
