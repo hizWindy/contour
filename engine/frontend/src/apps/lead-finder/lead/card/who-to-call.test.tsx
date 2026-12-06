@@ -5,7 +5,8 @@
  *   at the top;
  * - Get email and Get phone show only while the switch is on, for someone who may click, each with
  *   its price, and the list says once why one is off (Get email for a company in HubSpot too);
- * - Get phone says "Looking up…" until Signal Hire's answer comes;
+ * - Get phone says "Looking up…" until Signal Hire's answer comes, and each found email or phone
+ *   says it is shown until the page closes, in the plan's words;
  * - Save to HubSpot holds 5 seconds with Undo (Esc too), then sends once, and says "Send the
  *   company first" until the company is in HubSpot;
  * - the email and the phone stay in the page's memory: never in the browser's storage.
@@ -142,7 +143,11 @@ describe('Who to call (PLAN-V34 T5-5)', () => {
     await user.click(await within(jo).findByRole('button', { name: 'Get email · 10 credits' }))
 
     expect(await within(jo).findByText(EMAIL)).toBeInTheDocument()
-    expect(within(jo).getByText('Core Signal, 95%')).toBeInTheDocument()
+    expect(
+      within(jo).getByText(
+        'Work email from Core Signal, 95% sure. Shown until you close this page.',
+      ),
+    ).toBeInTheDocument()
     // Asked once: the answer stays, so there is no button to pay for it again.
     expect(within(jo).queryByRole('button', { name: /^Get email/ })).toBeNull()
     // The person is named by the row's key, never by a name.
@@ -152,6 +157,26 @@ describe('Who to call (PLAN-V34 T5-5)', () => {
     const stored = JSON.stringify({ ...window.localStorage, ...window.sessionStorage })
     expect(stored).not.toContain(EMAIL)
     expect(window.location.href).not.toContain(EMAIL)
+  })
+
+  it('says "No email found" and "No phone found" when neither service has one', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user } = renderWho(fullLead(), {
+      [`${LEAD}/contacts/email`]: { email: null, confidence: null, credits: 10 },
+      [`${LEAD}/contacts/phone`]: { request_id: REQUEST_ID, status: 'looking_up', phone: null },
+      [`${LF}/contacts/phone/${REQUEST_ID}`]: {
+        request_id: REQUEST_ID,
+        status: 'none',
+        phone: null,
+      },
+    })
+    const pat = await row('Pat Example')
+    await user.click(await within(pat).findByRole('button', { name: 'Get email · 10 credits' }))
+    expect(await within(pat).findByText('No email found.')).toBeInTheDocument()
+    await user.click(within(pat).getByRole('button', { name: 'Get phone · 1 credit' }))
+    await wait(3_000)
+    expect(await within(pat).findByText('No phone found.')).toBeInTheDocument()
+    expect(within(pat).queryByText(/Shown until you close this page/)).toBeNull()
   })
 
   it('keeps Get email off for a company in HubSpot, and says why once', async () => {
@@ -200,6 +225,9 @@ describe('Who to call (PLAN-V34 T5-5)', () => {
     expect(within(pat).queryByText(PHONE)).toBeNull()
     await wait(3_000)
     expect(await within(pat).findByText(PHONE)).toBeInTheDocument()
+    expect(
+      within(pat).getByText('Phone from Signal Hire. Shown until you close this page.'),
+    ).toBeInTheDocument()
     expect(within(pat).queryByRole('button', { name: 'Looking up…' })).toBeNull()
     expect(posts(calls, '/contacts/phone').map((call) => call.body)).toEqual([
       { person: FULL_PEOPLE.pat },
@@ -221,7 +249,7 @@ describe('Who to call (PLAN-V34 T5-5)', () => {
 
     // Undo: nothing goes, and the focus comes back to the button.
     await user.click(save)
-    expect(within(jo).getAllByText('Saving Jo Sample to HubSpot in 5 s.').length).toBeGreaterThan(0)
+    expect(within(jo).getAllByText('Saving to HubSpot in 5 s.').length).toBeGreaterThan(0)
     expect(within(jo).getByRole('button', { name: 'Undo' })).toHaveFocus()
     await user.click(within(jo).getByRole('button', { name: 'Undo' }))
     await wait(6_000)

@@ -53,13 +53,27 @@ export function offerNotes(offer: ContactsOffer, canSave: boolean): string[] {
   return notes.filter((note): note is string => typeof note === 'string' && note !== '')
 }
 
-/** Where an email came from, and how sure Core Signal is: "Core Signal, 95%". */
-export function emailSource(confidence: string | null): string {
-  return confidence ? `Core Signal, ${confidence}` : 'Core Signal'
+/** Under each email or phone a click found: it lives in this page's memory only. */
+export const SHOWN_UNTIL_CLOSED = 'Shown until you close this page.'
+
+/**
+ * Under a found email, where it came from and how sure Core Signal is: "Work email from Core
+ * Signal, 92% sure. Shown until you close this page." A confidence in words is said as it is,
+ * like "marked verified".
+ */
+export function emailWords(confidence: string | null): string {
+  let sure = ''
+  if (confidence) {
+    sure = /^\d{1,3}%$/.test(confidence) ? `, ${confidence} sure` : `, marked ${confidence}`
+  }
+  return `Work email from Core Signal${sure}. ${SHOWN_UNTIL_CLOSED}`
 }
 
-export const NO_EMAIL = 'Core Signal has no email for them.'
-export const NO_PHONE = 'Signal Hire has no phone for them.'
+/** Under a found phone. */
+export const PHONE_WORDS = `Phone from Signal Hire. ${SHOWN_UNTIL_CLOSED}`
+
+export const NO_EMAIL = 'No email found.'
+export const NO_PHONE = 'No phone found.'
 export const PHONE_FAILED = "Signal Hire couldn't look up their phone. Try again later."
 
 // --- Save to HubSpot ----------------------------------------------------------------------------
@@ -71,9 +85,9 @@ export const SAVING = 'Saving to HubSpot…'
 export const UNDO = 'Undo'
 export const OPEN_IN_HUBSPOT = 'Open in HubSpot'
 
-/** The hold's line, counting down: "Saving Jo Sample to HubSpot in 5 s." */
-export function holdWords(name: string, seconds: number): string {
-  return `Saving ${name} to HubSpot in ${formatNumber(seconds)} s.`
+/** The hold's line under the person, counting down: "Saving to HubSpot in 5 s." */
+export function holdWords(seconds: number): string {
+  return `Saving to HubSpot in ${formatNumber(seconds)} s.`
 }
 
 /** True once HubSpot has the person, linked to the company: no second save. */

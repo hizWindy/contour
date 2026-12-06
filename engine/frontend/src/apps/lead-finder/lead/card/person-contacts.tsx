@@ -7,7 +7,8 @@
  *   service isn't connected, is off, and the list says why once. So is Get email for a company in
  *   HubSpot, or that may be, until Levi's OK (the offer's `held_back`, asked for this lead).
  * - **Get email** shows the email Core Signal found, and how sure it is. **Get phone** says
- *   "Looking up…" until Signal Hire's answer comes, through a tab change too.
+ *   "Looking up…" until Signal Hire's answer comes, through a tab change too. Each says it is
+ *   shown until the page closes.
  * - **Save to HubSpot:** one click, then 5 seconds with Undo (`lib/hold.ts`, DESIGN.md "Actions and
  *   forms"). Focus moves to Undo, and Undo, Esc or leaving the card sends nothing. Then the
  *   contact is made and linked to the company, or HubSpot's own contact with that email is
@@ -39,7 +40,7 @@ import { HOLD_MS, runHold, type HoldTimer } from '@/lib/hold'
 import { toastProblem } from '@/lib/problems'
 import {
   canAsk,
-  emailSource,
+  emailWords,
   getWords,
   holdWords,
   isSaved,
@@ -49,6 +50,7 @@ import {
   NO_PHONE,
   OPEN_IN_HUBSPOT,
   PHONE_FAILED,
+  PHONE_WORDS,
   SAVE,
   SAVE_AGAIN,
   savedWords,
@@ -151,7 +153,7 @@ export function PersonContacts({
               <>
                 <span className="break-all select-all">{email}</span>
                 <span className="text-caption text-muted-foreground">
-                  {emailSource(found.email.confidence)}
+                  {emailWords(found.email.confidence)}
                 </span>
               </>
             ) : (
@@ -162,7 +164,7 @@ export function PersonContacts({
         {phone && phoneNumber ? (
           <p className="flex flex-wrap items-baseline gap-x-2">
             <span className="select-all">{phoneNumber}</span>
-            <span className="text-caption text-muted-foreground">Signal Hire</span>
+            <span className="text-caption text-muted-foreground">{PHONE_WORDS}</span>
           </p>
         ) : null}
         {phone && phoneWords(phone) ? (
@@ -280,7 +282,7 @@ function SaveToHubSpot({
     <div className="flex flex-col gap-1.5" data-slot="save-to-hubspot" onKeyDown={onKeyDown}>
       {phase === 'hold' ? (
         <div className="flex flex-wrap items-center gap-3">
-          <Countdown ms={holdMs} words={(seconds) => holdWords(person.name, seconds)} />
+          <Countdown ms={holdMs} words={holdWords} />
           <Button
             ref={undoRef}
             type="button"
