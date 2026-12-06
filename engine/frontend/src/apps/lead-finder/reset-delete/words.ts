@@ -33,6 +33,8 @@ export const DELETED = 'Deleted'
 export const TEST_SPEND = 'Test spend'
 /** A test leads' badge on Results: a reset run's lead, apart from the test set's. */
 export const RESET_LEAD = 'Reset'
+/** The test set's leads' badge on Results. */
+export const TEST_SET_LEAD = 'Test set'
 
 /** "Reset run" for one ticked run, "Reset 3 runs" for more, and "Reset runs" before any. */
 export function resetRunsWords(count: number): string {
@@ -294,6 +296,10 @@ export const RESET_NOTE =
 /** Under a deleted run's label. */
 export const DELETED_NOTE =
   "This run is in the recycle bin, with its leads that aren't in HubSpot. Every list leaves them out."
+
+/** A reset run's or a test set run's page, with Show reset leads off and no other lead. */
+export const TEST_LEADS_HIDDEN =
+  "Its leads are test leads, so they're hidden. Show reset leads lists them."
 
 /** A deleted run, for someone who isn't an admin. */
 export const ASK_AN_ADMIN = 'Only an admin can restore it.'

@@ -14,9 +14,13 @@
  * - `FunnelLine`: sweeps, searches, finds, companies after merging, chosen, and how many the HubSpot
  *   top up added, in one line. In a discovery run, a company the top up added says "From HubSpot"
  *   under its name in the tables (PLAN-V21 T3-4).
+ *
+ * A reset run's or a test set run's leads are test leads, which the lists hide. "Show reset leads"
+ * lists them too, each marked "Reset" or "Test set" (PLAN-V34 choice 13).
  */
 import { EVERY_TIER } from '@/lib/labels'
 import { createColumnHelper } from '@tanstack/react-table'
+import { useId, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useLeads, useRunOptions, useSearches } from '@/api/hooks'
 import type { LeadRow, Run, RunCounts } from '@/api/types'
@@ -25,9 +29,13 @@ import { Money } from '@/components/money'
 import { ResultBadge } from '@/components/result-badge'
 import { SourceMark } from '@/components/source-mark'
 import { TierMark } from '@/components/tier-mark'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { formatNumber, pluralise } from '@/lib/format'
 import { MarkCounts } from '../mark-counts'
+import { TestLeadMark } from '../reset-delete/lead-marks'
+import { SHOW_RESET_LEADS, TEST_LEADS_HIDDEN } from '../reset-delete/words'
 import { costSplit, logIsPartial, setupLines, timingLines, type DetailLine } from './details-data'
 import { groupRunLeads } from './goal-data'
 
@@ -124,12 +132,15 @@ const companyColumn = (markTopUp: boolean) =>
     enableSorting: false,
     cell: (info) => (
       <span className="flex min-w-0 flex-col items-start">
-        <button
-          type="button"
-          className="rounded-sm text-left font-semibold underline-offset-4 hover:underline"
-        >
-          {info.getValue()}
-        </button>
+        <span className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="rounded-sm text-left font-semibold underline-offset-4 hover:underline"
+          >
+            {info.getValue()}
+          </button>
+          <TestLeadMark isTest={info.row.original.is_test} resetAt={info.row.original.reset_at} />
+        </span>
         {markTopUp && info.row.original.origin === 'hubspot' ? (
           <SourceMark origin="hubspot" />
         ) : null}
@@ -249,22 +260,27 @@ function LeadGroup({
 export function RunLeads({
   runId,
   markTopUp = false,
+  hasTestLeads = false,
   className,
 }: {
   runId: string
   /** A discovery run: a company the HubSpot top up added says "From HubSpot". */
   markTopUp?: boolean
+  /** A reset run or a test set run: its leads are test leads, and "Show reset leads" shows. */
+  hasTestLeads?: boolean
   className?: string
 }) {
   const navigate = useNavigate()
+  const switchId = useId()
+  const [showReset, setShowReset] = useState(false)
+  const withTests = hasTestLeads && showReset
   // Every tier: the run's Discards and excluded leads have groups of their own (PLAN-V20 S4)
-  const leads = useLeads({
+  const shown = {
     run_id: runId,
-    sort: 'score',
-    order: 'desc',
-    limit: 100,
     tier: [...EVERY_TIER],
-  })
+    ...(withTests ? { include_tests: true } : {}),
+  }
+  const leads = useLeads({ ...shown, sort: 'score', order: 'desc', limit: 100 })
   const items = leads.data?.items ?? []
   const groups = groupRunLeads(items)
   const columns = markTopUp ? MARKED_COLUMNS : PLAIN_COLUMNS
@@ -275,8 +291,16 @@ export function RunLeads({
     <Card className={className}>
       <CardHeader>
         <CardTitle className="text-section font-semibold">Companies from this run</CardTitle>
+        {hasTestLeads ? (
+          <CardAction className="flex items-center gap-2">
+            <Switch id={switchId} checked={showReset} onCheckedChange={setShowReset} />
+            <Label htmlFor={switchId} className="font-normal">
+              {SHOW_RESET_LEADS}
+            </Label>
+          </CardAction>
+        ) : null}
         {/* The same leads as the groups below: the run's own, every tier. */}
-        <MarkCounts query={{ run_id: runId, tier: [...EVERY_TIER] }} />
+        <MarkCounts query={shown} />
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         {items.length === 0 ? (
@@ -287,7 +311,11 @@ export function RunLeads({
             getRowId={(row) => row.id}
             compact
             loading={leads.isFetching}
-            empty={<span className="text-muted-foreground">No company researched yet.</span>}
+            empty={
+              <span className="text-muted-foreground">
+                {hasTestLeads && !withTests ? TEST_LEADS_HIDDEN : 'No company researched yet.'}
+              </span>
+            }
           />
         ) : (
           <>

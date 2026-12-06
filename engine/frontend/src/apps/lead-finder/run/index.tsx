@@ -11,6 +11,9 @@
  *
  * The numbers come from the live events (`useRunEvents`). The run row (`useRun`) gives the start:
  * the kind of run, its caps and its status, and the final truth once the run has ended.
+ *
+ * Once it has ended, Reset run and Delete run sit in the header (PLAN-V34 T1-5), and a reset or
+ * deleted run says so under it, with Restore. Its reset leads show with "Show reset leads".
  */
 import {
   CircleCheck,
@@ -55,6 +58,7 @@ import { goodLeads } from '../good-leads-data'
 import { FunnelLine, RunCostSplit, RunLeads, RunSetupCard } from './details'
 import { runSubject } from './details-data'
 import { GoalBlock, LeadSourcesLine } from './goal'
+import { RunChangeButtons, RunChangeNotices } from '../reset-delete/run-page-parts'
 import { goalProgress } from './goal-data'
 
 const TONE_ICON: Record<FeedTone, LucideIcon> = {
@@ -249,9 +253,11 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
                 {resume.isPending ? 'Resuming.' : 'Resume'}
               </Button>
             ) : null}
+            <RunChangeButtons run={run} ended={ended} />
           </>
         }
       />
+      <RunChangeNotices run={run} />
       {cancel.error ? <ErrorState error={cancel.error} /> : null}
       {resume.error ? <ErrorState error={resume.error} /> : null}
       {final.error && ended ? (
@@ -335,6 +341,7 @@ function RunView({ runId, run }: { runId: string; run: Run }) {
             <RunLeads
               runId={runId}
               markTopUp={final.mode === 'discovery'}
+              hasTestLeads={run.test_spend === true}
               className="max-lg:order-4"
             />
           ) : null}

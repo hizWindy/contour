@@ -1,0 +1,70 @@
+/**
+ * A lead's own marks (PLAN-V34 choices 1, 8 and 13), where a list shows test leads or deleted ones:
+ * "Reset" for a reset run's lead, "Test set" for the test set's, and "Deleted" with Restore for an
+ * admin. Plain outline badges with an icon and a word, as Scheduled is: colour is saved for results.
+ *
+ * In a table row, Restore stops the row's own click, which would open the lead.
+ */
+import { FlaskConical, RotateCcw, Trash2, Undo2 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { useLeadActions } from './use-actions'
+import { DELETED, RESET_LEAD, RESTORE, restoreDeletedLabel, TEST_SET_LEAD } from './words'
+
+/** A test lead's mark: a reset run's ("Reset"), or the test set's ("Test set"). Nothing for a real lead. */
+export function TestLeadMark({ isTest, resetAt }: { isTest: boolean; resetAt?: string | null }) {
+  if (!isTest) return null
+  return resetAt ? (
+    <Badge variant="outline">
+      <RotateCcw aria-hidden="true" />
+      {RESET_LEAD}
+    </Badge>
+  ) : (
+    <Badge variant="outline">
+      <FlaskConical aria-hidden="true" />
+      {TEST_SET_LEAD}
+    </Badge>
+  )
+}
+
+/** Stops the row's own click (which opens the lead) when Restore is pressed. */
+function stop(event: { stopPropagation: () => void }): void {
+  event.stopPropagation()
+}
+
+/** "Deleted", and for an admin who may change the results, Restore. */
+export function DeletedLeadMark({
+  leadId,
+  name,
+  canRestore,
+}: {
+  leadId: string
+  name: string
+  canRestore: boolean
+}) {
+  const actions = useLeadActions()
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <Badge variant="outline">
+        <Trash2 aria-hidden="true" />
+        {DELETED}
+      </Badge>
+      {canRestore ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label={restoreDeletedLabel(name)}
+          onClick={(event) => {
+            stop(event)
+            actions.restore([leadId])
+          }}
+          onKeyDown={stop}
+        >
+          <Undo2 aria-hidden="true" />
+          {RESTORE}
+        </Button>
+      ) : null}
+    </span>
+  )
+}

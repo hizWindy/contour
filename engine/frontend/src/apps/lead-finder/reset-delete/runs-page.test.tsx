@@ -11,138 +11,28 @@ import type { Run } from '@/api/types'
 import { mockApi, type Call } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
 import RunsPage from '../run/list'
-
-const COUNTS = {
-  slices: 0,
-  slices_done: 0,
-  slices_failed: 0,
-  candidates: 0,
-  unique: 0,
-  chosen: 0,
-  researched: 15,
-  skipped: 0,
-  failed: 0,
-  by_result: { pass: 2, director_review: 1, watch: 4 },
-  resumes: 0,
-  goal: null,
-  good: 0,
-  by_source: {},
-  target: null,
-  sweeps: 0,
-  sweeps_done: 0,
-  topped_up: 0,
-}
-
-const RUN_A = 'aaaaaaaa-1111-2222-3333-444444444444'
-const RUN_B = 'bbbbbbbb-1111-2222-3333-444444444444'
-const RUN_C = 'cccccccc-1111-2222-3333-444444444444'
-const RUN_GOING = 'dddddddd-1111-2222-3333-444444444444'
-const RUN_DELETED = 'eeeeeeee-1111-2222-3333-444444444444'
-const RESET_AT = '2026-12-06T01:30:00Z'
-const DELETED_AT = '2026-12-06T02:00:00Z'
-
-function run(id: string, changes: Partial<Run> = {}): Run {
-  return {
-    id,
-    app: 'lead_finder',
-    mode: 'discovery',
-    status: 'done',
-    params: {},
-    caps: {
-      run_cap_usd: '20.00',
-      max_companies: 20,
-      company_cap_usd: '2.50',
-      discovery_cap_usd: '8.00',
-    },
-    rules_version: 'r1',
-    prompt_versions: 'p1',
-    cost_usd: '3.60',
-    web_searches: 0,
-    claude_requests: 0,
-    counts: COUNTS,
-    stop_reason: null,
-    error: null,
-    error_id: null,
-    schedule_id: null,
-    waiting_ahead: null,
-    cancel_requested_at: null,
-    created_at: '2026-12-01T04:00:00Z',
-    started_at: '2026-12-01T04:00:01Z',
-    finished_at: '2026-12-01T04:20:00Z',
-    goal_leads: null,
-    good_leads: 3,
-    leads_by_source: { web: 0, property_daily: 0, arealytics: 0 },
-    reset_at: null,
-    reset_by_name: null,
-    deleted_at: null,
-    deleted_by_name: null,
-    test_spend: false,
-    ...changes,
-  }
-}
+import {
+  ADMIN,
+  DELETE_PREVIEW,
+  DELETED_AT,
+  RESET_AT,
+  RESET_DONE,
+  RESET_PREVIEW,
+  run,
+  RUN_A,
+  RUN_B,
+  RUN_C,
+  RUN_DELETED,
+  RUN_GOING,
+  RUNS_DELETED,
+  STAFF,
+  VIEWER,
+} from './fixtures'
 
 afterEach(() => {
   // Sonner keeps toasts in one store for the whole file, and shows a new page the ones still up.
   toast.dismiss()
 })
-
-function signedIn(role: 'viewer' | 'staff' | 'admin', features: string[]) {
-  return {
-    auth_required: true,
-    user: {
-      id: 'u-1',
-      email: 'jo@example.test',
-      username: null,
-      name: 'Jo Sample',
-      position: null,
-      role,
-      apps: ['lead_finder'],
-      features,
-      hubspot_owner: null,
-      active: true,
-      last_signed_in_at: '2026-11-20T01:00:00Z',
-      created_at: '2026-11-01T00:00:00Z',
-    },
-    session: { id: 'sess-1', current: true },
-  }
-}
-
-const STAFF = signedIn('staff', ['lead_finder.results', 'lead_finder.start_run'])
-const VIEWER = signedIn('viewer', ['lead_finder.results', 'lead_finder.start_run'])
-const ADMIN = signedIn('admin', [])
-
-const PREVIEW = {
-  runs: 1,
-  runs_already_reset: 0,
-  leads_reset: 12,
-  leads_kept: 3,
-  kept_in_hubspot: 2,
-  kept_rejected: 1,
-  kept_watched: 0,
-  already_test: 0,
-  research_cap_usd: '2.50',
-}
-
-const RESET_DONE = {
-  runs: 1,
-  runs_already_reset: 0,
-  leads_reset: 12,
-  leads_kept: 3,
-  kept_in_hubspot: 2,
-  kept_rejected: 1,
-  kept_watched: 0,
-  already_test: 0,
-  reset_at: RESET_AT,
-  run_ids: [RUN_A],
-}
-
-const DELETE_PREVIEW = {
-  runs: 1,
-  runs_already_deleted: 0,
-  leads: 14,
-  leads_test: 0,
-  leads_in_hubspot: 2,
-}
 
 function serve(me: unknown, items: Run[], answers: Record<string, unknown> = {}): Call[] {
   return mockApi({
@@ -153,16 +43,12 @@ function serve(me: unknown, items: Run[], answers: Record<string, unknown> = {})
           ? { total: items.length + 1, items: [...items, deletedRun()] }
           : { total: items.length, items },
       ),
-    '/api/v1/lead-finder/runs/reset/preview': PREVIEW,
+    '/api/v1/lead-finder/runs/reset/preview': RESET_PREVIEW,
     '/api/v1/lead-finder/runs/reset': RESET_DONE,
     '/api/v1/lead-finder/runs/reset/undo': { runs: 1, restored: 12, stayed_test: 0 },
     '/api/v1/lead-finder/runs/reset/restore': { runs: 1, restored: 12, stayed_test: 1 },
     '/api/v1/lead-finder/runs/delete/preview': DELETE_PREVIEW,
-    '/api/v1/lead-finder/runs/delete': {
-      ...DELETE_PREVIEW,
-      deleted_at: DELETED_AT,
-      run_ids: [RUN_A],
-    },
+    '/api/v1/lead-finder/runs/delete': RUNS_DELETED,
     '/api/v1/lead-finder/runs/delete/undo': { runs: 1, leads: 14 },
     '/api/v1/lead-finder/runs/delete/restore': { runs: 1, leads: 14 },
     ...answers,
@@ -254,7 +140,7 @@ describe('Reset on the Runs page (choices 4 and 7)', () => {
   it('resets many ticked runs in one box: "Reset 3 runs"', async () => {
     const calls = serve(STAFF, [run(RUN_A), run(RUN_B), run(RUN_C)], {
       '/api/v1/lead-finder/runs/reset/preview': {
-        ...PREVIEW,
+        ...RESET_PREVIEW,
         runs: 3,
         leads_reset: 30,
         leads_kept: 4,
