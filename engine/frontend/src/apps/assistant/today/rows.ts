@@ -41,6 +41,7 @@ import { preReadHref } from '@/apps/companies/meetings/params'
 import { melbourneDate } from '@/lib/format'
 import { appPath } from '@/lib/safe-href'
 import { MEETINGS_PATH } from '../paths'
+import { NOTHING_NEEDS_YOU, NOTHING_RIGHT_NOW } from './words'
 
 /** A pre-read sent to me (PLAN-V23 T2-3), with or without a HubSpot user. */
 export type TodayPreRead = Schemas['TodayPreRead']
@@ -200,7 +201,10 @@ export function nowLineAt(meetings: readonly TodayMeeting[], now: Date): number 
 }
 
 /** A meeting going on now: started, and not ended. One with no end time is never "now". */
-export function meetingNow(meeting: Pick<TodayMeeting, 'starts_at' | 'ends_at'>, now: Date): boolean {
+export function meetingNow(
+  meeting: Pick<TodayMeeting, 'starts_at' | 'ends_at'>,
+  now: Date,
+): boolean {
   const starts = timeOf(meeting.starts_at)
   const ends = timeOf(meeting.ends_at)
   return starts !== null && ends !== null && starts <= now.getTime() && now.getTime() < ends
@@ -283,16 +287,16 @@ export function worthRows(today: Pick<Today, 'moves'>, picks: readonly AccountPi
     if (seen) seen.also.push(move)
     else byCompany.set(key, { move, also: [] })
   }
-  const moved = new Set(movesOf(today).flatMap((move) => (move.hubspot_id ? [move.hubspot_id] : [])))
+  const moved = new Set(
+    movesOf(today).flatMap((move) => (move.hubspot_id ? [move.hubspot_id] : [])),
+  )
   return [
-    ...[...byCompany.values()].map(
-      ({ move, also }): TodayRow => ({
-        kind: 'move',
-        id: moveRowId(move),
-        move,
-        ...(also.length > 0 ? { also } : {}),
-      }),
-    ),
+    ...[...byCompany.values()].map(({ move, also }): TodayRow => ({
+      kind: 'move',
+      id: moveRowId(move),
+      move,
+      ...(also.length > 0 ? { also } : {}),
+    })),
     ...picks
       .filter((pick) => !moved.has(pick.hubspot_id))
       .map((pick): TodayRow => ({ kind: 'pick', id: pickRowId(pick), pick })),
@@ -574,7 +578,8 @@ export function topOfToday(
 
 /**
  * Nothing due at all: every part this person sees is empty, and the tasks could be read. When they
- * couldn't, the day isn't known to be empty, and the parts say why.
+ * couldn't, the day isn't known to be empty, and the parts say why. A deal to nudge (`deals`)
+ * doesn't count: Today no longer shows them (PLAN-V33 T4-3), only the deal steps.
  */
 export function nothingToday(today: Today): boolean {
   const tasksKnown = today.tasks_state === 'ok' && today.tasks_sentence === null
@@ -583,8 +588,17 @@ export function nothingToday(today: Today): boolean {
     (!sees(today, 'meetings') || today.meetings.length === 0) &&
     (!sees(today, 'pre_reads') || preReadsOf(today).length === 0) &&
     (!sees(today, 'calls') || today.calls.to_confirm + today.calls.needs_look === 0) &&
-    (!sees(today, 'deals') || (today.deals.length === 0 && dealStepsOf(today).length === 0))
+    (!sees(today, 'deals') || dealStepsOf(today).length === 0)
   )
+}
+
+/**
+ * What Next up's list says when it is empty, on Today and on Home alike, so the two never disagree
+ * (PLAN-V33 T4-2): "Nothing needs you today." on a clear day (`nothingToday`), else "Nothing needs
+ * you right now." (TBC at the look), as a meeting at 3 pm or a task due next week is still to come.
+ */
+export function quietWordsOf(today: Today): string {
+  return nothingToday(today) ? NOTHING_NEEDS_YOU : NOTHING_RIGHT_NOW
 }
 
 /** A row's company, when it has one: for L and for the voice bar. */

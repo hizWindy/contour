@@ -14,6 +14,9 @@
  *   call with its company, and V uses its company.
  * - **"Then:"** names the next two, each a link to where its work is, or its task's panel. They
  *   aren't rows of their own: J goes on to Your day.
+ * - **On a phone** (`compact`, TBC at the look): the title in two lines at most, and the buttons
+ *   before the context, so the main button shows above Speak on a small phone. A screen reader
+ *   still hears the whole title, and a task's panel shows it.
  * - **A clear day** says "Nothing needs you today." in the serif voice, with how to speak (choice
  *   27). With a company worth a call, it shows under it. With nothing now but something later
  *   today, it says "Nothing needs you right now." (TBC).
@@ -33,7 +36,7 @@ import { contextLines, nextUpSays } from './context'
 import type { RowAct } from './row-shell'
 import type { NextUpItem } from './rows'
 import { Tile, TileLine } from './tile'
-import { DONE, NEXT_UP, NOT_NOW, NOTHING_NEEDS_YOU, NOTHING_RIGHT_NOW, THEN } from './words'
+import { DONE, NEXT_UP, NOT_NOW, THEN } from './words'
 
 /** The main button: Navy, the page's one. A page of the app, another site, or done here. */
 function MainButton({ act, context }: { act: RowAct; context: string }) {
@@ -167,6 +170,24 @@ function ThenLine({
   )
 }
 
+/** The item's context: its last contact and what was said, and its deal. */
+function NextUpContext({ lines }: { lines: readonly string[] }) {
+  if (lines.length === 0) return null
+  return (
+    <div
+      data-slot="next-up-context"
+      className="flex flex-col gap-1 text-ui break-words text-muted-foreground"
+    >
+      {lines.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+    </div>
+  )
+}
+
+/** Next up's quiet line while it has no item: where the focus goes when nothing else can take it. */
+export const NEXT_UP_QUIET = '[data-next-up-quiet]'
+
 export interface NextUpTileProps {
   next: NextUpItem | null
   then: readonly NextUpItem[]
@@ -182,8 +203,12 @@ export interface NextUpTileProps {
   onDone: (() => void) | null
   /** Not now, or null: not a meeting or a deal step. */
   onNotNow: (() => void) | null
+  /** On a phone: the title in two lines at most, and the buttons before the context. */
+  compact?: boolean
   /** Nothing at all on the day (every part empty, the tasks read). */
   clearDay: boolean
+  /** What it says with nothing in it: the same words as Home's (`quietWordsOf`). */
+  quiet: string
   /** How to speak on a clear day ("Press V to log a call or add a task."), or nothing. */
   hint: ReactNode
   day: string
@@ -203,7 +228,9 @@ export function NextUpTile({
   onEnter,
   onDone,
   onNotNow,
+  compact = false,
   clearDay,
+  quiet,
   hint,
   day,
   now,
@@ -231,9 +258,18 @@ export function NextUpTile({
   return (
     <Tile name="next-up" title={NEXT_UP}>
       {clear || (empty && !clearDay) ? (
-        <div className={cn('flex flex-col gap-2 px-4 pb-5 sm:px-6', next && 'pb-3')}>
+        <div
+          // With no item, the quiet line can take the focus, as the last item leaves with its
+          // article (`NEXT_UP_QUIET`).
+          data-next-up-quiet={next ? undefined : ''}
+          tabIndex={next ? undefined : -1}
+          className={cn(
+            'flex flex-col gap-2 px-4 pb-5 focus-visible:-outline-offset-2 sm:px-6',
+            next && 'pb-3',
+          )}
+        >
           <p data-slot="next-up-clear" className="font-serif text-section text-foreground">
-            {clear ? NOTHING_NEEDS_YOU : NOTHING_RIGHT_NOW}
+            {quiet}
           </p>
           {hint && !next ? <p className="text-ui text-muted-foreground">{hint}</p> : null}
         </div>
@@ -276,7 +312,12 @@ export function NextUpTile({
             ) : null}
             <p
               id={titleId}
-              className="text-title font-semibold text-balance break-words text-foreground"
+              data-slot="next-up-title"
+              // Clipped on a phone, never cut: a screen reader hears it all.
+              className={cn(
+                'text-title font-semibold text-balance break-words text-foreground',
+                compact && 'line-clamp-2',
+              )}
             >
               {says.heard ? <span className="sr-only">{says.heard}</span> : null}
               {says.heard ? ' ' : null}
@@ -288,18 +329,9 @@ export function NextUpTile({
               </p>
             ) : null}
           </div>
-          {lines.length > 0 ? (
-            <div
-              data-slot="next-up-context"
-              className="flex flex-col gap-1 text-ui break-words text-muted-foreground"
-            >
-              {lines.map((line) => (
-                <p key={line}>{line}</p>
-              ))}
-            </div>
-          ) : null}
+          {compact ? null : <NextUpContext lines={lines} />}
           {main || onDone || onNotNow ? (
-            <div className="flex flex-wrap items-center gap-2">
+            <div data-slot="next-up-buttons" className="flex flex-wrap items-center gap-2">
               {main ? <MainButton act={main} context={context} /> : null}
               {onDone ? (
                 <Button
@@ -324,6 +356,7 @@ export function NextUpTile({
               ) : null}
             </div>
           ) : null}
+          {compact ? <NextUpContext lines={lines} /> : null}
         </article>
       ) : null}
       {then.length > 0 ? (
@@ -345,9 +378,7 @@ export function NextUpTile({
         </div>
       ) : null}
       {/* A clear day keeps its hint under the company worth a call. */}
-      {clear && next && hint ? (
-        <TileLine className="border-t pt-3">{hint}</TileLine>
-      ) : null}
+      {clear && next && hint ? <TileLine className="border-t pt-3">{hint}</TileLine> : null}
     </Tile>
   )
 }

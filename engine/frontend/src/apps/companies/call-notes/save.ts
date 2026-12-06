@@ -10,6 +10,8 @@
  *   answer. The text goes back as that call's draft, with a new key, since the old note is gone.
  * - With the AI off, the follow-up typed by hand goes as a PATCH (`tasks`) right after the save
  *   answers. With the AI on, the sorter finds tasks on the server, and nothing here waits for it.
+ * - Once the server has the note, or has deleted it after an Undo, Today's answer (its calls to
+ *   confirm, and Home's "Needs you today" from it) is read again (PLAN-V33 T4-5).
  *
  * It runs outside React because it outlives the panel: the toast's buttons work after the panel
  * has closed, even on another page, but only for the rep who saved, never for the next one to
@@ -23,6 +25,7 @@ import {
 } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { newIdempotencyKey, toApiProblem, type ApiProblem } from '@/api/client'
+import { todayKey } from '@/api/hooks/assistant'
 import type { SignIn } from '@/api/hooks/auth'
 import {
   bumpToConfirm,
@@ -91,6 +94,11 @@ function bodyOf({ draft, prepId }: LogCallInput): CallNoteIn {
   }
 }
 
+/** Today counts the calls to confirm too: its answer is read again, if it is on screen. */
+function refreshToday(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: todayKey() })
+}
+
 /** A refusal from the server (call notes switched off, say) adds its own words. */
 function notSavedDetail(error: unknown): string {
   const problem = toApiProblem(error)
@@ -129,6 +137,7 @@ export function logCallNote(input: LogCallInput): void {
         return
       }
       markCountsOld(client)
+      refreshToday(client)
       // Call logs' "To confirm" (T3-6), if it is open, shows the new note while it sorts.
       void refreshCallNoteLists(client)
       const followUp = input.aiEnabled ? null : checkFollowUp(input.draft.followUp)
@@ -208,6 +217,7 @@ function removeNote(save: Save): void {
   run(client, deleteCallNoteOptions(), id).then(
     () => {
       markCountsOld(client)
+      refreshToday(client)
       void refreshCallNoteLists(client)
     },
     (error: unknown) => {

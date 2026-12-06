@@ -26,12 +26,13 @@ import { useToday } from '@/api/hooks/assistant'
 import { TODAY_PICKS } from '@/apps/research/params'
 import { useCan } from '@/auth/can'
 import { melbourneDate } from '@/lib/format'
+import { useMinute } from '@/lib/use-minute'
 import { cn } from '@/lib/utils'
 import { needsYouLines, type NeedsYouLine } from './needs-you-lines'
 import { NEEDS_YOU_COUNT, ROW } from './needs-you-shape'
 import { useNotNowToday } from './today/not-now-today'
-import { nothingToday } from './today/rows'
-import { NEEDS_YOU_FAILED, NOTHING_NEEDS_YOU } from './today/words'
+import { nothingToday, quietWordsOf } from './today/rows'
+import { NEEDS_YOU_FAILED } from './today/words'
 
 /** A row's icon: a status's (a call that needs a look) in its colour, with words beside it. */
 export function RowIcon({ line }: { line: NeedsYouLine }) {
@@ -113,16 +114,19 @@ export function NeedsYouRows({ pending }: NeedsYouRowsProps) {
   const canResearch = useCan('companies.research')
   const picked = useAccountPicks(TODAY_PICKS, { enabled: canResearch })
   const notNow = useNotNowToday()
+  // Its own clock, as Today's: a meeting joins the rows two hours before it starts.
+  const now = useMinute()
   if (today.isPending) return pending
   if (today.isError) return <Quiet>{NEEDS_YOU_FAILED}</Quiet>
   const picks = canResearch ? (picked.data?.items ?? []) : []
-  const lines = needsYouLines(today.data, melbourneDate(), canCompanies, { picks, notNow })
+  const lines = needsYouLines(today.data, melbourneDate(), canCompanies, { picks, notNow, now })
   // The company worth a call could still join the rows: keep their room, so nothing jumps.
   if (canResearch && picked.isPending && lines.length < NEEDS_YOU_COUNT) return pending
   if (lines.length === 0) {
     const sentence = today.data.tasks_sentence?.trim()
     if (!nothingToday(today.data) && sentence) return <Quiet>{sentence}</Quiet>
-    return <Quiet serif>{NOTHING_NEEDS_YOU}</Quiet>
+    // Today's Next up says the same words on the same day (`quietWordsOf`).
+    return <Quiet serif>{quietWordsOf(today.data)}</Quiet>
   }
   return (
     <ul className="flex flex-col divide-y border-y">

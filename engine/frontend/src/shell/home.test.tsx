@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { melbourneDate } from '@/lib/format'
@@ -7,7 +7,7 @@ import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
 import type { Today } from '@/api/types'
 import { putOffToday } from '@/apps/assistant/today/not-now-today'
-import { move, step, task, TEST_NOW, today, VITERA } from '@/apps/assistant/today/fixtures'
+import { meeting, move, step, task, TEST_NOW, today, VITERA } from '@/apps/assistant/today/fixtures'
 import { picksPage } from '@/apps/research/test-accounts'
 import { signedInAs } from '@/apps/research/test-reports'
 import { mockApi } from '@/test/mock-api'
@@ -336,6 +336,46 @@ describe('Home is "my day" (PLAN-V31 T3-2 and T3-3)', () => {
     expect(await within(needsYou()).findByText('Nothing needs you today.')).toHaveClass(
       'font-serif',
     )
+  })
+
+  /** Only a meeting at 3 pm: not in Next up's list at 9 am, but still to come today. */
+  const laterToday = () =>
+    today({
+      tasks: [],
+      meetings: [
+        meeting({ starts_at: '2026-11-19T15:00:00+11:00', ends_at: '2026-11-19T16:00:00+11:00' }),
+      ],
+      calls: { to_confirm: 0, needs_look: 0 },
+      deals: [],
+    })
+
+  it('says "Nothing needs you right now." as Today does, while a meeting is still to come', async () => {
+    stubBackend({ today: laterToday() })
+    renderHome()
+    expect(await within(needsYou()).findByText('Nothing needs you right now.')).toHaveClass(
+      'font-serif',
+    )
+    expect(within(needsYou()).queryByText('Nothing needs you today.')).toBeNull()
+  })
+
+  it('keeps its own clock: the meeting joins the rows two hours before it starts', async () => {
+    vi.useRealTimers()
+    vi.useFakeTimers({
+      toFake: ['Date', 'setInterval', 'clearInterval'],
+      now: new Date('2026-11-19T12:59:30+11:00'),
+    })
+    stubBackend({ today: laterToday() })
+    renderHome()
+    await within(needsYou()).findByText('Nothing needs you right now.')
+    // A minute on, it starts within 2 hours: no reload, no new read.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    expect(within(needsYou()).getByRole('link', { name: /Vitera Pty Ltd/ })).toHaveAttribute(
+      'href',
+      '/assistant',
+    )
+    expect(within(needsYou()).queryByText('Nothing needs you right now.')).toBeNull()
   })
 
   it("says why when the tasks can't be read, rather than that nothing is due", async () => {

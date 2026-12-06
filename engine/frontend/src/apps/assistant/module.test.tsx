@@ -360,6 +360,13 @@ describe('Ctrl+K (choice 2: found by the old words)', () => {
     expect(menu.queryByRole('group', { name: 'Relationships' })).toBeNull()
   })
 
+  it('Today’s words name deal steps, not deals: "deals" is the Deals tab’s word (PLAN-V33 T4-5)', () => {
+    const today = ASSISTANT.pages.find((page) => page.to === TODAY_PATH)
+    expect(today?.keywords).toEqual(['tasks', 'to do', 'daily', 'assistant', 'relationships'])
+    expect(today?.purpose).toMatch(/deal steps/)
+    expect(today?.purpose).not.toMatch(/nudge/)
+  })
+
   it.each<[string, string[]]>([
     ['relationships', ['Companies', 'Meetings', 'Call logs']],
     ['activity', ['Call logs', 'Log a call', 'Calls to confirm']],

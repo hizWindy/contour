@@ -21,7 +21,7 @@ import { asLaptop, asPhone } from '@/test/screen'
 import { closeCard } from '../card/store'
 import { showOnScreen } from '../voice/on-screen'
 import { closeVoiceBar } from '../voice/store'
-import { bentoDay, meeting, TEST_NOW, today } from './fixtures'
+import { bentoDay, meeting, since, task, TEST_NOW, today } from './fixtures'
 import TodayPage from './index'
 
 const TODAY = '/api/v1/companies/assistant/today'
@@ -216,9 +216,7 @@ describe('the main button, by kind (choice 22)', () => {
       await nextUp()
       expect(item()).toHaveTextContent('Off track')
       expect(item()).toHaveTextContent('Not contacted for 3 months: the CFO')
-      expect(main()).toHaveAccessibleName(
-        'Open the deal: Call the CFO: not contacted for 3 months',
-      )
+      expect(main()).toHaveAccessibleName('Open the deal: Call the CFO: not contacted for 3 months')
       expect(main()).toHaveAttribute('href', '/deals/501')
       expect(within(item()).getByRole('button', { name: /^Not now/ })).toBeInTheDocument()
       expect(within(item()).queryByRole('button', { name: /^Done/ })).toBeNull()
@@ -350,6 +348,70 @@ describe('Done and Not now, each with Undo (choice 22)', () => {
   })
 })
 
+describe('the focus when Next up’s last item leaves', () => {
+  /** Only the overdue task is next. A meeting at 3 pm can be in Your day, not yet in Next up. */
+  function lastOne(meetings: Today['meetings']): Today {
+    return today({
+      tasks: [task()],
+      meetings,
+      calls: { to_confirm: 0, needs_look: 0 },
+      deals: [],
+      deal_steps: [],
+    })
+  }
+  const LATER = meeting({
+    id: 'm9',
+    starts_at: '2026-11-19T15:00:00+11:00',
+    ends_at: '2026-11-19T16:00:00+11:00',
+  })
+  type Press = (user: ReturnType<typeof openToday>['user']) => Promise<void>
+  const PRESSES: [string, Press][] = [
+    [
+      'D',
+      async (user) => {
+        await user.keyboard('j')
+        await user.keyboard('d')
+      },
+    ],
+    [
+      'the Done button',
+      async (user) => {
+        await user.click(within(item()).getByRole('button', { name: /^Done/ }))
+      },
+    ],
+  ]
+
+  it.each(PRESSES)('moves on to the next row after %s, never to the page', async (_, press) => {
+    asLaptop()
+    const { posts, user } = openToday(taskServer(lastOne([LATER])))
+    await nextUp()
+    await press(user)
+    await waitFor(() => {
+      expect(posts(`${TASKS}/t1/done`)).toHaveLength(1)
+    })
+    // Not the task's own row in the Tasks tile, which leaves too: the meeting in Your day.
+    await waitFor(() => {
+      expect(document.activeElement).toHaveAttribute('data-row', 'meeting:m9')
+    })
+    expect(await screen.findByText('Nothing needs you right now.')).toBeInTheDocument()
+    expect(document.activeElement).toHaveAttribute('data-row', 'meeting:m9')
+  })
+
+  it.each(PRESSES)('with no row left after %s, goes to Next up’s quiet line', async (_, press) => {
+    asLaptop()
+    const { posts, user } = openToday(taskServer(lastOne([])))
+    await nextUp()
+    await press(user)
+    await waitFor(() => {
+      expect(posts(`${TASKS}/t1/done`)).toHaveLength(1)
+    })
+    await waitFor(() => {
+      expect(document.activeElement).toHaveTextContent('Nothing needs you today.')
+    })
+    expect(document.activeElement).not.toBe(document.body)
+  })
+})
+
 describe('Enter on Next up (choice 6)', () => {
   it('does its main button: an Off track step opens its deal', async () => {
     asLaptop()
@@ -386,6 +448,16 @@ describe('"Then:" (choice 22)', () => {
   })
 })
 
+/**
+ * Today is in, while the tiles may still wait: its header says Since yesterday. (A phone's Sync
+ * comes with the tiles, under Next up.)
+ */
+async function todayIsIn(): Promise<void> {
+  await waitFor(() => {
+    expect(document.querySelector('[data-slot="since-yesterday"]')).not.toBeNull()
+  })
+}
+
 /** An answer held back until the test lets it go: a read still on its way. */
 function heldBack(body: () => unknown): { answer: Answer; release: () => void } {
   let release = (): void => undefined
@@ -404,8 +476,9 @@ describe('Next up never changes under the pointer (DESIGN.md: nothing jumps whil
       setWidth()
       const slow = heldBack(options)
       openToday({ more: { [OPTIONS]: slow.answer } })
-      // Today is in: its Sync shows. The tiles still wait, so "Open the task" never flashes.
-      await screen.findByRole('button', { name: /^Sync/ })
+      // Today is in: its header says Since yesterday. The tiles still wait, so "Open the task"
+      // never flashes.
+      await todayIsIn()
       expect(screen.queryByRole('region', { name: 'Next up' })).toBeNull()
       expect(screen.getByText('Loading your day.')).toBeInTheDocument()
       act(() => {
@@ -425,10 +498,11 @@ describe('Next up never changes under the pointer (DESIGN.md: nothing jumps whil
         meetings: [],
         calls: { to_confirm: 0, needs_look: 0 },
         deals: [],
+        since_yesterday: since(),
       }),
       more: { [PICKS]: slow.answer },
     })
-    await screen.findByRole('button', { name: /^Sync/ })
+    await todayIsIn()
     expect(screen.queryByRole('region', { name: 'Next up' })).toBeNull()
     act(() => {
       slow.release()

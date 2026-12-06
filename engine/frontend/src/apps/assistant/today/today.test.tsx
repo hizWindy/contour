@@ -172,6 +172,16 @@ function sinceLine(): HTMLElement | null {
   return document.querySelector('[data-slot="since-yesterday"]')
 }
 
+/** The page's header: its title, the greeting and Since yesterday, and on a laptop its buttons. */
+function pageHeader(): HTMLElement {
+  return document.querySelector('[data-slot="page-header"]') as HTMLElement
+}
+
+/** On a phone, the header's buttons, Sync and the Checked line, under Next up. */
+function phoneTools(): HTMLElement | null {
+  return document.querySelector('[data-slot="today-tools"]')
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: TEST_NOW })
 })
@@ -348,7 +358,9 @@ describe("each tile's words", () => {
     expect(document.querySelector('[data-slot="tasks-count"]')).toHaveTextContent('4 today')
     expect(tasks.getByText('1 overdue')).toHaveClass('text-review-ink')
     expect(tasks.getAllByRole('article')).toHaveLength(3)
-    expect(tasks.getByRole('button', { name: 'Done: Call Jo Sample about the quote' })).toBeVisible()
+    expect(
+      tasks.getByRole('button', { name: 'Done: Call Jo Sample about the quote' }),
+    ).toBeVisible()
     expect(tasks.getByRole('link', { name: /See all tasks/ })).toHaveAttribute(
       'href',
       '/assistant/tasks',
@@ -375,7 +387,9 @@ describe("each tile's words", () => {
 
   it('Waiting on you: more than one step goes to my deals, Off track first', async () => {
     openToday({
-      answer: bentoDay({ deal_steps: [bentoDay().deal_steps![0], { ...bentoDay().deal_steps![0], id: '502' }] }),
+      answer: bentoDay({
+        deal_steps: [bentoDay().deal_steps![0], { ...bentoDay().deal_steps![0], id: '502' }],
+      }),
     })
     const waiting = await tile('Waiting on you')
     expect(waiting.getByRole('link', { name: '2 deal steps' })).toHaveAttribute(
@@ -678,20 +692,24 @@ describe("a task opens Part 3's panel (choice 21)", () => {
 })
 
 describe('"See all tasks" (PLAN-V33 T3-4)', () => {
-  it.each([
-    ['1440px', asLaptop],
-    ['390px', asPhone],
-  ] as const)(
-    'the header links to every open task, on the Tasks page, at %s',
-    async (_, setWidth) => {
-      setWidth()
-      const { user } = openToday()
-      const [header] = await screen.findAllByRole('link', { name: /See all tasks/ })
-      expect(header).toHaveAttribute('href', '/assistant/tasks')
-      await user.click(header)
-      expect(screen.getByTestId('where')).toHaveTextContent('/assistant/tasks')
-    },
-  )
+  it('the header links to every open task, on the Tasks page, at 1440px', async () => {
+    asLaptop()
+    const { user } = openToday()
+    const header = await within(pageHeader()).findByRole('link', { name: /See all tasks/ })
+    expect(header).toHaveAttribute('href', '/assistant/tasks')
+    await user.click(header)
+    expect(screen.getByTestId('where')).toHaveTextContent('/assistant/tasks')
+  })
+
+  it('on a phone (390px), the header leaves it to the Tasks tab and the Tasks tile (TBC)', async () => {
+    asPhone()
+    const { user } = openToday()
+    const tasks = await tile('Tasks')
+    expect(within(pageHeader()).queryByRole('link', { name: /See all tasks/ })).toBeNull()
+    const link = tasks.getByRole('link', { name: /See all tasks/ })
+    await user.click(link)
+    expect(screen.getByTestId('where')).toHaveTextContent('/assistant/tasks')
+  })
 })
 
 describe('every state', () => {
@@ -848,6 +866,73 @@ describe('Sync (PLAN-V22 choice 7)', () => {
 })
 
 describe('on a phone (choice 26)', () => {
+  it('the header keeps its words: Add task, Email the team, then the Checked line with Sync come under Next up (TBC)', async () => {
+    asPhone()
+    openToday({ answer: bentoDay() })
+    await tile('Next up')
+    // Nothing to press in the header, so Next up's main button shows above Speak on a small phone.
+    expect(within(pageHeader()).queryAllByRole('button')).toEqual([])
+    const tools = phoneTools() as HTMLElement
+    expect(within(tools).getByRole('button', { name: 'Add task' })).toBeInTheDocument()
+    expect(within(tools).getByRole('button', { name: 'Email the team' })).toBeInTheDocument()
+    expect(within(tools).getByRole('button', { name: /^Sync/ })).toBeInTheDocument()
+    expect(within(tools).getByText('Checked 8:12 am')).toBeInTheDocument()
+    // Right under Next up, before the small tiles. One of each: no second set in the header.
+    const order = [
+      ...document.querySelectorAll('[data-slot="today-tile"], [data-slot="today-tools"]'),
+    ]
+    expect(order.slice(0, 3).map((one) => one.getAttribute('data-tile') ?? 'tools')).toEqual([
+      'next-up',
+      'tools',
+      'tasks',
+    ])
+    expect(screen.getAllByRole('button', { name: /^Sync/ })).toHaveLength(1)
+    expect(screen.getAllByText(/^Checked/)).toHaveLength(1)
+  })
+
+  it('on a laptop, the buttons stay in the header, with the Checked line under it', async () => {
+    asLaptop()
+    openToday({ answer: bentoDay() })
+    await tile('Next up')
+    const header = within(pageHeader())
+    expect(header.getByRole('link', { name: /See all tasks/ })).toBeInTheDocument()
+    expect(header.getByRole('button', { name: 'Add task' })).toBeInTheDocument()
+    expect(header.getByRole('button', { name: 'Email the team' })).toBeInTheDocument()
+    expect(header.getByRole('button', { name: /^Sync/ })).toBeInTheDocument()
+    expect(phoneTools()).toBeNull()
+  })
+
+  it('while Today can’t load, Add task and Email the team stay in the header: no tiles to come', async () => {
+    asPhone()
+    openToday({ answer: () => refusal(500, 'internal') })
+    expect(await screen.findByText("Today couldn't be loaded.")).toBeInTheDocument()
+    expect(within(pageHeader()).getByRole('button', { name: 'Add task' })).toBeInTheDocument()
+    expect(within(pageHeader()).getByRole('button', { name: 'Email the team' })).toBeInTheDocument()
+  })
+
+  it('Next up’s title is two lines at most, a screen reader hears it all, and its buttons come before its context (TBC)', async () => {
+    asPhone()
+    openToday({ answer: bentoDay() })
+    await tile('Next up')
+    const title = document.querySelector('[data-slot="next-up-title"]')
+    expect(title).toHaveClass('line-clamp-2')
+    expect(title).toHaveTextContent('Call Jo Sample about the quote')
+    const buttons = document.querySelector('[data-slot="next-up-buttons"]') as HTMLElement
+    const context = document.querySelector('[data-slot="next-up-context"]') as HTMLElement
+    expect(within(buttons).getByRole('button', { name: /^Log a call/ })).toBeInTheDocument()
+    expect(buttons.compareDocumentPosition(context) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('on a laptop, Next up’s title is whole, and its context comes before its buttons', async () => {
+    asLaptop()
+    openToday({ answer: bentoDay() })
+    await tile('Next up')
+    expect(document.querySelector('[data-slot="next-up-title"]')).not.toHaveClass('line-clamp-2')
+    const buttons = document.querySelector('[data-slot="next-up-buttons"]') as HTMLElement
+    const context = document.querySelector('[data-slot="next-up-context"]') as HTMLElement
+    expect(context.compareDocumentPosition(buttons) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('"Speak" is pinned at the bottom, Stone, and opens the voice bar', async () => {
     asPhone()
     const { user } = openToday()

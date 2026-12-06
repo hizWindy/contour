@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { LOG_A_CALL } from '@/apps/companies/words'
 import { WORTH_A_CALL_THIS_MONTH } from '@/apps/research/account-words'
 import { appFiles, NEVER_SAID, saysColour, saysRanking, textsOf, where } from '@/test/page-words'
-import { TASKS } from '../words'
+import { TASKS, TODAY_PURPOSE } from '../words'
 import { context } from './fixtures'
 import { contextLines } from './context'
 import {
@@ -147,6 +147,12 @@ describe('Today’s words (PLAN-V33 "Words on screen")', () => {
 
   it('a clear day, as today', () => {
     expect(NOTHING_NEEDS_YOU).toBe('Nothing needs you today.')
+  })
+
+  it('what Today is for, on Home’s Assistant card: deal steps, not deals to nudge (TBC)', () => {
+    expect(TODAY_PURPOSE).toBe(
+      'What to do next: your tasks, meetings, calls to confirm and deal steps, the most urgent first.',
+    )
   })
 
   it('one and many read right', () => {

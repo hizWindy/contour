@@ -16,9 +16,12 @@ export const ASSISTANT_KEYWORDS: readonly string[] = ['assistant', 'relationship
 /** Its first page. */
 export const TODAY = 'Today'
 
-/** What Today is for (choice 6), under its name on Home and on the page. */
+/**
+ * What Today is for (choice 6), under its name on Home's Assistant card. Since PLAN-V33 Part 4,
+ * Today shows deal steps, not deals to nudge (these words TBC at the look).
+ */
 export const TODAY_PURPOSE =
-  'Your HubSpot tasks, meetings, calls to confirm and deals that need a nudge, the most urgent first.'
+  'What to do next: your tasks, meetings, calls to confirm and deal steps, the most urgent first.'
 
 // --- Tasks (PLAN-V33 T3-4, choice 15, "Words on screen") -----------------------------------------
 

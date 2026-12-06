@@ -282,6 +282,24 @@ describe('Needs you today on a phone', () => {
     )
   })
 
+  it('says "Nothing needs you right now." as Today does, while a meeting is still to come', async () => {
+    stubBackend({
+      today: today({
+        tasks: [],
+        meetings: [
+          meeting({ starts_at: '2026-11-19T15:00:00+11:00', ends_at: '2026-11-19T16:00:00+11:00' }),
+        ],
+        calls: { to_confirm: 0, needs_look: 0 },
+        deals: [],
+      }),
+    })
+    renderHome()
+    expect(await within(needsYou()).findByText('Nothing needs you right now.')).toHaveClass(
+      'font-serif',
+    )
+    expect(within(needsYou()).queryByText('Nothing needs you today.')).toBeNull()
+  })
+
   it('opens a sheet with the top 3, each with its one button, and See all in Today', async () => {
     stubBackend({ today: eachKind() })
     const { user } = renderHome()

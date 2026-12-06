@@ -15,6 +15,10 @@
  *   tiles side by side (Tasks and Waiting on you, then My week), Your day, and Worth a call. The
  *   four Assistant pages are tabs at the top (`../tabs.tsx`), a task opens as a sheet, and
  *   "Speak" is pinned at the bottom (`speak-bar.tsx`).
+ * - **A phone's header keeps its words** (TBC at the look): "Add task" and "Email the team", then
+ *   the Checked line with Sync, come under Next up (`PhoneTools`), and "See all tasks" is left to
+ *   the Tasks tab and tile. With Next up's title in 2 lines at most and its buttons before its
+ *   context, its main button shows above Speak on a 375 by 667 phone (`scripts/today-page.js`).
  * - **Empty tiles** shrink to one quiet line, or go (Worth a call, My week with no numbers). A
  *   clear day says "Nothing needs you today." (choice 27).
  * - **Colour only for urgency** (choice 28): an overdue task's Ochre, always with its clock and its
@@ -34,7 +38,7 @@
  */
 import { ArrowRight, ListPlus, ListTodo, Mail } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { useMe } from '@/api/hooks'
@@ -47,6 +51,7 @@ import type { LogTarget } from '@/apps/companies/call-logs/log-call'
 import { callLogsHref } from '@/apps/companies/call-logs/params'
 import { preReadHref } from '@/apps/companies/meetings/params'
 import { SyncButton, SyncLine } from '@/apps/companies/meetings/sync'
+import type { MeetingsSync } from '@/apps/companies/meetings/use-sync'
 import { LOG_A_CALL } from '@/apps/companies/words'
 import { ACCOUNTS_HREF, TODAY_PICKS } from '@/apps/research/params'
 import { useCan, useCanWrite, useIsViewer } from '@/auth/can'
@@ -60,6 +65,7 @@ import { melbourneDate } from '@/lib/format'
 import { toastProblem } from '@/lib/problems'
 import { safeHref } from '@/lib/safe-href'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
+import { useMinute } from '@/lib/use-minute'
 import { cn } from '@/lib/utils'
 import { firstName, greetingWord } from '@/shell/home-words'
 import { openCard } from '../card/store'
@@ -71,7 +77,7 @@ import { useVKeyOn } from '../voice/v-switch'
 import { ADD_TASK, EMAIL_THE_TEAM, SEE_ALL_TASKS, TODAY } from '../words'
 import { nextUpSays } from './context'
 import { MyWeekTile } from './my-week'
-import { NextUpTile } from './next-up'
+import { NEXT_UP_QUIET, NextUpTile } from './next-up'
 import { bringBackToday, putOffToday, useNotNowToday } from './not-now-today'
 import type { RowAct, RowBase } from './row-shell'
 import {
@@ -86,6 +92,7 @@ import {
   nextUpOf,
   NEXT_UP_ROW,
   nothingToday,
+  quietWordsOf,
   onPageOfRow,
   rowsOf,
   sees,
@@ -148,20 +155,6 @@ function focusRow(id: string): boolean {
   row.focus({ preventScroll: true })
   row.scrollIntoView({ block: 'nearest' })
   return true
-}
-
-/** The time, a minute at a time: Your day's "now" line and Next up's meetings follow it. */
-function useMinute(): Date {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNow(new Date())
-    }, 60_000)
-    return () => {
-      window.clearInterval(timer)
-    }
-  }, [])
-  return now
 }
 
 /**
@@ -255,6 +248,7 @@ function TodayTiles({
   picks,
   canResearch,
   onRetryTasks,
+  tools,
 }: {
   today: Today
   day: string
@@ -262,6 +256,8 @@ function TodayTiles({
   picks: readonly AccountPick[]
   canResearch: boolean
   onRetryTasks: () => void
+  /** On a phone, the header's buttons, Sync and the Checked line: under Next up (`PhoneTools`). */
+  tools: ReactNode
 }) {
   const navigate = useNavigate()
   const client = useQueryClient()
@@ -368,22 +364,41 @@ function TodayTiles({
     )
   }
 
+  // Next up's quiet line takes the focus once it has drawn, when Next up's last item left with the
+  // focus and no row was left to take it. Only a focus lost with the article: never one moved on.
+  const focusQuiet = useRef(false)
+  useLayoutEffect(() => {
+    if (!focusQuiet.current) return
+    const quietLine = document.querySelector<HTMLElement>(NEXT_UP_QUIET)
+    if (!quietLine) return
+    focusQuiet.current = false
+    if (document.activeElement === null || document.activeElement === document.body) {
+      quietLine.focus({ preventScroll: true })
+    }
+  })
+
   /**
-   * The focus doesn't leave with a row: it moves on to the next one. Next up stays: its item changes
-   * under it, so the focus goes to Next up itself, not to a button that may go.
+   * The focus doesn't leave with a row: it moves on to the next one. Next up stays while it has a
+   * next item: its item changes under it, so the focus goes to Next up itself, not to a button that
+   * may go. When its last item leaves (`leaves`: Done, or moved to another day; not Not now), its
+   * article goes too. Then the focus moves on to the next row (never the same task's row in the
+   * Tasks tile, which leaves as well), or with none, to Next up's quiet line once it has drawn.
    */
-  const moveOnFrom = (id: string): void => {
-    if (isNextUpRow(id)) {
-      const focused = document.activeElement?.closest(rowSelector(id))
-      if (activeId === id || focused) focusRow(id)
+  const moveOnFrom = (id: string, leaves = true): void => {
+    const focused = document.activeElement?.closest(rowSelector(id))
+    if (activeId !== id && !focused) return
+    if (isNextUpRow(id) && (!leaves || then.length > 0)) {
+      focusRow(id)
       return
     }
-    const following = nextRowId(ids, id)
-    const focused = document.activeElement?.closest(rowSelector(id))
-    if (activeId === id || focused) {
-      setActiveId(following)
-      if (following) focusRow(following)
-    }
+    const same = isNextUpRow(id) ? next?.row.id : undefined
+    const following = nextRowId(
+      ids.filter((one) => one !== same),
+      id,
+    )
+    setActiveId(following)
+    if (following) focusRow(following)
+    else if (isNextUpRow(id)) focusQuiet.current = true
   }
 
   const tickDone = (task: TodayTask, rowId: string): void => {
@@ -393,7 +408,8 @@ function TodayTiles({
 
   /** Not now (choice 22): the end of Next up's list for the rest of the day, with Undo. */
   const putOff = (item: NextUpItem): void => {
-    moveOnFrom(NEXT_UP_ROW)
+    // The item stays on the list, at its end: Next up always has one to show.
+    moveOnFrom(NEXT_UP_ROW, false)
     putOffToday(item.id)
     toast(putOffWords(nextUpSays(item, day, now).title), {
       action: {
@@ -429,7 +445,8 @@ function TodayTiles({
             },
           }
         }
-        if (company && canCompanies) return { label: OPEN_THE_COMPANY, to: companyHref(company.key) }
+        if (company && canCompanies)
+          return { label: OPEN_THE_COMPANY, to: companyHref(company.key) }
         return null
       }
       case 'open_pre_read':
@@ -602,7 +619,9 @@ function TodayTiles({
               }
             : null
         }
+        compact={phone}
         clearDay={clearDay}
+        quiet={quietWordsOf(today)}
         hint={<ClearHint noUser={today.tasks_state === 'none'} />}
         day={day}
         now={now}
@@ -662,9 +681,7 @@ function TodayTiles({
   if (showWaiting) {
     small.push({
       key: 'waiting',
-      node: (className) => (
-        <WaitingTile className={className} rows={waiting} rowProps={rowProps} />
-      ),
+      node: (className) => <WaitingTile className={className} rows={waiting} rowProps={rowProps} />,
     })
   }
   if (week) {
@@ -696,6 +713,7 @@ function TodayTiles({
       {phone ? (
         <div data-slot="today-tiles" className="flex flex-col gap-4">
           {nextUp}
+          {tools}
           {small.length > 0 ? (
             <div className="grid grid-cols-2 gap-3">
               {small.map(({ key, node }, index) => (
@@ -796,6 +814,32 @@ function CardButtons() {
   )
 }
 
+/**
+ * On a phone (TBC at the look): "Add task" and "Email the team", then the Checked line with Sync
+ * beside it, under Next up. In the header they pushed Next up's main button under Speak on a small
+ * phone (375 by 667). "See all tasks" is left to the Tasks tab and the Tasks tile there.
+ */
+function PhoneTools({ canSend, sync }: { canSend: boolean; sync: MeetingsSync | null }) {
+  if (!canSend && !sync) return null
+  return (
+    <div data-slot="today-tools" className="flex flex-col gap-3">
+      {canSend ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <CardButtons />
+        </div>
+      ) : null}
+      {sync ? (
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <SyncLine line={sync.line} />
+          </div>
+          <SyncButton sync={sync} note={SYNC_TASKS_NOTE} className="shrink-0" />
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 /** The greeting under the title, by first name, and Since yesterday under it. */
 function Greeting({ today, worth }: { today: Today | undefined; worth: boolean }) {
   const me = useMe().data
@@ -819,6 +863,7 @@ function stillComing(read: { isFetched: boolean; failureCount: number }): boolea
 
 function TodayContent() {
   const today = useToday()
+  const phone = useMediaQuery(PHONE)
   const day = melbourneDate()
   const sync = useTodaySync(today.data, day)
   // Whoever may send from the Assistant: the Call logs or Meetings tick, and not a Viewer.
@@ -836,32 +881,40 @@ function TodayContent() {
   // Sync reads HubSpot tasks: none for someone with no HubSpot user (PLAN-V23 choice 16).
   const syncs = today.data !== undefined && today.data.tasks_state !== 'none'
   const worth = today.data !== undefined && worthRows(today.data, picks).length > 0
+  const failed = !today.data && today.error !== null
+  // On a phone the header keeps its words only: its buttons come with the tiles, under Next up
+  // (`PhoneTools`), and stay here only while there are no tiles to come (Today can't load).
+  const actions = phone ? (
+    failed && canSend ? (
+      <CardButtons />
+    ) : null
+  ) : (
+    <>
+      {/* Whoever sees Today sees Tasks: the same ticks. */}
+      <Button asChild variant="outline" className="touch:h-11">
+        <Link to={TASKS_PATH}>
+          {SEE_ALL_TASKS}
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      </Button>
+      {canSend ? <CardButtons /> : null}
+      {syncs ? <SyncButton sync={sync} note={SYNC_TASKS_NOTE} /> : null}
+    </>
+  )
   const header = (
     <PageHeader
       icon={ListTodo}
       tone="companies"
       title={TODAY}
       description={<Greeting today={today.data} worth={worth} />}
-      actions={
-        <>
-          {/* Whoever sees Today sees Tasks: the same ticks. */}
-          <Button asChild variant="outline" className="touch:h-11">
-            <Link to={TASKS_PATH}>
-              {SEE_ALL_TASKS}
-              <ArrowRight aria-hidden="true" />
-            </Link>
-          </Button>
-          {canSend ? <CardButtons /> : null}
-          {syncs ? <SyncButton sync={sync} note={SYNC_TASKS_NOTE} /> : null}
-        </>
-      }
+      actions={actions}
     />
   )
   if (!today.data || held) {
     return (
       <>
         {header}
-        {!today.data && today.error ? (
+        {failed ? (
           <ErrorState
             error={today.error}
             context={TODAY_FAILED}
@@ -869,8 +922,9 @@ function TodayContent() {
           />
         ) : (
           <>
-            {/* The Checked line's room, so the tiles don't move when it comes. */}
-            <div aria-hidden="true" className="min-h-5" />
+            {/* The Checked line's room, so the tiles don't move when it comes. A phone's comes
+                under Next up. */}
+            {phone ? null : <div aria-hidden="true" className="min-h-5" />}
             <TodayPending />
           </>
         )}
@@ -881,13 +935,14 @@ function TodayContent() {
     <>
       {header}
       {/* No Sync, no Checked line: an empty one would leave a gap. */}
-      {syncs ? <SyncLine line={sync.line} /> : null}
+      {syncs && !phone ? <SyncLine line={sync.line} /> : null}
       <TodayTiles
         today={today.data}
         day={day}
         picks={picks}
         canResearch={canResearch}
         onRetryTasks={sync.press}
+        tools={phone ? <PhoneTools canSend={canSend} sync={syncs ? sync : null} /> : null}
       />
     </>
   )
