@@ -344,6 +344,10 @@ def test_the_company_read_keeps_its_own_details_and_never_writes_them_out() -> N
         ),
         ("(02) 9000 0000", "enquiries@x.example", "(02) 9000 0000", "enquiries@x.example"),
         ([12345678], ["not an email"], None, None),
+        # A mobile written with its trunk 0 or the 00 dialling code is a person's too
+        (["+61 (0)4 1234 5678", "(08) 9000 0000"], [], "(08) 9000 0000", None),
+        (["0061 412 345 678", "+61 (0)412 345 678"], None, None, None),
+        (["+61 (0)8 9000 0000"], None, "+61 (0)8 9000 0000", None),  # a landline is kept
     ],
 )
 def test_only_a_main_line_and_a_shared_mailbox_are_kept(

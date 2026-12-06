@@ -178,8 +178,9 @@ MAX_LEADERS: Final = 10  # the most current senior people kept from one read (TB
 DESCRIPTION_CHARS: Final = 600
 _EMAIL_SHAPE: Final = re.compile(r"[a-z0-9._%+'-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+")
 _NUMBER_SHAPE: Final = re.compile(r"\+?[0-9 ().-]{6,24}")
-# An Australian mobile, which is a person's (04..., +61 4...): never kept as the main phone (TBC)
-_MOBILE: Final = re.compile(r"(?:61|0)4\d{8}")  # its digits only
+# An Australian mobile, which is a person's: never kept as the main phone (TBC). Its digits only,
+# written any of these ways: 04..., +61 4..., +61 (0)4... and 0061 4...
+_MOBILE: Final = re.compile(r"(?:(?:00)?610?|0)4\d{8}")
 
 AustraliaScope = Literal["australia", "australia_new_zealand"]
 Ownership = Literal["private", "public"]
