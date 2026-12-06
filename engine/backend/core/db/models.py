@@ -9,7 +9,13 @@ from core.prefs.models import Setting, UserPref
 from core.runs.models import Run, RunEvent
 from core.schedules.models import Schedule
 from core.searches.models import SearchLog
-from core.sources.models import PropertyLookup, PropertyRecordRow, SourceRead, SourceState
+from core.sources.models import (
+    NewsletterItem,
+    PropertyLookup,
+    PropertyRecordRow,
+    SourceRead,
+    SourceState,
+)
 
 __all__ = [
     "AdminEdit",
@@ -21,6 +27,7 @@ __all__ = [
     "HubSpotDeal",
     "HubSpotOffice",
     "MemoryItem",
+    "NewsletterItem",
     "PropertyLookup",
     "PropertyRecordRow",
     "Run",

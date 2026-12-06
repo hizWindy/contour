@@ -70,7 +70,13 @@ PURPOSE = {
     "core.property_records": (
         "Our copy of what Property Daily (or Arealytics) told us about a company's office: a "
         "lease, a move, a need for space or a fitout, with its link and date. Each fact is saved "
-        "once."
+        "once. Since PLAN-V34 a record can also come from a newsletter (source newsletter, via "
+        "rss)."
+    ),
+    "core.newsletter_items": (
+        "Each item of a newsletter's RSS or Atom file (PLAN-V34): the outlet, title, link, date "
+        "and a plain-text summary of at most 500 characters, kept once by its link, with when we "
+        "read it and when Claude read its headline. Emails and phone numbers are hidden first."
     ),
     "core.property_lookups": (
         "When each tool was last asked about each company, what it said and how many records it "
@@ -224,6 +230,11 @@ COLUMN_NOTES = {
     "lead_finder.leads.found_by": (
         "What found the lead (PLAN-V34): the way in, the sign or industry, the place and the "
         "search log's job id. Empty for an older lead."
+    ),
+    "core.newsletter_items.outlet": "The outlet's id in core/sources/newsletters/outlets.yaml.",
+    "core.newsletter_items.checked_at": (
+        "When Claude read its headline for companies. Empty until then, so a missed item is read "
+        "the next time."
     ),
     "core.hubspot_companies.source": '"api" from the sync, "export" from an upload.',
     "core.hubspot_deals.stage": "The stage's label from its pipeline, never guessed from the id.",

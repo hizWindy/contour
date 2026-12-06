@@ -136,6 +136,7 @@ TEST_TABLES = (
     "core.property_lookups",
     "core.source_reads",
     "core.source_state",
+    "core.newsletter_items",  # PLAN-V34 T3-2
 )
 LANGGRAPH_SCHEMA = "langgraph"
 CHECKPOINT_SETUP_LOCK = 7_244_001  # a Postgres advisory lock key: one saver.setup() at a time
