@@ -156,6 +156,7 @@ const GROUP_OF: Record<string, GroupId> = {
   property_daily_to_claude_ok: 'sources',
   arealytics_to_claude_ok: 'sources',
   tool_feeds_find_companies: 'sources', // PLAN-V27 choice 8: the tools' items as companies found
+  lease_list_finds_companies: 'sources', // PLAN-V34 choice 20: the lease list's own switch
   call_notes_enabled: 'notes',
   call_notes_ai_enabled: 'notes',
   meeting_forms_enabled: 'notes',
