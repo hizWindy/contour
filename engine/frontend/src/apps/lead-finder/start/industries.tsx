@@ -1,9 +1,10 @@
 /**
- * "Industries" on "Find new leads" (PLAN-V29 T2-2, choice 12), under the signs: Levi's top
- * industries, from the run options, in the rules' order. Each one picked adds one search in each
- * place, for its companies hiring the roles it hires when it grows, and each shows those roles as
- * its hint. It is optional: none picked, the run searches no industry (an automatic run searches
- * all of them). The list and its roles are TBC with Levi (L4).
+ * "Industries" on "Find new leads" (PLAN-V29 T2-2, choice 12), under the signs: Levi's top 5 and
+ * PLAN-V34 T2-3's ten more, 15 in all, from the run options, in the rules' order of value. Each
+ * one picked adds one search in each place, for its companies hiring the roles it hires when it
+ * grows, and each shows those roles as its hint. It is optional: none picked, the run searches no
+ * industry (an automatic run searches all of them). The list and its roles are TBC with Levi
+ * (PLAN-V29 L4, PLAN-V34 L2).
  *
  * When the picked industries don't all fit the run's search cap, the run keeps the first ones,
  * and the estimate says which it would leave out, in the cost box's notes beside Start. A choice
