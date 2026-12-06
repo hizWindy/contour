@@ -274,9 +274,11 @@ const LONG_CALLS: readonly [string, RegExp, number][] = [
   ['GET', /\/lead-finder\/leads\/export$/, TIME_LIMITS.long],
   ['POST', /\/lead-finder\/review\/send$/, TIME_LIMITS.long],
   ['POST', /\/lead-finder\/leads\/[^/]+\/hubspot\/send$/, TIME_LIMITS.long],
-  // Get email waits for Core Signal, which may take longer than a read (PLAN-V34 T5-3), and Save
-  // to HubSpot searches HubSpot, then makes the contact and its link (T5-4).
-  ['POST', /\/lead-finder\/leads\/[^/]+\/contacts\/(email|hubspot)$/, TIME_LIMITS.long],
+  // Get email and Get phone's ask wait for Core Signal and Signal Hire, each with a longer limit
+  // of its own than a read (PLAN-V34 T5-3): cut off sooner, a click the server still books would
+  // look failed. Save to HubSpot searches HubSpot, then makes the contact and its link (T5-4).
+  // Reading a phone's lookup again is a read.
+  ['POST', /\/lead-finder\/leads\/[^/]+\/contacts\/(email|phone|hubspot)$/, TIME_LIMITS.long],
   // Call notes (PLAN-V17 T3-6): the preview reads each company in HubSpot again, and a retry
   // writes to HubSpot. The batch's confirm answers at once, so it keeps the normal limit.
   ['POST', /\/companies\/call-notes\/preview$/, TIME_LIMITS.long],

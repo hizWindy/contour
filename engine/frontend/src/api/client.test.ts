@@ -359,6 +359,14 @@ describe('the request layer (PLAN-V15 T2-2)', () => {
     expect(at('/lead-finder/leads/abc/hubspot/send', { method: 'POST' })).toBe(TIME_LIMITS.long)
     expect(at('/hubspot/profiles/rebuild', { method: 'POST' })).toBe(TIME_LIMITS.rebuild)
     expect(at('/runs/r1/events', { headers: { accept: 'text/event-stream' } })).toBeNull()
+    // Get email, Get phone and Save to HubSpot (PLAN-V34 T5-3 and T5-4); a lookup's read is a read
+    for (const kind of ['email', 'phone', 'hubspot']) {
+      expect(at(`/lead-finder/leads/abc/contacts/${kind}`, { method: 'POST' })).toBe(
+        TIME_LIMITS.long,
+      )
+    }
+    expect(at('/lead-finder/contacts/phone/r1')).toBe(TIME_LIMITS.normal)
+    expect(at('/lead-finder/contacts')).toBe(TIME_LIMITS.normal)
   })
 
   it('says "offline" when the browser has no network', async () => {
