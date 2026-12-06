@@ -10,8 +10,8 @@ import { SourceLink } from '@/components/source-link'
 import { mockApi } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
 import { DAMPENERS, makeLead } from '../test-lead'
-import { OverviewTab } from './tab-overview'
-import { SignsTab } from './tab-signs'
+import { ScoreTab } from './tab-score'
+import { WhyCallNowTab } from './tab-why'
 
 const CORE_SIGNAL = 'https://coresignal.com/'
 
@@ -90,10 +90,10 @@ describe('a source with no page for each company', () => {
   })
 })
 
-describe("the Signs tab's Core Signal sign and boosters", () => {
+describe("Why call now's Core Signal sign and boosters (the Signs tab until PLAN-V34 T4-4)", () => {
   it('names Core Signal as the source of its sign, with no link, and links the others', () => {
     mockApi({})
-    renderWithProviders(<SignsTab lead={leadWith()} />)
+    renderWithProviders(<WhyCallNowTab lead={leadWith()} />)
     const list = within(screen.getByRole('list', { name: 'Signs of an office change' }))
     const raise = list
       .getByText('Core Signal: raised money in June 2026 (Series B, AUD 12,500,000).')
@@ -115,7 +115,7 @@ describe("the Signs tab's Core Signal sign and boosters", () => {
         },
       },
     })
-    renderWithProviders(<SignsTab lead={leadWith({ boosters: [CAN_PAY] })} />)
+    renderWithProviders(<WhyCallNowTab lead={leadWith({ boosters: [CAN_PAY] })} />)
     const favour = within(screen.getByRole('list', { name: 'In its favour' }))
     expect(favour.getByText(CAN_PAY.evidence)).toBeInTheDocument()
     expect(
@@ -128,7 +128,7 @@ describe("the Signs tab's Core Signal sign and boosters", () => {
   it('names a booster plainly while the rules are still on their way, and links a web page', () => {
     mockApi({})
     renderWithProviders(
-      <SignsTab
+      <WhyCallNowTab
         lead={leadWith({
           boosters: [
             CAN_PAY,
@@ -149,12 +149,12 @@ describe("the Signs tab's Core Signal sign and boosters", () => {
 
   it('has no In its favour with no booster', () => {
     mockApi({})
-    renderWithProviders(<SignsTab lead={leadWith({ boosters: [] })} />)
+    renderWithProviders(<WhyCallNowTab lead={leadWith({ boosters: [] })} />)
     expect(screen.queryByRole('list', { name: 'In its favour' })).toBeNull()
   })
 })
 
-describe('the shrinking dampener (PLAN-V30 T2-4)', () => {
+describe('the shrinking dampener (PLAN-V30 T2-4), on Score and checks', () => {
   const SHRINKING = 'Headcount down 10% or more in 12 months'
   const shrinking = (
     changes: Partial<LeadDetail['dampeners'][number]>,
@@ -172,9 +172,7 @@ describe('the shrinking dampener (PLAN-V30 T2-4)', () => {
 
   it('shows like the other dampeners: its label, strength, evidence, day and source', () => {
     mockApi({})
-    renderWithProviders(
-      <OverviewTab lead={makeLead({ dampeners: [...DAMPENERS, shrinking({})] })} />,
-    )
+    renderWithProviders(<ScoreTab lead={makeLead({ dampeners: [...DAMPENERS, shrinking({})] })} />)
     const found = within(screen.getByRole('list', { name: 'Dampeners found' }))
     const item = found.getByText(SHRINKING).closest('li') as HTMLElement
     expect(within(item).getByText('Moderate: takes off 10 points')).toBeInTheDocument()
@@ -193,13 +191,13 @@ describe('the shrinking dampener (PLAN-V30 T2-4)', () => {
     const waived =
       'Takes nothing off: it is part of a consolidation that creates a move (A merger or takeover).'
     const { unmount } = renderWithProviders(
-      <OverviewTab lead={makeLead({ dampeners: [shrinking({ waived })] })} />,
+      <ScoreTab lead={makeLead({ dampeners: [shrinking({ waived })] })} />,
     )
     expect(screen.getByText(waived)).toBeInTheDocument()
     expect(screen.queryByText('Moderate: takes off 10 points')).toBeNull()
     unmount()
     renderWithProviders(
-      <OverviewTab
+      <ScoreTab
         lead={makeLead({
           dampeners: [
             ...DAMPENERS,

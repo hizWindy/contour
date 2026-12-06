@@ -338,10 +338,10 @@ export function fullLead(changes: Partial<LeadDetail> = {}): Required<LeadDetail
         window: 'best',
       },
       size: {
-        text: 'One floor, sized from the staff (estimated).',
+        text: 'About 550 m² (estimated in the research), about $825,000 fitout at $1,500 per m².',
         estimated: true,
-        source_url: null,
-        basis: 'staff',
+        source_url: NEWS,
+        basis: 'research',
       },
       confidence: 'high',
       missing: ['No floor plan found'],

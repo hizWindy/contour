@@ -1,9 +1,10 @@
 /**
- * The Findings tab (the Research tab until PLAN-V29 T3-4, choice 20, so it isn't confused with the
- * Research tab of the menu): for people with the Research tick, a link to the report made from this
- * card ("Research: 3 days ago · Open"), then what the research cost and searched, its problems,
- * what the source check left out, the run that found it, older researches of the same company,
- * what each page said, and the rivals to check (PLAN-V9 B5).
+ * The research's sections, on the HubSpot and research tab (PLAN-V34 T4-4; the Findings tab
+ * before, and the Research tab until PLAN-V29 T3-4): for people with the Research tick, a link to
+ * the report made from this card ("Research: 3 days ago · Open"), then what the research cost (the
+ * one place the card says it) and searched, its problems, what the source check left out, the run
+ * that found it, older researches of the same company, the rivals to check (PLAN-V9 B5), and what
+ * each page said.
  */
 import { Link } from 'react-router'
 import type { LeadDetail } from '@/api/types'
@@ -14,7 +15,7 @@ import { SourceLink } from '@/components/source-link'
 import { formatDate, formatNumber } from '@/lib/format'
 import { Section, ShowFirst } from './parts'
 
-function Notes({ lead }: { lead: LeadDetail }) {
+export function SourceNotes({ lead }: { lead: LeadDetail }) {
   if (lead.notes.length === 0) return null
   return (
     <Section title="What each source said">
@@ -41,7 +42,7 @@ function Notes({ lead }: { lead: LeadDetail }) {
   )
 }
 
-function Research({ lead }: { lead: LeadDetail }) {
+export function ResearchSection({ lead }: { lead: LeadDetail }) {
   return (
     <Section title="Research">
       <LeadReportLink leadId={lead.id} />
@@ -101,7 +102,7 @@ const RIVAL_STATUS: Record<LeadDetail['rivals'][number]['status'], string> = {
   skipped: 'Left out by a rule, like an open deal',
 }
 
-function Rivals({ lead }: { lead: LeadDetail }) {
+export function Rivals({ lead }: { lead: LeadDetail }) {
   if (lead.rivals.length === 0) return null
   return (
     <Section title="Rivals to check">
@@ -123,15 +124,5 @@ function Rivals({ lead }: { lead: LeadDetail }) {
         ))}
       </ul>
     </Section>
-  )
-}
-
-export function FindingsTab({ lead }: { lead: LeadDetail }) {
-  return (
-    <>
-      <Research lead={lead} />
-      <Rivals lead={lead} />
-      <Notes lead={lead} />
-    </>
   )
 }

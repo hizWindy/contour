@@ -1,5 +1,6 @@
 /**
- * Where the lead card shows each field of `LeadDetail` (PLAN-V34 T4-1, choices 26 and 27).
+ * Where the lead card shows each field of `LeadDetail` (PLAN-V34 T4-1 and T4-4, choices 26 and
+ * 27).
  *
  * The made-up lead (`../full-lead.ts`) fills every field, each with words found nowhere else on the
  * card. The test opens the card, reads each place (the header, the warnings, the strip, the
@@ -7,6 +8,9 @@
  * places listed here, and only there. A place that isn't on the page, like the warnings of a lead
  * with none, shows nothing. A field that another state shows, like a rejected lead's reason, is
  * read in that state.
+ *
+ * Each field is said once (choice 27): in one place, or in the strip and its home tab for the
+ * five key numbers. The few said in more places give the reason (`also`).
  *
  * The list is typed against `LeadDetail`, so a new field fails the typecheck until it has a line
  * here: shown (where), part of another field, or not shown (and why).
@@ -42,14 +46,15 @@ const PLACES = {
   warnings: { find: () => document.querySelector<HTMLElement>('[data-slot="warnings"]') },
   strip: { find: () => screen.queryByRole('region', { name: 'Key numbers' }) },
   actions: { find: () => document.querySelector<HTMLElement>('[data-slot="lead-actions"]') },
-  overview: { tab: 'Overview' },
+  why: { tab: 'Why call now' },
+  who: { tab: 'Who to call' },
+  size: { tab: 'Size and office' },
+  score: { tab: 'Score and checks' },
   facts: { tab: 'Facts' },
-  signs: { tab: 'Signs' },
-  score: { tab: 'Score and rules' },
-  hubspot: { tab: 'HubSpot and look-alikes' },
-  findings: { tab: 'Findings' },
+  hubspot: { tab: 'HubSpot and research' },
 } as const satisfies Record<string, { find: () => HTMLElement | null } | { tab: string }>
 type Place = keyof typeof PLACES
+type TabPlace = { [P in Place]: (typeof PLACES)[P] extends { tab: string } ? P : never }[Place]
 
 type Variant = keyof typeof FULL_VARIANTS
 
@@ -57,8 +62,11 @@ type Variant = keyof typeof FULL_VARIANTS
 type Probe = RegExp | { selector: string }
 
 type Entry =
-  /** Shown: its words, the places that show them, and the state that shows them. */
-  | { probe: Probe; places: readonly Place[]; variant?: Variant }
+  /**
+   * Shown: its words, the places that show them, and the state that shows them. `also` says why
+   * it is in more places than one, or than the strip and its home tab.
+   */
+  | { probe: Probe; places: readonly Place[]; variant?: Variant; also?: string }
   /** Shown as part of another field, like the month in "quiet since March 2025". */
   | { partOf: Field; why: string }
   /** Not on the card, and why. */
@@ -82,7 +90,7 @@ const INVENTORY = {
   score_before_dampeners: { probe: /\b77\b/, places: ['strip', 'score'] },
   score_checked: { probe: /could check 88 of the 100 points/, places: ['score'] },
   score_parts: { probe: /Change and timing/, places: ['score'] },
-  band: { notShown: 'The band from before tiers (Investigate). Not on the card yet.' },
+  band: { probe: /band from before the tiers: Investigate/, places: ['score'] },
   tiers: { probe: { selector: '[data-slot="tier-line"]' }, places: ['strip'] },
   confidence: { probe: /\bMedium\b/, places: ['strip'] },
   confidence_why: { probe: /most key facts are checked/, places: ['strip'] },
@@ -90,53 +98,47 @@ const INVENTORY = {
   why_it_fits: { probe: /a city we work in, an industry we serve/, places: ['score'] },
   checks: { probe: /A contact in HubSpot/, places: ['score'] },
   filters: { probe: /Office relevance/, places: ['score'] },
-  dampeners: { probe: /A refresh of two floors finished in 2021/, places: ['overview'] },
+  dampeners: { probe: /A refresh of two floors finished in 2021/, places: ['score'] },
   excluded: { probe: /Exclusion overridden by Sam Sample/, places: ['warnings'] },
-  rules_version: { notShown: 'The rules that judged it. Not on the card yet.' },
-  prompt_version: { notShown: "The research's prompts. Not on the card yet." },
+  rules_version: { probe: /rules-2026-12-01/, places: ['score'] },
+  prompt_version: { probe: /prompts-7f3a/, places: ['score'] },
 
   // Why now and the signs
-  'why_now.reason': {
-    probe: /may choose a fit-out partner this year/,
-    places: ['overview'],
-  },
-  'why_now.likely_next': { probe: /two or three fit-out firms/, places: ['overview'] },
-  'why_now.ask': { probe: /Who is leading the search for one office/, places: ['overview'] },
-  'why_now.links': { probe: /why\.example\.org/, places: ['overview'] },
-  'why_now.when': { probe: /Lease ends June 2028/, places: ['overview'] },
-  'why_now.size': { probe: /One floor, sized from the staff/, places: ['overview'] },
-  'why_now.confidence': { probe: /High confidence/, places: ['overview'] },
-  'why_now.missing': { probe: /No floor plan found/, places: ['overview'] },
-  'why_now.dropped': { probe: /It moved in 2014/, places: ['overview'] },
-  'why_now.model': { probe: /claude-opus-5-5/, places: ['overview'] },
-  'why_now.prompt_version': { notShown: "Why now's prompt. Not on the card yet." },
-  'why_now.cost_usd': { probe: /US\$0\.04/, places: ['overview'] },
-  'why_now.written_at': { probe: /Written 4 Dec 2026/, places: ['overview'] },
+  'why_now.reason': { probe: /may choose a fit-out partner this year/, places: ['why'] },
+  'why_now.likely_next': { probe: /two or three fit-out firms/, places: ['why'] },
+  'why_now.ask': { probe: /Who is leading the search for one office/, places: ['who'] },
+  'why_now.links': { probe: /why\.example\.org/, places: ['why'] },
+  'why_now.when': { probe: /Lease ends June 2028/, places: ['why'] },
+  'why_now.size': { probe: /estimated in the research/, places: ['size'] },
+  'why_now.confidence': { probe: /High confidence/, places: ['why'] },
+  'why_now.missing': { probe: /No floor plan found/, places: ['why'] },
+  'why_now.dropped': { probe: /It moved in 2014/, places: ['why'] },
+  'why_now.model': { probe: /claude-opus-5-5/, places: ['score'] },
+  'why_now.prompt_version': { probe: /why-v9/, places: ['score'] },
+  'why_now.cost_usd': { probe: /US\$0\.04/, places: ['why'] },
+  'why_now.written_at': { probe: /Written by AI on 4 Dec 2026/, places: ['why'] },
   why_now_skipped: {
     probe: /the money for this company ran out first/,
-    places: ['overview'],
+    places: ['why'],
     variant: 'noWhyNow',
   },
-  triggers: { probe: /hiring 12 advisers/, places: ['signs'] },
+  triggers: { probe: /hiring 12 advisers/, places: ['why'] },
   'facts.triggers': {
     partOf: 'triggers',
     why: "The research's signs. The card shows them with their points, as `triggers`.",
   },
-  'facts.boosters': { probe: /Raised A\$4M from its partners/, places: ['signs'] },
+  'facts.boosters': { probe: /Raised A\$4M from its partners/, places: ['why'] },
 
   // People and what to say
-  'facts.decision_makers': {
-    probe: /Jo Sample/,
-    places: ['strip', 'overview'],
-  },
-  signalhire_people: { probe: /Pat Example/, places: ['overview'] },
-  contact_role: { probe: /Head of Property/, places: ['strip'] },
-  contact_roles: { probe: /Managing Partner, Workplace Lead/, places: ['overview'] },
-  'facts.fitout_contractors': { probe: /Harbour Fitouts/, places: ['overview'] },
-  contour_angle: { probe: /One office for every team/, places: ['overview'] },
-  opening_line: { probe: /Is one office for everyone on the cards/, places: ['overview'] },
-  'facts.talking_points': { probe: /Room to grow the tax practice/, places: ['overview'] },
-  summary: { probe: /joining three floors into one/, places: ['overview'] },
+  'facts.decision_makers': { probe: /Jo Sample/, places: ['strip', 'who'] },
+  signalhire_people: { probe: /Pat Example/, places: ['who'] },
+  contact_role: { probe: /Head of Property/, places: ['strip', 'who'] },
+  contact_roles: { probe: /Managing Partner, Workplace Lead/, places: ['who'] },
+  'facts.fitout_contractors': { probe: /Harbour Fitouts/, places: ['who'] },
+  contour_angle: { probe: /One office for every team/, places: ['who'] },
+  opening_line: { probe: /Is one office for everyone on the cards/, places: ['who'] },
+  'facts.talking_points': { probe: /Room to grow the tax practice/, places: ['who'] },
+  summary: { probe: /joining three floors into one/, places: ['who'] },
   'facts.contact_role': { partOf: 'contact_role', why: "The research's copy of `contact_role`." },
   'facts.contact_roles': {
     partOf: 'contact_roles',
@@ -150,30 +152,30 @@ const INVENTORY = {
   'facts.summary': { partOf: 'summary', why: "The research's copy of `summary`." },
 
   // Staff and growth
-  'facts.staff_in_city': { probe: /\b45\b/, places: ['strip', 'overview', 'facts'] },
+  'facts.staff_in_city': { probe: /\b45\b/, places: ['strip', 'size'] },
   'facts.staff_from_linkedin': {
     probe: /on LinkedIn/,
-    places: ['strip', 'facts'],
+    places: ['strip', 'size'],
     variant: 'linkedin',
   },
-  'facts.staff_projected': { probe: /\b74\b/, places: ['strip', 'overview'] },
+  'facts.staff_projected': { probe: /\b74\b/, places: ['strip', 'size'] },
   headcount: {
     partOf: 'facts.staff_in_city',
-    why: 'The staff now and in 24 months, from the facts: "45 staff confirmed", "74 staff estimated".',
+    why: 'The staff now and in 24 months, from the facts: "45 staff", "about 74 staff".',
   },
-  fact_sources: { probe: /The staff numbers differ/, places: ['facts'] },
-  growth: { probe: /\b128\b/, places: ['strip', 'overview'] },
+  fact_sources: { probe: /The staff numbers differ/, places: ['size'] },
+  growth: { probe: /\b128\b/, places: ['strip', 'size'] },
   growth_problem: {
     probe: /Core Signal took too long/,
-    places: ['overview'],
+    places: ['size'],
     variant: 'growthFailed',
   },
   growth_state: {
     probe: /No growth numbers from Core Signal for this company/,
-    places: ['overview'],
+    places: ['size'],
     variant: 'growthNone',
   },
-  'facts.open_roles': { probe: /As of 28 Nov 2026/, places: ['facts'] },
+  'facts.open_roles': { probe: /As of 28 Nov 2026/, places: ['size'] },
   'facts.growth_plan': { probe: /Will need about 800 m²/, places: ['facts'] },
   'facts.size_needed_m2': {
     partOf: 'facts.growth_plan',
@@ -182,31 +184,39 @@ const INVENTORY = {
   'facts.growth_by': { probe: /by mid-2028/, places: ['facts'] },
 
   // The office
-  'office.address': { probe: /140 St Georges Terrace/, places: ['overview'] },
-  'office.building': { probe: /Terrace Tower/, places: ['overview'] },
-  'office.floor': { probe: /Level 9/, places: ['overview'] },
-  'office.area_m2': { probe: /\b520 m²/, places: ['strip', 'overview'] },
-  'office.area_basis': { probe: /520 m² confirmed/, places: ['overview'] },
-  'office.since_words': { probe: /At this address since at least 2016/, places: ['overview'] },
+  'office.address': { probe: /140 St Georges Terrace/, places: ['size'] },
+  'office.building': { probe: /Terrace Tower/, places: ['size'] },
+  'office.floor': { probe: /Level 9/, places: ['size'] },
+  'office.area_m2': { probe: /\b520 m²/, places: ['strip', 'size'] },
+  'office.area_basis': { probe: /Confirmed, from Property Daily/, places: ['strip', 'size'] },
+  'office.since_words': { probe: /At this address since at least 2016/, places: ['size'] },
   'office.since': { partOf: 'office.since_words', why: 'The year in its words.' },
-  'office.lease_end': { probe: /30 June 2028/, places: ['overview'] },
-  'office.lease_end_basis': { probe: /30 June 2028 confirmed/, places: ['overview'] },
-  'office.fitout_by': { probe: /Quay Projects/, places: ['overview'] },
-  'office.source': { probe: /from Property Daily/i, places: ['strip', 'overview'] },
-  office_m2: { probe: /\b550 m²/, places: ['strip', 'facts'], variant: 'noOfficeArea' },
+  'office.lease_end': { probe: /30 June 2028/, places: ['size'] },
+  'office.lease_end_basis': { probe: /30 June 2028 confirmed/, places: ['size'] },
+  'office.fitout_by': { probe: /Quay Projects/, places: ['size'] },
+  'office.source': { probe: /from Property Daily/i, places: ['strip', 'size'] },
+  office_m2: { probe: /\b550 m²/, places: ['strip', 'size'], variant: 'noOfficeArea' },
   office_m2_estimated: { partOf: 'office_m2', why: 'The "about" before the size.' },
-  'facts.office_m2': { probe: /\b550 m²/, places: ['facts'] },
-  space: { probe: /\b740 m²/, places: ['strip', 'overview'] },
-  fitout_aud: { probe: /A\$825,000/, places: ['facts'] },
-  property: { probe: /Signed a ten-year lease on level 9/, places: ['overview'] },
-  'facts.office_since': { probe: /2015-03/, places: ['facts'] },
-  'facts.last_fitout': { probe: /2019-08/, places: ['facts'] },
+  'facts.office_m2': { probe: /\b550 m²/, places: ['size'] },
+  space: { probe: /\b740 m²/, places: ['strip', 'size'] },
+  fitout_aud: { probe: /A\$825,000/, places: ['size'], variant: 'noWhyNow' },
+  property: { probe: /Signed a ten-year lease on level 9/, places: ['size'] },
+  'facts.office_since': { probe: /2015-03/, places: ['size'] },
+  'facts.last_fitout': { probe: /2019-08/, places: ['size'] },
 
   // The facts
   'facts.name': { probe: /Northwind Holdings Pty Ltd/, places: ['facts'] },
   'facts.website': { probe: /northwind-advisory\.example/, places: ['facts'] },
-  'facts.city': { probe: /\bPerth\b/, places: ['header', 'strip', 'facts'] },
-  'facts.industry': { probe: /Professional services/, places: ['header', 'facts'] },
+  'facts.city': {
+    probe: /\bPerth\b/,
+    places: ['header', 'strip', 'facts'],
+    also: 'The header says where the company is, the strip names its staff "Staff in Perth", and the Facts table gives the source.',
+  },
+  'facts.industry': {
+    probe: /Professional services/,
+    places: ['header', 'facts'],
+    also: 'The header says what the company is, and the Facts table gives the source.',
+  },
   'facts.industry_group': { notShown: "The industry's group. Results filters by it." },
   'facts.owner': { probe: /Privately owned, Australian/, places: ['facts'] },
   'facts.local_team_runs_project': { probe: /Local team runs the project/, places: ['facts'] },
@@ -224,14 +234,18 @@ const INVENTORY = {
     why: "The research's dampeners. The card shows them with their strength, as `dampeners`.",
   },
   'facts.who_they_are': { partOf: 'who_they_are', why: "The research's copy of `who_they_are`." },
-  who_they_are: { notShown: 'What the company does. Not on the card yet.' },
+  who_they_are: { probe: /Advises mid-sized companies on tax and audit/, places: ['facts'] },
   from_hubspot: { probe: /HubSpot lists 41 contacts/, places: ['facts'] },
   from_signalhire: { probe: /Signal Hire lists 46 people/, places: ['facts'] },
   signalhire_company: { probe: /NORTHWIND ADVISORY/, places: ['facts'] },
   form_failed: { probe: /Facts missing\./, places: ['warnings'], variant: 'formFailed' },
 
   // HubSpot
-  'hubspot.status': { probe: /In HubSpot, quiet since March 2025/, places: ['header', 'hubspot'] },
+  'hubspot.status': {
+    probe: /In HubSpot, quiet since March 2025/,
+    places: ['header', 'hubspot'],
+    also: "The header's badge; the HubSpot section says it beside the owner and the deals.",
+  },
   'hubspot.last_activity': {
     partOf: 'hubspot.status',
     why: 'The month in "quiet since March 2025".',
@@ -248,26 +262,26 @@ const INVENTORY = {
   },
 
   // The research
-  'research.cost_usd': { probe: /US\$0\.62/, places: ['findings'] },
-  'research.cap_usd': { probe: /US\$2\.50/, places: ['findings'] },
-  'research.web_searches': { probe: /7 web searches/, places: ['findings'] },
+  'research.cost_usd': { probe: /US\$0\.62/, places: ['hubspot'] },
+  'research.cap_usd': { probe: /US\$2\.50/, places: ['hubspot'] },
+  'research.web_searches': { probe: /7 web searches/, places: ['hubspot'] },
   'research.claude_requests': {
     notShown: 'How many requests went to Claude. The cost says enough.',
   },
   'research.angles_from_memory': {
     notShown: 'Which angles came from memory. Each note says "From memory".',
   },
-  notes: { probe: /plans one office for its three teams/, places: ['findings'] },
-  dropped: { probe: /a 2019 page about another Northwind/, places: ['findings'] },
-  problems: { probe: /One page timed out/, places: ['findings'] },
-  run_id: { probe: /Open the run that found it/, places: ['findings'] },
-  previous: { probe: /4 Mar 2026/, places: ['findings'] },
-  rivals: { probe: /Southern Cross Advisory/, places: ['findings'] },
+  notes: { probe: /plans one office for its three teams/, places: ['hubspot'] },
+  dropped: { probe: /a 2019 page about another Northwind/, places: ['hubspot'] },
+  problems: { probe: /One page timed out/, places: ['hubspot'] },
+  run_id: { probe: /Open the run that found it/, places: ['hubspot'] },
+  previous: { probe: /4 Mar 2026/, places: ['hubspot'] },
+  rivals: { probe: /Southern Cross Advisory/, places: ['hubspot'] },
 
   // What the team did with it
   reject_reason: { probe: /Rejected: Bad timing/, places: ['warnings'], variant: 'rejected' },
   reject_note: { probe: /They signed last month/, places: ['warnings'], variant: 'rejected' },
-  note: { notShown: "The team's note on the lead. Not on the card yet." },
+  note: { probe: /Call after the March board meeting/, places: ['hubspot'] },
   useful: { probe: { selector: 'button[aria-pressed="true"]' }, places: ['actions'] },
   useful_reason: { probe: /Wouldn't call: A competitor/, places: ['actions'], variant: 'wouldNot' },
 } as const satisfies Record<Field, Entry>
@@ -374,6 +388,19 @@ describe('the lead card shows each field', () => {
         : [key],
     )
     expect(Object.keys(INVENTORY).sort()).toEqual(fields.sort())
+  })
+
+  it('says each field once: in one place, or in the strip and its home tab (choice 27)', () => {
+    const tabs = (Object.keys(PLACES) as Place[]).filter((place) => 'tab' in PLACES[place])
+    const isTab = (place: Place | undefined): place is TabPlace =>
+      place !== undefined && tabs.includes(place)
+    for (const [field, entry] of Object.entries(INVENTORY) as [Field, Entry][]) {
+      if (!('probe' in entry)) continue
+      const [first, second, ...more] = entry.places
+      const once = second === undefined
+      const keyNumber = first === 'strip' && isTab(second) && more.length === 0
+      expect(once || keyNumber || entry.also !== undefined, field).toBe(true)
+    }
   })
 
   it('names a field with its own line for each part of another', () => {

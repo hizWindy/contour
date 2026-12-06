@@ -10,11 +10,12 @@ import type { LeadDetail, Tier } from '@/api/types'
 import { mockApi } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
 import LeadPage from '../index'
-import { EXCLUDED, FULL_RECORD, LEAD_ID, makeLead } from '../test-lead'
+import { EXCLUDED, fact, FULL_RECORD, LEAD_ID, makeLead } from '../test-lead'
 import { Strip } from './strip'
-import { OverviewTab } from './tab-overview'
 import { ScoreTab } from './tab-score'
-import { SignsTab } from './tab-signs'
+import { SizeTab } from './tab-size'
+import { WhyCallNowTab } from './tab-why'
+import { WhoToCallTab } from './tab-who'
 import { Warnings } from './warnings'
 
 const FULL = makeLead(FULL_RECORD)
@@ -85,15 +86,18 @@ describe('the tier headline, on the strip (PLAN-V16 T3-4, PLAN-V34 T4-2)', () =>
   })
 })
 
-describe('the property record, size and dampeners (PLAN-V16 T3-4)', () => {
+describe('the property record, size and dampeners (PLAN-V16 T3-4, on their PLAN-V34 tabs)', () => {
   it('a full record: the current office, the records newest first, and a line for each tool', () => {
-    renderWithProviders(<OverviewTab lead={FULL} />)
+    renderWithProviders(<SizeTab lead={FULL} />)
     const property = section('Property record')
     const current = within(property).getByLabelText('Current office')
     expect(
       within(current).getByText('Level 12, Acme Tower, 120 Collins Street, Melbourne'),
     ).toBeInTheDocument()
-    expect(current).toHaveTextContent('1,400 m² confirmed')
+    // The floor area is said once, in the Office section's bars above (PLAN-V34 choice 27).
+    expect(current).not.toHaveTextContent('1,400 m²')
+    const now = section('Office').querySelector<HTMLElement>('[data-slot="office-now"]')
+    expect(now).toHaveTextContent('Now1,400 m²Confirmed, from Property Daily')
     expect(within(current).getByText('At this address since at least 2017.')).toBeInTheDocument()
     expect(current).toHaveTextContent('30 June 2028 confirmed')
     expect(within(current).getByText('Sample Interiors')).toBeInTheDocument()
@@ -119,17 +123,22 @@ describe('the property record, size and dampeners (PLAN-V16 T3-4)', () => {
     ).toEqual(['Property Daily: 2 records', 'Arealytics: switched off'])
   })
 
-  it('a full record: size now and projected, each confirmed or estimated', () => {
-    renderWithProviders(<OverviewTab lead={FULL} />)
-    const size = within(section('Size')).getByLabelText('Size')
-    expect(size).toHaveTextContent('Local staff now120 staff confirmed')
-    expect(size).toHaveTextContent('In 24 months180 staff estimated')
-    expect(size).toHaveTextContent('Space nowabout 1,200 m² estimated')
-    expect(size).toHaveTextContent('Space neededabout 1,800 m² estimated')
+  it('a full record: staff now and in 2 years, and the space needed, each confirmed or estimated', () => {
+    renderWithProviders(<SizeTab lead={FULL} />)
+    const rows = within(section('Staff')).getAllByRole('row')
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'Now250 staffConfirmedClaudeafr.com (opens in a new tab)',
+      // From the headcount: "about" says it is estimated.
+      'In 2 yearsabout 180 staff',
+    ])
+    const needed = section('Office').querySelector<HTMLElement>('[data-slot="office-needed"]')
+    expect(needed).toHaveTextContent(
+      'Needed in 2 yearsabout 1,800 m²At about 10 m² a person. The staff need about 1,200 m² today.',
+    )
   })
 
   it('a full record: each dampener found with its evidence, and "Not found" for the others', () => {
-    renderWithProviders(<OverviewTab lead={FULL} />)
+    renderWithProviders(<ScoreTab lead={FULL} />)
     const dampeners = section('Dampeners')
     const found = within(dampeners).getByRole('list', { name: 'Dampeners found' })
     expect(found).toHaveTextContent('A fitout or move 3 to 5 years ago')
@@ -150,19 +159,31 @@ describe('the property record, size and dampeners (PLAN-V16 T3-4)', () => {
   })
 
   it('a full record: the Contour angle, the suggested opener and the likely roles', () => {
-    renderWithProviders(<OverviewTab lead={FULL} />)
-    const summary = section('Summary')
-    expect(summary).toHaveTextContent(
+    const { unmount } = renderWithProviders(<WhoToCallTab lead={FULL} />)
+    const say = section('What to say')
+    expect(say).toHaveTextContent(
       'Contour angle: Growth planning: a bigger team needs more room by 2028.',
     )
-    expect(within(summary).getByText('Suggested opener')).toBeInTheDocument()
-    // The property record has the office, so the Summary doesn't say it again.
-    expect(within(summary).queryByText('Office:')).toBeNull()
-    expect(section('Who to talk to')).toHaveTextContent('Likely roles: CEO, COO, Head of People')
+    expect(within(say).getByText('Suggested opener')).toBeInTheDocument()
+    expect(section('Who to call')).toHaveTextContent('Likely rolesCEO, COO, Head of People')
+    unmount()
+    // The property record has the office, so Why now doesn't say it again.
+    renderWithProviders(<WhyCallNowTab lead={FULL} />)
+    expect(screen.queryByText('Office:')).toBeNull()
   })
 
   it('an empty record: says what is not known, never "none"', () => {
-    renderWithProviders(<OverviewTab lead={makeLead()} />)
+    const empty = makeLead()
+    const { unmount } = renderWithProviders(
+      <SizeTab
+        lead={{
+          ...empty,
+          office_m2: null,
+          space: null,
+          facts: { ...empty.facts, office_m2: fact(null) },
+        }}
+      />,
+    )
     const property = section('Property record')
     expect(within(property).getByText("The current office isn't known yet.")).toBeInTheDocument()
     const tools = within(property).getByRole('list', { name: 'What each tool found' })
@@ -171,16 +192,19 @@ describe('the property record, size and dampeners (PLAN-V16 T3-4)', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual(['Property Daily: not checked yet', 'Arealytics: not checked yet'])
-    expect(section('Size')).toHaveTextContent("Local staff and space aren't known yet.")
-    expect(section('Dampeners')).toHaveTextContent('Not checked for this lead yet.')
-    for (const title of ['Property record', 'Size', 'Dampeners']) {
+    expect(section('Office')).toHaveTextContent("The office's size isn't known yet.")
+    for (const title of ['Property record', 'Staff', 'Office']) {
       expect(section(title).textContent).not.toMatch(/\bnone\b/i)
     }
+    unmount()
+    renderWithProviders(<ScoreTab lead={makeLead()} />)
+    expect(section('Dampeners')).toHaveTextContent('Not checked for this lead yet.')
+    expect(section('Dampeners').textContent).not.toMatch(/\bnone\b/i)
   })
 
   it('says what a tool found when it was asked and had nothing, or could not be read', () => {
     renderWithProviders(
-      <OverviewTab
+      <SizeTab
         lead={makeLead({
           property: {
             records: [],
@@ -327,7 +351,7 @@ describe('a sign the search found (PLAN-V21 T1-8)', () => {
         sign('fast_growth', 'Sample Software doubled its staff this year.', true),
       ],
     })
-    renderWithProviders(<SignsTab lead={lead} />)
+    renderWithProviders(<WhyCallNowTab lead={lead} />)
     const marks = document.querySelectorAll('[data-slot="from-search"]')
     expect(marks).toHaveLength(1)
     expect(marks[0]).toHaveTextContent('From the search, not checked by the research')

@@ -1,5 +1,6 @@
 /**
- * The lead card's Growth part (PLAN-V30 T1-1): in the Overview, after Size, for a company with
+ * The lead card's Growth part (PLAN-V30 T1-1): on Size and office, after Staff (PLAN-V34 T4-4; in
+ * the Overview, after Size, until then), for a company with
  * growth numbers, one without, and one whose read failed. Made-up names only, like the e2e fake
  * backend's Sample Scaling, Sample Steady and Sample Unread.
  */
@@ -8,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import type { GrowthFacts } from '@/api/types'
 import { renderWithProviders } from '@/test/render'
 import { makeLead } from '../test-lead'
-import { OverviewTab } from './tab-overview'
+import { SizeTab } from './tab-size'
 
 const GROWTH: GrowthFacts = {
   source: 'core_signal',
@@ -44,14 +45,14 @@ function growthSection(): HTMLElement {
 }
 
 describe("the lead card's Growth part", () => {
-  it('shows the numbers, the line and Australia against 12 months ago, right after Size', () => {
+  it('shows the numbers, the line and Australia against 12 months ago, right after Staff', () => {
     renderWithProviders(
-      <OverviewTab lead={makeLead({ company: 'Sample Scaling Pty Ltd', growth: GROWTH })} />,
+      <SizeTab lead={makeLead({ company: 'Sample Scaling Pty Ltd', growth: GROWTH })} />,
     )
     const titles = screen
       .getAllByText(/./, { selector: '[data-slot=card-title]' })
       .map((title) => title.textContent)
-    expect(titles.indexOf('Growth')).toBe(titles.indexOf('Size') + 1)
+    expect(titles.indexOf('Growth')).toBe(titles.indexOf('Staff') + 1)
     const growth = within(growthSection())
     expect(
       growth.getByText('270 staff, up 12% in 12 months (Core Signal, 27 Nov)'),
@@ -67,7 +68,7 @@ describe("the lead card's Growth part", () => {
 
   it('says calmly when Core Signal has no numbers for the company', () => {
     renderWithProviders(
-      <OverviewTab
+      <SizeTab
         lead={makeLead({ company: 'Sample Steady Pty Ltd', growth: null, growth_problem: null })}
       />,
     )
@@ -78,7 +79,7 @@ describe("the lead card's Growth part", () => {
 
   it('says why the read gave none', () => {
     renderWithProviders(
-      <OverviewTab
+      <SizeTab
         lead={makeLead({
           company: 'Sample Unread Pty Ltd',
           growth: null,
@@ -101,7 +102,7 @@ describe("the lead card's Growth part", () => {
       growth_problem: why,
       growth_state: 'none',
     })
-    renderWithProviders(<OverviewTab lead={lead} />)
+    renderWithProviders(<SizeTab lead={lead} />)
     const growth = within(growthSection())
     const line = growth.getByText(/^No growth numbers from Core Signal for this company\./)
     expect(line).toHaveTextContent(`No growth numbers from Core Signal for this company. ${why}`)
@@ -111,7 +112,7 @@ describe("the lead card's Growth part", () => {
   })
 
   it('has no Growth part on a card made before PLAN-V30, which has neither field', () => {
-    renderWithProviders(<OverviewTab lead={makeLead()} />)
+    renderWithProviders(<SizeTab lead={makeLead()} />)
     expect(screen.queryByText('Growth', { selector: '[data-slot=card-title]' })).toBeNull()
   })
 })

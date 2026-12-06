@@ -1,7 +1,8 @@
 /**
  * The lead card in a side panel (a Sheet from the right), so the list stays in view behind it. Esc
  * or the close button closes it, and focus goes back to the list. The card also has its own page,
- * linked at the top.
+ * linked at the top, open on the same tab (PLAN-V34 T4-4). The panel keeps the open tab while it
+ * moves from lead to lead, so a person can compare the same tab across leads.
  *
  * It never opens empty (PLAN-V7 C4): the row the person opened is already in the list, so the name,
  * the place, the result and the tier line ("B · 51 · Medium", PLAN-V16) show at once, and the
@@ -24,6 +25,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { LeadBadges } from '../lead/card/header'
+import { FIRST_TAB, leadHref, type CardTabId } from '../lead/card/tabs'
 import { identityLine } from '../lead/card/top-words'
 import { LeadCardView } from '../lead/lead-card-view'
 
@@ -42,11 +44,12 @@ export interface LeadPanelProps {
   leadId: string | null
   onClose: () => void
   /**
-   * A plain click on "Open the full page" calls this with the lead's id, so the list can drop the
-   * panel from its address before the page opens, and Back then lands on the list, not on the list
-   * with the panel open. A click with Ctrl, Shift or the middle button keeps the link's own way.
+   * A plain click on "Open the full page" calls this with the page's address (the lead's, open on
+   * the panel's tab), so the list can drop the panel from its address before the page opens, and
+   * Back then lands on the list, not on the list with the panel open. A click with Ctrl, Shift or
+   * the middle button keeps the link's own way.
    */
-  onOpenFullPage?: (leadId: string) => void
+  onOpenFullPage?: (href: string) => void
   /** The rows of the list on screen. The lead's own row, if it is there, shows while the card loads. */
   rows?: readonly LeadRow[]
 }
@@ -57,6 +60,7 @@ export function LeadPanel({ leadId, onClose, onOpenFullPage, rows }: LeadPanelPr
   if (leadId !== null && leadId !== shown) {
     setShown(leadId)
   }
+  const [tab, setTab] = useState<CardTabId>(FIRST_TAB)
   const lead = useLead(shown ?? undefined)
   const row = rows?.find((item) => item.id === shown)
   const place = lead.data
@@ -73,7 +77,7 @@ export function LeadPanel({ leadId, onClose, onOpenFullPage, rows }: LeadPanelPr
     >
       <SheetContent
         side="right"
-        // Full screen on a phone; wider on a laptop, where the card's quick view needs the room.
+        // Full screen on a phone; wider on a laptop, where the card's strip needs the room.
         className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl data-[side=right]:xl:max-w-3xl"
       >
         <SheetHeader className="pr-12">
@@ -88,7 +92,7 @@ export function LeadPanel({ leadId, onClose, onOpenFullPage, rows }: LeadPanelPr
           ) : null}
           {shown ? (
             <Link
-              to={`/leads/${shown}`}
+              to={leadHref(shown, tab)}
               onClick={(event) => {
                 const plain =
                   event.button === 0 &&
@@ -98,7 +102,7 @@ export function LeadPanel({ leadId, onClose, onOpenFullPage, rows }: LeadPanelPr
                   !event.altKey
                 if (onOpenFullPage && plain) {
                   event.preventDefault()
-                  onOpenFullPage(shown)
+                  onOpenFullPage(leadHref(shown, tab))
                 }
               }}
               className="inline-flex w-fit items-center gap-1 text-ui underline underline-offset-4"
@@ -116,7 +120,7 @@ export function LeadPanel({ leadId, onClose, onOpenFullPage, rows }: LeadPanelPr
               onRetry={() => void lead.refetch()}
             />
           ) : lead.data ? (
-            <LeadCardView lead={lead.data} compact />
+            <LeadCardView lead={lead.data} tab={tab} onTabChange={setTab} />
           ) : (
             <>
               {row ? <RowSummary row={row} /> : null}

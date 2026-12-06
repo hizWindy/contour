@@ -123,7 +123,7 @@ function renderLead() {
 }
 
 async function openHubSpotTab(user: UserEvent): Promise<HTMLElement> {
-  const name = 'HubSpot and look-alikes'
+  const name = 'HubSpot and research'
   await user.click(await screen.findByRole('tab', { name }))
   return screen.getByRole('tabpanel', { name })
 }
@@ -137,7 +137,7 @@ function hubspotSection(panel: HTMLElement): HTMLElement {
 }
 
 describe('the quiet label (PLAN-V27 choice 3)', () => {
-  it('says since when a quiet company was last worked, on the quick view and the HubSpot tab', async () => {
+  it('says since when a quiet company was last worked, in the header and the HubSpot tab', async () => {
     const base = makeLead({ company: 'Northwind' })
     mockApi({
       ...base,
