@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
 import type { Today } from '@/api/types'
+import { options as callNoteOptions } from '@/apps/assistant/card/fixtures'
 import { LOG_A_CALL_HREF } from '@/apps/assistant/paths'
 import { meeting, step, task, TEST_NOW, today, VITERA } from '@/apps/assistant/today/fixtures'
 import { closeVoiceBar, isVoiceBarOpen } from '@/apps/assistant/voice/store'
@@ -25,6 +26,7 @@ import { asPhone, asWidth } from '@/test/screen'
 import HomePage from './home'
 
 const TASKS = '/api/v1/companies/assistant/tasks'
+const CALL_NOTE_OPTIONS = '/api/v1/companies/call-notes/options'
 
 // Pages load lazily in the whole app: one can take more than a second.
 const LAZY = 5000
@@ -470,18 +472,70 @@ describe('the quick actions on a phone', () => {
       signIn: signedInAs('staff', ['companies.companies', 'lead_finder.start_run']),
       names: ['Find a company', 'Start a run'],
     },
-  ])('shows each only to someone it is open to: $who', ({ signIn, names }) => {
-    stubBackend()
+  ])('shows each only to someone it is open to: $who', async ({ signIn, names }) => {
+    // Call notes are on, so Log a call may show (T5-5).
+    stubBackend({ more: { [CALL_NOTE_OPTIONS]: callNoteOptions() } })
     renderHome(signIn)
-    expect(actionNames()).toEqual(names)
+    await waitFor(() => {
+      expect(actionNames()).toEqual(names)
+    })
   })
 
-  it('opens Call logs with a new call from Log a call', () => {
-    stubBackend()
+  it('opens Call logs with a new call from Log a call', async () => {
+    stubBackend({ more: { [CALL_NOTE_OPTIONS]: callNoteOptions() } })
     renderHome(signedInAs('staff', ['companies.call_logs']))
-    const log = within(quickActions()).getByRole('link', { name: 'Log a call' })
+    const log = await within(quickActions()).findByRole('link', { name: 'Log a call' })
     expect(log).toHaveAttribute('href', LOG_A_CALL_HREF)
     expect(LOG_A_CALL_HREF).toBe(callLogsHref('to_confirm', { log: true }))
+  })
+
+  it.each([
+    { why: 'call notes are off', answer: callNoteOptions({ enabled: false }) },
+    { why: 'the switch can’t be read', answer: undefined },
+  ])('leaves Log a call out while $why, as Ctrl+K does (PLAN-V33 T5-5)', async ({ answer }) => {
+    const calls = stubBackend({ more: answer ? { [CALL_NOTE_OPTIONS]: answer } : {} })
+    renderHome(signedInAs('staff', ['companies.call_logs']))
+    // Its place goes once the switch is known: a tap would land on "Call notes are switched off".
+    await waitFor(() => {
+      expect(quickActions().querySelector('[data-slot="action-waiting"]')).toBeNull()
+    })
+    expect(calls.some((call) => call.path === CALL_NOTE_OPTIONS)).toBe(true)
+    expect(actionNames()).toEqual(['Speak'])
+    expect(within(quickActions()).queryByRole('link', { name: 'Log a call' })).toBeNull()
+  })
+
+  it('keeps Log a call’s place, unseen, while the switch is on its way, so nothing moves (T5-5)', async () => {
+    stubBackend({ more: { [CALL_NOTE_OPTIONS]: callNoteOptions() } })
+    const answered = globalThis.fetch
+    let answer: () => void = () => undefined
+    const held = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    vi.stubGlobal('fetch', async (request: Request) => {
+      if (new URL(request.url).pathname === CALL_NOTE_OPTIONS) await held
+      return answered(request)
+    })
+    renderHome(signedInAs('staff', ['companies.call_logs']))
+
+    // While it waits: Speak, then Log a call's place, held by an unseen copy no one can reach.
+    const list = within(quickActions()).getByRole('list')
+    await waitFor(() => {
+      expect(list.querySelector('[data-slot="action-waiting"]')).not.toBeNull()
+    })
+    const place = list.querySelector('[data-slot="action-waiting"]')
+    expect(place).toHaveAttribute('aria-hidden', 'true')
+    expect(place).toHaveClass('invisible')
+    expect(place).toHaveTextContent('Log a call')
+    expect(place?.querySelector('a, button')).toBeNull()
+    expect(actionNames()).toEqual(['Speak'])
+    expect(list.children).toHaveLength(2)
+
+    // Call notes are on: Log a call takes that same place.
+    answer()
+    const log = await within(quickActions()).findByRole('link', { name: 'Log a call' })
+    expect(list.children).toHaveLength(2)
+    expect(list.children[1]).toContainElement(log)
+    expect(list.querySelector('[data-slot="action-waiting"]')).toBeNull()
   })
 
   it('has no quick actions for someone none is open to', () => {

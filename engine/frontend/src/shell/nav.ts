@@ -21,7 +21,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { QueryClient } from '@tanstack/react-query'
-import type { ComponentType, RefObject } from 'react'
+import type { ComponentType, ReactNode, RefObject } from 'react'
 import type { RouteObject } from 'react-router'
 import type { Feature } from '@/auth/can'
 import type { ProjectTone } from './tone'
@@ -223,6 +223,14 @@ export interface PhoneSheet {
   component: ComponentType<{ focusRef?: RefObject<HTMLInputElement | null> }>
 }
 
+/** What a phone quick action's `onlyWhile` draws: the action, or its place kept while it waits. */
+export interface OnlyWhileProps {
+  /** The action, drawn while it is on. */
+  children: ReactNode
+  /** Its place, kept unseen while the switch it waits for is on its way. */
+  waiting: ReactNode
+}
+
 interface PhoneActionBase {
   /** A short name for code and tests, like "speak". */
   id: string
@@ -241,6 +249,13 @@ interface PhoneActionBase {
    * run (A3). It has no place of its own.
    */
   inPlaceOf?: string
+  /**
+   * Shown only while a switch is on, like Log a call while call notes are on (PLAN-V33 T5-5): it
+   * draws the action (`children`) when on, `waiting` while that isn't known yet, and nothing when
+   * off or when the switch can't be read. It may be a `lazy` component: while it downloads, the
+   * action's place is kept too, so nothing moves when it comes.
+   */
+  onlyWhile?: ComponentType<OnlyWhileProps>
 }
 
 /**
