@@ -128,10 +128,15 @@ def _metro(record: PropertyRecord, rules: LeadFinderRules) -> str | None:
 
 
 def _here(record: PropertyRecord, metro: str | None, rules: LeadFinderRules) -> bool:
-    """True when the record is about the lead's city. A record with no city at all counts too."""
+    """True when the record is about the lead's city. A tool's record with no city at all counts
+    too. A newsletter's must name the lead's city (PLAN-V34 T3-5): a national item with no city may
+    be about a company of the same name elsewhere, so it never puts this one past the lead stage.
+    The research still has the record: it just doesn't count here."""
     if metro is None:
         return False
     place = _metro(record, rules)
+    if record.source == NEWSLETTER:
+        return place == metro
     return place == metro or (place is None and not record.city and not record.address)
 
 

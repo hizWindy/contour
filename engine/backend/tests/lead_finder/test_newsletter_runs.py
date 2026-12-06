@@ -7,7 +7,9 @@ outlets only, the fake Claude, and an embedder that needs no model.
     `newsletters_find_companies` is on, whichever tools the run picked, and faces the same checks
     (one in HubSpot, worked lately, is left out before research);
   - a property newsletter's company never comes into a run, but its research reads the record:
-    the signed lease or move puts the company past the lead stage, "says property news";
+    the signed lease or move puts the company past the lead stage, "says property news", but only
+    when the item names the lead's city (T3-5): one with no city never drops a company of the same
+    name;
   - the replay check (PLAN-V27 choice 27): with the newsletters on, a run takes at least as many
     companies that count as new.
 """
@@ -25,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.lead_finder.app import APP as LEAD_FINDER
 from apps.lead_finder.params import DiscoveryParams
+from apps.lead_finder.property import record_signs
 from apps.lead_finder.rules import load_rules
 from apps.lead_finder.run_sources import (
     NEWS_SLICE,
@@ -32,6 +35,7 @@ from apps.lead_finder.run_sources import (
     news_signs,
     picked_tools,
 )
+from apps.lead_finder.scoring import judge
 from apps.lead_finder.steps.choose import IN_HUBSPOT_REASON, Decision
 from apps.lead_finder.steps.discover import Found
 from apps.lead_finder.steps.merge import Merged, merge
@@ -44,10 +48,11 @@ from core.runs.schemas import RunCreate
 from core.sources.newsletters.find import FoundCompany, Item, save_found
 from core.sources.newsletters.outlets import Outlet, OutletKind
 from core.sources.store import newsletter_ref
+from core.sources.types import CompanyProperty, PropertyRecord, SourceChecks
 from tests.core.runs_fakes import run_row, stored_json, wait_until_idle
 from tests.lead_finder.conftest import APP, MakeLeadFinderManager, lf_settings
 from tests.lead_finder.factories import FakeEmbedder
-from tests.lead_finder.samples import FakeClaude, candidate
+from tests.lead_finder.samples import FakeClaude, candidate, make_facts
 from tests.lead_finder.test_lease_list import LIMITS, hubspot_of
 from tests.lead_finder.test_quiet import _not_in_hubspot, _replay_set, choose
 
@@ -137,6 +142,42 @@ def test_the_lead_finder_gives_its_growth_signs_and_each_fits_a_records_ref() ->
     assert all(len(newsletter_ref(longest_outlet, sign)) <= 64 for sign, _ in signs)
     with pytest.raises(ValueError, match="pattern"):
         Outlet(id="a" * 31, name="Too Long", kind="growth")
+
+
+def news_of_a_move(city: str | None) -> PropertyRecord:
+    """A property newsletter's "signed a lease" item, as `find.py` saves it: a move record."""
+    return PropertyRecord(
+        source="newsletter",
+        kind="move",
+        company=BANK,
+        city=city,
+        summary="It signed a lease for 3,000 sqm (Sample Property).",
+        url=link_of(BANK),
+        published_on=date(2026, 10, 21),
+        read_at=PUBLISHED,
+    )
+
+
+@pytest.mark.parametrize(
+    ("city", "past"),
+    [(None, False), ("Sydney", False), ("Melbourne", True)],
+    ids=["no-city", "another-city", "its-city"],
+)
+def test_property_news_counts_only_when_it_names_the_leads_city(
+    city: str | None, past: bool
+) -> None:
+    """T3-5: a national item with no city may be about a company of the same name elsewhere, so
+    only one that names the lead's city puts it past the lead stage."""
+    found = CompanyProperty(
+        records=[news_of_a_move(city)],
+        checked=SourceChecks(property_daily="off", arealytics="off"),  # the tools don't matter
+    )
+    today = date(2026, 10, 26)
+    facts = record_signs(make_facts(triggers=[]), found, [], "Melbourne", RULES, today)
+    verdict = judge(facts, HubSpotMatch(status="new"), RULES, today)
+    assert (facts.expected_move.stage == "committed") is past
+    left_out = verdict.excluded.reason_id if verdict.excluded else None
+    assert (left_out == "past_stage") is past
 
 
 # --- The feed, on the test database --------------------------------------------------------------
@@ -320,6 +361,26 @@ async def test_a_property_newsletters_company_comes_into_no_run_but_its_research
     assert move["source_url"] == link_of(BANK)
     records = (lead.card.get("property") or {}).get("records") or []
     assert all(record["source"] != "newsletter" for record in records)  # the tools' only
+
+
+@db
+async def test_property_news_with_no_city_never_drops_a_company_of_the_same_name(
+    make_lf_manager: MakeLeadFinderManager,
+    session_factory: async_sessionmaker[AsyncSession],
+    session: AsyncSession,
+) -> None:
+    """T3-5: a national property newsletter says Sample Bank signed a lease, with no city. The
+    Sample Bank the web finds in Melbourne may be another company, so it stays a lead."""
+    signed = "It signed a lease for 3,000 sqm."
+    await in_the_news(session, BANK, "lease", None, source=PROPERTY, happened=signed)
+    web = FakeClaude(scenario={("fast_growth", "Melbourne"): [candidate(BANK, "fast_growth")]})
+    done = await run(make_lf_manager(web, embedder=FakeEmbedder()), session_factory, "Melbourne")
+
+    [lead] = await leads_of(session_factory, done.id)
+    move = lead.card["facts"]["expected_move"]
+    assert move["stage"] != "committed"
+    assert "says property news" not in (move.get("evidence") or "")
+    assert (lead.card.get("excluded") or {}).get("reason_id") != "past_stage"
 
 
 # --- The replay check (PLAN-V27 choice 27) -------------------------------------------------------
