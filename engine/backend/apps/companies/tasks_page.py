@@ -5,7 +5,9 @@ T3-1), and our own writes by tasks_store.py. It makes no Claude request, so it i
 
 - **The views** (`view`, choice 17):
   - **Mine** (the default): my open tasks of any date, with no due date too, up to 500 (TBC),
-    then Done lately: my tasks done in the last 14 days (TBC), newest done first.
+    then Done lately: my tasks done in the last 14 days (TBC), newest done first. Past the cap,
+    the ones left out are those with no due date first, then the furthest ahead, and the oldest
+    overdue only when the tasks due by Sunday fill the cap on their own (core's `open_tasks_of`).
   - **My team**: the open tasks of the owners in my HubSpot teams (`teams_of`), me included, as
     Meetings' My team (who may see whose tasks is TBC with Levi, L4). Not in a team, or HubSpot
     has no teams: empty, with words.
@@ -46,7 +48,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Final
 
 from fastapi import FastAPI
@@ -89,6 +91,7 @@ from apps.companies.meeting_store import (
     team_state_of,
 )
 from apps.companies.note_store import FIRST_DAY, LAST_DAY, sending_state
+from apps.companies.notes import MELBOURNE
 from apps.companies.today import (
     CHANGES_HOLD,
     FROM_EARLIER,
@@ -122,7 +125,7 @@ from core.hubspot.tasks import DONE_DAYS, LIST_CAP, OpenTask, TaskItem, TaskList
 
 log = logging.getLogger(__name__)
 
-READ_SECONDS: Final = 20.0  # the longest wait for one view's read: up to 7 searches (TBC)
+READ_SECONDS: Final = 20.0  # the longest wait for one view's read: up to 8 searches (TBC)
 PANEL_SECONDS: Final = 10.0  # the longest wait for one task's three reads (TBC)
 WEEKDAYS: Final = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 GROUPS: Final[tuple[TaskListGroup, ...]] = ("overdue", "today", "this_week", "later", "no_date")
@@ -386,7 +389,9 @@ def reader(app: FastAPI, scope: Scope, given: Sequence[str], now: datetime) -> S
                 found = await core_tasks.tasks_by_ids(hubspot, given, open_only=True)
                 theirs = (task for task in found.tasks if task.owner_id not in (None, scope.me))
                 return TaskSet(open=TaskList(tuple(theirs)))
-            opened = await core_tasks.open_tasks_of(hubspot, sorted(scope.owners))
+            opened = await core_tasks.open_tasks_of(
+                hubspot, sorted(scope.owners), week_ends=week_ends(now)
+            )
             done = None
             if scope.view == "mine" and scope.me is not None:
                 done = await _done_lately(hubspot, scope.me, now)
@@ -396,6 +401,13 @@ def reader(app: FastAPI, scope: Scope, given: Sequence[str], now: datetime) -> S
 
 
 # --- The page -------------------------------------------------------------------------------------
+
+
+def week_ends(now: datetime) -> datetime:
+    """When this week ends: midnight at the start of next Monday, Melbourne time. The open read
+    keeps the tasks due before it first (`group_of` ends the week on Sunday too)."""
+    today = day_of(now)
+    return datetime.combine(today + timedelta(days=7 - today.weekday()), time(0), tzinfo=MELBOURNE)
 
 
 def group_of(item: TaskItem, today: date) -> TaskListGroup:

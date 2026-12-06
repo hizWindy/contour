@@ -544,7 +544,9 @@ async def start_assistant_research(
     summary="Tasks",
     description=(
         "The Tasks page (PLAN-V33 T3-2): one view's open HubSpot tasks of any date, those with "
-        "no due date too, at most 500 (TBC; `more` counts the oldest overdue ones past it). "
+        "no due date too, at most 500 (TBC). Past it, `more` counts the ones left out: those "
+        "with no due date first, then the furthest ahead, and the oldest overdue only when the "
+        "tasks due by Sunday fill the cap on their own. "
         "`view`: `mine` (the default); `team`, the owners in my HubSpot teams, me included, as "
         "Meetings' My team (`team_state` says why it is empty); or `assigned`, the tasks Contour "
         "made in my name for someone else (an Assistant task, a pre-read's tasks on the forms I "

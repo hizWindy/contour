@@ -31,10 +31,13 @@ started.
 **The Tasks page's reads** (PLAN-V33 T3-1, choices 16 and 17) go through the same search, 100
 tasks a page (`search_objects` takes `after`), each up to `LIST_CAP` (500, TBC), then one batch
 read of their links to companies (100 tasks a request):
-- `open_tasks_of`: the open tasks of one owner (Mine) or several (My team), of any date. Those
-  with no due date come first (a search of their own, so HubSpot's place for an empty sort field
-  never loses them), then the latest due first: at the cap only the oldest overdue ones are left
-  out, as Today leaves them out.
+- `open_tasks_of`: the open tasks of one owner (Mine) or several (My team, one cap for the whole
+  team), of any date. Three searches fill the room in this order: the tasks due before the end
+  of this week (overdue, today's and the week's), latest due first; then the later ones, soonest
+  due first; then those with no due date, newest made first (a search of their own, so HubSpot's
+  place for an empty sort field never loses them). So past the cap the ones left out are those
+  with no due date first, then the furthest ahead, and the oldest overdue only when the tasks due
+  by Sunday fill the cap on their own.
 - `done_tasks`: an owner's tasks done since a moment (Done lately: the last 14 days, TBC), newest
   done first. `done_count` counts them with one search (My week's "tasks done today").
 - `tasks_by_ids`: tasks by their HubSpot ids (Assigned by me), 100 ids a search.
@@ -347,32 +350,44 @@ async def open_tasks_of(
     hubspot: HubSpot,
     owner_ids: Sequence[str],
     *,
+    week_ends: datetime,
     cap: int = LIST_CAP,
     companies: bool = True,
 ) -> TaskList:
-    """The open tasks of these owners (mine, or my teams' owners), of any date, up to `cap`:
-    those with no due date first (newest made first), then the latest due first. Two searches,
-    100 a page: no due date, then a due date. `more`: how many HubSpot has past the cap (the
-    oldest overdue ones). Each task is checked again in code: one owned by someone else, or
-    done, is never kept. With `companies`, one more request reads their companies. Raises
-    `HubSpotMissingScope` when the key can't read tasks, and any other `HubSpotError` when
-    HubSpot doesn't answer."""
+    """The open tasks of these owners (mine, or my teams' owners), of any date, up to `cap`. The
+    room is filled in this order, one search each, 100 a page: the tasks due before `week_ends`
+    (the end of this week: overdue, today's and the week's), latest due first; then the later
+    ones, soonest due first; then those with no due date, newest made first. `more`: how many
+    HubSpot has that were left out: those with no due date first, then the furthest ahead, and
+    the oldest overdue only when the tasks due before `week_ends` fill the cap on their own. Each
+    task is checked again in code: one owned by someone else, or done, is never kept. With
+    `companies`, one more request reads their companies. Raises `HubSpotMissingScope` when the
+    key can't read tasks, and any other `HubSpotError` when HubSpot doesn't answer."""
     owners = _owners(owner_ids)[:OWNERS_A_SEARCH]
     if not owners:
         return TaskList(())
     cap = _cap(cap)
     open_ones = [_owned_by(owners), Filter(STATUS, "NEQ", DONE)]
-    no_date, no_date_total = await _search(
-        hubspot, [*open_ones, Filter(DUE, "NOT_HAS_PROPERTY")], cap=cap, sort_by=MADE_AT
+    split = exact_ms(week_ends)
+    searches = (  # each search's filters, its sort and whether latest first
+        ([*open_ones, Filter(DUE, "LT", split)], DUE, True),
+        ([*open_ones, Filter(DUE, "GTE", split)], DUE, False),
+        ([*open_ones, Filter(DUE, "NOT_HAS_PROPERTY")], MADE_AT, True),
     )
-    room = cap - len(no_date)
-    dated, dated_total = await _search(  # with no room left, it still counts them for `more`
-        hubspot, [*open_ones, Filter(DUE, "HAS_PROPERTY")], cap=max(1, room), sort_by=DUE
-    )
-    found = [item_of(record) for record in (*no_date, *dated[: max(0, room)])]
-    kept = [item for item in found if item.owner_id in owners and not item.done]
+    placed: dict[str, HubSpotObject] = {}
+    total = 0
+    for filters, sort_by, descending in searches:
+        room = cap - len(placed)
+        found, count = await _search(  # with no room left, it still counts them for `more`
+            hubspot, filters, cap=max(1, room), sort_by=sort_by, descending=descending
+        )
+        total += count
+        for record in found[: max(0, room)]:
+            placed.setdefault(record.id, record)  # one moved while it was read: kept once
+    items = [item_of(record) for record in placed.values()]
+    kept = [item for item in items if item.owner_id in owners and not item.done]
     tasks = await _with_companies(hubspot, kept, companies)
-    more = max(0, no_date_total + dated_total - len(found))
+    more = max(0, total - len(placed))
     log.info(
         "hubspot_task_list",
         extra={"read": "open", "owners": len(owners), "tasks": len(tasks), "more": more},

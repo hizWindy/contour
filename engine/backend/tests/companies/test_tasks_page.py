@@ -6,8 +6,8 @@
   in no team, it is empty with words;
 - Assigned by me: only the tasks Contour made in my name for someone else, as HubSpot has them
   now; a pre-read a teammate sends again gives the tasks of that send as theirs;
-- the cap and its count; the 5-minute copy and Sync; a Done, a reopen and a new task show at
-  once, here and on Today;
+- the cap keeps the overdue and today's, and counts the rest; the 5-minute copy and Sync; a
+  Done, a reopen and a new task show at once, here and on Today;
 - the access guard; no HubSpot user, no link and no HubSpot get Today's states;
 - no email address or phone number reaches the answer.
 
@@ -201,12 +201,16 @@ def test_this_week_ends_on_sunday_melbourne_time() -> None:
     assert group_of(task(datetime(2027, 6, 13, 14, 30, tzinfo=UTC)), june_9) == "later"
 
 
-async def test_the_open_tasks_stop_at_500_and_say_how_many_more(world: World) -> None:
+async def test_the_open_tasks_stop_at_500_and_keep_the_overdue_and_todays(world: World) -> None:
     fake = FakeHubSpot()
     for number in range(3):
         a_task(fake, str(800 + number), None)
-    for number in range(600):
-        a_task(fake, str(1000 + number), melbourne(4, 9) - timedelta(days=number))
+    for number in range(30):
+        a_task(fake, str(1000 + number), melbourne(3, 9) - timedelta(days=number))
+    for number in range(10):
+        a_task(fake, str(1100 + number), melbourne(4, 9, number))
+    for number in range(560):  # from Monday on
+        a_task(fake, str(2000 + number), melbourne(9, 9) + timedelta(hours=number))
     world.app.state.hubspot_provider = lambda: fake
     world.app.state.meeting_source = DayMeetings(meetings=[]).source()
     await a_copy(world)
@@ -214,9 +218,11 @@ async def test_the_open_tasks_stop_at_500_and_say_how_many_more(world: World) ->
         found = await tasks_of(client)
     assert len(found["tasks"]) == 500
     assert found["more"] == 103  # the page says "Showing the first 500 tasks."
-    assert {"800", "801", "802"} <= {task["id"] for task in found["tasks"]}
-    assert found["tasks"][-1]["group"] == "no_date"
-    assert found["tasks"][0]["id"] == "1496"  # the oldest kept: only older ones are left out
+    shown = [task["group"] for task in found["tasks"]]
+    assert (shown.count("overdue"), shown.count("today"), shown.count("later")) == (30, 10, 460)
+    assert "no_date" not in shown  # with no due date: left out first
+    assert found["tasks"][0]["id"] == "1029"  # the oldest overdue is kept
+    assert found["tasks"][-1]["id"] == "2459"  # only the furthest ahead are left out
 
 
 # --- My team --------------------------------------------------------------------------------------
@@ -398,7 +404,7 @@ async def test_each_view_is_kept_5_minutes_and_sync_reads_at_most_once_a_minute(
     async with signed_in(world, "mia", owner="o1") as (client, _):
         await tasks_of(client)
         mine = len(hubspot.calls)  # what reading Mine asks HubSpot
-        assert hubspot.calls.count("search_tasks") == 3  # no due date, a due date, done lately
+        assert hubspot.calls.count("search_tasks") == 4  # by Sunday, later, no date, done lately
         await tasks_of(client)
         await tasks_of(client, fresh="true")  # Sync inside a minute: the copy
         assert len(hubspot.calls) == mine
