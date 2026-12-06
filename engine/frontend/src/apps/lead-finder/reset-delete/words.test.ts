@@ -21,6 +21,7 @@ import {
   deleteRunsTitle,
   deleteRunsWords,
   inHubSpotWords,
+  leadsDeletedNote,
   leadsDeletedToast,
   ONE_JOB_EACH,
   RECYCLE_BIN,
@@ -178,6 +179,13 @@ describe('Reset and Delete’s words (PLAN-V34 "Words on screen")', () => {
     }
     expect(leadsDeletedToast({ ...deleted, deleted: 1 })).toBe('Lead deleted.')
     expect(leadsDeletedToast({ ...deleted, deleted: 5 })).toBe('5 leads deleted.')
+    expect(
+      leadsDeletedToast({ ...deleted, deleted: 0, already_deleted: 1, deleted_at: null }),
+    ).toBe('Nothing changed: this lead was deleted before.')
+    // One lead sent to HubSpot, on the card or on Results: many leads' box says so first.
+    expect(leadsDeletedNote({ ...deleted, deleted: 1, in_hubspot: 1 })).toBe('It stays in HubSpot.')
+    expect(leadsDeletedNote({ ...deleted, deleted: 1 })).toBeUndefined()
+    expect(leadsDeletedNote({ ...deleted, deleted: 3, in_hubspot: 2 })).toBeUndefined()
     expect(
       runsDeletedToast({
         runs: 1,

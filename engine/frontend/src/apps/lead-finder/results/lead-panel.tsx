@@ -4,14 +4,16 @@
  * linked at the top, open on the same tab (PLAN-V34 T4-4). The panel keeps the open tab while it
  * moves from lead to lead, so a person can compare the same tab across leads.
  *
- * After a Delete it closes, and the list reads again without the lead (PLAN-V34 choice 9).
+ * After a Delete it closes, and the list reads again without the lead (PLAN-V34 choice 9). The
+ * list says where the keyboard goes then (`onDeleted`): the next row's name, as the lead's own row
+ * leaves.
  *
  * It never opens empty (PLAN-V7 C4): the row the person opened is already in the list, so the name,
  * the place, the result and the tier line ("B · 51 · Medium", PLAN-V16) show at once, and the
  * rest of the card fills in when it arrives.
  */
 import { ExternalLink } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useLead } from '@/api/hooks'
 import type { LeadRow } from '@/api/types'
@@ -19,6 +21,7 @@ import { PendingDetail } from '@/components/skeletons'
 import { ErrorState } from '@/components/error-state'
 import { ResultBadge } from '@/components/result-badge'
 import { TierLine } from '@/components/tier-mark'
+import { focusIfThere } from '@/lib/focus'
 import {
   Sheet,
   SheetContent,
@@ -54,15 +57,22 @@ export interface LeadPanelProps {
   onOpenFullPage?: (href: string) => void
   /** The rows of the list on screen. The lead's own row, if it is there, shows while the card loads. */
   rows?: readonly LeadRow[]
+  /**
+   * After a Delete in the panel, before it closes: the list moves its active row on, and gives the
+   * element the keyboard goes to once the panel has closed, or nothing for the usual place.
+   */
+  onDeleted?: (leadId: string) => HTMLElement | null | undefined
 }
 
-export function LeadPanel({ leadId, onClose, onOpenFullPage, rows }: LeadPanelProps) {
+export function LeadPanel({ leadId, onClose, onOpenFullPage, rows, onDeleted }: LeadPanelProps) {
   // While the panel slides shut, it keeps showing the lead it had.
   const [shown, setShown] = useState(leadId)
   if (leadId !== null && leadId !== shown) {
     setShown(leadId)
   }
   const [tab, setTab] = useState<CardTabId>(FIRST_TAB)
+  // Where the keyboard goes once the panel has closed after a Delete.
+  const focusAfter = useRef<HTMLElement | null>(null)
   const lead = useLead(shown ?? undefined)
   const row = rows?.find((item) => item.id === shown)
   const place = lead.data
@@ -81,6 +91,11 @@ export function LeadPanel({ leadId, onClose, onOpenFullPage, rows }: LeadPanelPr
         side="right"
         // Full screen on a phone; wider on a laptop, where the card's strip needs the room.
         className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl data-[side=right]:xl:max-w-3xl"
+        onCloseAutoFocus={(event) => {
+          const next = focusAfter.current
+          focusAfter.current = null
+          if (focusIfThere(next)) event.preventDefault()
+        }}
       >
         <SheetHeader className="pr-12">
           <SheetTitle>{lead.data?.company ?? row?.company ?? 'Lead'}</SheetTitle>
@@ -122,7 +137,15 @@ export function LeadPanel({ leadId, onClose, onOpenFullPage, rows }: LeadPanelPr
               onRetry={() => void lead.refetch()}
             />
           ) : lead.data ? (
-            <LeadCardView lead={lead.data} tab={tab} onTabChange={setTab} onDeleted={onClose} />
+            <LeadCardView
+              lead={lead.data}
+              tab={tab}
+              onTabChange={setTab}
+              onDeleted={() => {
+                focusAfter.current = (shown ? onDeleted?.(shown) : null) ?? null
+                onClose()
+              }}
+            />
           ) : (
             <>
               {row ? <RowSummary row={row} /> : null}

@@ -192,10 +192,12 @@ describe('the strip (PLAN-V34 T4-2)', () => {
       officeSize({ ...noArea, office_m2: null, facts: { ...lead.facts, office_m2: fact(null) } }),
     ).toBeNull()
 
-    // The tile says one size now, and the size needed in 2 years.
+    // The tile says one size now, "about" when it is an estimate (DESIGN.md), and the size needed
+    // in 2 years.
     renderWithProviders(<Strip lead={noArea} />)
     const office = tile('strip-office')
-    expect(office.textContent?.match(/\d[\d,]* m²/g)).toEqual(['550 m²', '740 m²'])
+    expect(office.textContent?.match(/(about )?\d[\d,]* m²/g)).toEqual(['about 550 m²', '740 m²'])
+    expect(within(office).getByText('about 550 m²')).toBeInTheDocument()
     expect(within(office).getByText('Estimated, from Claude')).toBeInTheDocument()
   })
 })

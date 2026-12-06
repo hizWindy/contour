@@ -133,6 +133,7 @@ export function CompanyName({
       <span className="flex items-center gap-2">
         <button
           type="button"
+          data-slot="row-name"
           className="min-w-0 truncate rounded-sm text-left font-semibold underline-offset-4 hover:underline"
         >
           {name}

@@ -25,7 +25,7 @@ import type { LeadDetail, Tier } from '@/api/types'
 import { GrowthSparkline } from '@/components/growth/growth-line'
 import { growthOfLead, linePoints } from '@/components/growth/growth-words'
 import { Button } from '@/components/ui/button'
-import { formatNumber, pluralise } from '@/lib/format'
+import { formatM2, formatNumber, pluralise } from '@/lib/format'
 import { CONFIDENCE_LABELS, isTier, TIER_ACTIONS, TIER_LABELS } from '@/lib/labels'
 import { cn } from '@/lib/utils'
 import { changeWords, clamp, dampenedWords, NOT_KNOWN_YET, officeSize } from './top-words'
@@ -281,7 +281,7 @@ function OfficeTile({ lead, className }: { lead: LeadDetail; className?: string 
   const needed = lead.space?.projected_m2 ?? null
   return (
     <Tile label="Office" slot="strip-office" className={className}>
-      {size ? <Value>{`${formatNumber(size.m2)} m²`}</Value> : <NotKnown />}
+      {size ? <Value>{formatM2(size.m2, size.estimated)}</Value> : <NotKnown />}
       {size ? (
         <Quiet>
           {size.estimated ? 'Estimated' : 'Confirmed'}

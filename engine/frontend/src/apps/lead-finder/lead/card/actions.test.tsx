@@ -3,8 +3,10 @@
  * until the lead is sent, then "In HubSpot" with an arrow, a link; Watch, Reject, Re-check and
  * Delete after it; the mark on the right; and a Viewer's view.
  *
- * Delete (Part 1, choices 8 to 10) has no box: the lead goes at once, the toast has Undo, and the
- * card leaves, back to where the person came from, or out of Results' side panel.
+ * Delete (Part 1, choices 8 to 10) has no box: the lead goes at once, and the card leaves, back to
+ * where the person came from, or out of Results' side panel. Its toast and Undo are Results' own
+ * (`reset-delete/use-actions.ts`, tested with Results' Delete in `results-delete.test.tsx`): here,
+ * the card's part, and that Undo still works once the card has gone.
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
@@ -60,22 +62,22 @@ function answer(lead: LeadDetail, more: Record<string, unknown> = {}): Call[] {
 }
 
 /**
- * The lead's page, opened from Results (`from`), or from a link with nothing of ours behind it
- * (`from: null`), so Back and a Delete have somewhere to go.
+ * The lead's page, opened from the pages `behind` it (Results, say), or from a link with nothing of
+ * ours behind it (none), so Back and a Delete have somewhere to go.
  */
 function openCard(
   lead: LeadDetail,
   more: Record<string, unknown> = {},
-  { from = null }: { from?: string | null } = {},
+  { behind = [] }: { behind?: string[] } = {},
 ) {
   const calls = answer(lead, more)
-  const card = `/leads/${FULL_LEAD_ID}`
   const rendered = renderWithProviders(
     <Routes>
       <Route path="/leads/:leadId" element={<LeadPage />} />
       <Route path="/results" element={<p>The Results list</p>} />
+      <Route path="/start" element={<p>Where they started</p>} />
     </Routes>,
-    { initialEntries: from === null ? [card] : [from, card] },
+    { initialEntries: [...behind, `/leads/${FULL_LEAD_ID}`] },
   )
   return { ...rendered, calls }
 }
@@ -192,11 +194,11 @@ describe("the card's Delete (PLAN-V34 T4-3, choices 8 to 10)", () => {
     toast.dismiss()
   })
 
-  it('deletes at once, with no box, then goes back, and Undo brings the lead back', async () => {
+  it('deletes at once, with no box, goes back, and its Undo still works once the card has gone', async () => {
     const { user, calls } = openCard(
       fullLead({ status: 'new' }),
       { [DELETE]: deleted(), [UNDO]: { restored: 1 } },
-      { from: '/results' },
+      { behind: ['/results'] },
     )
     const group = await screen.findByRole('group', { name: 'Actions' })
     await user.click(within(group).getByRole('button', { name: 'Delete' }))
@@ -205,10 +207,9 @@ describe("the card's Delete (PLAN-V34 T4-3, choices 8 to 10)", () => {
     expect(calls.filter((call) => call.path === DELETE)).toEqual([
       expect.objectContaining({ method: 'POST', body: { lead_ids: [FULL_LEAD_ID] } }),
     ])
-    const toast = await toastSaying('Lead deleted.')
-    expect(toast).not.toHaveTextContent('HubSpot')
-    // Back where the person came from.
+    // Back where the person came from: the card has gone, and its toast stays.
     expect(await screen.findByText('The Results list')).toBeInTheDocument()
+    const toast = await toastSaying('Lead deleted.')
     await user.click(within(toast).getByRole('button', { name: 'Undo' }))
     await waitFor(() => {
       expect(calls.filter((call) => call.path === UNDO)).toEqual([
@@ -218,6 +219,27 @@ describe("the card's Delete (PLAN-V34 T4-3, choices 8 to 10)", () => {
         }),
       ])
     })
+  })
+
+  it('takes a person nowhere when they left the card before the answer came', async () => {
+    let answerNow: (response: Response) => void = () => undefined
+    const late = new Promise<Response>((resolve) => {
+      answerNow = resolve
+    })
+    const { user } = openCard(
+      fullLead({ status: 'new' }),
+      { [DELETE]: () => late },
+      { behind: ['/start', '/results'] },
+    )
+    const group = await screen.findByRole('group', { name: 'Actions' })
+    await user.click(within(group).getByRole('button', { name: 'Delete' }))
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByText('The Results list')).toBeInTheDocument()
+    answerNow(Response.json(deleted()))
+    // The toast still comes, with its Undo, and the person stays where they went.
+    expect(await toastSaying('Lead deleted.')).toBeInTheDocument()
+    expect(screen.getByText('The Results list')).toBeInTheDocument()
+    expect(screen.queryByText('Where they started')).toBeNull()
   })
 
   it('says a lead in HubSpot stays there, and goes to Results when opened from a link', async () => {
@@ -254,11 +276,25 @@ describe("the card's Delete (PLAN-V34 T4-3, choices 8 to 10)", () => {
   })
 
   it('marks a deleted card, opened by its id, and has no Delete on it', async () => {
-    openCard(fullLead({ status: 'new', deleted_at: DELETED_AT }))
+    openCard(fullLead({ status: 'new', deleted_at: DELETED_AT, reset_at: '2026-12-02T23:30:00Z' }))
     const group = await screen.findByRole('group', { name: 'Actions' })
     expect(within(group).queryByRole('button', { name: 'Delete' })).toBeNull()
-    const header = document.querySelector<HTMLElement>('[data-slot="page-header"]')
-    expect(within(header as HTMLElement).getByText('Deleted')).toBeInTheDocument()
+    const header = document.querySelector<HTMLElement>('[data-slot="page-header"]') as HTMLElement
+    // Results' own marks, each with its icon; a Reset's says its day, in place of Test set.
+    for (const words of ['Deleted', 'Reset 3 Dec']) {
+      expect(within(header).getByText(words).querySelector('svg')).not.toBeNull()
+    }
+    expect(within(header).queryByText('Test set')).toBeNull()
+  })
+
+  it('goes to Results after a tab change on a page opened from a link, by Back or Delete', async () => {
+    const { user } = openCard(fullLead({ status: 'new' }), { [DELETE]: deleted() })
+    await user.click(await screen.findByRole('tab', { name: 'Who to call' }))
+    // The tab took the page's place in the history: still nothing of ours is behind it.
+    expect(screen.getByRole('link', { name: 'Back to Results' })).toBeInTheDocument()
+    const group = screen.getByRole('group', { name: 'Actions' })
+    await user.click(within(group).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('The Results list')).toBeInTheDocument()
   })
 
   it("closes Results' side panel after a Delete", async () => {

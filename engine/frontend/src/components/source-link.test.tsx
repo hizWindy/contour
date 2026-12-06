@@ -14,6 +14,19 @@ describe('the source link', () => {
     expect(link).toHaveClass('inline-flex', 'items-center', 'touch:min-h-11')
   })
 
+  it('cuts a long part short on one line, or lets it wrap in a narrow column (T4-6)', () => {
+    const href = 'https://www.linkedin.com/company/55555'
+    const { unmount } = render(<SourceLink href={href} label="Company page" />)
+    expect(screen.getByRole('link').querySelectorAll('.truncate')).toHaveLength(2)
+    unmount()
+
+    render(<SourceLink href={href} label="Company page" wrap />)
+    const link = screen.getByRole('link')
+    expect(link).toHaveClass('flex-wrap')
+    expect(link.querySelector('.truncate')).toBeNull()
+    expect(link).toHaveTextContent(/^Company page\(linkedin\.com\) \(opens in a new tab\)$/)
+  })
+
   it('shows an address that is not a web page as text, never as a link', () => {
     render(<SourceLink href="javascript:alert(1)" />)
 
