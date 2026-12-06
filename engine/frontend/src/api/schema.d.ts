@@ -3679,6 +3679,71 @@ export interface components {
             tasks: components["schemas"]["AITaskOut"][];
         };
         /**
+         * AbnFacts
+         * @description The company's record on ABN Lookup, for the lead card's Facts (PLAN-V34 T6-2): "Trading
+         *     since 2009 · 17 years · ABN Lookup".
+         */
+        AbnFacts: {
+            /**
+             * Entity Type
+             * @description The kind of entity, as ABN Lookup words it, like Australian Private Company
+             */
+            entity_type: string | null;
+            /**
+             * How Found
+             * @description own_site: a page of the company's own website shows the ABN (`source_url`). name_search: ABN Lookup's search by name found one ABN with the same name as the lead ('Pty Ltd', case and punctuation aside) in the lead's state.
+             * @enum {string}
+             */
+            how_found: "own_site" | "name_search";
+            /**
+             * Name Differs
+             * @description True when the official name isn't the lead's name ('Pty Ltd', case and punctuation aside), so the card's Check says ABN Lookup's name
+             */
+            name_differs: boolean;
+            /**
+             * Number
+             * @description The ABN: 11 digits, no spaces, like 51824753556
+             */
+            number: string;
+            /**
+             * Official Name
+             * @description The official (entity) name, as ABN Lookup writes it, often in capitals, like NORTHWIND ADVISORY PTY LTD
+             */
+            official_name: string;
+            /**
+             * Read At
+             * Format: date-time
+             * @description When ABN Lookup was asked. A saved answer keeps its own.
+             */
+            read_at: string;
+            /**
+             * Source Url
+             * @description The company's own page that shows the ABN. Empty for a name search.
+             */
+            source_url: string | null;
+            /**
+             * State
+             * @description The state of its main business location, like VIC. Empty when not known.
+             */
+            state: string | null;
+            /**
+             * Status
+             * @description active or cancelled. A cancelled ABN is not trading, and the card says so.
+             * @enum {string}
+             */
+            status: "active" | "cancelled";
+            /**
+             * Status Since
+             * @description When the status began. For an active ABN, the day it became active (the year in 'Trading since 2009'); for a cancelled one, the day it was cancelled. Empty when ABN Lookup gave no day.
+             */
+            status_since: string | null;
+            /**
+             * Years Trading
+             * @description Whole years from `status_since` to the day of the research, like 17. Only for an active ABN: empty for a cancelled one, or with no day.
+             */
+            years_trading: number | null;
+        };
+        /**
          * AccountPickOut
          * @description One company worth a call this month.
          */
@@ -9935,6 +10000,8 @@ export interface components {
         };
         /** LeadCard */
         LeadCard: {
+            /** @description The company's record on ABN Lookup (PLAN-V34 T6-2, choice 41), for Facts' 'Trading since 2009 · 17 years · ABN Lookup': the ABN, the official name, active or cancelled and since when, the years trading (an active ABN only), the entity type and the state, how the ABN was found (a page of the company's own site, or a search by name that found the same name in the lead's state), and whether the official name differs from the lead's (the card's Check). Empty means Not known: ABN Lookup is off (no key), no sure ABN was found, or it didn't answer (then a line in `problems` says so). Empty for a card made before it. It changes no score and no result. */
+            abn?: components["schemas"]["AbnFacts"] | null;
             /**
              * Band
              * @description Before PLAN-V16 T1-6: research_first, investigate or nurture. Empty for a card made after it: it has a tier.
@@ -10160,6 +10227,8 @@ export interface components {
          * @description The full lead card, and what a person has done with the lead.
          */
         LeadDetail: {
+            /** @description The company's record on ABN Lookup (PLAN-V34 T6-2, choice 41), for Facts' 'Trading since 2009 · 17 years · ABN Lookup': the ABN, the official name, active or cancelled and since when, the years trading (an active ABN only), the entity type and the state, how the ABN was found (a page of the company's own site, or a search by name that found the same name in the lead's state), and whether the official name differs from the lead's (the card's Check). Empty means Not known: ABN Lookup is off (no key), no sure ABN was found, or it didn't answer (then a line in `problems` says so). Empty for a card made before it. It changes no score and no result. */
+            abn?: components["schemas"]["AbnFacts"] | null;
             /**
              * Band
              * @description Before PLAN-V16 T1-6: research_first, investigate or nurture. Empty for a card made after it: it has a tier.

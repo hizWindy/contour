@@ -24,7 +24,8 @@ The steps, in order:
    growth numbers go on the card and may add the fast growth sign (`coresignal_company.py`). It
    comes after the HubSpot match, so a HubSpot company's website is never sent while that waits
    for Levi's OK (core/coresignal/privacy.py): its saved numbers are used, free. Apply the rules
-   and the score.
+   and the score. Then, while ABN Lookup has its GUID (PLAN-V34 T6-2, core/abn), the company's
+   ABN record for the card's Facts: free, after the judging, so it changes no score and no result.
 6. Why now (PLAN-V12, while `why_now_enabled` is on): for a Pass, a Watch or a Director review,
    one short Claude request with no web search writes why to call now (apps/lead_finder/why.py).
    It comes after the judging, so it never changes the result or the score. Then save the card,
@@ -46,7 +47,7 @@ What a run relies on:
   The same goes for Signal Hire: the transaction ends before it is asked.
 - A failure at Signal Hire is a line in the problems. It never stops a lead or a run
   (apps/lead_finder/headcount.py, signalhire_company.py). The same goes for the property tools'
-  lookup, and no connection is held while it reads a site, and for Core Signal.
+  lookup, and no connection is held while it reads a site, and for Core Signal and ABN Lookup.
 """
 
 import asyncio
@@ -194,6 +195,9 @@ from apps.lead_finder.sourcing import (
 )
 from apps.lead_finder.tables import LIMITS, Lead, clip, company_key
 from apps.lead_finder.why import WhyNow, WhySkipped, why_skip, write_why_now
+from core.abn.client import AbnLookup, get_abn_lookup
+from core.abn.lookup import AbnAsk, AbnFacts, look_up_abn
+from core.abn.numbers import state_of
 from core.ai_tasks import AITaskSettings, TaskClaude, ai_task_settings
 from core.api.models import optional_in_types
 from core.claude.budget import Budget, BudgetSpent
@@ -353,9 +357,9 @@ class ResearchCost(BaseModel):
 
 
 # PLAN-V29 T2-3's growth numbers, PLAN-V30's growth_problem and growth_state, PLAN-V32's
-# who_they_are and PLAN-V34's Core Signal details are left out of `required` in the website's
-# types, so its test cards, written before them, still type-check. The API always sends them.
-# `LeadDetail` (schemas.py) adds its own to these.
+# who_they_are and PLAN-V34's Core Signal details, people and ABN Lookup's record are left out of
+# `required` in the website's types, so its test cards, written before them, still type-check.
+# The API always sends them. `LeadDetail` (schemas.py) adds its own to these.
 CARD_ADDED: Final = (
     "growth",
     "growth_problem",
@@ -364,6 +368,7 @@ CARD_ADDED: Final = (
     "coresignal_company",
     "signalhire_movers",
     "people",
+    "abn",
 )
 
 
@@ -475,6 +480,17 @@ class LeadCard(BaseModel):
         "job title and since when). The phone and email are the company's own, never a "
         "person's, and never go to Claude. Empty unless Core Signal is on and its record is this "
         "company's, and for a card made before it.",
+    )
+    abn: AbnFacts | None = Field(
+        default=None,
+        description="The company's record on ABN Lookup (PLAN-V34 T6-2, choice 41), for Facts' "
+        "'Trading since 2009 · 17 years · ABN Lookup': the ABN, the official name, active or "
+        "cancelled and since when, the years trading (an active ABN only), the entity type and "
+        "the state, how the ABN was found (a page of the company's own site, or a search by "
+        "name that found the same name in the lead's state), and whether the official name "
+        "differs from the lead's (the card's Check). Empty means Not known: ABN Lookup is off (no "
+        "key), no sure ABN was found, or it didn't answer (then a line in `problems` says so). "
+        "Empty for a card made before it. It changes no score and no result.",
     )
     fact_sources: list[FactSource] = Field(
         default_factory=list,
@@ -711,10 +727,11 @@ async def research_company(
     context: ResearchContext | None = None,
     signalhire: SignalHire | None = None,
     coresignal: CoreSignal | None = None,
+    abn: AbnLookup | None = None,
 ) -> LeadCard:
-    """Researches one company. `signalhire` and `coresignal` are for tests: fakes that answer from
-    saved samples. Without them, each client is made from the settings when there is a key (none
-    when there isn't)."""
+    """Researches one company. `signalhire`, `coresignal` and `abn` are for tests: fakes that
+    answer from saved samples. Without them, each client is made from the settings when there is
+    a key (none when there isn't)."""
     context = context or ResearchContext()
     now = datetime.now(UTC)
     key = company_key(request.company)
@@ -777,10 +794,10 @@ async def research_company(
         await _save_notes(session, embedder, job)
         await session.commit()
 
-    # 5. HubSpot, rules, score. 6. Why now (PLAN-V12): after the judging, so it never changes the
-    # result or the score. Then save.
+    # 5. HubSpot, rules, score, then ABN Lookup's record. 6. Why now (PLAN-V12): after the
+    # judging, so it never changes the result or the score. Then save.
     card, hubspot, place, metro, profile_text = await _judge_and_card(
-        session, embedder, job, facts, dropped, covered, now, signalhire, coresignal
+        session, embedder, job, facts, dropped, covered, now, signalhire, coresignal, abn=abn
     )
     card = await _why_now(session, job, claude, card)
     await _save(session, embedder, job, card, hubspot, key, place, metro, profile_text)
@@ -1113,9 +1130,12 @@ async def _judge_and_card(
     now: datetime,
     signalhire: SignalHire | None,
     coresignal: CoreSignal | None,
+    *,
+    abn: AbnLookup | None = None,
 ) -> tuple[LeadCard, HubSpotMatch, str | None, str | None, str]:
-    """Step 5 before the save: the other sources, the rules and the score, and the card.
-    Returns the card, the HubSpot match, the place, the metro city and the profile text."""
+    """Step 5 before the save: the other sources, the rules and the score, ABN Lookup's record,
+    and the card. Returns the card, the HubSpot match, the place, the metro city and the profile
+    text."""
     request, rules, settings, context = job.request, job.rules, job.settings, job.context
     place = facts.city.value if isinstance(facts.city.value, str) else request.city
     metro = city_of(place, rules) if place else None
@@ -1188,6 +1208,8 @@ async def _judge_and_card(
     verdict = mark_search_signs(
         judge(facts, hubspot, rules, job.today, headcount=growth_headcount(growth)), from_search
     )
+    # ABN Lookup's record (PLAN-V34 T6-2): after the judging, so it changes no score and no result
+    abn_facts = await _abn_step(session, job, facts, (metro, place), website, abn, now)
     headcount = headcount_of(facts, rules)
     card = LeadCard(
         id=job.id,
@@ -1217,6 +1239,7 @@ async def _judge_and_card(
         signalhire_company=details,
         growth=growth,
         coresignal_company=step.company,
+        abn=abn_facts,
         fact_sources=sources,
         dropped=dropped,
         problems=job.problems,
@@ -1715,6 +1738,50 @@ async def _growth_step(
     finally:
         if owned is not None:
             await owned.aclose()
+
+
+async def _abn_step(
+    session: AsyncSession,
+    job: Job,
+    facts: CompanyFacts,
+    places: tuple[str | None, ...],
+    website: str | None,
+    given: AbnLookup | None,
+    now: datetime,
+) -> AbnFacts | None:
+    """The company's ABN record for the card (PLAN-V34 T6-2, choice 41; core/abn/lookup.py): an
+    ABN that a page of the company's own website shows in the research's notes first, else a
+    search by name taken only with the same name in the lead's state. Anything else is None, "Not
+    known". Free, with a short time limit, and saved for a month.
+
+    Only while ABN Lookup has its GUID (or a fake): else nothing is asked. Nothing for a company
+    too small to research, or for a lead saved after an error: like Core Signal, neither asks
+    anyone. A HubSpot company's name goes to ABN Lookup only where it may go to Claude (Levi's
+    OK, `hubspot_name_may_go`); an ABN alone always may. It comes after the judging, so it changes
+    no score and no result. Whatever goes wrong is a line in the card's problems: the lead is
+    still saved, and no database connection waits on ABN Lookup."""
+    if job.no_signalhire or job.too_small is not None:
+        return None
+    owned = None if given is not None else get_abn_lookup(job.settings)  # closed below
+    client: AbnLookup | None = given if given is not None else owned
+    if client is None:  # no GUID: ABN Lookup is off
+        return None
+    names = tuple(dict.fromkeys(name for name in (facts.name, job.company) if name))
+    ask = AbnAsk(
+        names=names,
+        state=next((state for state in map(state_of, places) if state is not None), None),
+        website=website,
+        pages=tuple((note.url, note.claim) for note in job.notes),
+        may_search=hubspot_name_may_go(job.context.origin, job.settings),
+    )
+    try:
+        outcome = await look_up_abn(client, session, ask, now=now, today=job.today)
+    finally:
+        if owned is not None:
+            await owned.aclose()
+    if outcome.problem is not None:
+        job.problems.append(outcome.problem)
+    return outcome.facts
 
 
 async def _too_small(session: AsyncSession, job: Job, given: SignalHire | None) -> str | None:

@@ -21,6 +21,7 @@ from apps.companies.deals.visibility import DealAccess
 from apps.companies.research import reports as research_reports
 from apps.companies.research import store as research_store
 from apps.companies.research.keys import Company
+from core.abn.client import get_abn_lookup
 from core.api.deps import claude_dependency
 from core.company_leads import CompanyReport
 from core.config import Settings, get_settings
@@ -97,7 +98,7 @@ def test_runs_and_the_research_route_use_the_fake_claude() -> None:
 @pytest.mark.usefixtures("settings_restored")
 def test_no_key_for_a_real_service_survives_into_the_fake_backend() -> None:
     """Whatever engine/.env holds, a run on the fake backend reaches neither Claude nor Signal
-    Hire, nor Core Signal (PLAN-V29 T2-3)."""
+    Hire, nor Core Signal (PLAN-V29 T2-3), nor ABN Lookup (PLAN-V34 T6-2)."""
     use_e2e_database()
 
     assert os.environ["ANTHROPIC_API_KEY"] == ""
@@ -105,6 +106,8 @@ def test_no_key_for_a_real_service_survives_into_the_fake_backend() -> None:
     assert get_signalhire(get_settings()) is None  # so no client can be made, even if it is on
     assert os.environ["CORESIGNAL_API_KEY"] == ""
     assert get_coresignal(get_settings()) is None
+    assert os.environ["ABN_LOOKUP_GUID"] == ""
+    assert get_abn_lookup(get_settings()) is None
 
 
 @pytest.mark.integration

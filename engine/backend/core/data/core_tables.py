@@ -552,4 +552,23 @@ CORE_TABLES: Final = (
         search=("company", "kind", "status"),
         newest="at",
     ),
+    # PLAN-V34 T6-2: ABN Lookup's answers, each used for a month. Public register data only.
+    DataTable(
+        "core.abn_lookups",
+        "ABN Lookup answers",
+        SOURCES,
+        (
+            C("read_at", "Read"),
+            C("kind", "Kind"),
+            C("asked", "Asked"),
+            C("abn", "ABN"),
+            C("name", "Official name"),
+            C("status", "Status"),
+            C("status_since", "Since"),
+            C("entity_type", "Entity type"),
+            C("state", "State"),
+        ),
+        search=("asked", "abn", "name"),
+        newest="read_at",
+    ),
 )

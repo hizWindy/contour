@@ -398,9 +398,10 @@ class LeadDetail(LeadCard):
 
     # PLAN-V29 T1-4's reason, the card's own (`CARD_ADDED`: its growth numbers, PLAN-V30's
     # growth_problem and growth_state, PLAN-V32's who_they_are and PLAN-V34's Core Signal
-    # details), and PLAN-V34's tiers, reset_at and deleted_at are left out of `required` in the
-    # website's types, so the website's own cards, written before them, still type-check. The API
-    # always sends them. (This replaces the card's own `json_schema_extra`.)
+    # details, people and ABN Lookup's record), and PLAN-V34's tiers, reset_at and deleted_at are
+    # left out of `required` in the website's types, so the website's own cards, written before
+    # them, still type-check. The API always sends them. (This replaces the card's own
+    # `json_schema_extra`.)
     model_config = ConfigDict(
         json_schema_extra=optional_in_types(
             "useful_reason", *CARD_ADDED, "tiers", "reset_at", "deleted_at"
