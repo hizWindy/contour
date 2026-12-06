@@ -176,12 +176,10 @@ const INVENTORY = {
     variant: 'growthNone',
   },
   'facts.open_roles': { probe: /As of 28 Nov 2026/, places: ['size'] },
-  'facts.growth_plan': { probe: /Will need about 800 m²/, places: ['facts'] },
-  'facts.size_needed_m2': {
-    partOf: 'facts.growth_plan',
-    why: 'The size in "Will need about 800 m²".',
-  },
-  'facts.growth_by': { probe: /by mid-2028/, places: ['facts'] },
+  'facts.growth_plan': { probe: /\bGrowing\b/, places: ['facts'] },
+  // The space it will need, and by when, are What to pitch's (T6-3, choice 43).
+  'facts.size_needed_m2': { probe: /About 800 m²/, places: ['size'] },
+  'facts.growth_by': { probe: /by mid-2028/, places: ['size'] },
 
   // The office
   'office.address': { probe: /140 St Georges Terrace/, places: ['size'] },
@@ -202,7 +200,7 @@ const INVENTORY = {
   fitout_aud: { probe: /A\$825,000/, places: ['size'], variant: 'noWhyNow' },
   property: { probe: /Signed a ten-year lease on level 9/, places: ['size'] },
   'facts.office_since': { probe: /2015-03/, places: ['size'] },
-  'facts.last_fitout': { probe: /2019-08/, places: ['size'] },
+  'facts.last_fitout': { probe: /August 2019/, places: ['size'] },
 
   // The facts
   'facts.name': { probe: /Northwind Holdings Pty Ltd/, places: ['facts'] },

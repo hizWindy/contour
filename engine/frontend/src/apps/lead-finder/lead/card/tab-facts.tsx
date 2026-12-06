@@ -2,12 +2,12 @@
  * The Facts tab (PLAN-V34 T4-4, choice 26): each fact with how sure it is, where it came from
  * and what the other sources said; the flags where sources disagree; the numbers HubSpot and
  * Signal Hire filled in; Signal Hire's own record of the company; and who they are, in the
- * research's words. The staff, the open roles and the office's facts are on Size and office, so
- * each is said once.
+ * research's words. The staff, the open roles, the office's facts and the space it will need are on
+ * Size and office, so each is said once.
  */
 import type { LeadDetail, Schemas } from '@/api/types'
 import { SourceLink } from '@/components/source-link'
-import { formatDate, formatM2, formatNumber } from '@/lib/format'
+import { formatDate, formatNumber } from '@/lib/format'
 import { FactRow, FactTable, SourceFlags } from './fact-table'
 import { Section, TabColumns } from './parts'
 import { sourceOf, websiteHref, yesNo, type Fact } from './words'
@@ -34,7 +34,6 @@ function FromSource({ title, notes }: { title: string; notes: string[] }) {
 function Facts({ lead }: { lead: LeadDetail }) {
   const facts = lead.facts
   const nameEntry = sourceOf(lead, 'name')
-  const needed = typeof facts.size_needed_m2.value === 'number' ? facts.size_needed_m2.value : null
   const text = (fact: Fact): string =>
     typeof fact.value === 'string' && fact.value !== '' ? fact.value : 'Not known'
   return (
@@ -93,16 +92,9 @@ function Facts({ lead }: { lead: LeadDetail }) {
           value={text(facts.expected_move)}
           fact={facts.expected_move}
         />
+        {/* The space it will need, and by when, are What to pitch's (PLAN-V34 T6-3, choice 43). */}
         {facts.growth_plan.value === true ? (
-          <FactRow
-            label="Growing"
-            value={
-              needed === null
-                ? 'Yes'
-                : `Will need about ${formatM2(needed)}${facts.growth_by.value ? ` by ${String(facts.growth_by.value)}` : ''}`
-            }
-            fact={facts.growth_plan}
-          />
+          <FactRow label="Growing" value="Yes" fact={facts.growth_plan} />
         ) : null}
       </FactTable>
       <FromSource title="From HubSpot" notes={lead.from_hubspot} />

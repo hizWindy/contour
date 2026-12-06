@@ -427,12 +427,16 @@ describe('the lead page', () => {
       within(factsTab).getByText(/Staff in Melbourne: 60 on LinkedIn, from HubSpot/),
     ).toBeInTheDocument()
     const facts = within(factsTab).getByRole('table', { name: /Facts about Acme Software/ })
-    expect(within(facts).getByText('Will need about 1,500 m² by 2027-06')).toBeInTheDocument()
-    // The office's own facts are on Size and office (PLAN-V34 T4-4).
+    const growing = within(facts).getByRole('rowheader', { name: 'Growing' })
+    expect(growing.closest('tr')).toHaveTextContent(/^GrowingYes/)
+    // The office's own facts are on Size and office (PLAN-V34 T4-4), and the space it will need
+    // and the last fitout, with how long ago, are What to pitch's (T6-3).
     const size = await openTab(user, 'Size and office')
     const office = within(size).getByRole('table', { name: /The office of Acme Software/ })
     expect(within(office).getByText('2016')).toBeInTheDocument()
-    expect(within(office).getByText('2024-05')).toBeInTheDocument()
+    const pitch = within(size).getByRole('table', { name: /What to pitch to Acme Software/ })
+    expect(within(pitch).getByText('About 1,500 m² by 2027-06')).toBeInTheDocument()
+    expect(within(pitch).getByText(/^May 2024, \d+ years? ago$/)).toBeInTheDocument()
   })
 
   it('shows the staff number Signal Hire filled in, with its note as text and no link', async () => {

@@ -12,7 +12,8 @@
  * - The page that shows the card keeps the open tab (`tab` and `onTabChange`): the lead page in
  *   its address (`?tab=who`, choice 28), the side panel while it moves from lead to lead, so a
  *   person can compare the same tab across leads. Without them, the card keeps its own.
- * - The strip's "4 people to call →" opens Who to call, and brings its tab into view.
+ * - The strip's "4 people to call →" opens Who to call, and brings its tab into view. A part inside
+ *   a tab opens another the same way (`useOpenTab`), like Size and office's "Look-alikes →".
  *
  * Every text came from a web page or from Claude, so all of it is rendered as plain text, and every
  * link goes through `SourceLink` (http and https only, opens in a new tab, shows the host).
@@ -29,7 +30,7 @@ import { ScoreTab } from './card/tab-score'
 import { SizeTab } from './card/tab-size'
 import { WhyCallNowTab } from './card/tab-why'
 import { WhoToCallTab } from './card/tab-who'
-import { CARD_TABS, cardTab, FIRST_TAB, type CardTabId } from './card/tabs'
+import { CARD_TABS, cardTab, FIRST_TAB, OpenTab, type CardTabId } from './card/tabs'
 import { Warnings } from './card/warnings'
 
 const BODIES: Record<CardTabId, ComponentType<{ lead: LeadDetail }>> = {
@@ -65,56 +66,64 @@ export function LeadCardView({ lead, tab, onTabChange }: LeadCardViewProps) {
     setOpen(next)
     onTabChange?.(next)
   }
-  const openWho = (): void => {
-    change('who')
+  /** Opens a tab from a link on the card, like the strip's "4 people to call →". */
+  const openTab = (next: CardTabId): void => {
+    change(next)
     // The tabs may be below the screen, on a phone or in the side panel: bring them up, and put
     // the keyboard on the tab that opened.
     list.current?.scrollIntoView({ block: 'start' })
-    triggers.current.who?.focus({ preventScroll: true })
+    triggers.current[next]?.focus({ preventScroll: true })
   }
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4">
-        <Warnings lead={lead} />
-        <Strip lead={lead} onOpenWho={openWho} />
-        <Actions lead={lead} />
-      </div>
-      <Tabs
-        value={open}
-        onValueChange={(next) => {
-          change(cardTab(next))
-        }}
-        className="flex-col gap-4"
-      >
-        {/* One row that scrolls sideways when the screen is too narrow, never two rows. */}
-        <TabsList
-          ref={list}
-          aria-label="Lead details"
-          className="w-full scroll-mt-20 justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] touch:h-11 [&::-webkit-scrollbar]:hidden"
+    <OpenTab value={openTab}>
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4">
+          <Warnings lead={lead} />
+          <Strip
+            lead={lead}
+            onOpenWho={() => {
+              openTab('who')
+            }}
+          />
+          <Actions lead={lead} />
+        </div>
+        <Tabs
+          value={open}
+          onValueChange={(next) => {
+            change(cardTab(next))
+          }}
+          className="flex-col gap-4"
         >
-          {CARD_TABS.map((item) => (
-            <TabsTrigger
-              key={item.id}
-              ref={(element) => {
-                triggers.current[item.id] = element
-              }}
-              value={item.id}
-              className="flex-none touch:min-h-11 focus-visible:outline-offset-[-2px]"
-            >
-              {item.label}
-              <TabIndicator group="lead-card-tabs" active={open === item.id} />
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        {CARD_TABS.map(({ id }) => {
-          const Body = BODIES[id]
-          return (
-            <TabsContent key={id} value={id} className="min-w-0">
-              <Body lead={lead} />
-            </TabsContent>
-          )
-        })}
-      </Tabs>
-    </div>
+          {/* One row that scrolls sideways when the screen is too narrow, never two rows. */}
+          <TabsList
+            ref={list}
+            aria-label="Lead details"
+            className="w-full scroll-mt-20 justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] touch:h-11 [&::-webkit-scrollbar]:hidden"
+          >
+            {CARD_TABS.map((item) => (
+              <TabsTrigger
+                key={item.id}
+                ref={(element) => {
+                  triggers.current[item.id] = element
+                }}
+                value={item.id}
+                className="flex-none touch:min-h-11 focus-visible:outline-offset-[-2px]"
+              >
+                {item.label}
+                <TabIndicator group="lead-card-tabs" active={open === item.id} />
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {CARD_TABS.map(({ id }) => {
+            const Body = BODIES[id]
+            return (
+              <TabsContent key={id} value={id} className="min-w-0">
+                <Body lead={lead} />
+              </TabsContent>
+            )
+          })}
+        </Tabs>
+      </div>
+    </OpenTab>
   )
 }

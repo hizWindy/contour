@@ -7,8 +7,10 @@
  * - Growth: Core Signal's numbers (the same part as the company page's: the line, the headcount
  *   note and "Show the months"), and the open roles the careers page lists.
  * - Office: the office now against the space needed in 2 years, as two bars, at about 10 m² a
- *   person; the score's size and the fitout's worth; Claude's own size when the bars don't use
- *   it; and how long it has been at the address.
+ *   person; Claude's own size when the bars and the job's size don't use it; and how long it has
+ *   been at the address.
+ * - What to pitch (./what-to-pitch.tsx, PLAN-V34 T6-3): the last fitout and how long ago, the
+ *   space the company says it will need, the job's size and worth, and Contour's most alike job.
  * - Property record: the current office, each tool's records, and the tools that were off.
  *
  * Every text came from a web page, a tool or Claude, so all of it is plain text, and every link
@@ -16,13 +18,12 @@
  */
 import type { LeadDetail, Schemas } from '@/api/types'
 import { GROWTH_TITLE, GrowthPart, growthOfLead } from '@/components/growth'
-import { Money } from '@/components/money'
 import { formatDate, formatM2, formatNumber, formatStaff } from '@/lib/format'
 import { FactRow, FactTable, SourceFlags } from './fact-table'
 import { Section, TabColumns } from './parts'
 import { PropertySection } from './property'
 import { NOT_KNOWN_YET, officeSize } from './top-words'
-import { WhyLine } from './why-now'
+import { WhatToPitch } from './what-to-pitch'
 import { sourceOf, type Fact } from './words'
 
 /** The m² a person the space is worked out at (the rules' `size.m2_per_staff`). */
@@ -148,12 +149,12 @@ function OfficeSection({ lead }: { lead: LeadDetail }) {
   const staffNeed = lead.space?.now_m2 ?? null
   const most = Math.max(now?.m2 ?? 0, needed ?? 0)
   const facts = lead.facts
-  const why = lead.why_now
-  // Claude's own size, when neither the bars nor Why now's size line already say it.
+  // Claude's own size, when neither the bars nor Why now's size line (What to pitch's size and
+  // worth) already say it.
   const claude =
     typeof facts.office_m2.value === 'number' &&
     now?.source !== 'Claude' &&
-    why?.size.basis !== 'research'
+    lead.why_now?.size.basis !== 'research'
       ? facts.office_m2.value
       : null
   return (
@@ -193,19 +194,7 @@ function OfficeSection({ lead }: { lead: LeadDetail }) {
           ) : null}
         </div>
       )}
-      {why ? (
-        <div className="flex flex-col gap-0.5">
-          <p className="font-semibold">Size and worth</p>
-          <WhyLine line={why.size} />
-        </div>
-      ) : lead.fitout_aud ? (
-        <p>
-          <span className="font-semibold">Fitout worth: </span>
-          <Money value={lead.fitout_aud} currency="AUD" decimals={0} about />, at the minimum rate
-          per m².
-        </p>
-      ) : null}
-      <SourceFlags lead={lead} facts={['office_m2', 'office_since', 'last_fitout', 'lease_end']} />
+      <SourceFlags lead={lead} facts={['office_m2', 'office_since', 'lease_end']} />
       <FactTable caption={`The office of ${lead.company}, with sources`}>
         {claude !== null ? (
           <FactRow
@@ -220,12 +209,6 @@ function OfficeSection({ lead }: { lead: LeadDetail }) {
           value={text(facts.office_since)}
           fact={facts.office_since}
           entry={sourceOf(lead, 'office_since')}
-        />
-        <FactRow
-          label="Last move or fitout"
-          value={text(facts.last_fitout)}
-          fact={facts.last_fitout}
-          entry={sourceOf(lead, 'last_fitout')}
         />
       </FactTable>
     </Section>
@@ -244,6 +227,7 @@ export function SizeTab({ lead }: { lead: LeadDetail }) {
       second={
         <>
           <OfficeSection lead={lead} />
+          <WhatToPitch lead={lead} />
           <PropertySection lead={lead} />
         </>
       }
