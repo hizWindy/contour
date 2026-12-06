@@ -1,8 +1,10 @@
 /**
  * The lead card in a side panel (a Sheet from the right), so the list stays in view behind it. Esc
- * or the close button closes it, and focus goes back to the list. The card also has its own page,
- * linked at the top, open on the same tab (PLAN-V34 T4-4). The panel keeps the open tab while it
- * moves from lead to lead, so a person can compare the same tab across leads.
+ * or the close button closes it, and focus goes back to the list: to the lead's own row
+ * (`rowOf`), as the panel opens in code, with Enter or a click on the row, and has no trigger for
+ * Radix to give it back to (PLAN-V34 T6-4's check found it on the page's body). The card also has
+ * its own page, linked at the top, open on the same tab (PLAN-V34 T4-4). The panel keeps the open
+ * tab while it moves from lead to lead, so a person can compare the same tab across leads.
  *
  * After a Delete it closes, and the list reads again without the lead (PLAN-V34 choice 9). The
  * list says where the keyboard goes then (`onDeleted`): the next row's name, as the lead's own row
@@ -62,9 +64,18 @@ export interface LeadPanelProps {
    * element the keyboard goes to once the panel has closed, or nothing for the usual place.
    */
   onDeleted?: (leadId: string) => HTMLElement | null | undefined
+  /** The lead's own row in the list, where the keyboard goes back to when the panel closes. */
+  rowOf?: (leadId: string) => HTMLElement | null | undefined
 }
 
-export function LeadPanel({ leadId, onClose, onOpenFullPage, rows, onDeleted }: LeadPanelProps) {
+export function LeadPanel({
+  leadId,
+  onClose,
+  onOpenFullPage,
+  rows,
+  onDeleted,
+  rowOf,
+}: LeadPanelProps) {
   // While the panel slides shut, it keeps showing the lead it had.
   const [shown, setShown] = useState(leadId)
   if (leadId !== null && leadId !== shown) {
@@ -92,7 +103,8 @@ export function LeadPanel({ leadId, onClose, onOpenFullPage, rows, onDeleted }: 
         // Full screen on a phone; wider on a laptop, where the card's strip needs the room.
         className="w-full gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl data-[side=right]:xl:max-w-3xl"
         onCloseAutoFocus={(event) => {
-          const next = focusAfter.current
+          // After a Delete, where the list says; else back to the lead's own row.
+          const next = focusAfter.current ?? (shown ? rowOf?.(shown) : null)
           focusAfter.current = null
           if (focusIfThere(next)) event.preventDefault()
         }}

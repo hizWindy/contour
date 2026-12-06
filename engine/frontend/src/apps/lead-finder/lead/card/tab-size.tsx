@@ -24,7 +24,7 @@ import { Section, TabColumns } from './parts'
 import { PropertySection } from './property'
 import { NOT_KNOWN_YET, officeSize } from './top-words'
 import { WhatToPitch } from './what-to-pitch'
-import { sourceOf, type Fact } from './words'
+import { sourceOf, whenWords, type Fact } from './words'
 
 /** The m² a person the space is worked out at (the rules' `size.m2_per_staff`). */
 const M2_A_PERSON = 10
@@ -204,9 +204,11 @@ function OfficeSection({ lead }: { lead: LeadDetail }) {
             entry={sourceOf(lead, 'office_m2')}
           />
         ) : null}
+        {/* "March 2015", like the office line. The property record's "How long" says the same
+            year, as the backend writes both from this fact. */}
         <FactRow
           label="At this address since"
-          value={text(facts.office_since)}
+          value={whenWords(facts.office_since.value) ?? text(facts.office_since)}
           fact={facts.office_since}
           entry={sourceOf(lead, 'office_since')}
         />

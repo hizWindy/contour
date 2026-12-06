@@ -202,7 +202,7 @@ const INVENTORY = {
   'office.floor': { probe: /Level 9/, places: ['size'] },
   'office.area_m2': { probe: /\b520 m²/, places: ['strip', 'size'] },
   'office.area_basis': { probe: /Confirmed, from Property Daily/, places: ['strip', 'size'] },
-  'office.since_words': { probe: /At this address since at least 2016/, places: ['size'] },
+  'office.since_words': { probe: /At this address since at least 2015/, places: ['size'] },
   'office.since': { partOf: 'office.since_words', why: 'The year in its words.' },
   'office.lease_end': { probe: /30 June 2028/, places: ['size'] },
   'office.lease_end_basis': { probe: /30 June 2028 confirmed/, places: ['size'] },
@@ -214,7 +214,7 @@ const INVENTORY = {
   space: { probe: /\b740 m²/, places: ['strip', 'size'] },
   fitout_aud: { probe: /A\$825,000/, places: ['size'], variant: 'noWhyNow' },
   property: { probe: /Signed a ten-year lease on level 9/, places: ['size'] },
-  'facts.office_since': { probe: /2015-03/, places: ['size'] },
+  'facts.office_since': { probe: /March 2015/, places: ['size'] },
   'facts.last_fitout': { probe: /August 2019/, places: ['size'] },
   // What to pitch (T6-3), with the last fitout, the space it will need and the worth.
   'facts.building': { probe: /Levels 9 and 10, Terrace Tower/, places: ['size'] },

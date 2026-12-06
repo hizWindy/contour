@@ -10,7 +10,7 @@
  * - **Delete** (PLAN-V34 choice 9): one lead goes at once, with Undo in its toast. Many leads get
  *   one box first, with how many are in HubSpot (they stay there), then Undo. Either way the focus
  *   goes to the line that says how many are ticked, as the ticks clear (the T1-6 check found it
- *   on the page's body).
+ *   on the page's body). So does a reject's; Cancel or Esc gives it back to Reject.
  *
  * The bar also says what the run found: its city, good leads, Watch and Drop, and the cost of each
  * good lead. A test set run or a reset run has none: it's test spend (PLAN-V34 choice 3).
@@ -233,6 +233,8 @@ export function ReviewBar({
         title={`Reject ${pluralise(selected.length, 'lead')}`}
         description="Pick why, so the rules can learn from it. The same reason goes on every ticked lead."
         pending={status.isPending}
+        // The ticks clear, so Reject greys out: the focus goes where a Delete's does.
+        focusAfter={afterDelete}
         onReject={(reason, note) => {
           status.mutate(
             {

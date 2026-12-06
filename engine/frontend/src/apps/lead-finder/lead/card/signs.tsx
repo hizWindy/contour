@@ -77,7 +77,8 @@ const WHEN_SIGNS = [
  * When to call (PLAN-V34 T6-3, choice 40): space the company lists for sublease, a fact with its
  * page; and whether the signs above have a return-to-office rule or a merger. Those two are signs
  * the rules already have, so their words and pages are said once, in the list above. A card
- * researched before the sublease question has no sublease line.
+ * researched before the sublease question says "Not known yet" for it: the backend sends the newer
+ * facts as unknown for every saved card (`NEWER_FACTS` in `fields.py`).
  */
 function WhenToCall({ lead }: { lead: LeadDetail }) {
   const sublease = lead.facts.sublease

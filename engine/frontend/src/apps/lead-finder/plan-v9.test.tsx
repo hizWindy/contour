@@ -268,6 +268,37 @@ describe('the review page (PLAN-V9 C3)', () => {
     expect(screen.getByText(/Sample Energy: It answered 500\./)).toBeInTheDocument()
   })
 
+  it('gives the focus back to Reject after Esc, and to the ticked line after a reject (PLAN-V34 T6-4)', async () => {
+    reviewApi(true)
+    const { user } = renderWithProviders(<ResultsPage />, { route: `/results?run_id=${RUN_ID}` })
+    const bar = await screen.findByRole('region', { name: "Review this run's leads" })
+    await user.click(await screen.findByRole('checkbox', { name: 'Tick Sample Energy' }))
+    const reject = within(bar).getByRole('button', { name: 'Reject' })
+    const closed = async (): Promise<void> => {
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      })
+    }
+
+    reject.focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('dialog', { name: 'Reject 1 lead' })
+    await user.keyboard('{Escape}')
+    await closed()
+    expect(reject).toHaveFocus()
+
+    await user.keyboard('{Enter}')
+    const dialog = await screen.findByRole('dialog', { name: 'Reject 1 lead' })
+    await user.click(within(dialog).getByRole('radio', { name: 'Wrong industry' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Reject' }))
+    await closed()
+    // The ticks clear, so Reject is greyed out: the focus goes where a Delete's does.
+    await waitFor(() => {
+      expect(within(bar).getByText('No lead ticked')).toHaveFocus()
+    })
+    expect(reject).toBeDisabled()
+  })
+
   it('shows no tick boxes on the plain results page', async () => {
     reviewApi(true)
     renderWithProviders(<ResultsPage />, { route: '/results' })

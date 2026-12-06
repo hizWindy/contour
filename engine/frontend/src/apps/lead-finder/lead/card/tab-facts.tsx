@@ -300,9 +300,10 @@ function asicName(url: string | null): string | null {
  * Can they pay (PLAN-V34 T6-3, choice 40): an insolvency or administration notice about the
  * company in the last 3 years, from ASIC's published notices: the answer and its source's name,
  * like "No insolvency notice in 3 years · ASIC", then the page's day, how sure it is and the
- * page. It changes no score or result yet. A card researched before the question has no part.
- * How long the company has traded is the facts table's ABN row (choice 41), with the other facts
- * that have a source and a page.
+ * page. It changes no score or result yet. A card researched before the question says "Not known
+ * yet": the backend sends the newer facts as unknown for every saved card (`NEWER_FACTS` in
+ * `fields.py`). How long the company has traded is the facts table's ABN row (choice 41), with the
+ * other facts that have a source and a page.
  */
 function CanTheyPay({ lead }: { lead: LeadDetail }) {
   const notice = lead.facts.insolvency_notice
