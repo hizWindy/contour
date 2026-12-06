@@ -16,11 +16,12 @@ Levi's source groups for them (2), the signs by sector group (3) and the signs b
 `make_slices(params, rules, sweep)` gives one slice for each city and sign in every sweep; the
 sweep only changes the searches its request suggests (`sweep_searches`).
 
-**Industries** (PLAN-V29 T2-2, choice 12, TBC with Levi, L4). Each of Levi's top industries a run
-picks (`params.industries`) is one more slice in each place, in sweep 1 only: its companies hiring
-the roles it hires when it grows (queries.yaml `industries`). The run's search cap still holds:
-when the industries don't all fit it, `within_search_cap` keeps the first ones in the rules' order
-and says which it left out. The signs always come first.
+**Industries** (PLAN-V29 T2-2, choice 12, TBC with Levi, L4). Each industry a run picks
+(`params.industries`: Levi's top 5, then ten more since PLAN-V34 T2-3) is one more slice in each
+place, in sweep 1 only: its companies hiring the roles it hires when it grows (queries.yaml
+`industries`). The run's search cap still holds: when the industries don't all fit it,
+`within_search_cap` keeps the first ones in the rules' order and says which it left out. The signs
+always come first.
 """
 
 import re

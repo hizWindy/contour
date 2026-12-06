@@ -139,6 +139,11 @@ discovery:
 # When they don't all fit the run's search cap, the plan keeps the first ones in this order.
 # The first three are hot_industry_growth's (Levi, 2 Nov). The last two are priority sectors that
 # are tier 1 in the Target Customer Profile and hire for a growing project pipeline (our choice).
+# PLAN-V34 T2-3 (choice 17, Al-khair, 6 Dec): ten more after Levi's five, in order of value, so a
+# search cap that cuts from the end cuts the weakest first. Levi hears of the 15 (L2). The priority
+# sectors in criteria.yaml don't change: the first six fit sectors already there, and the last four
+# have no sector until Levi says yes (L2), so a company they find scores by the sector its research
+# files it in, as today. Their words and roles are our first draft (TBC).
 industries:
   sign: fast_growth # hiring as it grows
   searches:
@@ -171,6 +176,54 @@ industries:
       words: technology or telecommunications
       sector: Technology and telecommunications
       roles: [software engineers, data engineers, network engineers, product managers]
+    # Al-khair's ten more (PLAN-V34 choice 17), best first
+    - id: insurance_finance
+      label: Insurance, super funds and mid-tier finance
+      words: insurance, superannuation or funds management
+      sector: Selected financial and corporate services
+      roles: [actuaries, underwriters, claims managers, risk and compliance analysts]
+    - id: professional_services # not legal: law firms are left out (exclusions in criteria.yaml)
+      label: Professional services and ESG consulting
+      words: accounting, consulting or ESG advisory
+      sector: Other corporate professional services
+      roles: [auditors, tax advisers, management consultants, sustainability analysts]
+    - id: ai_data
+      label: AI and data
+      words: AI or data analytics
+      sector: Technology and telecommunications
+      roles: [machine learning engineers, data scientists, data engineers, AI product managers]
+    - id: cyber_security
+      label: Cyber security
+      words: cyber security
+      sector: Technology and telecommunications
+      roles: [security analysts, security engineers, penetration testers, incident response analysts]
+    - id: data_centres
+      label: Data centres
+      words: data centre
+      sector: Technology and telecommunications
+      roles: [data centre engineers, critical facilities managers, electrical engineers, project managers]
+    - id: fintech_payments
+      label: Fintech and payments
+      words: fintech or payments
+      sector: Technology and telecommunications # or financial services: the code reads neither (TBC)
+      roles: [software engineers, payments specialists, risk and compliance analysts, product managers]
+    # The last four have no priority sector until Levi says yes (L2)
+    - id: clinical_medtech
+      label: Clinical research and medtech
+      words: clinical research or medtech
+      roles: [clinical research associates, regulatory affairs specialists, biomedical engineers, quality managers]
+    - id: shared_services # often in regional cities
+      label: Shared services and contact centres
+      words: shared services or contact centre
+      roles: [customer service consultants, contact centre team leaders, accounts payable officers, payroll officers]
+    - id: major_projects # like the building work for Brisbane's 2032 Olympic Games
+      label: Major projects, like the 2032 Olympic Games
+      words: major projects
+      roles: [project managers, quantity surveyors, town planners, cost managers]
+    - id: mets
+      label: Mining services and technology (METS)
+      words: mining equipment, technology and services
+      roles: [automation engineers, field service engineers, mining software developers, project engineers]
 
 # Watchlist: each company is searched from three angles: property, people and money, and then the
 # dampeners (PLAN-V16 T1-5). A lease and tenure run (Old offices on Start a run, PLAN-V11 C2) asks

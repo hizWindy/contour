@@ -1,13 +1,16 @@
-"""Levi's top industries and open roles (PLAN-V29 T2-2, choices 12 and 13, TBC with Levi, L4).
-Pure code with the rules, and a few runs on the test database with the fake Claude: free, and the
-same every time.
+"""Levi's top industries and open roles (PLAN-V29 T2-2, choices 12 and 13, TBC with Levi, L4), and
+Al-khair's ten more industries (PLAN-V34 T2-3, choices 17 and 18, TBC with Levi, L2). Pure code
+with the rules, and a few runs on the test database with the fake Claude: free, and the same every
+time.
 
-What it proves (the plan's "Done when"):
+What it proves (the plans' "Done when"):
+- the rules load with 15 industries, Levi's 5 then the ten more, best first, and the run options
+  list them in that order, none ticked;
 - each industry makes its searches with its roles;
 - a run's industries reach its searches (the Start page's choice is the run's `industries`);
-- automatic runs use all 5;
+- automatic runs use all 15: 23 requests in each place, well inside their room of 100;
 - the search cap holds: the industries that don't fit are left out in the rules' order, and the
-  feed and the estimate say which;
+  feed and the estimate say which. A run a person starts with all 15 keeps Levi's 5;
 - open roles come back with a link and a date, from a page the research read.
 The start-up checks of the industries are in test_rules.py.
 """
@@ -23,11 +26,17 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apps.lead_finder.fields import CompanyCoreForm, CompanyExtrasForm, Fact, join_facts
-from apps.lead_finder.jobs import describe_discovery, scheduled_params, start_discovery
+from apps.lead_finder.jobs import (
+    SCHEDULED_CITIES,
+    describe_discovery,
+    scheduled_params,
+    settings_for,
+    start_discovery,
+)
 from apps.lead_finder.options import build_run_options
 from apps.lead_finder.params import DiscoveryParams, LeadFinderRunParams
 from apps.lead_finder.research import ResearchRequest, research_company
-from apps.lead_finder.rules import load_rules
+from apps.lead_finder.rules import INDUSTRIES_MAX, load_rules
 from apps.lead_finder.sources import check_sources
 from apps.lead_finder.steps.discover import discover_request
 from apps.lead_finder.steps.plan import (
@@ -44,7 +53,7 @@ from core.config import Settings, get_settings
 from core.memory.embedder import get_embedder
 from core.runs.manager import RunManager
 from core.runs.schemas import RunCreate
-from core.runs.types import make_caps
+from core.runs.types import CapsOverride, make_caps
 from core.schedules.jobs import JobContext
 from tests.core.runs_fakes import stored_json, wait_until_idle
 from tests.lead_finder.conftest import APP, MakeLeadFinderManager
@@ -54,6 +63,25 @@ from tests.lead_finder.samples import ASX, NEWS, SITE, FakeClaude, make_facts, s
 RULES = load_rules()
 INDUSTRIES = RULES.queries.industries
 ALL = INDUSTRIES.ids
+LEVIS_5 = [
+    "energy_transition",
+    "defence",
+    "critical_minerals",
+    "engineering_services",
+    "technology",
+]
+TEN_MORE = [  # PLAN-V34 choice 17's order, best first
+    "insurance_finance",
+    "professional_services",
+    "ai_data",
+    "cyber_security",
+    "data_centres",
+    "fintech_payments",
+    "clinical_medtech",
+    "shared_services",
+    "major_projects",
+    "mets",
+]
 TODAY = date(2026, 10, 26)
 SETTINGS = Settings(_env_file=None)
 CAPS = make_caps(SETTINGS)  # a run a person starts: US$20, so discovery's US$8 fits 13 searches
@@ -80,27 +108,46 @@ def industry_slices(slices: list[Slice]) -> list[Slice]:
 def test_levis_top_5_start_with_the_booming_industries_and_add_two_priority_sectors() -> None:
     """The first three are hot_industry_growth's searches (Levi, 2 Nov). The last two are our
     choice: priority sectors that are tier 1 in the Target Customer Profile (TBC with Levi, L4)."""
-    assert ALL == [
-        "energy_transition",
-        "defence",
-        "critical_minerals",
-        "engineering_services",
-        "technology",
-    ]
+    assert ALL[:5] == LEVIS_5
     booming = " ".join(RULES.queries.discovery["hot_industry_growth"])
     for industry in INDUSTRIES.top[:3]:
         assert industry.words in booming
-    sectors = RULES.criteria.industries.priority_sectors
-    assert [industry.sector for industry in INDUSTRIES.top] == [
+    assert [industry.sector for industry in INDUSTRIES.top[:5]] == [
         "Energy and infrastructure",
         "Defence and advanced manufacturing",
         "Mining and resources",
         "Engineering and technical services",
         "Technology and telecommunications",
     ]
-    assert all(industry.sector in sectors for industry in INDUSTRIES.top)
-    assert all(3 <= len(industry.roles) <= 6 for industry in INDUSTRIES.top)
     assert INDUSTRIES.sign == "fast_growth"  # its companies are hiring as they grow
+
+
+def test_the_ten_more_follow_levis_5_best_first_and_add_no_priority_sector() -> None:
+    """PLAN-V34 T2-3 (choice 17, Al-khair, 6 Dec; TBC with Levi, L2): in order of value, so a
+    search cap that cuts from the end cuts the weakest first. The first six fit priority sectors
+    already in criteria.yaml. The last four have none until Levi says yes, and the list of priority
+    sectors doesn't change (a sector here never changes a score)."""
+    assert INDUSTRIES.ids == [*LEVIS_5, *TEN_MORE]
+    assert len(ALL) == INDUSTRIES_MAX == 15
+    assert [industry.sector for industry in INDUSTRIES.top[5:]] == [
+        "Selected financial and corporate services",  # insurance, super funds, mid-tier finance
+        "Other corporate professional services",  # not legal: law firms are left out
+        "Technology and telecommunications",
+        "Technology and telecommunications",
+        "Technology and telecommunications",
+        "Technology and telecommunications",  # fintech: or financial services (TBC)
+        None,
+        None,
+        None,
+        None,
+    ]
+    sectors = RULES.criteria.industries.priority_sectors
+    assert len(sectors) == 7  # the same seven as before PLAN-V34
+    assert all(item.sector in sectors for item in INDUSTRIES.top if item.sector is not None)
+    assert all(3 <= len(industry.roles) <= 6 for industry in INDUSTRIES.top)
+    assert len({industry.label for industry in INDUSTRIES.top}) == 15
+    assert len({industry.words for industry in INDUSTRIES.top}) == 15
+    assert "2032 Olympic Games" in INDUSTRIES.top[13].label  # major projects, Levi's example
 
 
 # --- Each industry's searches ------------------------------------------------------------------
@@ -162,6 +209,7 @@ def test_the_start_page_offers_the_industries_none_ticked_at_first() -> None:
     assert [(item.id, item.label, item.default) for item in options.industries] == [
         (industry.id, industry.label, False) for industry in INDUSTRIES.top
     ]
+    assert [item.id for item in options.industries] == [*LEVIS_5, *TEN_MORE]  # all 15, in order
     assert options.industries[0].roles == list(INDUSTRIES.top[0].roles)
     assert options.defaults.industries == LeadFinderRunParams().industries == []
 
@@ -183,30 +231,90 @@ def test_an_automatic_run_searches_every_industry_whatever_its_schedule_saved() 
     assert scheduled_params({"cities": ["Perth"], "industries": ["defence"]}, 30)["industries"] == (
         ALL
     )
-    assert "for the 8 main signs and the 5 top industries" in describe_discovery(
+    assert "for the 8 main signs and the 15 top industries" in describe_discovery(
         {"cities": ["Perth"]}
     )
-    # One city: the 8 main signs and 5 industries are 13 searches, well inside its US$150 cap
+    # One city: the 8 main signs and 15 industries are 23 searches, well inside its US$150 cap
     params = DiscoveryParams.model_validate(scheduled_params({"cities": ["Perth"]}, 30))
-    assert len(make_slices(params, RULES)) == 8 + 5
+    assert len(make_slices(params, RULES)) == 8 + 15
     automatic = make_caps(SETTINGS, scheduled=True)
     assert within_search_cap(params, SETTINGS, automatic, RULES) == (params, [])
+
+
+@pytest.mark.parametrize("place", SCHEDULED_CITIES)
+def test_each_scheduled_place_fits_all_15_industries_in_its_room(place: str) -> None:
+    """The counts for PLAN-V34's Log (T2-3): each schedule searches one place (the national search
+    too), with the 8 main signs and all 15 industries: 23 requests, 13 before. Its US$150 cap gives
+    discovery US$60.00, room for 100 requests at US$0.60 each, so nothing is cut at its full cap."""
+    params = DiscoveryParams.model_validate(scheduled_params(settings_for(place), 30))
+    automatic = make_caps(SETTINGS, scheduled=True)
+    assert (automatic.run_cap_usd, automatic.discovery_cap_usd) == (Decimal(150), Decimal(60))
+    assert int(automatic.discovery_cap_usd // SETTINGS.slice_reserve_usd) == 100
+    assert len(make_slices(params, RULES)) == 8 + 15
+    assert within_search_cap(params, SETTINGS, automatic, RULES) == (params, [])
+
+
+def test_a_scheduled_run_cuts_industries_only_when_its_round_leaves_less_than_34_50() -> None:
+    """A scheduled run's cap is what is left of its round's budget, when that is less than US$150
+    (`within_round_budget`). Its 23 requests need US$13.80 of discovery, so all 15 industries fit
+    from a cap of US$34.50. Below it the last ones go first, and below US$12.00 the 8 signs alone
+    don't fit, so the run doesn't start (as before)."""
+    params = DiscoveryParams.model_validate(scheduled_params(settings_for("Perth"), 30))
+
+    def kept(cap_usd: str) -> int:
+        caps = make_caps(SETTINGS, CapsOverride(run_cap_usd=Decimal(cap_usd)), scheduled=True)
+        fitted, left_out = within_search_cap(params, SETTINGS, caps, RULES)
+        assert fitted.industries + left_out == ALL  # cut from the end
+        return len(fitted.industries)
+
+    caps_usd = ("34.50", "34.49", "30", "25", "20", "12")
+    assert [kept(cap) for cap in caps_usd] == [15, 14, 12, 8, 5, 0]
+    caps = make_caps(SETTINGS, CapsOverride(run_cap_usd=Decimal("11.99")), scheduled=True)
+    with pytest.raises(Problem):
+        check_discovery_size(params, SETTINGS, caps)
 
 
 # --- The search cap -----------------------------------------------------------------------------
 
 
-def test_the_default_run_with_every_industry_just_fits_the_search_cap() -> None:
-    params = run_with(industries=ALL)  # the 8 main signs and 5 industries: 13 of the 13 that fit
+def test_a_default_run_with_levis_5_still_just_fits_the_search_cap() -> None:
+    # The 8 main signs and Levi's 5 industries: 13 of the 13 that fit
+    params = run_with(industries=LEVIS_5)
     assert within_search_cap(params, SETTINGS, CAPS, RULES) == (params, [])
     check_discovery_size(params, SETTINGS, CAPS)
+
+
+def test_a_run_with_all_15_ticked_keeps_levis_5_and_says_which_10_were_left_out() -> None:
+    """PLAN-V34 T2-3: a run a person starts (US$20, room for 13 requests) in one place with the 8
+    main signs has room for 5 industries, as before PLAN-V34. It keeps Levi's 5 and leaves out the
+    ten more, last first, and says so. The ten fit with fewer signs or a higher run limit."""
+    params = run_with(industries=ALL)
+    fitted, left_out = within_search_cap(params, SETTINGS, CAPS, RULES)
+    assert (fitted.industries, left_out) == (LEVIS_5, TEN_MORE)
+    assert len(make_slices(fitted, RULES)) == 8 + 5
+    check_discovery_size(params, SETTINGS, CAPS)  # the run is never too big for its industries
+    assert left_out_words(left_out, 15, RULES) == (
+        "Left out 10 of the run's 15 industries, to stay within its search cap: Insurance, super "
+        "funds and mid-tier finance; Professional services and ESG consulting; AI and data; Cyber "
+        "security; Data centres; Fintech and payments; Clinical research and medtech; Shared "
+        "services and contact centres; Major projects, like the 2032 Olympic Games; Mining "
+        "services and technology (METS)."
+    )
+    four_signs = run_with(
+        triggers=["lease_ending", "fast_growth", "capital_raise", "big_new_contract"],
+        industries=ALL,
+    )
+    assert within_search_cap(four_signs, SETTINGS, CAPS, RULES)[0].industries == ALL[:9]
+    # A run limit of US$34.50 on the Settings page (US$50 at most) has room for all 23 requests
+    higher = Settings(_env_file=None, run_cap_usd=Decimal("34.50"))
+    assert within_search_cap(params, higher, make_caps(higher), RULES) == (params, [])
 
 
 def test_industries_that_pass_the_search_cap_are_left_out_last_first_and_said() -> None:
     params = DiscoveryParams(
         cities=["Perth", "Adelaide"],
         triggers=["lease_ending", "merger_or_takeover", "fast_growth", "capital_raise"],
-        industries=ALL,
+        industries=LEVIS_5,
     )
     fitted, left_out = within_search_cap(params, SETTINGS, CAPS, RULES)
     # 8 signs leave room for 5 of the 13 searches: 2 industries in each of the 2 places
@@ -222,6 +330,8 @@ def test_industries_that_pass_the_search_cap_are_left_out_last_first_and_said() 
         "Left out 1 of the run's 2 industries, to stay within its search cap: Technology and "
         "telecommunications."
     )
+    every = params.model_copy(update={"industries": ALL})
+    assert within_search_cap(every, SETTINGS, CAPS, RULES)[1] == ALL[2:]  # the same 2 kept
 
 
 def test_signs_that_pass_the_cap_alone_are_refused_as_before() -> None:
@@ -293,7 +403,7 @@ async def test_a_runs_industries_reach_its_searches_and_the_feed_says_which_were
         "target_companies": 5,
     }
     estimate = await manager.estimate(RunCreate(app=APP, mode="discovery", params=params))
-    words = left_out_words(["critical_minerals", "engineering_services", "technology"], 5, RULES)
+    words = left_out_words(ALL[2:], 15, RULES)  # 2 industries fit in each place
     assert words in estimate.warnings  # the Start page says so before the run starts
 
     run = await manager.start(APP, "discovery", params)
@@ -311,7 +421,7 @@ async def test_a_runs_industries_reach_its_searches_and_the_feed_says_which_were
 
 
 @pytest.mark.integration
-async def test_an_automatic_run_searches_all_5_industries(
+async def test_an_automatic_run_searches_all_15_industries(
     make_lf_manager: MakeLeadFinderManager, session_factory: async_sessionmaker[AsyncSession]
 ) -> None:
     gate = Gate()

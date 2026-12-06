@@ -57,9 +57,9 @@ def manager(
     return make_lf_manager(FakeClaude(), kinds=waiting_kinds(gate), settings=lf_settings(**limits))
 
 
-# An automatic run's limit of US$50, under a typical run at the placeholder prices (US$105.20:
-# 13 searches at US$0.40, the 8 main signs and the 5 top industries of PLAN-V29 T2-2, and 100
-# companies at US$1.00), so a test can see a run refused.
+# An automatic run's limit of US$50, under a typical run at the placeholder prices (US$109.20:
+# 23 searches at US$0.40, the 8 main signs and the 15 industries of PLAN-V29 T2-2 and PLAN-V34
+# T2-3, and 100 companies at US$1.00), so a test can see a run refused.
 LOW = [{"scheduled_run_cap_usd": Decimal("50")}]
 
 
@@ -112,19 +112,20 @@ async def test_the_page_reads_the_default_schedule_with_its_estimate(
     assert item["when"] == "Every 2 weeks on Monday at 7:00 am"
     assert item["enabled"] is False and item["next_run_at"] is None
     assert item["summary"] == (
-        "Searches Melbourne for the 8 main signs and the 5 top industries, looking back 180 "
+        "Searches Melbourne for the 8 main signs and the 15 top industries, looking back 180 "
         "days on its first run in 60 days, then 30 days."
     )
     assert item["estimate"] == {
         "valid": True,
         "problem": None,
-        # 13 searches at US$0.15 (the 8 main signs and the 5 top industries, PLAN-V29 T2-2), and
-        # 100 companies at US$0.30: the automatic run's company limit, as 13 searches can find
-        # 130 (9 Nov). It was 8 searches and 80 companies (US$25.20) before T2-2, and 6 and 60
-        # (US$18.90) before PLAN-V16 T1-4 added two main signs.
-        "typical_usd": "31.95",
+        # 23 searches at US$0.15 (the 8 main signs and the 15 industries, PLAN-V29 T2-2 and
+        # PLAN-V34 T2-3), and 100 companies at US$0.30: the automatic run's company limit, as 23
+        # searches can find 230 (9 Nov). It was 13 searches (US$31.95) with Levi's 5 industries
+        # before PLAN-V34 T2-3, 8 searches and 80 companies (US$25.20) before PLAN-V29 T2-2, and
+        # 6 and 60 (US$18.90) before PLAN-V16 T1-4 added two main signs.
+        "typical_usd": "33.45",
         "worst_usd": "150.00",  # the automatic run's own limit stops it there
-        "per_month_usd": "69.47",  # 31.95 x 30.4375 / 14 days, rounded up
+        "per_month_usd": "72.73",  # 33.45 x 30.4375 / 14 days, rounded up
         "cap_usd": "150.00",
         "daily_left_usd": "150.00",
         "basis": (
@@ -139,7 +140,7 @@ async def test_without_past_prices_an_automatic_run_still_fits_its_limit(
 ) -> None:
     estimate = (await the_item(client))["estimate"]
     assert estimate["valid"] is True
-    assert estimate["typical_usd"] == "105.20"  # the placeholder prices
+    assert estimate["typical_usd"] == "109.20"  # the placeholder prices
     assert estimate["problem"] is None  # under the automatic run's US$150
 
 
@@ -150,9 +151,9 @@ async def test_without_past_prices_the_page_says_a_run_over_the_limit_would_not_
     estimate = (await the_item(client))["estimate"]
 
     assert estimate["valid"] is True  # the choices are fine
-    assert estimate["typical_usd"] == "105.20"  # the placeholder prices
+    assert estimate["typical_usd"] == "109.20"  # the placeholder prices
     assert estimate["problem"].startswith(
-        "A typical run costs about US$105.20, which is more than the run limit of US$50.00."
+        "A typical run costs about US$109.20, which is more than the run limit of US$50.00."
     )
     assert "US$1.00 a company, a default" in estimate["problem"]
 
@@ -171,11 +172,12 @@ async def test_adding_three_cities_is_saved_and_fits_an_automatic_run(
     item = answer.json()
     # The saved 14 days no longer count: an automatic run decides its look-back (PLAN-V29 T2-1)
     assert item["summary"] == (
-        "Searches Melbourne, Adelaide, Perth and Sydney for the 8 main signs and the 5 top "
+        "Searches Melbourne, Adelaide, Perth and Sydney for the 8 main signs and the 15 top "
         "industries, looking back 180 days on its first run in 60 days, then 30 days."
     )
-    # 32 searches x US$0.60 = US$19.20 fits discovery's share of US$150 (US$60). A run a person
-    # starts with the same choices would be too large (13 searches at most).
+    # 92 searches (4 places x 8 signs and 15 industries) x US$0.60 = US$55.20 fits discovery's
+    # share of US$150 (US$60). A run a person starts with the same choices would be too large (13
+    # searches at most).
     assert item["estimate"]["valid"] is True
     assert item["estimate"]["problem"] is None
 
@@ -185,7 +187,7 @@ async def test_choices_are_checked_and_saved_cleaned(client: httpx.AsyncClient) 
     assert saved.status_code == 200, saved.text
     assert saved.json()["settings"] == {"cities": ["Perth"], "since_days": 7}  # still accepted
     assert saved.json()["summary"] == (
-        "Searches Perth for the 8 main signs and the 5 top industries, looking back 180 days on "
+        "Searches Perth for the 8 main signs and the 15 top industries, looking back 180 days on "
         "its first run in 60 days, then 30 days."
     )
 
@@ -254,14 +256,14 @@ async def test_switching_on_then_run_now_starts_a_run_the_runs_list_marks(
 async def test_run_now_over_the_limit_says_why_and_starts_nothing(
     client: httpx.AsyncClient, session_factory: Factory
 ) -> None:
-    item = await the_item(client)  # no past prices: the default run looks like US$105.20
+    item = await the_item(client)  # no past prices: the default run looks like US$109.20
 
     answer = await client.post(f"{URL}/{item['id']}/run")
 
     assert answer.status_code == 200
     body = answer.json()
     assert body["status"] == "skipped" and body["ref"] is None
-    assert body["reason"].startswith("A typical run costs about US$105.20, which is more than")
+    assert body["reason"].startswith("A typical run costs about US$109.20, which is more than")
     assert await all_runs(session_factory) == []
     assert (await the_item(client))["last_error"] == body["reason"]
 

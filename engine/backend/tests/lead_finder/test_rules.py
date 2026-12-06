@@ -1235,15 +1235,15 @@ def test_wrong_industries_stop_start_up(
         read_rules(rules_dir)
 
 
-def test_more_than_levis_top_5_stop_start_up(tmp_path: Path) -> None:
+def test_more_than_15_industries_stop_start_up(tmp_path: Path) -> None:
+    """Levi's top 5 and the ten more (PLAN-V34 T2-3): INDUSTRIES_MAX is 15."""
     rules_dir = copy_rules(tmp_path)
-    sixth = (
-        "    - id: insurance\n"
-        "      label: Insurance\n"
-        "      words: insurance\n"
-        "      sector: Selected financial and corporate services\n"
-        "      roles: [actuaries, underwriters, claims managers]\n"
+    sixteenth = (
+        "    - id: retail_head_offices\n"
+        "      label: Retail head offices\n"
+        "      words: retail head office\n"
+        "      roles: [buyers, merchandisers, store operations managers]\n"
     )
-    edit(rules_dir / "queries.yaml", "\n# Watchlist:", f"{sixth}\n# Watchlist:")
-    with pytest.raises(ValidationError, match="List should have at most 5 items"):
+    edit(rules_dir / "queries.yaml", "\n# Watchlist:", f"{sixteenth}\n# Watchlist:")
+    with pytest.raises(ValidationError, match="List should have at most 15 items"):
         read_rules(rules_dir)
