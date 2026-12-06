@@ -1,43 +1,154 @@
 /**
  * The table of runs, newest first: when it started (with "Scheduled" under it when a schedule
  * started it), what kind it was, its status, what it found, its good leads and what each cost
- * (PLAN-V9 D2), and what it cost. A row opens the run. The Runs page and the Admin "Runs and cost"
- * tab both show it.
+ * (PLAN-V9 D2), and what it cost. A row opens the run. The Runs page shows it.
+ *
+ * Reset and Delete (PLAN-V34 T1-5, choices 7, 9 and 10): someone who may Watch and Reject ticks
+ * runs, then "Reset 3 runs" or "Delete": one box for all of them, with the numbers from a preview,
+ * then Undo in the toast. A run that is still going can't be ticked, and says why. A reset run
+ * shows "Reset 6 Dec by Jo Sample" with Restore. Admins see deleted runs with "Show deleted", each
+ * marked "Deleted" with Restore. A Viewer sees the table alone.
  */
 import { createColumnHelper } from '@tanstack/react-table'
-import { ListChecks } from 'lucide-react'
-import { useState } from 'react'
+import { ListChecks, RotateCcw, Trash2 } from 'lucide-react'
+import { createContext, useContext, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useRuns } from '@/api/hooks'
 import type { Run } from '@/api/types'
+import { useCanWrite, useIsAdmin } from '@/auth/can'
 import { DataTable } from '@/components/data-table'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { Money } from '@/components/money'
 import { ScheduledMark } from '@/components/scheduled-mark'
 import { StatusBadge } from '@/components/status-badge'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { formatDateTime, formatNumber, shortId } from '@/lib/format'
 import { RUN_MODE_LABELS } from '@/lib/labels'
 import { costPerGoodLead, goodLeads, NO_GOOD_LEADS } from '../good-leads-data'
+import { DeleteRunsBox, ResetBox } from '../reset-delete/boxes'
+import { RunMarks } from '../reset-delete/run-marks'
+import {
+  CLEAR,
+  DELETE,
+  resetRunsWords,
+  runGoingWords,
+  runsTickedWords,
+  SHOW_DELETED,
+  TICK_PAGE_OF_RUNS,
+  TICK_RUNS,
+  tickRunWords,
+} from '../reset-delete/words'
 import { RUNS_PAGE_SIZE } from './runs-query'
 
 const PAGE_SIZE = RUNS_PAGE_SIZE
+
+/** A run that is still going: it can be reset or deleted once it ends (the backend's 409). */
+const GOING: ReadonlySet<Run['status']> = new Set(['queued', 'running'])
+
+/** What the rows may do, and the ticks. Null ticks: this person may not Reset or Delete. */
+interface RowsAccess {
+  ticks: {
+    selected: ReadonlySet<string>
+    /** The page's runs that can be ticked. */
+    pageIds: readonly string[]
+    onToggle: (id: string, on: boolean) => void
+    onTogglePage: (on: boolean) => void
+  } | null
+  canChange: boolean
+  canRestoreDeleted: boolean
+}
+
+const RowsContext = createContext<RowsAccess>({
+  ticks: null,
+  canChange: false,
+  canRestoreDeleted: false,
+})
+
+/** Stops the row's own click (which opens the run) when the tick box is clicked. */
+function stop(event: { stopPropagation: () => void }): void {
+  event.stopPropagation()
+}
+
+function nameOf(run: Run): string {
+  return `the run of ${formatDateTime(run.created_at)}`
+}
+
+/** The box for the whole page, in the Started header. */
+function PageTick() {
+  const { ticks } = useContext(RowsContext)
+  if (!ticks) return null
+  const ticked = ticks.pageIds.filter((id) => ticks.selected.has(id)).length
+  const all = ticked > 0 && ticked === ticks.pageIds.length
+  return (
+    <Checkbox
+      aria-label={TICK_PAGE_OF_RUNS}
+      checked={all ? true : ticked > 0 ? 'indeterminate' : false}
+      disabled={ticks.pageIds.length === 0}
+      onCheckedChange={(next) => {
+        ticks.onTogglePage(next === true)
+      }}
+    />
+  )
+}
+
+/** A row's box. A deleted run has none; a run still going has one it can't tick, saying why. */
+function RowTick({ run }: { run: Run }) {
+  const { ticks } = useContext(RowsContext)
+  if (!ticks) return null
+  if (run.deleted_at) return <span aria-hidden="true" className="w-4 shrink-0" />
+  const started = formatDateTime(run.created_at)
+  const going = GOING.has(run.status)
+  return (
+    <span className="pt-0.5" onClick={stop} onKeyDown={stop}>
+      <Checkbox
+        aria-label={going ? runGoingWords(started) : tickRunWords(started)}
+        title={going ? runGoingWords(started) : undefined}
+        disabled={going}
+        checked={!going && ticks.selected.has(run.id)}
+        onCheckedChange={(next) => {
+          ticks.onToggle(run.id, next === true)
+        }}
+      />
+    </span>
+  )
+}
+
+function Marks({ run }: { run: Run }) {
+  const { canChange, canRestoreDeleted } = useContext(RowsContext)
+  return (
+    <RunMarks
+      run={run}
+      name={nameOf(run)}
+      canChange={canChange}
+      canRestoreDeleted={canRestoreDeleted}
+    />
+  )
+}
 
 const help = createColumnHelper<Run>()
 const columns = [
   help.accessor('created_at', {
     header: 'Started',
     enableSorting: false,
+    meta: { headStart: <PageTick /> },
     cell: (info) => (
-      <div className="flex flex-col items-start gap-1">
-        <Link
-          to={`/runs/${info.row.original.id}`}
-          className="font-semibold underline-offset-4 hover:underline"
-        >
-          {formatDateTime(info.getValue())}
-        </Link>
-        {info.row.original.schedule_id ? <ScheduledMark /> : null}
-      </div>
+      <span className="flex items-start gap-3">
+        <RowTick run={info.row.original} />
+        <span className="flex flex-col items-start gap-1">
+          <Link
+            to={`/runs/${info.row.original.id}`}
+            className="font-semibold underline-offset-4 hover:underline"
+          >
+            {formatDateTime(info.getValue())}
+          </Link>
+          {info.row.original.schedule_id ? <ScheduledMark /> : null}
+          <Marks run={info.row.original} />
+        </span>
+      </span>
     ),
   }),
   help.accessor('id', {
@@ -93,11 +204,145 @@ const columns = [
   }),
 ]
 
+/** Over the table: how many runs are ticked, Reset, Delete and Clear, and Show deleted for admins. */
+function TickBar({
+  ticked,
+  onClear,
+  showDeleted,
+  onShowDeleted,
+  canChange,
+  isAdmin,
+}: {
+  ticked: readonly string[]
+  onClear: () => void
+  showDeleted: boolean
+  onShowDeleted: (on: boolean) => void
+  canChange: boolean
+  isAdmin: boolean
+}) {
+  const [box, setBox] = useState<'reset' | 'delete' | null>(null)
+  const count = ticked.length
+  const none = count === 0
+  return (
+    <>
+      {canChange ? (
+        <div
+          role="group"
+          aria-label="Reset or delete the ticked runs"
+          className="flex min-h-9 flex-wrap items-center gap-2"
+        >
+          <span
+            aria-live="polite"
+            className={
+              none ? 'text-ui text-muted-foreground' : 'text-ui font-semibold tabular-nums'
+            }
+          >
+            {none ? TICK_RUNS : runsTickedWords(count)}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={none}
+            onClick={() => {
+              setBox('reset')
+            }}
+          >
+            <RotateCcw aria-hidden="true" />
+            {resetRunsWords(count)}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={none}
+            onClick={() => {
+              setBox('delete')
+            }}
+          >
+            <Trash2 aria-hidden="true" />
+            {DELETE}
+          </Button>
+          {none ? null : (
+            <Button type="button" variant="ghost" onClick={onClear}>
+              {CLEAR}
+            </Button>
+          )}
+          <ResetBox
+            runIds={ticked}
+            open={box === 'reset'}
+            onOpenChange={(open) => {
+              setBox(open ? 'reset' : null)
+            }}
+            onDone={onClear}
+          />
+          <DeleteRunsBox
+            runIds={ticked}
+            open={box === 'delete'}
+            onOpenChange={(open) => {
+              setBox(open ? 'delete' : null)
+            }}
+            onDone={onClear}
+          />
+        </div>
+      ) : null}
+      {isAdmin ? (
+        <div className="ml-auto flex items-center gap-2">
+          <Switch id="runs-show-deleted" checked={showDeleted} onCheckedChange={onShowDeleted} />
+          <Label htmlFor="runs-show-deleted" className="font-normal">
+            {SHOW_DELETED}
+          </Label>
+        </div>
+      ) : null}
+    </>
+  )
+}
+
 export function RunsTable() {
   const navigate = useNavigate()
+  const canChange = useCanWrite('lead_finder.results')
+  const isAdmin = useIsAdmin()
   const [pageIndex, setPageIndex] = useState(0)
   const [active, setActive] = useState<string | null>(null)
-  const runs = useRuns({ limit: PAGE_SIZE, offset: pageIndex * PAGE_SIZE })
+  const [showDeleted, setShowDeleted] = useState(false)
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const withDeleted = isAdmin && showDeleted
+  // The first page asks for exactly what the early request did (`FIRST_RUNS_PAGE`), so they share.
+  const runs = useRuns({
+    limit: PAGE_SIZE,
+    offset: pageIndex * PAGE_SIZE,
+    ...(withDeleted ? { include_deleted: true } : {}),
+  })
+  const items = useMemo(() => runs.data?.items ?? [], [runs.data])
+  const pageIds = useMemo(
+    () => items.filter((run) => !run.deleted_at && !GOING.has(run.status)).map((run) => run.id),
+    [items],
+  )
+  const access: RowsAccess = useMemo(
+    () => ({
+      ticks: canChange
+        ? {
+            selected,
+            pageIds,
+            onToggle: (id, on) => {
+              const next = new Set(selected)
+              if (on) next.add(id)
+              else next.delete(id)
+              setSelected(next)
+            },
+            onTogglePage: (on) => {
+              const next = new Set(selected)
+              for (const id of pageIds) {
+                if (on) next.add(id)
+                else next.delete(id)
+              }
+              setSelected(next)
+            },
+          }
+        : null,
+      canChange,
+      canRestoreDeleted: canChange && isAdmin,
+    }),
+    [canChange, isAdmin, selected, pageIds],
+  )
   if (runs.error) {
     return (
       <ErrorState
@@ -108,26 +353,45 @@ export function RunsTable() {
     )
   }
   return (
-    <DataTable
-      label="Runs"
-      columns={columns}
-      data={runs.data?.items ?? []}
-      getRowId={(run) => run.id}
-      page={{ pageIndex, pageSize: PAGE_SIZE, total: runs.data?.total ?? 0 }}
-      onPageChange={setPageIndex}
-      activeRowId={active}
-      onActiveRowChange={setActive}
-      onOpenRow={(id) => {
-        void navigate(`/runs/${id}`)
-      }}
-      loading={runs.isFetching}
-      empty={
-        <EmptyState
-          icon={ListChecks}
-          title="No runs yet."
-          description="Start a run to find companies with a sign of an office change."
-        />
-      }
-    />
+    <RowsContext value={access}>
+      <DataTable
+        label="Runs"
+        columns={columns}
+        data={items}
+        getRowId={(run) => run.id}
+        page={{ pageIndex, pageSize: PAGE_SIZE, total: runs.data?.total ?? 0 }}
+        onPageChange={setPageIndex}
+        activeRowId={active}
+        onActiveRowChange={setActive}
+        onOpenRow={(id) => {
+          void navigate(`/runs/${id}`)
+        }}
+        loading={runs.isFetching}
+        toolbar={
+          canChange || isAdmin ? (
+            <TickBar
+              ticked={[...selected]}
+              onClear={() => {
+                setSelected(new Set())
+              }}
+              showDeleted={showDeleted}
+              onShowDeleted={(on) => {
+                setShowDeleted(on)
+                setPageIndex(0)
+              }}
+              canChange={canChange}
+              isAdmin={isAdmin}
+            />
+          ) : undefined
+        }
+        empty={
+          <EmptyState
+            icon={ListChecks}
+            title="No runs yet."
+            description="Start a run to find companies with a sign of an office change."
+          />
+        }
+      />
+    </RowsContext>
   )
 }
