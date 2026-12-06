@@ -117,8 +117,9 @@ describe('on Today', () => {
 
   it('a held D sends one Done to HubSpot', async () => {
     const done = () => new Response(null, { status: 204 })
+    // Tasks only: once t1 is done, Next up is t2, which a repeat of D would tick too.
     const calls = mockApi({
-      [TODAY]: today(),
+      [TODAY]: today({ meetings: [], deal_steps: [] }),
       [OPTIONS]: options,
       [`${TASKS}/t1/done`]: done,
       [`${TASKS}/t2/done`]: done,
@@ -126,7 +127,8 @@ describe('on Today', () => {
     const queryClient = createTestQueryClient()
     queryClient.setQueryData(queryKeys.auth.me(), { state: 'off' })
     const { user } = renderWithProviders(<TodayPage />, { queryClient, route: '/assistant' })
-    await screen.findByRole('region', { name: 'Your HubSpot tasks' }, { timeout: 5000 })
+    // Today's bento (PLAN-V33 T4-3): J lands on Next up, the overdue t1, first.
+    await screen.findByRole('region', { name: 'Next up' }, { timeout: 5000 })
     const sent = () =>
       calls
         .filter((call) => call.method === 'POST' && call.path.endsWith('/done'))

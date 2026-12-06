@@ -1,0 +1,497 @@
+/**
+ * PLAN-V33 T4-5's browser check: Today as a bento, on a laptop and on a phone.
+ *
+ *   node scripts/today-page.js                      # from engine/frontend
+ *   SHOTS=/some/folder node scripts/today-page.js   # and a screenshot of each step there
+ *
+ * It starts the website with Vite on a free port (no backend: every API call is answered here,
+ * from the tests' busy day, `src/apps/assistant/today/fixtures.ts`, and the tests' picks), on the
+ * tests' day and time (Thursday 19 November 2026, 9:00 am Melbourne time), opens /assistant in
+ * Chromium, and checks:
+ *
+ * 1. at 1440 by 900 and 1280 by 800: the tiles in order (Next up, Your day, Tasks, Waiting on you,
+ *    My week, Worth a call this month); Your day beside Next up, Worth a call wide and last;
+ *    nothing scrolls sideways and nothing is cut off; Next up, with its main button, shows
+ *    without a scroll; and a task's panel opens from the right, 576px wide, with the tiles still
+ *    beside it;
+ * 2. on a phone (390 by 844): the same order with the small number tiles side by side under Next
+ *    up, the Assistant's four pages as tabs at the top, Next up and its main button above the
+ *    pinned Speak bar without a scroll, nothing sideways or cut off, every button, box,
+ *    link-button and tab at least 44px each way, and a task as a sheet from the bottom.
+ *
+ * It ends with "All checks passed." and code 0, or the failed checks and code 1. With SHOTS, it
+ * also saves each width in light, and in dark. Nothing is sent anywhere: an API call it doesn't
+ * know gets a 404 here, and the dev server's own `/api` proxy points at a closed port while it
+ * runs. Made-up names only.
+ */
+import { mkdirSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { join, resolve } from 'node:path'
+import { createServer } from 'vite'
+
+// Playwright is installed for the whole machine, not in this project: Node's own lookup finds it.
+const require = createRequire(import.meta.url)
+const { chromium } = require('playwright')
+
+const ROOT = resolve(import.meta.dirname, '..')
+const SHOTS = process.env.SHOTS ?? null
+const LAPTOP = { width: 1440, height: 900 }
+const SMALL_LAPTOP = { width: 1280, height: 800 }
+const PHONE = { width: 390, height: 844 }
+/** The side panel's width from a tablet up (DESIGN.md "List and detail"). */
+const PANEL_WIDTH = 576
+/** A fingertip's room, each way (DESIGN.md "Touch"). */
+const TAP = 44
+const NOW = new Date('2026-11-19T09:00:00+11:00')
+/** A rep's browser, in Melbourne: the greeting reads the browser's own hour, as Home's does. */
+const MELBOURNE = { timezoneId: 'Australia/Melbourne', locale: 'en-AU' }
+const LAPTOP_ORDER = ['next-up', 'your-day', 'tasks', 'waiting', 'my-week', 'worth']
+const PHONE_ORDER = ['next-up', 'tasks', 'waiting', 'my-week', 'your-day', 'worth']
+
+// Any call that slips past the page's routes fails at once, and never reaches a backend.
+process.env.API_PROXY_TARGET = 'http://127.0.0.1:9'
+
+const failures = []
+function check(ok, words) {
+  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${words}`)
+  if (!ok) failures.push(words)
+}
+
+const server = await createServer({
+  root: ROOT,
+  logLevel: 'error',
+  server: { host: '127.0.0.1', port: 5305, strictPort: false },
+})
+await server.listen()
+const base = server.resolvedUrls?.local[0] ?? 'http://127.0.0.1:5305/'
+const fx = await server.ssrLoadModule('/src/apps/assistant/today/fixtures.ts')
+const accounts = await server.ssrLoadModule('/src/apps/research/test-accounts.ts')
+
+const ME = {
+  auth_required: true,
+  user: {
+    id: '11111111-2222-3333-4444-555555555555',
+    email: 'jo@example.test',
+    username: 'jo',
+    name: 'Jo Sample',
+    position: null,
+    role: 'staff',
+    apps: ['companies'],
+    features: [
+      'companies.companies',
+      'companies.call_logs',
+      'companies.meetings',
+      'companies.research',
+      'companies.deals',
+    ],
+  },
+  session: null,
+  platform_admin_name: 'Al Sample',
+  first_sign_in: false,
+}
+
+const OPTIONS = {
+  enabled: true,
+  ai_enabled: true,
+  sending_ready: true,
+  waiting_for: null,
+  outcomes: ['Connected', 'No answer'],
+  fields: [],
+  soft_seconds: 180,
+  max_chars: 6000,
+  voice_tool: 'browser_service',
+}
+
+/** A long company name and subject, so the tiles' wrapping is checked too. */
+const LONG_COMPANY = { key: '302', name: 'Northwind Logistics Australia Holdings Pty Ltd' }
+
+/** A busy day: every tile full, with long words, a meeting done and one later today. */
+function busyDay() {
+  const day = fx.bentoDay()
+  const [first, ...rest] = day.tasks
+  return fx.bentoDay({
+    tasks: [
+      ...(first ? [first] : []),
+      fx.task({
+        id: 't4',
+        subject: 'Send the updated floor plan and the furniture schedule to the facilities manager',
+        kind: 'email',
+        group: 'overdue',
+        due: '2026-11-18',
+        due_at: '2026-11-18T09:00:00+11:00',
+        company: LONG_COMPANY,
+      }),
+      ...rest,
+      fx.task({
+        id: 't5',
+        subject: 'Book the site visit',
+        kind: 'todo',
+        group: 'today',
+        overdue: false,
+        due: '2026-11-19',
+        due_at: '2026-11-19T09:00:00+11:00',
+        company: fx.VITERA,
+      }),
+    ],
+    meetings: [
+      fx.meeting({
+        id: 'm0',
+        title: 'Lease options walk-through',
+        starts_at: '2026-11-19T08:00:00+11:00',
+        ends_at: '2026-11-19T08:45:00+11:00',
+        company: LONG_COMPANY,
+        pre_read: 'ready',
+        form: {
+          id: '0f3c9a2e-1111-2222-3333-666666666666',
+          status: 'sent',
+          sent_at: '2026-11-18T09:00:00+11:00',
+          sent_count: 2,
+          sent_names: ['Sam Sample'],
+        },
+      }),
+      ...day.meetings,
+      fx.meeting({
+        id: 'm3',
+        title: 'Workplace strategy',
+        starts_at: '2026-11-19T15:00:00+11:00',
+        ends_at: '2026-11-19T16:00:00+11:00',
+        company: fx.NORTHWIND,
+        pre_read: 'drafting',
+      }),
+    ],
+    deal_steps: [...(day.deal_steps ?? []), fx.amberStep()],
+  })
+}
+
+/** A day whose "Then:" holds a task: for the phone's sheet. */
+function taskDay() {
+  return fx.bentoDay({ meetings: [], deal_steps: [] })
+}
+
+/** The task's panel, as `GET /assistant/tasks/{id}` sends it: Today's task, mine to change. */
+function panelOf(task) {
+  return {
+    task: { ...task, owner: { id: '1', name: 'Jo Sample' }, can_change: true },
+    note: null,
+    contact: null,
+    deal: null,
+  }
+}
+
+function answerWith(day) {
+  return async (route) => {
+    const url = new URL(route.request().url())
+    const path = url.pathname.replace(/^\/api\/v1/, '')
+    const json = (body, status = 200) => route.fulfill({ status, json: body })
+    if (path === '/auth/me') return json(ME)
+    if (path === '/companies/call-notes/options') return json(OPTIONS)
+    if (path === '/companies/assistant/today') return json(day)
+    if (path === '/companies/accounts/picks') return json(accounts.picksPage())
+    const one = /^\/companies\/assistant\/tasks\/([^/]+)$/.exec(path)
+    if (one) {
+      const task = day.tasks.find((item) => item.id === one[1])
+      if (task) return json(panelOf(task))
+    }
+    return json(
+      {
+        title: 'Not found',
+        status: 404,
+        detail: 'Not in this check.',
+        code: null,
+        request_id: 'T4',
+      },
+      404,
+    )
+  }
+}
+
+async function open(page) {
+  // The tests' day and time, so Next up, the now line and the due lines read as the tests have them.
+  await page.clock.setFixedTime(NOW)
+  await page.goto(`${base}assistant`)
+  await page.locator('[data-tile=next-up]').waitFor({ timeout: 30_000 })
+  await page.locator('[data-tile=worth] article').first().waitFor({ timeout: 30_000 })
+  // Log a call comes with the call notes' switches; then the tiles fade in.
+  await page.locator('[data-next-up-main]').waitFor({ timeout: 30_000 })
+  await page.waitForTimeout(500)
+}
+
+/** The tiles on screen, in the page's order. */
+function tiles(page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('[data-slot=today-tile]')].map((tile) =>
+      tile.getAttribute('data-tile'),
+    ),
+  )
+}
+
+/** Where each tile is on screen, by its name. */
+function boxes(page) {
+  return page.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll('[data-slot=today-tile]')].map((tile) => {
+        const rect = tile.getBoundingClientRect()
+        return [
+          tile.getAttribute('data-tile'),
+          { x: rect.x, y: rect.y, width: rect.width, height: rect.height, right: rect.right },
+        ]
+      }),
+    ),
+  )
+}
+
+/**
+ * What scrolls sideways or is cut off, inside `root`, and every control under 44px each way
+ * (counted only where `taps` is asked for: a phone).
+ */
+function measure(page, root, taps) {
+  return page.evaluate(
+    ({ root, taps, tap }) => {
+      const box = document.querySelector(root)
+      const width = document.documentElement.clientWidth
+      const cut = []
+      const small = []
+      const named = (element) =>
+        `${element.tagName.toLowerCase()} "${(element.getAttribute('aria-label') ?? element.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40)}"`
+      for (const element of box ? box.querySelectorAll('*') : []) {
+        if (element.closest('.sr-only, [inert], [aria-hidden=true]')) continue
+        const rect = element.getBoundingClientRect()
+        if (rect.width === 0 || rect.height === 0) continue
+        const style = getComputedStyle(element)
+        const clips = ['hidden', 'clip'].includes(style.overflowX)
+        // A badge cuts its words on purpose, with all of them on hover and for a screen reader.
+        const truncates = style.textOverflow === 'ellipsis' || element.closest('[title]')
+        if (rect.right > width + 1 || rect.left < -1)
+          cut.push(`${named(element)} runs past the edge`)
+        else if (clips && !truncates && element.scrollWidth > element.clientWidth + 1)
+          cut.push(`${named(element)} is cut off`)
+        const control = element.matches(
+          'button, input, select, textarea, [role=radio], [role=checkbox], a[data-slot=button]',
+        )
+        if (taps && control && (rect.height < tap - 0.5 || rect.width < tap - 0.5)) {
+          small.push(`${named(element)} is ${Math.round(rect.width)}x${Math.round(rect.height)}`)
+        }
+      }
+      return {
+        found: Boolean(box),
+        sideways: document.documentElement.scrollWidth > window.innerWidth,
+        cut,
+        small,
+      }
+    },
+    { root, taps, tap: TAP },
+  )
+}
+
+function report(at, fit, taps) {
+  check(fit.found, `${at}: the page is there`)
+  check(!fit.sideways, `${at}: nothing scrolls sideways`)
+  check(fit.cut.length === 0, `${at}: nothing is cut off ${fit.cut.slice(0, 3).join('; ')}`)
+  if (taps) {
+    check(
+      fit.small.length === 0,
+      `${at}: every control is at least ${TAP.toString()}px each way ${fit.small.slice(0, 4).join('; ')}`,
+    )
+  }
+}
+
+/** Next up and its main button show without a scroll, above the phone's Speak bar. */
+async function nextUpShows(page, at) {
+  const seen = await page.evaluate(() => {
+    const rect = (element) => (element ? element.getBoundingClientRect() : null)
+    const bar = document.querySelector('[data-slot=speak-bar]')
+    const main = rect(document.querySelector('[data-next-up-main]'))
+    return {
+      tile: rect(document.querySelector('[data-tile=next-up]')),
+      main: main ? { top: main.top, bottom: main.bottom } : null,
+      end: bar && !bar.hidden ? bar.getBoundingClientRect().top : window.innerHeight,
+      scrolled: window.scrollY,
+    }
+  })
+  check(
+    seen.scrolled === 0 &&
+      seen.tile !== null &&
+      seen.tile.top >= 0 &&
+      seen.main !== null &&
+      seen.main.bottom <= seen.end,
+    `${at}: Next up and its main button show without a scroll (the button ends at ${seen.main ? Math.round(seen.main.bottom).toString() : 'none'}px, the room at ${Math.round(seen.end).toString()}px)`,
+  )
+}
+
+/**
+ * Saves the page: all of it, or only the window while a panel or a sheet is open (a whole-page
+ * shot stretches the window, and a panel fixed to it with it).
+ */
+async function shot(page, name, whole = true) {
+  if (!SHOTS) return
+  mkdirSync(SHOTS, { recursive: true })
+  await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: whole })
+}
+
+/** A laptop's checks, at this size. */
+async function laptopAt(browser, size) {
+  const at = `at ${size.width.toString()}x${size.height.toString()}`
+  const page = await browser.newPage({ ...MELBOURNE, viewport: size })
+  await page.route('**/api/v1/**', answerWith(busyDay()))
+  await open(page)
+  check(
+    JSON.stringify(await tiles(page)) === JSON.stringify(LAPTOP_ORDER),
+    `${at}: the tiles, in order (${(await tiles(page)).join(', ')})`,
+  )
+  const placed = await boxes(page)
+  const next = placed['next-up']
+  const day = placed['your-day']
+  const worth = placed.worth
+  check(
+    next !== undefined && day !== undefined && day.x > next.right && Math.abs(day.y - next.y) < 1,
+    `${at}: Your day sits beside Next up`,
+  )
+  check(
+    next !== undefined && day !== undefined && day.width < next.width,
+    `${at}: Next up is the wide one`,
+  )
+  check(
+    worth !== undefined &&
+      Object.values(placed).every((one) => one.y <= worth.y) &&
+      next !== undefined &&
+      worth.width >= next.width - 1,
+    `${at}: Worth a call this month is wide and last`,
+  )
+  await nextUpShows(page, at)
+  report(`${at}, the tiles`, await measure(page, '#page', false), false)
+  await shot(page, `today-${size.width.toString()}x${size.height.toString()}`)
+
+  // A task opens Part 3's panel, with the tiles still beside it.
+  await page
+    .locator('[data-tile=tasks]')
+    .getByRole('button', { name: /^Email: Send the updated/ })
+    .click()
+  const panel = page.locator('[data-slot=task-panel]')
+  await panel.waitFor()
+  await page.waitForTimeout(500)
+  const box = await panel.boundingBox()
+  check(
+    box !== null &&
+      Math.abs(box.width - PANEL_WIDTH) < 1 &&
+      Math.abs(box.x + box.width - size.width) < 1,
+    `${at}: a task's panel is ${PANEL_WIDTH.toString()}px wide, at the right (${box ? `${Math.round(box.width).toString()}px at ${Math.round(box.x).toString()}` : 'none'})`,
+  )
+  const nextBox = await page.locator('[data-tile=next-up]').boundingBox()
+  check(
+    nextBox !== null && box !== null && nextBox.x + 100 < box.x,
+    `${at}: the tiles still show beside the panel`,
+  )
+  report(`${at}, the panel`, await measure(page, '[data-slot=task-panel]', false), false)
+  await shot(page, `today-${size.width.toString()}x${size.height.toString()}-panel`, false)
+  await page.close()
+}
+
+const browser = await chromium.launch()
+try {
+  // --- Laptops -------------------------------------------------------------------------------
+  await laptopAt(browser, LAPTOP)
+  await laptopAt(browser, SMALL_LAPTOP)
+
+  // --- A phone -------------------------------------------------------------------------------
+  const phone = await browser.newPage({
+    ...MELBOURNE,
+    viewport: PHONE,
+    isMobile: true,
+    hasTouch: true,
+  })
+  await phone.route('**/api/v1/**', answerWith(busyDay()))
+  await open(phone)
+  check(
+    JSON.stringify(await tiles(phone)) === JSON.stringify(PHONE_ORDER),
+    `on a phone: the tiles, in order (${(await tiles(phone)).join(', ')})`,
+  )
+  const placed = await boxes(phone)
+  const tasks = placed.tasks
+  const waiting = placed.waiting
+  check(
+    tasks !== undefined &&
+      waiting !== undefined &&
+      Math.abs(tasks.y - waiting.y) < 1 &&
+      waiting.x > tasks.right,
+    'on a phone: Tasks and Waiting on you sit side by side under Next up',
+  )
+  const tabs = await phone.evaluate(() =>
+    [...document.querySelectorAll('nav[aria-label=Assistant] a')].map((link) => {
+      const rect = link.getBoundingClientRect()
+      return {
+        words: link.textContent,
+        height: rect.height,
+        current: link.getAttribute('aria-current'),
+      }
+    }),
+  )
+  check(
+    JSON.stringify(tabs.map((tab) => tab.words)) ===
+      JSON.stringify(['Today', 'Tasks', 'Meetings', 'Call logs']) &&
+      tabs.every((tab) => tab.height >= TAP - 0.5) &&
+      tabs[0]?.current === 'page',
+    `on a phone: the four pages as tabs at the top, each ${TAP.toString()}px tall, Today marked (${tabs.map((tab) => `${tab.words ?? ''} ${Math.round(tab.height).toString()}px`).join(', ')})`,
+  )
+  await nextUpShows(phone, 'on a phone')
+  report('on a phone, the tiles', await measure(phone, '#page', true), true)
+  await shot(phone, 'today-phone')
+  await phone.close()
+
+  // A task as a sheet, from "Then:".
+  const sheetPage = await browser.newPage({
+    ...MELBOURNE,
+    viewport: PHONE,
+    isMobile: true,
+    hasTouch: true,
+  })
+  await sheetPage.route('**/api/v1/**', answerWith(taskDay()))
+  await open(sheetPage)
+  await sheetPage
+    .locator('[data-slot=next-up-then]')
+    .getByRole('button', { name: /Email the floor plan/ })
+    .click()
+  const sheet = sheetPage.locator('[data-slot=bottom-sheet]')
+  await sheet.waitFor()
+  await sheetPage.waitForTimeout(500)
+  const sheetBox = await sheet.boundingBox()
+  check(
+    sheetBox !== null && Math.abs(sheetBox.y + sheetBox.height - PHONE.height) < 2,
+    'on a phone: a task opens as a sheet from the bottom',
+  )
+  report('on a phone, the sheet', await measure(sheetPage, '[data-slot=bottom-sheet]', true), true)
+  await shot(sheetPage, 'today-phone-sheet', false)
+  await sheetPage.close()
+
+  // Dark, for the look: the same page, saved only.
+  if (SHOTS) {
+    for (const [size, name, mobile] of [
+      [LAPTOP, 'today-1440x900-dark', false],
+      [PHONE, 'today-phone-dark', true],
+    ]) {
+      const page = await browser.newPage({
+        ...MELBOURNE,
+        viewport: size,
+        colorScheme: 'dark',
+        isMobile: mobile,
+        hasTouch: mobile,
+      })
+      await page.addInitScript(() => {
+        window.localStorage.setItem('lead-finder-theme', 'dark')
+      })
+      await page.route('**/api/v1/**', answerWith(busyDay()))
+      await open(page)
+      await shot(page, name)
+      await page.close()
+    }
+  }
+} finally {
+  await browser.close()
+  await server.close()
+}
+
+if (failures.length > 0) {
+  console.log(`\n${failures.length.toString()} check(s) failed.`)
+  process.exitCode = 1
+} else {
+  console.log('\nAll checks passed.')
+}

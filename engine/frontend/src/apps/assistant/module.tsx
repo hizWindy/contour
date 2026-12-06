@@ -29,11 +29,12 @@
 import { CalendarCheck, ClipboardList, Headset, ListTodo, PhoneLog } from 'lucide-react'
 import type { PrefetchArgs, RouteHandle } from '@/shell/crumbs'
 import { lateSummary } from '@/shell/late-summary'
-import type { AppModule } from '@/shell/nav'
+import type { AppModule, NavItem } from '@/shell/nav'
 import { page } from '@/shell/page-route'
 import { AssistantFrame } from './frame'
 import { NeedsYouPhone, NeedsYouToday } from './needs-you'
 import { MovedAddress } from './old-route'
+import { AssistantPages } from './tabs'
 import {
   AssistantAccountItems,
   AssistantCommands,
@@ -81,6 +82,77 @@ const prefetchPreRead = late(
 const prefetchCallLogs = late(
   async () => (await import('@/apps/companies/call-logs/prefetch')).prefetchCallLogs,
 )
+
+/**
+ * Its pages, in the menu's order: the menu, Home, Ctrl+K and, on a phone, the tabs over the four
+ * pages (PLAN-V33 T4-5) read them.
+ */
+const PAGES: readonly NavItem[] = [
+  {
+    to: TODAY_PATH,
+    label: TODAY,
+    icon: ListTodo,
+    features: ['companies.call_logs', 'companies.meetings'],
+    keywords: ['tasks', 'to do', 'daily', 'deals', ...ASSISTANT_KEYWORDS],
+    purpose: TODAY_PURPOSE,
+    // Its address holds the others: on Tasks, Meetings or Call logs, Today isn't the page you
+    // are on.
+    notActiveOn: [TASKS_PATH, MEETINGS_PATH, CALL_LOGS_PATH],
+  },
+  {
+    // All my open tasks of any date (PLAN-V33 T3-4, choice 15), between Today and Meetings,
+    // with Today's ticks. A clipboard with its list: tasks to work through (TBC at the look).
+    to: TASKS_PATH,
+    label: TASKS,
+    icon: ClipboardList,
+    features: ['companies.call_logs', 'companies.meetings'],
+    keywords: [
+      'tasks',
+      'to do',
+      'to-do',
+      'overdue',
+      'due',
+      'done',
+      'hubspot',
+      ...ASSISTANT_KEYWORDS,
+    ],
+    purpose: TASKS_PURPOSE,
+  },
+  {
+    to: MEETINGS_PATH,
+    label: 'Meetings',
+    icon: CalendarCheck,
+    features: ['companies.meetings'],
+    keywords: [
+      'pre-read',
+      'pre-meeting form',
+      'client meeting',
+      'teams',
+      'in person',
+      ...ASSISTANT_KEYWORDS,
+    ],
+    purpose: 'Draft the pre-read for each client meeting, then send it to the team.',
+  },
+  {
+    to: CALL_LOGS_PATH,
+    label: 'Call logs',
+    icon: PhoneLog,
+    features: ['companies.call_logs'],
+    // "activity" is its old name (PLAN-V18 T3-2), so old habits still find it.
+    keywords: [
+      'activity',
+      'call notes',
+      'log a call',
+      'confirm',
+      'history',
+      'send',
+      'hubspot',
+      ...ASSISTANT_KEYWORDS,
+    ],
+    purpose: 'Check the calls you logged, send them to HubSpot, and look back at old ones.',
+    count: ToConfirmCount,
+  },
+]
 
 export const ASSISTANT: AppModule = {
   id: 'assistant',
@@ -136,72 +208,7 @@ export const ASSISTANT: AppModule = {
   },
   // Its status line on the phone Home's "Your work" (PLAN-V33 T5-1, choice 33), loaded late.
   summary: lateSummary(() => import('./summary')),
-  pages: [
-    {
-      to: TODAY_PATH,
-      label: TODAY,
-      icon: ListTodo,
-      features: ['companies.call_logs', 'companies.meetings'],
-      keywords: ['tasks', 'to do', 'daily', 'deals', ...ASSISTANT_KEYWORDS],
-      purpose: TODAY_PURPOSE,
-      // Its address holds the others: on Tasks, Meetings or Call logs, Today isn't the page you
-      // are on.
-      notActiveOn: [TASKS_PATH, MEETINGS_PATH, CALL_LOGS_PATH],
-    },
-    {
-      // All my open tasks of any date (PLAN-V33 T3-4, choice 15), between Today and Meetings,
-      // with Today's ticks. A clipboard with its list: tasks to work through (TBC at the look).
-      to: TASKS_PATH,
-      label: TASKS,
-      icon: ClipboardList,
-      features: ['companies.call_logs', 'companies.meetings'],
-      keywords: [
-        'tasks',
-        'to do',
-        'to-do',
-        'overdue',
-        'due',
-        'done',
-        'hubspot',
-        ...ASSISTANT_KEYWORDS,
-      ],
-      purpose: TASKS_PURPOSE,
-    },
-    {
-      to: MEETINGS_PATH,
-      label: 'Meetings',
-      icon: CalendarCheck,
-      features: ['companies.meetings'],
-      keywords: [
-        'pre-read',
-        'pre-meeting form',
-        'client meeting',
-        'teams',
-        'in person',
-        ...ASSISTANT_KEYWORDS,
-      ],
-      purpose: 'Draft the pre-read for each client meeting, then send it to the team.',
-    },
-    {
-      to: CALL_LOGS_PATH,
-      label: 'Call logs',
-      icon: PhoneLog,
-      features: ['companies.call_logs'],
-      // "activity" is its old name (PLAN-V18 T3-2), so old habits still find it.
-      keywords: [
-        'activity',
-        'call notes',
-        'log a call',
-        'confirm',
-        'history',
-        'send',
-        'hubspot',
-        ...ASSISTANT_KEYWORDS,
-      ],
-      purpose: 'Check the calls you logged, send them to HubSpot, and look back at old ones.',
-      count: ToConfirmCount,
-    },
-  ],
+  pages: PAGES,
   commands: AssistantCommands,
   // "Use V to speak" (PLAN-V23 T4-1) and "Check my mic" (PLAN-V18 T3-4): rows in the account
   // menu. The mic check's card is drawn by the frame.
@@ -215,6 +222,8 @@ export const ASSISTANT: AppModule = {
       path: TODAY_PATH.slice(1),
       // The tab's name, so Meetings reads "Assistant > Meetings", and the tab title the page's own.
       handle: { crumb: ASSISTANT_NAME } satisfies RouteHandle,
+      // On a phone, the four pages as tabs over them (PLAN-V33 T4-5, choice 26).
+      element: <AssistantPages pages={PAGES} />,
       children: [
         {
           index: true,

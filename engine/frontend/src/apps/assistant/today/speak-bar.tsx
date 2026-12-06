@@ -37,7 +37,15 @@ export function SpeakBar() {
         hidden={voiceOpen}
         className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-popover p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       >
-        <Button type="button" size="lg" className="flex-1" onClick={openVoiceBar}>
+        {/* Stone, not Navy: Next up's main button is the page's one Navy button (PLAN-V33
+            choice 28, TBC at the look). */}
+        <Button
+          type="button"
+          variant="secondary"
+          size="lg"
+          className="flex-1"
+          onClick={openVoiceBar}
+        >
           <Mic aria-hidden="true" />
           {SPEAK}
         </Button>

@@ -4,12 +4,14 @@
  * closed inside them sends nothing and keeps the draft, "send it" sends and "cancel" cancels. The
  * rest of the card's listening while it is open (PLAN-V33 T2-5) is in `listen.test.tsx`. PLAN-V24
  * T3-2: a call saved before its company is saved with the name as heard, and never sent while it
- * needs one. Made-up names only: Sample Logistics Pty Ltd, Jo Sample, North Wind as heard.
+ * needs one. PLAN-V33 Part 4: a task that went is read again on Today and Tasks. Made-up names
+ * only: Sample Logistics Pty Ltd, Jo Sample, North Wind as heard.
  */
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
+import { tasksListKey, todayKey } from '@/api/hooks/assistant'
 import { queryKeys } from '@/api/query'
 import type { AssistantCommand } from '@/api/types'
 import { FakeMic } from '@/apps/companies/call-notes/mic/fake-mic'
@@ -357,5 +359,35 @@ describe('a call saved before its company (PLAN-V24 T3-2, choices 17 and 18)', (
       description: '1 call needs a company first. It stays in Call logs.',
       action: expect.objectContaining({ label: 'Open Call logs' }) as unknown,
     })
+  })
+})
+
+describe('a task that went (PLAN-V33 Part 4)', () => {
+  /** A task card, made from the command, and a page that has Today and Tasks read. */
+  function taskCard() {
+    const made = draftOf({ command: taskCommand(), words: 'the words', source: 'typed' }, null)
+    if (made?.action !== 'task') throw new Error('No task card for this command')
+    const client = createTestQueryClient()
+    client.setQueryData(todayKey(), { parts: [] })
+    client.setQueryData(tasksListKey('mine'), { items: [] })
+    client.setQueryData(tasksListKey('assigned'), { items: [] })
+    return { made, client }
+  }
+
+  it('is read again on Today and on Tasks, with no Sync', async () => {
+    mockApi({ [API.tasks]: write({ status: 'done' }) })
+    const { made, client } = taskCard()
+    await sendDraft(made, { client, today: '2026-11-19', reopen: vi.fn(), go: vi.fn() })
+    expect(client.getQueryState(todayKey())?.isInvalidated).toBe(true)
+    expect(client.getQueryState(tasksListKey('mine'))?.isInvalidated).toBe(true)
+    expect(client.getQueryState(tasksListKey('assigned'))?.isInvalidated).toBe(true)
+  })
+
+  it('one that didn’t go leaves the lists as they are', async () => {
+    mockApi({ [API.tasks]: write({ status: 'failed', error: 'HubSpot said no.' }) })
+    const { made, client } = taskCard()
+    await sendDraft(made, { client, today: '2026-11-19', reopen: vi.fn(), go: vi.fn() })
+    expect(client.getQueryState(todayKey())?.isInvalidated).toBe(false)
+    expect(client.getQueryState(tasksListKey('mine'))?.isInvalidated).toBe(false)
   })
 })

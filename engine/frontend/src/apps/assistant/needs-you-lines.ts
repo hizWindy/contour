@@ -174,6 +174,9 @@ export function lineOf(row: TodayRow, day: string, canCompanies: boolean): Needs
         detail: [{ text: deal.name }, { text: deal.why }],
       }
     }
+    case 'count':
+      // Waiting on you's numbers (PLAN-V33 T4-3): never in Next up's list.
+      return null
     case 'pick': {
       // The first company worth a call: last in Next up's list (PLAN-V33 choice 22).
       const { pick } = row

@@ -1,8 +1,9 @@
 /**
- * Today's "Jump on this now" (PLAN-V30 T2-3): the big moves Core Signal saw at my companies, first
- * after the tasks, only while there is one, each as My accounts says it, with Open. J and K reach
- * them, Enter opens the company (or the lead's card), and L logs a call with a HubSpot company.
- * Made-up names only: Sample Freight Pty Ltd, Sample Raising Pty Ltd.
+ * Today's "Jump on this now" (PLAN-V30 T2-3): the big moves Core Signal saw at my companies. Since
+ * PLAN-V33 T4-3 they come first in "Worth a call this month", wide and last, each company once with
+ * its moves as tags, as My accounts says them, with Open. J and K reach them, Enter opens the
+ * company (or the lead's card), and L logs a call with a HubSpot company. Made-up names only:
+ * Sample Freight Pty Ltd, Sample Raising Pty Ltd.
  */
 import { act, screen, within } from '@testing-library/react'
 import { useLocation } from 'react-router'
@@ -14,16 +15,17 @@ import { PICKS, noPicks } from '@/apps/research/test-accounts'
 import { signedInAs } from '@/apps/research/test-reports'
 import { mockApi } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
+import { asLaptop, asPhone } from '@/test/screen'
 import { closeCard } from '../card/store'
 import { showOnScreen } from '../voice/on-screen'
 import { closeVoiceBar } from '../voice/store'
 import { TEST_NOW, today } from './fixtures'
 import TodayPage from './index'
-import { companyOf, moveHref, moveReason, moveRowId, rowsOf } from './rows'
+import { companyOf, moveHref, moveReason, moveRowId, rowsOf, worthRows } from './rows'
 
 const TODAY = '/api/v1/companies/assistant/today'
 const OPTIONS = '/api/v1/companies/call-notes/options'
-const PART = 'Jump on this now'
+const TILE = 'Worth a call this month'
 const LEAD_ID = '44444444-4444-4444-8444-444444444444'
 
 const COO: TodayMove = {
@@ -138,69 +140,82 @@ describe('a move, in plain code', () => {
     expect(moveHref({ hubspot_id: null, link: null })).toBeNull()
   })
 
-  it('gives each line its own row, after the tasks and before the meetings', () => {
+  it('gives a company one row, its newest move first, with the others under it', () => {
     expect(moveRowId(COO)).not.toBe(moveRowId(JUMP))
-    const rows = rowsOf(today({ moves: [COO, RAISE] }), { soonOpen: false })
-    const kinds = rows.map((row) => row.kind)
-    expect(kinds.indexOf('move')).toBe(kinds.lastIndexOf('task') + 1)
-    expect(kinds.lastIndexOf('move')).toBeLessThan(kinds.indexOf('meeting'))
+    const rows = worthRows(today({ moves: [COO, JUMP, RAISE] }), [])
+    expect(rows.map((row) => row.id)).toEqual([moveRowId(COO), moveRowId(RAISE)])
+    const [coo, raise] = rows
+    expect(coo).toMatchObject({ kind: 'move', move: COO, also: [JUMP] })
     // L and V: a HubSpot company only.
-    const [coo, raise] = rows.filter((row) => row.kind === 'move')
     expect(companyOf(coo)).toEqual({ key: '990000103', name: 'Sample Freight Pty Ltd' })
     expect(companyOf(raise)).toBeNull()
   })
+
+  it('comes last of the rows J and K move through, in Worth a call this month', () => {
+    const rows = rowsOf(today({ moves: [COO, RAISE] }), { next: null, tomorrowOpen: false })
+    expect(rows.map((row) => row.kind).slice(-2)).toEqual(['move', 'move'])
+  })
 })
 
-describe("Today's Jump on this now", () => {
-  it('shows each move after the tasks, with its company, its words, Core Signal and its day', async () => {
-    openToday(today({ moves: [COO, JUMP, RAISE] }))
-    const region = await screen.findByRole('region', { name: PART })
-    const part = within(region)
-    const lines = part.getAllByRole('article')
-    expect(lines).toHaveLength(3)
-    const coo = within(lines[0])
-    expect(coo.getByText('Sample Freight Pty Ltd')).toBeInTheDocument()
-    expect(coo.getByText('A new COO')).toBeVisible()
-    expect(coo.getByText('Core Signal')).toBeInTheDocument()
-    expect(coo.getByText('12 Nov 2026')).toBeInTheDocument()
-    // The title says it once: no line says "Jump on this now" again.
-    expect(part.getAllByText(PART)).toHaveLength(1)
-    expect(coo.getByRole('link', { name: /^Open: Sample Freight Pty Ltd/ })).toHaveAttribute(
-      'href',
-      '/companies/990000103',
-    )
-    expect(within(lines[2]).getByRole('link', { name: /^Open: Sample Raising/ })).toHaveAttribute(
-      'href',
-      `/leads/${LEAD_ID}`,
-    )
-    // After the tasks, before the meetings.
-    const tasks = screen.getByRole('region', { name: 'Your HubSpot tasks' })
-    const meetings = screen.getByRole('region', { name: 'Your meetings today and tomorrow' })
-    expect(tasks.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(region.compareDocumentPosition(meetings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // The line under the title names Today's own parts, as before.
-    expect(
-      screen.getByText(
-        'Your HubSpot tasks, meetings, calls to confirm and deals that need a nudge, the most urgent first.',
-      ),
-    ).toBeInTheDocument()
-  })
+describe("Today's Worth a call this month, with Jump on this now first (PLAN-V33 T4-3)", () => {
+  it.each([
+    ['1440px', asLaptop],
+    ['390px', asPhone],
+  ] as const)(
+    'shows each company once, with its tags, Core Signal and its day, and Open, at %s',
+    async (_, setWidth) => {
+      setWidth()
+      openToday(today({ moves: [COO, JUMP, RAISE] }))
+      const region = await screen.findByRole('region', { name: TILE })
+      const lines = within(region).getAllByRole('article')
+      expect(lines).toHaveLength(2)
+      const coo = within(lines[0])
+      expect(coo.getByText('Sample Freight Pty Ltd')).toBeInTheDocument()
+      expect(coo.getByText('Jump on this now')).toBeInTheDocument()
+      // A tag for each move, its whole words on hover too.
+      expect(coo.getByText('A new COO').closest('[title]')).toHaveAttribute('title', 'A new COO')
+      expect(
+        coo.getByText('Headcount up 18% since the last read (220 to 260)'),
+      ).toBeInTheDocument()
+      expect(coo.getByText('Core Signal')).toBeInTheDocument()
+      expect(coo.getByText('12 Nov 2026')).toBeInTheDocument()
+      expect(coo.getByRole('link', { name: /^Open: Sample Freight Pty Ltd/ })).toHaveAttribute(
+        'href',
+        '/companies/990000103',
+      )
+      // Log a call comes once the call notes switches are in.
+      expect(
+        await coo.findByRole('button', { name: /^Log a call: Sample Freight/ }),
+      ).toBeInTheDocument()
+      // A lead not in HubSpot: its card, and no call to log.
+      const raise = within(lines[1])
+      expect(raise.getByRole('link', { name: /^Open: Sample Raising/ })).toHaveAttribute(
+        'href',
+        `/leads/${LEAD_ID}`,
+      )
+      expect(raise.queryByRole('button', { name: /^Log a call/ })).toBeNull()
+      // Wide and last.
+      const tiles = [...document.querySelectorAll('[data-slot="today-tile"]')]
+      expect(tiles.at(-1)).toBe(region)
+    },
+  )
 
-  it('shows no part while there is no move, or from a server that sends none', async () => {
+  it('goes while there is no move and no pick, or from a server that sends none', async () => {
     const { unmount } = openToday(today({ moves: [] }))
-    await screen.findByRole('region', { name: 'Your HubSpot tasks' })
-    expect(screen.queryByRole('region', { name: PART })).toBeNull()
+    await screen.findByRole('region', { name: 'Next up' })
+    expect(screen.queryByRole('region', { name: TILE })).toBeNull()
     unmount()
     openToday(today())
-    await screen.findByRole('region', { name: 'Your HubSpot tasks' })
-    expect(screen.queryByRole('region', { name: PART })).toBeNull()
+    await screen.findByRole('region', { name: 'Next up' })
+    expect(screen.queryByRole('region', { name: TILE })).toBeNull()
   })
 
-  it('J reaches the moves, Enter opens the company, and L logs a call with it', async () => {
+  it('J reaches the company, and L logs a call with it', async () => {
+    asLaptop()
     const { user } = openToday(today({ parts: ['deals'], moves: [COO, RAISE] }))
-    const part = within(await screen.findByRole('region', { name: PART }))
+    const tile = within(await screen.findByRole('region', { name: TILE }))
     await user.keyboard('j')
-    const coo = part.getAllByRole('article')[0]
+    const coo = tile.getAllByRole('article')[0]
     expect(coo).toHaveAttribute('aria-current', 'true')
     expect(coo).toHaveFocus()
     await user.keyboard('l')
@@ -209,15 +224,15 @@ describe("Today's Jump on this now", () => {
   })
 
   it('Enter on a lead not in HubSpot opens its card', async () => {
+    asLaptop()
     const { user } = openToday(today({ parts: ['deals'], moves: [COO, RAISE] }))
-    await screen.findByRole('region', { name: PART })
-    await user.keyboard('j')
-    await user.keyboard('j')
+    await screen.findByRole('region', { name: TILE })
+    await user.keyboard('jj')
     await user.keyboard('{Enter}')
     expect(screen.getByTestId('where')).toHaveTextContent(`/leads/${LEAD_ID}`)
   })
 
-  it('nothing due today: the moves show under it, first', async () => {
+  it('nothing needs you today: the moves still show, last', async () => {
     openToday(
       today({
         tasks: [],
@@ -227,7 +242,7 @@ describe("Today's Jump on this now", () => {
         moves: [COO],
       }),
     )
-    expect(await screen.findByRole('heading', { name: 'Nothing due today.' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: PART })).toBeInTheDocument()
+    expect(await screen.findByText('Nothing needs you today.')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: TILE })).toBeInTheDocument()
   })
 })

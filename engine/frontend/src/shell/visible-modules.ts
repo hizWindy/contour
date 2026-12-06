@@ -10,36 +10,13 @@
  */
 import { useMe } from '@/api/hooks'
 import type { SignIn } from '@/api/hooks/auth'
-import { canSeeModule, canUse, isPlatformAdmin } from '@/auth/can'
+import { canSeeModule } from '@/auth/can'
 import { MODULES } from '@/modules'
-import type { AppModule, NavItem } from './nav'
+import type { AppModule } from './nav'
+import { visiblePages } from './visible-pages'
 
-export function canSeePage(signIn: SignIn | undefined, item: NavItem): boolean {
-  if (signIn === undefined || signIn.state === 'signed_out') {
-    return false
-  }
-  if (signIn.state === 'off') {
-    return true
-  }
-  if (item.platformAdminOnly) {
-    return isPlatformAdmin(signIn)
-  }
-  if (item.features && item.features.length > 0) {
-    return canUse(signIn, ...item.features)
-  }
-  return true
-}
-
-export function visiblePages(
-  signIn: SignIn | undefined,
-  pages: readonly NavItem[],
-): readonly NavItem[] {
-  return pages.filter((item) => canSeePage(signIn, item))
-}
-
-export function useVisiblePages(pages: readonly NavItem[]): readonly NavItem[] {
-  return visiblePages(useMe().data, pages)
-}
+// The pages' own rules live apart, so a project's parts can use them without a loop.
+export { canSeePage, useVisiblePages, visiblePages } from './visible-pages'
 
 export function visibleModules(
   signIn: SignIn | undefined,

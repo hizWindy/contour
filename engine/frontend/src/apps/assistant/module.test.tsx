@@ -201,14 +201,15 @@ describe('the menu, for each set of ticks (choice 4)', () => {
   })
 })
 
-describe('Today, for now (T2-2 builds it)', () => {
-  it('opens with its title, its sentence, and its own tab title', async () => {
+describe('Today (PLAN-V33 T4-3)', () => {
+  it('opens with its title, the greeting under it, and its own tab title', async () => {
     stubBackend({ features: ['companies.call_logs'] })
     renderAt(TODAY_PATH)
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Today' }, { timeout: LAZY }),
     ).toBeInTheDocument()
-    expect(screen.getByText(/the most urgent first\.$/)).toBeInTheDocument()
+    // The greeting takes the sentence's place, with Since yesterday under it (choice 21).
+    expect(screen.getByText(/^Good (morning|afternoon|evening)\b/)).toBeInTheDocument()
     expect(crumbs()).toEqual(['Assistant', 'Today'])
     expect(document.title).toBe('Today - Contour')
   })

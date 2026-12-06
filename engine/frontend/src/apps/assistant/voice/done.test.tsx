@@ -316,7 +316,7 @@ describe('on Today (PLAN-V33 choice 10)', () => {
   ])('Enter while listening ends the talk and opens no row: %s', async (_, focus) => {
     vi.useFakeTimers({ toFake: ['Date'], now: TEST_NOW })
     const { mic, texts, user } = page({ answer: LINE, extra: <TodayPage /> })
-    await screen.findByRole('region', { name: 'Calls to confirm' })
+    await screen.findByRole('region', { name: 'Next up' })
     // J makes the first row active, as on Today: Enter would do its main button.
     await user.keyboard('j')
     const row = screen.getAllByRole('article')[0]
@@ -341,7 +341,7 @@ describe('on Today (PLAN-V33 choice 10)', () => {
   it('a held Enter’s repeats open no row after the talk ends', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: TEST_NOW })
     const { mic, texts, user } = page({ answer: LINE, extra: <TodayPage /> })
-    await screen.findByRole('region', { name: 'Calls to confirm' })
+    await screen.findByRole('region', { name: 'Next up' })
     await user.keyboard('j')
     const row = screen.getAllByRole('article')[0]
     await listening()

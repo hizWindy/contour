@@ -1,335 +1,305 @@
 /**
- * Today (PLAN-V22 T2-2, choices 6 to 9), at /assistant: the Assistant's first page. The rep's day,
- * the most urgent first, in four parts: their open HubSpot tasks (overdue, today's, then the next
- * 7 days', folded), their meetings today and tomorrow with each pre-read's state, their calls to
- * confirm, and their open deals that need a nudge. It makes no Claude request, so it is free.
+ * Today (PLAN-V22 T2-2; PLAN-V33 Part 4, choices 21 to 28), at /assistant: the Assistant's first
+ * page, as a bento like Home's. It makes no Claude request, so it is free (choice 5).
  *
- * - **The tasks** come from HubSpot, kept by the server for 5 minutes. Sync reads them again (at
- *   most once a minute), and the line under the header says when ("Checked 8:12 am"). When they
- *   can't show, the server's sentence says why (`tasks_sentence`, which names the Platform admin
- *   where one is needed), and the other parts still show. "Done" ticks a task in HubSpot at once,
- *   with Undo (`use-done.ts`).
- * - **Each row's main button:** Log a call (a call task), Draft the pre-read or Open (a meeting),
- *   or Open (the company, or Call logs' tab). "Open in HubSpot" shows only where HubSpot gave a
- *   link (TBC: whether it gives tasks one, at the live check).
- * - **Keys** (choice 8): J and K move, Enter does the row's main button, D ticks a task done, and
- *   L logs a call with the row's company. V on a row that names no company uses the row's company:
- *   the page tells the voice bar (`voice/on-screen.ts`). The rows are plain rows, never a list box
- *   or a menu, so V works here.
- * - **Rows don't move** when the list updates (a list used all day barely moves). A task ticked
- *   done fades out in 150ms, and Undo brings it back.
- * - **Every state:** a still skeleton at the real size after 200ms, "Nothing due today." in the
- *   serif voice, and the errors in plain words.
- * - **The layout:** two columns on a laptop, the tasks first; one column on a phone, with "Speak"
- *   pinned at the bottom (choice 13).
- * - **Pre-reads for you** (PLAN-V23 T2-4) come right after the meetings (`pre-reads.tsx`).
- * - **Jump on this now** (PLAN-V30 T2-3): the big moves Core Signal saw at my companies in the
- *   last 31 days, at most 10, first after the tasks, only while there is one. Each line is the
- *   company and the move as My accounts says it ("A new COO", Core Signal and its day), with Open
- *   (the company, or the lead's card for a lead that isn't in HubSpot). J, K, Enter, L and V work
- *   on them as on the other rows; L and V only for a company in HubSpot. They come with Today's
- *   answer but aren't one of its `parts`, so the line under the title doesn't name them.
- * - **"Add task" and "Email the team"** (PLAN-V23 T4-3) open the review card empty. No AI reads
- *   anything, so they work while the AI is off or busy; Ctrl+K has them too.
- * - **The Deals part** (PLAN-V29 T5-6, choice 37): first my deals' next steps, red first, each
- *   with its top check and one action, like "Call the CFO: not contacted for 3 months", and Make
- *   it a task (the Deals tab's task dialog: the preview, the 5-second hold with Undo, the send;
- *   as it closes, the focus goes back to the line's Make it a task, WCAG 2.4.3), Open deal (Enter)
- *   and Not now (the step hidden for 7 days, at once, with Undo: `use-not-now.ts`; the deal can
- *   still show as a nudge). Then the deals that need a nudge, but those with a line of their own
- *   (TBC). J, K, Enter, L and V work on the new lines as on the others.
- * - **After L** (or a row's "Log a call"), as the Log call panel closes, the focus goes back to the
- *   row it came from (PLAN-V23 T4-3), so J and K carry on from there by keyboard.
- * - **Worth a call this month** (PLAN-V29 T4-2, choice 27): for people with the Research tick, my
- *   top 5 from My accounts, last, with "Jump on this now" first and each company's strongest
- *   reason. It is the website's own part, read apart from Today's answer (`GET
- *   /companies/accounts/picks?limit=5`), so it shows once its answer is in, at the end, where its
- *   coming moves nothing, and it shows nothing while that list is empty. Its rows are rows like
- *   the others: J and K reach them, Enter opens the company and L logs a call with it. "See all"
- *   opens My accounts in Research.
- * - **"See all tasks"** (PLAN-V33 T3-4, choice 15), first in the header: the Tasks page, with every
- *   open task of any date, and the ones done lately. Today stays the short "do now" list.
+ * - **The header:** "Today", a greeting by first name, and Since yesterday under it (`since.tsx`):
+ *   what changed since the last working day began, each count a link. Then "See all tasks", "Add
+ *   task" and "Email the team" (the review card, empty: no AI reads anything) and Sync, which
+ *   reads the HubSpot tasks again (at most once a minute), with "Checked 8:12 am" under it.
+ * - **The tiles, in order on a laptop** (choice 21): Next up (`next-up.tsx`) wide and first, Your
+ *   day (`your-day.tsx`) tall beside it, then Tasks (`tasks-tile.tsx`), Waiting on you
+ *   (`waiting.tsx`), My week (`my-week.tsx`), and Worth a call this month (`worth-a-call.tsx`) wide
+ *   and last. They are laid out by the room the page has (a container query), so the side menu
+ *   open or shut changes nothing: one column, two from 576px, and the bento from 896px.
+ * - **On a phone** (choice 26, TBC at the look): one column, Next up first, then the small number
+ *   tiles side by side (Tasks and Waiting on you, then My week), Your day, and Worth a call. The
+ *   four Assistant pages are tabs at the top (`../tabs.tsx`), a task opens as a sheet, and
+ *   "Speak" is pinned at the bottom (`speak-bar.tsx`).
+ * - **Empty tiles** shrink to one quiet line, or go (Worth a call, My week with no numbers). A
+ *   clear day says "Nothing needs you today." (choice 27).
+ * - **Colour only for urgency** (choice 28): an overdue task's Ochre, always with its clock and its
+ *   words, and an Off track step's mark, with its icon and words. Next up's main button is the
+ *   page's one Navy button; the other tiles' buttons are quiet.
+ * - **A task opens Part 3's panel** (`../tasks/panel.tsx`): a side panel on a laptop, where the
+ *   page stays usable beside it, and a sheet on a phone.
+ * - **Keys** (choice 6): J and K move through the rows in the tiles' order (`rowsOf`), Enter does
+ *   the row's main button (Next up's is choice 22's), D ticks a task done, and L logs a call with
+ *   the row's company. V on a row that names no company uses the row's company (`showOnScreen`).
+ *   The rows are plain rows, never a list box or a menu, so V works here.
+ * - **After L,** as the Log call panel closes, the focus goes back to the row it came from
+ *   (PLAN-V23 T4-3). After Done or Not now on Next up, the focus stays on Next up, on its next
+ *   item.
+ * - **Every state:** a still skeleton of the tiles after 200ms, the tasks' sentence when they
+ *   can't show (the rest still shows), and Today's failure in plain words with Try again.
  */
-import { ArrowRight, ChevronRight, ListPlus, ListTodo, Mail, RotateCcw } from 'lucide-react'
+import { ArrowRight, ListPlus, ListTodo, Mail } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { toast } from 'sonner'
+import { useMe } from '@/api/hooks'
 import { useAccountPicks } from '@/api/hooks/accounts'
 import { todayKey, useToday } from '@/api/hooks/assistant'
 import { useCallNoteOptions } from '@/api/hooks/call-note-counts'
 import { useStartMeetingForm } from '@/api/hooks/meetings'
-import type {
-  AccountPick,
-  AssistantTaskIn,
-  Today,
-  TodayCompany,
-  TodayDealStep,
-  TodayMeeting,
-  TodayTask,
-} from '@/api/types'
+import type { AccountPick, Today, TodayCompany, TodayMeeting, TodayTask } from '@/api/types'
 import type { LogTarget } from '@/apps/companies/call-logs/log-call'
 import { callLogsHref } from '@/apps/companies/call-logs/params'
 import { preReadHref } from '@/apps/companies/meetings/params'
 import { SyncButton, SyncLine } from '@/apps/companies/meetings/sync'
-import { CHECK_AND_SEND } from '@/apps/companies/meetings/words'
 import { LOG_A_CALL } from '@/apps/companies/words'
-import { JUMP_NOW, seeAllWords, WORTH_A_CALL_THIS_MONTH } from '@/apps/research/account-words'
 import { ACCOUNTS_HREF, TODAY_PICKS } from '@/apps/research/params'
 import { useCan, useCanWrite, useIsViewer } from '@/auth/can'
 import { FeatureGuard } from '@/auth/guard'
-import { useNoHubSpotUser } from '@/auth/hubspot-user'
-import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
-import { ListExit, ListExitItem } from '@/components/motion'
 import { PageHeader } from '@/components/page-header'
 import { Pending, SkeletonLines } from '@/components/skeletons'
 import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useListKeyboard } from '@/hooks/useListKeyboard'
 import { melbourneDate } from '@/lib/format'
-import { focusIfThere } from '@/lib/focus'
 import { toastProblem } from '@/lib/problems'
 import { safeHref } from '@/lib/safe-href'
+import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
+import { firstName, greetingWord } from '@/shell/home-words'
 import { openCard } from '../card/store'
 import { TASKS_PATH } from '../paths'
+import { TaskPanel } from '../tasks/panel'
+import { OPEN_THE_COMPANY } from '../tasks/words'
 import { showOnScreen } from '../voice/on-screen'
 import { useVKeyOn } from '../voice/v-switch'
-import { ADD_TASK, EMAIL_THE_TEAM, SEE_ALL_TASKS, TODAY, TODAY_PURPOSE } from '../words'
+import { ADD_TASK, EMAIL_THE_TEAM, SEE_ALL_TASKS, TODAY } from '../words'
+import { nextUpSays } from './context'
+import { MyWeekTile } from './my-week'
+import { NextUpTile } from './next-up'
+import { bringBackToday, putOffToday, useNotNowToday } from './not-now-today'
+import type { RowAct, RowBase } from './row-shell'
 import {
-  callsRows,
   companyHref,
   companyOf,
+  dayMeetings,
   dealHref,
-  dealRowId,
-  dealStepsOf,
-  meetingRowId,
+  isNextUpRow,
   moveHref,
-  moveRowId,
-  movesOf,
   nextRowId,
+  nextUpList,
+  nextUpOf,
+  NEXT_UP_ROW,
   nothingToday,
-  nudgesOf,
   onPageOfRow,
-  pickRowId,
-  preReadsOf,
   rowsOf,
   sees,
-  stepRowId,
-  taskGroups,
-  taskRowId,
+  seesWaiting,
+  tasksForToday,
+  TASKS_SHOWN,
+  waitingRows,
+  worthRows,
+  type NextUpItem,
   type TodayRow,
 } from './rows'
-import { PreReadRows } from './pre-reads'
-import {
-  CallsRow,
-  DealRow,
-  MeetingRow,
-  MoveRow,
-  PickRow,
-  StepRow,
-  TaskRow,
-  type RowAct,
-  type RowBase,
-} from './rows-view'
+import { SinceLine } from './since'
 import { SpeakBar } from './speak-bar'
+import { TasksTile } from './tasks-tile'
 import { useTaskDone } from './use-done'
-import { useNotNow } from './use-not-now'
 import { useTodaySync } from './use-sync'
+import { WaitingTile } from './waiting'
 import {
-  CALLS,
-  DEALS,
-  dealsMoreWords,
+  CONFIRM,
   DRAFT_PRE_READ,
+  greetingLine,
   LOADING_TODAY,
-  MEETINGS,
-  NO_CALLS,
-  NO_DEALS,
-  NO_MEETINGS,
-  NO_PRE_READS,
-  NO_TASKS,
-  NOTHING_DUE,
   NOTHING_DUE_CALL,
   NOTHING_DUE_CALL_TOUCH,
   NOTHING_DUE_NEXT,
   NOTHING_DUE_NEXT_TOUCH,
   OPEN,
-  OPEN_DEAL,
   OPEN_IN_HUBSPOT,
-  PRE_READS,
-  purposeWords,
-  soonWords,
+  OPEN_THE_DEAL,
+  OPEN_THE_PRE_READ,
+  OPEN_THE_TASK,
+  putOffWords,
   SYNC_TASKS_NOTE,
-  TASK_GROUPS,
-  TASKS,
-  tasksMoreWords,
   TODAY_FAILED,
-  TODAY_LABEL,
-  TOMORROW_LABEL,
-  TRY_AGAIN,
+  UNDO,
 } from './words'
+import { WORTH_ID, WorthTile } from './worth-a-call'
+import { YourDayTile } from './your-day'
 
 const TodayLogCall = lazy(() => import('./log-call'))
-// The Deals tab's task dialog (PLAN-V29 T5-6): its code loads the first time a line asks for it.
-const DealTaskDialog = lazy(() => import('@/apps/deals/task-dialog'))
 
-/** A deal's one action as a HubSpot task, due today, on its company and the deal (choice 37). */
-function taskOf(step: TodayDealStep, day: string): AssistantTaskIn {
-  return {
-    company_key: step.company.key,
-    subject: step.action.slice(0, 200),
-    // Why, in the deal check's words: "Not contacted for 3 months: the CFO" (TBC).
-    body: step.words.slice(0, 2000),
-    due: day,
-    kind: step.task_kind,
-    deal_id: step.id,
-  }
-}
+const NO_PICKS: readonly AccountPick[] = []
 
 function rowSelector(id: string): string {
   return `[data-row="${CSS.escape(id)}"]`
 }
 
-function focusRow(id: string): void {
-  const row = document.querySelector<HTMLElement>(rowSelector(id))
-  row?.focus({ preventScroll: true })
-  row?.scrollIntoView({ block: 'nearest' })
+/** A row on screen, never one that is leaving (it is inert while it fades). */
+function rowElement(id: string | null): HTMLElement | null {
+  if (!id) return null
+  for (const row of document.querySelectorAll<HTMLElement>(rowSelector(id))) {
+    if (!row.closest('[inert]')) return row
+  }
+  return null
+}
+
+function focusRow(id: string): boolean {
+  const row = rowElement(id)
+  if (!row) return false
+  row.focus({ preventScroll: true })
+  row.scrollIntoView({ block: 'nearest' })
+  return true
+}
+
+/** The time, a minute at a time: Your day's "now" line and Next up's meetings follow it. */
+function useMinute(): Date {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(new Date())
+    }, 60_000)
+    return () => {
+      window.clearInterval(timer)
+    }
+  }, [])
+  return now
 }
 
 /**
- * One part of the day: a card with its title, and its rows or its one line. The card is a
- * container: a row puts its buttons beside its words only when the card is wide enough for them
- * (`RowShell`), never by the screen's width alone.
+ * Where each tile sits, by the tiles there are (written out whole, so Tailwind finds each class).
+ * Two columns from 576px of room, and the bento's six from 896px: Next up four wide with Your day
+ * two wide beside it; the small tiles two a row under Next up; Worth a call wide and last. A tile
+ * that isn't there leaves no hole.
  */
-function Part({ title, children }: { title: string; children: ReactNode }) {
-  const titleId = useId()
-  return (
-    <section
-      aria-labelledby={titleId}
-      data-slot="today-part"
-      className="@container flex flex-col overflow-hidden rounded-lg border bg-card"
-    >
-      <h2
-        id={titleId}
-        className="px-4 pt-4 pb-3 text-section font-semibold text-foreground sm:px-6"
-      >
-        {title}
-      </h2>
-      {children}
-    </section>
-  )
+function layoutOf(yourDay: boolean, small: number, worth: boolean) {
+  const next = yourDay
+    ? '@xl/today:col-span-2 @4xl/today:col-span-4'
+    : '@xl/today:col-span-2 @4xl/today:col-span-6'
+  const day = !yourDay
+    ? ''
+    : small === 0
+      ? '@xl/today:col-span-2 @4xl/today:col-span-2'
+      : small === 1
+        ? '@4xl/today:col-span-2 @4xl/today:row-span-2'
+        : small === 2
+          ? '@xl/today:row-span-2 @4xl/today:col-span-2'
+          : '@xl/today:row-span-3 @4xl/today:col-span-2 @4xl/today:row-span-2'
+  const smallAt = (index: number): string => {
+    if (yourDay) {
+      if (small === 1) return '@4xl/today:col-span-4'
+      // The third sits beside Worth a call, or takes the row when there is none.
+      if (index === 2 && !worth) return '@4xl/today:col-span-4'
+      return '@4xl/today:col-span-2'
+    }
+    const odd = small % 2 === 1 && index === small - 1 ? '@xl/today:col-span-2' : ''
+    const six =
+      small === 3
+        ? '@4xl/today:col-span-2'
+        : small === 2
+          ? '@4xl/today:col-span-3'
+          : '@4xl/today:col-span-6'
+    return cn(odd, six)
+  }
+  const last =
+    yourDay && small === 3
+      ? '@xl/today:col-span-2 @4xl/today:col-span-4'
+      : '@xl/today:col-span-2 @4xl/today:col-span-6'
+  return { next, day, smallAt, worth: last }
 }
 
-/** A part's one quiet line: empty (in the serif voice), or how many more there are. */
-function PartLine({ children, serif = false }: { children: ReactNode; serif?: boolean }) {
-  return (
-    <p
-      className={cn(
-        'border-t px-4 py-3 text-ui text-muted-foreground sm:px-6',
-        serif && 'font-serif',
-      )}
-    >
-      {children}
-    </p>
-  )
-}
+const GRID = 'grid grid-cols-1 gap-6 @xl/today:grid-cols-2 @4xl/today:grid-cols-6'
 
-/** A group's title inside a part: "Overdue", "Today". */
-function GroupTitle({ children }: { children: ReactNode }) {
-  return (
-    <h3 className="border-t px-4 pt-3 pb-1 text-caption font-semibold text-muted-foreground sm:px-6">
-      {children}
-    </h3>
-  )
-}
-
-/** The page's shape while Today loads: four parts with their rows, still, after 200ms. */
+/** The page's shape while Today loads: its tiles, still, after 200ms. */
 function TodayPending() {
+  const layout = layoutOf(true, 3, true)
+  const tile = (count: number, className: string) => (
+    <div className={cn('rounded-lg border bg-card p-6', className)}>
+      <SkeletonLines count={count} />
+    </div>
+  )
   return (
     <Pending label={LOADING_TODAY}>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="rounded-lg border bg-card p-6">
-          <SkeletonLines count={6} />
-        </div>
-        <div className="flex flex-col gap-6">
-          {[3, 2, 3].map((count, index) => (
-            <div key={index} className="rounded-lg border bg-card p-6">
-              <SkeletonLines count={count} />
-            </div>
-          ))}
+      <div className="@container/today">
+        <div className={GRID}>
+          {tile(5, layout.next)}
+          {tile(7, layout.day)}
+          {tile(3, layout.smallAt(0))}
+          {tile(3, layout.smallAt(1))}
+          {tile(2, layout.smallAt(2))}
         </div>
       </div>
     </Pending>
   )
 }
 
-/** What the tasks part says when its tasks can't show, or show from an earlier read. */
-function TasksSentence({ today, onRetry }: { today: Today; onRetry: () => void }) {
-  const sentence = today.tasks_sentence?.trim()
-  if (!sentence) return null
-  // A read that failed, or a key that can't read tasks: one more try may help. The rest can't.
-  const retry = today.tasks_state === 'failed' || today.tasks_state === 'no_access'
+/** How to speak on a clear day (choice 27), or nothing for a Viewer, who sends nothing. */
+function ClearHint({ noUser }: { noUser: boolean }) {
+  const viewer = useIsViewer()
+  const vOn = useVKeyOn()
+  if (viewer) return null
+  // No HubSpot user (PLAN-V23 choice 16): no tasks of their own, so the next step is a call.
+  const next = noUser ? NOTHING_DUE_CALL : NOTHING_DUE_NEXT
+  const touch = noUser ? NOTHING_DUE_CALL_TOUCH : NOTHING_DUE_NEXT_TOUCH
+  // "Use V to speak" off (PLAN-V23 T4-1): the words name the Speak button instead.
+  if (!vOn) return <>{touch}</>
   return (
-    <div className="flex flex-col items-start gap-3 border-t px-4 py-3 sm:px-6">
-      <p role="status" data-slot="tasks-sentence" className="text-ui text-foreground">
-        {sentence}
-      </p>
-      {retry ? (
-        <Button type="button" variant="outline" size="sm" className="touch:h-11" onClick={onRetry}>
-          <RotateCcw aria-hidden="true" />
-          {TRY_AGAIN}
-        </Button>
-      ) : null}
-    </div>
+    <>
+      <span className="touch:hidden">{next}</span>
+      <span className="hidden touch:inline">{touch}</span>
+    </>
   )
 }
 
-function TodayParts({
+function TodayTiles({
   today,
   day,
+  picks,
+  canResearch,
   onRetryTasks,
 }: {
   today: Today
   day: string
+  /** My top 5 worth a call this month (PLAN-V29 T4-2): none without the Research tick. */
+  picks: readonly AccountPick[]
+  canResearch: boolean
   onRetryTasks: () => void
 }) {
   const navigate = useNavigate()
   const client = useQueryClient()
   const viewer = useIsViewer()
-  const vOn = useVKeyOn()
+  const phone = useMediaQuery(PHONE)
+  const now = useMinute()
   const canCompanies = useCan('companies.companies')
-  // My top 5 worth a call this month (PLAN-V29 T4-2): only with the Research tick.
-  const canResearch = useCan('companies.research')
-  const picked = useAccountPicks(TODAY_PICKS, { enabled: canResearch })
-  const picks: readonly AccountPick[] = canResearch ? (picked.data?.items ?? []) : []
   const canDraft = useCanWrite('companies.meetings')
   const canLogCalls = useCanWrite('companies.call_logs')
-  // A deal's line: Make it a task and Not now change things, so not for a Viewer.
-  const canDeals = useCanWrite('companies.deals')
-  // No HubSpot user: a task of their own is always refused. The server leaves the Deals part out
-  // for them anyway (PLAN-V23 choice 16): this is only a guard.
-  const noHubSpotUser = useNoHubSpotUser()
-  const notNow = useNotNow()
   const callsOn = useCallNoteOptions(canLogCalls).data?.enabled === true
   const logOn = canLogCalls && callsOn
   const done = useTaskDone()
+  const notNow = useNotNowToday()
   const startForm = useStartMeetingForm()
   const draftingId = startForm.isPending ? (startForm.variables.meeting_id ?? null) : null
 
-  const [soonOpen, setSoonOpen] = useState(false)
+  const [tomorrowOpen, setTomorrowOpen] = useState(false)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [logging, setLogging] = useState<LogTarget | null>(null)
   const [logAsked, setLogAsked] = useState(false)
-  // Make it a task on a deal's line: drawn again for each open, so it keeps one key per task.
-  const [dealTask, setDealTask] = useState<{ body: AssistantTaskIn; run: number } | null>(null)
-  const [dealTaskOpen, setDealTaskOpen] = useState(false)
+  // The task the panel shows: kept while it slides shut, so its words stay.
+  const [panelTask, setPanelTask] = useState<TodayTask | null>(null)
+  const [panelOpen, setPanelOpen] = useState(false)
+  // The row the panel was opened from: the focus goes on from it after a change made inside.
+  const [panelFrom, setPanelFrom] = useState<string | null>(null)
   // The row Log call was opened from: the focus goes back to it as the panel closes.
-  const logRow = useRef<string | null>(null)
-  // The line Make it a task was opened from: the focus goes back to its button as the dialog
-  // closes (it has no trigger of its own).
-  const taskFrom = useRef<string | null>(null)
+  const [logFrom, setLogFrom] = useState<string | null>(null)
 
-  const rows = rowsOf(today, { soonOpen, picks })
+  const list = nextUpList(today, { picks, notNow, now })
+  const { next, then } = nextUpOf(list)
+  const nextId = next ? NEXT_UP_ROW : null
+  const rows = rowsOf(today, {
+    next,
+    tomorrowOpen,
+    picks,
+    tasksShown: phone ? 0 : TASKS_SHOWN,
+    phone,
+  })
   const ids = rows.map((row) => row.id)
   const active = rows.find((row) => row.id === activeId)
 
@@ -354,20 +324,33 @@ function TodayParts({
     }
   }, [companyKey, meetingId, formId, shownName])
 
-  const logWith = (company: TodayCompany, rowId: string): void => {
-    logRow.current = rowId
+  const logWith = (company: TodayCompany, rowId: string | null): void => {
+    setLogFrom(rowId)
+    setPanelOpen(false)
     setLogAsked(true)
     setLogging({ companyKey: company.key, companyName: company.name })
   }
 
   /** As Log call closes: back to its row, if the row is still there (PLAN-V23 T4-3). */
   const backToRow = (): boolean => {
-    const id = logRow.current
-    logRow.current = null
-    if (!id || !document.querySelector(rowSelector(id))) return false
+    const id = logFrom
+    setLogFrom(null)
+    if (!id || !rowElement(id)) return false
     setActiveId(id)
-    focusRow(id)
-    return true
+    return focusRow(id)
+  }
+
+  const openTask = (task: TodayTask, rowId: string | null): void => {
+    if (rowId) setActiveId(rowId)
+    setPanelFrom(rowId)
+    setPanelTask(task)
+    setPanelOpen(true)
+  }
+
+  /** As the panel closes on a laptop: back to the active row, unless Log call takes the focus. */
+  const panelBack = (): boolean => {
+    if (logFrom !== null) return true
+    return activeId !== null && focusRow(activeId)
   }
 
   const draft = (meeting: TodayMeeting): void => {
@@ -385,72 +368,102 @@ function TodayParts({
     )
   }
 
-  /** The focus doesn't leave with a row: it moves on to the next one. */
+  /**
+   * The focus doesn't leave with a row: it moves on to the next one. Next up stays: its item changes
+   * under it, so the focus goes to Next up itself, not to a button that may go.
+   */
   const moveOnFrom = (id: string): void => {
-    const next = nextRowId(ids, id)
+    if (isNextUpRow(id)) {
+      const focused = document.activeElement?.closest(rowSelector(id))
+      if (activeId === id || focused) focusRow(id)
+      return
+    }
+    const following = nextRowId(ids, id)
     const focused = document.activeElement?.closest(rowSelector(id))
     if (activeId === id || focused) {
-      setActiveId(next)
-      if (next) focusRow(next)
+      setActiveId(following)
+      if (following) focusRow(following)
     }
   }
 
-  const tickDone = (task: TodayTask): void => {
-    moveOnFrom(taskRowId(task))
+  const tickDone = (task: TodayTask, rowId: string): void => {
+    moveOnFrom(rowId)
     done(task)
   }
 
-  const hideStep = (step: TodayDealStep): void => {
-    moveOnFrom(stepRowId(step))
-    notNow(step)
+  /** Not now (choice 22): the end of Next up's list for the rest of the day, with Undo. */
+  const putOff = (item: NextUpItem): void => {
+    moveOnFrom(NEXT_UP_ROW)
+    putOffToday(item.id)
+    toast(putOffWords(nextUpSays(item, day, now).title), {
+      action: {
+        label: UNDO,
+        onClick: () => {
+          bringBackToday(item.id)
+        },
+      },
+    })
   }
 
-  const makeTask = (step: TodayDealStep): void => {
-    taskFrom.current = stepRowId(step)
-    setDealTask((now) => ({ body: taskOf(step, day), run: (now?.run ?? 0) + 1 }))
-    setDealTaskOpen(true)
-  }
-
-  /**
-   * As the task dialog closes (WCAG 2.4.3, the PLAN-V29 M1 browser check): back to the line's
-   * Make it a task, or to the line, if it is still on Today. False: the line is gone.
-   */
-  const backToTask = (): boolean => {
-    const id = taskFrom.current
-    taskFrom.current = null
-    const row = id ? document.querySelector<HTMLElement>(rowSelector(id)) : null
-    if (!row) return false
-    return (
-      focusIfThere(row.querySelector<HTMLElement>('[data-slot="make-task"]')) || focusIfThere(row)
-    )
-  }
-
-  /** A row's main button. */
-  const mainOf = (row: TodayRow): RowAct | null => {
-    switch (row.kind) {
-      case 'task': {
-        const { task } = row
-        const company = task.company
-        if (task.kind === 'call' && company && logOn) {
+  /** Next up's main button, by kind (choice 22). */
+  const nextMainOf = (item: NextUpItem): RowAct | null => {
+    const { row } = item
+    const id = NEXT_UP_ROW
+    switch (item.action) {
+      case 'log_call': {
+        const company = companyOf(row)
+        if (company && logOn) {
           return {
             label: LOG_A_CALL,
             run: () => {
-              logWith(company, row.id)
+              logWith(company, id)
             },
             shortcut: 'L',
           }
         }
-        if (company && canCompanies) return { label: OPEN, to: companyHref(company.key) }
-        return task.hubspot_url ? { label: OPEN_IN_HUBSPOT, href: task.hubspot_url } : null
-      }
-      case 'meeting': {
-        const { meeting } = row
-        if (meeting.form) {
+        if (row.kind === 'task') {
           return {
-            label: canDraft && meeting.form.status === 'draft' ? CHECK_AND_SEND : OPEN,
-            to: preReadHref(meeting.form.id),
+            label: OPEN_THE_TASK,
+            run: () => {
+              openTask(row.task, id)
+            },
           }
         }
+        if (company && canCompanies) return { label: OPEN_THE_COMPANY, to: companyHref(company.key) }
+        return null
+      }
+      case 'open_pre_read':
+        if (row.kind === 'meeting' && row.meeting.form) {
+          return { label: OPEN_THE_PRE_READ, to: preReadHref(row.meeting.form.id) }
+        }
+        if (row.kind === 'pre_read') {
+          return { label: OPEN_THE_PRE_READ, to: preReadHref(row.preRead.form_id) }
+        }
+        return null
+      case 'draft_pre_read': {
+        if (row.kind !== 'meeting' || !row.meeting.id || !canDraft) return null
+        const { meeting } = row
+        return {
+          label: DRAFT_PRE_READ,
+          run: () => {
+            draft(meeting)
+          },
+          busy: draftingId === meeting.id,
+        }
+      }
+      case 'open_deal':
+        return row.kind === 'step' ? { label: OPEN_THE_DEAL, to: dealHref(row.step.id) } : null
+      case 'confirm':
+        return { label: CONFIRM, to: callLogsHref('to_confirm') }
+    }
+  }
+
+  /** A tile row's main button: what Enter does, and Your day's one quiet button. */
+  const mainOf = (row: TodayRow): RowAct | null => {
+    switch (row.kind) {
+      case 'meeting': {
+        const { meeting } = row
+        if (meeting.form) return { label: OPEN_THE_PRE_READ, to: preReadHref(meeting.form.id) }
         if (meeting.id && canDraft) {
           return {
             label: DRAFT_PRE_READ,
@@ -462,17 +475,24 @@ function TodayParts({
         }
         return null
       }
-      case 'pre_read':
-        return { label: OPEN, to: preReadHref(row.preRead.form_id) }
+      case 'task':
+        return {
+          label: OPEN_THE_TASK,
+          run: () => {
+            openTask(row.task, row.id)
+          },
+        }
       case 'calls':
         return { label: OPEN, to: callLogsHref(row.tab) }
+      case 'count':
+        return { label: OPEN, to: row.to }
+      case 'pre_read':
+        return { label: OPEN_THE_PRE_READ, to: preReadHref(row.preRead.form_id) }
       case 'step':
-        return { label: OPEN_DEAL, to: dealHref(row.step.id) }
-      case 'deal': {
-        const { deal } = row
-        if (canCompanies) return { label: OPEN, to: companyHref(deal.company.key) }
-        return deal.hubspot_url ? { label: OPEN_IN_HUBSPOT, href: deal.hubspot_url } : null
-      }
+        return { label: OPEN_THE_DEAL, to: dealHref(row.step.id) }
+      case 'deal':
+        if (canCompanies) return { label: OPEN, to: companyHref(row.deal.company.key) }
+        return row.deal.hubspot_url ? { label: OPEN_IN_HUBSPOT, href: row.deal.hubspot_url } : null
       case 'pick':
         return canCompanies ? { label: OPEN, to: companyHref(row.pick.hubspot_id) } : null
       case 'move': {
@@ -483,8 +503,11 @@ function TodayParts({
     }
   }
 
+  const actOf = (row: TodayRow): RowAct | null =>
+    next && row.id === nextId ? nextMainOf(next) : mainOf(row)
+
   const enter = (row: TodayRow): void => {
-    const main = mainOf(row)
+    const main = actOf(row)
     if (!main) return
     if ('to' in main) void navigate(main.to)
     else if ('href' in main) {
@@ -511,7 +534,7 @@ function TodayParts({
     letters: {
       d: (id) => {
         const row = rowById(id)
-        if (row?.kind === 'task' && !viewer) tickDone(row.task)
+        if (row?.kind === 'task' && !viewer) tickDone(row.task, id)
       },
       l: (id) => {
         const company = companyOf(rowById(id))
@@ -520,7 +543,7 @@ function TodayParts({
     },
   })
 
-  const base = (row: TodayRow): RowBase => ({
+  const rowProps = (row: TodayRow): RowBase => ({
     id: row.id,
     active: row.id === activeId,
     onActivate: (id: string) => {
@@ -532,279 +555,199 @@ function TodayParts({
     },
   })
 
-  const taskRow = (task: TodayTask) => {
-    const row: TodayRow = { kind: 'task', id: taskRowId(task), task }
-    return (
-      <ListExitItem key={row.id}>
-        <TaskRow
-          {...base(row)}
-          task={task}
-          today={day}
+  const meetings = dayMeetings(today)
+  const tasks = tasksForToday(today)
+  const waiting = waitingRows(today)
+  const worth = worthRows(today, picks)
+  const week = today.my_week ?? null
+  const clearDay = nothingToday(today)
+
+  const showDay = sees(today, 'meetings')
+  const showTasks = sees(today, 'tasks')
+  const showWaiting = seesWaiting(today)
+  const smallCount = [showTasks, showWaiting, week !== null].filter(Boolean).length
+  const layout = layoutOf(showDay, smallCount, worth.length > 0)
+  // Next up's task, for Done (choice 22): never for a Viewer, who can't change HubSpot.
+  const nextTask = next?.then === 'done' && next.row.kind === 'task' ? next.row.task : null
+
+  const nextUp = (
+    <div className={phone ? undefined : layout.next}>
+      <NextUpTile
+        next={next}
+        then={then}
+        rowId={nextId}
+        active={nextId !== null && activeId === nextId}
+        onActivate={(id) => {
+          if (activeId !== id) setActiveId(id)
+        }}
+        main={next ? nextMainOf(next) : null}
+        onEnter={
+          next
+            ? () => {
+                enter({ ...next.row, id: NEXT_UP_ROW })
+              }
+            : null
+        }
+        onDone={
+          nextTask && nextId && !viewer
+            ? () => {
+                tickDone(nextTask, nextId)
+              }
+            : null
+        }
+        onNotNow={
+          next?.then === 'not_now'
+            ? () => {
+                putOff(next)
+              }
+            : null
+        }
+        clearDay={clearDay}
+        hint={<ClearHint noUser={today.tasks_state === 'none'} />}
+        day={day}
+        now={now}
+        canCompanies={canCompanies}
+        onOpenTask={(task) => {
+          openTask(task, null)
+        }}
+        onShowRow={(id) => {
+          setActiveId(id)
+          focusRow(id)
+        }}
+      />
+    </div>
+  )
+
+  const yourDay = showDay ? (
+    <YourDayTile
+      className={phone ? undefined : layout.day}
+      meetings={meetings.today}
+      tomorrow={meetings.tomorrow}
+      tomorrowOpen={tomorrowOpen}
+      onTomorrowOpen={setTomorrowOpen}
+      now={now}
+      draftingId={draftingId}
+      rowProps={rowProps}
+    />
+  ) : null
+
+  const small: { key: string; node: (className: string | undefined) => ReactNode }[] = []
+  if (showTasks) {
+    small.push({
+      key: 'tasks',
+      node: (className) => (
+        <TasksTile
+          className={className}
+          today={today}
+          tasks={tasks}
+          shown={TASKS_SHOWN}
+          day={day}
+          compact={phone}
+          rowProps={rowProps}
           onDone={
             viewer
               ? null
-              : () => {
-                  tickDone(task)
+              : (task) => {
+                  tickDone(task, `task:${task.id}`)
                 }
           }
+          onOpen={(task) => {
+            openTask(task, `task:${task.id}`)
+          }}
+          onRetry={onRetryTasks}
         />
-      </ListExitItem>
-    )
+      ),
+    })
+  }
+  if (showWaiting) {
+    small.push({
+      key: 'waiting',
+      node: (className) => (
+        <WaitingTile className={className} rows={waiting} rowProps={rowProps} />
+      ),
+    })
+  }
+  if (week) {
+    small.push({
+      key: 'week',
+      node: (className) => <MyWeekTile className={className} week={week} />,
+    })
   }
 
-  const soon = taskGroups(today.tasks).find((one) => one.group === 'soon')
-  // Overdue and today's stay drawn while empty, so the last task ticked done in one still fades
-  // out: only the group's title goes at once.
-  const near = (['overdue', 'today'] as const).map((group) => ({
-    group,
-    tasks: today.tasks.filter((task) => task.group === group),
-  }))
-  const meetingDays: [string, TodayMeeting[]][] = [
-    [TODAY_LABEL, today.meetings.filter((meeting) => meeting.day === 'today')],
-    [TOMORROW_LABEL, today.meetings.filter((meeting) => meeting.day === 'tomorrow')],
-  ]
-  const calls = callsRows(today)
-  const steps = dealStepsOf(today)
-  const nudges = nudgesOf(today)
-
-  const tasksPart = sees(today, 'tasks') ? (
-    <Part title={TASKS}>
-      <TasksSentence today={today} onRetry={onRetryTasks} />
-      {near.map(({ group, tasks }) => (
-        <div key={group}>
-          {tasks.length > 0 ? <GroupTitle>{TASK_GROUPS[group]}</GroupTitle> : null}
-          <ListExit className="divide-y">{tasks.map(taskRow)}</ListExit>
-        </div>
-      ))}
-      {soon ? (
-        <Collapsible open={soonOpen} onOpenChange={setSoonOpen} className="border-t">
-          <CollapsibleTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="mx-2 my-2 touch:h-11 sm:mx-4"
-            >
-              <ChevronRight
-                aria-hidden="true"
-                className={cn('transition-transform duration-150', soonOpen && 'rotate-90')}
-              />
-              {soonWords(soon.tasks.length)}
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <ListExit className="divide-y border-t">{soon.tasks.map(taskRow)}</ListExit>
-          </CollapsibleContent>
-        </Collapsible>
-      ) : null}
-      {today.tasks_more > 0 ? <PartLine>{tasksMoreWords(today.tasks_more)}</PartLine> : null}
-      {today.tasks_state === 'ok' && today.tasks.length === 0 ? (
-        <PartLine serif>{NO_TASKS}</PartLine>
-      ) : null}
-    </Part>
-  ) : null
-
-  // Jump on this now (PLAN-V30 T2-3): first after the tasks, only while there is one.
-  const moves = movesOf(today)
-  const movesPart =
-    moves.length > 0 ? (
-      <Part title={JUMP_NOW}>
-        <ul className="divide-y border-t">
-          {moves.map((move) => {
-            const row: TodayRow = { kind: 'move', id: moveRowId(move), move }
-            return (
-              <li key={row.id}>
-                <MoveRow {...base(row)} move={move} />
-              </li>
-            )
-          })}
-        </ul>
-      </Part>
-    ) : null
-
-  const pickedTotal = picked.data?.total ?? 0
-  const picksPart =
-    picks.length > 0 ? (
-      <Part title={WORTH_A_CALL_THIS_MONTH}>
-        <ul className="divide-y border-t">
-          {picks.map((pick) => {
-            const row: TodayRow = { kind: 'pick', id: pickRowId(pick), pick }
-            return (
-              <li key={row.id}>
-                <PickRow {...base(row)} pick={pick} />
-              </li>
-            )
-          })}
-        </ul>
-        {pickedTotal > picks.length ? (
-          <PartLine>
-            <Link
-              to={ACCOUNTS_HREF}
-              className="rounded-sm text-link underline-offset-4 hover:underline"
-            >
-              {seeAllWords(pickedTotal)}
-            </Link>
-          </PartLine>
-        ) : null}
-      </Part>
-    ) : null
-
-  const otherParts = (
-    <>
-      {movesPart}
-      {sees(today, 'meetings') ? (
-        <Part title={MEETINGS}>
-          {today.meetings.length === 0 ? <PartLine serif>{NO_MEETINGS}</PartLine> : null}
-          {meetingDays.map(([label, meetings]) =>
-            meetings.length > 0 ? (
-              <div key={label}>
-                <GroupTitle>{label}</GroupTitle>
-                <ul className="divide-y">
-                  {meetings.map((meeting) => {
-                    const row: TodayRow = { kind: 'meeting', id: meetingRowId(meeting), meeting }
-                    return (
-                      <li key={row.id}>
-                        <MeetingRow
-                          {...base(row)}
-                          meeting={meeting}
-                          drafting={meeting.id !== null && draftingId === meeting.id}
-                        />
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
-            ) : null,
-          )}
-        </Part>
-      ) : null}
-      {sees(today, 'pre_reads') ? (
-        <Part title={PRE_READS}>
-          {preReadsOf(today).length === 0 ? (
-            <PartLine serif>{NO_PRE_READS}</PartLine>
-          ) : (
-            <PreReadRows preReads={preReadsOf(today)} day={day} rowProps={base} />
-          )}
-        </Part>
-      ) : null}
-      {sees(today, 'calls') ? (
-        <Part title={CALLS}>
-          {calls.length === 0 ? (
-            <PartLine serif>{NO_CALLS}</PartLine>
-          ) : (
-            <ul className="divide-y border-t">
-              {calls.map((row) => (
-                <li key={row.id}>
-                  <CallsRow {...base(row)} tab={row.tab} count={row.count} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </Part>
-      ) : null}
-      {sees(today, 'deals') ? (
-        <Part title={DEALS}>
-          {steps.length === 0 && nudges.length === 0 ? <PartLine serif>{NO_DEALS}</PartLine> : null}
-          {/* My deals' next steps first, red first: a Not now fades the line out. */}
-          {steps.length > 0 ? (
-            <ListExit className="divide-y border-t">
-              {steps.map((step) => {
-                const row: TodayRow = { kind: 'step', id: stepRowId(step), step }
-                return (
-                  <ListExitItem key={row.id}>
-                    <StepRow
-                      {...base(row)}
-                      step={step}
-                      onTask={
-                        canDeals && !noHubSpotUser
-                          ? () => {
-                              makeTask(step)
-                            }
-                          : null
-                      }
-                      onNotNow={
-                        canDeals
-                          ? () => {
-                              hideStep(step)
-                            }
-                          : null
-                      }
-                    />
-                  </ListExitItem>
-                )
-              })}
-            </ListExit>
-          ) : null}
-          {nudges.length > 0 ? (
-            <ul className="divide-y border-t">
-              {nudges.map((deal) => {
-                const row: TodayRow = { kind: 'deal', id: dealRowId(deal), deal }
-                return (
-                  <li key={row.id}>
-                    <DealRow {...base(row)} deal={deal} />
-                  </li>
-                )
-              })}
-            </ul>
-          ) : null}
-          {today.deals_more > 0 ? <PartLine>{dealsMoreWords(today.deals_more)}</PartLine> : null}
-        </Part>
-      ) : null}
-      {picksPart}
-    </>
+  const worthTile = (
+    <WorthTile
+      className={phone ? undefined : layout.worth}
+      rows={worth}
+      rowProps={rowProps}
+      logOf={(row) => {
+        const company = companyOf(row)
+        return company && logOn
+          ? () => {
+              logWith(company, row.id)
+            }
+          : null
+      }}
+      seeAll={canResearch ? ACCOUNTS_HREF : null}
+    />
   )
-
-  // No HubSpot user (PLAN-V23 choice 16): no tasks of their own, so the next step is a call.
-  const noUser = today.tasks_state === 'none'
-  const next = noUser ? NOTHING_DUE_CALL : NOTHING_DUE_NEXT
-  const nextTouch = noUser ? NOTHING_DUE_CALL_TOUCH : NOTHING_DUE_NEXT_TOUCH
 
   return (
     <>
-      {nothingToday(today) ? (
-        <>
-          <EmptyState
-            title={NOTHING_DUE}
-            description={
-              viewer ? undefined : vOn ? (
-                <>
-                  <span className="touch:hidden">{next}</span>
-                  <span className="hidden touch:inline">{nextTouch}</span>
-                </>
-              ) : (
-                // "Use V to speak" off (PLAN-V23 T4-1): the words name the Speak button instead.
-                nextTouch
-              )
-            }
-          />
-          {/* Nothing due, but a big move to jump on (PLAN-V30 T2-3) or companies worth a call
-              (PLAN-V29 T4-2): the next step. */}
-          {movesPart || picksPart ? (
-            <div className="flex max-w-3xl flex-col gap-6">
-              {movesPart}
-              {picksPart}
+      {phone ? (
+        <div data-slot="today-tiles" className="flex flex-col gap-4">
+          {nextUp}
+          {small.length > 0 ? (
+            <div className="grid grid-cols-2 gap-3">
+              {small.map(({ key, node }, index) => (
+                <div
+                  key={key}
+                  className={cn(
+                    'flex min-w-0 *:flex-1',
+                    small.length % 2 === 1 && index === small.length - 1 && 'col-span-2',
+                  )}
+                >
+                  {node(undefined)}
+                </div>
+              ))}
             </div>
           ) : null}
-        </>
-      ) : tasksPart ? (
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          {tasksPart}
-          <div className="flex flex-col gap-6">{otherParts}</div>
+          {yourDay}
+          {worthTile}
         </div>
       ) : (
-        <div className="flex max-w-3xl flex-col gap-6">{otherParts}</div>
+        <div className="@container/today">
+          <div data-slot="today-tiles" className={GRID}>
+            {nextUp}
+            {yourDay}
+            {small.map(({ key, node }, index) => (
+              <div key={key} className={cn('flex min-w-0 *:flex-1', layout.smallAt(index))}>
+                {node(undefined)}
+              </div>
+            ))}
+            {worthTile}
+          </div>
+        </div>
       )}
-      {dealTask ? (
-        <Suspense fallback={null}>
-          <DealTaskDialog
-            key={dealTask.run}
-            open={dealTaskOpen}
-            onOpenChange={setDealTaskOpen}
-            body={dealTask.body}
-            focusBack={backToTask}
-          />
-        </Suspense>
-      ) : null}
+      <TaskPanel
+        taskId={panelOpen && panelTask ? panelTask.id : null}
+        // Today's tasks are my own: whether I may change one is the panel's read's to say.
+        start={panelTask ? { ...panelTask, can_change: true } : null}
+        onClose={() => {
+          setPanelOpen(false)
+        }}
+        onLogCall={
+          logOn
+            ? (company) => {
+                logWith(company, panelFrom)
+              }
+            : null
+        }
+        onChanged={() => {
+          if (panelFrom) moveOnFrom(panelFrom)
+        }}
+        focusBack={panelBack}
+        returnFocus={() => rowElement(activeId)}
+      />
       {logAsked ? (
         <Suspense fallback={null}>
           <TodayLogCall
@@ -853,21 +796,52 @@ function CardButtons() {
   )
 }
 
+/** The greeting under the title, by first name, and Since yesterday under it. */
+function Greeting({ today, worth }: { today: Today | undefined; worth: boolean }) {
+  const me = useMe().data
+  const name = me?.state === 'signed_in' ? firstName(me.user.name) : ''
+  return (
+    <>
+      <span className="block">{greetingLine(greetingWord(new Date().getHours()), name)}</span>
+      <SinceLine since={today?.since_yesterday} newsAnchor={worth ? `#${WORTH_ID}` : null} />
+    </>
+  )
+}
+
+/**
+ * A read on its first try, never answered yet. One that failed once holds nothing up, even while it
+ * retries. Answered once, it never holds the tiles again: a tile that mounts asks again for a read
+ * that failed, and that new try must not hide the tiles that asked.
+ */
+function stillComing(read: { isFetched: boolean; failureCount: number }): boolean {
+  return !read.isFetched && read.failureCount === 0
+}
+
 function TodayContent() {
   const today = useToday()
   const day = melbourneDate()
   const sync = useTodaySync(today.data, day)
   // Whoever may send from the Assistant: the Call logs or Meetings tick, and not a Viewer.
   const canSend = useCanWrite('companies.call_logs', 'companies.meetings')
+  // My top 5 worth a call this month (PLAN-V29 T4-2): read once here, only with the Research tick.
+  const canResearch = useCan('companies.research')
+  const picked = useAccountPicks(TODAY_PICKS, { enabled: canResearch })
+  const picks: readonly AccountPick[] = canResearch ? (picked.data?.items ?? NO_PICKS) : NO_PICKS
+  // Next up hangs on two more reads from our own database: the call notes' switches (its "Log a
+  // call") and my picks (a company worth a call can be next, or in "Then:"). The tiles wait for
+  // both, so Next up never changes under the pointer (DESIGN.md: nothing jumps while it loads).
+  const canLogCalls = useCanWrite('companies.call_logs')
+  const options = useCallNoteOptions(canLogCalls)
+  const held = (canLogCalls && stillComing(options)) || (canResearch && stillComing(picked))
   // Sync reads HubSpot tasks: none for someone with no HubSpot user (PLAN-V23 choice 16).
   const syncs = today.data !== undefined && today.data.tasks_state !== 'none'
+  const worth = today.data !== undefined && worthRows(today.data, picks).length > 0
   const header = (
     <PageHeader
       icon={ListTodo}
       tone="companies"
       title={TODAY}
-      // Only the parts this person sees, once Today has said which (PLAN-V23 choice 16).
-      description={(today.data && purposeWords(today.data.parts)) ?? TODAY_PURPOSE}
+      description={<Greeting today={today.data} worth={worth} />}
       actions={
         <>
           {/* Whoever sees Today sees Tasks: the same ticks. */}
@@ -883,11 +857,11 @@ function TodayContent() {
       }
     />
   )
-  if (!today.data) {
+  if (!today.data || held) {
     return (
       <>
         {header}
-        {today.error ? (
+        {!today.data && today.error ? (
           <ErrorState
             error={today.error}
             context={TODAY_FAILED}
@@ -895,7 +869,7 @@ function TodayContent() {
           />
         ) : (
           <>
-            {/* The Checked line's room, so the parts don't move when it comes. */}
+            {/* The Checked line's room, so the tiles don't move when it comes. */}
             <div aria-hidden="true" className="min-h-5" />
             <TodayPending />
           </>
@@ -908,7 +882,13 @@ function TodayContent() {
       {header}
       {/* No Sync, no Checked line: an empty one would leave a gap. */}
       {syncs ? <SyncLine line={sync.line} /> : null}
-      <TodayParts today={today.data} day={day} onRetryTasks={sync.press} />
+      <TodayTiles
+        today={today.data}
+        day={day}
+        picks={picks}
+        canResearch={canResearch}
+        onRetryTasks={sync.press}
+      />
     </>
   )
 }

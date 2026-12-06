@@ -23,7 +23,7 @@ import {
 } from '@tanstack/react-query'
 import { api, unwrap, type ApiProblem } from '../client'
 import { queryKeys } from '../query'
-import { todayKey } from './assistant'
+import { tasksKey, todayKey } from './assistant'
 import type { AssistantTaskIn, DealFillOut, DealReviewOut, HubSpotWrite, QueryOf } from '../types'
 
 export type DealListQuery = NonNullable<QueryOf<'list_deals'>>
@@ -189,8 +189,9 @@ export function useAddDealTask() {
         }),
       ),
     onSuccess: () => {
-      // Today lists the new task: the Assistant's own Today is read again.
+      // Today and Tasks list the new task: the Assistant's own lists are read again.
       void client.invalidateQueries({ queryKey: todayKey() })
+      void client.invalidateQueries({ queryKey: tasksKey() })
     },
   })
 }

@@ -13,7 +13,7 @@
  *   goes to HubSpot before that (choice 18): the send leaves it out and says why.
  *
  * After the send a toast says how it went. A send that didn't go keeps the draft, and its toast
- * opens the card again.
+ * opens the card again. A task that went is read again on Today and Tasks.
  *
  * **A learned name** (PLAN-V23 T1-5): once a call or a task has gone, a company the rep found by
  * hand (the command found nothing) teaches the mic the words heard, for the whole team. Never on
@@ -24,6 +24,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, toApiProblem, unwrap } from '@/api/client'
+import { tasksKey, todayKey } from '@/api/hooks/assistant'
 import { teachName } from '@/api/hooks/assistant-names'
 import { markCountsOld, refreshCallNoteLists } from '@/api/hooks/call-notes'
 import { queryKeys } from '@/api/query'
@@ -263,6 +264,10 @@ export async function sendDraft(draft: CardDraft, tools: SendTools): Promise<Sen
         if (write.status === 'done') {
           dropCardDraft(draft.by, draft.key)
           teach(draft)
+          // Today and Tasks list the new task at once, with no Sync (PLAN-V33 Part 4). The server
+          // lays a task added here over its kept copy, so a plain read shows it.
+          void tools.client.invalidateQueries({ queryKey: todayKey() })
+          void tools.client.invalidateQueries({ queryKey: tasksKey() })
           toast.success(TASK_ADDED)
           return SENT_OUTCOME
         }
