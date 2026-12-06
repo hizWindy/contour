@@ -46,8 +46,8 @@ NOW = datetime(2026, 12, 6, 9, 0, tzinfo=UTC)
 ON_TIME, LATE = NOW + UNDO_WINDOW, NOW + UNDO_WINDOW + timedelta(seconds=1)
 MAKER, SOMEONE = uuid.uuid4(), uuid.uuid4()
 NOT_YOURS = "Only the person who deleted this, or an Admin, can undo it."
-TOO_LATE = "Too late to undo. An Admin can restore it."
-RESET_TOO_LATE = "Too late to undo. Restore the run from its page instead."
+TOO_LATE = "An Admin can restore it."
+RESET_TOO_LATE = "Restore the run from its page instead."
 ELEVEN = timedelta(minutes=11)
 
 

@@ -1053,11 +1053,13 @@ class RunManager:
             raise self._not_resumable("This run was reset. Restore it first, or start a new run.")
         kind = self.kinds.get((row.app, row.mode))
         if kind is None:
-            raise self._not_resumable("This kind of run isn't available any more.")
+            raise self._not_resumable("This kind of run isn't available any more. Start a new run.")
         try:
             model = kind.params_model.model_validate(row.params)
         except ValidationError:
-            raise self._not_resumable("The settings this run saved are no longer valid.") from None
+            raise self._not_resumable(
+                "The settings this run saved are no longer valid. Start a new run."
+            ) from None
         settings = await self._settings()
         counts = RunCounts.model_validate(row.counts)
         if counts.resumes >= MAX_RESUMES:
@@ -1144,7 +1146,7 @@ class RunManager:
             raise
         if out is None:
             self._release(entry)
-            raise self._not_resumable("Another request already changed this run.")
+            raise self._not_resumable("Another request already changed this run. Reload the page.")
         job = _Job(
             kind=job.kind,
             params=job.params,

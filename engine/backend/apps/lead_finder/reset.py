@@ -120,7 +120,7 @@ def check_undo(
             code="admin_only",
         )
     if now - at > UNDO_WINDOW:
-        raise Problem(409, "Too late to undo", f"Too late to undo. {later}", code="undo_too_late")
+        raise Problem(409, "Too late to undo", later, code="undo_too_late")
 
 
 def _numbers(runs: int, already: int, counts: lead_store.ResetCounts) -> ResetNumbers:

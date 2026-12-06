@@ -15,8 +15,6 @@ const HINTS: Record<string, string> = {
   hubspot_names_not_approved:
     'Researching from HubSpot names needs approval first. Ask an admin to switch it on.',
   run_not_active: 'That run has already ended. Reload the page to see its final state.',
-  run_not_resumable:
-    'Only an interrupted or failed run can continue, and only a few times. Start a new run instead.',
   too_many_rows: 'Narrow the filters so that fewer than 2,000 leads match, then export again.',
   discovery_too_large:
     'Pick fewer cities, triggers or areas, so the plan fits inside the limit for one run.',

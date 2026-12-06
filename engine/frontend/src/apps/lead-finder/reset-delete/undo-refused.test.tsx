@@ -52,12 +52,7 @@ describe('an Undo the server refuses', () => {
       '/api/v1/lead-finder/runs/reset/preview': RESET_PREVIEW,
       '/api/v1/lead-finder/runs/reset': RESET_DONE,
       '/api/v1/lead-finder/runs/reset/undo': () =>
-        refused(
-          409,
-          'Too late to undo',
-          'Too late to undo. Restore the run from its page instead.',
-          'undo_too_late',
-        ),
+        refused(409, 'Too late to undo', 'Restore the run from its page instead.', 'undo_too_late'),
     })
     const { user } = renderWithProviders(<RunsPage />, { route: '/runs' })
     await user.click(await screen.findByRole('checkbox', { name: /^Tick the run of/ }))
@@ -67,9 +62,7 @@ describe('an Undo the server refuses', () => {
     await user.click(within(box).getByRole('button', { name: 'Reset run' }))
     await user.click(await screen.findByRole('button', { name: 'Undo' }))
     expect(await screen.findByText('Too late to undo')).toBeInTheDocument()
-    expect(
-      screen.getByText('Too late to undo. Restore the run from its page instead.'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('Restore the run from its page instead.')).toBeInTheDocument()
     expect(undos(calls, '/lead-finder/runs/reset/undo')).toHaveLength(1)
   })
 
@@ -134,12 +127,7 @@ describe('an Undo the server refuses', () => {
         lead_ids: [northwind.id],
       },
       '/api/v1/lead-finder/leads/delete/undo': () =>
-        refused(
-          409,
-          'Too late to undo',
-          'Too late to undo. An Admin can restore it.',
-          'undo_too_late',
-        ),
+        refused(409, 'Too late to undo', 'An Admin can restore it.', 'undo_too_late'),
     })
     asLaptop()
     const { user } = renderWithProviders(<ResultsPage />, {
@@ -150,6 +138,6 @@ describe('an Undo the server refuses', () => {
     await user.click(within(bar).getByRole('button', { name: 'Delete' }))
     await user.click(await screen.findByRole('button', { name: 'Undo' }))
     expect(await screen.findByText('Too late to undo')).toBeInTheDocument()
-    expect(screen.getByText('Too late to undo. An Admin can restore it.')).toBeInTheDocument()
+    expect(screen.getByText('An Admin can restore it.')).toBeInTheDocument()
   })
 })
