@@ -508,6 +508,16 @@ function TasksContent() {
     return activeId !== null && focusRow(activeId)
   }
 
+  /** J and K pressed in the panel, on a laptop: they move on the list, as `useListKeyboard`'s do. */
+  const moveFromPanel = (key: 'j' | 'k'): void => {
+    const index = activeId ? ids.indexOf(activeId) : -1
+    const to = key === 'j' ? index + 1 : Math.max(0, index - 1)
+    const rowId = ids[Math.min(ids.length - 1, to)]
+    if (rowId === undefined || rowId === activeId) return
+    setActiveId(rowId)
+    focusRow(rowId)
+  }
+
   const tickDone = (task: AssistantTaskItem, rowId: string): void => {
     moveOnFrom(rowId)
     changes.done(task)
@@ -736,6 +746,7 @@ function TasksContent() {
         }}
         focusBack={panelBack}
         returnFocus={() => (landing.current?.inPanel ? landFromPanel() : rowElement(activeId))}
+        onListKey={moveFromPanel}
       />
       {logAsked ? (
         <Suspense fallback={null}>

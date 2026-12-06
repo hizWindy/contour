@@ -932,6 +932,46 @@ describe('the focus after a change to the last open task (the T3-5 check)', () =
   })
 })
 
+describe('J and K in the task’s panel (the T3-5 check)', () => {
+  /** The active row's name, even under a phone's sheet (which hides the page from a reader). */
+  function activeRow(): string {
+    const active = screen
+      .queryAllByRole('article', { hidden: true })
+      .find((one) => one.getAttribute('aria-current') === 'true' && !one.closest('[inert]'))
+    const id = active?.getAttribute('aria-labelledby') ?? ''
+    return document.getElementById(id)?.textContent?.trim() ?? ''
+  }
+
+  it('on a laptop, they move on the list beside it, and the focus goes to the row', async () => {
+    asLaptop()
+    const { user } = openTasks()
+    await loaded()
+    const panel = await openPanel(user, 'Call: Call about the quote')
+    expect(panel.getByRole('heading', { name: /Call about the quote$/ })).toBeVisible()
+    await user.keyboard('j')
+    expect(activeRow()).toBe('Email: Email the floor plan')
+    expect(row('Email: Email the floor plan')).toHaveFocus()
+    // The panel stays on its task: Enter on the row shows that one.
+    expect(screen.getByRole('dialog', { name: /Call about the quote$/ })).toBeInTheDocument()
+    await user.keyboard('k')
+    expect(activeRow()).toBe('Call: Call about the quote')
+    expect(row('Call: Call about the quote')).toHaveFocus()
+  })
+
+  it('on a phone, the sheet holds the screen: they do nothing there', async () => {
+    asPhone()
+    const { user } = openTasks()
+    await loaded()
+    await openPanel(user, 'Call: Call about the quote')
+    const sheet = screen.getByRole('dialog', { name: /Call about the quote$/ })
+    const focused = document.activeElement
+    expect(sheet).toContainElement(focused instanceof HTMLElement ? focused : null)
+    await user.keyboard('j')
+    expect(activeRow()).toBe('Call: Call about the quote')
+    expect(document.activeElement).toBe(focused)
+  })
+})
+
 describe('Sync (choice 7, as Today)', () => {
   it('reads the view from HubSpot again, and the line says when', async () => {
     asLaptop()
