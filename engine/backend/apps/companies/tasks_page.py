@@ -38,7 +38,8 @@ T3-1), and our own writes by tasks_store.py. It makes no Claude request, so it i
 - **Move it to** (T3-3, choice 19) writes the task's due time (`hs_timestamp`) at 9:00 am
   Melbourne time on the day picked, as a new task is (`assistant_tasks.due_at`), through core's
   `move_task`, with Done's guards: my own task (403 `not_your_task`), writing on (409
-  `hubspot_writing_off`), and a row in `core.hubspot_writes`. The answer holds the old due time;
+  `hubspot_writing_off`), and a row in `core.hubspot_writes`. A done task isn't moved (409
+  `task_done`: open it again first), and nothing is sent. The answer holds the old due time;
   Undo sends that exact time back (`due_at`). Today and Tasks show the move at once.
 - No database connection is held while HubSpot answers. No email address or phone number is in
   the answer (each subject is blanked in core), and log lines hold counts and states only.
@@ -157,6 +158,16 @@ def task_not_open() -> Problem:
         "This task isn't open to you",
         "It is for someone outside your HubSpot teams. Ask them about it, or look in HubSpot.",
         code="task_not_open",
+    )
+
+
+def task_done() -> Problem:
+    """A move of a task that is done (409): nothing is sent."""
+    return Problem(
+        409,
+        "This task is done",
+        "Open it again first, then move it.",
+        code="task_done",
     )
 
 
@@ -747,6 +758,8 @@ async def move(
         raise task_not_found() from None
     except core_tasks.NotYourTask:
         raise not_your_task("move it") from None
+    except core_tasks.TaskIsDone:
+        raise task_done() from None
     except HubSpotError as error:
         log.warning("tasks_page_move_failed", extra={"error": type(error).__name__})
         raise hubspot_unavailable(what) from None

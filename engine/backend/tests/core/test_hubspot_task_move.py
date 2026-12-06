@@ -2,8 +2,9 @@
 read (`one_task`, its note as plain text with email addresses and phone numbers blanked, cut to
 1,000 characters and never logged), and `move_task`, with Done's guards: the task is read again
 and must be the rep's, writing must be on, each move is a row in `core.hubspot_writes`, a due
-time HubSpot has already is never sent, a move that timed out is checked by reading the task
-again, and Undo puts the old time back to the millisecond. The fake HubSpot only, made-up tasks.
+time HubSpot has already is never sent, a done task is never moved, a move that timed out is
+checked by reading the task again, and Undo puts the old time back to the millisecond. The fake
+HubSpot only, made-up tasks.
 """
 
 import logging
@@ -33,6 +34,7 @@ from core.hubspot.tasks import (
     NOT_THERE_DETAIL,
     NOTE_CHARS,
     NotYourTask,
+    TaskIsDone,
     TaskNotFound,
     exact_ms,
     moment_of,
@@ -194,6 +196,24 @@ async def test_another_reps_task_is_never_moved_or_logged(session: AsyncSession)
     assert fake.tasks["601"].properties["hs_timestamp"] == "2026-11-05T22:00:00.123Z"
     assert "update_tasks" not in fake.calls
     assert await rows(session) == []
+
+
+@pytest.mark.integration
+async def test_a_done_task_is_never_moved_or_logged_until_it_is_open_again(
+    session: AsyncSession,
+) -> None:
+    fake = a_fake()
+    moved = await move(session, fake, MOVED)
+    fake.tasks["601"].properties["hs_task_status"] = "COMPLETED"  # then ticked done
+    with pytest.raises(TaskIsDone):
+        await move(session, fake, moved.old_due_at)  # its Undo waits too
+    assert fake.calls == ["get_tasks", "update_tasks", "get_tasks"]  # read, and nothing sent
+    assert fake.tasks["601"].properties["hs_timestamp"] == exact_ms(MOVED)
+    assert len(await rows(session)) == 1  # the first move only
+    fake.tasks["601"].properties["hs_task_status"] = "NOT_STARTED"  # opened again
+    undone = await move(session, fake, moved.old_due_at)
+    assert undone.write.status == "done"
+    assert fake.tasks["601"].properties["hs_timestamp"] == exact_ms(DUE)
 
 
 @pytest.mark.integration

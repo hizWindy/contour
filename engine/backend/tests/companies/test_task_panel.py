@@ -4,7 +4,8 @@ and our own copy:
 - a picked day is due at 9:00 am Melbourne time, in summer time and in winter time;
 - Undo puts the old due time back exactly, to the millisecond, even one in the past;
 - the move shows at once on Tasks and on Today, and over a read that lags;
-- a teammate's task can't be moved, ticked done or opened again;
+- a teammate's task can't be moved, ticked done or opened again, and a done task can't be moved
+  until it is opened again (Undo of a move still works then);
 - with writing off, nothing is sent (nor read);
 - the panel's note has no email address or phone number, and no log line holds it;
 - the panel opens for my task, my team's and one I gave, and no other.
@@ -274,6 +275,35 @@ async def test_a_teammates_task_cant_be_moved_ticked_done_or_opened_again(
     assert hubspot.tasks["508"].properties == before
     async with world.factory() as session:
         assert list(await session.scalars(select(HubSpotWrite))) == []
+
+
+@db
+async def test_a_done_task_cant_be_moved_until_it_is_open_again_and_undo_still_works(
+    world: World, hubspot: FakeHubSpot
+) -> None:
+    await a_copy(world)
+    async with signed_in(world, "mia", owner="o1") as (client, _):
+        moved = await client.post(f"{TASKS}/502/move", json={"day": "2026-11-10"})
+        assert moved.status_code == 200, moved.text
+        old_due_at = moved.json()["old_due_at"]
+        done = await client.post(f"{TASKS}/502/done")
+        assert done.status_code == 204, done.text
+        calls = len(hubspot.calls)
+        undo = await client.post(f"{TASKS}/502/move", json={"due_at": old_due_at})
+        done_today = await client.post(f"{TASKS}/506/move", json={"day": "2026-11-10"})
+        assert hubspot.calls[calls:] == ["get_tasks", "get_tasks"]  # read, and nothing sent
+        for answer in (undo, done_today):
+            assert (answer.status_code, answer.json()["code"]) == (409, "task_done")
+            assert (answer.json()["title"], answer.json()["detail"]) == (
+                "This task is done",
+                "Open it again first, then move it.",
+            )
+        reopened = await client.post(f"{TASKS}/502/reopen")
+        assert reopened.status_code == 204, reopened.text
+        undone = await client.post(f"{TASKS}/502/move", json={"due_at": old_due_at})
+        assert undone.status_code == 200, undone.text
+    assert hubspot.tasks["502"].properties["hs_timestamp"] == exact_ms(melbourne(4, 9))
+    assert len(await moves(world)) == 2  # the move and its Undo: a refused move isn't logged
 
 
 @db

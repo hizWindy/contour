@@ -819,7 +819,8 @@ async def read_assistant_task(
         "(`changed` false). Each move is a row in HubSpot's write log. Today and Tasks show it "
         "at once. 404 `task_not_found`. 409 `hubspot_writing_off` while HubSpot can't be "
         "written (nothing is sent), `no_hubspot_link` when my account has no HubSpot owner "
-        "linked. 422 `move_needs_a_day` (neither `day` nor `due_at`, or both), `task_in_past`, "
+        "linked, `task_done` when the task is done (open it again first; nothing is sent). 422 "
+        "`move_needs_a_day` (neither `day` nor `due_at`, or both), `task_in_past`, "
         "`day_out_of_range`. 502 `task_not_changed` when HubSpot didn't take it (trying again "
         "is safe). 503 `hubspot_unavailable`. A Viewer gets 403 `viewer_read_only`."
     ),

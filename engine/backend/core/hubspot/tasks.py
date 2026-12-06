@@ -49,9 +49,10 @@ then its links to companies and deals. The note is read for that one task only, 
 with email addresses and phone numbers blanked, cut to 1,000 characters (TBC), and never logged.
 
 **Move it to** (`move_task`, T3-3) changes one field, the due time (`hs_timestamp`), as Done
-changes the status: the task is read again and must be the rep's, the row is saved (kind `task`,
-its one step `due`), a time HubSpot has already is never sent, and a move that timed out is
-checked by reading the task again. The time is sent as exact milliseconds, so Undo puts back the
+changes the status: the task is read again and must be the rep's and open (a done task is
+`TaskIsDone`, and nothing is written or saved), the row is saved (kind `task`, its one step
+`due`), a time HubSpot has already is never sent, and a move that timed out is checked by reading
+the task again. The time is sent as exact milliseconds, so Undo puts back the
 very time read. A task's reminder isn't moved with it (TBC).
 """
 
@@ -506,6 +507,10 @@ class NotYourTask(Exception):
     """The task isn't the asking rep's: its HubSpot owner is someone else, or no one."""
 
 
+class TaskIsDone(Exception):
+    """The task is done, so it isn't moved: it is opened again first (PLAN-V33 T3-3)."""
+
+
 @dataclass(frozen=True)
 class StatusChange:
     """A Done or a reopen: the write, as the log has it, and the task as it is now (None once it
@@ -809,12 +814,13 @@ async def move_task(
     company: tuple[str, str] | None = None,
 ) -> DueChange:
     """Moves the rep's task to `due_at` (its due date, `hs_timestamp`), once it is read again
-    and is theirs. `company` (its id and name), when known, goes in the log. The caller holds no
-    database connection: this commits as it goes.
+    and is theirs and open. `company` (its id and name), when known, goes in the log. The caller
+    holds no database connection: this commits as it goes.
 
     Raises `HubSpotWritesOff` while writing is off (before anything is read), `TaskNotFound`,
-    `NotYourTask`, and any `HubSpotError` from reading the task. A send HubSpot refuses or doesn't
-    answer is the write's failed step, never raised."""
+    `NotYourTask`, `TaskIsDone` (nothing is saved or sent: it is opened again first), and any
+    `HubSpotError` from reading the task. A send HubSpot refuses or doesn't answer is the write's
+    failed step, never raised."""
     task_id = _digits(task_id)
     if not getattr(hubspot, "writes_allowed", False):
         raise HubSpotWritesOff
@@ -823,6 +829,8 @@ async def move_task(
         raise TaskNotFound(task_id)
     if (found.text(OWNER) or "").strip() != owner_id:
         raise NotYourTask(task_id)
+    if (found.text(STATUS) or "").strip().upper() == DONE:
+        raise TaskIsDone(task_id)
     old = moment_of(found.text(DUE))
     current = exact_ms(old) if old is not None else None
     target = exact_ms(due_at)
