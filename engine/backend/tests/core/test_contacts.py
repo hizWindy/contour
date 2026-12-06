@@ -35,6 +35,7 @@ from core.coresignal.contacts import (
     contact_body,
     read_work_email,
 )
+from core.coresignal.errors import CoreSignalError
 from core.coresignal.ledger import MemoryLedger
 from core.logs import REDACTED, JsonFormatter
 from core.signalhire.client import (
@@ -168,6 +169,21 @@ async def test_the_real_client_books_10_credits_an_answer_and_keeps_no_email(
     # and no line of the log has the email
     assert EMAIL not in str(ledger.rows) and heard == []
     assert EMAIL not in caplog.text + " ".join(str(r.__dict__) for r in caplog.records)
+
+
+async def test_a_busy_core_signal_is_sent_one_click_once_and_booked_once() -> None:
+    """A 503 may have been charged, so it is booked at its full price: asked again by itself, one
+    click would be sent twice and booked at 20 credits. The person clicks again if they want."""
+    server = contact_server(**{"77": {"work_email": EMAIL}})
+    server.fail = [(503, {}), (503, {})]
+    ledger = MemoryLedger(clock=lambda: NOW)
+    async with real_core(server, ledger, []) as client:
+        with pytest.raises(CoreSignalError) as caught:
+            await client.work_email(name="Jo Sample", website=None, person_id=77)
+
+    assert caught.value.maybe_charged  # the click log keeps its 10 credits, once
+    assert len(server.requests) == 1 and len(server.fail) == 1  # sent once
+    assert [(row.kind, row.credits) for row in ledger.rows] == [("contact", CONTACT_CREDITS)]
 
 
 # --- Signal Hire's Person API (Get phone) ---------------------------------------------------------
