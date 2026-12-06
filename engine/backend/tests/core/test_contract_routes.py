@@ -197,6 +197,7 @@ ROUTES = [
     ("POST", f"{API}/sources/{{source_id}}/resume"),
     ("GET", f"{API}/coresignal/usage"),  # Core Signal's credits, for Admin (PLAN-V30 T1-2)
     ("POST", f"{API}/coresignal/changes/{{secret}}"),  # its change alerts, off (PLAN-V30 T2-5)
+    ("POST", f"{API}/signalhire/person/{{secret}}"),  # Get phone's answer, off (PLAN-V34 T5-3)
     ("POST", f"{API}/hubspot/import"),
     ("GET", f"{API}/hubspot/summary"),
     ("POST", f"{API}/hubspot/profiles/rebuild"),
@@ -232,6 +233,11 @@ ROUTES = [
     ("POST", f"{LF}/leads/hubspot/send-many"),
     ("GET", f"{LF}/leads/{{lead_id}}/profile"),  # PLAN-V16 T1-10
     ("GET", f"{LF}/watchlist"),
+    # Get email and Get phone, off until Levi's OK (PLAN-V34 T5-3)
+    ("GET", f"{LF}/contacts"),
+    ("POST", f"{LF}/leads/{{lead_id}}/contacts/email"),
+    ("POST", f"{LF}/leads/{{lead_id}}/contacts/phone"),
+    ("GET", f"{LF}/contacts/phone/{{request_id}}"),
     ("GET", f"{LF}/review/{{run_id}}"),
     ("POST", f"{LF}/review/status"),
     ("POST", f"{LF}/review/send"),

@@ -40,6 +40,13 @@ from core.coresignal.client import (
     HttpCoreSignal,
     Pace,
 )
+from core.coresignal.contacts import (
+    CONTACT_CREDITS,
+    CONTACT_KEYS,
+    CONTACT_PATH,
+    EmailAnswer,
+    WorkEmail,
+)
 from core.coresignal.errors import CoreSignalError
 from core.coresignal.ledger import CallKind, Ledger, Purpose
 from core.coresignal.models import CoreSignalCall
@@ -337,8 +344,12 @@ class FakeCoreSignal:
         job_ids: Sequence[int] = (OFFICE_MANAGER_AD,),
         failure: CoreSignalError | None = None,
         failing: Collection[CallKind] | None = None,
+        emails: Mapping[int | str, str | None] | None = None,
     ) -> None:
         self.answers = dict(ANSWERS if answers is None else answers)
+        # PLAN-V34 T5-3, Get email: by Core Signal's id for the person, else by the name. None
+        # is an answer with no email (charged); one not listed is a 404 (free).
+        self.emails = dict(emails or {})
         self.companies = dict(COMPANIES if companies is None else companies)
         self.job_ads = dict(JOB_ADS if job_ads is None else job_ads)
         self.search_ids = list(search_ids)
@@ -430,6 +441,19 @@ class FakeCoreSignal:
         self._ask("search", "check", None, "check")
         return min(1, len(self.search_ids))
 
+    async def work_email(
+        self, *, name: str, website: str | None, person_id: int | None
+    ) -> EmailAnswer:
+        """PLAN-V34 T5-3: the email in `emails`, with a confidence of 95%. An answer costs
+        `CONTACT_CREDITS`, found or not, as Core Signal's call log books it."""
+        who: int | str = person_id if person_id is not None else name
+        self._ask("contact", "contacts", None, f"{who}|{website or ''}")
+        if who not in self.emails:
+            return EmailAnswer(None, charged=False)
+        self.credits_used += CONTACT_CREDITS
+        email = self.emails[who]
+        return EmailAnswer(None if email is None else WorkEmail(email, "95%"), charged=True)
+
     async def subscribe(
         self, company_ids: Sequence[int], *, url: str, fields: Sequence[str] = WATCHED_FIELDS
     ) -> int:
@@ -461,6 +485,8 @@ class FakeCoreSignalServer:
     job_ids: list[Any] = field(default_factory=lambda: [OFFICE_MANAGER_AD])
     fail: list[tuple[int, dict[str, str]]] = field(default_factory=list)
     refuse_fields: frozenset[str] = frozenset()
+    # PLAN-V34 T5-3, Get email: Contact Enrichment's answer by the person's id or name (as text)
+    contacts: dict[str, dict[str, Any]] = field(default_factory=dict)
     charged: int = 0
     requests: list[httpx2.Request] = field(default_factory=list)
 
@@ -473,7 +499,7 @@ class FakeCoreSignalServer:
             return httpx2.Response(status, json={"detail": f"error {status}"}, headers=headers)
         path = str(request.url).removeprefix(BASE_URL).split("?")[0]
         if request.method == "POST":
-            return self._search(path)
+            return self._search(path, request)
         fields = set(request.url.params.get_list("fields"))
         if fields & self.refuse_fields:
             return httpx2.Response(400, json={"detail": "Unknown field"})
@@ -487,7 +513,11 @@ class FakeCoreSignalServer:
             return self._paid(1, self.job_ads.get(int(path.rsplit("/", 1)[1])))
         return httpx2.Response(404, json={"detail": "Not found"})
 
-    def _search(self, path: str) -> httpx2.Response:
+    def _search(self, path: str, request: httpx2.Request) -> httpx2.Response:
+        if path == CONTACT_PATH:
+            body = json.loads(request.content)
+            who = body.get(CONTACT_KEYS["person"]) or body.get(CONTACT_KEYS["name"])
+            return self._paid(CONTACT_CREDITS, self.contacts.get(str(who)))
         if path == SUBSCRIBE_PATH:  # PLAN-V30 T2-5: the shape of its answer is TBC
             return httpx2.Response(200, json={"status": "subscribed"})
         if path in ("/company_multi_source/search/filter", "/company_multi_source/search/es_dsl"):

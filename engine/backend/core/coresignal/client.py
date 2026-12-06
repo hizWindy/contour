@@ -67,6 +67,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from core.auth.clock import utcnow
 from core.config import Settings, get_settings
 from core.coresignal.calls import DbLedger
+from core.coresignal.contacts import (
+    CONTACT_CREDITS,
+    CONTACT_PATH,
+    EmailAnswer,
+    contact_body,
+    read_work_email,
+)
 from core.coresignal.errors import (
     CoreSignalError,
     CoreSignalMonthSpent,
@@ -126,6 +133,7 @@ PRICES: Final[dict[CallKind, int]] = {
     "job_search": 0,
     "job_read": 1,
     "subscribe": 0,
+    "contact": CONTACT_CREDITS,  # one person's work email (PLAN-V34 T5-3)
 }
 
 REQUESTS_PER_SECOND: Final = 5.0
@@ -231,6 +239,15 @@ class CoreSignal(Protocol):
     ) -> int:
         """Asks for daily change alerts for these companies at `url` (PLAN-V30 T2-5), watching
         `fields`; how many ids were sent. Raises a `CoreSignalError` when refused."""
+        ...
+
+    async def work_email(
+        self, *, name: str, website: str | None, person_id: int | None
+    ) -> EmailAnswer:
+        """One person's work email and its confidence (PLAN-V34 T5-3, core/coresignal/
+        contacts.py), if Core Signal has one, and whether the call was charged
+        (`CONTACT_CREDITS` for any answer). Only on a person's click; the email is never kept or
+        logged. Raises a `CoreSignalError` when refused."""
         ...
 
 
@@ -540,6 +557,20 @@ class HttpCoreSignal:
                 raise _problem(response.status_code)
         return len(ids)
 
+    # --- Get email (PLAN-V34 T5-3) -----------------------------------------------------------
+
+    async def work_email(
+        self, *, name: str, website: str | None, person_id: int | None
+    ) -> EmailAnswer:
+        body = contact_body(name=name, website=website, person_id=person_id)
+        # A 429 or a 503 isn't charged, so it is asked once more, as every call is. The person
+        # goes in the body, never the address.
+        ask = _Ask("POST", CONTACT_PATH, "contact", "contacts", None, body=body)
+        response = await self._call(ask)
+        if response.status_code == 404:  # a person Core Signal doesn't know: not charged
+            return EmailAnswer(None, charged=False)
+        return EmailAnswer(read_work_email(self._decoded(response)), charged=True)
+
     # --- One request -----------------------------------------------------------------------
 
     async def _ids(self, ask: _Ask, limit: int) -> list[int]:
@@ -621,7 +652,7 @@ class HttpCoreSignal:
                 "credits_left": left,
             },
         )
-        if self._listen is not None:
+        if self._listen is not None and ask.kind != "contact":  # a person's email is never heard
             self._hear(ask.kind, response)
         return response
 

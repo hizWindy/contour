@@ -533,4 +533,23 @@ CORE_TABLES: Final = (
         search=("domain", "name", "note"),
         newest="received_at",
     ),
+    # PLAN-V34 T5-3: the click log of Get email and Get phone. It has no column for the email,
+    # the phone or the person's name: they are never kept.
+    DataTable(
+        "core.contact_clicks",
+        "Get email and Get phone clicks",
+        SOURCES,
+        (
+            C("at", "When"),
+            C("user_id", "Person id"),
+            C("company", "Company"),
+            C("kind", "Kind"),
+            C("status", "How it went"),
+            C("credits", "Credits"),
+            C("app", "Project"),
+            C("ref", "Reference"),
+        ),
+        search=("company", "kind", "status"),
+        newest="at",
+    ),
 )

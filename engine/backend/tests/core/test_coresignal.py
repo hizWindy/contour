@@ -1034,11 +1034,14 @@ async def test_a_paid_call_whose_budget_cant_be_read_is_not_sent() -> None:
 def test_the_prices_and_the_lists_match_their_types() -> None:
     from typing import get_args
 
-    assert PURPOSES == get_args(Purpose) == ("research", "trigger", "tracking", "check", "alerts")
+    assert get_args(Purpose) == PURPOSES
+    assert PURPOSES == ("research", "trigger", "tracking", "check", "alerts", "contacts")
     assert get_args(CallKind) == CALL_KINDS
     assert set(PRICES) == set(CALL_KINDS)
-    assert {kind for kind, price in PRICES.items() if price} == {"enrich", "collect", "job_read"}
+    paid = {kind for kind, price in PRICES.items() if price}
+    assert paid == {"enrich", "collect", "job_read", "contact"}
     assert (PRICES["enrich"], PRICES["collect"], PRICES["job_read"]) == (14, 14, 1)
+    assert PRICES["contact"] == 10  # Get email, a person (PLAN-V34 T5-3)
 
 
 def test_a_month_is_a_melbourne_month() -> None:

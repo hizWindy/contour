@@ -29,6 +29,11 @@ ENV_ONLY = [
     "coresignal_hubspot_ok",  # PLAN-V30 T2-3: HubSpot companies to Core Signal, Levi's OK
     "coresignal_alerts_enabled",  # PLAN-V30 T2-5: Core Signal's change alerts, Levi's OK
     "coresignal_alerts_secret",
+    # PLAN-V34 T5-3: Get email and Get phone, Levi's OK, their month caps and the callback
+    "contacts_on_click_ok",
+    "contact_email_month_credits",
+    "contact_phone_month_credits",
+    "signalhire_callback_secret",
     "browser_speech_ok",  # PLAN-V18 M1: Levi's OK for the browser's speech service
     "hard_run_cap_usd",
     "hard_company_cap_usd",

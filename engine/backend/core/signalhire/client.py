@@ -1,9 +1,10 @@
 """Signal Hire: how many people a company has, in all and in a city, and its senior people.
 
 Names and current job titles of a company's senior people come back from a search
-(`senior_people`), because Levi said yes to decision makers (2 Nov 2026, PLAN-V4 C5). There is no
-method here for contact details: not the Person API, not an employee list. So no email or phone
-can come back through this file. Contact details are TBC with Levi (PLAN-V4 Part E).
+(`senior_people`), because Levi said yes to decision makers (2 Nov 2026, PLAN-V4 C5). The one
+method for contact details is `ask_contacts` (PLAN-V34 T5-3, Get phone): the Person API, only on a
+person's click behind `contacts_on_click_ok`, sent once and never asked again. Its answer comes
+later, at our callback address (core/signalhire/person.py), never through this file's answers.
 
 Projects depend on the `SignalHire` protocol, not on this class, so tests swap in a fake that
 returns saved answers and costs nothing. What a call costs (Signal Hire's API pricing, TBC
@@ -32,6 +33,7 @@ import httpx2
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from core.config import Settings, get_settings
+from core.signalhire.person import PERSON_PATH
 
 log = logging.getLogger(__name__)
 
@@ -71,6 +73,11 @@ class SignalHireCompanyApiOff(SignalHireUnavailable):
 
 class SignalHireOutOfQuota(SignalHireError):
     """No company credits left, or the daily search quota is used up (HTTP 402)."""
+
+
+class SignalHireMaybeCharged(SignalHireError):
+    """Get phone's ask reached Signal Hire and failed in a way that may still have been charged:
+    no answer in time, or a 5xx (PLAN-V34 T5-3). It is never asked again."""
 
 
 @dataclass(frozen=True)
@@ -321,6 +328,21 @@ def _problem(status: int, path: str) -> SignalHireError:
     return SignalHireError("Signal Hire had a problem", f"It answered with error {status}.")
 
 
+def _person_problem(status: int) -> SignalHireError:
+    """A refused Get phone ask, in plain words (PLAN-V34 T5-3). Nothing was charged."""
+    if status == 402:
+        return SignalHireOutOfQuota(
+            "Signal Hire has no credits left",
+            "Get phone uses Signal Hire's credits. An admin can buy more.",
+        )
+    if status == 403:
+        return SignalHireUnavailable(
+            "Signal Hire said no",
+            "This account can't look up contacts. An admin needs to check the Signal Hire account.",
+        )
+    return _problem(status, PERSON_PATH)
+
+
 class HttpSignalHire:
     """The real Signal Hire, over HTTPS. `client` and `pause` are for tests."""
 
@@ -409,6 +431,36 @@ class HttpSignalHire:
             title, since = (job.title, job.started) if job is not None else (None, None)
             people.append(PersonOnFile(person.uid, person.full_name, title, since))
         return people
+
+    async def ask_contacts(self, person_id: str, callback_url: str) -> str | None:
+        """Asks the Person API for one person's contacts, by Signal Hire's own id for them
+        (PLAN-V34 T5-3, Get phone). The answer comes later, at `callback_url`; this gives Signal
+        Hire's request id, if it sent one. Sent once, never asked again, even after a 429 or a
+        5xx: a repeat could be charged twice. Not in the protocol: only Get phone needs it."""
+        body = {"items": [person_id], "callbackUrl": callback_url}
+        try:
+            response = await self._send("POST", PERSON_PATH, None, body)
+        except SignalHireUnavailable:
+            raise  # never reached: nothing was charged
+        except SignalHireError as error:  # no answer in time: it may have been charged
+            raise SignalHireMaybeCharged(error.title, error.detail) from error
+        status = response.status_code
+        if status >= 500:
+            raise SignalHireMaybeCharged(
+                "Signal Hire had a problem", f"It answered with error {status}."
+            )
+        if status not in (200, 201):
+            raise _person_problem(status)
+        try:
+            data = response.json()
+        except ValueError:
+            return None
+        found = data.get("requestId") if isinstance(data, dict) else None
+        return (
+            str(found)[:60]
+            if isinstance(found, str | int) and not isinstance(found, bool)
+            else None
+        )
 
     async def credits(self) -> int:
         """The account's credit balance (`GET /credits`). It reads the balance and spends nothing,

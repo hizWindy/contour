@@ -51,6 +51,9 @@ PUBLIC_ROUTES = {
     # PLAN-V30 T2-5: Core Signal's change alerts. A server posts them and can't sign in: the long
     # random secret in the address is the check, and it is a 404 while the alerts are off.
     ("POST", "/api/v1/coresignal/changes/{secret}"),
+    # PLAN-V34 T5-3: Signal Hire's answer to Get phone, the same way: its own secret in the
+    # address, and a 404 while contacts on a click are off.
+    ("POST", "/api/v1/signalhire/person/{secret}"),
 }
 SELF_AUTH_ROUTES = {
     ("POST", "/api/v1/auth/logout"),

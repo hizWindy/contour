@@ -24,8 +24,9 @@ no source here holds one. Pure code, worked out from the card, never saved apart
 import hashlib
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date
-from typing import Final, Literal
+from typing import Final, Literal, TypedDict
 
 from pydantic import BaseModel, Field
 
@@ -88,6 +89,51 @@ def person_key(name: str) -> str:
     return hashlib.sha256(name_key(name).encode("utf-8")).hexdigest()[:KEY_CHARS]
 
 
+@dataclass(frozen=True)
+class Person:
+    """One person on the card, with each service's own id for them: what Get email, Get phone and
+    Save to HubSpot use (PLAN-V34 T5-3 and T5-4). Never sent to the website as it is."""
+
+    key: str
+    name: str
+    title: str | None
+    coresignal_id: int | None
+    signalhire_id: str | None
+
+
+class PeopleSources(TypedDict):
+    """Where a card's people come from, and their order (see the module text)."""
+
+    decision_makers: Sequence[DecisionMaker]
+    signalhire_people: Sequence[SignalHirePerson]
+    signalhire_movers: Sequence[SignalHirePerson]
+    leaders: Sequence[CompanyLeader]
+    pages_first: bool
+
+
+def find_person(
+    key: str,
+    *,
+    decision_makers: Sequence[DecisionMaker],
+    signalhire_people: Sequence[SignalHirePerson],
+    signalhire_movers: Sequence[SignalHirePerson],
+    leaders: Sequence[CompanyLeader],
+    pages_first: bool,
+) -> Person | None:
+    """The card's person with this row key, or None. Its name and job title are the row's."""
+    found = _merge(
+        decision_makers=decision_makers,
+        signalhire_people=signalhire_people,
+        signalhire_movers=signalhire_movers,
+        leaders=leaders,
+        pages_first=pages_first,
+    )
+    for row in found.values():
+        if person_key(row.name) == key:
+            return Person(key, row.name, row.title, row.coresignal_id, row.signalhire_id)
+    return None
+
+
 def people_rows(
     *,
     decision_makers: Sequence[DecisionMaker],
@@ -98,6 +144,38 @@ def people_rows(
     website: str | None,
 ) -> list[PersonRow]:
     """One row a person, Talk to first on top (see the module text)."""
+    found = _merge(
+        decision_makers=decision_makers,
+        signalhire_people=signalhire_people,
+        signalhire_movers=signalhire_movers,
+        leaders=leaders,
+        pages_first=pages_first,
+    )
+    return [
+        PersonRow(
+            key=person_key(row.name),
+            name=row.name,
+            title=row.title,
+            sources=row.sources,
+            since=row.since,
+            url=row.url,
+            runs_moves=row.runs_moves,
+            email_lookup=row.coresignal_id is not None or bool(website),
+            phone_lookup=row.signalhire_id is not None,
+        )
+        for row in found.values()
+    ]
+
+
+def _merge(
+    *,
+    decision_makers: Sequence[DecisionMaker],
+    signalhire_people: Sequence[SignalHirePerson],
+    signalhire_movers: Sequence[SignalHirePerson],
+    leaders: Sequence[CompanyLeader],
+    pages_first: bool,
+) -> dict[str, _Found]:
+    """Each person once, by `name_key`, in the rows' order."""
     found: dict[str, _Found] = {}
 
     def add(name: str, title: str | None, source: PersonSource) -> _Found | None:
@@ -139,17 +217,4 @@ def people_rows(
             row.coresignal_id = row.coresignal_id or leader.coresignal_id
             row.since = row.since or leader.since
     signalhire(signalhire_movers, moves=True)
-    return [
-        PersonRow(
-            key=person_key(row.name),
-            name=row.name,
-            title=row.title,
-            sources=row.sources,
-            since=row.since,
-            url=row.url,
-            runs_moves=row.runs_moves,
-            email_lookup=row.coresignal_id is not None or bool(website),
-            phone_lookup=row.signalhire_id is not None,
-        )
-        for row in found.values()
-    ]
+    return found

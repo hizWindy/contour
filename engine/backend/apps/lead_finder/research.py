@@ -135,7 +135,13 @@ from apps.lead_finder.params import (
     clean_typed_city,
     clean_typed_domain,
 )
-from apps.lead_finder.people import PersonRow, people_rows
+from apps.lead_finder.people import (
+    PeopleSources,
+    Person,
+    PersonRow,
+    find_person,
+    people_rows,
+)
 from apps.lead_finder.prompts import Prompt, extract_prompt, research_prompt, versions, why_prompt
 from apps.lead_finder.property import (
     apply_office_sources,
@@ -593,20 +599,32 @@ class LeadCard(BaseModel):
     )
     @builtins.property  # the card has a field named `property`
     def people(self) -> list[PersonRow]:
-        leaders = self.coresignal_company.leaders if self.coresignal_company is not None else ()
-        pages_first = any(
-            entry.fact == "decision_makers" and entry.used == "claude"
-            for entry in self.fact_sources
-        )
-        website = self.facts.website.value or (self.growth.website if self.growth else None)
-        return people_rows(
-            decision_makers=self.facts.decision_makers,
-            signalhire_people=self.signalhire_people,
-            signalhire_movers=self.signalhire_movers,
-            leaders=leaders,
-            pages_first=pages_first,
-            website=website,
-        )
+        return people_rows(**self._people_sources(), website=self.people_website)
+
+    @builtins.property  # the card has a field named `property`
+    def people_website(self) -> str | None:
+        """The company's website, for Get email by a person's name: the facts', else Core
+        Signal's read's."""
+        return self.facts.website.value or (self.growth.website if self.growth else None)
+
+    def person_for(self, key: str) -> Person | None:
+        """The person on Who to call with this row `key`, with each service's own id for them,
+        or None (PLAN-V34 T5-3 and T5-4). Never sent to the website as it is."""
+        return find_person(key, **self._people_sources())
+
+    def _people_sources(self) -> PeopleSources:
+        leaders = self.coresignal_company.leaders if self.coresignal_company is not None else []
+        return {
+            "decision_makers": self.facts.decision_makers,
+            "signalhire_people": self.signalhire_people,
+            "signalhire_movers": self.signalhire_movers,
+            "leaders": leaders,
+            # As the website's firstPerson: the pages first only when Claude's list was used
+            "pages_first": any(
+                entry.fact == "decision_makers" and entry.used == "claude"
+                for entry in self.fact_sources
+            ),
+        }
 
 
 @dataclass
