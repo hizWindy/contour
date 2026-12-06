@@ -93,6 +93,18 @@ class Run(Base):
     )
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # PLAN-V34 T1-1 (choices 1 and 3): a Reset made the run's untouched leads test leads. The run
+    # keeps its cost, as test spend, and shows "Reset 6 Dec by Jo Sample" with a Restore button.
+    reset_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reset_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey(f"{CORE_SCHEMA}.users.id", ondelete="SET NULL")
+    )
+    # PLAN-V34 T1-1 (choice 8): the recycle bin. A deleted run is hidden from Runs, with its leads
+    # (but those sent to HubSpot). Its cost stays in every total.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey(f"{CORE_SCHEMA}.users.id", ondelete="SET NULL")
+    )
 
 
 class RunEvent(Base):
