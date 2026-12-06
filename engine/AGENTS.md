@@ -151,6 +151,11 @@ backend/
       rules.py         checks the rules files
       rules/           criteria.yaml, queries.yaml, hubspot_map.yaml
       research.py      researches one company: memory, Signal Hire's details, the too-small check before any Claude request (PLAN-V9 B2), search, form, gap check, then HubSpot and Signal Hire next to the research's own numbers, Why now, save
+      found_by.py      what found each lead (PLAN-V34 T2-4): the source (`web` or the feed, newsletters, Core Signal or
+                       rivals), the sign or industry, the place and the search log's job id, saved in `leads.found_by`;
+                       a typed, test set or watchlist company has none. When several found one company, one gets the
+                       credit: a feed or tool first, then the earliest sweep, then a sign's search before an industry's,
+                       then A to Z. The run's feed says it: "Found by: Energy transition, Perth" (`company_started.found_by`)
       why.py           the lead card's Why now (PLAN-V12): the When, Size, confidence and Missing lines (pure code, free), then one short Claude request for the reason and the questions, checked by code. Off until `why_now_enabled`; `lead-finder why-now` writes it for saved leads
       fields.py        the answer forms Claude fills in
       sources.py       the source check (pure code)

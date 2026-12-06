@@ -356,6 +356,13 @@ class CompanyStartedData(BaseModel):
         description="Where the company came from: web (discovery), hubspot (the watchlist or a "
         "top up), typed or test. Empty in a run from before PLAN-V21.",
     )
+    found_by: str | None = Field(
+        None,
+        description="What found it, in words: the industry or the sign, and the place, like "
+        "'Energy transition, Perth', or the feed that brought it in, like 'Property Daily, "
+        "Melbourne' (PLAN-V34 T2-4). The feed shows 'Found by: ' and these words. Empty for a "
+        "company nothing found (typed, the watchlist), and in a run from before PLAN-V34.",
+    )
 
 
 class CompanyDoneData(BaseModel):

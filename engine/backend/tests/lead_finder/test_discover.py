@@ -309,6 +309,7 @@ async def test_a_good_answer_gives_clean_companies_with_their_signals_and_the_re
         url="https://www.smh.com.au/business/unyte-lease_ending",
         published="2026-10-21",
         slice_id="melbourne:lease_ending",
+        place="Melbourne",  # what found it: the search's place (PLAN-V34 T2-4)
     )
     assert boxhill.website == "boxhillsoftware.com.au"
     assert unyte.dated

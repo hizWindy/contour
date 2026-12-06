@@ -871,7 +871,7 @@ async def refill_lead(
         }
     )
     values = _lead_values(job, card, hubspot, key, place, metro)
-    for kept in ("id", "run_id", "origin", "is_test", "company_key"):
+    for kept in ("id", "run_id", "origin", "is_test", "company_key", "found_by"):
         del values[kept]
     await session.execute(update(Lead).where(Lead.id == lead_id).values(**values))
     await session.execute(
@@ -2118,6 +2118,7 @@ def _lead_values(
         "run_id": job.context.run_id,
         "origin": job.context.origin,
         "is_test": job.context.is_test,
+        "found_by": job.context.found_by,  # what found it (PLAN-V34 T2-4)
         "company": clip(card.company, LIMITS["lead.company"]),
         "company_key": key,
         "domain": clip(clean_domain(website or job.request.website), LIMITS["lead.domain"]),

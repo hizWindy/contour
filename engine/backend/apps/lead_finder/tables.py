@@ -272,8 +272,9 @@ class Lead(Base):
     # `property_daily`), `sign` (a trigger id), `industry` (an industry's id, or None), `place` (a
     # city, or "Australia" for the national run) and `job_id` (the search log's job id of the
     # request, or None). Empty for an older lead, and for one no run's search found (a typed
-    # company, the test set, the watchlist).
-    found_by: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # company, the test set, the watchlist). `none_as_null`: None is SQL NULL, never JSON null,
+    # which the check refuses.
+    found_by: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
 
 
 # Newest first: the results page and the "latest" view read leads in this order.
