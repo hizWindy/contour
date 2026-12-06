@@ -31,7 +31,10 @@ from apps.lead_finder.fields import (
 from apps.lead_finder.lead_store import get_detail
 from apps.lead_finder.prompts import extract_prompt, research_prompt
 from apps.lead_finder.research import (
+    ANGLE_FOCUS,
+    ANGLES,
     EXTRAS_MISSED,
+    TENURE_ANGLES,
     LeadCard,
     ResearchRequest,
     empty_facts,
@@ -312,6 +315,20 @@ def test_the_research_prompt_asks_for_them_and_keeps_its_safety_lines() -> None:
     assert f"from the last {INSOLVENCY_YEARS} years" in text
     for words in ("tenant advisor", "project manager", "NABERS", "Green Star", "sublease"):
         assert words in text
+
+
+def test_the_research_spends_at_most_one_search_on_them() -> None:
+    """Each angle has only a few searches (`searches_per_request`), for the signs. So ASIC's
+    notices are checked once, on the money angle, which every research runs and which already looks
+    for any administration, and the other facts are noted only from pages read anyway."""
+    text = research_prompt().text
+    assert "On the money angle, use one search at most to check ASIC's published notices" in text
+    assert "money" in ANGLES and "money" in TENURE_ANGLES
+    assert "administration" in ANGLE_FOCUS["money"]
+    assert "On the other angles, note such a notice only when a page you read shows one." in text
+    assert "When a page you read shows them, note the building and floors" in text
+    assert "Don't spend a search on these alone." in text
+    assert "when a page names the firm" in text
 
 
 # --- The API answer -----------------------------------------------------------------------------
