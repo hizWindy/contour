@@ -15,6 +15,7 @@ from apps.lead_finder.jobs import JOBS
 from apps.lead_finder.rules import load_rules
 from apps.lead_finder.run_sources import news_signs
 from apps.lead_finder.runs import RUN_KINDS
+from apps.lead_finder.search_report import search_report
 from core.apps import AppSpec
 from core.hubspot.needs import HubSpotNeeds
 
@@ -58,4 +59,5 @@ APP = AppSpec(
     ai_tasks=AI_TASKS,  # its rows in Admin's AI tasks (PLAN-V31 choice 11)
     ai_work=AI_WORK,  # its runs, for the top bar's AI work (PLAN-V31 T2-4)
     news_signs=news_signs,  # the growth signs a newsletter's headline may show (PLAN-V34)
+    search_report=search_report,  # its part of `engine searches report` (PLAN-V34 T2-4)
 )

@@ -34,6 +34,7 @@ From `engine/backend/`:
 | Count what our copy of HubSpot's deals holds, for the Deals tab (free, read only, numbers only and never a name; PLAN-V29 T5-1) | `uv run --no-sync python scripts/deal_check.py` |
 | Last week's BD and Sales numbers from our HubSpot copy, to compare with HubSpot's own reports: the week's calls, meetings, new leads and deals, the dashboards' KPIs, how each is counted, how each stage counts, and the copy's thin spots (free, read only, numbers only and never a name; `--week-of 2026-11-25` for another week; PLAN-V30 T4-4) | `uv run engine dashboards check` |
 | Compare four Claude setups on the deal review and call prep (PLAN-V31 T1-6). Free without `--yes`: it builds 10 samples of each from our HubSpot copy into `backend/ai-check/` (git-ignored: the samples hold names), and says the requests (80) and the most they could cost (the plan's estimate is about US$30, TBC). `--yes` sends them through the usual client, so the daily limit and the request log apply (costs money, on Al-khair's word). Then grade `grades.csv` 1 to 5 (the answers are in `answers.md`, the setups hidden behind A to D) and run `--score` (free): each setup's mean grade, median time, cost and cut-offs for each task, never a name | `uv run engine ai-check`, then `--yes`, then `--score` |
+| What each search found and cost (PLAN-V34 T2-4, free, read only): for each sign or industry and place, the requests, companies found, good leads (Pass or Director review), cost and cost per good lead, then the share of pages read that end in `.au` (the rest are "not sure"), what came in without a search, and the companies the runs' feeds left out, by reason. The last 30 days, or `--days N` (1 to 365). Test set runs and reset runs are left out. Counts only, never a name: a skip reason shows only in the code's own words | `uv run engine searches report` |
 | Research one company (costs money) | `uv run lead-finder research "Culture Amp" --city Melbourne` |
 | Run the test set of 10 companies (costs money) | `uv run lead-finder testset --yes` |
 | Read Signal Hire's headcount for one company (1 company credit, no database) | `uv run lead-finder headcount "Culture Amp" --city Melbourne --yes` |
@@ -111,7 +112,8 @@ backend/
     email/             sending email (PLAN-V9 C1): sender.py, one send(); EMAIL_PROVIDER log (the default) or resend
     db/                the database connection, the base model, migrations
     claude/            Claude with web search and fetch (client.py), prices (pricing.py), caps (budget.py)
-    searches/          the search log: every Claude request and its cost; usual.py (a step's usual time, PLAN-V31)
+    searches/          the search log: every Claude request and its cost; usual.py (a step's usual time, PLAN-V31);
+                       report.py (`engine searches report`: each project's part, `AppSpec.search_report`, PLAN-V34 T2-4)
     ai_work.py         a person's own AI work for the top bar, from each project's `AppSpec.ai_work`
                        (PLAN-V31 T2-4; the route is api/ai_work.py)
     memory/            pgvector memory and FastEmbed
@@ -156,6 +158,8 @@ backend/
                        a typed, test set or watchlist company has none. When several found one company, one gets the
                        credit: a feed or tool first, then the earliest sweep, then a sign's search before an industry's,
                        then A to Z. The run's feed says it: "Found by: Energy transition, Perth" (`company_started.found_by`)
+      search_report.py the Lead Finder's part of `engine searches report` (PLAN-V34 T2-4): reads the runs, their events,
+                       the search log and the leads; counts only, never a name
       why.py           the lead card's Why now (PLAN-V12): the When, Size, confidence and Missing lines (pure code, free), then one short Claude request for the reason and the questions, checked by code. Off until `why_now_enabled`; `lead-finder why-now` writes it for saved leads
       fields.py        the answer forms Claude fills in
       sources.py       the source check (pure code)
