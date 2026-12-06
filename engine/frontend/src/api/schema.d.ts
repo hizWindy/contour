@@ -3274,7 +3274,7 @@ export interface paths {
         put?: never;
         /**
          * Continue an interrupted or failed run
-         * @description Continues from the saved progress without researching the same company twice. Answers 409 `run_not_resumable` for any other status, past the run cap, or after 3 resumes. Nothing resumes by itself.
+         * @description Continues from the saved progress without researching the same company twice. Answers 409 `run_not_resumable` for any other status, past the run cap, after 3 resumes, or for a run that is deleted or reset (PLAN-V34: restore it first). Nothing resumes by itself.
          */
         post: operations["resume_run"];
         delete?: never;
