@@ -408,6 +408,8 @@ export function makeLead(changes: Partial<LeadDetail> = {}): LeadDetail {
     contour_angle: null,
     contact_roles: [],
     what_changed: null,
+    // PLAN-V34 T4-2: the rules' lowest score of each tier, for the lines on the score's bar.
+    tiers: { a: 75, b: 55, c: 40 },
     ...changes,
   }
 }

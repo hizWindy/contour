@@ -1,82 +1,119 @@
 /**
- * One lead's card (PLAN-V6, F2). The lead page shows it, and the Results page shows the same card
- * in its side panel (`compact`).
+ * One lead's card (PLAN-V6 F2; Option 3 since PLAN-V34 Part 4). The lead page shows it, and the
+ * Results page shows the same card in its side panel.
  *
- * - At the top, the quick view (card/quick-view.tsx): what a person needs to decide, and the
- *   actions, without scrolling on a laptop.
- * - Under it, the details in tabs, one file each in card/: Overview, Facts, Signs, Score and rules,
- *   HubSpot and look-alikes, Findings (called Research until PLAN-V29 T3-4: the menu has a Research
- *   tab now, and Findings links to this card's report there). The arrow keys move between the tabs.
- *   The tab stays when the side panel moves to another lead, so a person can compare the same tab
- *   across leads.
+ * - At the top, the warnings when they apply (card/warnings.tsx), the strip of five key numbers
+ *   (card/strip.tsx) and the actions (card/actions.tsx). The name, the badges and the day it was
+ *   found are in the page's header (card/header.tsx), or the side panel's.
+ * - Under it, the details in six tabs, a file each in card/ (choice 26): Why call now, Who to
+ *   call, Size and office, Score and checks, Facts, and HubSpot and research. Each fact is said
+ *   once, in its tab; the strip repeats only its five numbers (choice 27). ARIA tabs: the arrow
+ *   keys move between them, and a sliding underline marks the open one.
+ * - The page that shows the card keeps the open tab (`tab` and `onTabChange`): the lead page in
+ *   its address (`?tab=who`, choice 28), the side panel while it moves from lead to lead, so a
+ *   person can compare the same tab across leads. Without them, the card keeps its own.
+ * - The strip's "4 people to call →" opens Who to call, and brings its tab into view.
  *
  * Every text came from a web page or from Claude, so all of it is rendered as plain text, and every
  * link goes through `SourceLink` (http and https only, opens in a new tab, shows the host).
  */
-import { useState, type ComponentType } from 'react'
+import { useRef, useState, type ComponentType } from 'react'
 import type { LeadDetail } from '@/api/types'
+import { TabIndicator } from '@/components/motion/tab-indicator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { cn } from '@/lib/utils'
-import { QuickView } from './card/quick-view'
+import { Actions } from './card/actions'
+import { Strip } from './card/strip'
 import { FactsTab } from './card/tab-facts'
 import { HubSpotTab } from './card/tab-hubspot'
-import { OverviewTab } from './card/tab-overview'
-import { FindingsTab } from './card/tab-research'
 import { ScoreTab } from './card/tab-score'
-import { SignsTab } from './card/tab-signs'
+import { SizeTab } from './card/tab-size'
+import { WhyCallNowTab } from './card/tab-why'
+import { WhoToCallTab } from './card/tab-who'
+import { CARD_TABS, cardTab, FIRST_TAB, type CardTabId } from './card/tabs'
+import { Warnings } from './card/warnings'
 
-interface CardTab {
-  id: string
-  label: string
-  Body: ComponentType<{ lead: LeadDetail }>
-  /** Two sections that sit side by side on a wide page. */
-  pair: boolean
+const BODIES: Record<CardTabId, ComponentType<{ lead: LeadDetail }>> = {
+  why: WhyCallNowTab,
+  who: WhoToCallTab,
+  size: SizeTab,
+  score: ScoreTab,
+  facts: FactsTab,
+  hubspot: HubSpotTab,
 }
-
-const TABS: readonly CardTab[] = [
-  { id: 'overview', label: 'Overview', Body: OverviewTab, pair: true },
-  { id: 'facts', label: 'Facts', Body: FactsTab, pair: false },
-  { id: 'signs', label: 'Signs', Body: SignsTab, pair: false },
-  { id: 'score', label: 'Score and rules', Body: ScoreTab, pair: true },
-  { id: 'hubspot', label: 'HubSpot and look-alikes', Body: HubSpotTab, pair: true },
-  { id: 'findings', label: 'Findings', Body: FindingsTab, pair: true },
-]
 
 export interface LeadCardViewProps {
   lead: LeadDetail
-  /** For the side panel: no title (the panel has one), and each tab in one column. */
-  compact?: boolean
+  /** The open tab, when the page around the card keeps it. */
+  tab?: CardTabId
+  onTabChange?: (tab: CardTabId) => void
 }
 
-export function LeadCardView({ lead, compact = false }: LeadCardViewProps) {
-  const [tab, setTab] = useState(TABS[0]?.id ?? 'overview')
+export function LeadCardView({ lead, tab, onTabChange }: LeadCardViewProps) {
+  // The card shows a tab change at once. The page's address follows a moment later (a router
+  // change is a transition), and a new address, like Back to `?tab=who`, opens its tab.
+  const [open, setOpen] = useState<CardTabId>(tab ?? FIRST_TAB)
+  const [given, setGiven] = useState(tab)
+  if (tab !== given) {
+    setGiven(tab)
+    if (tab !== undefined) {
+      setOpen(tab)
+    }
+  }
+  const list = useRef<HTMLDivElement>(null)
+  const triggers = useRef<Partial<Record<CardTabId, HTMLButtonElement | null>>>({})
+  const change = (next: CardTabId): void => {
+    setOpen(next)
+    onTabChange?.(next)
+  }
+  const openWho = (): void => {
+    change('who')
+    // The tabs may be below the screen, on a phone or in the side panel: bring them up, and put
+    // the keyboard on the tab that opened.
+    list.current?.scrollIntoView({ block: 'start' })
+    triggers.current.who?.focus({ preventScroll: true })
+  }
   return (
     <div className="flex flex-col gap-6">
-      <QuickView lead={lead} />
-      <Tabs value={tab} onValueChange={setTab}>
+      <div className="flex flex-col gap-4">
+        <Warnings lead={lead} />
+        <Strip lead={lead} onOpenWho={openWho} />
+        <Actions lead={lead} />
+      </div>
+      <Tabs
+        value={open}
+        onValueChange={(next) => {
+          change(cardTab(next))
+        }}
+        className="flex-col gap-4"
+      >
         {/* One row that scrolls sideways when the screen is too narrow, never two rows. */}
         <TabsList
+          ref={list}
           aria-label="Lead details"
-          className="w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] touch:h-11 [&::-webkit-scrollbar]:hidden"
+          className="w-full scroll-mt-20 justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] touch:h-11 [&::-webkit-scrollbar]:hidden"
         >
-          {TABS.map((item) => (
+          {CARD_TABS.map((item) => (
             <TabsTrigger
               key={item.id}
+              ref={(element) => {
+                triggers.current[item.id] = element
+              }}
               value={item.id}
-              className="flex-none group-data-horizontal/tabs:after:bottom-0"
+              className="flex-none touch:min-h-11 focus-visible:outline-offset-[-2px]"
             >
               {item.label}
+              <TabIndicator group="lead-card-tabs" active={open === item.id} />
             </TabsTrigger>
           ))}
         </TabsList>
-        {TABS.map(({ id, Body, pair }) => (
-          <TabsContent key={id} value={id} className="mt-2 min-w-0">
-            {/* grid-cols-1 keeps a wide table inside its card, where it scrolls on its own. */}
-            <div className={cn('grid grid-cols-1 gap-6', pair && !compact && 'xl:grid-cols-2')}>
+        {CARD_TABS.map(({ id }) => {
+          const Body = BODIES[id]
+          return (
+            <TabsContent key={id} value={id} className="min-w-0">
               <Body lead={lead} />
-            </div>
-          </TabsContent>
-        ))}
+            </TabsContent>
+          )
+        })}
       </Tabs>
     </div>
   )

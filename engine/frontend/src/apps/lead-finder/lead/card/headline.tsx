@@ -1,23 +1,19 @@
 /**
- * The top of the lead card for PLAN-V16 (T3-4):
- *
- * - `ExclusionNotice`: an excluded lead says why first (Levi's section 3), with its evidence and
- *   page, and an Override that asks once, then judges the lead again without the exclusion. That is
- *   free and the backend records who did it. An overridden exclusion stays as one quiet line.
- * - `TierHeadline`: "A · 82 · Medium" (tier, score, confidence), what changed since the last
- *   research ("Up from B to A: ..."), how many points the dampeners took off, and the flag
- *   "Verify before outreach" for a Tier A lead with low confidence.
+ * An excluded lead's warning (PLAN-V16 T3-4), above the strip: it says why first (Levi's section
+ * 3), with its evidence and page, and an Override that asks once, then judges the lead again
+ * without the exclusion. That is free and the backend records who did it. An overridden exclusion
+ * stays as one quiet line. (The tier headline that was here is the strip's Score since PLAN-V34
+ * T4-2, `strip.tsx`.)
  *
  * Every text came from the research or the backend, so it is shown as plain text, and the link
  * goes through `SourceLink`.
  */
-import { ShieldOff, TriangleAlert } from 'lucide-react'
+import { ShieldOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { useOverrideExclusion } from '@/api/hooks'
 import type { LeadDetail } from '@/api/types'
 import { useCanWrite } from '@/auth/can'
 import { SourceLink } from '@/components/source-link'
-import { TierLine } from '@/components/tier-mark'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,10 +26,10 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { formatDate, pluralise } from '@/lib/format'
-import { isTier, TIER_ACTIONS, TIER_LABELS } from '@/lib/labels'
+import { formatDate } from '@/lib/format'
+import { isTier, TIER_LABELS } from '@/lib/labels'
 import { toastProblem } from '@/lib/problems'
-import { activeExclusion, CHANGE_MARKS, needsVerifying } from './v16-words'
+import { activeExclusion } from './v16-words'
 
 export function ExclusionNotice({ lead }: { lead: LeadDetail }) {
   const override = useOverrideExclusion()
@@ -107,53 +103,6 @@ export function ExclusionNotice({ lead }: { lead: LeadDetail }) {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-      ) : null}
-    </div>
-  )
-}
-
-export function TierHeadline({ lead }: { lead: LeadDetail }) {
-  const change = lead.what_changed
-  const mark = change ? CHANGE_MARKS[change.kind] : null
-  const ChangeIcon = mark?.icon
-  const deducted = (lead.score_before_dampeners ?? lead.score) - lead.score
-  return (
-    <div data-slot="tier-headline" className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <TierLine
-          tier={lead.tier}
-          score={lead.score}
-          confidence={lead.confidence}
-          className="text-title"
-        />
-        {isTier(lead.tier) ? (
-          <span className="text-ui text-muted-foreground">{TIER_ACTIONS[lead.tier]}</span>
-        ) : null}
-      </div>
-      {change && mark && ChangeIcon ? (
-        <p className="flex items-start gap-2 text-ui">
-          <ChangeIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <span className="sr-only">What changed: {mark.word}. </span>
-          <span className="max-w-prose">{change.text}</span>
-        </p>
-      ) : null}
-      <p className="max-w-prose text-caption text-muted-foreground">
-        {lead.confidence_why}
-        {deducted > 0
-          ? ` Dampeners took off ${pluralise(deducted, 'point')} (${String(lead.score_before_dampeners)} before).`
-          : ''}
-      </p>
-      {needsVerifying(lead) ? (
-        <p
-          role="status"
-          className="flex max-w-prose items-start gap-2 rounded-md border border-review bg-review-soft px-3 py-2 text-ui text-review-ink"
-        >
-          <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <span>
-            <span className="font-semibold">Verify before outreach.</span> A Tier A lead with low
-            confidence: check its key facts by hand first.
-          </span>
-        </p>
       ) : null}
     </div>
   )

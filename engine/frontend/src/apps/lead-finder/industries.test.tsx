@@ -436,10 +436,11 @@ function northwind(openRoles?: LeadDetail['facts']['open_roles']): LeadDetail {
   return { ...base, facts: openRoles === undefined ? facts : { ...facts, open_roles: openRoles } }
 }
 
+/** The open roles' table, under Growth on Size and office (PLAN-V34 T4-4; Facts until then). */
 async function factsTable(user: ReturnType<typeof renderWithProviders>['user']) {
-  await user.click(await screen.findByRole('tab', { name: 'Facts' }))
-  const panel = screen.getByRole('tabpanel', { name: 'Facts' })
-  return within(panel).getByRole('table', { name: /Facts about Northwind/ })
+  await user.click(await screen.findByRole('tab', { name: 'Size and office' }))
+  const panel = screen.getByRole('tabpanel', { name: 'Size and office' })
+  return within(panel).getByRole('table', { name: /Open roles at Northwind/ })
 }
 
 function renderLead() {
@@ -454,7 +455,7 @@ function renderLead() {
 describe.each(WIDTHS)(
   'the open roles on the lead card, at %s px (PLAN-V29 T2-2)',
   (_w, screenSize) => {
-    it('shows how many, how sure, the page it came from and its date, under the staff', async () => {
+    it('shows how many, how sure, the page it came from and its date, under Growth', async () => {
       screenSize()
       mockLead(
         northwind({
@@ -478,9 +479,9 @@ describe.each(WIDTHS)(
         'href',
         'https://careers.northwind.example/jobs',
       )
-      // Right after the staff in the city, the other fact about people.
-      const staff = within(table).getByRole('rowheader', { name: 'Staff in the city' })
-      expect(staff.closest('tr')?.nextElementSibling).toBe(row)
+      // Under Growth, with Core Signal's numbers: the other sign of hiring (PLAN-V34 choice 26).
+      const growth = screen.getByText('Growth', { selector: '[data-slot="card-title"]' })
+      expect(growth.closest('[data-slot="card"]')).toContainElement(table)
     })
 
     it("says when the number or its date isn't known, and shows none advertised", async () => {
@@ -520,8 +521,9 @@ describe.each(WIDTHS)(
       screenSize()
       mockLead(northwind())
       const { user } = renderLead()
-      const table = await factsTable(user)
-      expect(within(table).queryByRole('rowheader', { name: 'Open roles' })).toBeNull()
+      await user.click(await screen.findByRole('tab', { name: 'Size and office' }))
+      const panel = screen.getByRole('tabpanel', { name: 'Size and office' })
+      expect(within(panel).queryByRole('rowheader', { name: 'Open roles' })).toBeNull()
     })
   },
 )

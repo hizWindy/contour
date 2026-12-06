@@ -430,6 +430,24 @@ describe('the results page', () => {
     expect(address().has('lead')).toBe(false)
   })
 
+  it('opens the full page on the tab open in the side panel (PLAN-V34 T4-4)', async () => {
+    mockApi()
+    const { user } = renderResults()
+    await user.click(await screen.findByRole('button', { name: 'Acme Software' }))
+    const panel = await screen.findByRole('dialog', { name: 'Acme Software' })
+    await user.click(await within(panel).findByRole('tab', { name: 'Who to call' }))
+    expect(within(panel).getByRole('tab', { name: 'Who to call' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(within(panel).getByRole('link', { name: 'Open the full page' })).toHaveAttribute(
+      'href',
+      `/leads/${LEAD_ID}?tab=who`,
+    )
+    // The panel keeps its tab in its own state: the list's address doesn't change.
+    expect(address().has('tab')).toBe(false)
+  })
+
   it('opens the side panel with what the row already has, while the card loads (PLAN-V7 C4)', async () => {
     mockApi()
     const answer = vi.mocked(fetch).getMockImplementation() as typeof fetch

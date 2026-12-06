@@ -8,6 +8,8 @@ export interface PageHeaderProps {
   title: string
   /** One plain sentence under the title. */
   description?: ReactNode
+  /** A row of badges under the line, like a lead's result and status (PLAN-V34 T4-2). */
+  meta?: ReactNode
   /** Buttons for the page, on the right. */
   actions?: ReactNode
   /** The page's icon from the menu, in a tile beside the title. */
@@ -25,6 +27,7 @@ export interface PageHeaderProps {
 export function PageHeader({
   title,
   description,
+  meta,
   actions,
   icon: Icon,
   tone,
@@ -54,6 +57,9 @@ export function PageHeader({
           <h1 className="text-title font-semibold text-balance text-foreground">{title}</h1>
           {description ? (
             <p className="max-w-prose text-ui text-pretty text-muted-foreground">{description}</p>
+          ) : null}
+          {meta ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">{meta}</div>
           ) : null}
         </div>
       </div>

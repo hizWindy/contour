@@ -9836,6 +9836,8 @@ export interface components {
              * @description A (75 and over), B (55 to 74), C (40 to 54) or discard (under 40). Empty for a card made before PLAN-V16 T1-6.
              */
             tier: ("A" | "B" | "C" | "discard") | null;
+            /** @description The lowest score of each tier in the rules today (PLAN-V34 T4-2): the card draws them as lines on the score's bar. The rules' page has them too, but not everyone may read it. */
+            tiers?: components["schemas"]["Tiers"];
             /** Triggers */
             triggers: components["schemas"]["TriggerScore"][];
             /**

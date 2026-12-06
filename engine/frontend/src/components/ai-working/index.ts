@@ -13,6 +13,7 @@ export { AiMadeMark, type AiMadeMarkProps } from './ai-made'
 export { AiWorking, type AiWorkingProps } from './ai-working'
 export {
   AI_MADE,
+  AI_MADE_USE,
   AI_TASKS,
   AI_VERBS,
   AI_WORK_STATES,

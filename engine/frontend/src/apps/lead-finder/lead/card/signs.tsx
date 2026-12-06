@@ -1,12 +1,14 @@
 /**
- * The Signs tab: every sign of an office change that counts, strongest first, each with what
- * happened, its date, how sure it is, its points and its page. The first three show at once. A sign
- * only the search found says "From the search, not checked by the research" (PLAN-V21 T1-8).
+ * The signs of an office change, on the Why call now tab (PLAN-V34 T4-4, choice 26): every sign
+ * that counts, strongest first (`strongestFirst`, the backend's order), each with what happened,
+ * its points as a bar, its date, confirmed or estimated, and its page. The top one says "Best
+ * sign". The first three show at once. A sign only the search found says "From the search, not
+ * checked by the research" (PLAN-V21 T1-8).
  *
  * Then "In its favour": the rules' boosters the company has, like "can pay" from a recent capital
  * raise (PLAN-V30 T2-4, from Core Signal's funding rounds), each with what was found, the rules'
  * own words for it and its source. A sign or a booster from Core Signal names it as its source:
- * it has no page for each company (`SourceLink`).
+ * it has no page for each company (`SourceLink`). Last, the Profile's timing advice.
  */
 import { useRules } from '@/api/hooks'
 import type { LeadDetail } from '@/api/types'
@@ -14,7 +16,7 @@ import { SourceLink } from '@/components/source-link'
 import { Badge } from '@/components/ui/badge'
 import { humanise } from '@/lib/format'
 import { FromSearchMark, Section, ShowFirst } from './parts'
-import { LABEL_WORDS } from './words'
+import { LABEL_WORDS, strongestFirst, type TriggerScore } from './words'
 
 /** The Profile's timing advice. The tool can't see when a consultant is appointed. */
 function ConsultantNote() {
@@ -60,9 +62,47 @@ function Boosters({ lead }: { lead: LeadDetail }) {
   )
 }
 
-export function SignsTab({ lead }: { lead: LeadDetail }) {
-  // Strongest first. Equal points keep the order the research gave.
-  const signs = [...lead.triggers].sort((a, b) => b.points - a.points)
+/**
+ * A sign's points as a bar, against the sign with the most. The points rank the signs: they are
+ * not points of the score. The words beside it say the number, so a screen reader skips the bar.
+ */
+function PointsBar({ points, most }: { points: number; most: number }) {
+  const width = most > 0 ? Math.min(100, Math.max(0, (points / most) * 100)) : 0
+  return (
+    <span className="flex items-center gap-2">
+      <span aria-hidden="true" className="relative block h-1.5 w-24 shrink-0 rounded-xs bg-muted">
+        <span className="absolute inset-0 block rounded-xs border border-input" />
+        <span
+          data-slot="sign-points"
+          className="absolute inset-y-0 left-0 block rounded-xs bg-muted-foreground/70"
+          style={{ width: `${String(width)}%` }}
+        />
+      </span>
+      <span className="text-caption text-muted-foreground tabular-nums">{points} points</span>
+    </span>
+  )
+}
+
+function Sign({ sign, best, most }: { sign: TriggerScore; best: boolean; most: number }) {
+  const { trigger, points, from_search: fromSearch } = sign
+  return (
+    <div className="flex flex-col gap-1">
+      {best ? <p className="text-caption font-semibold">Best sign</p> : null}
+      <p className="max-w-prose text-pretty">{trigger.what_happened}</p>
+      <PointsBar points={points} most={most} />
+      <p className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+        <span>{trigger.date ?? 'Date not known'}</span>
+        <Badge variant="outline">{LABEL_WORDS[trigger.label] ?? trigger.label}</Badge>
+        <SourceLink href={trigger.source_url} />
+        {fromSearch ? <FromSearchMark /> : null}
+      </p>
+    </div>
+  )
+}
+
+export function SignsSection({ lead }: { lead: LeadDetail }) {
+  const signs = strongestFirst(lead.triggers)
+  const most = Math.max(0, ...signs.map((sign) => sign.points))
   return (
     <Section title="Signs of an office change">
       {signs.length === 0 ? (
@@ -72,18 +112,7 @@ export function SignsTab({ lead }: { lead: LeadDetail }) {
           items={signs}
           label="Signs of an office change"
           keyOf={({ trigger }, index) => `${trigger.id}-${String(index)}`}
-          render={({ trigger, points, from_search: fromSearch }) => (
-            <div className="flex flex-col gap-1">
-              <p>{trigger.what_happened}</p>
-              <p className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
-                {trigger.date ? <span>{trigger.date}</span> : <span>Date not known</span>}
-                <Badge variant="outline">{LABEL_WORDS[trigger.label] ?? trigger.label}</Badge>
-                <span>{points} points</span>
-                <SourceLink href={trigger.source_url} />
-                {fromSearch ? <FromSearchMark /> : null}
-              </p>
-            </div>
-          )}
+          render={(sign, index) => <Sign sign={sign} best={index === 0} most={most} />}
         />
       )}
       <Boosters lead={lead} />

@@ -20,6 +20,7 @@ from apps.lead_finder.research import (
     ResearchRequest,
     empty_facts,
 )
+from apps.lead_finder.rules import load_rules
 from apps.lead_finder.schemas import (
     CityOption,
     LeadDetail,
@@ -243,6 +244,20 @@ def test_a_card_saved_before_who_they_are_loads_with_no_points() -> None:
     assert detail.model_dump(mode="json")["who_they_are"] == []
     for model in (LeadCard, LeadDetail):
         assert "who_they_are" not in model.model_json_schema(mode="serialization")["required"]
+
+
+def test_the_detail_brings_the_tier_lines_from_the_rules() -> None:
+    """PLAN-V34 T4-2. The card draws each tier's lowest score on the score's bar, read from the
+    rules, never typed into the website. Not everyone may read the rules' page, so the card brings
+    them. The website's older test cards leave them out, so they aren't `required` in its types."""
+    detail = LeadDetail.model_validate({**card_json(), **detail_extras()})
+    tiers = load_rules().criteria.score.tiers
+    assert detail.tiers == tiers
+    assert detail.model_dump(mode="json")["tiers"] == {"a": tiers.a, "b": tiers.b, "c": tiers.c}
+    assert tiers.c < tiers.b < tiers.a
+    schema = LeadDetail.model_json_schema(mode="serialization")
+    assert "tiers" in schema["properties"]
+    assert "tiers" not in schema["required"]
 
 
 def test_the_detail_is_a_flat_lead_card_with_extras() -> None:

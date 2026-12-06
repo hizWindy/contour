@@ -1,0 +1,113 @@
+/**
+ * The lead card's facts, each with how sure it is and where it came from, in a table: the Facts
+ * tab has most of them, and Size and office has the staff and the office's own (PLAN-V34 T4-4).
+ * Above a table, a flag for each fact where two sources disagree.
+ */
+import { Flag } from 'lucide-react'
+import type { ReactNode } from 'react'
+import type { LeadDetail } from '@/api/types'
+import { SourceLink } from '@/components/source-link'
+import { Badge } from '@/components/ui/badge'
+import { LABEL_WORDS, SOURCE_WORDS, type Fact, type FactSource } from './words'
+
+/**
+ * A table of facts. On a narrow screen it scrolls inside its card instead of widening the page.
+ * `relative` keeps the links' hidden screen-reader words inside this box too.
+ */
+export function FactTable({ caption, children }: { caption: string; children: ReactNode }) {
+  return (
+    <div className="relative -mx-1 overflow-x-auto px-1">
+      <table className="w-full text-ui">
+        <caption className="sr-only">{caption}</caption>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  )
+}
+
+/**
+ * One fact: its value, how sure it is, and where it came from. `entry` is what the backend says
+ * about the source when it isn't plainly Claude's web research: the source that was used, what
+ * the other sources said, and nothing more (the flag is shown above the table).
+ */
+export function FactRow({
+  label,
+  value,
+  fact,
+  entry,
+}: {
+  label: string
+  value: ReactNode
+  fact: Fact
+  entry?: FactSource
+}) {
+  const known = fact.value !== null
+  return (
+    <tr className="border-b last:border-0">
+      <th scope="row" className="py-2 pr-4 text-left font-semibold sm:whitespace-nowrap">
+        {label}
+      </th>
+      <td className="py-2 pr-4">
+        <div className="flex flex-col gap-0.5">
+          <span>{value}</span>
+          {entry?.others.map((other) => (
+            <span
+              key={`${other.source}-${other.value}`}
+              className="flex flex-wrap items-center gap-x-2 text-caption text-muted-foreground"
+            >
+              <span>{`${SOURCE_WORDS[other.source]} says ${other.value}`}</span>
+              {other.url ? <SourceLink href={other.url} /> : null}
+            </span>
+          ))}
+        </div>
+      </td>
+      <td className="py-2 pr-4">
+        {known && fact.label ? (
+          <Badge variant="outline">{LABEL_WORDS[fact.label] ?? fact.label}</Badge>
+        ) : null}
+      </td>
+      <td className="py-2">
+        {known ? (
+          <span className="flex flex-wrap items-center gap-x-2">
+            <span className="text-muted-foreground">{SOURCE_WORDS[entry?.used ?? 'claude']}</span>
+            {fact.source_url ? <SourceLink href={fact.source_url} /> : null}
+          </span>
+        ) : null}
+      </td>
+    </tr>
+  )
+}
+
+/**
+ * The places where two sources disagree about `facts`: a flag for a person to check, never a
+ * decision. The values themselves are in the table, next to the one the rules used.
+ */
+export function SourceFlags({
+  lead,
+  facts,
+}: {
+  lead: LeadDetail
+  facts: readonly FactSource['fact'][]
+}) {
+  const flags = lead.fact_sources.flatMap((entry) =>
+    entry.conflict && facts.includes(entry.fact) ? [entry.conflict] : [],
+  )
+  if (flags.length === 0) {
+    return null
+  }
+  return (
+    <ul aria-label="Sources that disagree" className="flex flex-col gap-2">
+      {flags.map((flag) => (
+        <li
+          key={flag}
+          className="flex items-start gap-2 rounded-md border border-review bg-review-soft px-3 py-2 text-review-ink"
+        >
+          <Flag aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span>
+            <span className="font-semibold">Check.</span> {flag}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}

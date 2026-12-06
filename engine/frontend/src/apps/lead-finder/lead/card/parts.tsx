@@ -86,6 +86,31 @@ export function ShowFirst<T>({
 }
 
 /**
+ * A tab's sections in two columns where the card has the room (a container query, so a laptop's
+ * page gets two and Results' side panel and a phone get one), `first` before `second` in one
+ * column. `after` spans both, like the score's small print (PLAN-V34 T4-4).
+ */
+export function TabColumns({
+  first,
+  second,
+  after,
+}: {
+  first: ReactNode
+  second: ReactNode
+  after?: ReactNode
+}) {
+  return (
+    <div className="@container">
+      <div className="grid grid-cols-1 gap-6 @4xl:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-6">{first}</div>
+        <div className="flex min-w-0 flex-col gap-6">{second}</div>
+        {after ? <div className="min-w-0 @4xl:col-span-2">{after}</div> : null}
+      </div>
+    </div>
+  )
+}
+
+/**
  * A sign discovery found that the research didn't find again (PLAN-V21 T1-8): its link was among
  * the pages the search read and it passed the date check, but nobody checked it since. A quiet
  * mark, an icon and the words in muted text, like where a company came from.

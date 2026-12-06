@@ -218,13 +218,13 @@ function ResultsContent() {
 
   // The full page opens after the list has dropped the panel from its address, so Back returns to
   // the list as it was (same filters and sort), not to the list with the panel open.
-  const openFullPage = (id: string): void => {
+  const openFullPage = (href: string): void => {
     void (async () => {
       await navigate(
         { search: writeResults({ ...state, lead: null }).toString() },
         { replace: true, preventScrollReset: true },
       )
-      await navigate(`/leads/${id}`)
+      await navigate(href)
     })()
   }
 

@@ -7,7 +7,8 @@
  * - call prep's script cites the report's facts (R1 ...) like its other sources, with the Research
  *   tab's icon, and a prep written before the report says so, with Research again;
  * - someone without the Research tick sees no report line and no R facts, and nothing is asked;
- * - the lead card's Findings tab links to the report made from it.
+ * - the lead card's HubSpot and research tab (Findings until PLAN-V34 T4-4) links to the report made
+ *   from it.
  *
  * The Assistant's part ("Research Northwind" opens a fresh report, and a research it starts lands
  * in the tab) is in `apps/assistant/card/research.test.tsx`. Made-up names only: Northwind, Jo
@@ -378,12 +379,12 @@ describe.each([
   })
 
   describe('the lead card', () => {
-    it('calls its Research tab Findings, which links to the report made from it', async () => {
+    it('links its HubSpot and research tab to the report made from it', async () => {
       width()
       const requests = stubBackend()
       const { user } = renderLead()
-      await user.click(await screen.findByRole('tab', { name: 'Findings' }))
-      const findings = screen.getByRole('tabpanel', { name: 'Findings' })
+      await user.click(await screen.findByRole('tab', { name: 'HubSpot and research' }))
+      const findings = screen.getByRole('tabpanel', { name: 'HubSpot and research' })
 
       const line = await researchLine(findings)
       expect(line).toHaveTextContent('Research: 3 days ago · Open')
@@ -400,14 +401,14 @@ describe.each([
       width()
       stubBackend({ reports: reportPage([]) })
       const first = renderLead()
-      await first.user.click(await screen.findByRole('tab', { name: 'Findings' }))
+      await first.user.click(await screen.findByRole('tab', { name: 'HubSpot and research' }))
       await screen.findByText(/A summary of each page/)
       expect(document.querySelector('[data-slot=research-link]')).toBeNull()
       first.unmount()
 
       const requests = stubBackend()
       const second = renderLead(signedInAs('staff', ['lead_finder.results']))
-      await second.user.click(await screen.findByRole('tab', { name: 'Findings' }))
+      await second.user.click(await screen.findByRole('tab', { name: 'HubSpot and research' }))
       await screen.findByText(/A summary of each page/)
       expect(document.querySelector('[data-slot=research-link]')).toBeNull()
       expect(researchAsks(requests)).toEqual([])
