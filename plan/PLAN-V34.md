@@ -17,7 +17,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v34`. 
 - **Status:** written on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`befb5bd6`, PLAN-V33 built). Being built by a cloud session since 6 Dec 2026.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V33. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 16 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
+- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 19 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Lead Finder improvements wanted (6 Dec)" (items 1 to 11) and "The lead card: Option 3, a key numbers strip and question tabs";
@@ -563,15 +563,17 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v34` f
     - Deleting a run hides its leads, except sent ones. Every cost total stays the same.
     - "Show deleted" works for an admin. A Staff user gets 403 on `include_deleted`.
   - **Done on 6 Dec 2026** (`bdea567`; joined in `2ac221a`). `tests/lead_finder/test_delete.py` (11): the hiding, the rules' memory over two runs with the fake Claude, a run's sent leads kept, totals unchanged, and admins only for Show deleted and Restore.
-- [ ] **T1-4. Test spend.** (`core/runs/reads.py`, `run_email.py`, `api_review.py`; F `admin/runs.tsx`, `admin/runs-stats.ts` and `run/runs-table.tsx`.) Choice 3.
+- [x] **T1-4. Test spend.** (`core/runs/reads.py`, `run_email.py`, `api_review.py`; F `admin/runs.tsx`, `admin/runs-stats.ts` and `run/runs-table.tsx`.) Choice 3.
   - **Done when:** tests show every total unchanged, the test spend right (test set runs and reset runs), and cost per good lead without either kind.
   - **Backend half done on 6 Dec 2026** (`09f0aaa`; joined in `2ac221a`): `tests/lead_finder/test_test_spend.py` (4). The website half (the "Test spend" line, and cost per good lead without it) comes with T1-5.
-- [ ] **T1-5. The screens.** (F `apps/lead-finder/run/list.tsx`, `run/runs-table.tsx`, `run/index.tsx`, `run/details.tsx`, `results/index.tsx` and `results/review-bar.tsx`. Reuse F `components/ui/alert-dialog.tsx`, the sonner Undo toast and F `lib/hold.ts`.) Choices 4, 5, 7, 9, 11 and 13. The `ui-build` skill.
+  - **Done on 6 Dec 2026** (the website half: `1b4e1e8`; joined in `fbdca04`): the "Test spend" line sits above the chart on every Runs and cost tab, and cost per good lead counts only the good leads of runs that aren't test runs. `reset-delete/test-spend.test.tsx` (6). A deleted run's cost stays in the totals, but its good leads don't count (TBC at the look).
+- [x] **T1-5. The screens.** (F `apps/lead-finder/run/list.tsx`, `run/runs-table.tsx`, `run/index.tsx`, `run/details.tsx`, `results/index.tsx` and `results/review-bar.tsx`. Reuse F `components/ui/alert-dialog.tsx`, the sonner Undo toast and F `lib/hold.ts`.) Choices 4, 5, 7, 9, 11 and 13. The `ui-build` skill.
   - Runs: tick boxes, "Reset 3 runs", "Delete", and "Show deleted" for admins. A reset run shows its label and Restore.
   - A run's page: Reset run, Delete run, Restore, and "Show reset leads".
   - Results' tick bar: Delete, with the box for many, and Undo. The card's Delete comes with the card (T4-3).
   - Choice 11's words sit in the boxes.
   - **Done when:** the website tests cover each box's numbers, Undo, and a Viewer's view (no buttons), and the words test passes. Built, waiting for a look.
+  - **Done on 6 Dec 2026** (`33c4c1f` to `12f8bfd`; joined in `fbdca04`). Built, waiting for a look. `reset-delete/runs-page.test.tsx` (10), `run-page.test.tsx` (8), `results-delete.test.tsx` (6) and the words test `words.test.ts` (11). On Results, "Show reset leads" is a checkbox in Filters' Other (it also shows test set leads), not a switch; admins get "Show deleted". On a run's page it is a switch, shown only on runs with test spend. No 5-second hold for Reset or Delete: a box for many, then Undo (choice 9).
 - [ ] **T1-6. The check of Part 1.** The `review-agent` runs `flow-trace` on Reset, Restore, Delete and Undo, `security-check` (who may do what), and `user-sim` (the keyboard, and 390px).
   - **Done when:** the findings are fixed or in the Log.
 
@@ -622,10 +624,11 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v34` f
     - At the daily cap, the job stops and says so in its log.
     - The replay check keeps at least as many new companies.
   - **Done on 6 Dec 2026** (`23b2266`; joined in `c4733400`). `tests/core/test_newsletters_find.py` (29) and `tests/lead_finder/test_newsletter_runs.py` (18), with the fake Claude.
-- [ ] **T3-4. Admin's newsletters list.** (A read route, and a page beside F `admin/schedules.tsx`.) Choice 21. The `ui-build` skill.
+- [x] **T3-4. Admin's newsletters list.** (A read route, and a page beside F `admin/schedules.tsx`.) Choice 21. The `ui-build` skill.
   - Read-only: each outlet, its kind, on or off, when it was last read, and the items read and companies found in 30 days. Switching an outlet on stays a commit at the laptop (choice 21).
   - **Done when:** the website test covers the list, empty and with made-up outlets. Built, waiting for a look.
   - **Backend half done on 6 Dec 2026** (`5683cca`): `GET /api/v1/sources/newsletters`, Platform admin only (TBC), in `tests/core/test_newsletters_list.py` (6). The page waits for the website lane.
+  - **Done on 6 Dec 2026** (the page: `44bae73`; joined in `fbdca04`). Built, waiting for a look: a Newsletters tab in Admin, right after Sources, read-only (no switch, no button, one GET). `admin/newsletters.test.tsx` (6): 4 made-up outlets, the empty list, the file's problem, a failed load and the words.
 - [ ] **T3-5. The check of Part 3.** The `review-agent` runs `security-check` (the reader's limits, prompt injection, and the outlets' terms) and `flow-trace` from an item to a lead, with the fakes.
   - **Done when:** the findings are fixed or in the Log.
 
@@ -852,3 +855,11 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Decided in the lane (TBC, waiting for a look):** the words "It stays in HubSpot.", "This lead was already deleted.", "Reset 3 Dec", "Insolvency notices: Not known yet" and "No Contour job reads alike yet."; "Like Northwind Partners (Level 9 fitout)" uses the deal's own name, where the plan's example says "(a Level 9 fit-out)"; a found insolvency notice is plain text with no warning colour; "Building" hides when the research found none and the property record names the office; "Look-alikes →" opens the HubSpot and research tab; a deleted card hides only Delete (Watch, Reject and Send still work, and the card has no Restore). Choice 11's words have no place on one lead's Delete, since it has no box.
   - **Not confirmed yet:** Delete and Undo ran against fakes only. Where the focus lands after a delete closes the side panel isn't handled (its row is gone). A screen reader, Safari, an iPhone and reduced motion weren't checked, and dark mode only in one screenshot.
   - **Checks in the lane, on the final tree:** lint and types clean; 5,430 website tests passed in 313 files; `npx tsc -b && npx vite build` passed (the first visit unchanged at 262 kB gzip JavaScript and 27 kB CSS; the lead page 52 kB, was 50; Results 135 kB, was 134); `scripts/lead-card.js` passed.
+- 6 Dec 2026, **Part 1's screens, Admin's Newsletters tab and "Found by" in the feed (lane D), joined into `plan-v34`** (`fbdca04`, no conflict; the website's lint and typecheck pass on the joined tree).
+  - **T1-4's and T1-5's website, and T3-4's page:** see those steps.
+  - **Settings:** "Newsletters find companies" sits under Sources, after "The lease list finds companies". "Newsletters: daily limit (US$)" sits under Money, since every US$ cap is kept there (the settings file's rule since PLAN-V29 M1's review). One line in `settings-groups.ts` moves it if Al-khair prefers.
+  - **T2-4's feed words:** "Found by: Energy transition, Perth" is a quiet second line under "Researching Northwind Advisory", and nothing shows when `found_by` is empty. `run/found-by.test.tsx` (3).
+  - **The Newsletters tab's words:** "Newsletters"; "Read on weekday mornings, while “Read the newsletters” is on in Schedules."; each row an On or Off badge with its icon, the name, "Growth news for all of Australia" or "City news for Perth", then "Last read 6:30 am. 12 items, 2 companies in 30 days." (or "Never read", "No items in 30 days"). A property row adds "It brings no company into a run: a signed lease or a move only shows a company has picked its next office." Under the list: "A newsletter is switched on in the outlets file at the laptop, after its terms are read."
+  - **Decided in the lane (TBC, waiting for a look):** the Delete box's line for a run's sent leads ("Its 2 leads in HubSpot stay where they are, in Contour and in HubSpot."); the toasts "Run deleted, with its 14 leads.", "Run restored, with its 14 leads.", "Lead restored." and "Nothing changed: …"; the boxes' main buttons are Navy, as in data-edit; the icons (Reset RotateCcw, Test set FlaskConical, Deleted Trash2, Restore Undo2); the Newsletters tab's place, icon and words; Found by on its own line.
+  - **Two sets of delete hooks** came together in the join (the card's `api/hooks/lead-delete.ts` and Results' `api/hooks/reset-delete.ts`). Lane B is folding them into one.
+  - **Checks in the lane:** the whole website suite, 5,458 tests in 320 files, passed; `npx vite build` passed; the first visit is 262 kB gzip JavaScript in 65 files and 27 kB CSS, and the Newsletters page adds 5.2 kB. Nothing was opened in a browser in the lane: T1-6's `user-sim` does that.
