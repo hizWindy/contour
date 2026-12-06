@@ -203,6 +203,8 @@ export function readingNow(count: StageCount | null | undefined): string | null 
  */
 export const WRITTEN_BY_AI = 'Written by AI'
 export const AI_MADE = `${WRITTEN_BY_AI}. Check it before you send it.`
+/** The same, for words a person says rather than sends, like the lead card's What to say. */
+export const AI_MADE_USE = `${WRITTEN_BY_AI}. Check it before you use it.`
 export const EDITED_BY_YOU = 'Edited by you'
 
 // ------------------------------------------------------------------------------------------------

@@ -7,6 +7,8 @@
  *   words: the pre-read, the call prep script and the Assistant's drafts.
  * - **`brief` says only "Written by AI",** for a part whose page already says to check it, like each
  *   of the pre-read's summaries.
+ * - **`use` says "Check it before you use it."**, for words a person says rather than sends, like
+ *   the lead card's What to say (PLAN-V34 T4-4).
  * - **No motion of its own.** A page that fades one mark into the other wraps it, as the pre-read
  *   does with `FadeSwap`. Only the plain Cpu and pen icons, and never "AI-powered" (DESIGN.md's
  *   banned list).
@@ -15,17 +17,24 @@
  */
 import { Cpu, PenLine } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { AI_MADE, EDITED_BY_YOU, WRITTEN_BY_AI } from './words'
+import { AI_MADE, AI_MADE_USE, EDITED_BY_YOU, WRITTEN_BY_AI } from './words'
 
 export interface AiMadeMarkProps {
   /** The person changed the words: "Edited by you", with the pen. */
   edited?: boolean
   /** Only "Written by AI", where the page already says to check it. */
   brief?: boolean
+  /** "Check it before you use it.", for words a person says rather than sends. */
+  use?: boolean
   className?: string
 }
 
-export function AiMadeMark({ edited = false, brief = false, className }: AiMadeMarkProps) {
+export function AiMadeMark({
+  edited = false,
+  brief = false,
+  use = false,
+  className,
+}: AiMadeMarkProps) {
   const Icon = edited ? PenLine : Cpu
   return (
     <span
@@ -38,7 +47,7 @@ export function AiMadeMark({ edited = false, brief = false, className }: AiMadeM
     >
       <Icon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
       <span className="text-pretty">
-        {edited ? EDITED_BY_YOU : brief ? WRITTEN_BY_AI : AI_MADE}
+        {edited ? EDITED_BY_YOU : brief ? WRITTEN_BY_AI : use ? AI_MADE_USE : AI_MADE}
       </span>
     </span>
   )
