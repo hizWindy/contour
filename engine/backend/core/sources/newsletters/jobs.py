@@ -9,7 +9,8 @@
   in plain words, while no outlet is on, or while its last start is still running.
 - **Cost:** reading the files is free. The headlines' read costs about a cent with the cheapest
   model, and at most `newsletters_cap_usd` (US$1) a Melbourne day: at it, Claude reads no more
-  headlines that day, and the log says so.
+  headlines that day, and the log says so. One read could cost up to about US$0.36 if a dearer
+  model answers (`find.worst_cost_usd`): that is what the cap keeps free, and the estimate's most.
 
 It starts the reading in the background and returns at once, as Property Daily's jobs do, with the
 ref `newsletters:<date>`. The backend's shutdown stops it with the other sources' work.
@@ -39,7 +40,7 @@ from core.schedules.jobs import (
     JobSkipped,
     JobSpec,
 )
-from core.sources.newsletters.find import RESERVE_USD, Sign, find_companies, spent_today
+from core.sources.newsletters.find import Sign, find_companies, spent_today, worst_cost_usd
 from core.sources.newsletters.listing import FILE_PROBLEM
 from core.sources.newsletters.outlets import Outlet, newsletter_outlets
 from core.sources.newsletters.read import JOB_KEY, read_newsletters
@@ -146,7 +147,7 @@ async def estimate(context: JobContext) -> JobEstimate:
         valid=True,
         problem=None,
         typical_usd=min(TYPICAL_USD, left),
-        worst_usd=min(RESERVE_USD, left),
+        worst_usd=min(worst_cost_usd(signs_of(context.app)), left),
         cap_usd=cap,
         daily_left_usd=left,
         basis=(

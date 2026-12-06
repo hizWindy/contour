@@ -7,7 +7,17 @@ is made up: `.test` addresses can't reach a real site.
 - `RSS1`: an RSS 1.0 (RDF) file with 1 item.
 - Files the reader refuses: `BROKEN` (cut off), `ENTITIES` (XML entities, a "billion laughs"),
   `EXTERNAL` (an entity that would read a file), `NOT_A_FEED` (a web page).
+- `public_host`: a resolver for the made-up hosts (PLAN-V34 T3-5). Each looks up to
+  `PUBLIC_ADDRESS`, with no real lookup, so the reader's private-address check lets it through.
 """
+
+PUBLIC_ADDRESS = "93.184.215.14"  # a public address. No connection is made: the transport is fake
+
+
+async def public_host(host: str) -> list[str]:
+    """Every made-up host looks up to a public address, with no real lookup."""
+    return [PUBLIC_ADDRESS]
+
 
 RSS = b"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">

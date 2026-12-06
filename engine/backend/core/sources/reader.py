@@ -35,6 +35,7 @@ from core.hubspot.matching import clean_name
 from core.prefs.service import effective_settings
 from core.sources import store
 from core.sources.meaning import as_feed_item
+from core.sources.newsletters.outlets import newsletter_outlets
 from core.sources.service import Availability, availability, get_sources
 from core.sources.types import CompanyProperty, FeedItem, SourceChecks, SourceId, SourceStatus
 
@@ -130,6 +131,17 @@ async def _live(
     return status
 
 
+def outlets_on() -> frozenset[str]:
+    """The newsletters switched on now in `outlets.yaml`: only their records come into runs, so an
+    outlet switched off feeds none (PLAN-V34 T3-5). A file that can't be read gives none, with a
+    line in the log."""
+    try:
+        return frozenset(outlet.id for outlet in newsletter_outlets().on)
+    except Exception:  # a wrong file must not stop a run: its newsletters just bring nothing
+        log.warning("newsletter_outlets_unreadable", exc_info=True)
+        return frozenset()
+
+
 async def recent_items(
     session: AsyncSession,
     cities: Sequence[str] | None,
@@ -142,14 +154,14 @@ async def recent_items(
     Daily's news items (`feed`) and its lease list (`lease_endings`); both when left out, none
     when empty (PLAN-V34 choice 20). With `rss` (PLAN-V34 T3-3), the growth newsletters' records
     too, each with the growth sign its headline shows, from every city: the run checks each one's
-    place. From our copy only.
+    place. Only the outlets switched on now count (T3-5). From our copy only.
     """
     every = not cities or any(city.strip().lower() == EVERY_CITY for city in cities)
     records = await store.recent_records(session, None if every else cities, since, vias)
     today = datetime.now(UTC).date()
     items = [as_feed_item(record, today) for record in records]
     if store.NEWSLETTERS in vias:
-        news = await store.recent_news(session, since)
+        news = await store.recent_news(session, since, outlets_on())
         items += [
             FeedItem(**record.model_dump(), sign_id=sign, dampener_id=None) for record, sign in news
         ]
