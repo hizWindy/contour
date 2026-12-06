@@ -164,7 +164,15 @@ function busyDay() {
         starts_at: '2026-11-19T15:00:00+11:00',
         ends_at: '2026-11-19T16:00:00+11:00',
         company: fx.NORTHWIND,
+        // Being written: the server says so only for a pre-read it has (`pre_read_state`).
         pre_read: 'drafting',
+        form: {
+          id: '0f3c9a2e-1111-2222-3333-777777777777',
+          status: 'drafting',
+          sent_at: null,
+          sent_count: 0,
+          sent_names: [],
+        },
       }),
     ],
     deal_steps: [...(day.deal_steps ?? []), fx.amberStep()],
@@ -398,6 +406,14 @@ async function laptopAt(browser, size) {
     `${at}: Worth a call this month is wide and last`,
   )
   await nextUpShows(page, at)
+  // The 3 pm meeting's pre-read is being written: its row opens it, and never offers a new one.
+  const later = page.locator('[data-tile=your-day] [data-row="meeting:m3"]')
+  const opens = await later.getByRole('link', { name: /^Open the pre-read/ }).count()
+  const drafts = await later.getByRole('button', { name: /^Draft the pre-read/ }).count()
+  check(
+    opens === 1 && drafts === 0,
+    `${at}: a pre-read being written opens from its meeting's row (Open ${opens.toString()}, Draft ${drafts.toString()})`,
+  )
   report(`${at}, the tiles`, await measure(page, '#page', false), false)
   await shot(page, `today-${size.width.toString()}x${size.height.toString()}`)
 
