@@ -434,6 +434,7 @@ async def discover_slice(
                 max_searches=reserved,
                 max_fetches=settings.fetches_per_request,
                 blocked_domains=blocked,
+                place=slice_.city,  # PLAN-V34 T2-1: every sweep's too; "Australia" is the country
             ),
             model=task.model,
             effort=task.effort,

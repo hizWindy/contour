@@ -333,6 +333,7 @@ async def test_a_prep_keeps_only_lines_with_a_real_source(
     # One request, with up to 3 searches, in the search log so the daily limit counts it.
     assert len(claude.asked) == 1
     assert claude.asked[0]["web"].max_searches == 3
+    assert claude.asked[0]["web"].place == "Perth"  # PLAN-V34 T2-1: the company's city
     assert claude.asked[0]["model"] == "claude-sonnet-5-5"
     async with world.factory() as db:
         logged = (await db.scalars(select(SearchLog))).all()

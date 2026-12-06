@@ -1257,6 +1257,7 @@ async def _search(job: Job, claude: Claude, prompts: list[tuple[str, str]]) -> N
                     max_searches=granted,
                     max_fetches=settings.fetches_per_request,
                     blocked_domains=job.blocked,
+                    place=job.request.city,  # PLAN-V34 T2-1: where the search says it is
                 ),
                 model=task.model,
                 effort=task.effort,
