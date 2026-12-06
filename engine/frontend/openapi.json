@@ -5917,6 +5917,10 @@
             "title": "Boosters",
             "type": "array"
           },
+          "building": {
+            "$ref": "#/components/schemas/Fact_str_",
+            "description": "What to pitch: the building and floors of its office in that city, like 'Levels 9 and 10, 1 Sample Street'. Null if no note says."
+          },
           "city": {
             "$ref": "#/components/schemas/Fact_str_",
             "description": "The city of the office this lead is about"
@@ -5981,6 +5985,10 @@
             "title": "Fitout Contractors",
             "type": "array"
           },
+          "green": {
+            "$ref": "#/components/schemas/Fact_str_",
+            "description": "What to pitch: the building's NABERS or Green Star rating, or the company's green goal, saying which, like 'Company goal: net zero by 2030'. Null if no note says."
+          },
           "growth_by": {
             "$ref": "#/components/schemas/Fact_str_",
             "description": "When it expects to need that office: YYYY-MM or YYYY. Null if no note says."
@@ -6007,6 +6015,10 @@
             ],
             "description": "If the industry belongs to one of the industry groups in the instructions, that group's name exactly as written. Else empty.",
             "title": "Industry Group"
+          },
+          "insolvency_notice": {
+            "$ref": "#/components/schemas/Fact_bool_",
+            "description": "Can they pay: true if a note shows an insolvency or administration notice about the company in the last 3 years. false only if ASIC's published notices show none (the source check keeps a false only with ASIC's page). Null if no note says."
           },
           "last_fitout": {
             "$ref": "#/components/schemas/Fact_str_",
@@ -6069,6 +6081,10 @@
             "$ref": "#/components/schemas/Fact_int_",
             "description": "Staff the office in that city is expected to have within about 24 months, only if a note says (a hiring plan, a merger, a consolidation). Null if no note says."
           },
+          "sublease": {
+            "$ref": "#/components/schemas/Fact_str_",
+            "description": "When to call: office space the company lists for sublease, in a few words, like 'Level 12, about 1,200 m²'. Null if no note says."
+          },
           "summary": {
             "description": "What happened, in one or two plain sentences",
             "title": "Summary",
@@ -6081,6 +6097,10 @@
             },
             "title": "Talking Points",
             "type": "array"
+          },
+          "tender_firm": {
+            "$ref": "#/components/schemas/Fact_str_",
+            "description": "Who runs their tender: the firm and its role, like 'Sample Advisory (tenant advisor)'. Null if no note names one."
           },
           "tender_only": {
             "$ref": "#/components/schemas/Fact_bool_",

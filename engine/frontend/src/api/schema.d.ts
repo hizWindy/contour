@@ -5910,6 +5910,8 @@ export interface components {
              * @description Can be empty
              */
             boosters: components["schemas"]["BoosterFound"][];
+            /** @description What to pitch: the building and floors of its office in that city, like 'Levels 9 and 10, 1 Sample Street'. Null if no note says. */
+            building?: components["schemas"]["Fact_str_"];
             /** @description The city of the office this lead is about */
             city: components["schemas"]["Fact_str_"];
             /**
@@ -5944,6 +5946,8 @@ export interface components {
              * @description Names of design or fitout firms that did this company's office, only if a note names them. Firm names only. Can be empty.
              */
             fitout_contractors: string[];
+            /** @description What to pitch: the building's NABERS or Green Star rating, or the company's green goal, saying which, like 'Company goal: net zero by 2030'. Null if no note says. */
+            green?: components["schemas"]["Fact_str_"];
             /** @description When it expects to need that office: YYYY-MM or YYYY. Null if no note says. */
             growth_by: components["schemas"]["Fact_str_"];
             /** @description true if the company has raised big money or made a big announcement AND plans to hire a lot. Else false or null. */
@@ -5956,6 +5960,8 @@ export interface components {
              * @description If the industry belongs to one of the industry groups in the instructions, that group's name exactly as written. Else empty.
              */
             industry_group: string | null;
+            /** @description Can they pay: true if a note shows an insolvency or administration notice about the company in the last 3 years. false only if ASIC's published notices show none (the source check keeps a false only with ASIC's page). Null if no note says. */
+            insolvency_notice?: components["schemas"]["Fact_bool_"];
             /** @description When that office last had a move, fitout or refit: YYYY-MM or YYYY. The move-in counts too. Null if no note says. */
             last_fitout: components["schemas"]["Fact_str_"];
             /** @description The local team can run an office project, even if owned overseas */
@@ -5988,6 +5994,8 @@ export interface components {
             staff_in_city: components["schemas"]["Fact_int_"];
             /** @description Staff the office in that city is expected to have within about 24 months, only if a note says (a hiring plan, a merger, a consolidation). Null if no note says. */
             staff_projected: components["schemas"]["Fact_int_"];
+            /** @description When to call: office space the company lists for sublease, in a few words, like 'Level 12, about 1,200 m²'. Null if no note says. */
+            sublease?: components["schemas"]["Fact_str_"];
             /**
              * Summary
              * @description What happened, in one or two plain sentences
@@ -5998,6 +6006,8 @@ export interface components {
              * @description 2 or 3 short points for a first call, each tied to the trigger or the office, like 'Lease ends March 2028'. Plain facts, no hype. No people's names, emails or phone numbers. Can be empty.
              */
             talking_points: string[];
+            /** @description Who runs their tender: the firm and its role, like 'Sample Advisory (tenant advisor)'. Null if no note names one. */
+            tender_firm?: components["schemas"]["Fact_str_"];
             /** @description true only if a note says the company buys its office fitouts solely through formal public tender portals (AusTender, Tenders VIC, Tenders WA, SA Tenders). false if a note says it buys some other way. Null if no note says. */
             tender_only: components["schemas"]["Fact_bool_"];
             /**

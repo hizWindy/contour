@@ -97,6 +97,7 @@ from apps.lead_finder.coresignal_company import (
 from apps.lead_finder.coresignal_signs import with_boosters
 from apps.lead_finder.fields import (
     EXTRA_FACTS,
+    MORE_TO_SHOW,
     AngleNotes,
     CompanyCoreForm,
     CompanyExtrasForm,
@@ -1728,8 +1729,9 @@ async def _fill_form(job: Job, claude: Claude, prompt: Prompt) -> tuple[CompanyF
 
     Claude fills the facts in two smaller forms, one request each, side by side (`fields.py`
     says why). The first form failing leaves every fact unknown. The second failing leaves only
-    its facts unknown (`EXTRA_FACTS`: the dampener checks, the expected move, Who they are and
-    five more) and says so in the problems: the rest of the card is still worth saving."""
+    its facts unknown (`EXTRA_FACTS`: the dampener checks, the expected move, Who they are,
+    PLAN-V34's five facts for the card and five more) and says so in the problems: the rest of
+    the card is still worth saving."""
     if not job.notes:
         return empty_facts(job.company), []
     core, extras = await asyncio.gather(
@@ -1752,7 +1754,8 @@ async def _fill_form(job: Job, claude: Claude, prompt: Prompt) -> tuple[CompanyF
         job.problems.append(EXTRAS_MISSED)
     job.form_failed = False
     facts = join_facts(core, extras)
-    checked = check_sources(facts, [note.url for note in job.notes], job.rules.criteria)
+    seen = [note.url for note in job.notes]
+    checked = check_sources(facts, seen, job.rules.criteria, today=job.today)
     return checked.facts, checked.dropped
 
 
@@ -1910,6 +1913,7 @@ def empty_facts(company: str, summary: str = "Nothing useful was found.") -> Com
         summary=summary,
         who_they_are=[],
         opening_line=None,
+        **{name: unknown() for name in MORE_TO_SHOW},  # PLAN-V34 T6-1
     )
 
 
