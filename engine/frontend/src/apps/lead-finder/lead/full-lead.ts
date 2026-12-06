@@ -12,6 +12,8 @@ import { LEAD_ID } from './test-lead'
 
 const NEWS = 'https://news.example.com/northwind-one-office'
 const TEAM = 'https://team.example.org/northwind'
+/** ASIC's published notices, searched for the company: a "no insolvency notice" needs its page. */
+const ASIC = 'https://publishednotices.asic.gov.au/browsesearch-notices/?company=sample'
 
 /** 36 months of Core Signal's headcount, Dec 2023 to Nov 2026: 80, then 94 a year ago, 128 now. */
 function headcountLine(): MonthCount[] {
@@ -238,6 +240,16 @@ export function fullLead(changes: Partial<LeadDetail> = {}): Required<LeadDetail
         source_url: 'https://careers.example.org/northwind',
         source_date: '2026-11-28',
       },
+      // PLAN-V34 T6-1's five card-only facts (T6-3 shows them).
+      tender_firm: fact('Sample Advisory (tenant advisor)'),
+      sublease: fact(
+        'Level 12, about 1,200 m²',
+        'estimated',
+        'https://leases.example.org/level-12',
+      ),
+      building: fact('Levels 9 and 10, Terrace Tower'),
+      green: fact('5.5 star NABERS Energy', 'estimated', 'https://green.example.org/sample-house'),
+      insolvency_notice: fact(false, 'confirmed', ASIC),
     },
     hubspot: {
       status: 'quiet',
@@ -361,6 +373,9 @@ export function fullLead(changes: Partial<LeadDetail> = {}): Required<LeadDetail
     run_id: '0f3c9a2e-5555-6666-7777-888888888888',
     origin: 'typed',
     is_test: true,
+    // PLAN-V34 Part 1: neither reset nor deleted here; `FULL_VARIANTS` has both.
+    reset_at: null,
+    deleted_at: null,
     updated_at: '2026-12-06T02:00:00Z',
     previous: [
       {
@@ -506,8 +521,8 @@ export function fullLead(changes: Partial<LeadDetail> = {}): Required<LeadDetail
 
 /**
  * The states that show the fields the full lead hides: a rejected lead's reason and note, a lead
- * with no Why now or no growth numbers, a failed answer form, the office's other sizes, and a
- * Wouldn't call with its reason.
+ * with no Why now or no growth numbers, a failed answer form, the office's other sizes, a
+ * Wouldn't call with its reason, and a lead a Reset made a test lead, or one in the recycle bin.
  */
 export const FULL_VARIANTS = {
   rejected: {
@@ -528,4 +543,6 @@ export const FULL_VARIANTS = {
     facts: { ...fullLead().facts, staff_from_linkedin: true },
   },
   wouldNot: { useful: false, useful_reason: 'competitor' },
+  reset: { reset_at: '2026-12-02T23:30:00Z' },
+  deleted: { deleted_at: '2026-12-06T03:00:00Z' },
 } satisfies Record<string, Partial<LeadDetail>>

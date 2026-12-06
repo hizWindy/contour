@@ -4,6 +4,8 @@
  * linked at the top, open on the same tab (PLAN-V34 T4-4). The panel keeps the open tab while it
  * moves from lead to lead, so a person can compare the same tab across leads.
  *
+ * After a Delete it closes, and the list reads again without the lead (PLAN-V34 choice 9).
+ *
  * It never opens empty (PLAN-V7 C4): the row the person opened is already in the list, so the name,
  * the place, the result and the tier line ("B · 51 · Medium", PLAN-V16) show at once, and the
  * rest of the card fills in when it arrives.
@@ -120,7 +122,7 @@ export function LeadPanel({ leadId, onClose, onOpenFullPage, rows }: LeadPanelPr
               onRetry={() => void lead.refetch()}
             />
           ) : lead.data ? (
-            <LeadCardView lead={lead.data} tab={tab} onTabChange={setTab} />
+            <LeadCardView lead={lead.data} tab={tab} onTabChange={setTab} onDeleted={onClose} />
           ) : (
             <>
               {row ? <RowSummary row={row} /> : null}

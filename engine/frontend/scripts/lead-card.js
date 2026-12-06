@@ -5,12 +5,13 @@
  *   SHOTS=/some/folder node scripts/lead-card.js   # and a screenshot of each tab and width there
  *
  * It starts the website with Vite on a free port (no backend: every API call is answered here,
- * with the made-up lead in `src/apps/lead-finder/lead/full-lead.ts`), opens the card in Chromium,
- * and:
+ * with the made-up lead in `src/apps/lead-finder/lead/full-lead.ts` and two look-alike clients),
+ * opens the card in Chromium, and:
  *
  * 1. at 1440 by 900, opens each tab and measures its height, and says whether it fits one screen:
  *    the panel, with the tab names above it, no taller than the window under the top bar;
- * 2. at 1440 by 900 and 1280 by 800, checks that nothing scrolls the page sideways;
+ * 2. at 1440 by 900 and 1280 by 800, checks that nothing scrolls the page sideways, and nothing in
+ *    the card scrolls sideways inside it either, like a table too wide for its card (T6-3);
  * 3. on a phone (390 by 844, a finger), checks each tab the same way, and that every button, tab
  *    and link that stands on its own is at least 44px tall;
  * 4. in Results' side panel at 1440 by 900, checks each tab the same way;
@@ -103,7 +104,34 @@ const ROW = {
   sign: '',
 }
 
-/** Answers the website's API calls: the made-up lead, and nothing else. */
+/** Two made-up clients with deals that read alike, so What to pitch names the most alike job. */
+const SIMILAR = {
+  basis: 'profile',
+  note: null,
+  deals: [
+    {
+      hubspot_id: '501',
+      name: 'Northwind Partners',
+      city: 'Perth',
+      industry: 'Professional services',
+      deal_names: ['Level 9 fitout'],
+      deal_status: 'closedwon',
+      similarity: 0.82,
+    },
+    {
+      hubspot_id: '502',
+      name: 'Harbour Group',
+      city: 'Sydney',
+      industry: null,
+      deal_names: [],
+      deal_status: null,
+      similarity: 0.71,
+    },
+  ],
+  leads: [],
+}
+
+/** Answers the website's API calls: the made-up lead and its look-alikes, and nothing else. */
 async function answer(route) {
   const url = new URL(route.request().url())
   const path = url.pathname.replace(/^\/api\/v1/, '')
@@ -111,7 +139,7 @@ async function answer(route) {
   if (path === '/auth/me') return json({ auth_required: false, user: null, session: null })
   if (path === `/lead-finder/leads/${LEAD_ID}`) return json(LEAD)
   if (path === `/lead-finder/leads/${LEAD_ID}/similar`) {
-    return json({ basis: 'none', note: 'No profile yet.', deals: [], leads: [] })
+    return json(SIMILAR)
   }
   if (path === '/lead-finder/leads') {
     return json({ items: [ROW], total: 1 })
@@ -154,6 +182,28 @@ function sideways(page) {
       past: past.slice(0, 3),
     }
   })
+}
+
+/**
+ * Boxes in the card (inside `root`) that scroll sideways inside it, like a table too wide for its
+ * card: their words sit past the card's edge until someone scrolls. The tab names may scroll, by
+ * design.
+ */
+function scrollsInside(page, root) {
+  return page.evaluate((selector) => {
+    const found = []
+    for (const element of document.querySelectorAll(`${selector} *`)) {
+      if (element.closest('[role=tablist]')) continue
+      if (!/(auto|scroll)/.test(getComputedStyle(element).overflowX)) continue
+      if (element.scrollWidth > element.clientWidth + 1) {
+        const slot = element.getAttribute('data-slot')
+        found.push(
+          `${element.tagName.toLowerCase()}${slot ? `[${slot}]` : ''} "${(element.textContent ?? '').trim().slice(0, 30)}"`,
+        )
+      }
+    }
+    return found.slice(0, 3)
+  }, root)
 }
 
 /** Buttons, tabs and links that stand on their own, under 44px tall. */
@@ -207,8 +257,11 @@ async function shot(page, name) {
   await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true })
 }
 
-/** Each tab's height, its fit, and nothing sideways; and on a phone, the touch targets. */
-async function eachTab(page, scope, at, { touch = false, report = false } = {}) {
+/**
+ * Each tab's height, its fit, and nothing sideways, on the page or inside the card (`root`); and
+ * on a phone, the touch targets.
+ */
+async function eachTab(page, scope, at, { touch = false, report = false, root = 'main' } = {}) {
   const names = await tabNames(page, scope)
   check(names.length === 6, `${at}: six tabs (${names.join(', ')})`)
   for (const name of names) {
@@ -221,6 +274,11 @@ async function eachTab(page, scope, at, { touch = false, report = false } = {}) 
     check(
       !wide.scrolls,
       `${at}, ${name}: nothing scrolls the page sideways ${wide.past.join('; ')}`,
+    )
+    const inside = await scrollsInside(page, root)
+    check(
+      inside.length === 0,
+      `${at}, ${name}: nothing scrolls sideways inside the card ${inside.join('; ')}`,
     )
     if (touch) {
       const small = await smallTargets(page)
@@ -284,7 +342,7 @@ try {
   const sheet = panel.getByRole('dialog')
   await sheet.getByRole('region', { name: 'Key numbers' }).waitFor({ timeout: 30_000 })
   await panel.waitForTimeout(400)
-  await eachTab(panel, sheet, 'in the side panel')
+  await eachTab(panel, sheet, 'in the side panel', { root: '[role=dialog]' })
   await panel.close()
 
   // Dark, for the look: the card's first tab, saved only.

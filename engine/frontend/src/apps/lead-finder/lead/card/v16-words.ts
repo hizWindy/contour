@@ -25,15 +25,23 @@ import type {
   PropertyRecord,
   PropertySource,
   RecordKind,
+  RecordSource,
   SourceStatus,
 } from '@/api/types'
 import { pluralise } from '@/lib/format'
 
+/** The property tools, each with its line on the card. */
 export const PROPERTY_SOURCES: readonly PropertySource[] = ['property_daily', 'arealytics']
 
-export const PROPERTY_SOURCE_NAMES: Record<PropertySource, string> = {
+/**
+ * A record's source by name. A newsletter's record (PLAN-V34 T3-3) names its outlet at the end of
+ * its summary, like "(The Sample Property Wire)". The card keeps the tools' records only, so this
+ * is for a record that reaches it some other way: a newsletter isn't a tool, and has no line.
+ */
+export const PROPERTY_SOURCE_NAMES: Record<RecordSource, string> = {
   property_daily: 'Property Daily',
   arealytics: 'Arealytics',
+  newsletter: 'Newsletter',
 }
 
 const STATUS_WORDS: Record<Exclude<SourceStatus, 'found'>, string> = {

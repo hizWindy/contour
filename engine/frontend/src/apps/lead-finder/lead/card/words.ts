@@ -178,6 +178,24 @@ export function officeLine(lead: LeadDetail, today: string): string {
   return sentences.length > 0 ? `${sentences.join('. ')}.` : 'Not known yet.'
 }
 
+/**
+ * When the office last had a move or fitout, and how long ago: the fitout's age (PLAN-V34 T6-3,
+ * choice 40), like "August 2019, 7 years ago". The years count like the office line's. `today` is
+ * a YYYY-MM-DD day in Melbourne. Null when `text` isn't a year or a month.
+ */
+export function fitoutAge(text: string | null | undefined, today: string): string | null {
+  const when = officeDate(text)
+  if (!when) return null
+  const [year, month] = today.split('-').map(Number)
+  if (when.year > year || (when.year === year && when.month !== null && when.month > month)) {
+    return `${when.words}, still to come`
+  }
+  const years = Math.floor((Date.parse(today) - when.day) / 86_400_000 / DAYS_PER_YEAR)
+  const ago =
+    years < 1 ? 'under a year ago' : `${String(years)} ${years === 1 ? 'year' : 'years'} ago`
+  return `${when.words}, ${ago}`
+}
+
 /** One person to call: a name, a job title when a source gave one, and where they were found. */
 export interface PersonToCall {
   name: string

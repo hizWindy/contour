@@ -469,13 +469,16 @@ describe.each(WIDTHS)(
       const table = await factsTable(user)
       const head = within(table).getByRole('rowheader', { name: 'Open roles' })
       const row = head.closest('tr') as HTMLElement
-      const [value, sure, source] = within(row).getAllByRole('cell')
-      if (!source) throw new Error('No source cell')
-      expect(value).toHaveTextContent('24')
-      expect(value).toHaveTextContent('As of 12 Nov 2026')
-      expect(sure).toHaveTextContent('Confirmed')
-      expect(source).toHaveTextContent('Claude')
-      expect(within(source).getByRole('link')).toHaveAttribute(
+      // One cell: the value, then how sure it is and its source, so the table fits its card
+      // (PLAN-V34 T6-3).
+      const [cell, ...more] = within(row).getAllByRole('cell')
+      if (!cell) throw new Error('No cell')
+      expect(more).toHaveLength(0)
+      expect(cell).toHaveTextContent('24')
+      expect(cell).toHaveTextContent('As of 12 Nov 2026')
+      expect(cell).toHaveTextContent('Confirmed')
+      expect(cell).toHaveTextContent('Claude')
+      expect(within(cell).getByRole('link')).toHaveAttribute(
         'href',
         'https://careers.northwind.example/jobs',
       )

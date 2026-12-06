@@ -5,6 +5,9 @@
  * sign". The first three show at once. A sign only the search found says "From the search, not
  * checked by the research" (PLAN-V21 T1-8).
  *
+ * Then "When to call" (PLAN-V34 T6-3): space for sublease, and whether the signs have a
+ * return-to-office rule or a merger.
+ *
  * Then "In its favour": the rules' boosters the company has, like "can pay" from a recent capital
  * raise (PLAN-V30 T2-4, from Core Signal's funding rounds), each with what was found, the rules'
  * own words for it and its source. A sign or a booster from Core Signal names it as its source:
@@ -15,7 +18,9 @@ import type { LeadDetail } from '@/api/types'
 import { SourceLink } from '@/components/source-link'
 import { Badge } from '@/components/ui/badge'
 import { humanise } from '@/lib/format'
+import { FactCaption } from './fact-table'
 import { FromSearchMark, Section, ShowFirst } from './parts'
+import { NOT_KNOWN_YET } from './top-words'
 import { LABEL_WORDS, strongestFirst, type TriggerScore } from './words'
 
 /** The Profile's timing advice. The tool can't see when a consultant is appointed. */
@@ -58,6 +63,54 @@ function Boosters({ lead }: { lead: LeadDetail }) {
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+/** The rules' two signs that say when to call (choice 40), and their rows' names. */
+const WHEN_SIGNS = [
+  { id: 'return_to_office', label: 'Return-to-office rule' },
+  { id: 'merger_or_takeover', label: 'Merger or takeover' },
+] as const
+
+/**
+ * When to call (PLAN-V34 T6-3, choice 40): space the company lists for sublease, a fact with its
+ * page; and whether the signs above have a return-to-office rule or a merger. Those two are signs
+ * the rules already have, so their words and pages are said once, in the list above. A card
+ * researched before the sublease question has no sublease line.
+ */
+function WhenToCall({ lead }: { lead: LeadDetail }) {
+  const sublease = lead.facts.sublease
+  const found = new Set<string>(lead.triggers.map((sign) => sign.trigger.id))
+  return (
+    <div className="flex flex-col gap-2 border-t pt-3">
+      <p className="font-semibold">When to call</p>
+      <dl
+        aria-label="When to call"
+        className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5"
+      >
+        {sublease ? (
+          <div className="contents">
+            <dt className="text-muted-foreground">Space for sublease</dt>
+            <dd className="flex min-w-0 flex-col gap-0.5 break-words">
+              {sublease.value ? (
+                <>
+                  <span>{sublease.value}</span>
+                  <FactCaption fact={sublease} />
+                </>
+              ) : (
+                NOT_KNOWN_YET
+              )}
+            </dd>
+          </div>
+        ) : null}
+        {WHEN_SIGNS.map((sign) => (
+          <div key={sign.id} className="contents">
+            <dt className="text-muted-foreground">{sign.label}</dt>
+            <dd>{found.has(sign.id) ? 'Yes, a sign above' : 'None found'}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   )
 }
@@ -115,6 +168,7 @@ export function SignsSection({ lead }: { lead: LeadDetail }) {
           render={(sign, index) => <Sign sign={sign} best={index === 0} most={most} />}
         />
       )}
+      <WhenToCall lead={lead} />
       <Boosters lead={lead} />
       <ConsultantNote />
     </Section>
