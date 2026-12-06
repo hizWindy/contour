@@ -94,7 +94,8 @@ const PAGES: readonly NavItem[] = [
     label: TODAY,
     icon: ListTodo,
     features: ['companies.call_logs', 'companies.meetings'],
-    keywords: ['tasks', 'to do', 'daily', 'deals', ...ASSISTANT_KEYWORDS],
+    // Not "deals": Today shows deal steps, and "deals" is the Deals tab's (PLAN-V33 T4-5).
+    keywords: ['tasks', 'to do', 'daily', ...ASSISTANT_KEYWORDS],
     purpose: TODAY_PURPOSE,
     // Its address holds the others: on Tasks, Meetings or Call logs, Today isn't the page you
     // are on.
