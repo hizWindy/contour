@@ -11,20 +11,19 @@
  * does Wouldn't call ("Why not?"). Re-check costs money, so it asks first, with the cost, and has
  * no Undo. Send to HubSpot previews first and writes once only.
  *
- * Delete (PLAN-V34 choices 8 to 10) moves the lead to the recycle bin at once, with no box: the
- * toast's Undo brings it back (choice 9). A lead in HubSpot stays there, and the toast says so.
- * Then the card leaves (`onDeleted`): its page goes back, and Results' side panel closes. A deleted
- * card, opened by its id, has no Delete.
+ * Delete (PLAN-V34 choices 8 to 10) moves the lead to the recycle bin at once, with no box, through
+ * Results' own `useLeadActions`, so the toast is the same as there: "Lead deleted.", with Undo
+ * (choice 9), and "It stays in HubSpot." for a lead sent there. Then the card leaves
+ * (`onDeleted`): its page goes back, and Results' side panel closes, unless the person has moved
+ * on before the answer came. A deleted card, opened by its id, has no Delete.
  *
  * A person who may only look (a Viewer) sees the mark in words, a sent lead's link, and no buttons.
  */
-import { useQueryClient } from '@tanstack/react-query'
 import { Bookmark, BookmarkCheck, Printer, RefreshCw, Trash2, XCircle } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { usePatchLead, useRecheckLead } from '@/api/hooks'
-import { undoDeleteLeads, useDeleteLeads, type LeadsDeleted } from '@/api/hooks/lead-delete'
 import type { LeadDetail, LeadPatch } from '@/api/types'
 import { useCan, useCanWrite } from '@/auth/can'
 import { Money } from '@/components/money'
@@ -43,6 +42,7 @@ import { Button } from '@/components/ui/button'
 import { toastProblem } from '@/lib/problems'
 import { MarkButtons, MarkNote } from '../../marks'
 import { RejectDialog } from '../../reject-reasons'
+import { useLeadActions } from '../../reset-delete/use-actions'
 import { SendLead } from '../send-lead'
 
 /** The values a change touches, as they were before it, for Undo. The mark has its own Undo. */
@@ -57,24 +57,6 @@ function before(lead: LeadDetail, patch: LeadPatch): LeadPatch {
   return previous
 }
 
-/** The toast after a Delete: what happened, and Undo when this Delete moved the lead. */
-function deletedToast(answer: LeadsDeleted, undo: (deletedAt: string) => void): void {
-  if (answer.deleted === 0 || answer.deleted_at === null) {
-    toast('This lead was already deleted.')
-    return
-  }
-  const deletedAt = answer.deleted_at
-  toast('Lead deleted.', {
-    description: answer.in_hubspot > 0 ? 'It stays in HubSpot.' : undefined,
-    action: {
-      label: 'Undo',
-      onClick: () => {
-        undo(deletedAt)
-      },
-    },
-  })
-}
-
 export interface ActionsProps {
   lead: LeadDetail
   /** After a Delete: the card's page goes back, and Results' side panel closes. */
@@ -85,8 +67,16 @@ export function Actions({ lead, onDeleted }: ActionsProps) {
   const navigate = useNavigate()
   const patchLead = usePatchLead()
   const recheck = useRecheckLead()
-  const queryClient = useQueryClient()
-  const deleteLeads = useDeleteLeads()
+  const leadActions = useLeadActions()
+  // The lead on screen, or null once the card has gone. A Delete's answer can come after the
+  // person has moved on (Back, or another lead in the panel): then it takes them nowhere.
+  const shown = useRef<string | null>(null)
+  useEffect(() => {
+    shown.current = lead.id
+    return () => {
+      shown.current = null
+    }
+  }, [lead.id])
   const [rejecting, setRejecting] = useState(false)
   const canResultsWrite = useCanWrite('lead_finder.results')
   const canSeeHubSpot = useCan('lead_finder.send_to_hubspot')
@@ -118,16 +108,9 @@ export function Actions({ lead, onDeleted }: ActionsProps) {
   }
 
   const remove = (): void => {
-    deleteLeads.mutate([lead.id], {
-      onSuccess: (answer) => {
-        deletedToast(answer, (deletedAt) => {
-          void undoDeleteLeads(queryClient, { leadIds: answer.lead_ids, deletedAt }).catch(
-            toastProblem,
-          )
-        })
-        onDeleted?.()
-      },
-      onError: toastProblem,
+    const leadId = lead.id
+    leadActions.remove([leadId], () => {
+      if (shown.current === leadId) onDeleted?.()
     })
   }
 
@@ -215,12 +198,7 @@ export function Actions({ lead, onDeleted }: ActionsProps) {
             </AlertDialog>
           ) : null}
           {canResultsWrite && !lead.deleted_at ? (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={deleteLeads.isPending}
-              onClick={remove}
-            >
+            <Button type="button" variant="outline" disabled={leadActions.pending} onClick={remove}>
               <Trash2 aria-hidden="true" />
               Delete
             </Button>

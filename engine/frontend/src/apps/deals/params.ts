@@ -12,7 +12,6 @@
  * check's flag, like `flag=close_date_passed` (Reporting's Fix close dates); one the checks don't
  * have is ignored, so the API never answers it with a 422.
  */
-import type { Location } from 'react-router'
 import type { DealListQuery, DealPageQuery } from '@/api/hooks/deals'
 import type { DealOwners, DealRating } from '@/api/types'
 import { EVERYONE_ID, FLAG_ONLY, ME_ID, type DealFlagId, type DealSort } from './words'
@@ -143,12 +142,6 @@ export interface NextDealState {
 
 /**
  * True when a deal's page has no page of ours behind it: it was opened from a link, or reached
- * from one by Next deal, which takes the page's place in the history.
+ * from one by Next deal, which takes the page's place in the history. The Back button's own.
  */
-export function openedFromLink(location: Pick<Location, 'key' | 'state'>): boolean {
-  if (location.key === 'default') return true
-  const state: unknown = location.state
-  return (
-    typeof state === 'object' && state !== null && 'fromLink' in state && state.fromLink === true
-  )
-}
+export { openedFromLink } from '@/lib/opened-from-link'

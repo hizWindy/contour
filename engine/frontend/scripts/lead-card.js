@@ -10,8 +10,9 @@
  *
  * 1. at 1440 by 900, opens each tab and measures its height, and says whether it fits one screen:
  *    the panel, with the tab names above it, no taller than the window under the top bar;
- * 2. at 1440 by 900 and 1280 by 800, checks that nothing scrolls the page sideways, and nothing in
- *    the card scrolls sideways inside it either, like a table too wide for its card (T6-3);
+ * 2. at 1440 by 900 and 1280 by 800, checks that nothing scrolls the page sideways or is cut off at
+ *    the window's edge, and nothing in the card scrolls sideways inside it either, like a table too
+ *    wide for its card (T6-3);
  * 3. on a phone (390 by 844, a finger), checks each tab the same way, and that every button, tab
  *    and link that stands on its own is at least 44px tall;
  * 4. in Results' side panel at 1440 by 900, checks each tab the same way;
@@ -270,10 +271,12 @@ async function eachTab(page, scope, at, { touch = false, report = false, root = 
     const fits = size.panel <= room
     const words = `${at}, ${name}: ${size.panel.toString()}px tall, ${fits ? 'fits' : 'taller than'} one screen (${room.toString()}px under the tab names)`
     if (report) console.log(`      ${words}`)
+    // A part past the window's edge fails too: the page may not scroll, but its words are cut off,
+    // like Signal Hire's record on a phone before T4-6's review.
     const wide = await sideways(page)
     check(
-      !wide.scrolls,
-      `${at}, ${name}: nothing scrolls the page sideways ${wide.past.join('; ')}`,
+      !wide.scrolls && wide.past.length === 0,
+      `${at}, ${name}: nothing scrolls the page sideways or is cut off ${wide.past.join('; ')}`,
     )
     const inside = await scrollsInside(page, root)
     check(

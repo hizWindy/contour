@@ -136,6 +136,7 @@ export function CompanyName({
         <button
           ref={nameButton}
           type="button"
+          data-slot="row-name"
           className="min-w-0 truncate rounded-sm text-left font-semibold underline-offset-4 hover:underline"
         >
           {name}

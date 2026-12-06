@@ -203,7 +203,8 @@
   --size-body: 1rem; /* 16px, reading text, 400 */
   --size-ui: 0.875rem; /* 14px, tables, forms and menus, 400 (600 for headers) */
   --size-caption: 0.8125rem; /* 13px, labels and captions, 400. Nothing is smaller. */
-  --size-display: 2.25rem; /* 36px, Home only: the greeting and a card's one number, 600 */
+  /* 36px, 600: Home's greeting and a card's one number, and the lead card's score in its strip. */
+  --size-display: 2.25rem;
   --size-figure: 4rem; /* 64px, Home only: the Lead Finder's count of good leads, 400 */
   --leading-title: 1.25;
   --leading-section: 1.4;

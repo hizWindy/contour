@@ -24,6 +24,7 @@ import {
 } from '@/api/hooks/reset-delete'
 import { toastProblem } from '@/lib/problems'
 import {
+  leadsDeletedNote,
   leadsDeletedToast,
   leadsRestoredToast,
   resetToast,
@@ -108,6 +109,11 @@ export interface LeadActions {
   pending: boolean
 }
 
+/**
+ * Results' tick bar and an admin's Restore use these, and so does the lead card's Delete (T4-3),
+ * so one lead's toast reads the same on both: "Lead deleted.", and "It stays in HubSpot." for a
+ * lead sent there. The card leaves after a Delete, and its toast's Undo still works.
+ */
 export function useLeadActions(): LeadActions {
   const remove = useDeleteLeads()
   const undoRemove = useUndoDeleteLeads()
@@ -118,6 +124,7 @@ export function useLeadActions(): LeadActions {
         onDone?.()
         const at = done.deleted_at
         toast(leadsDeletedToast(done), {
+          description: leadsDeletedNote(done),
           action: at
             ? {
                 label: UNDO,

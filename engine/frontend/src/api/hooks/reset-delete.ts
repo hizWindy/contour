@@ -1,8 +1,9 @@
 /**
  * Reset and Delete (PLAN-V34 Part 1, T1-5): the boxes' previews, a Reset of runs with its Undo
  * and Restore, and a Delete to the recycle bin with its Undo and an admin's Restore, for runs and
- * for leads. It has a file of its own, out of `./index`, because that file is in the first visit
- * and only the Lead Finder's pages reset or delete (like `./lead-marks`).
+ * for leads. Results, the run pages and the lead card's Delete (T4-3) all use these. It has a file
+ * of its own, out of `./index`, because that file is in the first visit and only the Lead Finder's
+ * pages reset or delete (like `./lead-marks`).
  *
  * Each change reads again what it touches: the runs (their lists and pages), the leads (their
  * lists, facets, maps, marks and an open card), a run's review bar, and Companies and Reporting,
@@ -162,7 +163,11 @@ export function useDeleteLeads() {
   )
 }
 
-/** Undoes the Delete made at `deletedAt`: its leads come back to every list. */
+/**
+ * Undoes the Delete made at `deletedAt`: its leads come back to every list. The toast's Undo can
+ * come after the screen that asked has gone, like the lead card, which leaves after a Delete: its
+ * `mutateAsync` still sends it, and the reads still refresh.
+ */
 export function useUndoDeleteLeads() {
   return useChange<LeadsRestored, { leadIds: LeadIds; deletedAt: string }>(
     async ({ leadIds, deletedAt }) =>

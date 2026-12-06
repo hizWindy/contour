@@ -27,7 +27,7 @@ from core.db.engine import get_session
 from core.prefs.models import Setting
 from core.prefs.service import effective_settings
 from core.sources.models import NewsletterItem, PropertyRecordRow
-from core.sources.newsletters import listing
+from core.sources.newsletters import listing, read
 from core.sources.newsletters.listing import FILE_PROBLEM
 from core.sources.newsletters.outlets import Outlet, OutletKind, OutletsFile
 from core.sources.newsletters.read import read_newsletters
@@ -38,6 +38,14 @@ from tests.core.test_newsletters_job import Sites
 pytestmark = pytest.mark.integration
 Factory = async_sessionmaker[AsyncSession]
 NOW: Final = datetime(2026, 12, 6, 19, 30, tzinfo=UTC)  # Monday 7 Dec, 6:30 am in Melbourne
+
+
+@pytest.fixture(autouse=True)
+def made_up_hosts_look_up_to_a_public_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No real lookup: the reader's private-address check (T3-5) sees a public address."""
+    monkeypatch.setattr(read, "resolve_host", files.public_host)
+
+
 NEWSLETTERS: Final = "/api/v1/sources/newsletters"
 
 

@@ -269,8 +269,20 @@ export function inHubSpotWords(count: number): string {
 
 /** "Lead deleted." or "5 leads deleted." */
 export function leadsDeletedToast(done: LeadsDeleted): string {
-  if (done.deleted === 0) return 'Nothing changed: these leads were deleted before.'
+  if (done.deleted === 0) {
+    return done.already_deleted === 1
+      ? 'Nothing changed: this lead was deleted before.'
+      : 'Nothing changed: these leads were deleted before.'
+  }
   return done.deleted === 1 ? 'Lead deleted.' : `${pluralise(done.deleted, 'lead')} deleted.`
+}
+
+/**
+ * Under one lead's toast, on the card and on Results, when the lead was sent to HubSpot: "It stays
+ * in HubSpot." Many leads' box says so before they go (`inHubSpotWords`).
+ */
+export function leadsDeletedNote(done: LeadsDeleted): string | undefined {
+  return done.deleted === 1 && done.in_hubspot > 0 ? 'It stays in HubSpot.' : undefined
 }
 
 /** "Run deleted, with its 14 leads." */

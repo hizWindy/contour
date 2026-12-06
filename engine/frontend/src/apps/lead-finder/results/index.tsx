@@ -275,6 +275,19 @@ function ResultsContent() {
   }
 
   const page: LeadPage | undefined = leads.data
+  // A Delete in the side panel takes the lead's row away: the next row becomes the active one (the
+  // one before, when it was the last), and the keyboard goes to its name once the panel has closed.
+  const leadDeleted = (leadId: string): HTMLElement | null => {
+    const rows = page?.items ?? []
+    const at = rows.findIndex((row) => row.id === leadId)
+    const next = at === -1 ? undefined : (rows[at + 1] ?? rows[at - 1])
+    setActive(next?.id ?? null)
+    if (!next) return null
+    return document.querySelector<HTMLElement>(
+      `[data-row-id="${CSS.escape(next.id)}"] [data-slot="row-name"]`,
+    )
+  }
+
   // The review page: one run's leads, with tick boxes (PLAN-V9 C3). The ticks stay while you page
   // through the run, and go when you leave it. Each tick keeps whether its lead was sent to
   // HubSpot, for the Delete box's numbers (PLAN-V34 choice 9). A deleted lead can't be ticked.
@@ -559,6 +572,7 @@ function ResultsContent() {
         onClose={closeLead}
         onOpenFullPage={openFullPage}
         rows={page?.items}
+        onDeleted={leadDeleted}
       />
     </>
   )

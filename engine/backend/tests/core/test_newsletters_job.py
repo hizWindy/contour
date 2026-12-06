@@ -35,6 +35,14 @@ from tests.core.test_newsletters_find import NewsClaude, Says
 pytestmark = pytest.mark.integration
 Factory = async_sessionmaker[AsyncSession]
 NOW = datetime(2026, 12, 6, 19, 30, tzinfo=UTC)  # Monday 7 Dec, 6:30 am in Melbourne
+
+
+@pytest.fixture(autouse=True)
+def made_up_hosts_look_up_to_a_public_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No real lookup: the reader's private-address check (T3-5) sees a public address."""
+    monkeypatch.setattr(read, "resolve_host", files.public_host)
+
+
 READER = "core.sources.newsletters.read"
 
 

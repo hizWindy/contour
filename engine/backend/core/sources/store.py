@@ -8,7 +8,7 @@
 """
 
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from datetime import date, datetime
 from typing import Final, Literal
 
@@ -142,11 +142,16 @@ async def recent_records(
     return _newest_first([_record(row) for row in rows])
 
 
-async def recent_news(session: AsyncSession, since: datetime) -> list[tuple[PropertyRecord, str]]:
+async def recent_news(
+    session: AsyncSession, since: datetime, outlets: Collection[str]
+) -> list[tuple[PropertyRecord, str]]:
     """The growth newsletters' records read since `since`, newest first, each with the growth
     sign its headline shows (PLAN-V34 T3-3). Every city: the run checks each record's place, since
     Claude writes the city as the item does. A property outlet's records (`move`) are never here:
-    they bring no company in (choice 24)."""
+    they bring no company in (choice 24). Only the records of `outlets`, the ones switched on now
+    (the outlet is the first part of `ref`): an outlet switched off feeds no run (T3-5)."""
+    if not outlets:
+        return []
     rows = (
         await session.scalars(
             select(PropertyRecordRow)
@@ -155,12 +160,17 @@ async def recent_news(session: AsyncSession, since: datetime) -> list[tuple[Prop
                 PropertyRecordRow.via == NEWSLETTERS,
                 PropertyRecordRow.kind == GROWTH_NEWS,
                 PropertyRecordRow.read_at >= since,
+                func.split_part(PropertyRecordRow.ref, ":", 1).in_(sorted(outlets)),
             )
             .order_by(PropertyRecordRow.read_at.desc())
             .limit(2000)
         )
     ).all()
-    found = [(_record(row), sign) for row in rows if (sign := ref_parts(row.ref)[1])]
+    found = [
+        (_record(row), sign)
+        for row in rows
+        if (parts := ref_parts(row.ref))[0] in outlets and (sign := parts[1])
+    ]
     return sorted(found, key=lambda pair: _newest_key(pair[0]), reverse=True)
 
 

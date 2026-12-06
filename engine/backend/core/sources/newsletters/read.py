@@ -5,6 +5,13 @@ redirect to anything else is refused. Each file is read with httpx2 (the backend
 within 10 seconds in all (redirects included) and at most 2 MB (the bytes after unzipping, counted
 as they come, so a bigger file is dropped part-way).
 
+**Never a private address** (PLAN-V34 T3-5). Before each request, the first and each redirect, the
+host is looked up, and the request is refused when any of its addresses isn't public: loopback,
+private, link-local, shared, reserved, multicast or unspecified (`is_public`). So an outlet's file,
+or a redirect, can't make the backend read something on its own network. The lookup counts within
+the 10 seconds. A limit, TBC: the connection looks the host up again, so a host that answers
+differently the second time (DNS rebinding) isn't caught. The outlets are ours, chosen in a commit.
+
 **How it parses.** With `defusedxml`, so a file can't use XML entities or reach other addresses:
 such a file is a bad file. It parses in a thread, so a big file doesn't hold up the backend. RSS
 2.0, RSS 1.0 (RDF) and Atom are read. Each item keeps its outlet,
@@ -14,17 +21,19 @@ sent to Claude. A title is cut to 300 characters and a summary to 500. An item w
 a web link is left out. The link loses its `utm_` tracking parts and its `#` part, so one item is
 kept once. At most 200 items are taken from one file.
 
-**Each outlet on its own.** A file that is too slow, too big, not https, refused or not a feed is
-skipped with a line in the log (`newsletter_skipped`, with the outlet and the reason), and the next
-outlet is still read. The run ends with one line of counts (`newsletters_read`). No line holds a
-company's name, an email or a phone number. The items are data, never instructions: nothing here
-acts on what an item says.
+**Each outlet on its own.** A file that is too slow, too big, not https, at a private address,
+refused or not a feed is skipped with a line in the log (`newsletter_skipped`, with the outlet and
+the reason), and the next outlet is still read. The run ends with one line of counts
+(`newsletters_read`). No line holds a company's name, an email or a phone number. The items are
+data, never instructions: nothing here acts on what an item says.
 """
 
 import asyncio
+import ipaddress
 import logging
+import socket
 import time
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -69,6 +78,7 @@ PROBLEMS: Final = {
     "refused": "It answered with an error.",
     "unreachable": "It couldn't be reached.",
     "too_many_redirects": "It sent us on more than 3 times.",
+    "private_address": "Its address leads to a private or local network, which we never read.",
     "failed": "Something went wrong on our side.",
 }
 
@@ -85,6 +95,54 @@ class FeedProblem(Exception):
     @property
     def words(self) -> str:
         return PROBLEMS[self.code]
+
+
+# --- Never a private address --------------------------------------------------------------------
+
+type Resolver = Callable[[str], Awaitable[Sequence[str]]]  # a host's addresses
+NAT64: Final = ipaddress.ip_network("64:ff9b::/96")  # IPv6 that carries an IPv4 address
+
+
+async def resolve_host(host: str) -> list[str]:
+    """The host's addresses, IPv4 and IPv6, from the system's resolver. The loop runs the lookup
+    in a thread, so it never holds up the backend."""
+    infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    return sorted({str(info[4][0]) for info in infos})
+
+
+def is_public(address: str) -> bool:
+    """A globally reachable address. Never loopback, private, link-local, shared (100.64/10),
+    reserved, multicast or unspecified. An IPv4 address carried in IPv6 (`::ffff:10.0.0.1`, or
+    NAT64's `64:ff9b::`) is checked as that IPv4 address."""
+    try:
+        ip = ipaddress.ip_address(address.split("%", 1)[0])  # an IPv6 zone, like %eth0, goes
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        elif ip in NAT64:
+            ip = ipaddress.IPv4Address(int(ip) & 0xFFFF_FFFF)
+        elif ip.is_site_local:
+            return False
+    return ip.is_global and not ip.is_multicast
+
+
+async def check_host(address: str, resolve: Resolver) -> None:
+    """`FeedProblem` `private_address` when the address's host is, or looks up to, any address
+    that isn't public, before anything is sent to it. A host that can't be looked up is
+    `unreachable`."""
+    host = urlsplit(address).hostname or ""
+    try:
+        ipaddress.ip_address(host)
+        found: Sequence[str] = [host]  # an address already: nothing to look up
+    except ValueError:
+        try:
+            found = await resolve(host)
+        except OSError:  # socket.gaierror is one: no such host
+            raise FeedProblem("unreachable") from None
+    if not found or not all(is_public(one) for one in found):
+        raise FeedProblem("private_address")
 
 
 # --- Reading one file ---------------------------------------------------------------------------
@@ -106,21 +164,26 @@ async def fetch(
     *,
     seconds: float = TIMEOUT_SECONDS,
     max_bytes: int = MAX_BYTES,
+    resolve: Resolver | None = None,
 ) -> bytes:
-    """The file at an https address, in `seconds` at most, or `FeedProblem`."""
+    """The file at an https address, in `seconds` at most, or `FeedProblem`. Each host is looked
+    up first (`resolve`, the system's resolver when None) and refused unless it is public."""
     if not is_https(address):
         raise FeedProblem("not_https")
     try:
         async with asyncio.timeout(seconds):
-            return await _get(client, address, max_bytes)
+            return await _get(client, address, max_bytes, resolve or resolve_host)
     except (TimeoutError, httpx2.TimeoutException):
         raise FeedProblem("too_slow") from None
     except httpx2.HTTPError:
         raise FeedProblem("unreachable") from None
 
 
-async def _get(client: httpx2.AsyncClient, address: str, max_bytes: int) -> bytes:
+async def _get(
+    client: httpx2.AsyncClient, address: str, max_bytes: int, resolve: Resolver
+) -> bytes:
     for _ in range(MAX_REDIRECTS + 1):
+        await check_host(address, resolve)  # the first request and each redirect
         async with client.stream("GET", address) as response:
             if response.is_redirect:
                 target = response.headers.get("location")
@@ -359,11 +422,14 @@ async def _read_one(
     now: datetime,
     seconds: float,
     max_bytes: int,
+    resolve: Resolver | None,
 ) -> OutletRead:
     started = time.monotonic()
     items: list[NewsItem] = []
     try:
-        data = await fetch(client, outlet.rss or "", seconds=seconds, max_bytes=max_bytes)
+        data = await fetch(
+            client, outlet.rss or "", seconds=seconds, max_bytes=max_bytes, resolve=resolve
+        )
         items = await asyncio.to_thread(parse, data, outlet.id)  # off the event loop
         async with sessions.begin() as session:  # opened after the file is read
             new = await save_items(session, items, read_at=now)
@@ -413,15 +479,17 @@ async def read_newsletters(
     now: datetime | None = None,
     seconds: float = TIMEOUT_SECONDS,
     max_bytes: int = MAX_BYTES,
+    resolve: Resolver | None = None,
 ) -> ReadDone:
     """Reads each outlet that is on, one after the other, and keeps its new items. An outlet that
-    is off is never asked. One that fails is skipped, with its line in the log."""
+    is off is never asked. One that fails is skipped, with its line in the log. `resolve` looks
+    each host up (the system's resolver when None)."""
     moment = now or datetime.now(UTC)
     own = client is None
     http = client or make_client()
     try:
         done = [
-            await _read_one(outlet, http, sessions, moment, seconds, max_bytes)
+            await _read_one(outlet, http, sessions, moment, seconds, max_bytes, resolve)
             for outlet in outlets
             if outlet.on
         ]

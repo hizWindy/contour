@@ -6,16 +6,16 @@
  * side panel under its title.
  *
  * A lead a Reset made a test lead says when instead of Test set: "Reset 6 Dec" (PLAN-V34 choice 1).
- * A deleted lead's card still opens by its id, with a quiet "Deleted" (choice 8).
+ * A deleted lead's card still opens by its id, with a quiet "Deleted" (choice 8). Both are Results'
+ * own marks, each with its icon (`reset-delete/lead-marks.tsx`).
  */
 import type { LeadDetail } from '@/api/types'
 import { HubSpotBadge } from '@/components/hubspot-badge'
 import { ResultBadge } from '@/components/result-badge'
 import { SourceMark } from '@/components/source-mark'
 import { StatusBadge } from '@/components/status-badge'
-import { Badge } from '@/components/ui/badge'
-import { formatShortDate } from '@/lib/format'
 import { quietLabel } from '@/lib/labels'
+import { DeletedMark, TestLeadMark } from '../../reset-delete/lead-marks'
 
 /** The badges, for a row that wraps: the header's or the side panel's. */
 export function LeadBadges({ lead }: { lead: LeadDetail }) {
@@ -32,12 +32,8 @@ export function LeadBadges({ lead }: { lead: LeadDetail }) {
         status={hubspot.status}
         label={hubspot.status === 'quiet' ? quietLabel(hubspot.last_activity) : undefined}
       />
-      {lead.reset_at ? (
-        <Badge variant="outline">Reset {formatShortDate(lead.reset_at)}</Badge>
-      ) : lead.is_test ? (
-        <Badge variant="outline">Test set</Badge>
-      ) : null}
-      {lead.deleted_at ? <Badge variant="outline">Deleted</Badge> : null}
+      <TestLeadMark isTest={lead.is_test} resetAt={lead.reset_at} withDay />
+      {lead.deleted_at ? <DeletedMark /> : null}
     </>
   )
 }

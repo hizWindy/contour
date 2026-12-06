@@ -13,7 +13,9 @@
  *   its address (`?tab=who`, choice 28), the side panel while it moves from lead to lead, so a
  *   person can compare the same tab across leads. Without them, the card keeps its own.
  * - The strip's "4 people to call →" opens Who to call, and brings its tab into view. A part inside
- *   a tab opens another the same way (`useOpenTab`), like Size and office's "Look-alikes →".
+ *   a tab opens another the same way (`useOpenTab`), like Size and office's "Look-alikes →". The
+ *   page moves only when the tab names are out of view (below, on a phone or in the side panel),
+ *   so a laptop's strip stays put; and the row of names slides sideways to show the open one.
  * - After a Delete, the page that shows the card takes it away (`onDeleted`): the lead page goes
  *   back, and the side panel closes (PLAN-V34 choice 9).
  *
@@ -34,6 +36,13 @@ import { WhyCallNowTab } from './card/tab-why'
 import { WhoToCallTab } from './card/tab-who'
 import { CARD_TABS, cardTab, FIRST_TAB, OpenTab, type CardTabId } from './card/tabs'
 import { Warnings } from './card/warnings'
+
+/** Whether all of the tab names are on screen, under the top bar (their `scroll-mt-20`). */
+function inView(element: HTMLElement): boolean {
+  const box = element.getBoundingClientRect()
+  const under = Number.parseFloat(getComputedStyle(element).scrollMarginTop) || 0
+  return box.top >= under && box.bottom <= window.innerHeight
+}
 
 const BODIES: Record<CardTabId, ComponentType<{ lead: LeadDetail }>> = {
   why: WhyCallNowTab,
@@ -73,10 +82,14 @@ export function LeadCardView({ lead, tab, onTabChange, onDeleted }: LeadCardView
   /** Opens a tab from a link on the card, like the strip's "4 people to call →". */
   const openTab = (next: CardTabId): void => {
     change(next)
-    // The tabs may be below the screen, on a phone or in the side panel: bring them up, and put
-    // the keyboard on the tab that opened.
-    list.current?.scrollIntoView({ block: 'start' })
-    triggers.current[next]?.focus({ preventScroll: true })
+    // The tabs may be out of view, below on a phone or in the side panel: then bring them up.
+    // The keyboard goes to the tab that opened, and its row slides sideways to show it.
+    if (list.current && !inView(list.current)) {
+      list.current.scrollIntoView({ block: 'start' })
+    }
+    const trigger = triggers.current[next]
+    trigger?.focus({ preventScroll: true })
+    trigger?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
   return (
     <OpenTab value={openTab}>
