@@ -2075,6 +2075,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lead-finder/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether Get email and Get phone show, and what they cost
+         * @description For the lead card's Who to call (PLAN-V34 T5-3). `on` is the switch (Levi's OK): off, the buttons don't show. `can_click` is on, for someone who may click (not a Viewer). Each kind has its price in credits, whether this month's credits are used up (a cap of 0, the default, is always used up) and whether it is set up here. Free: no outside call.
+         */
+        get: operations["get_contacts_offer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lead-finder/contacts/phone/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where one Get phone lookup is
+         * @description The lookup a Get phone click started, for the person who clicked only: `looking_up` (show Looking up…), `found` with the phone, `none` or `failed`. Free. 403 `contacts_off`. 404 `lookup_gone` after 10 minutes, or for someone else's lookup.
+         */
+        get: operations["get_phone_lookup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lead-finder/leads": {
         parameters: {
             query?: never;
@@ -2317,6 +2357,46 @@ export interface paths {
          * @description A merge patch: a field you leave out stays as it is, and `null` clears it. `status` is new, watching or rejected, and rejecting needs `reject_reason` (and `reject_note` for the reason other). Leaving rejected clears both. The mark (PLAN-V29 T1-4), from the card or a Results row: `useful` true is Would call, false is Wouldn't call, and `useful_reason` says why not, with Wouldn't call only (422 on `body.useful_reason` beside any other mark, or for a word not in the list). Would call and `null` clear the reason. Setting the status to `new` removes the lead's outcome from memory; any other change replaces it. Returns the updated lead, so the Undo button can send back the exact values it had. A Viewer gets 403 `viewer_read_only`.
          */
         patch: operations["patch_lead"];
+        trace?: never;
+    };
+    "/lead-finder/leads/{lead_id}/contacts/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get email: one person's work email, on a click
+         * @description Asks Core Signal's Contact Enrichment for the work email of one person on the lead's `people` list (`person`: the row's `key`), with its confidence. Costs 10 credits when Core Signal answers, found or not. The email is in this answer only: never kept, logged or sent to Claude. The click log keeps who asked, when, the company, the kind and the credits. 403 `contacts_off` while the switch is off; `viewer_read_only` for a Viewer. 404 `lead_not_found`, `person_not_found`. 409 `cant_look_up` without the company's website or Core Signal's record of the person. 429 `credits_used_up` past this month's cap (0, the default, means off). 502 `lookup_failed` when Core Signal didn't answer well. 503 `contacts_not_set_up` without Core Signal's key.
+         */
+        post: operations["post_email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lead-finder/leads/{lead_id}/contacts/phone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get phone: ask for one person's phone, on a click
+         * @description Asks Signal Hire's Person API for the phone of one person on the lead's `people` list (`person`: the row's `key`). Signal Hire answers later, at our callback address, so this answers 202 with a `request_id`: ask `GET /lead-finder/contacts/phone/{request_id}` until it isn't `looking_up`. The phone waits in memory for 10 minutes at most, for you only, and is never kept, logged or sent to Claude. 403 `contacts_off`, `viewer_read_only`. 404 `lead_not_found`, `person_not_found`. 409 `cant_look_up` without Signal Hire's record of the person. 429 `credits_used_up`. 502 `lookup_failed`. 503 `contacts_not_set_up` without Signal Hire's key or the live site's address.
+         */
+        post: operations["post_phone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/lead-finder/leads/{lead_id}/hubspot": {
@@ -3417,6 +3497,26 @@ export interface paths {
          * @description Removes the setting's override, so it goes back to its default. A default that would leave one of Admin's AI tasks on Claude Sonnet 5.5 with Think first off at extra high or max effort is a 422, as a change is, and nothing changes (PLAN-V31).
          */
         delete: operations["reset_setting_to_default"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/signalhire/person/{secret}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Signal Hire's answer to Get phone (off until Levi's OK)
+         * @description Where Signal Hire posts a Person API answer for Get phone (PLAN-V34 T5-3). No session: the long random secret in the address is the check. While contacts on a click are off (the default), with no secret set, or with a wrong one, every call answers 404 and keeps nothing. The body is at most 64 KB of JSON. Each person's first phone waits in memory for the person who asked, 10 minutes at most, and is never saved or logged.
+         */
+        post: operations["signalhire_person"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6073,6 +6173,55 @@ export interface components {
             /** Website */
             website: string | null;
         };
+        /**
+         * CompanyDetails
+         * @description The company's own details from Core Signal's read (PLAN-V34 choices 33 and 34). Each is
+         *     empty when the read doesn't hold it. The phone and the email are the company's (a main line
+         *     and a shared mailbox, TBC with Levi, L3), never a person's, and never go to Claude.
+         */
+        CompanyDetails: {
+            /**
+             * Description
+             * @description Its own words, with no email or phone
+             */
+            description?: string | null;
+            /**
+             * Email
+             * @description Its general email, like info@
+             */
+            email?: string | null;
+            /** Founded Year */
+            founded_year?: number | null;
+            /** Industry */
+            industry?: string | null;
+            /**
+             * Leaders
+             * @description Its current senior people, best known first
+             * @default []
+             */
+            leaders: components["schemas"]["CompanyLeader"][];
+            /**
+             * Offices
+             * @description Every office: city, state, country and the head office first
+             * @default []
+             */
+            offices: components["schemas"]["CoreSignalOffice"][];
+            /**
+             * Ownership
+             * @description private or public
+             */
+            ownership?: ("private" | "public") | null;
+            /**
+             * Phone
+             * @description Its main phone, like a reception's
+             */
+            phone?: string | null;
+            /**
+             * Size Range
+             * @example 201-500 employees
+             */
+            size_range?: string | null;
+        };
         /** CompanyDoneData */
         CompanyDoneData: {
             /** Cost Usd */
@@ -6369,6 +6518,34 @@ export interface components {
              * @description The project's name, like Lead Finder
              */
             title: string;
+        };
+        /**
+         * CompanyLeader
+         * @description One of the company's current senior people, as Core Signal's read names them (PLAN-V34
+         *     choice 34): the name, the job title and since when. Never a profile link, an email or a
+         *     phone.
+         */
+        CompanyLeader: {
+            /**
+             * Coresignal Id
+             * @description Core Signal's id for the person, to look up a work email on a click
+             */
+            coresignal_id?: number | null;
+            /**
+             * Name
+             * @example Jo Sample
+             */
+            name: string;
+            /**
+             * Since
+             * @description When they started in the job, or the month's first day. Empty if not known
+             */
+            since?: string | null;
+            /**
+             * Title
+             * @example Chief Operating Officer
+             */
+            title: string | null;
         };
         /** CompanyNote */
         CompanyNote: {
@@ -6769,6 +6946,60 @@ export interface components {
             problem?: string | null;
             /** Scopes */
             scopes: components["schemas"]["ScopeOut"][];
+        };
+        /** ContactPrice */
+        ContactPrice: {
+            /**
+             * Credits
+             * @description What one click costs: Core Signal's credits for an email, Signal Hire's for a phone. The button shows it, like Get email · 10 credits
+             */
+            credits: number;
+            /**
+             * Set Up
+             * @description The service is set up here: its key, and for a phone the live site's address. Not set up: a click answers 503 `contacts_not_set_up`
+             */
+            set_up: boolean;
+            /**
+             * Used Up
+             * @description This month's credits are used up, or the month's cap is 0 (off): a click answers 429 `credits_used_up`
+             */
+            used_up: boolean;
+        };
+        /**
+         * ContactsOffer
+         * @description Whether Get email and Get phone show, and what they cost.
+         */
+        ContactsOffer: {
+            /**
+             * Can Click
+             * @description On, and you may click: a Viewer can't
+             */
+            can_click: boolean;
+            email: components["schemas"]["ContactPrice"];
+            /**
+             * On
+             * @description Get email and Get phone are switched on (Levi's OK). Off: the buttons don't show, and their routes answer 403 `contacts_off`
+             */
+            on: boolean;
+            phone: components["schemas"]["ContactPrice"];
+        };
+        /**
+         * CoreSignalOffice
+         * @description One of the company's offices on the lead card (PLAN-V34 T5-1): its own name in the API,
+         *     apart from the card's current office.
+         */
+        CoreSignalOffice: {
+            /** City */
+            city: string | null;
+            /** Country */
+            country: string | null;
+            /**
+             * Hq
+             * @description True for the head office
+             */
+            hq: boolean;
+            /** State */
+            state: string | null;
         };
         /**
          * CoreSignalSearch
@@ -8114,6 +8345,27 @@ export interface components {
             items: components["schemas"]["EditOut"][];
             /** Total */
             total: number;
+        };
+        /**
+         * EmailOut
+         * @description Get email's answer. Shown until the page closes; never kept.
+         */
+        EmailOut: {
+            /**
+             * Confidence
+             * @description How sure Core Signal is, like 95% or verified, when it says
+             */
+            confidence: string | null;
+            /**
+             * Credits
+             * @description What the click cost: 0 when nothing was charged
+             */
+            credits: number;
+            /**
+             * Email
+             * @description The work email, or null when Core Signal has none
+             */
+            email: string | null;
         };
         /** EndpointTrafficOut */
         EndpointTrafficOut: {
@@ -9717,6 +9969,8 @@ export interface components {
              * @description The strategic hook, like post-merger integration
              */
             contour_angle: string | null;
+            /** @description Core Signal's details for the company, from the same read as `growth` (PLAN-V34 T5-1): its industry, description, founded year, size range, private or public, main phone, general email, every office and its current senior people (name, job title and since when). The phone and email are the company's own, never a person's, and never go to Claude. Empty unless Core Signal is on and its record is this company's, and for a card made before it. */
+            coresignal_company?: components["schemas"]["CompanyDetails"] | null;
             /**
              * Created At
              * Format: date-time
@@ -9798,6 +10052,11 @@ export interface components {
             /** Opening Line */
             opening_line: string | null;
             /**
+             * People
+             * @description Who to call (PLAN-V34 T5-2, choice 36): one row a person, from the public pages (`facts.decision_makers`), Signal Hire (`signalhire_people` and `signalhire_movers`) and Core Signal (`coresignal_company.leaders`), each with its name, job title, sources, since when and whether an email or a phone can be looked up. Talk to first is the top row, in the order the website's firstPerson uses. Never an email or a phone. Worked out from the card, never saved apart.
+             */
+            readonly people?: components["schemas"]["PersonRow"][];
+            /**
              * Problems
              * @description Searches that failed, or caps that were reached
              */
@@ -9836,6 +10095,11 @@ export interface components {
             score_parts: components["schemas"]["ScorePart"][];
             /** @description Signal Hire's details for the company: its checked name, website, industry, offices and staff in all. Empty unless Signal Hire is on and knows the company. */
             signalhire_company: components["schemas"]["SignalHireCompany"] | null;
+            /**
+             * Signalhire Movers
+             * @description The people who run an office move, from Signal Hire's search (PLAN-V34 T5-2): office, facilities, workplace and HR managers at the company in the city. Name, job title and since when only, never contact details. Empty unless Signal Hire is on, and for a card made before it.
+             */
+            signalhire_movers?: components["schemas"]["SignalHirePerson"][];
             /**
              * Signalhire People
              * @description Senior people Signal Hire has on file at the company in the city: name and job title only, never contact details. Empty unless Signal Hire is on.
@@ -9930,6 +10194,8 @@ export interface components {
              * @description The strategic hook, like post-merger integration
              */
             contour_angle: string | null;
+            /** @description Core Signal's details for the company, from the same read as `growth` (PLAN-V34 T5-1): its industry, description, founded year, size range, private or public, main phone, general email, every office and its current senior people (name, job title and since when). The phone and email are the company's own, never a person's, and never go to Claude. Empty unless Core Signal is on and its record is this company's, and for a card made before it. */
+            coresignal_company?: components["schemas"]["CompanyDetails"] | null;
             /**
              * Created At
              * Format: date-time
@@ -10025,6 +10291,11 @@ export interface components {
              */
             origin: "typed" | "web" | "hubspot";
             /**
+             * People
+             * @description Who to call (PLAN-V34 T5-2, choice 36): one row a person, from the public pages (`facts.decision_makers`), Signal Hire (`signalhire_people` and `signalhire_movers`) and Core Signal (`coresignal_company.leaders`), each with its name, job title, sources, since when and whether an email or a phone can be looked up. Talk to first is the top row, in the order the website's firstPerson uses. Never an email or a phone. Worked out from the card, never saved apart.
+             */
+            readonly people?: components["schemas"]["PersonRow"][];
+            /**
              * Previous
              * @description Older researches of the same company, newest first
              */
@@ -10087,6 +10358,11 @@ export interface components {
             score_parts: components["schemas"]["ScorePart"][];
             /** @description Signal Hire's details for the company: its checked name, website, industry, offices and staff in all. Empty unless Signal Hire is on and knows the company. */
             signalhire_company: components["schemas"]["SignalHireCompany"] | null;
+            /**
+             * Signalhire Movers
+             * @description The people who run an office move, from Signal Hire's search (PLAN-V34 T5-2): office, facilities, workplace and HR managers at the company in the city. Name, job title and since when only, never contact details. Empty unless Signal Hire is on, and for a card made before it.
+             */
+            signalhire_movers?: components["schemas"]["SignalHirePerson"][];
             /**
              * Signalhire People
              * @description Senior people Signal Hire has on file at the company in the city: name and job title only, never contact details. Empty unless Signal Hire is on.
@@ -12086,6 +12362,19 @@ export interface components {
             /** Points */
             points: number;
         };
+        /** PersonAnswersReceived */
+        PersonAnswersReceived: {
+            /**
+             * People
+             * @description How many people the answer had
+             */
+            people: number;
+            /**
+             * Taken
+             * @description How many lookups waiting for them took an answer
+             */
+            taken: number;
+        };
         /** PersonCreatedOut */
         PersonCreatedOut: {
             /**
@@ -12289,6 +12578,88 @@ export interface components {
              * @description Lower case, no @, not taken (409 `username_taken`). null or empty: no username, so they sign in with their email
              */
             username?: string | null;
+        };
+        /**
+         * PersonPick
+         * @description Which person on the lead's Who to call.
+         */
+        PersonPick: {
+            /**
+             * Person
+             * @description The person's `key` on the lead's `people` list
+             */
+            person: string;
+        };
+        /**
+         * PersonRow
+         * @description One person on Who to call. Never an email or a phone.
+         */
+        PersonRow: {
+            /**
+             * Email Lookup
+             * @description Whether Get email can look them up: Core Signal's id for them, or the company's website with the name
+             */
+            email_lookup: boolean;
+            /**
+             * Key
+             * @description The person on this card, for Get email, Get phone and Save to HubSpot: made from the name, the same each time the card is read
+             */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Phone Lookup
+             * @description Whether Get phone can: Signal Hire's id for them
+             */
+            phone_lookup: boolean;
+            /**
+             * Runs Moves
+             * @description An office, facilities, workplace or HR manager from Signal Hire's search for the people who run a move (PLAN-V34 choice 35)
+             */
+            runs_moves: boolean;
+            /**
+             * Since
+             * @description When they started in the job, when a source says
+             */
+            since: string | null;
+            /**
+             * Sources
+             * @description Where they come from, the row's own first: page (a public page Claude read), signalhire or coresignal
+             */
+            sources: ("page" | "signalhire" | "coresignal")[];
+            /**
+             * Title
+             * @description Their job title, as the first source has it
+             */
+            title: string | null;
+            /**
+             * Url
+             * @description The public page that names them, for a page's person
+             */
+            url: string | null;
+        };
+        /**
+         * PhoneLookupOut
+         * @description Get phone's lookup. The answer comes later: ask again by its `request_id` until it isn't
+         *     `looking_up`. It waits 10 minutes at most, then it is gone (404).
+         */
+        PhoneLookupOut: {
+            /**
+             * Phone
+             * @description The phone, once found. Never kept
+             */
+            phone: string | null;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Status
+             * @description looking_up (show Looking up…), found, none (Signal Hire has no phone) or failed
+             * @enum {string}
+             */
+            status: "looking_up" | "found" | "none" | "failed";
         };
         /** PlanReadyData */
         PlanReadyData: {
@@ -12869,7 +13240,7 @@ export interface components {
              * Purpose
              * @enum {string}
              */
-            purpose: "research" | "trigger" | "tracking" | "check" | "alerts";
+            purpose: "research" | "trigger" | "tracking" | "check" | "alerts" | "contacts";
         };
         /** Queries */
         Queries: {
@@ -16219,8 +16590,8 @@ export interface components {
         };
         /**
          * SignalHirePerson
-         * @description A senior person Signal Hire has on file at the company now: the name and job title only.
-         *     No contact details. Levi said yes to decision makers' names (2 Nov 2026).
+         * @description A person Signal Hire has on file at the company now: the name, the job title and since
+         *     when only. No contact details. Levi said yes to decision makers' names (2 Nov 2026).
          */
         SignalHirePerson: {
             /** Name */
@@ -16230,6 +16601,11 @@ export interface components {
              * @description Signal Hire's id, to ask for a contact later
              */
             signalhire_id: string;
+            /**
+             * Since
+             * @description When they started in the job, when Signal Hire's profile says (PLAN-V34 T5-2). Empty when it doesn't, and for a card made before it.
+             */
+            since?: string | null;
             /** Title */
             title: string | null;
         };
@@ -33481,6 +33857,246 @@ export interface operations {
             };
         };
     };
+    get_contacts_offer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactsOffer"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    get_phone_lookup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneLookupOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     list_leads: {
         parameters: {
             query?: {
@@ -35206,6 +35822,256 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LeadDetail"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    post_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonPick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    post_phone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonPick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneLookupOut"];
                 };
             };
             /** @description The request can't be understood */
@@ -42596,6 +43462,118 @@ export interface operations {
             };
             /** @description Not signed in (code `auth_required`) */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    signalhire_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                secret: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonAnswersReceived"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

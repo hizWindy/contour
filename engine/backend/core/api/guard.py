@@ -9,8 +9,9 @@ answers from the headers alone:
 - **Nothing is learned.** A path that doesn't exist answers 401 too, like one that does, so a
   person without a session can't map the routes. A route with a bad body and no session gets 401,
   not the 422 that would say what the body should hold.
-- **Deny by default.** Only what `PUBLIC` lists, the one route whose last part is its own secret
-  (`PUBLIC_WITH_SECRET`: Core Signal's change alerts, PLAN-V30 T2-5), and the Swagger pages (which
+- **Deny by default.** Only what `PUBLIC` lists, the two routes whose last part is their own
+  secret (`PUBLIC_WITH_SECRET`: Core Signal's change alerts, PLAN-V30 T2-5, and Signal Hire's
+  answer to Get phone, PLAN-V34 T5-3), and the Swagger pages (which
   hold no data and only exist where the app has them) are open. A route a project adds later is
   covered with no change here. The sign-in settings can't be reached from a request, so there is
   nothing to talk it into leaving a route open.
@@ -57,7 +58,13 @@ PUBLIC = frozenset(
 # the caller can't sign in. Core Signal's change alerts (PLAN-V30 T2-5): a server posts them, and
 # the route answers 404 to everyone while the alerts are off or the secret is wrong. Only the
 # method and the one last part match: `/changes/x/y` or `/changes/` is refused as before.
-PUBLIC_WITH_SECRET = frozenset({("POST", f"{API_PREFIX}/coresignal/changes/{{secret}}")})
+PUBLIC_WITH_SECRET = frozenset(
+    {
+        ("POST", f"{API_PREFIX}/coresignal/changes/{{secret}}"),
+        # Signal Hire's answer to Get phone (PLAN-V34 T5-3): the same narrow rule, its own secret
+        ("POST", f"{API_PREFIX}/signalhire/person/{{secret}}"),
+    }
+)
 _SECRET_PREFIXES = frozenset(
     (method, path.removesuffix("{secret}")) for method, path in PUBLIC_WITH_SECRET
 )

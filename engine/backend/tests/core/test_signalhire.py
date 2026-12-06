@@ -306,7 +306,9 @@ async def test_searches_run_three_at_a_time_at_most() -> None:
 
 
 async def test_only_the_company_numbers_are_ever_asked_for() -> None:
-    """The client has no call for a person, an employee list or contact details."""
+    """The client has no call for a person or an employee list, and one for contact details:
+    Get phone's ask (PLAN-V34 T5-3), only on a click behind its switch. It never gives a phone
+    back: the answer comes at the callback (tests/core/test_contacts.py)."""
     paths: set[str] = set()
 
     def handler(request: httpx2.Request) -> httpx2.Response:
@@ -333,6 +335,7 @@ async def test_only_the_company_numbers_are_ever_asked_for() -> None:
         "count_people",
         "senior_people",
         "credits",  # the account's balance, for the Health tab (PLAN-V13 T1-2): no person data
+        "ask_contacts",  # Get phone (PLAN-V34 T5-3): Signal Hire's answer comes at the callback
         "aclose",
     }
 

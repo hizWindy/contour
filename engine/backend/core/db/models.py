@@ -1,6 +1,7 @@
 """Imports every core table, so migrations and tests see them all."""
 
 from core.auth.models import AuditEntry, User, UserSession
+from core.contacts.models import ContactClick
 from core.coresignal.models import CompanyGrowth, CoreSignalCall, CoreSignalChange
 from core.data.models import AdminEdit
 from core.hubspot.models import HubSpotCompany, HubSpotDeal, HubSpotOffice
@@ -21,6 +22,7 @@ __all__ = [
     "AdminEdit",
     "AuditEntry",
     "CompanyGrowth",
+    "ContactClick",
     "CoreSignalCall",
     "CoreSignalChange",
     "HubSpotCompany",

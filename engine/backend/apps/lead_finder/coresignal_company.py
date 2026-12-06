@@ -283,7 +283,9 @@ def domain_of(website: str | None) -> str | None:
 
 
 def build_details(record: GrowthRecord, asked: str, now: datetime) -> CoreSignalCompany:
-    """The numbers as we keep them. The text is Core Signal's, so it is cut and cleaned."""
+    """The numbers as we keep them, with the company's own details when the read has them
+    (PLAN-V34 T5-1: a new read's; a snapshot has none). The text is Core Signal's, so it is cut
+    and cleaned (record.py cleans the details)."""
     return CoreSignalCompany(
         website=asked,
         name=one_line(record.name, MAX_TEXT_CHARS) or None,
@@ -292,6 +294,7 @@ def build_details(record: GrowthRecord, asked: str, now: datetime) -> CoreSignal
         headcount_12m_ago=record.headcount_year_ago,
         open_jobs=record.open_jobs,
         fetched_at=now,
+        company=record.details,
     )
 
 
@@ -352,6 +355,9 @@ async def look_up_growth(
         await session.rollback()
         if snapshot is not None and snapshot.read_at >= since:
             details = build_details(snapshot.record, domain, snapshot.read_at)
+            if saved is not None and saved.company is not None:
+                # A snapshot keeps company numbers only: the details come from the saved copy
+                details = details.model_copy(update={"company": saved.company})
             return GrowthLookup(details, from_saved=True, record=snapshot.record)
         if saved is not None:
             return GrowthLookup(saved, from_saved=True)

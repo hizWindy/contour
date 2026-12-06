@@ -96,8 +96,9 @@ def is_sign_in_needed(response: httpx.Response) -> bool:
 
 
 async def test_every_route_without_a_session_is_a_401_except_the_public_ones() -> None:
-    """The health check and the sign-in, and Core Signal's change alerts, whose secret in the
-    address is the check (PLAN-V30 T2-5; it answers 404 while the alerts are off)."""
+    """The health check and the sign-in, Core Signal's change alerts and Signal Hire's answer to
+    Get phone, whose secret in the address is the check (PLAN-V30 T2-5 and PLAN-V34 T5-3; each
+    answers 404 while it is off)."""
     app = guarded_app()
     routes = api_routes(app)
     assert len(routes) > 45  # the list isn't empty by mistake, and includes the auth routes
@@ -123,8 +124,9 @@ async def test_every_route_without_a_session_is_a_401_except_the_public_ones() -
         ("GET", f"{PREFIX}/health"),
         ("POST", f"{PREFIX}/auth/login"),
         ("POST", f"{PREFIX}/coresignal/changes/{{secret}}"),
+        ("POST", f"{PREFIX}/signalhire/person/{{secret}}"),
     ]
-    assert len(refused) == sum(len(route.methods) for route in routes) - 3
+    assert len(refused) == sum(len(route.methods) for route in routes) - 4
 
 
 async def test_the_sign_in_and_the_health_check_are_reached_without_a_session() -> None:

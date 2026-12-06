@@ -6,7 +6,14 @@ api_leads.py, and the run-related routes in api_runs.py.
 
 from fastapi import APIRouter, Depends
 
-from apps.lead_finder import api_hubspot, api_leads, api_review, api_runs, api_watchlist
+from apps.lead_finder import (
+    api_contacts,
+    api_hubspot,
+    api_leads,
+    api_review,
+    api_runs,
+    api_watchlist,
+)
 from apps.lead_finder.research import LeadCard, ResearchRequest, research_company
 from apps.lead_finder.rules import LeadFinderRules, load_rules
 from core.api.access import need
@@ -70,3 +77,4 @@ router.include_router(api_hubspot.router)
 router.include_router(api_runs.router)
 router.include_router(api_watchlist.router)
 router.include_router(api_review.router)
+router.include_router(api_contacts.router)  # Get email and Get phone (PLAN-V34 T5-3)
