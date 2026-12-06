@@ -2095,6 +2095,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lead-finder/leads/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete leads: move them to the recycle bin
+         * @description One lead, or up to 100 ticked. Each moves to the recycle bin: every list leaves it out (Results with its facets, map and export, Home, Companies, Look-alikes and Reporting), and its card still opens by its id, marked deleted. The rules still read it, so a rejected lead still keeps its company out, and its company isn't researched again within 30 days (to research it again, reset its run). A lead sent to HubSpot stays in HubSpot: `in_hubspot` counts them. A lead deleted before is left alone. Free. Undo sends back `lead_ids` and `deleted_at`. A Viewer gets 403 `viewer_read_only`. One of the leads isn't there: 404 `lead_not_found`. Nothing changes then.
+         */
+        post: operations["delete_leads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lead-finder/leads/delete/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore deleted leads
+         * @description Admins only (403 `admin_only`): these leads come back from the recycle bin, whenever they were deleted, alone or with their run. A lead that isn't deleted is left alone. One of the leads isn't there: 404 `lead_not_found`. Nothing changes then.
+         */
+        post: operations["restore_leads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lead-finder/leads/delete/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo a Delete of leads
+         * @description The leads the Delete made at `deleted_at` come back to every list. A lead deleted at another moment, or not deleted, is left alone, so a second click changes nothing. One of the leads isn't there: 404 `lead_not_found`. Nothing changes then.
+         */
+        post: operations["undo_delete_leads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lead-finder/leads/export": {
         parameters: {
             query?: never;
@@ -2242,7 +2302,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One lead card */
+        /**
+         * One lead card
+         * @description A deleted lead's card still opens (`deleted_at` says when it moved to the recycle bin), so a link to it keeps working. 404 for an unknown lead.
+         */
         get: operations["get_lead"];
         put?: never;
         post?: never;
@@ -2485,7 +2548,7 @@ export interface paths {
         };
         /**
          * The review bar for one run
-         * @description The run's city, its good leads (Pass and Director review), Watch and Drop, the cost and the cost per good lead, and whether HubSpot writing is on. Free.
+         * @description The run's city, its good leads (Pass and Director review), Watch and Drop, the cost and the cost per good lead (none for test spend: a test set run or a reset run), and whether HubSpot writing is on. Free.
          */
         get: operations["get_review"];
         put?: never;
@@ -2530,6 +2593,166 @@ export interface paths {
         get: operations["get_run_options"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lead-finder/runs/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete runs: move them and their leads to the recycle bin
+         * @description One run, or up to 50 ticked. Runs leaves each run out, and every list leaves out its leads, except the leads sent to HubSpot: they stay. The rules still read the leads, so their companies aren't researched again within 30 days (to research them again, reset the run). Each run's cost stays in every total. A run deleted before is left alone. Free. Undo sends back `run_ids` and `deleted_at`. A Viewer gets 403 `viewer_read_only`. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.
+         */
+        post: operations["delete_runs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lead-finder/runs/delete/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What a Delete of these runs would do
+         * @description The numbers for the Delete box: the runs that move to the recycle bin (and those deleted before, left alone), their leads that move with them, of those the test leads, and their leads sent to HubSpot, which stay. Free, and nothing changes. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.
+         */
+        post: operations["preview_delete_runs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lead-finder/runs/delete/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore deleted runs
+         * @description Admins only (403 `admin_only`): these runs come back from the recycle bin, with the leads their Delete moved. A lead deleted on its own stays in the bin. A run that isn't deleted is left alone. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.
+         */
+        post: operations["restore_runs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lead-finder/runs/delete/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo a Delete of runs
+         * @description The runs the Delete made at `deleted_at` come back, with the leads it moved. A run deleted at another moment, or not deleted, is left alone, so a second click changes nothing. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.
+         */
+        post: operations["undo_delete_runs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lead-finder/runs/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset runs, so their companies can be researched again
+         * @description One run, or up to 50 ticked. Each run's untouched leads (status new, not test leads already) become test leads: Results hides them and the rules ignore them, so the next runs can research their companies again, without the old notes. Leads someone watched, rejected or sent stay as they are. The run keeps its cost, as test spend, and shows who reset it and when. A run reset before is left alone. Free in itself, but the website asks first, because later runs may research these companies again. Undo sends back `run_ids` and `reset_at`. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.
+         */
+        post: operations["reset_runs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lead-finder/runs/reset/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What a Reset of these runs would do
+         * @description The numbers for the Reset box: the untouched leads (status new) that become test leads, the leads that stay (sent to HubSpot, rejected or watched), the test leads already, the runs reset before (left alone), and the research cap, the most each company may cost if a later run researches it again. Free, and nothing changes. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.
+         */
+        post: operations["preview_reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lead-finder/runs/reset/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore reset runs
+         * @description Brings back exactly the leads each run's Reset marked, and the runs lose their Reset label. A lead whose company has a newer lead stays a test lead: `stayed_test` says how many. A run that isn't reset is left alone. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.
+         */
+        post: operations["restore_reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lead-finder/runs/reset/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo a Reset
+         * @description Every lead the Reset marked on these runs is a real lead again, and the runs lose their Reset label. Only the Reset made at `reset_at`: a run reset at another moment, or not reset, is left alone, so a second click changes nothing. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.
+         */
+        post: operations["undo_reset"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2908,7 +3131,7 @@ export interface paths {
         };
         /**
          * List runs, newest first
-         * @description `since` and `until` are dates in Australia/Melbourne, the same kind of date as `since` of `GET /runs/summary`. A run is in when the Melbourne day it was created on is on or after `since` and on or before `until`. `offset` can't pass 1000000.
+         * @description `since` and `until` are dates in Australia/Melbourne, the same kind of date as `since` of `GET /runs/summary`. A run is in when the Melbourne day it was created on is on or after `since` and on or before `until`. `offset` can't pass 1000000. A deleted run (PLAN-V34) is left out unless `include_deleted`, which only an Admin may ask for: anyone else gets 403 `admin_only`.
          */
         get: operations["list_runs"];
         put?: never;
@@ -2952,7 +3175,7 @@ export interface paths {
         };
         /**
          * Cost and runs by day
-         * @description For the cost chart. Days without a run are left out. Each day is a date in Australia/Melbourne, by the time the run was created.
+         * @description For the cost chart. Days without a run are left out. Each day is a date in Australia/Melbourne, by the time the run was created. Every run counts, a deleted one too: its cost was spent.
          */
         get: operations["run_summary"];
         put?: never;
@@ -9627,6 +9850,23 @@ export interface components {
             why_now_skipped: ("switched_off" | "drop" | "no_facts" | "budget" | "failed") | null;
         };
         /**
+         * LeadDeleteUndo
+         * @description The Undo of one Delete of leads: its leads and its moment, both from its answer.
+         */
+        LeadDeleteUndo: {
+            /**
+             * Deleted At
+             * Format: date-time
+             * @description The Delete's moment, from its answer, with its time zone. A lead deleted at another moment is left alone.
+             */
+            deleted_at: string;
+            /**
+             * Lead Ids
+             * @description 1 to 100 leads. An id given twice counts once.
+             */
+            lead_ids: string[];
+        };
+        /**
          * LeadDetail
          * @description The full lead card, and what a person has done with the lead.
          */
@@ -9675,6 +9915,11 @@ export interface components {
              * @description Every dampener (Levi's section 5): a fact that lowers the score and never removes the lead. Each is found, not_found (checked, nothing shown) or not_checked, with its strength, evidence, date, link and what could reverse it when found (PLAN-V16 T1-5). Empty for a card made before it.
              */
             dampeners: components["schemas"]["Dampener"][];
+            /**
+             * Deleted At
+             * @description When the lead moved to the recycle bin (PLAN-V34). Lists leave it out but for an admin's Show deleted; the rules still read it. Empty: not deleted.
+             */
+            deleted_at?: string | null;
             /**
              * Dropped
              * @description Facts the source check removed, and why
@@ -9776,6 +10021,11 @@ export interface components {
             /** Reject Reason */
             reject_reason: ("too_small" | "wrong_industry" | "already_talking" | "bad_timing" | "not_a_real_sign" | "other") | null;
             research: components["schemas"]["ResearchCost"];
+            /**
+             * Reset At
+             * @description When a Reset made this lead a test lead (PLAN-V34), so its company can be researched again. Empty for every other lead, a test set's included.
+             */
+            reset_at?: string | null;
             /**
              * Result
              * @enum {string}
@@ -10130,6 +10380,17 @@ export interface components {
             useful_reason?: ("too_small" | "wrong_industry" | "already_talking" | "bad_timing" | "not_a_real_sign" | "past_stage" | "competitor" | "other") | null;
         };
         /**
+         * LeadPick
+         * @description The leads a Delete, or an admin's Restore, acts on: one lead, or up to 100 ticked.
+         */
+        LeadPick: {
+            /**
+             * Lead Ids
+             * @description 1 to 100 leads. An id given twice counts once.
+             */
+            lead_ids: string[];
+        };
+        /**
          * LeadProfile
          * @description The one-page profile of a Tier A lead (Levi's section 9, PLAN-V16 T1-10): what each lead
          *     shows, in one answer. Every value is the saved card's.
@@ -10205,6 +10466,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Deleted At
+             * @description When the lead moved to the recycle bin (PLAN-V34). Lists leave it out but for an admin's Show deleted; the rules still read it. Empty: not deleted.
+             */
+            deleted_at?: string | null;
             /** @description Why the lead is left out (the same object as the card's), or empty */
             excluded?: components["schemas"]["Excluded"] | null;
             /**
@@ -10257,6 +10523,11 @@ export interface components {
              * @description One line: why this result
              */
             reason: string;
+            /**
+             * Reset At
+             * @description When a Reset made this lead a test lead (PLAN-V34), so its company can be researched again. Empty for every other lead, a test set's included.
+             */
+            reset_at?: string | null;
             /**
              * Result
              * @enum {string}
@@ -10342,6 +10613,52 @@ export interface components {
              * @default 180
              */
             within_days: number;
+        };
+        /**
+         * LeadsDeleted
+         * @description What a Delete of leads did. Its Undo sends `lead_ids` and `deleted_at` back.
+         */
+        LeadsDeleted: {
+            /**
+             * Already Deleted
+             * @description Leads deleted before, left alone
+             * @example 0
+             */
+            already_deleted: number;
+            /**
+             * Deleted
+             * @description Leads moved to the recycle bin
+             * @example 5
+             */
+            deleted: number;
+            /**
+             * Deleted At
+             * @description The Delete's moment, on each lead it moved. Empty when every lead was deleted before, so nothing changed.
+             */
+            deleted_at: string | null;
+            /**
+             * In Hubspot
+             * @description Of those, the leads sent to HubSpot: they stay in HubSpot
+             * @example 2
+             */
+            in_hubspot: number;
+            /**
+             * Lead Ids
+             * @description The leads this Delete moved
+             */
+            lead_ids: string[];
+        };
+        /**
+         * LeadsRestored
+         * @description What an Undo or an admin's Restore brought back from the recycle bin.
+         */
+        LeadsRestored: {
+            /**
+             * Restored
+             * @description Leads back in the lists
+             * @example 5
+             */
+            restored: number;
         };
         /**
          * LearnedNameIn
@@ -13399,6 +13716,94 @@ export interface components {
              */
             started: boolean;
         };
+        /**
+         * ResetBack
+         * @description What an Undo or a Restore brought back.
+         */
+        ResetBack: {
+            /**
+             * Restored
+             * @description Leads that are real leads again
+             * @example 12
+             */
+            restored: number;
+            /**
+             * Runs
+             * @description Runs that are no longer reset
+             * @example 1
+             */
+            runs: number;
+            /**
+             * Stayed Test
+             * @description Leads that stayed test leads, because their companies have newer leads. Always 0 for an Undo, which puts every lead back.
+             * @example 1
+             */
+            stayed_test: number;
+        };
+        /**
+         * ResetDone
+         * @description What a Reset did. Its Undo sends `run_ids` and `reset_at` back.
+         */
+        ResetDone: {
+            /**
+             * Already Test
+             * @description Test leads already, like a test set run's: nothing changes
+             * @example 0
+             */
+            already_test: number;
+            /**
+             * Kept In Hubspot
+             * @description Sent to HubSpot
+             * @example 2
+             */
+            kept_in_hubspot: number;
+            /**
+             * Kept Rejected
+             * @description Rejected: they keep their companies out
+             * @example 1
+             */
+            kept_rejected: number;
+            /**
+             * Kept Watched
+             * @description Watched
+             * @example 0
+             */
+            kept_watched: number;
+            /**
+             * Leads Kept
+             * @description Leads that stay as they are: the next three added up
+             * @example 3
+             */
+            leads_kept: number;
+            /**
+             * Leads Reset
+             * @description Untouched leads that become test leads, so the next runs can research their companies again
+             * @example 12
+             */
+            leads_reset: number;
+            /**
+             * Reset At
+             * @description The Reset's moment, on each run and each lead it marked. Empty when every run was reset before, so nothing changed.
+             */
+            reset_at: string | null;
+            /**
+             * Run Ids
+             * @description The runs this Reset marked
+             */
+            run_ids: string[];
+            /**
+             * Runs
+             * @description Runs the Reset marks
+             * @example 1
+             */
+            runs: number;
+            /**
+             * Runs Already Reset
+             * @description Runs reset before, left alone. Restore one first to reset it again.
+             * @example 0
+             */
+            runs_already_reset: number;
+        };
         /** ResetPasswordIn */
         ResetPasswordIn: {
             /**
@@ -13415,6 +13820,83 @@ export interface components {
              * @description The new generated password, returned once here and never kept.
              */
             starting_password: string;
+        };
+        /**
+         * ResetPreview
+         * @description The numbers for the Reset box. Free, and nothing changes.
+         */
+        ResetPreview: {
+            /**
+             * Already Test
+             * @description Test leads already, like a test set run's: nothing changes
+             * @example 0
+             */
+            already_test: number;
+            /**
+             * Kept In Hubspot
+             * @description Sent to HubSpot
+             * @example 2
+             */
+            kept_in_hubspot: number;
+            /**
+             * Kept Rejected
+             * @description Rejected: they keep their companies out
+             * @example 1
+             */
+            kept_rejected: number;
+            /**
+             * Kept Watched
+             * @description Watched
+             * @example 0
+             */
+            kept_watched: number;
+            /**
+             * Leads Kept
+             * @description Leads that stay as they are: the next three added up
+             * @example 3
+             */
+            leads_kept: number;
+            /**
+             * Leads Reset
+             * @description Untouched leads that become test leads, so the next runs can research their companies again
+             * @example 12
+             */
+            leads_reset: number;
+            /**
+             * Research Cap Usd
+             * @description The most one company's research costs (the company cap in the settings): each company of a reset lead may be researched again at up to this
+             * @example 2.50
+             */
+            research_cap_usd: string;
+            /**
+             * Runs
+             * @description Runs the Reset marks
+             * @example 1
+             */
+            runs: number;
+            /**
+             * Runs Already Reset
+             * @description Runs reset before, left alone. Restore one first to reset it again.
+             * @example 0
+             */
+            runs_already_reset: number;
+        };
+        /**
+         * ResetUndo
+         * @description The Undo of one Reset: its runs and its moment, both from the Reset's answer.
+         */
+        ResetUndo: {
+            /**
+             * Reset At
+             * Format: date-time
+             * @description The Reset's moment, from its answer, with its time zone. A run reset at another moment (before, or again since) is left alone.
+             */
+            reset_at: string;
+            /**
+             * Run Ids
+             * @description The Lead Finder runs, 1 to 50. An id given twice counts once.
+             */
+            run_ids: string[];
         };
         /**
          * ReviewAction
@@ -13580,7 +14062,7 @@ export interface components {
             cities: string[];
             /**
              * Cost Per Good Lead Usd
-             * @description The run's cost shared over its good leads. Empty when there are none.
+             * @description The run's cost shared over its good leads. Empty when there are none, and when its cost is test spend.
              */
             cost_per_good_lead_usd: string | null;
             /** Cost Usd */
@@ -13614,6 +14096,11 @@ export interface components {
              * @enum {string}
              */
             status: "queued" | "running" | "done" | "failed" | "cancelled" | "interrupted";
+            /**
+             * Test Spend
+             * @description Its cost is test spend (PLAN-V34 choice 3): a test set run, or a reset run. Every total keeps it; cost per good lead counts neither kind.
+             */
+            test_spend?: boolean;
             /** Watch */
             watch: number;
         };
@@ -14247,6 +14734,60 @@ export interface components {
             };
         };
         /**
+         * RunDeletePreview
+         * @description The numbers for the Delete box: "Delete this run and its 14 leads?" Free; nothing
+         *     changes.
+         */
+        RunDeletePreview: {
+            /**
+             * Leads
+             * @description Their leads that move to the recycle bin with them: every lead but those sent to HubSpot, and but those deleted before
+             * @example 14
+             */
+            leads: number;
+            /**
+             * Leads In Hubspot
+             * @description Their leads sent to HubSpot: they stay, in the lists and in HubSpot
+             * @example 2
+             */
+            leads_in_hubspot: number;
+            /**
+             * Leads Test
+             * @description Of `leads`, the test leads (a Reset's or a test set's): lists hide them already, but for Show reset leads
+             * @example 0
+             */
+            leads_test: number;
+            /**
+             * Runs
+             * @description Runs that move to the recycle bin
+             * @example 1
+             */
+            runs: number;
+            /**
+             * Runs Already Deleted
+             * @description Runs deleted before, left alone
+             * @example 0
+             */
+            runs_already_deleted: number;
+        };
+        /**
+         * RunDeleteUndo
+         * @description The Undo of one Delete of runs: its runs and its moment, both from its answer.
+         */
+        RunDeleteUndo: {
+            /**
+             * Deleted At
+             * Format: date-time
+             * @description The Delete's moment, from its answer, with its time zone. A run deleted at another moment is left alone.
+             */
+            deleted_at: string;
+            /**
+             * Run Ids
+             * @description The Lead Finder runs, 1 to 50. An id given twice counts once.
+             */
+            run_ids: string[];
+        };
+        /**
          * RunEstimate
          * @description What a run would cost. An invalid body is a normal answer with `valid` false.
          */
@@ -14461,6 +15002,16 @@ export interface components {
              */
             created_at: string;
             /**
+             * Deleted At
+             * @description When it moved to the recycle bin (PLAN-V34), with its leads but those sent to HubSpot. Runs leaves it out but for an admin's Show deleted. Its cost stays in every total. Empty: not deleted.
+             */
+            deleted_at?: string | null;
+            /**
+             * Deleted By Name
+             * @description Who deleted it. Empty when nobody was signed in, or once that account is removed.
+             */
+            deleted_by_name?: string | null;
+            /**
              * Error
              * @description What went wrong, in plain words. Never a trace.
              */
@@ -14508,6 +15059,16 @@ export interface components {
             };
             /** Prompt Versions */
             prompt_versions: string;
+            /**
+             * Reset At
+             * @description When a Reset made the run's untouched leads test leads, so their companies can be researched again (PLAN-V34). Its cost counts as test spend. Empty: never reset, or restored.
+             */
+            reset_at?: string | null;
+            /**
+             * Reset By Name
+             * @description Who reset it, for the label (Reset 6 Dec by Jo Sample). Empty when nobody was signed in, or once that account is removed.
+             */
+            reset_by_name?: string | null;
             /** Rules Version */
             rules_version: string;
             /**
@@ -14528,6 +15089,11 @@ export interface components {
              */
             stop_reason: string | null;
             /**
+             * Test Spend
+             * @description Its cost is test spend (PLAN-V34 choice 3): a test set run, or a reset run. Every total keeps it, and Runs and cost shows it on its own line; cost per good lead counts neither kind.
+             */
+            readonly test_spend?: boolean;
+            /**
              * Waiting Ahead
              * @description While it waits over a second for Claude: how many requests are ahead of it in its lane (PLAN-V26). Only `GET /runs/{run_id}` fills it.
              */
@@ -14541,6 +15107,17 @@ export interface components {
             items: components["schemas"]["RunOut"][];
             /** Total */
             total: number;
+        };
+        /**
+         * RunPick
+         * @description The runs a Reset, or a Restore, acts on: one run, or up to 50 ticked on Runs (choice 7).
+         */
+        RunPick: {
+            /**
+             * Run Ids
+             * @description The Lead Finder runs, 1 to 50. An id given twice counts once.
+             */
+            run_ids: string[];
         };
         /** RunProblemData */
         RunProblemData: {
@@ -14636,10 +15213,23 @@ export interface components {
              * @description The first day counted (Australia/Melbourne)
              */
             since: string;
-            /** Total Cost Usd */
+            /**
+             * Total Cost Usd
+             * @description Every run's cost, the test spend's and a deleted run's included
+             */
             total_cost_usd: string;
             /** Total Runs */
             total_runs: number;
+            /**
+             * Total Test Cost Usd
+             * @description Of `total_cost_usd`, the test spend (PLAN-V34): test set runs and reset runs. 0 when there were none.
+             */
+            total_test_cost_usd?: string;
+            /**
+             * Total Test Runs
+             * @description Of `total_runs`, the test set and reset runs. 0 when there were none.
+             */
+            total_test_runs?: number;
         };
         /**
          * RunSummaryDay
@@ -14654,6 +15244,80 @@ export interface components {
              */
             date: string;
             /** Runs */
+            runs: number;
+            /**
+             * Test Cost Usd
+             * @description Of `cost_usd`, the test spend (PLAN-V34 choice 3): the cost of the test set runs and the reset runs. Cost per good lead leaves it out, with those runs' good leads. 0 when the day had none.
+             */
+            test_cost_usd?: string;
+            /**
+             * Test Runs
+             * @description Of `runs`, the test set runs and the reset runs. 0 when the day had none.
+             */
+            test_runs?: number;
+        };
+        /**
+         * RunsDeleted
+         * @description What a Delete of runs did. Its Undo sends `run_ids` and `deleted_at` back.
+         */
+        RunsDeleted: {
+            /**
+             * Deleted At
+             * @description The Delete's moment, on each run and lead it moved. Empty when every run was deleted before, so nothing changed.
+             */
+            deleted_at: string | null;
+            /**
+             * Leads
+             * @description Their leads that move to the recycle bin with them: every lead but those sent to HubSpot, and but those deleted before
+             * @example 14
+             */
+            leads: number;
+            /**
+             * Leads In Hubspot
+             * @description Their leads sent to HubSpot: they stay, in the lists and in HubSpot
+             * @example 2
+             */
+            leads_in_hubspot: number;
+            /**
+             * Leads Test
+             * @description Of `leads`, the test leads (a Reset's or a test set's): lists hide them already, but for Show reset leads
+             * @example 0
+             */
+            leads_test: number;
+            /**
+             * Run Ids
+             * @description The runs this Delete moved
+             */
+            run_ids: string[];
+            /**
+             * Runs
+             * @description Runs that move to the recycle bin
+             * @example 1
+             */
+            runs: number;
+            /**
+             * Runs Already Deleted
+             * @description Runs deleted before, left alone
+             * @example 0
+             */
+            runs_already_deleted: number;
+        };
+        /**
+         * RunsRestored
+         * @description What an Undo or an admin's Restore brought back from the recycle bin.
+         */
+        RunsRestored: {
+            /**
+             * Leads
+             * @description Their leads back in the lists: the ones that run's Delete moved
+             * @example 14
+             */
+            leads: number;
+            /**
+             * Runs
+             * @description Runs back in the lists
+             * @example 1
+             */
             runs: number;
         };
         /** ScheduleCheckOut */
@@ -32777,6 +33441,8 @@ export interface operations {
                 has_property?: boolean | null;
                 /** @description true: only leads left out by an exclusion that nobody overrode. false: the others. */
                 excluded?: boolean | null;
+                /** @description Admins only (anyone else gets 403 `admin_only`): include the leads in the recycle bin (PLAN-V34), each with its `deleted_at`. A deleted lead and the others of its company are counted apart, so this adds rows and hides none. */
+                include_deleted?: boolean;
             };
             header?: never;
             path?: never;
@@ -32791,6 +33457,375 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LeadPage"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_leads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadPick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadsDeleted"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    restore_leads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadPick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadsRestored"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    undo_delete_leads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadDeleteUndo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadsRestored"];
                 };
             };
             /** @description The request can't be understood */
@@ -32945,6 +33980,8 @@ export interface operations {
                 has_property?: boolean | null;
                 /** @description true: only leads left out by an exclusion that nobody overrode. false: the others. */
                 excluded?: boolean | null;
+                /** @description Admins only (anyone else gets 403 `admin_only`): include the leads in the recycle bin (PLAN-V34), each with its `deleted_at`. A deleted lead and the others of its company are counted apart, so this adds rows and hides none. */
+                include_deleted?: boolean;
             };
             header?: never;
             path?: never;
@@ -33112,6 +34149,8 @@ export interface operations {
                 has_property?: boolean | null;
                 /** @description true: only leads left out by an exclusion that nobody overrode. false: the others. */
                 excluded?: boolean | null;
+                /** @description Admins only (anyone else gets 403 `admin_only`): include the leads in the recycle bin (PLAN-V34), each with its `deleted_at`. A deleted lead and the others of its company are counted apart, so this adds rows and hides none. */
+                include_deleted?: boolean;
             };
             header?: never;
             path?: never;
@@ -33523,6 +34562,8 @@ export interface operations {
                 has_property?: boolean | null;
                 /** @description true: only leads left out by an exclusion that nobody overrode. false: the others. */
                 excluded?: boolean | null;
+                /** @description Admins only (anyone else gets 403 `admin_only`): include the leads in the recycle bin (PLAN-V34), each with its `deleted_at`. A deleted lead and the others of its company are counted apart, so this adds rows and hides none. */
+                include_deleted?: boolean;
             };
             header?: never;
             path?: never;
@@ -33688,6 +34729,8 @@ export interface operations {
                 has_property?: boolean | null;
                 /** @description true: only leads left out by an exclusion that nobody overrode. false: the others. */
                 excluded?: boolean | null;
+                /** @description Admins only (anyone else gets 403 `admin_only`): include the leads in the recycle bin (PLAN-V34), each with its `deleted_at`. A deleted lead and the others of its company are counted apart, so this adds rows and hides none. */
+                include_deleted?: boolean;
             };
             header?: never;
             path?: never;
@@ -35774,6 +36817,990 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunOptions"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    delete_runs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunPick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsDeleted"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    preview_delete_runs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunPick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunDeletePreview"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    restore_runs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunPick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsRestored"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    undo_delete_runs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunDeleteUndo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsRestored"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    reset_runs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunPick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetDone"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    preview_reset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunPick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetPreview"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    restore_reset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunPick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetBack"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    undo_reset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetUndo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetBack"];
                 };
             };
             /** @description The request can't be understood */
@@ -38353,6 +40380,8 @@ export interface operations {
                 until?: string | null;
                 limit?: number;
                 offset?: number;
+                /** @description Admins only: include the runs in the recycle bin */
+                include_deleted?: boolean;
             };
             header?: never;
             path?: never;

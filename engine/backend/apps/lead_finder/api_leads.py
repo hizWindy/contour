@@ -4,11 +4,15 @@ Feedback is the status, a note and the mark: Would call or Wouldn't call with a 
 `PATCH /leads/{lead_id}` from the card and from a Results row, and counted by `/leads/marks`
 (PLAN-V29 T1-4).
 
+Delete (PLAN-V34 T1-3) moves leads to the recycle bin, and its Undo and an admin's Restore bring
+them back (`recycle.py`). Every list leaves a deleted lead out; `include_deleted` (Show deleted)
+is for admins only.
+
 Each route checks its request and calls `lead_store` (the leads table) or `similar`
 (look-alikes). The filters are explained once, in `LeadFilters` below.
 
-`/leads/export`, `/leads/facets`, `/leads/map` and `/leads/marks` are declared BEFORE
-`/leads/{lead_id}`, or the id route would swallow them and answer 422.
+`/leads/export`, `/leads/facets`, `/leads/map`, `/leads/marks` and `/leads/delete...` are declared
+BEFORE `/leads/{lead_id}`, or the id route would swallow them and answer 422.
 """
 
 import uuid
@@ -19,7 +23,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Response
 
-from apps.lead_finder import lead_store, override
+from apps.lead_finder import lead_store, override, recycle
 from apps.lead_finder.context import Origin
 from apps.lead_finder.hubspot_pick import pick_match
 from apps.lead_finder.lead_store import SORT_COLUMNS, lead_conditions, newest_only
@@ -28,13 +32,17 @@ from apps.lead_finder.schemas import (
     CityGroupFilter,
     HubSpotPick,
     HubSpotStatus,
+    LeadDeleteUndo,
     LeadDetail,
     LeadFacets,
     LeadMarkCounts,
     LeadPage,
     LeadPatch,
+    LeadPick,
     LeadProfile,
+    LeadsDeleted,
     LeadSort,
+    LeadsRestored,
     LeadStatus,
     MapOut,
     RejectReasonCounts,
@@ -43,10 +51,11 @@ from apps.lead_finder.schemas import (
 )
 from apps.lead_finder.scoring import Confidence, TierFilter
 from apps.lead_finder.similar import similar_for
-from core.api.access import SignedInDep, need
+from core.api.access import SignedInDep, check_include_deleted, need
 from core.api.deps import EmbedderDep, SessionDep
 from core.api.errors import Problem
 from core.api.models import INT32_MAX, OFFSET_MAX, SafeText
+from core.api.signin import AdminDep, NowDep
 from core.prefs.service import effective_settings
 
 MELBOURNE = ZoneInfo("Australia/Melbourne")
@@ -147,6 +156,14 @@ class LeadFilters(lead_store.LeadFilters):
             "false: the others."
         ),
     ] = None
+    include_deleted: Annotated[
+        bool,
+        Query(
+            description="Admins only (anyone else gets 403 `admin_only`): include the leads in "
+            "the recycle bin (PLAN-V34), each with its `deleted_at`. A deleted lead and the "
+            "others of its company are counted apart, so this adds rows and hides none."
+        ),
+    ] = False
 
     def __post_init__(self) -> None:
         # Results shows every lead but a Discard by default (PLAN-V21 T2-4), so the leads judged
@@ -158,7 +175,15 @@ class LeadFilters(lead_store.LeadFilters):
 
 
 DEFAULT_TIERS: tuple[TierFilter, ...] = ("A", "B", "C", "none")
-Filters = Annotated[LeadFilters, Depends()]
+
+
+async def _filters(filters: Annotated[LeadFilters, Depends()], auth: SignedInDep) -> LeadFilters:
+    """The filters, once `include_deleted` is checked: only an admin sees the recycle bin."""
+    check_include_deleted(auth, filters.include_deleted)
+    return filters
+
+
+Filters = Annotated[LeadFilters, Depends(_filters)]
 SortParam = Annotated[LeadSort, Query(description="The column to sort by")]
 OrderParam = Annotated[SortOrder, Query()]
 LimitParam = Annotated[int, Query(ge=1, le=200)]
@@ -293,6 +318,64 @@ async def reject_reasons(
     return await lead_store.reject_reason_counts(session, days)
 
 
+# Delete and its Undo: anyone who may Watch and Reject (choice 10). Restore also needs `AdminDep`.
+DELETES = [Depends(need("lead_finder.results", write=True))]
+LEAD_ERRORS = "One of the leads isn't there: 404 `lead_not_found`. Nothing changes then."
+
+
+@router.post(
+    "/delete",
+    response_model=LeadsDeleted,
+    dependencies=DELETES,
+    summary="Delete leads: move them to the recycle bin",
+    description=(
+        "One lead, or up to 100 ticked. Each moves to the recycle bin: every list leaves it out "
+        "(Results with its facets, map and export, Home, Companies, Look-alikes and Reporting), "
+        "and its card still opens by its id, marked deleted. The rules still read it, so a "
+        "rejected lead still keeps its company out, and its company isn't researched again "
+        "within 30 days (to research it again, reset its run). A lead sent to HubSpot stays in "
+        "HubSpot: `in_hubspot` counts them. A lead deleted before is left alone. Free. Undo "
+        "sends back `lead_ids` and `deleted_at`. A Viewer gets 403 `viewer_read_only`. "
+        + LEAD_ERRORS
+    ),
+)
+async def delete_leads(
+    body: LeadPick, session: SessionDep, auth: SignedInDep, now: NowDep
+) -> LeadsDeleted:
+    by = auth.user.id if auth is not None else None
+    return await recycle.delete_leads(session, body.lead_ids, by=by, now=now)
+
+
+@router.post(
+    "/delete/undo",
+    response_model=LeadsRestored,
+    dependencies=DELETES,
+    summary="Undo a Delete of leads",
+    description=(
+        "The leads the Delete made at `deleted_at` come back to every list. A lead deleted at "
+        "another moment, or not deleted, is left alone, so a second click changes nothing. "
+        + LEAD_ERRORS
+    ),
+)
+async def undo_delete_leads(body: LeadDeleteUndo, session: SessionDep) -> LeadsRestored:
+    return await recycle.undo_leads(session, body.lead_ids, body.deleted_at)
+
+
+@router.post(
+    "/delete/restore",
+    response_model=LeadsRestored,
+    dependencies=DELETES,
+    summary="Restore deleted leads",
+    description=(
+        "Admins only (403 `admin_only`): these leads come back from the recycle bin, whenever "
+        "they were deleted, alone or with their run. A lead that isn't deleted is left alone. "
+        + LEAD_ERRORS
+    ),
+)
+async def restore_leads(body: LeadPick, session: SessionDep, auth: AdminDep) -> LeadsRestored:
+    return await recycle.restore_leads(session, body.lead_ids)
+
+
 @router.get(
     "/{lead_id}/profile",
     response_model=LeadProfile,
@@ -318,6 +401,10 @@ async def get_profile(session: SessionDep, lead_id: uuid.UUID) -> LeadProfile:
     response_model=LeadDetail,
     dependencies=[Depends(need("lead_finder.results"))],
     summary="One lead card",
+    description=(
+        "A deleted lead's card still opens (`deleted_at` says when it moved to the recycle "
+        "bin), so a link to it keeps working. 404 for an unknown lead."
+    ),
 )
 async def get_lead(lead_id: uuid.UUID, session: SessionDep) -> LeadDetail:
     detail = await lead_store.get_detail(session, lead_id)

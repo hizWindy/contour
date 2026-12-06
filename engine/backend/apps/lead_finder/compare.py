@@ -68,7 +68,8 @@ async def measure(
         if not first:
             first.append(time.monotonic() - started)
 
-    context = ResearchContext(on_finding=found, deep=kind == "deep")
+    # The test set's companies: their leads are test leads (PLAN-V34 choice 12)
+    context = ResearchContext(on_finding=found, deep=kind == "deep", is_test=True)
     card = await research_company(
         session, embedder, claude, rules, settings, request, context=context
     )

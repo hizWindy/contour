@@ -67,6 +67,8 @@ ROW_FIELDS = {
     "run_id",
     "origin",
     "is_test",
+    "reset_at",  # PLAN-V34 T1-2
+    "deleted_at",  # PLAN-V34 T1-3
     "useful",
     "useful_reason",  # PLAN-V29 T1-4
     "note",
@@ -83,7 +85,16 @@ ROW_FIELDS = {
 def test_the_fixed_paths_come_before_the_id_path() -> None:
     paths = [route.path for route in api_routes(create_app())]
     id_path = "/api/v1/lead-finder/leads/{lead_id}"
-    for fixed in ("/leads/export", "/leads/facets", "/leads/map", "/leads/marks"):
+    fixed_paths = (
+        "/leads/export",
+        "/leads/facets",
+        "/leads/map",
+        "/leads/marks",
+        "/leads/delete",  # PLAN-V34 T1-3, with its Undo and Restore
+        "/leads/delete/undo",
+        "/leads/delete/restore",
+    )
+    for fixed in fixed_paths:
         full = f"/api/v1/lead-finder{fixed}"
         assert paths.index(full) < paths.index(id_path), fixed
 

@@ -197,9 +197,10 @@ async def report_of_testset(
 async def list_testset_runs(
     session: AsyncSession, limit: int = 50, offset: int = 0, testset: TestSet | None = None
 ) -> TestPage:
-    """One summary for each test set run, newest first."""
+    """One summary for each test set run, newest first. A deleted run (PLAN-V34) is left out; its
+    report still opens by its id."""
     chosen = testset or load_testset()
-    where = (Run.app == APP, Run.mode == MODE)
+    where = (Run.app == APP, Run.mode == MODE, Run.deleted_at.is_(None))
     total = await session.scalar(select(func.count()).select_from(Run).where(*where)) or 0
     runs = await session.scalars(
         select(Run)

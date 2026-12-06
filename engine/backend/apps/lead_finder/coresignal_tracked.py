@@ -1,7 +1,8 @@
 """The Lead Finder's companies for Core Signal's monthly tracking (PLAN-V30 choice 15, T2-3),
 through `AppSpec.coresignal_tracked` (core/coresignal/tracked.py).
 
-**Open leads** (TBC with Levi, L4): each company's newest research, not from the test set, with a
+**Open leads** (TBC with Levi, L4): each company's newest research, not from the test set and not
+deleted (PLAN-V34 T1-3: the newest of its leads that aren't in the recycle bin), with a
 website, still open (new or watching: not rejected, not sent to HubSpot), not a Drop, and either
 tier A or B, or a Watch (the result Watch, or a lead a person put on watch). Tier A reads first,
 then B, then Watch.
@@ -42,7 +43,7 @@ async def tracked_leads(session: AsyncSession) -> list[TrackedCompany]:
             Lead.hubspot_id,
             Lead.hubspot_status,
         )
-        .where(Lead.is_test.is_(False))
+        .where(Lead.is_test.is_(False), Lead.deleted_at.is_(None))
         .ext(distinct_on(Lead.company_key))
         .order_by(Lead.company_key, Lead.created_at.desc(), Lead.id)
         .subquery("newest")

@@ -188,6 +188,7 @@ async def test_the_list_route_passes_every_filter_on(
             ("until", "2026-04-06"),
             ("limit", "10"),
             ("offset", "5"),
+            ("include_deleted", "true"),  # PLAN-V34 T1-3: open while sign-in is off
         ],
     )
     assert response.status_code == 200
@@ -205,6 +206,7 @@ async def test_the_list_route_passes_every_filter_on(
                 "until": date(2026, 4, 6),
                 "limit": 10,
                 "offset": 5,
+                "include_deleted": True,
             },
         )
     ]
@@ -224,6 +226,7 @@ async def test_the_list_route_defaults(client: httpx.AsyncClient, manager: FakeM
                 "until": None,
                 "limit": 50,
                 "offset": 0,
+                "include_deleted": False,  # the recycle bin stays out
             },
         )
     ]

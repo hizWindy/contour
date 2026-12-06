@@ -12,7 +12,9 @@
   its state (`growth_state`): a HubSpot company that waits for Levi's OK is none, not failed.
 
 The Companies page asks for these only for people with the Lead Finder tick. Test-set leads never
-show.
+show, and neither do deleted leads (PLAN-V34 T1-3): the newest research of a company is its newest
+lead that isn't deleted. The Assistant's recent card and the report by a lead's id still read a
+deleted lead, as the rules do: its research was paid for, and a link to it keeps working.
 
 - **The Assistant's research** (PLAN-V27 Part 4, `RESEARCH`): the newest card of a company since a
   day (by its HubSpot id, its key or the lead asked for), and the params of a `company` run of one
@@ -123,7 +125,7 @@ def lead_only() -> AnySelect:
             Lead.status,
             Lead.hubspot_id,
         )
-        .where(Lead.is_test.is_(False))
+        .where(Lead.is_test.is_(False), Lead.deleted_at.is_(None))
         .ext(distinct_on(Lead.company_key))
         .order_by(Lead.company_key, Lead.created_at.desc(), Lead.id)
         .subquery("newest")
@@ -155,7 +157,7 @@ def by_hubspot() -> AnySelect:
             Lead.score.label("score"),
             Lead.created_at.label("found_at"),
         )
-        .where(Lead.hubspot_id.is_not(None), Lead.is_test.is_(False))
+        .where(Lead.hubspot_id.is_not(None), Lead.is_test.is_(False), Lead.deleted_at.is_(None))
         .ext(distinct_on(Lead.hubspot_id))
         .order_by(Lead.hubspot_id, Lead.created_at.desc(), Lead.id)
     )
@@ -198,8 +200,9 @@ def _sign(
 async def detail(
     session: AsyncSession, hubspot_id: str | None, lead_id: uuid.UUID | None
 ) -> CompanyLeadInfo | None:
-    """The newest research of the company (or the lead asked for), or None."""
-    statement = select(Lead).where(Lead.is_test.is_(False))
+    """The newest research of the company (or the lead asked for), or None. A deleted lead is
+    passed over, so call prep never reads it."""
+    statement = select(Lead).where(Lead.is_test.is_(False), Lead.deleted_at.is_(None))
     if lead_id is not None:
         statement = statement.where(Lead.id == lead_id)
     elif hubspot_id is not None:

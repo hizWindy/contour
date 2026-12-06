@@ -79,7 +79,9 @@ class ResearchContext:
     run_id: uuid.UUID | None = None  # None when no run asked (the research endpoint, the CLI)
     origin: Origin = "typed"
     hubspot_id: str | None = None  # set by the watchlist: the company is already known
-    is_test: bool = False  # a company from the test set
+    # A company from the test set: a test set run's, or the command line's (PLAN-V34 choice 12).
+    # Its lead is a test lead, which Results hides and the rules ignore.
+    is_test: bool = False
     signals: tuple[Signal, ...] = ()  # found by discovery. Saved to memory before research.
     on_reply: OnReply | None = None  # the run's live totals, updated as each reply arrives
     models: StepModels = StepModels()
