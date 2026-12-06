@@ -8,13 +8,15 @@
  * - **Reject:** asks why (PLAN-V9 D1).
  * - **Watch.**
  * - **Delete** (PLAN-V34 choice 9): one lead goes at once, with Undo in its toast. Many leads get
- *   one box first, with how many are in HubSpot (they stay there), then Undo.
+ *   one box first, with how many are in HubSpot (they stay there), then Undo. Either way the focus
+ *   goes to the line that says how many are ticked, as the ticks clear (the T1-6 check found it
+ *   on the page's body).
  *
  * The bar also says what the run found: its city, good leads, Watch and Drop, and the cost of each
  * good lead. A test set run or a reset run has none: it's test spend (PLAN-V34 choice 3).
  */
 import { Bookmark, Send, Trash2, XCircle } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useReview, useReviewSend, useReviewStatus, type ReviewResult } from '@/api/hooks'
 import { useCanWrite } from '@/auth/can'
@@ -25,6 +27,7 @@ import { formatNumber, pluralise } from '@/lib/format'
 import { toastProblem } from '@/lib/problems'
 import { RejectDialog } from '../reject-reasons'
 import { DeleteLeadsBox } from '../reset-delete/boxes'
+import { keepFocus } from '../reset-delete/focus'
 import { useLeadActions } from '../reset-delete/use-actions'
 import { DELETE, NO_PER_GOOD_FOR_TEST_SPEND } from '../reset-delete/words'
 import { PageTick, type Tick } from './company-cell'
@@ -72,6 +75,9 @@ export function ReviewBar({
   const leads = useLeadActions()
   const [rejecting, setRejecting] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  // How many are ticked: the focus lands here after a Delete, which clears the ticks.
+  const tickedLine = useRef<HTMLSpanElement>(null)
+  const afterDelete = (): (HTMLElement | null)[] => [tickedLine.current]
   const busy = status.isPending || send.isPending || leads.pending
   const none = selected.length === 0
   const data = review.data
@@ -119,7 +125,12 @@ export function ReviewBar({
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <span className="flex items-center gap-3">
             <PageTick tick={tick} />
-            <span className="font-semibold tabular-nums" aria-live="polite">
+            <span
+              ref={tickedLine}
+              tabIndex={-1}
+              className="rounded-sm font-semibold tabular-nums"
+              aria-live="polite"
+            >
               {none ? 'No lead ticked' : `${pluralise(selected.length, 'lead')} ticked`}
             </span>
           </span>
@@ -185,6 +196,7 @@ export function ReviewBar({
               onClick={() => {
                 // One lead goes at once, with Undo; many ask first (choice 9).
                 if (selected.length === 1) {
+                  keepFocus(afterDelete)
                   leads.remove(selected, () => {
                     onDone(selected)
                   })
@@ -213,6 +225,7 @@ export function ReviewBar({
         onDone={() => {
           onDone(selected)
         }}
+        focusAfter={afterDelete}
       />
       <RejectDialog
         open={rejecting}

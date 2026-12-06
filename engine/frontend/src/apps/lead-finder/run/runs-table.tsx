@@ -7,14 +7,16 @@
  * runs, then "Reset 3 runs" or "Delete": one box for all of them, with the numbers from a preview,
  * then Undo in the toast. A run that is still going can't be ticked, and says why. A reset run
  * shows "Reset 6 Dec by Jo Sample" with Restore. Admins see deleted runs with "Show deleted", each
- * marked "Deleted" with Restore. A Viewer sees the table alone.
+ * marked "Deleted" with Restore. A Viewer sees the table alone. After a change the focus goes to
+ * the bar's line, which says what is ticked, and after a row's Restore to the row's run (the T1-6
+ * check found it on the page's body).
  *
  * Test spend (choice 3): a test set run's or a reset run's cost per good lead says "Test spend",
  * because cost per good lead leaves it out. Its cost stays in the Cost column.
  */
 import { createColumnHelper } from '@tanstack/react-table'
 import { ListChecks, RotateCcw, Trash2 } from 'lucide-react'
-import { createContext, useContext, useMemo, useState } from 'react'
+import { createContext, useContext, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useRuns } from '@/api/hooks'
 import type { Run } from '@/api/types'
@@ -31,6 +33,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { formatDateTime, formatNumber, shortId } from '@/lib/format'
 import { RUN_MODE_LABELS } from '@/lib/labels'
+import { cn } from '@/lib/utils'
 import { costPerGoodLead, goodLeads, NO_GOOD_LEADS } from '../good-leads-data'
 import { DeleteRunsBox, ResetBox } from '../reset-delete/boxes'
 import { RunMarks } from '../reset-delete/run-marks'
@@ -121,15 +124,31 @@ function RowTick({ run }: { run: Run }) {
   )
 }
 
-function Marks({ run }: { run: Run }) {
+/** When the run started, which opens it, with its marks. A Restore leaves the focus on the run. */
+function Started({ run }: { run: Run }) {
   const { canChange, canRestoreDeleted } = useContext(RowsContext)
+  const link = useRef<HTMLAnchorElement>(null)
   return (
-    <RunMarks
-      run={run}
-      name={nameOf(run)}
-      canChange={canChange}
-      canRestoreDeleted={canRestoreDeleted}
-    />
+    <span className="flex items-start gap-3">
+      <RowTick run={run} />
+      <span className="flex flex-col items-start gap-1">
+        <Link
+          ref={link}
+          to={`/runs/${run.id}`}
+          className="font-semibold underline-offset-4 hover:underline"
+        >
+          {formatDateTime(run.created_at)}
+        </Link>
+        {run.schedule_id ? <ScheduledMark /> : null}
+        <RunMarks
+          run={run}
+          name={nameOf(run)}
+          canChange={canChange}
+          canRestoreDeleted={canRestoreDeleted}
+          focusAfter={() => [link.current]}
+        />
+      </span>
+    </span>
   )
 }
 
@@ -139,21 +158,7 @@ const columns = [
     header: 'Started',
     enableSorting: false,
     meta: { headStart: <PageTick /> },
-    cell: (info) => (
-      <span className="flex items-start gap-3">
-        <RowTick run={info.row.original} />
-        <span className="flex flex-col items-start gap-1">
-          <Link
-            to={`/runs/${info.row.original.id}`}
-            className="font-semibold underline-offset-4 hover:underline"
-          >
-            {formatDateTime(info.getValue())}
-          </Link>
-          {info.row.original.schedule_id ? <ScheduledMark /> : null}
-          <Marks run={info.row.original} />
-        </span>
-      </span>
-    ),
+    cell: (info) => <Started run={info.row.original} />,
   }),
   help.accessor('id', {
     header: 'Run',
@@ -228,6 +233,9 @@ function TickBar({
   isAdmin: boolean
 }) {
   const [box, setBox] = useState<'reset' | 'delete' | null>(null)
+  // The bar's line: the focus lands here after a change, which clears the ticks.
+  const status = useRef<HTMLSpanElement>(null)
+  const focusAfter = (): (HTMLElement | null)[] => [status.current]
   const count = ticked.length
   const none = count === 0
   return (
@@ -239,10 +247,13 @@ function TickBar({
           className="flex min-h-9 flex-wrap items-center gap-2"
         >
           <span
+            ref={status}
+            tabIndex={-1}
             aria-live="polite"
-            className={
-              none ? 'text-ui text-muted-foreground' : 'text-ui font-semibold tabular-nums'
-            }
+            className={cn(
+              'rounded-sm text-ui',
+              none ? 'text-muted-foreground' : 'font-semibold tabular-nums',
+            )}
           >
             {none ? TICK_RUNS : runsTickedWords(count)}
           </span>
@@ -280,6 +291,7 @@ function TickBar({
               setBox(open ? 'reset' : null)
             }}
             onDone={onClear}
+            focusAfter={focusAfter}
           />
           <DeleteRunsBox
             runIds={ticked}
@@ -288,6 +300,7 @@ function TickBar({
               setBox(open ? 'delete' : null)
             }}
             onDone={onClear}
+            focusAfter={focusAfter}
           />
         </div>
       ) : null}

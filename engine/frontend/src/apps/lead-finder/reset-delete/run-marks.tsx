@@ -5,12 +5,13 @@
  * word, as Scheduled is: colour is saved for results.
  *
  * In a table row, Restore stops the row's own click, which would open the run. It sends once at a
- * time (`useOnce`).
+ * time (`useOnce`), and its mark goes once it is done, so the focus goes to `focusAfter`.
  */
 import { RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import type { Run } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import type { FocusTargets } from './focus'
 import { useRunActions } from './use-actions'
 import { useOnce } from './use-once'
 import { DELETED, resetLabel, RESTORE, restoreDeletedLabel, restoreResetLabel } from './words'
@@ -76,12 +77,15 @@ export function RunMarks({
   name,
   canChange,
   canRestoreDeleted,
+  focusAfter,
 }: {
   run: Pick<Run, 'id' | 'reset_at' | 'reset_by_name' | 'deleted_at'>
   /** How the Restore buttons name the run, like "the run of 6 Dec, 9:14 am". */
   name: string
   canChange: boolean
   canRestoreDeleted: boolean
+  /** Where the focus goes after a Restore, as its button goes: the row's run. */
+  focusAfter?: FocusTargets
 }) {
   const actions = useRunActions()
   const once = useOnce()
@@ -96,7 +100,7 @@ export function RunMarks({
               label={restoreDeletedLabel(name)}
               busy={once.busy}
               onRestore={() => {
-                once.run(() => actions.restore([run.id]))
+                once.run(() => actions.restore([run.id]), focusAfter)
               }}
             />
           ) : null}
@@ -110,7 +114,7 @@ export function RunMarks({
               label={restoreResetLabel(name)}
               busy={once.busy}
               onRestore={() => {
-                once.run(() => actions.restoreReset([run.id]))
+                once.run(() => actions.restoreReset([run.id]), focusAfter)
               }}
             />
           ) : null}

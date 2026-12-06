@@ -4,12 +4,13 @@
  * admin. Plain outline badges with an icon and a word, as Scheduled is: colour is saved for results.
  *
  * In a table row, Restore stops the row's own click, which would open the lead. It sends once at a
- * time (`useOnce`).
+ * time (`useOnce`), and its mark goes once it is done, so the focus goes to `focusAfter`.
  */
 import { FlaskConical, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import { useCanWrite, useIsAdmin } from '@/auth/can'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import type { FocusTargets } from './focus'
 import { useLeadActions } from './use-actions'
 import { useOnce } from './use-once'
 import { DELETED, RESET_LEAD, RESTORE, restoreDeletedLabel, TEST_SET_LEAD } from './words'
@@ -36,7 +37,16 @@ function stop(event: { stopPropagation: () => void }): void {
 }
 
 /** "Deleted", and for an admin who may change the results, Restore. */
-export function DeletedLeadMark({ leadId, name }: { leadId: string; name: string }) {
+export function DeletedLeadMark({
+  leadId,
+  name,
+  focusAfter,
+}: {
+  leadId: string
+  name: string
+  /** Where the focus goes after Restore, as its button goes: the lead's name. */
+  focusAfter?: FocusTargets
+}) {
   const isAdmin = useIsAdmin()
   const canChange = useCanWrite('lead_finder.results')
   const canRestore = isAdmin && canChange
@@ -57,7 +67,7 @@ export function DeletedLeadMark({ leadId, name }: { leadId: string; name: string
           disabled={once.busy}
           onClick={(event) => {
             stop(event)
-            once.run(() => actions.restore([leadId]))
+            once.run(() => actions.restore([leadId]), focusAfter)
           }}
           onKeyDown={stop}
         >
