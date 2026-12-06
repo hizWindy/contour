@@ -14,7 +14,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v33`. 
 - **Status:** drafted on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`640cde3e`, PLAN-V32 built). Not built yet.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V32. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 20 of 23. M1 to M4: 0 of 4.
+- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 21 of 23. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Command voice: a longer pause, Enter optional (PLAN-V33)", "A Tasks page inside the Assistant", "Today and Tasks: build them like the design draft" and "The menu: tabs close and balanced";
@@ -666,7 +666,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - Under 640px, Ctrl+K's "Show or hide the menu" opens the same sheet. From 640 to 767px, the side menu's sheet from the left stays.
   - Built, waiting for a look.
   - **Done on 6 Dec 2026** (`3be8643`, `026ae3a`, `0d9e784` and `b042382`, and `40aaf36`, `526cadf` and `0c8e263` after the check; joined in `56657eb` and `029f8e1`), built, waiting for a look. See the Log.
-- [ ] **T5-5. The five widths, and the check of Part 5.** Choices 39 and 40.
+- [x] **T5-5. The five widths, and the check of Part 5.** Choices 39 and 40.
   - A new free script, `scripts/phone-home.js`, checks Home and three pages with their own bottom bar at 390 by 844, with made-up data:
     - nothing scrolls sideways, and nothing at the bottom covers a button;
     - everything you tap is at least 44px;
@@ -674,7 +674,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - at 1440, 1280, 768 and 640px, no phone part shows.
   - The `review-agent` runs `flow-trace`, `security-check`, `user-sim` and `design-review` on Part 5. Part 5's words test passes.
   - **Done when:** the script passes, and the check's findings are fixed or in the Log. Built, waiting for a look.
-  - The script is built and passes (`a0f913c`, `5f0996f`, and the 44px fixes in `46f27bd`, `bd05d4b`, `73c9e23`, `80ddf87`, `c469215` and `a6d1c27`; joined in `9cf2345`). The check waits for its findings. See the Log.
+  - **Done on 6 Dec 2026**: the script is built and passes (`a0f913c`, `5f0996f`, and the 44px fixes in `46f27bd`, `bd05d4b`, `73c9e23`, `80ddf87`, `c469215` and `a6d1c27`; joined in `9cf2345`). The check ran, and its findings are fixed (`30d92e1`, `3f07d7b`, `dedfdf9`, `39b3fbd` and `f517e05`, joined in `7664a04`) or in the Log. Built, waiting for a look. See the Log.
 
 ## Merge, checks and going live
 
@@ -829,7 +829,7 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **T5-2, Home on a phone** (`shell/phone-home.tsx`), under 640px: the top row, the date and greeting, Needs you today with its big number and its sheet, the three quick actions (Speak in Navy, Find a company, and Start a run or Log a call), Your work's rows, then Runs and cost for the Platform admin. At 640px and up, Home is as it was.
     - The big number counts Next up's list without the company, so it never disagrees with Today. A screen reader hears "4 things need you today".
     - The account menu and the command menu each got a small store for their open state, so Home's top row opens the same ones.
-    - Part 5's words test is `shell/phone-words.test.ts`, with `src/test/plan-words.ts`.
+    - Part 5's words test is `shell/phone-words.test.ts`, with `src/test/page-words.ts` (Part 3's helper; a second copy was removed after the check).
   - **T5-5's script** is `scripts/phone-home.js` (free, made-up data, no backend): Home and three pages with their own bottom bar (Today, a company page, Start) at 390 by 844, then 1440, 1280, 768 and 640px. All 72 checks pass.
     - At first 3 failed, on shared parts at 390px: Today's source links (18px tall), the company page's "Back to Companies" (40px) and website link (20px), and Start's checkboxes (39px, the first cut to 26px by the next), its "25", "50" and "70" (40px wide) and "Lower the limits for this run" (40px).
     - Fixed on touch only, as DESIGN.md's "Touch" rule and choice 39 ask (a mouse keeps its sizes): `sm` and `icon-sm` buttons are 44px, each segment is at least 44px wide, a checkbox's hit area is 44px and a row with one is at least 44px tall, and a source link that stands on its own line is at least 44px tall. The script skips a link inside running text, as WCAG does, and lists each one it skips (none on these pages).
@@ -893,3 +893,13 @@ The build doesn't wait for these. Each step uses the answer that is there when i
     - "See all tasks" shows in the header and in the Tasks tile (choices 15 and 21 ask for both). The lane suggests keeping the tile's only.
     - On a laptop, My week stretches to Worth a call's height, leaving about 340px of empty card at 1440.
   - **Checks:** on the merged lane, lint and types clean, 5,337 website tests passed in 308 files, `npx tsc -b && npx vite build` passed, `today-page.js` 39 of 39 and `phone-home.js` 72 of 72. The joined tree differs from the lane's only in DESIGN.md. Opening Today adds 50 kB of JavaScript gzip, 11 kB of it its own; the first visit's size is measured again in the final checks.
+- 6 Dec 2026, **the check of Part 5 (T5-5), and its fixes, joined into `plan-v33`** (`7664a04`), and pushed.
+  - **The check** (review-agent: flow-trace, security-check, user-sim and design-review, at `9cf2345`) was "Not ready" for one small Must fix. `phone-home.js` passed 72 of 72, user-sim 15 of 15, and every website test, the types, lint and the build passed. Speak is the phone Home's one Navy button, the squares are 64px with 10px corners, and Not now keeps only ids and the day in the browser.
+  - **Must fix, fixed in `30d92e1`:** Log a call showed on the phone Home while call notes were switched off, and its tap landed on "Call notes are switched off." It now shows only while the switch is on, as in Ctrl+K, and keeps its room while the switch loads.
+  - **Should fix, fixed in `3f07d7b`:** two copies of the words-test helper; Part 5's test now uses `src/test/page-words.ts`.
+  - **Notes, fixed:**
+    - "Nothing new" hid "no HubSpot owner": a list that says why it is empty (the deals' `sentence`, the picks' `empty_reason`) now shows no line, as a failed read (`dedfdf9`). Then, since the picks say why whenever My accounts' scan is off, a row skips a fact that can't say and shows the next one, so Companies still says "3 calls prepped today" (`f517e05`).
+    - `node scripts/bundle-report.js` failed on a fresh checkout since PLAN-V30, because the service worker step read `dist/index.html` even when nothing is written. That step now does nothing then (`39b3fbd`).
+  - **Notes, left for the look (TBC):** the phone Home still asks for the laptop cards' lists (companies and leads), which a phone doesn't show; Go to a page and Find a company both use a magnifier icon; `xs` and `icon-xs` buttons are 32px on touch on pages the script doesn't visit (17 uses, like sign-in's show-password and Results' filters).
+  - **Size:** the first visit's JavaScript grew from 263,802 bytes gzip before PLAN-V33 to about 268,000 after Part 5 (1.2 kB of it Part 5's, no new file). The check called it fair.
+  - **Checks on the joined branch** (`7664a04`, with Today's bento and these fixes): `phone-home.js` 72 of 72, `today-page.js` and `tasks-page.js` all passed; the shell, Assistant, test helper, Companies summary and Deals tests: 2,587 passed in 134 files; types clean.
