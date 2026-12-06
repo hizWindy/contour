@@ -428,8 +428,8 @@ def test_a_field_with_a_default_is_still_required_in_an_answer(schema: dict[str,
     # the website's own counts were written before them. The API always sends them. So are T2-2's
     # industries in the Start page's defaults, T2-3's growth numbers on the lead card,
     # PLAN-V30 T1-1's growth_problem and growth_state beside them, PLAN-V32 T3-2's
-    # who_they_are, PLAN-V34 T5-1's Core Signal details and T5-2's people, and PLAN-V34's Reset
-    # and Delete fields and test spend on a run.
+    # who_they_are, PLAN-V34's Reset and Delete fields and test spend on a run, PLAN-V34
+    # T5-1's Core Signal details and T5-2's people, and T6-2's ABN Lookup record.
     later = {
         "RunOut": {"reset_at", "reset_by_name", "deleted_at", "deleted_by_name", "test_spend"},
         "RunCounts": {"past_stage_before", "past_stage_after"},
@@ -442,6 +442,7 @@ def test_a_field_with_a_default_is_still_required_in_an_answer(schema: dict[str,
             "coresignal_company",
             "signalhire_movers",
             "people",
+            "abn",  # PLAN-V34 T6-2
         },
         "SettingField": {"nullable"},  # PLAN-V30 choice 5: a target that may be blank
     }

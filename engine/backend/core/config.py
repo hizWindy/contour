@@ -557,6 +557,14 @@ class Settings(BaseSettings):
     # letters, digits, - or _, like the alerts' secret. Empty: Get phone isn't set up.
     signalhire_callback_secret: SecretStr | None = None
 
+    # --- ABN Lookup (PLAN-V34 T6-2, choice 41; free; env-only): core/abn ----------------
+    # The ABR's free web services give the lead card a company's ABN record: the official name,
+    # active or cancelled, the entity type, the state and the date it became active (the years
+    # trading). The GUID is free from the ABR. Empty (the default) turns it off: nothing is asked,
+    # and the card says "Not known". The ABR wants it in each request's address, so no log line
+    # holds an address of ours, and core/logs.py removes the GUID from any line.
+    abn_lookup_guid: SecretStr | None = None
+
     # --- Email (PLAN-V9 C1, env-only): core/email/sender.py ---------------------------
     # log writes each email to the log and sends nothing (the laptop and the tests). resend sends
     # through Resend's web API, with EMAIL_API_KEY and EMAIL_FROM.
@@ -963,12 +971,14 @@ class Settings(BaseSettings):
     def _public_origin(cls, value: str | None) -> str | None:
         return None if value is None else _clean_public_origin(value)
 
-    @field_validator("coresignal_alerts_secret", "signalhire_callback_secret", mode="before")
+    @field_validator(
+        "coresignal_alerts_secret", "signalhire_callback_secret", "abn_lookup_guid", mode="before"
+    )
     @classmethod
     def _blank_secret_is_not_set(cls, value: Any) -> Any:
-        """Empty is none. Its shape is checked where it is used (core/coresignal/alerts.py), so no
-        settings error can ever repeat it: one too short or with other characters opens
-        nothing."""
+        """Empty is none. A secret's shape is checked where it is used (core/coresignal/alerts.py),
+        or not at all (ABN Lookup's GUID: the ABR says whether it knows it), so no settings error
+        can ever repeat it: one too short or with other characters opens nothing."""
         if isinstance(value, str) and not value.strip():
             return None
         return value

@@ -34,6 +34,7 @@ ENV_ONLY = [
     "contact_email_month_credits",
     "contact_phone_month_credits",
     "signalhire_callback_secret",
+    "abn_lookup_guid",  # PLAN-V34 T6-2: ABN Lookup's GUID, free from the ABR
     "browser_speech_ok",  # PLAN-V18 M1: Levi's OK for the browser's speech service
     "hard_run_cap_usd",
     "hard_company_cap_usd",

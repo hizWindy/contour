@@ -1,5 +1,6 @@
 """Imports every core table, so migrations and tests see them all."""
 
+from core.abn.models import AbnAnswer
 from core.auth.models import AuditEntry, User, UserSession
 from core.contacts.models import ContactClick
 from core.coresignal.models import CompanyGrowth, CoreSignalCall, CoreSignalChange
@@ -19,6 +20,7 @@ from core.sources.models import (
 )
 
 __all__ = [
+    "AbnAnswer",
     "AdminEdit",
     "AuditEntry",
     "CompanyGrowth",

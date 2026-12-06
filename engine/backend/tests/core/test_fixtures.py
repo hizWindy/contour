@@ -38,6 +38,7 @@ from apps.companies.tables import (
     ScriptStyle,
 )
 from apps.lead_finder.tables import CoreSignalDetails, Lead, Rival, SignalHireDetails
+from core.abn.models import AbnAnswer
 from core.auth.models import AuditEntry, User, UserSession
 from core.config import get_settings
 from core.contacts.models import ContactClick
@@ -185,6 +186,12 @@ async def fill_every_table(factory: async_sessionmaker[AsyncSession]) -> None:
                     outlet="sample_news",
                     title="Northwind Advisory to double its Perth team",
                     link="https://news.example.test/northwind-advisory",
+                ),
+                AbnAnswer(  # PLAN-V34 T6-2: a name search with no sure match
+                    kind="name",
+                    asked="northwindadvisory|WA",
+                    state="WA",
+                    read_at=datetime.now(UTC),
                 ),
             ]
         )
