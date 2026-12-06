@@ -590,7 +590,8 @@ def test_no_discovery_search_asks_for_signed_leases_or_moves() -> None:
     asking = [s for s in searches if any(word in s.casefold() for word in SIGNED_WORDS)]
     assert asking == []
     lease = RULES.queries.discovery["lease_ending"]
-    assert "{city} company outgrowing its head office reviewing options {year}" in lease
+    # PLAN-V34 T2-2: thinking about space, in the words news writes ("weighing a move")
+    assert "{city} office tenant lease expires {year} weighing a move" in lease
 
 
 def test_the_prompts_explain_each_stage_with_made_up_examples() -> None:

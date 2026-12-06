@@ -445,7 +445,7 @@ def test_sweep_3_has_one_search_for_each_sector_group_with_the_signs_words() -> 
     third = make_slices(DiscoveryParams(triggers=["capital_raise"]), RULES, 3)[0]
     searches = sweep_searches(RULES, third, VALUES)
     assert len(searches) == len(RULES.queries.sweeps.sector_groups) == 3
-    assert all("raises growth funding" in search for search in searches)
+    assert all("capital raising or placement to fund growth" in search for search in searches)
     assert searches[0].startswith("Melbourne energy, renewables, defence or engineering company")
 
 

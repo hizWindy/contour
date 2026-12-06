@@ -2,26 +2,32 @@
 and the same every time.
 
 What it proves (the plan's "Done when"):
+- the find searches use the words Australian business news writes, and no longer the ones it
+  rarely writes;
+- each sign still makes one request: its searches (3 at most) are suggestions inside it, so the
+  cost stays the same;
 - the month-words switch (`month_words` in queries.yaml) fills the searches both ways: on, as
   before, `{month_year}` is today's month, like "December 2026"; off, no search carries month
   words, and no gap is left where they were. The sweeps, the industries and the research's own
   searches follow it.
-The paid comparison of the two ways waits for the laptop (M1).
+The paid comparison (the test set, and the two ways) waits for the laptop (M1).
 """
 
 import re
 from calendar import month_name
 from datetime import date
+from pathlib import Path
 
 import pytest
 
 from apps.lead_finder.context import ResearchContext
 from apps.lead_finder.params import DiscoveryParams
 from apps.lead_finder.research import ResearchRequest, _angle_prompt, _new_job
-from apps.lead_finder.rules import LeadFinderRules, load_rules
+from apps.lead_finder.rules import LeadFinderRules, load_rules, read_rules
 from apps.lead_finder.steps.discover import discover_request
 from apps.lead_finder.steps.plan import SWEEPS_MAX, Slice, make_slices, sweep_searches
 from core.config import Settings
+from tests.lead_finder.test_rules import copy_rules, edit
 
 RULES = load_rules()
 SETTINGS = Settings(_env_file=None)
@@ -49,12 +55,75 @@ def every_slice(rules: LeadFinderRules) -> list[Slice]:
     return [item for sweep in range(1, SWEEPS_MAX + 1) for item in make_slices(every, rules, sweep)]
 
 
-def test_month_words_are_on_as_before_and_are_a_rules_setting() -> None:
+def find_searches(rules: LeadFinderRules) -> list[str]:
+    """Every search that finds companies (73 before PLAN-V34): the signs' own, the industries',
+    Levi's source groups' and the sweeps'. The check searches (one company's) aren't here."""
+    queries = rules.queries
+    searches = [t for group in queries.discovery.values() for t in group]
+    searches += queries.industries.searches
+    searches += [t for group in queries.source_groups.values() for t in group.discovery]
+    searches += [t for group in queries.sweeps.sources.values() for t in group]
+    return [*searches, *queries.sweeps.sectors, *queries.sweeps.areas]
+
+
+# What Australian business news writes (the plan's choice 15), and what it rarely writes
+NEWS_WORDS = (
+    "to create 200 jobs",
+    "eyeing a new HQ",
+    "sqm",
+    "under one roof",
+    "hub",
+    "Asia Pacific headquarters",
+    "weighing a move",
+    "shortlisted",
+    "capital raising",
+    "placement",
+    "redevelopment",
+    "vacant possession",
+    "fit-out",
+)
+RARE_WORDS = (
+    "outgrowing its head office reviewing options",
+    "appoints tenant representative",
+    "plans to double staff",
+)
+
+
+def test_the_find_searches_use_the_words_australian_business_news_writes() -> None:
+    every = find_searches(RULES)
+    words = " | ".join([*every, *RULES.queries.sweeps.terms.values()])
+    assert [word for word in NEWS_WORDS if word not in words] == []
+    assert [word for word in RARE_WORDS if word in words] == []
+    assert "redevelopment tenants" in words  # "redevelopment, tenants": a building's tenants
+    assert len(every) == 74  # 73 before: the tenant advisor sign has a third search now
+
+
+@pytest.mark.parametrize("sign", SIGNS)
+def test_each_sign_still_makes_one_request_with_its_searches_inside_it(sign: str) -> None:
+    """Its searches are suggestions inside its one request, so more words cost nothing more."""
+    params = DiscoveryParams(cities=["Perth", "Adelaide"], triggers=[sign])
+    slices = make_slices(params, RULES)
+    assert [(item.city, item.trigger_id) for item in slices] == [
+        ("Perth", sign),
+        ("Adelaide", sign),
+    ]
+    own = RULES.queries.discovery[sign]
+    assert 1 <= len(own) <= 3
+    request = discover_request(RULES, slices[0], 90, TODAY)
+    values = {"city": "Perth", "area": "Perth", "year": 2026, "month_year": "December 2026"}
+    assert searches_of(request) == [template.format(**values, company="") for template in own]
+
+
+def test_month_words_are_on_as_before_and_are_a_rules_setting(tmp_path: Path) -> None:
     assert RULES.queries.month_words is True
     assert RULES.queries.month_year(TODAY) == "December 2026"
-    assert with_month_words(False).queries.month_year(TODAY) == ""
-    # A different rules file is a different rules version, so a run says which way it searched
-    assert with_month_words(False).queries != RULES.queries
+    rules_dir = copy_rules(tmp_path)
+    edit(rules_dir / "queries.yaml", "month_words: true\n", "month_words: false\n")
+    off = read_rules(rules_dir)
+    assert off.queries.month_words is False
+    assert off.queries.month_year(TODAY) == ""
+    # Another rules version, so each run's saved version says which way it searched
+    assert off.version != RULES.version
 
 
 @pytest.mark.parametrize("on", [True, False], ids=["month words on", "month words off"])
