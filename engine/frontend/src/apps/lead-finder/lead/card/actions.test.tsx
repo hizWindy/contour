@@ -287,6 +287,16 @@ describe("the card's Delete (PLAN-V34 T4-3, choices 8 to 10)", () => {
     expect(within(header).queryByText('Test set')).toBeNull()
   })
 
+  it('goes to Results after a tab change on a page opened from a link, by Back or Delete', async () => {
+    const { user } = openCard(fullLead({ status: 'new' }), { [DELETE]: deleted() })
+    await user.click(await screen.findByRole('tab', { name: 'Who to call' }))
+    // The tab took the page's place in the history: still nothing of ours is behind it.
+    expect(screen.getByRole('link', { name: 'Back to Results' })).toBeInTheDocument()
+    const group = screen.getByRole('group', { name: 'Actions' })
+    await user.click(within(group).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('The Results list')).toBeInTheDocument()
+  })
+
   it("closes Results' side panel after a Delete", async () => {
     answer(fullLead({ status: 'new' }), { [DELETE]: deleted() })
     const onClose = vi.fn()
