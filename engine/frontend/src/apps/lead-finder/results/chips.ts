@@ -171,8 +171,15 @@ export function activeChips(filters: LeadFilters, facets?: LeadFacets): FilterCh
   if (filters.include_tests) {
     chips.push({
       key: 'include_tests',
-      label: 'Test set leads shown',
+      label: 'Reset leads shown',
       remove: { include_tests: false },
+    })
+  }
+  if (filters.include_deleted) {
+    chips.push({
+      key: 'include_deleted',
+      label: 'Deleted leads shown',
+      remove: { include_deleted: false },
     })
   }
   if (filters.facts_missing) {

@@ -7,11 +7,13 @@
  *   (PLAN-V5 F1 to F3) the button is greyed out and says so.
  * - **Reject:** asks why (PLAN-V9 D1).
  * - **Watch.**
+ * - **Delete** (PLAN-V34 choice 9): one lead goes at once, with Undo in its toast. Many leads get
+ *   one box first, with how many are in HubSpot (they stay there), then Undo.
  *
  * The bar also says what the run found: its city, good leads, Watch and Drop, and the cost of each
  * good lead. A test set run or a reset run has none: it's test spend (PLAN-V34 choice 3).
  */
-import { Bookmark, Send, XCircle } from 'lucide-react'
+import { Bookmark, Send, Trash2, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useReview, useReviewSend, useReviewStatus, type ReviewResult } from '@/api/hooks'
@@ -22,7 +24,9 @@ import { Button } from '@/components/ui/button'
 import { formatNumber, pluralise } from '@/lib/format'
 import { toastProblem } from '@/lib/problems'
 import { RejectDialog } from '../reject-reasons'
-import { NO_PER_GOOD_FOR_TEST_SPEND } from '../reset-delete/words'
+import { DeleteLeadsBox } from '../reset-delete/boxes'
+import { useLeadActions } from '../reset-delete/use-actions'
+import { DELETE, NO_PER_GOOD_FOR_TEST_SPEND } from '../reset-delete/words'
 import { PageTick, type Tick } from './company-cell'
 
 /** One toast for a whole action: how many worked, and each lead that didn't, with why. */
@@ -48,11 +52,14 @@ function report(result: ReviewResult, done: string): void {
 export function ReviewBar({
   runId,
   tick,
+  inHubSpot = 0,
   onDone,
 }: {
   runId: string
   /** The ticks: which leads are ticked, and the page's own ids for "tick the whole page". */
   tick: Tick
+  /** How many of the ticked leads were sent to HubSpot, for the Delete box. */
+  inHubSpot?: number
   /** Called with the ids that worked, so they can be unticked. */
   onDone: (ids: string[]) => void
 }) {
@@ -62,8 +69,10 @@ export function ReviewBar({
   const review = useReview(runId)
   const status = useReviewStatus()
   const send = useReviewSend()
+  const leads = useLeadActions()
   const [rejecting, setRejecting] = useState(false)
-  const busy = status.isPending || send.isPending
+  const [deleting, setDeleting] = useState(false)
+  const busy = status.isPending || send.isPending || leads.pending
   const none = selected.length === 0
   const data = review.data
   const writeOff = data ? !data.hubspot_write_enabled : true
@@ -101,8 +110,8 @@ export function ReviewBar({
         )}
         {canReview ? (
           <p className="text-muted-foreground">
-            Tick the leads, then approve them for HubSpot, reject them or watch them. Nothing goes
-            to HubSpot until you approve it.
+            Tick the leads, then approve them for HubSpot, reject them, watch them or delete them.
+            Nothing goes to HubSpot until you approve it.
           </p>
         ) : null}
       </div>
@@ -169,6 +178,24 @@ export function ReviewBar({
               <Bookmark aria-hidden="true" />
               Watch
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={none || busy}
+              onClick={() => {
+                // One lead goes at once, with Undo; many ask first (choice 9).
+                if (selected.length === 1) {
+                  leads.remove(selected, () => {
+                    onDone(selected)
+                  })
+                } else {
+                  setDeleting(true)
+                }
+              }}
+            >
+              <Trash2 aria-hidden="true" />
+              {DELETE}
+            </Button>
           </div>
         </div>
       ) : null}
@@ -178,6 +205,15 @@ export function ReviewBar({
           access. Reject and Watch still work.
         </p>
       ) : null}
+      <DeleteLeadsBox
+        leadIds={selected}
+        inHubSpot={inHubSpot}
+        open={deleting}
+        onOpenChange={setDeleting}
+        onDone={() => {
+          onDone(selected)
+        }}
+      />
       <RejectDialog
         open={rejecting}
         onOpenChange={setRejecting}

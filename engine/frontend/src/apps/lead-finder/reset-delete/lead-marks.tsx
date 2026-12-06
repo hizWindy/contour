@@ -6,6 +6,7 @@
  * In a table row, Restore stops the row's own click, which would open the lead.
  */
 import { FlaskConical, RotateCcw, Trash2, Undo2 } from 'lucide-react'
+import { useCanWrite, useIsAdmin } from '@/auth/can'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useLeadActions } from './use-actions'
@@ -33,15 +34,10 @@ function stop(event: { stopPropagation: () => void }): void {
 }
 
 /** "Deleted", and for an admin who may change the results, Restore. */
-export function DeletedLeadMark({
-  leadId,
-  name,
-  canRestore,
-}: {
-  leadId: string
-  name: string
-  canRestore: boolean
-}) {
+export function DeletedLeadMark({ leadId, name }: { leadId: string; name: string }) {
+  const isAdmin = useIsAdmin()
+  const canChange = useCanWrite('lead_finder.results')
+  const canRestore = isAdmin && canChange
   const actions = useLeadActions()
   return (
     <span className="flex flex-wrap items-center gap-2">

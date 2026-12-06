@@ -53,6 +53,7 @@ describe('the filters in use, as chips', () => {
       created_since: '2026-10-01',
       trigger_since: '2026-01-01',
       include_tests: true,
+      include_deleted: true,
       facts_missing: true,
     })
     expect(chips.map((chip) => [chip.label, chip.remove])).toEqual([
@@ -61,7 +62,9 @@ describe('the filters in use, as chips', () => {
       ['Sign since 1 Jan 2026', { trigger_since: null }],
       ['Score: 60 or more', { min_score: null }],
       ['Office: 1,000 m² to 5,000 m²', { office_m2_min: null, office_m2_max: null }],
-      ['Test set leads shown', { include_tests: false }],
+      // PLAN-V34 choices 10 and 13: Show reset leads, and an admin's Show deleted.
+      ['Reset leads shown', { include_tests: false }],
+      ['Deleted leads shown', { include_deleted: false }],
       ['Only leads with facts missing', { facts_missing: false }],
     ])
     expect(

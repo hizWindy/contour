@@ -275,17 +275,30 @@ function ResultsContent() {
 
   const page: LeadPage | undefined = leads.data
   // The review page: one run's leads, with tick boxes (PLAN-V9 C3). The ticks stay while you page
-  // through the run, and go when you leave it.
+  // through the run, and go when you leave it. Each tick keeps whether its lead was sent to
+  // HubSpot, for the Delete box's numbers (PLAN-V34 choice 9). A deleted lead can't be ticked.
   const reviewRun = state.filters.run_id
-  const [ticked, setTicked] = useState<{ run: string | null; ids: ReadonlySet<string> }>({
-    run: null,
-    ids: new Set(),
-  })
+  const [ticked, setTicked] = useState<{
+    run: string | null
+    ids: ReadonlySet<string>
+    sent: ReadonlySet<string>
+  }>({ run: null, ids: new Set(), sent: new Set() })
   const selected = useMemo(
     () => (ticked.run === reviewRun ? ticked.ids : new Set<string>()),
     [ticked, reviewRun],
   )
-  const pageIds = useMemo(() => (page?.items ?? []).map((row) => row.id), [page])
+  const sentTicked = useMemo(
+    () => (ticked.run === reviewRun ? ticked.sent : new Set<string>()),
+    [ticked, reviewRun],
+  )
+  const pageIds = useMemo(
+    () => (page?.items ?? []).filter((row) => !row.deleted_at).map((row) => row.id),
+    [page],
+  )
+  const sentOnPage = useMemo(
+    () => new Set((page?.items ?? []).filter((row) => row.status === 'sent').map((row) => row.id)),
+    [page],
+  )
   const tick: Tick | undefined = useMemo(
     () =>
       reviewRun
@@ -294,32 +307,51 @@ function ResultsContent() {
             pageIds,
             onToggle: (id, on) => {
               const next = new Set(selected)
-              if (on) next.add(id)
-              else next.delete(id)
-              setTicked({ run: reviewRun, ids: next })
+              const sent = new Set(sentTicked)
+              if (on) {
+                next.add(id)
+                if (sentOnPage.has(id)) sent.add(id)
+              } else {
+                next.delete(id)
+                sent.delete(id)
+              }
+              setTicked({ run: reviewRun, ids: next, sent })
             },
             onTogglePage: (on) => {
               const next = new Set(selected)
+              const sent = new Set(sentTicked)
               for (const id of pageIds) {
-                if (on) next.add(id)
-                else next.delete(id)
+                if (on) {
+                  next.add(id)
+                  if (sentOnPage.has(id)) sent.add(id)
+                } else {
+                  next.delete(id)
+                  sent.delete(id)
+                }
               }
-              setTicked({ run: reviewRun, ids: next })
+              setTicked({ run: reviewRun, ids: next, sent })
             },
           }
         : undefined,
-    [reviewRun, selected, pageIds],
+    [reviewRun, selected, sentTicked, pageIds, sentOnPage],
   )
   const untick = (ids: string[]): void => {
     const next = new Set(selected)
-    for (const id of ids) next.delete(id)
-    setTicked({ run: reviewRun, ids: next })
+    const sent = new Set(sentTicked)
+    for (const id of ids) {
+      next.delete(id)
+      sent.delete(id)
+    }
+    setTicked({ run: reviewRun, ids: next, sent })
   }
   // The bulk add to HubSpot (PLAN-V27 T3-2): every page but the review page, for people who may
   // send. A lead already sent can't be ticked, so "Select all on this page" leaves it out.
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set())
   const sendableIds = useMemo(
-    () => (page?.items ?? []).filter((row) => row.status !== 'sent').map((row) => row.id),
+    () =>
+      (page?.items ?? [])
+        .filter((row) => row.status !== 'sent' && !row.deleted_at)
+        .map((row) => row.id),
     [page],
   )
   const sendTick: Tick | undefined = useMemo(
@@ -455,7 +487,14 @@ function ResultsContent() {
           </>
         }
       />
-      {reviewRun && tick ? <ReviewBar runId={reviewRun} tick={tick} onDone={untick} /> : null}
+      {reviewRun && tick ? (
+        <ReviewBar
+          runId={reviewRun}
+          tick={tick}
+          inHubSpot={[...selected].filter((id) => sentTicked.has(id)).length}
+          onDone={untick}
+        />
+      ) : null}
       {sendTick ? (
         <SendBar
           selected={chosen}

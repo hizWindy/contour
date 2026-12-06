@@ -25,6 +25,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { LeadFacets } from '@/api/types'
+import { useIsAdmin } from '@/auth/can'
 import { ChipGroup } from '@/components/motion'
 import { PickList, type PickOption } from '@/components/pick-list'
 import { Pending } from '@/components/skeletons'
@@ -64,6 +65,7 @@ import {
 } from '@/lib/labels'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import { cn } from '@/lib/utils'
+import { SHOW_DELETED, SHOW_RESET_LEADS } from '../reset-delete/words'
 import { activeChips, panelFilterCount } from './chips'
 import { loadCalendar } from './lazy-parts'
 import {
@@ -357,6 +359,8 @@ function MainFilters({
 
 /** Everything that lives in the Filters panel, in groups. */
 function PanelFilters({ filters, facets, onChange }: ControlsProps) {
+  // Show deleted is for admins: anyone else gets 403 (PLAN-V34 choice 10).
+  const isAdmin = useIsAdmin()
   const sizes = facets?.office_m2
   const sizeRange =
     sizes && sizes.min !== null && sizes.max !== null
@@ -533,9 +537,23 @@ function PanelFilters({ filters, facets, onChange }: ControlsProps) {
             }}
           />
           <FieldLabel htmlFor="results-tests" className="font-normal">
-            Show test set leads too
+            {SHOW_RESET_LEADS}
           </FieldLabel>
         </Field>
+        {isAdmin ? (
+          <Field orientation="horizontal">
+            <Checkbox
+              id="results-deleted"
+              checked={filters.include_deleted}
+              onCheckedChange={(checked) => {
+                onChange({ include_deleted: checked === true })
+              }}
+            />
+            <FieldLabel htmlFor="results-deleted" className="font-normal">
+              {SHOW_DELETED}
+            </FieldLabel>
+          </Field>
+        ) : null}
         <Field orientation="horizontal">
           <Checkbox
             id="results-facts-missing"
