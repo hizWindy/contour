@@ -188,6 +188,64 @@ async function toastSaying(text: string): Promise<HTMLElement> {
   return words.closest('[data-sonner-toast]') as HTMLElement
 }
 
+describe("Reject's box gives the focus back (PLAN-V34 T6-4)", () => {
+  afterEach(() => {
+    toast.dismiss()
+  })
+
+  it('to Reject after Esc or Cancel, and to Watch after a reject, never to the page', async () => {
+    let current = fullLead({ status: 'new' })
+    const calls = answer(current, {
+      [BASE]: (call: Call) => {
+        if (call.method === 'PATCH') current = { ...current, ...(call.body as Partial<LeadDetail>) }
+        return Response.json(current)
+      },
+    })
+    const { user } = renderWithProviders(
+      <Routes>
+        <Route path="/leads/:leadId" element={<LeadPage />} />
+      </Routes>,
+      { route: `/leads/${FULL_LEAD_ID}` },
+    )
+    const group = await screen.findByRole('group', { name: 'Actions' })
+    const reject = within(group).getByRole('button', { name: 'Reject' })
+    const open = async (): Promise<HTMLElement> => {
+      reject.focus()
+      await user.keyboard('{Enter}')
+      return screen.findByRole('dialog', { name: 'Reject Northwind Advisory' })
+    }
+    const closed = async (): Promise<void> => {
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      })
+    }
+
+    await open()
+    await user.keyboard('{Escape}')
+    await closed()
+    expect(reject).toHaveFocus()
+
+    const box = await open()
+    await user.click(within(box).getByRole('radio', { name: 'Too small' }))
+    await user.click(within(box).getByRole('button', { name: 'Cancel' }))
+    await closed()
+    expect(reject).toHaveFocus()
+
+    // It starts again each time: the reason picked before Cancel is gone.
+    const again = await open()
+    expect(within(again).getByRole('radio', { name: 'Too small' })).not.toBeChecked()
+    await user.click(within(again).getByRole('radio', { name: 'Too small' }))
+    await user.click(within(again).getByRole('button', { name: 'Reject' }))
+    await closed()
+    // The lead is rejected, so Reject is greyed out: the focus goes to Watch, beside it.
+    expect(reject).toBeDisabled()
+    expect(within(group).getByRole('button', { name: 'Watch' })).toHaveFocus()
+    expect(calls.filter((call) => call.method === 'PATCH').map((call) => call.body)).toEqual([
+      { status: 'rejected', reject_reason: 'too_small', reject_note: null },
+    ])
+  })
+})
+
 describe("the card's Delete (PLAN-V34 T4-3, choices 8 to 10)", () => {
   // A toast outlives its test: the next one starts with none.
   afterEach(() => {

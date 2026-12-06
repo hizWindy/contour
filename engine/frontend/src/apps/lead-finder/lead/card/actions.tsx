@@ -8,8 +8,9 @@
  *
  * Watch, Reject and the mark change the lead, and each shows a toast with Undo, which sends back
  * the exact values from before. Reject asks for a reason from a fixed list (PLAN-V9 D1), and so
- * does Wouldn't call ("Why not?"). Re-check costs money, so it asks first, with the cost, and has
- * no Undo. Send to HubSpot previews first and writes once only.
+ * does Wouldn't call ("Why not?"). Its box gives the focus back to Reject after Cancel or Esc, and
+ * to Watch after a reject, as Reject is greyed out then. Re-check costs money, so it asks first,
+ * with the cost, and has no Undo. Send to HubSpot previews first and writes once only.
  *
  * Delete (PLAN-V34 choices 8 to 10) moves the lead to the recycle bin at once, with no box, through
  * Results' own `useLeadActions`, so the toast is the same as there: "Lead deleted.", with Undo
@@ -78,6 +79,8 @@ export function Actions({ lead, onDeleted }: ActionsProps) {
     }
   }, [lead.id])
   const [rejecting, setRejecting] = useState(false)
+  // Where the focus goes after a reject: Reject itself is greyed out then.
+  const watchButton = useRef<HTMLButtonElement>(null)
   const canResultsWrite = useCanWrite('lead_finder.results')
   const canSeeHubSpot = useCan('lead_finder.send_to_hubspot')
   const canSendHubSpot = useCanWrite('lead_finder.send_to_hubspot')
@@ -134,6 +137,7 @@ export function Actions({ lead, onDeleted }: ActionsProps) {
           {canResultsWrite ? (
             <>
               <Button
+                ref={watchButton}
                 type="button"
                 variant="outline"
                 disabled={patchLead.isPending || lead.status === 'sent'}
@@ -223,6 +227,7 @@ export function Actions({ lead, onDeleted }: ActionsProps) {
         onOpenChange={setRejecting}
         title={`Reject ${lead.company}`}
         pending={patchLead.isPending}
+        focusAfter={() => [watchButton.current]}
         onReject={(reason, note) => {
           change(
             { status: 'rejected', reject_reason: reason, reject_note: note },
