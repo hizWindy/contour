@@ -220,6 +220,7 @@ async def test_the_request_has_one_ask_with_the_web_tools_the_model_and_one_cont
         max_searches=SETTINGS.slice_max_searches,
         max_fetches=SETTINGS.fetches_per_request,
         blocked_domains=tuple(RULES.criteria.source_domains.blocked),
+        place="Melbourne",  # PLAN-V34 T2-1: the slice's city
     )
     assert "propertydaily.com.au" in call.web.blocked_domains  # never read, never billed
 

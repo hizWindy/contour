@@ -107,7 +107,7 @@ async def ask_news(
         system=SYSTEM,
         prompt=prompt_of(target, today) + (RETRY if again else ""),
         form=NewsAnswer,
-        web=WebTools(max_searches=SEARCHES, max_fetches=0),
+        web=WebTools(max_searches=SEARCHES, max_fetches=0, place=target.city),  # PLAN-V34 T2-1
         model=task.model,
         effort=task.effort,
         max_continues=1,

@@ -478,11 +478,17 @@ TEXT: dict[str, tuple[str, str]] = {
         "company. 12 to start, TBC with Levi.",
     ),
     "tool_feeds_find_companies": (
-        "Property Daily's new items become companies found",
-        "Off: Find new leads finds companies on the web only, and the research still reads "
-        "Property Daily for each one, for its lease end, size and signs. On: the property tools' "
-        "new items also come into a run as companies found, as before. On until the live numbers "
-        "show they find no company the web misses.",
+        "Property Daily's news items become companies found",
+        "Off: Property Daily's daily news items bring no company into a run, and the research "
+        "still reads Property Daily for each company, for its lease end, size and signs. On: they "
+        "come into a run as companies found, as before. The lease list has its own switch. On "
+        "until the live numbers show they find no company the web misses.",
+    ),
+    "lease_list_finds_companies": (
+        "The lease list finds companies",
+        "Property Daily's list of leases of 500 m² and up that end in 12 to 36 months. On: each "
+        "lease on it in a run's places comes into the run as a company found, even with the news "
+        "items' switch off. Off: the research still reads the list for each company.",
     ),
     "assistant_research_style": (
         "Research style",

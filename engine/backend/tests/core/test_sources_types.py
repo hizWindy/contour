@@ -73,4 +73,5 @@ def test_the_reader_names_are_the_ones_in_the_contract() -> None:
         "session",
         "cities",
         "since",
+        "vias",  # PLAN-V34 choice 20: the news items, the lease list or both (the default)
     ]

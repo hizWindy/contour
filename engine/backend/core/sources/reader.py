@@ -131,14 +131,19 @@ async def _live(
 
 
 async def recent_items(
-    session: AsyncSession, cities: Sequence[str] | None, since: datetime
+    session: AsyncSession,
+    cities: Sequence[str] | None,
+    since: datetime,
+    vias: Sequence[store.FeedVia] = store.FEEDS,
 ) -> list[FeedItem]:
     """New feed items since `since` (a time with its zone), for these cities, newest first.
 
-    `cities` None, empty, or holding "Australia" means every city. From our copy only.
+    `cities` None, empty, or holding "Australia" means every city. `vias`: which feeds, Property
+    Daily's news items (`feed`) and its lease list (`lease_endings`); both when left out, none
+    when empty (PLAN-V34 choice 20). From our copy only.
     """
     every = not cities or any(city.strip().lower() == EVERY_CITY for city in cities)
-    records = await store.recent_records(session, None if every else cities, since)
+    records = await store.recent_records(session, None if every else cities, since, vias)
     today = datetime.now(UTC).date()
     return [as_feed_item(record, today) for record in records]
 

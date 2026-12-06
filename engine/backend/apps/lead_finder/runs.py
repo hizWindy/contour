@@ -370,7 +370,9 @@ async def _estimate_discovery(
     feed = 0
     if tools:
         async with ctx.session() as session:
-            found = await feed_candidates(session, ctx.params, rules, tools, datetime.now(UTC))
+            found = await feed_candidates(
+                session, ctx.params, rules, tools, datetime.now(UTC), settings=ctx.settings
+            )
         feed = len(found)
     # No goal stops a run (PLAN-V20): it researches every company it chooses, up to its limits.
     companies = min(ctx.caps.max_companies, slices * MAX_CANDIDATES + feed)

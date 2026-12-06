@@ -275,6 +275,7 @@ async def deep_search(
                         max_searches=granted,
                         max_fetches=setup.fetches,
                         blocked_domains=setup.blocked,
+                        place=setup.city,  # PLAN-V34 T2-1: where the search says it is
                     ),
                     model=setup.task.model,
                     effort=setup.task.effort,

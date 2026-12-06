@@ -285,8 +285,9 @@ class PrepContext:
     report: ReportRules | None = None
 
 
-def _web_tools(searches: int) -> WebTools:
-    return WebTools(max_searches=searches, max_fetches=searches)
+def _web_tools(searches: int, place: str | None) -> WebTools:
+    """`place` is the company's city: the search says it is there (PLAN-V34 T2-1)."""
+    return WebTools(max_searches=searches, max_fetches=searches, place=place)
 
 
 def _style_block(
@@ -791,8 +792,10 @@ class PrepRunner:
         context: PrepContext,
         subject: str | None,
         again: SecondTry | None = None,
+        place: str | None = None,
     ) -> Reply[PrepAnswer]:
-        """One request. `again` holds a cut-off's second try settings (PLAN-V31 choice 7)."""
+        """One request. `again` holds a cut-off's second try settings (PLAN-V31 choice 7). `place`
+        is the company's city, for a request that searches the web (PLAN-V34 T2-1)."""
         if web:
             granted = budget.reserve_request(context.max_searches)
         else:
@@ -806,7 +809,7 @@ class PrepRunner:
                     system=SYSTEM,
                     prompt=prompt,
                     form=PrepAnswer,
-                    web=_web_tools(granted) if web else None,
+                    web=_web_tools(granted, place) if web else None,
                     model=task.model,
                     effort=again.effort if again is not None else task.effort,
                     max_continues=1,
@@ -882,7 +885,14 @@ class PrepRunner:
             subject = pack.company.name if context.names_ok else None
             prompt = _prompt(pack, context, web=web, style=style, tone=tone)
             reply = await self._ask(
-                session, prep, budget, prompt=prompt, web=web, context=context, subject=subject
+                session,
+                prep,
+                budget,
+                prompt=prompt,
+                web=web,
+                context=context,
+                subject=subject,
+                place=pack.company.city,
             )
             web_checked = web and reply.usage.web_searches > 0
             if reply.parsed is None:

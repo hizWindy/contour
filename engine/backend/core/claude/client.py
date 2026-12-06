@@ -28,6 +28,7 @@ from pydantic import BaseModel, ValidationError
 
 from core.claude.forms import form_schema
 from core.claude.limiter import ClaudeLanes
+from core.claude.place import user_location
 from core.claude.pricing import Usage, cost_usd
 from core.config import Settings, get_settings
 
@@ -99,11 +100,16 @@ class WebTools:
     """Turns on web search and web fetch. The caps are enforced by the API itself.
 
     `blocked_domains` are sites the tools never read, so they are never billed either.
+
+    `place` is where the request searches (PLAN-V34 T2-1): a city, or the national run's
+    "Australia". The search tool always says it is in Australia, and a capital city's state and
+    time zone too (`core/claude/place.py`). None: Australia only.
     """
 
     max_searches: int
     max_fetches: int
     blocked_domains: tuple[str, ...] = ()
+    place: str | None = None
 
 
 @dataclass(frozen=True)
@@ -180,6 +186,40 @@ def thinking_for(model: str, effort: str, wanted: Thinking | None) -> dict[str, 
 def next_limit_up(limit: int) -> int:
     """The next output limit above `limit` in the table, or the most a model may write."""
     return min((size for size in OUTPUT_LIMITS.values() if size > limit), default=MAX_OUTPUT_TOKENS)
+
+
+def search_tool(web: WebTools) -> dict[str, Any]:
+    """The web search tool as a request sends it: its limit, the sites it never reads, and where
+    it searches from (PLAN-V34 T2-1): Australia every time, with a capital city's state and time
+    zone when the request is about one (`user_location`)."""
+    tool: dict[str, Any] = {
+        "type": "web_search_20260209",
+        "name": "web_search",
+        "max_uses": web.max_searches,
+        "user_location": user_location(web.place),
+    }
+    if web.blocked_domains:
+        tool["blocked_domains"] = list(web.blocked_domains)
+    return tool
+
+
+def fetch_tool(web: WebTools) -> dict[str, Any] | None:
+    """The web fetch tool as a request sends it, with no location (the API takes none for it).
+
+    None for a request that may read no page (the rivals search): the API refuses a limit of 0
+    (a 400, "max_uses: Input should be greater than 0", 18 Nov), and since PLAN-V20 a refusal
+    stops the whole run."""
+    if web.max_fetches <= 0:
+        return None
+    tool: dict[str, Any] = {
+        "type": "web_fetch_20260209",
+        "name": "web_fetch",
+        "max_uses": web.max_fetches,
+        "max_content_tokens": FETCH_MAX_CONTENT_TOKENS,
+    }
+    if web.blocked_domains:
+        tool["blocked_domains"] = list(web.blocked_domains)
+    return tool
 
 
 @dataclass(frozen=True)
@@ -324,26 +364,11 @@ class AnthropicClaude:
             raise ValueError(f"max_tokens must be 1 to {MAX_OUTPUT_TOKENS}, not {limit}")
         tools: list[Any] = []
         search: dict[str, Any] = {}
-        fetch: dict[str, Any] = {}
+        fetch: dict[str, Any] | None = None
         if web is not None:
-            search = {
-                "type": "web_search_20260209",
-                "name": "web_search",
-                "max_uses": web.max_searches,
-            }
-            fetch = {
-                "type": "web_fetch_20260209",
-                "name": "web_fetch",
-                "max_uses": web.max_fetches,
-                "max_content_tokens": FETCH_MAX_CONTENT_TOKENS,
-            }
-            if web.blocked_domains:
-                search["blocked_domains"] = list(web.blocked_domains)
-                fetch["blocked_domains"] = list(web.blocked_domains)
-            # A request that may read no page (the rivals search) sends no page tool: the API
-            # refuses a limit of 0 (a 400, "max_uses: Input should be greater than 0", 18 Nov), and
-            # since PLAN-V20 a refusal stops the whole run.
-            tools = [search, fetch] if web.max_fetches > 0 else [search]
+            search = search_tool(web)
+            fetch = fetch_tool(web)  # None: a request that may read no page sends no page tool
+            tools = [search] if fetch is None else [search, fetch]
         messages: list[Any] = [{"role": "user", "content": prompt}]
         params: dict[str, Any] = {
             "model": chosen,
@@ -376,7 +401,7 @@ class AnthropicClaude:
                         # The API wants at least 1, so the last round may search once more.
                         used = sum((_usage(r) for r in responses), Usage())
                         search["max_uses"] = max(1, web.max_searches - used.web_searches)
-                        if web.max_fetches > 0:
+                        if fetch is not None:
                             fetch["max_uses"] = max(1, web.max_fetches - used.web_fetches)
                     response, request_id = await self._send(messages=messages, **params)
                     responses.append(response)

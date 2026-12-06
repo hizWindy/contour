@@ -216,7 +216,9 @@ async def plan(state: State, runtime: Runtime[RunCtx]) -> dict[str, Any]:
             await ctx.emit_event(RunProblemData(message=problem))
     if tools:
         async with ctx.session() as session:
-            feed = await feed_candidates(session, ctx.params, run.rules, tools, datetime.now(UTC))
+            feed = await feed_candidates(
+                session, ctx.params, run.rules, tools, datetime.now(UTC), settings=ctx.settings
+            )
     # Core Signal as a trigger (PLAN-V30 T2-2): growing companies from its free search, the top
     # few read and paid for. Off unless the rules list it
     numbers = await _found_by_numbers(run) if trigger_on(run.rules) else []

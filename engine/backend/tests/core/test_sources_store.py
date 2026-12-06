@@ -121,6 +121,33 @@ async def test_recent_items_are_feed_items_with_their_sign(session: AsyncSession
     assert await reader.recent_items(session, None, NOW + timedelta(days=1)) == []
 
 
+async def test_recent_items_read_only_the_feeds_asked_for(session: AsyncSession) -> None:
+    """PLAN-V34 choice 20: the news items and the lease list each have their own switch, so a run
+    asks for one, the other or both (the default). A lookup's records never come back."""
+    soon = NOW.date() + timedelta(days=500)
+    for company, via in (
+        ("Sample Lease Co", store.LEASE_LIST),
+        ("Sample News Co", store.NEWS_ITEMS),
+        ("Sample Lookup Co", "lookup"),
+    ):
+        await store.save_records(
+            session, [parsed(company=company, city="Perth", lease_end=soon)], via=via
+        )
+    await session.commit()
+    since = NOW - timedelta(days=1)
+
+    async def names(*vias: store.FeedVia) -> list[str]:
+        items = await reader.recent_items(session, ["Perth"], since, vias)
+        return sorted(item.company for item in items)
+
+    every = await reader.recent_items(session, ["Perth"], since)
+    assert sorted(item.company for item in every) == ["Sample Lease Co", "Sample News Co"]
+    assert await names(store.LEASE_LIST) == ["Sample Lease Co"]
+    assert await names(store.NEWS_ITEMS) == ["Sample News Co"]
+    assert await names(store.NEWS_ITEMS, store.LEASE_LIST) == ["Sample Lease Co", "Sample News Co"]
+    assert await names() == []  # no feed asked for: nothing, never every record
+
+
 # --- lookup_company --------------------------------------------------------------------------
 
 
