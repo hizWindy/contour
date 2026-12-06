@@ -21,11 +21,12 @@ T3-1), and our own writes by tasks_store.py. It makes no Claude request, so it i
   typing never waits on HubSpot. Others' tasks are read-only (`can_change` false), and so is
   every task for a Viewer.
 - **Kept like Today's** (`TasksCopy`, in memory, so it starts again when the backend restarts):
-  each view's read for 5 minutes. Sync (`fresh=true`) reads again, but HubSpot is asked at most
-  once a minute a view. Assigned by me reads again as soon as Contour has given another task. A
-  read gets 20 seconds (TBC). A Done, an Open again, a Move (T3-3) or a new task made here, or on
-  Today, shows at once on every kept view that has the task (or should), and is laid over the
-  reads of the next 2 minutes, as HubSpot's search lags behind a change.
+  each view's read for 5 minutes, and a view nobody asked for in an hour is let go. Sync
+  (`fresh=true`) reads again, but HubSpot is asked at most once a minute a view. Assigned by me
+  reads again as soon as Contour has given another task. A read gets 20 seconds (TBC). A Done,
+  an Open again, a Move (T3-3) or a new task made here, or on Today, shows at once on every kept
+  view that has the task (or should), and is laid over the reads of the next 2 minutes, as
+  HubSpot's search lags behind a change.
 - **Who:** the same people as Today (the Call logs or the Meetings tick; a Viewer may read). An
   account marked "No HubSpot user" gets Today's state for that (`none`, with no words, and no
   HubSpot request) for Mine and My team; Assigned by me goes by the Contour account, so it still
@@ -131,6 +132,7 @@ from core.hubspot.tasks import DONE_DAYS, LIST_CAP, OpenTask, TaskItem, TaskList
 log = logging.getLogger(__name__)
 
 READ_SECONDS: Final = 20.0  # the longest wait for one view's read: up to 10 searches (TBC)
+FORGET_AFTER: Final = timedelta(hours=1)  # a view nobody asked for in an hour is let go
 PANEL_SECONDS: Final = 10.0  # the longest wait for one task's four reads (TBC)
 WEEKDAYS: Final = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 GROUPS: Final[tuple[TaskListGroup, ...]] = ("overdue", "today", "this_week", "later", "no_date")
@@ -253,6 +255,7 @@ class _Kept:
     basis: tuple[str, ...] = ()  # Assigned by me: the task ids it read
     read_at: datetime | None = None
     tried_at: datetime | None = None
+    asked_at: datetime | None = None  # when someone last asked for this view
     problem: ReadProblem | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -286,8 +289,10 @@ class TasksCopy:
     ) -> KeptSet:
         """The view's tasks: kept, or read now when the copy is 5 minutes old, Sync asks, or
         `basis` changed (Assigned by me: another task was given), but never twice in a
-        minute."""
+        minute. The views nobody asked for in an hour are let go first."""
+        self._forget(now)
         entry = self._kept.setdefault(scope, _Kept())
+        entry.asked_at = now
         async with entry.lock:
             if self._due(entry, now, fresh=fresh or tuple(basis) != entry.basis):
                 problem: ReadProblem | None = None
@@ -339,6 +344,14 @@ class TasksCopy:
             if found is not None:
                 return found
         return None
+
+    def _forget(self, now: datetime) -> None:
+        """Lets go of each view nobody asked for in an hour, like a team that has changed or a
+        person who has gone: the next ask reads it again. One being read is kept."""
+        for scope, entry in list(self._kept.items()):
+            asked = entry.asked_at
+            if asked is not None and now - asked >= FORGET_AFTER and not entry.lock.locked():
+                del self._kept[scope]
 
     @staticmethod
     def _due(entry: _Kept, now: datetime, *, fresh: bool) -> bool:
