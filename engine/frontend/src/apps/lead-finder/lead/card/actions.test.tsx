@@ -276,11 +276,15 @@ describe("the card's Delete (PLAN-V34 T4-3, choices 8 to 10)", () => {
   })
 
   it('marks a deleted card, opened by its id, and has no Delete on it', async () => {
-    openCard(fullLead({ status: 'new', deleted_at: DELETED_AT }))
+    openCard(fullLead({ status: 'new', deleted_at: DELETED_AT, reset_at: '2026-12-02T23:30:00Z' }))
     const group = await screen.findByRole('group', { name: 'Actions' })
     expect(within(group).queryByRole('button', { name: 'Delete' })).toBeNull()
-    const header = document.querySelector<HTMLElement>('[data-slot="page-header"]')
-    expect(within(header as HTMLElement).getByText('Deleted')).toBeInTheDocument()
+    const header = document.querySelector<HTMLElement>('[data-slot="page-header"]') as HTMLElement
+    // Results' own marks, each with its icon; a Reset's says its day, in place of Test set.
+    for (const words of ['Deleted', 'Reset 3 Dec']) {
+      expect(within(header).getByText(words).querySelector('svg')).not.toBeNull()
+    }
+    expect(within(header).queryByText('Test set')).toBeNull()
   })
 
   it("closes Results' side panel after a Delete", async () => {

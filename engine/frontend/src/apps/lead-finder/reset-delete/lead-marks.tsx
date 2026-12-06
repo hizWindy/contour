@@ -10,15 +10,33 @@ import { useCanWrite, useIsAdmin } from '@/auth/can'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useLeadActions } from './use-actions'
-import { DELETED, RESET_LEAD, RESTORE, restoreDeletedLabel, TEST_SET_LEAD } from './words'
+import {
+  DELETED,
+  RESET_LEAD,
+  resetLabel,
+  RESTORE,
+  restoreDeletedLabel,
+  TEST_SET_LEAD,
+} from './words'
 
-/** A test lead's mark: a reset run's ("Reset"), or the test set's ("Test set"). Nothing for a real lead. */
-export function TestLeadMark({ isTest, resetAt }: { isTest: boolean; resetAt?: string | null }) {
+/**
+ * A test lead's mark: a reset run's ("Reset"), or the test set's ("Test set"). Nothing for a real
+ * lead. The lead card's header adds the Reset's day (`withDay`): "Reset 6 Dec".
+ */
+export function TestLeadMark({
+  isTest,
+  resetAt,
+  withDay = false,
+}: {
+  isTest: boolean
+  resetAt?: string | null
+  withDay?: boolean
+}) {
   if (!isTest) return null
   return resetAt ? (
     <Badge variant="outline">
       <RotateCcw aria-hidden="true" />
-      {RESET_LEAD}
+      {withDay ? resetLabel(resetAt) : RESET_LEAD}
     </Badge>
   ) : (
     <Badge variant="outline">
@@ -33,6 +51,16 @@ function stop(event: { stopPropagation: () => void }): void {
   event.stopPropagation()
 }
 
+/** "Deleted" alone, as the lead card's header shows it: the card has no Restore. */
+export function DeletedMark() {
+  return (
+    <Badge variant="outline">
+      <Trash2 aria-hidden="true" />
+      {DELETED}
+    </Badge>
+  )
+}
+
 /** "Deleted", and for an admin who may change the results, Restore. */
 export function DeletedLeadMark({ leadId, name }: { leadId: string; name: string }) {
   const isAdmin = useIsAdmin()
@@ -41,10 +69,7 @@ export function DeletedLeadMark({ leadId, name }: { leadId: string; name: string
   const actions = useLeadActions()
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <Badge variant="outline">
-        <Trash2 aria-hidden="true" />
-        {DELETED}
-      </Badge>
+      <DeletedMark />
       {canRestore ? (
         <Button
           type="button"
