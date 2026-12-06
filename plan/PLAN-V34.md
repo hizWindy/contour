@@ -17,7 +17,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v34`. 
 - **Status:** written on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`befb5bd6`, PLAN-V33 built). Being built by a cloud session since 6 Dec 2026.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V33. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 6 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
+- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 11 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Lead Finder improvements wanted (6 Dec)" (items 1 to 11) and "The lead card: Option 3, a key numbers strip and question tabs";
@@ -624,10 +624,11 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v34` f
 
 ## Part 4: The lead card, Option 3
 
-- [ ] **T4-1. List what the card shows today.** (F `apps/lead-finder/lead/card/`, and a new test.) Choices 26 and 27.
+- [x] **T4-1. List what the card shows today.** (F `apps/lead-finder/lead/card/`, and a new test.) Choices 26 and 27.
   - A test lists every field of `LeadDetail` the card shows today, and where. After the change, each must show once, in its home tab, or in the strip for the five key numbers. `band` gets a home.
   - **Done when:** the test passes on today's card, with a made-up lead that fills every field.
-- [ ] **T4-2. The header, the warnings and the strip.** (F `lead/index.tsx`, `lead/card/lead-card-view.tsx`, `lead/card/quick-view.tsx`, `lead/card/headline.tsx`, a new `lead/card/strip.tsx`, and `GrowthSparkline` from F `components/growth/growth-line.tsx`.) Choices 25 and 27. The `ui-build` skill.
+  - **Done on 6 Dec 2026** (`f848cfb`; joined in `d027c61`). `lead/card/inventory.test.tsx` (12 tests) opens the card with a made-up lead that fills every field (`lead/full-lead.ts`, Northwind Advisory, Perth, B · 67). It is typed against `LeadDetail`, so a new field fails it until it gets a home. `band` shows in Score and checks' small print.
+- [x] **T4-2. The header, the warnings and the strip.** (F `lead/index.tsx`, `lead/card/lead-card-view.tsx`, `lead/card/quick-view.tsx`, `lead/card/headline.tsx`, a new `lead/card/strip.tsx`, and `GrowthSparkline` from F `components/growth/growth-line.tsx`.) Choices 25 and 27. The `ui-build` skill.
   - **Done when** tests pass for each of these:
     - the five tiles, with the made-up lead;
     - "Not known yet" for each missing value, and Check when the sources disagree;
@@ -635,17 +636,21 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v34` f
     - no score while a lead is excluded;
     - one office value, in choice 25's order.
   - Built, waiting for a look.
-- [ ] **T4-3. The action row.** (F `lead/card/actions.tsx`, `lead/send-lead.tsx` and `apps/lead-finder/marks.tsx`.) Choices 9 and 25.
+  - **Done on 6 Dec 2026** (`5d95c34`, `0a1f7d2`; joined in `d027c61`). Built, waiting for a look. The tier lines come with the lead (`LeadDetail.tiers`, read from the rules), because `/rules` needs the Rules tick. The quick view is gone: its parts live in the header, the warnings and the strip.
+- [x] **T4-3. The action row.** (F `lead/card/actions.tsx`, `lead/send-lead.tsx` and `apps/lead-finder/marks.tsx`.) Choices 9 and 25.
   - **Done when:** tests cover Send to HubSpot as the one Navy button until the lead is sent, then "In HubSpot ↗"; Delete (Part 1's route) with Undo; and a Viewer's view. Built, waiting for a look.
-- [ ] **T4-4. The six tabs.** (F `lead/card/lead-card-view.tsx`, and a file for each tab.) Choices 26 to 28.
+  - **Done on 6 Dec 2026, without Delete** (`92c9751`, `dc3003f`; joined in `d027c61`). Built, waiting for a look. Delete's place is after Re-check (`card/actions.tsx`); it is wired with Part 1's screens. The arrow in "In HubSpot" is Lucide's ArrowUpRight, because the design lint reads the plan's ↗ as an emoji.
+- [x] **T4-4. The six tabs.** (F `lead/card/lead-card-view.tsx`, and a file for each tab.) Choices 26 to 28.
   - **Done when** each of these holds:
     - T4-1's test passes: every field shows once, and nothing is dropped.
     - The tests that pin the card ("What exists already") are updated, not deleted.
     - Back, links and "4 people to call →" work with `?tab=`.
     - The tabs are ARIA tabs that a keyboard can use.
   - Built, waiting for a look.
-- [ ] **T4-5. Results' side panel and the phone.** (F `results/lead-panel.tsx`, and the strip's and tabs' widths.) Choices 29 and 30.
+  - **Done on 6 Dec 2026** (`4381f44`, `6446a59`; joined in `d027c61`). Built, waiting for a look. A file for each tab (`card/tab-why.tsx`, `tab-who.tsx`, `tab-size.tsx`, `tab-score.tsx`, `tab-facts.tsx`, `tab-hubspot.tsx`). No test file was deleted, and none lost a test.
+- [x] **T4-5. Results' side panel and the phone.** (F `results/lead-panel.tsx`, and the strip's and tabs' widths.) Choices 29 and 30.
   - **Done when:** at 1440, 1280 and 390px, and in the side panel, nothing scrolls the page sideways, and touch targets are 44px. Built, waiting for a look.
+  - **Done on 6 Dec 2026** (`aa152b4`; joined in `d027c61`). Built, waiting for a look. The strip is 6 columns at 1440, 2 in the side panel and 1 on a phone; on a phone, tables scroll inside their cards and Send spans the action row.
 - [ ] **T4-6. Measure, and the check of Part 4.**
   - A new free script, `scripts/lead-card.js`, like `scripts/deal-page.js`, opens the card in Chromium with the made-up lead and no backend. It measures each tab's height at 1440 × 900 and writes it in the Log.
   - The `review-agent` runs `design-review` (DESIGN.md, and choice 31) and `user-sim` (a rep finds who to call, on a laptop, on a phone and with the keyboard).
@@ -807,3 +812,11 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **For M1 (at the laptop, on Al-khair's word):** `uv run lead-finder forms --live --yes` first (a few cents), then the paid test set: watch the cost per company, and whether the money angle now finds administration notices that the existing rules (`healthy`, `financial_stress`) act on.
   - **For Levi** (in `LEVI.md` and `Criteria_v2.md` section 12): should any of the five count in the score later; is 3 years right for a notice; should the card name the person at the tender firm; and which tender firm to keep when notes name more than one (the newest, for now).
   - **Checks:** fast tests 5,129 passed and 45 skipped; mypy clean (698 files); `lead-finder forms` all ok; the contract gate passed. `tests/lead_finder` with the database: 403 passed, 12 skipped, 115 failed, the same 115 as before (the memory model).
+- 6 Dec 2026, **the lead card as Option 3 (lane B), joined into `plan-v34`** (`d027c61`).
+  - **The card, top to bottom:** Back; the header (the name, "Industry · City · Found 6 Dec 2026", and the badges); the warnings; the strip of five key numbers in one box (Score, Staff in {city}, Growth in 12 months, Office, Talk to first), with "Not known yet" and Check; the action row, with Send to HubSpot first and the one Navy button ("In HubSpot" once sent, and nothing Navy); and six ARIA tabs, the open one in the address (`?tab=`), opening on Why call now. A tab change replaces the address, so Back leaves the card. The side panel keeps its own tab.
+  - **`scripts/lead-card.js`** (T4-6's script; free, Chromium, the made-up lead, no backend): each tab fits one 1440 × 900 screen (808px of room): Why call now 427px, Who to call 445px, Size and office 759px, Score and checks 676px, Facts 780px, HubSpot and research 731px. Nothing scrolls the page sideways at 1440, 1280 or 390px, or in the side panel; at 390px every lone button, tab and link is 44px.
+  - **Size:** the first visit is unchanged (262 kB gzip JavaScript, 27 kB CSS). Opening a lead adds 50 kB (was 44 kB), and Results 134 kB (was 127 kB).
+  - **Decided in the lane (TBC, waiting for a look):** "New" shows as a status badge, and the stage beside the result; the score tile takes 2 of the strip's 6 columns; the strip says "Not scored" while excluded, "Who to call →" when no one is named, and "below Tier C"; "About 740 m² needed in 2 years" comes from `space.projected_m2`; Why now's questions moved to Who to call ("Questions to ask"); signs are sorted by strength, then points, with bars against the strongest; one "People to call" list (public pages and Signal Hire, 5 shown) until Part 5's; "Who they are" is on Facts and the team's note on HubSpot and research; two columns from 896px; the card keeps its spelling "fitout".
+  - **Seen, not changed:** a rep without the Rules tick gets no consultant note, and the boosters show plain names (`/rules` needs the tick); 10 m² a person is a constant in `card/tab-size.tsx`, not read from the rules.
+  - **For M4 (DESIGN.md):** a "Lead card" section (the header, the strip at `text-display` as choice 31's exception, the action row, the tabs in the address, said once); the confirm list gains Reset and the deletes of many; the 5-second hold gains Save to HubSpot; line 517's "Overview, after Size" becomes "Size and office, after Staff".
+  - **Checks in the lane:** lint and types clean; 5,405 website tests passed in 312 files; `npx tsc -b && npx vite build` passed; `scripts/lead-card.js` passed. Not checked: dark mode beyond one screenshot, reduced motion, a screen reader, Safari and an iPhone.
