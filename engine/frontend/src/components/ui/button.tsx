@@ -6,8 +6,9 @@ import { cn } from "@/lib/utils"
 
 /*
   Buttons are 36px tall (24px at the smallest, which is the click target minimum). On a touch
-  screen they are 44px (`touch:`, see index.css). Hover changes
-  the background only. The focus ring comes from the global :focus-visible rule in index.css.
+  screen they are 44px (`touch:`, see index.css), `sm` and `icon-sm` too, since a finger needs 44px
+  wherever it taps (DESIGN.md "Touch", PLAN-V33 T5-5); `xs` and `icon-xs` are 32px there. Hover
+  changes the background only. The focus ring comes from the global :focus-visible rule in index.css.
   Navy (primary) is for the main action on a screen. Links are not Navy.
 
   A press shrinks the button to 0.98 and springs back (the `press` utility in index.css, which also
@@ -31,11 +32,11 @@ const buttonVariants = cva(
       size: {
         default: "h-9 px-4 touch:h-11",
         xs: "h-6 gap-1 rounded-md px-2 text-caption touch:h-8 [&_svg:not([class*='size-'])]:size-3.5",
-        sm: "h-8 px-3 touch:h-10",
+        sm: "h-8 px-3 touch:h-11",
         lg: "h-10 px-6 touch:h-12",
         icon: "size-9 touch:size-11",
         "icon-xs": "size-6 rounded-md touch:size-8 [&_svg:not([class*='size-'])]:size-3.5",
-        "icon-sm": "size-8 touch:size-10",
+        "icon-sm": "size-8 touch:size-11",
         "icon-lg": "size-10 touch:size-12",
       },
     },

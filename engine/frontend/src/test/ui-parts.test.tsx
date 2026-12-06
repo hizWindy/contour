@@ -178,6 +178,28 @@ describe('simple parts', () => {
     expect(screen.getByLabelText('Reason')).toHaveValue('Too small')
   })
 
+  it('makes every button but the extra small ones 44px on a touch screen (PLAN-V33 T5-5)', () => {
+    renderWithProviders(
+      <div>
+        <Button>Save</Button>
+        <Button size="sm">Back to Companies</Button>
+        <Button size="icon" aria-label="Close" />
+        <Button size="icon-sm" aria-label="More" />
+        <Button size="xs">Clear</Button>
+      </div>,
+    )
+
+    // A mouse keeps its sizes; a finger gets 44px (the `touch:` variant in index.css).
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveClass('h-9', 'touch:h-11')
+    expect(screen.getByRole('button', { name: 'Back to Companies' })).toHaveClass(
+      'h-8',
+      'touch:h-11',
+    )
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('size-9', 'touch:size-11')
+    expect(screen.getByRole('button', { name: 'More' })).toHaveClass('size-8', 'touch:size-11')
+    expect(screen.getByRole('button', { name: 'Clear' })).toHaveClass('h-6', 'touch:h-8')
+  })
+
   it('has no pulse on the skeleton and no pill on the badge, switch and progress', () => {
     renderWithProviders(
       <div>
