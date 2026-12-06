@@ -6,7 +6,7 @@
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Run } from '@/api/types'
 import { mockApi, type Call } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
@@ -29,9 +29,16 @@ import {
   VIEWER,
 } from './fixtures'
 
+beforeEach(() => {
+  // 6 Dec 2026 in Melbourne, so "Reset 6 Dec by Jo Sample" leaves the year out in any year.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-06T03:00:00Z'))
+})
+
 afterEach(() => {
   // Sonner keeps toasts in one store for the whole file, and shows a new page the ones still up.
   toast.dismiss()
+  vi.useRealTimers()
 })
 
 function serve(me: unknown, items: Run[], answers: Record<string, unknown> = {}): Call[] {
