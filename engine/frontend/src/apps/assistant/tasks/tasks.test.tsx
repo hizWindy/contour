@@ -25,7 +25,7 @@ import type {
 import type { Feature } from '@/auth/can'
 import { melbourneDate } from '@/lib/format'
 import { mockApi, type Call } from '@/test/mock-api'
-import { createTestQueryClient, renderWithProviders, startManualClock } from '@/test/render'
+import { createTestQueryClient, renderWithProviders } from '@/test/render'
 import { asLaptop, asPhone } from '@/test/screen'
 import { VoiceKey } from '../voice/key'
 import { onScreen, showOnScreen } from '../voice/on-screen'
@@ -768,8 +768,11 @@ describe('the search box keeps every letter (the T3-5 check)', () => {
 
   beforeEach(() => {
     asLaptop()
-    // The clock moves only when a test moves it, so each key's time is exact.
-    startManualClock()
+    // The clock moves only when a test moves it, so each key's time is exact. Not setInterval:
+    // jsdom's animation frames run on it, and a frame asked for on the fake clock is lost when the
+    // real one comes back, so Motion would never get another one in this file.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    vi.stubGlobal('jest', { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) })
   })
 
   it('types "northwind" a key every 30ms, though the address lands 60ms late', async () => {
