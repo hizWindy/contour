@@ -544,12 +544,15 @@ async def start_assistant_research(
     summary="Tasks",
     description=(
         "The Tasks page (PLAN-V33 T3-2): one view's open HubSpot tasks of any date, those with "
-        "no due date too, at most 500 (TBC; `more` counts the oldest overdue ones past it). "
+        "no due date too, at most 500 (TBC). Past it, `more` counts the ones left out: those "
+        "with no due date first, then the furthest ahead, and the oldest overdue only when the "
+        "tasks due by Sunday fill the cap on their own. "
         "`view`: `mine` (the default); `team`, the owners in my HubSpot teams, me included, as "
         "Meetings' My team (`team_state` says why it is empty); or `assigned`, the tasks Contour "
         "made in my name for someone else (an Assistant task, a pre-read's tasks on the forms I "
-        "sent, and my call logs' follow-ups), read from HubSpot by id: only the open ones "
-        "someone else owns. Tasks made in HubSpot itself aren't in `assigned`. `tasks` come in "
+        "sent, and my call logs' follow-ups; the newest 1,000, TBC), each read from HubSpot by "
+        "id: only the open ones someone else owns, and `more` counts those past the cap. Tasks "
+        "made in HubSpot itself aren't in `assigned`. `tasks` come in "
         "five groups by Melbourne days: overdue, today, this_week (to Sunday), later and "
         "no_date. `done` (Mine only): Done lately, my tasks done in the last 14 days (TBC), "
         "newest done first. Each task has its subject, type, due time, status, owner, company "
@@ -779,16 +782,20 @@ async def reopen_assistant_task(
     summary="One task, for its side panel",
     description=(
         "The Tasks page's side panel (PLAN-V33 T3-3): the task as the list shows it and its "
-        "note, read from HubSpot just now (three free requests: the task, its company and its "
-        "deals). `note`: plain text with email addresses and phone numbers left out, at most "
-        "1,000 characters (TBC); it is read for this one task only and never logged. From our "
-        "copy: the company's `last_contact`, the `deal` (name, stage and amount: the one the "
-        "task is linked to, else the company's only open deal), the owner, and `made_by` when "
-        "Contour made it. It opens for my own task, a task of someone in my HubSpot teams (as "
-        "My team), and a task Contour made in my name; any other: 403 `task_not_open`. 404 "
-        "`task_not_found`. 503 `hubspot_not_connected`, `hubspot_no_access` (HubSpot won't let "
-        "Contour read tasks) or `hubspot_unavailable`. No Claude request: it is free. Behind "
-        "the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may read it."
+        "note, read from HubSpot just now (four free requests: the task, then its note, its "
+        "company and its deals). `note`: plain text with email addresses and phone numbers left "
+        "out, at most 1,000 characters (TBC); it is read for this one task only and never "
+        "logged. From our copy: the company's `last_contact`, the `deal` (name, stage and "
+        "amount: the one the task is linked to, else the company's only open deal), the owner, "
+        "and `made_by` when Contour made it. It opens for my own task, a task of someone in my "
+        "HubSpot teams (as My team), and a task Contour made in my name; any other: 403 "
+        "`task_not_open`, decided on the task's owner before its note is read. 404 "
+        "`task_not_found` for a task that was open to me (as far as Contour knows) and HubSpot "
+        "doesn't have now; any other task HubSpot doesn't have: 403 `task_not_open`, so the "
+        "answer never tells whether someone else's task exists. 503 `hubspot_not_connected`, "
+        "`hubspot_no_access` (HubSpot won't let Contour read tasks) or `hubspot_unavailable`. "
+        "No Claude request: it is free. Behind the Call logs or the Meetings tick (403 "
+        "`feature_not_allowed`); a Viewer may read it."
     ),
 )
 async def read_assistant_task(
@@ -797,10 +804,19 @@ async def read_assistant_task(
     session: SessionDep,
     auth: SignedInDep,
     source: SourceDep,
+    copy: TaskCopyDep,
+    tasks: TasksCopyDep,
     now: NowDep,
 ) -> AssistantTaskPanel:
     return await tasks_page.task_panel(
-        session, task_id, app=request.app, auth=auth, source=source, now=now
+        session,
+        task_id,
+        app=request.app,
+        auth=auth,
+        source=source,
+        copy=copy,
+        tasks=tasks,
+        now=now,
     )
 
 
@@ -817,7 +833,8 @@ async def read_assistant_task(
         "(`changed` false). Each move is a row in HubSpot's write log. Today and Tasks show it "
         "at once. 404 `task_not_found`. 409 `hubspot_writing_off` while HubSpot can't be "
         "written (nothing is sent), `no_hubspot_link` when my account has no HubSpot owner "
-        "linked. 422 `move_needs_a_day` (neither `day` nor `due_at`, or both), `task_in_past`, "
+        "linked, `task_done` when the task is done (open it again first; nothing is sent). 422 "
+        "`move_needs_a_day` (neither `day` nor `due_at`, or both), `task_in_past`, "
         "`day_out_of_range`. 502 `task_not_changed` when HubSpot didn't take it (trying again "
         "is safe). 503 `hubspot_unavailable`. A Viewer gets 403 `viewer_read_only`."
     ),

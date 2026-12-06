@@ -4,10 +4,13 @@ and our own copy:
 - a picked day is due at 9:00 am Melbourne time, in summer time and in winter time;
 - Undo puts the old due time back exactly, to the millisecond, even one in the past;
 - the move shows at once on Tasks and on Today, and over a read that lags;
-- a teammate's task can't be moved, ticked done or opened again;
+- a teammate's task can't be moved, ticked done or opened again, and a done task can't be moved
+  until it is opened again (Undo of a move still works then);
 - with writing off, nothing is sent (nor read);
 - the panel's note has no email address or phone number, and no log line holds it;
-- the panel opens for my task, my team's and one I gave, and no other.
+- the panel opens for my task, my team's and one I gave, and no other: it reads the task's owner
+  first and its note only then, and a task HubSpot doesn't have is 404 only when it was open to
+  me (else 403, so the answer never tells whether it exists).
 
 Made-up companies and people only (Sample Logistics Pty Ltd, Jo Sample).
 """
@@ -277,6 +280,35 @@ async def test_a_teammates_task_cant_be_moved_ticked_done_or_opened_again(
 
 
 @db
+async def test_a_done_task_cant_be_moved_until_it_is_open_again_and_undo_still_works(
+    world: World, hubspot: FakeHubSpot
+) -> None:
+    await a_copy(world)
+    async with signed_in(world, "mia", owner="o1") as (client, _):
+        moved = await client.post(f"{TASKS}/502/move", json={"day": "2026-11-10"})
+        assert moved.status_code == 200, moved.text
+        old_due_at = moved.json()["old_due_at"]
+        done = await client.post(f"{TASKS}/502/done")
+        assert done.status_code == 204, done.text
+        calls = len(hubspot.calls)
+        undo = await client.post(f"{TASKS}/502/move", json={"due_at": old_due_at})
+        done_today = await client.post(f"{TASKS}/506/move", json={"day": "2026-11-10"})
+        assert hubspot.calls[calls:] == ["get_tasks", "get_tasks"]  # read, and nothing sent
+        for answer in (undo, done_today):
+            assert (answer.status_code, answer.json()["code"]) == (409, "task_done")
+            assert (answer.json()["title"], answer.json()["detail"]) == (
+                "This task is done",
+                "Open it again first, then move it.",
+            )
+        reopened = await client.post(f"{TASKS}/502/reopen")
+        assert reopened.status_code == 204, reopened.text
+        undone = await client.post(f"{TASKS}/502/move", json={"due_at": old_due_at})
+        assert undone.status_code == 200, undone.text
+    assert hubspot.tasks["502"].properties["hs_timestamp"] == exact_ms(melbourne(4, 9))
+    assert len(await moves(world)) == 2  # the move and its Undo: a refused move isn't logged
+
+
+@db
 async def test_writing_off_sends_and_reads_nothing(
     world: World, settings: dict[str, Any], hubspot: FakeHubSpot
 ) -> None:
@@ -338,7 +370,12 @@ async def test_the_panel_shows_the_task_its_note_its_last_contact_its_deal_and_i
         with caplog.at_level(logging.DEBUG):
             response = await client.get(f"{TASKS}/501")
     assert response.status_code == 200, response.text
-    assert hubspot.calls == ["get_tasks", "linked_tasks_companies", "linked_tasks_deals"]
+    assert hubspot.calls == [
+        "get_tasks",  # who owns it
+        "get_tasks",  # its note, as it is open to me
+        "linked_tasks_companies",
+        "linked_tasks_deals",
+    ]
     panel = response.json()
     task = panel["task"]
     assert (task["id"], task["group"], task["kind"], task["can_change"]) == (
@@ -408,7 +445,9 @@ async def test_the_panel_opens_for_my_task_my_teams_and_one_i_gave_and_no_other(
     await a_copy(world)
     async with signed_in(world, "mia", owner="o1") as (client, mia):
         teammate = await client.get(f"{TASKS}/508")
+        calls = len(hubspot.calls)
         outside = await client.get(f"{TASKS}/509")
+        assert hubspot.calls[calls:] == ["get_tasks"]  # its owner only: never its note
         await add(
             world,
             write_of(f"assistant_task:{mia.id.hex}:card-8", [made(1, "509")], tasks=[FOR_JO]),
@@ -427,7 +466,8 @@ async def test_the_panel_opens_for_my_task_my_teams_and_one_i_gave_and_no_other(
     )
     assert given.status_code == 200, given.text
     assert (given.json()["made_by"], given.json()["task"]["can_change"]) == ("Mia Sample", False)
-    assert (missing.status_code, missing.json()["code"]) == (404, "task_not_found")
+    assert (missing.status_code, missing.json()["code"]) == (403, "task_not_open")  # as 509
+    assert missing.json()["detail"] == outside.json()["detail"]
     assert letters.status_code == 422
     async with signed_in(world, "pat", owner="o1", features=("companies.companies",)) as (
         client,
@@ -440,6 +480,32 @@ async def test_the_panel_opens_for_my_task_my_teams_and_one_i_gave_and_no_other(
     assert viewer.status_code == 200 and viewer.json()["task"]["can_change"] is False
     async with world.browser() as stranger:
         assert (await stranger.get(f"{TASKS}/502")).status_code == 401
+
+
+@db
+async def test_a_task_hubspot_doesnt_have_is_404_only_when_it_was_open_to_me(
+    world: World, hubspot: FakeHubSpot
+) -> None:
+    await a_copy(world)
+    async with signed_in(world, "mia", owner="o1") as (client, mia):
+        await tasks_of(client)  # Mine lists 502
+        await add(
+            world,
+            write_of(f"assistant_task:{mia.id.hex}:card-9", [made(1, "509")], tasks=[FOR_JO]),
+        )
+        del hubspot.tasks["502"], hubspot.tasks["509"]  # then deleted in HubSpot
+        mine = await client.get(f"{TASKS}/502")
+        given = await client.get(f"{TASKS}/509")
+        unknown = await client.get(f"{TASKS}/998")
+    async with signed_in(world, "jos", owner="o3") as (client, _):
+        not_theirs = await client.get(f"{TASKS}/502")  # Mia's: Jo can't tell it existed
+    for answer in (mine, given):
+        assert (answer.status_code, answer.json()["code"]) == (404, "task_not_found")
+        assert answer.json()["detail"] == (
+            "It may have been deleted in HubSpot. Press Sync to see your tasks again."
+        )
+    for answer in (unknown, not_theirs):
+        assert (answer.status_code, answer.json()["code"]) == (403, "task_not_open")
 
 
 @db

@@ -5,9 +5,9 @@
 - My team: the open tasks of the owners in my HubSpot teams, me included; only mine can change;
   in no team, it is empty with words;
 - Assigned by me: only the tasks Contour made in my name for someone else, as HubSpot has them
-  now;
-- the cap and its count; the 5-minute copy and Sync; a Done, a reopen and a new task show at
-  once, here and on Today;
+  now; a pre-read a teammate sends again gives the tasks of that send as theirs;
+- the cap keeps the overdue and today's, and counts the rest; the 5-minute copy and Sync; a
+  Done, a reopen and a new task show at once, here and on Today;
 - the access guard; no HubSpot user, no link and no HubSpot get Today's states;
 - no email address or phone number reaches the answer.
 
@@ -23,6 +23,7 @@ import httpx
 import pytest
 from sqlalchemy import update
 
+from apps.companies.tables import MeetingForm
 from apps.companies.tasks_page import group_of
 from core.api.deps import settings_dependency
 from core.auth.models import User
@@ -32,6 +33,7 @@ from core.hubspot.tasks import TaskItem, exact_ms
 from tests.companies.helpers import API, add, company
 from tests.companies.test_call_notes_api import notes_settings
 from tests.companies.test_call_notes_history import a_note
+from tests.companies.test_meeting_send import a_draft
 from tests.companies.test_meetings_api import form, melbourne
 from tests.companies.test_today import DayMeetings, signed_in
 from tests.core.auth_world import START, World, make_platform_admin
@@ -39,6 +41,7 @@ from tests.core.hubspot_fake import FakeHubSpot
 
 pytestmark = pytest.mark.integration
 TASKS = f"{API}/assistant/tasks"
+FORMS = f"{API}/meetings/forms"
 TODAY = f"{API}/assistant/today"
 # START is 8 pm on Wednesday 4 Nov 2026 in Melbourne. Mia Sample is HubSpot owner o1, in the
 # team Sample Sales with Lee Sample (o2). Jo Sample (o3) is in another team.
@@ -198,12 +201,16 @@ def test_this_week_ends_on_sunday_melbourne_time() -> None:
     assert group_of(task(datetime(2027, 6, 13, 14, 30, tzinfo=UTC)), june_9) == "later"
 
 
-async def test_the_open_tasks_stop_at_500_and_say_how_many_more(world: World) -> None:
+async def test_the_open_tasks_stop_at_500_and_keep_the_overdue_and_todays(world: World) -> None:
     fake = FakeHubSpot()
     for number in range(3):
         a_task(fake, str(800 + number), None)
-    for number in range(600):
-        a_task(fake, str(1000 + number), melbourne(4, 9) - timedelta(days=number))
+    for number in range(30):
+        a_task(fake, str(1000 + number), melbourne(3, 9) - timedelta(days=number))
+    for number in range(10):
+        a_task(fake, str(1100 + number), melbourne(4, 9, number))
+    for number in range(560):  # from Monday on
+        a_task(fake, str(2000 + number), melbourne(9, 9) + timedelta(hours=number))
     world.app.state.hubspot_provider = lambda: fake
     world.app.state.meeting_source = DayMeetings(meetings=[]).source()
     await a_copy(world)
@@ -211,9 +218,11 @@ async def test_the_open_tasks_stop_at_500_and_say_how_many_more(world: World) ->
         found = await tasks_of(client)
     assert len(found["tasks"]) == 500
     assert found["more"] == 103  # the page says "Showing the first 500 tasks."
-    assert {"800", "801", "802"} <= {task["id"] for task in found["tasks"]}
-    assert found["tasks"][-1]["group"] == "no_date"
-    assert found["tasks"][0]["id"] == "1496"  # the oldest kept: only older ones are left out
+    shown = [task["group"] for task in found["tasks"]]
+    assert (shown.count("overdue"), shown.count("today"), shown.count("later")) == (30, 10, 460)
+    assert "no_date" not in shown  # with no due date: left out first
+    assert found["tasks"][0]["id"] == "1029"  # the oldest overdue is kept
+    assert found["tasks"][-1]["id"] == "2459"  # only the furthest ahead are left out
 
 
 # --- My team --------------------------------------------------------------------------------------
@@ -331,6 +340,89 @@ async def test_assigned_by_me_lists_only_tasks_contour_made_in_my_name_for_someo
     assert found["done"] == [] and found["more"] == 0
 
 
+async def test_a_pre_read_sent_again_by_a_teammate_gives_the_tasks_of_that_send_as_theirs(
+    world: World, hubspot: FakeHubSpot
+) -> None:
+    """Mia sends a pre-read to Lee; Lee sends it again to Jo (in another team). Jo's task is
+    Lee's to see as given, not Mia's, though Mia sent the pre-read first."""
+    await a_copy(world)
+    pre_read = a_draft()
+    await add(world, pre_read)
+    before = set(hubspot.tasks)
+
+    def made_for(owner: str) -> str:
+        [task_id] = [
+            task_id
+            for task_id, task in hubspot.tasks.items()
+            if task_id not in before and task.properties.get("hubspot_owner_id") == owner
+        ]
+        return task_id
+
+    async def send(client: httpx.AsyncClient, owner: str) -> None:
+        body = {"owner_ids": [owner], "emails": [], "email_them": False}
+        sent = await client.post(f"{FORMS}/{pre_read.id}/send", json=body)
+        assert sent.status_code == 200, sent.text
+
+    async with (
+        signed_in(world, "mia", owner="o1") as (mias, mia),
+        signed_in(world, "lee", owner="o2") as (lees, lee),
+    ):
+        await send(mias, "o2")
+        await send(lees, "o3")
+        lee_task, jo_task = made_for("o2"), made_for("o3")
+        mine = await tasks_of(mias, view="assigned")
+        theirs = await tasks_of(lees, view="assigned")
+        lee_opens = await lees.get(f"{TASKS}/{jo_task}")
+        mia_opens = await mias.get(f"{TASKS}/{jo_task}")
+        mia_opens_lees = await mias.get(f"{TASKS}/{lee_task}")
+    assert [task["id"] for task in mine["tasks"]] == [lee_task]  # not Jo's: Lee gave that one
+    assert [(task["id"], task["owner"]["name"]) for task in theirs["tasks"]] == [
+        (jo_task, "Jo Sample")
+    ]
+    assert lee_opens.status_code == 200, lee_opens.text
+    assert lee_opens.json()["made_by"] == "Lee Sample"
+    assert (mia_opens.status_code, mia_opens.json()["code"]) == (403, "task_not_open")
+    assert mia_opens_lees.status_code == 200, mia_opens_lees.text
+    assert mia_opens_lees.json()["made_by"] == "Mia Sample"
+    # The pre-read keeps who first sent it to each person, for Today too.
+    async with world.factory() as session:
+        stored = await session.get(MeetingForm, pre_read.id)
+    assert stored is not None
+    assert {line["owner_id"]: line["by"] for line in stored.sent_to} == {
+        "o2": str(mia.id),
+        "o3": str(lee.id),
+    }
+
+
+async def test_assigned_by_me_reads_every_task_i_gave_so_done_ones_take_no_room(
+    world: World,
+) -> None:
+    """600 tasks given to Lee in one go: the first 60 are done since, the other 540 are open.
+    All 600 are read, so the page lists 500 open ones and says 40 more."""
+    fake = FakeHubSpot()
+    for number in range(1, 601):
+        done = done_at(melbourne(4, 9)) if number <= 60 else {}
+        a_task(fake, str(3000 + number), melbourne(6, 9), hubspot_owner_id="o2", **done)
+    world.app.state.hubspot_provider = lambda: fake
+    world.app.state.meeting_source = DayMeetings(meetings=[]).source()
+    await a_copy(world)
+    async with signed_in(world, "mia", owner="o1") as (client, mia):
+        await add(
+            world,
+            write_of(
+                f"assistant_task:{mia.id.hex}:card-600",
+                [made(number, str(3000 + number)) for number in range(1, 601)],
+                tasks=[{"owner_id": "o2"}] * 600,
+            ),
+        )
+        found = await tasks_of(client, view="assigned")
+    shown = {task["id"] for task in found["tasks"]}
+    assert (len(shown), found["more"]) == (500, 40)
+    assert "3061" in shown and "3560" in shown  # the open ones, newest given first
+    assert {"3001", "3060", "3561"}.isdisjoint(shown)  # done ones, and the open ones past 500
+    assert fake.calls.count("search_tasks") == 6  # 600 ids, 100 a search
+
+
 # --- Kept for 5 minutes, and changes made here show at once ---------------------------------------
 
 
@@ -341,7 +433,7 @@ async def test_each_view_is_kept_5_minutes_and_sync_reads_at_most_once_a_minute(
     async with signed_in(world, "mia", owner="o1") as (client, _):
         await tasks_of(client)
         mine = len(hubspot.calls)  # what reading Mine asks HubSpot
-        assert hubspot.calls.count("search_tasks") == 3  # no due date, a due date, done lately
+        assert hubspot.calls.count("search_tasks") == 4  # by Sunday, later, no date, done lately
         await tasks_of(client)
         await tasks_of(client, fresh="true")  # Sync inside a minute: the copy
         assert len(hubspot.calls) == mine

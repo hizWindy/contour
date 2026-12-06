@@ -31,30 +31,38 @@ started.
 **The Tasks page's reads** (PLAN-V33 T3-1, choices 16 and 17) go through the same search, 100
 tasks a page (`search_objects` takes `after`), each up to `LIST_CAP` (500, TBC), then one batch
 read of their links to companies (100 tasks a request):
-- `open_tasks_of`: the open tasks of one owner (Mine) or several (My team), of any date. Those
-  with no due date come first (a search of their own, so HubSpot's place for an empty sort field
-  never loses them), then the latest due first: at the cap only the oldest overdue ones are left
-  out, as Today leaves them out.
+- `open_tasks_of`: the open tasks of one owner (Mine) or several (My team, one cap for the whole
+  team), of any date. Three searches fill the room in this order: the tasks due before the end
+  of this week (overdue, today's and the week's), latest due first; then the later ones, soonest
+  due first; then those with no due date, newest made first (a search of their own, so HubSpot's
+  place for an empty sort field never loses them). So past the cap the ones left out are those
+  with no due date first, then the furthest ahead, and the oldest overdue only when the tasks due
+  by Sunday fill the cap on their own.
 - `done_tasks`: an owner's tasks done since a moment (Done lately: the last 14 days, TBC), newest
   done first. `done_count` counts them with one search (My week's "tasks done today").
-- `tasks_by_ids`: tasks by their HubSpot ids (Assigned by me), 100 ids a search.
+- `tasks_by_ids`: tasks by their HubSpot ids (Assigned by me), 100 ids a search, up to
+  `IDS_READ` (1,000, TBC) ids: all of them are read, so a done task, or one left out by its
+  owner, never takes the room of an older open one, and `more` counts the open ones past the cap.
 Each keeps a task with no due date, a one-line subject blanked as above, and says how many more
 HubSpot has past the cap (`TaskList.more`). Log lines hold counts only.
 
-**One task** (`one_task`, PLAN-V33 T3-3) is read for the side panel: its fields and its note,
-then its links to companies and deals. The note is read for that one task only, as plain text
-with email addresses and phone numbers blanked, cut to 1,000 characters (TBC), and never logged.
+**One task** (`one_task`, PLAN-V33 T3-3) is read for the side panel: first its fields, without
+its note. A task the caller may not open (`may_open`) stops there (`TaskNotOpen`): its note is
+never read. Then its note, and its links to companies and deals. The note is read for that one
+task only, as plain text with email addresses and phone numbers blanked, cut to 1,000 characters
+(TBC), and never logged.
 
 **Move it to** (`move_task`, T3-3) changes one field, the due time (`hs_timestamp`), as Done
-changes the status: the task is read again and must be the rep's, the row is saved (kind `task`,
-its one step `due`), a time HubSpot has already is never sent, and a move that timed out is
-checked by reading the task again. The time is sent as exact milliseconds, so Undo puts back the
+changes the status: the task is read again and must be the rep's and open (a done task is
+`TaskIsDone`, and nothing is written or saved), the row is saved (kind `task`, its one step
+`due`), a time HubSpot has already is never sent, and a move that timed out is checked by reading
+the task again. The time is sent as exact milliseconds, so Undo puts back the
 very time read. A task's reminder isn't moved with it (TBC).
 """
 
 import logging
 import uuid
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
@@ -222,6 +230,7 @@ async def open_tasks(
 LIST_CAP: Final = 500  # the most tasks one list keeps (choice 16, TBC)
 LIST_PAGE: Final = 100  # tasks asked for in one search page (choice 16)
 IDS_A_SEARCH: Final = 100  # ids in one search's IN filter (HubSpot's own limit is TBC)
+IDS_READ: Final = 1_000  # the most ids `tasks_by_ids` reads: 10 searches (Assigned by me, TBC)
 OWNERS_A_SEARCH: Final = 100  # owners in one search's IN filter: far more than a team (TBC)
 DONE_DAYS: Final = 14  # Done lately: the tasks done in the last 14 days (choice 16, TBC)
 OBJECT_ID: Final = "hs_object_id"  # a record's id, as HubSpot's search knows it
@@ -347,32 +356,44 @@ async def open_tasks_of(
     hubspot: HubSpot,
     owner_ids: Sequence[str],
     *,
+    week_ends: datetime,
     cap: int = LIST_CAP,
     companies: bool = True,
 ) -> TaskList:
-    """The open tasks of these owners (mine, or my teams' owners), of any date, up to `cap`:
-    those with no due date first (newest made first), then the latest due first. Two searches,
-    100 a page: no due date, then a due date. `more`: how many HubSpot has past the cap (the
-    oldest overdue ones). Each task is checked again in code: one owned by someone else, or
-    done, is never kept. With `companies`, one more request reads their companies. Raises
-    `HubSpotMissingScope` when the key can't read tasks, and any other `HubSpotError` when
-    HubSpot doesn't answer."""
+    """The open tasks of these owners (mine, or my teams' owners), of any date, up to `cap`. The
+    room is filled in this order, one search each, 100 a page: the tasks due before `week_ends`
+    (the end of this week: overdue, today's and the week's), latest due first; then the later
+    ones, soonest due first; then those with no due date, newest made first. `more`: how many
+    HubSpot has that were left out: those with no due date first, then the furthest ahead, and
+    the oldest overdue only when the tasks due before `week_ends` fill the cap on their own. Each
+    task is checked again in code: one owned by someone else, or done, is never kept. With
+    `companies`, one more request reads their companies. Raises `HubSpotMissingScope` when the
+    key can't read tasks, and any other `HubSpotError` when HubSpot doesn't answer."""
     owners = _owners(owner_ids)[:OWNERS_A_SEARCH]
     if not owners:
         return TaskList(())
     cap = _cap(cap)
     open_ones = [_owned_by(owners), Filter(STATUS, "NEQ", DONE)]
-    no_date, no_date_total = await _search(
-        hubspot, [*open_ones, Filter(DUE, "NOT_HAS_PROPERTY")], cap=cap, sort_by=MADE_AT
+    split = exact_ms(week_ends)
+    searches = (  # each search's filters, its sort and whether latest first
+        ([*open_ones, Filter(DUE, "LT", split)], DUE, True),
+        ([*open_ones, Filter(DUE, "GTE", split)], DUE, False),
+        ([*open_ones, Filter(DUE, "NOT_HAS_PROPERTY")], MADE_AT, True),
     )
-    room = cap - len(no_date)
-    dated, dated_total = await _search(  # with no room left, it still counts them for `more`
-        hubspot, [*open_ones, Filter(DUE, "HAS_PROPERTY")], cap=max(1, room), sort_by=DUE
-    )
-    found = [item_of(record) for record in (*no_date, *dated[: max(0, room)])]
-    kept = [item for item in found if item.owner_id in owners and not item.done]
+    placed: dict[str, HubSpotObject] = {}
+    total = 0
+    for filters, sort_by, descending in searches:
+        room = cap - len(placed)
+        found, count = await _search(  # with no room left, it still counts them for `more`
+            hubspot, filters, cap=max(1, room), sort_by=sort_by, descending=descending
+        )
+        total += count
+        for record in found[: max(0, room)]:
+            placed.setdefault(record.id, record)  # one moved while it was read: kept once
+    items = [item_of(record) for record in placed.values()]
+    kept = [item for item in items if item.owner_id in owners and not item.done]
     tasks = await _with_companies(hubspot, kept, companies)
-    more = max(0, no_date_total + dated_total - len(found))
+    more = max(0, total - len(placed))
     log.info(
         "hubspot_task_list",
         extra={"read": "open", "owners": len(owners), "tasks": len(tasks), "more": more},
@@ -437,28 +458,33 @@ async def tasks_by_ids(
     task_ids: Sequence[str],
     *,
     open_only: bool = False,
+    skip_owners: Collection[str | None] = (),
     cap: int = LIST_CAP,
     companies: bool = True,
 ) -> TaskList:
     """These tasks as HubSpot has them now (Assigned by me), in the order given (newest first),
-    up to `cap` ids, 100 ids a search. A task HubSpot doesn't have (deleted) is left out, and
-    so is a done one with `open_only`. `more`: the ids past the cap, which aren't read. Raises
+    100 ids a search, up to 1,000 ids (`IDS_READ`, TBC: older ones aren't read). A task HubSpot
+    doesn't have (deleted) is left out, and so is a done one with `open_only`, and one owned by
+    any of `skip_owners` (None: by nobody). Every id is read before the cap, so those left out
+    never take the room of the ones kept. Up to `cap` are kept; `more`: the ones past it. Raises
     as `open_tasks_of`."""
     ids = list(dict.fromkeys(i.strip() for i in task_ids if i.strip().isascii()))
-    ids = [task_id for task_id in ids if task_id.isdigit()]
-    wanted = ids[: _cap(cap)]
+    ids = [task_id for task_id in ids if task_id.isdigit()][:IDS_READ]
     found: dict[str, HubSpotObject] = {}
-    for start in range(0, len(wanted), IDS_A_SEARCH):
-        chunk = tuple(wanted[start : start + IDS_A_SEARCH])
+    for start in range(0, len(ids), IDS_A_SEARCH):
+        chunk = tuple(ids[start : start + IDS_A_SEARCH])
         filters = [Filter(OBJECT_ID, "IN", values=chunk)]
         if open_only:
             filters.append(Filter(STATUS, "NEQ", DONE))
         records, _ = await _search(hubspot, filters, cap=len(chunk), sort_by=DUE)
         found.update((record.id, record) for record in records if record.id in chunk)
-    items = [item_of(found[task_id]) for task_id in wanted if task_id in found]
-    kept = [item for item in items if not (open_only and item.done)]
-    tasks = await _with_companies(hubspot, kept, companies)
-    more = len(ids) - len(wanted)
+    items = [item_of(found[task_id]) for task_id in ids if task_id in found]
+    kept = [
+        item for item in items if not (open_only and item.done) and item.owner_id not in skip_owners
+    ]
+    capped = kept[: _cap(cap)]
+    tasks = await _with_companies(hubspot, capped, companies)
+    more = len(kept) - len(capped)
     log.info("hubspot_task_list", extra={"read": "ids", "tasks": len(tasks), "more": more})
     return TaskList(tasks=tasks, more=more)
 
@@ -489,6 +515,10 @@ class TaskNotFound(Exception):
 
 class NotYourTask(Exception):
     """The task isn't the asking rep's: its HubSpot owner is someone else, or no one."""
+
+
+class TaskIsDone(Exception):
+    """The task is done, so it isn't moved: it is opened again first (PLAN-V33 T3-3)."""
 
 
 @dataclass(frozen=True)
@@ -675,7 +705,6 @@ async def _checked(hubspot: HubSpot, task_id: str, target: str) -> StepResult:
 
 NOTE: Final = "hs_task_body"  # the task's note (HTML): read for one task at a time, never logged
 NOTE_CHARS: Final = 1_000  # the most of a note the side panel shows (choice 18, TBC)
-PANEL_FIELDS: Final = (*LIST_FIELDS, NOTE)
 DUE_STEP: Final = "due"
 DUE_SUBJECT: Final = "task_due"  # the write's subject: task_due:<task id>:<a fresh key>
 DUE_LABEL: Final = "Due"
@@ -708,16 +737,28 @@ class OneTask:
     deal_ids: tuple[str, ...] = ()
 
 
-async def one_task(hubspot: HubSpot, task_id: str) -> OneTask | None:
-    """One task, read for the side panel: its fields and its note, then its links to companies
-    and to deals (three requests). None: HubSpot has no such task. Raises `TaskNotFound` for an
-    id HubSpot can't have, `HubSpotMissingScope` when the key can't read tasks, and any other
-    `HubSpotError` when HubSpot doesn't answer. The deals' links are a help only: when they
-    can't be read, the task comes with no deal ids."""
+class TaskNotOpen(Exception):
+    """The task isn't open to the asker (the side panel's rule), so nothing more of it is read."""
+
+
+async def one_task(
+    hubspot: HubSpot, task_id: str, *, may_open: Callable[[TaskItem], bool] | None = None
+) -> OneTask | None:
+    """One task, read for the side panel: first its fields, without its note. With `may_open`, a
+    task it refuses raises `TaskNotOpen`, and nothing more is read: not its note. Then its note,
+    and its links to companies and to deals (four requests in all). None: HubSpot has no such
+    task. Raises `TaskNotFound` for an id HubSpot can't have, `HubSpotMissingScope` when the key
+    can't read tasks, and any other `HubSpotError` when HubSpot doesn't answer. The deals' links
+    are a help only: when they can't be read, the task comes with no deal ids."""
     task_id = _digits(task_id)
-    found = await hubspot.get_object("tasks", task_id, properties=PANEL_FIELDS)
+    found = await hubspot.get_object("tasks", task_id, properties=LIST_FIELDS)
     if found is None:
         return None
+    if may_open is not None and not may_open(item_of(found)):
+        raise TaskNotOpen(task_id)
+    noted = await hubspot.get_object("tasks", task_id, properties=(NOTE,))
+    if noted is None:
+        return None  # deleted in HubSpot between the two reads
     companies = await hubspot.linked("tasks", "companies", [task_id])
     try:
         deals = await hubspot.linked("tasks", "deals", [task_id])
@@ -727,7 +768,7 @@ async def one_task(hubspot: HubSpot, task_id: str) -> OneTask | None:
     item = replace(item_of(found), company_id=company_of(companies.get(task_id, ())))
     deal_ids = tuple(link.id for link in deals.get(task_id, ()))
     log.info("hubspot_task_read", extra={"task_id": task_id, "deals": len(deal_ids)})
-    return OneTask(item=item, note=note_of(found.text(NOTE)), deal_ids=deal_ids)
+    return OneTask(item=item, note=note_of(noted.text(NOTE)), deal_ids=deal_ids)
 
 
 @dataclass(frozen=True)
@@ -794,12 +835,13 @@ async def move_task(
     company: tuple[str, str] | None = None,
 ) -> DueChange:
     """Moves the rep's task to `due_at` (its due date, `hs_timestamp`), once it is read again
-    and is theirs. `company` (its id and name), when known, goes in the log. The caller holds no
-    database connection: this commits as it goes.
+    and is theirs and open. `company` (its id and name), when known, goes in the log. The caller
+    holds no database connection: this commits as it goes.
 
     Raises `HubSpotWritesOff` while writing is off (before anything is read), `TaskNotFound`,
-    `NotYourTask`, and any `HubSpotError` from reading the task. A send HubSpot refuses or doesn't
-    answer is the write's failed step, never raised."""
+    `NotYourTask`, `TaskIsDone` (nothing is saved or sent: it is opened again first), and any
+    `HubSpotError` from reading the task. A send HubSpot refuses or doesn't answer is the write's
+    failed step, never raised."""
     task_id = _digits(task_id)
     if not getattr(hubspot, "writes_allowed", False):
         raise HubSpotWritesOff
@@ -808,6 +850,8 @@ async def move_task(
         raise TaskNotFound(task_id)
     if (found.text(OWNER) or "").strip() != owner_id:
         raise NotYourTask(task_id)
+    if (found.text(STATUS) or "").strip().upper() == DONE:
+        raise TaskIsDone(task_id)
     old = moment_of(found.text(DUE))
     current = exact_ms(old) if old is not None else None
     target = exact_ms(due_at)

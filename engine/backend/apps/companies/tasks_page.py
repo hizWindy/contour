@@ -5,38 +5,46 @@ T3-1), and our own writes by tasks_store.py. It makes no Claude request, so it i
 
 - **The views** (`view`, choice 17):
   - **Mine** (the default): my open tasks of any date, with no due date too, up to 500 (TBC),
-    then Done lately: my tasks done in the last 14 days (TBC), newest done first.
+    then Done lately: my tasks done in the last 14 days (TBC), newest done first. Past the cap,
+    the ones left out are those with no due date first, then the furthest ahead, and the oldest
+    overdue only when the tasks due by Sunday fill the cap on their own (core's `open_tasks_of`).
   - **My team**: the open tasks of the owners in my HubSpot teams (`teams_of`), me included, as
     Meetings' My team (who may see whose tasks is TBC with Levi, L4). Not in a team, or HubSpot
     has no teams: empty, with words.
-  - **Assigned by me**: the tasks Contour made in my name for someone else (tasks_store.gave).
-    Their state is read from HubSpot by id: only the open ones that someone else owns show.
-    Tasks made in HubSpot itself don't show.
+  - **Assigned by me**: the tasks Contour made in my name for someone else (tasks_store.gave),
+    the newest 1,000 (TBC). Their state is read from HubSpot by id, every one of them: only the
+    open ones that someone else owns show, up to 500, and `more` counts the rest. Tasks made in
+    HubSpot itself don't show.
 - **The groups** (choice 16), by Melbourne days: Overdue, Today, This week (after today, to
   Sunday), Later and No date. Each is soonest due first; No date is newest made first.
 - **Every task up to the cap is sent**, so the type filter and the search work on the page, and
   typing never waits on HubSpot. Others' tasks are read-only (`can_change` false), and so is
   every task for a Viewer.
 - **Kept like Today's** (`TasksCopy`, in memory, so it starts again when the backend restarts):
-  each view's read for 5 minutes. Sync (`fresh=true`) reads again, but HubSpot is asked at most
-  once a minute a view. Assigned by me reads again as soon as Contour has given another task. A
-  read gets 20 seconds (TBC). A Done, an Open again, a Move (T3-3) or a new task made here, or on
-  Today, shows at once on every kept view that has the task (or should), and is laid over the
-  reads of the next 2 minutes, as HubSpot's search lags behind a change.
+  each view's read for 5 minutes, and a view nobody asked for in an hour is let go. Sync
+  (`fresh=true`) reads again, but HubSpot is asked at most once a minute a view. Assigned by me
+  reads again as soon as Contour has given another task. A read gets 20 seconds (TBC). A Done,
+  an Open again, a Move (T3-3) or a new task made here, or on Today, shows at once on every kept
+  view that has the task (or should), and is laid over the reads of the next 2 minutes, as
+  HubSpot's search lags behind a change.
 - **Who:** the same people as Today (the Call logs or the Meetings tick; a Viewer may read). An
   account marked "No HubSpot user" gets Today's state for that (`none`, with no words, and no
   HubSpot request) for Mine and My team; Assigned by me goes by the Contour account, so it still
   shows. An account not linked yet: `no_owner`, with words to ask for the link.
-- **One task** (T3-3, choice 18): its side panel reads the task from HubSpot again, with its
+- **One task** (T3-3, choice 18): its side panel reads the task from HubSpot again, then its
   note (for this task only, plain text, email addresses and phone numbers blanked, at most 1,000
   characters, never logged), then from our copy its company's last contact, its deal (the one it
   is linked to, else the company's only open deal), its owner, and who made it when Contour
   knows. It opens for my own task, a task of someone in my HubSpot teams (My team's rule, TBC
-  with Levi, L4), and a task Contour made in my name; any other: 403 `task_not_open`.
+  with Levi, L4), and a task Contour made in my name; any other: 403 `task_not_open`, decided
+  on the task's owner before its note is read. A task HubSpot doesn't have is 404
+  `task_not_found` only when it was open to me as far as our copies know; else 403 too, so the
+  answer never tells whether someone else's task exists.
 - **Move it to** (T3-3, choice 19) writes the task's due time (`hs_timestamp`) at 9:00 am
   Melbourne time on the day picked, as a new task is (`assistant_tasks.due_at`), through core's
   `move_task`, with Done's guards: my own task (403 `not_your_task`), writing on (409
-  `hubspot_writing_off`), and a row in `core.hubspot_writes`. The answer holds the old due time;
+  `hubspot_writing_off`), and a row in `core.hubspot_writes`. A done task isn't moved (409
+  `task_done`: open it again first), and nothing is sent. The answer holds the old due time;
   Undo sends that exact time back (`due_at`). Today and Tasks show the move at once.
 - No database connection is held while HubSpot answers. No email address or phone number is in
   the answer (each subject is blanked in core), and log lines hold counts and states only.
@@ -46,7 +54,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Final
 
 from fastapi import FastAPI
@@ -89,6 +97,7 @@ from apps.companies.meeting_store import (
     team_state_of,
 )
 from apps.companies.note_store import FIRST_DAY, LAST_DAY, sending_state
+from apps.companies.notes import MELBOURNE
 from apps.companies.today import (
     CHANGES_HOLD,
     FROM_EARLIER,
@@ -122,8 +131,9 @@ from core.hubspot.tasks import DONE_DAYS, LIST_CAP, OpenTask, TaskItem, TaskList
 
 log = logging.getLogger(__name__)
 
-READ_SECONDS: Final = 20.0  # the longest wait for one view's read: up to 7 searches (TBC)
-PANEL_SECONDS: Final = 10.0  # the longest wait for one task's three reads (TBC)
+READ_SECONDS: Final = 20.0  # the longest wait for one view's read: up to 10 searches (TBC)
+FORGET_AFTER: Final = timedelta(hours=1)  # a view nobody asked for in an hour is let go
+PANEL_SECONDS: Final = 10.0  # the longest wait for one task's four reads (TBC)
 WEEKDAYS: Final = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 GROUPS: Final[tuple[TaskListGroup, ...]] = ("overdue", "today", "this_week", "later", "no_date")
 
@@ -154,6 +164,16 @@ def task_not_open() -> Problem:
         "This task isn't open to you",
         "It is for someone outside your HubSpot teams. Ask them about it, or look in HubSpot.",
         code="task_not_open",
+    )
+
+
+def task_done() -> Problem:
+    """A move of a task that is done (409): nothing is sent."""
+    return Problem(
+        409,
+        "This task is done",
+        "Open it again first, then move it.",
+        code="task_done",
     )
 
 
@@ -235,6 +255,7 @@ class _Kept:
     basis: tuple[str, ...] = ()  # Assigned by me: the task ids it read
     read_at: datetime | None = None
     tried_at: datetime | None = None
+    asked_at: datetime | None = None  # when someone last asked for this view
     problem: ReadProblem | None = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -268,8 +289,10 @@ class TasksCopy:
     ) -> KeptSet:
         """The view's tasks: kept, or read now when the copy is 5 minutes old, Sync asks, or
         `basis` changed (Assigned by me: another task was given), but never twice in a
-        minute."""
+        minute. The views nobody asked for in an hour are let go first."""
+        self._forget(now)
         entry = self._kept.setdefault(scope, _Kept())
+        entry.asked_at = now
         async with entry.lock:
             if self._due(entry, now, fresh=fresh or tuple(basis) != entry.basis):
                 problem: ReadProblem | None = None
@@ -321,6 +344,14 @@ class TasksCopy:
             if found is not None:
                 return found
         return None
+
+    def _forget(self, now: datetime) -> None:
+        """Lets go of each view nobody asked for in an hour, like a team that has changed or a
+        person who has gone: the next ask reads it again. One being read is kept."""
+        for scope, entry in list(self._kept.items()):
+            asked = entry.asked_at
+            if asked is not None and now - asked >= FORGET_AFTER and not entry.lock.locked():
+                del self._kept[scope]
 
     @staticmethod
     def _due(entry: _Kept, now: datetime, *, fresh: bool) -> bool:
@@ -383,10 +414,13 @@ def reader(app: FastAPI, scope: Scope, given: Sequence[str], now: datetime) -> S
             if hubspot is None:
                 raise HubSpotUnavailable(NO_CLIENT, CANT_READ)
             if scope.view == "assigned":
-                found = await core_tasks.tasks_by_ids(hubspot, given, open_only=True)
-                theirs = (task for task in found.tasks if task.owner_id not in (None, scope.me))
-                return TaskSet(open=TaskList(tuple(theirs)))
-            opened = await core_tasks.open_tasks_of(hubspot, sorted(scope.owners))
+                theirs = await core_tasks.tasks_by_ids(
+                    hubspot, given, open_only=True, skip_owners=(None, scope.me)
+                )
+                return TaskSet(open=theirs)
+            opened = await core_tasks.open_tasks_of(
+                hubspot, sorted(scope.owners), week_ends=week_ends(now)
+            )
             done = None
             if scope.view == "mine" and scope.me is not None:
                 done = await _done_lately(hubspot, scope.me, now)
@@ -396,6 +430,13 @@ def reader(app: FastAPI, scope: Scope, given: Sequence[str], now: datetime) -> S
 
 
 # --- The page -------------------------------------------------------------------------------------
+
+
+def week_ends(now: datetime) -> datetime:
+    """When this week ends: midnight at the start of next Monday, Melbourne time. The open read
+    keeps the tasks due before it first (`group_of` ends the week on Sunday too)."""
+    today = day_of(now)
+    return datetime.combine(today + timedelta(days=7 - today.weekday()), time(0), tzinfo=MELBOURNE)
 
 
 def group_of(item: TaskItem, today: date) -> TaskListGroup:
@@ -595,11 +636,17 @@ async def task_panel(
     app: FastAPI,
     auth: AuthContext | None,
     source: MeetingSource,
+    copy: TaskCopy,
+    tasks: TasksCopy,
     now: datetime,
 ) -> AssistantTaskPanel:
     """One task's side panel: the task and its note, read from HubSpot just now, then its
     company's last contact, its deal, its owner and its maker from our copy. Open for my own
-    task, my team's (My team's rule), and one I gave through Contour; with sign-in off, any."""
+    task, my team's (My team's rule), and one I gave through Contour; with sign-in off, any.
+    HubSpot is asked for the task's owner first, and for its note only when it is open to me.
+    One HubSpot doesn't have is 404 only when it was open to me as far as Contour knows (our
+    copies of Today and Tasks, or I gave it); else 403, as for a task that isn't open to me, so
+    the answer never tells whether someone else's task exists."""
     none = no_hubspot_user(auth)
     me = None if none else await my_owner(session, auth, source)
     teams = await source.teams_of(session, me)
@@ -607,28 +654,39 @@ async def task_panel(
     maker = await tasks_store.maker_of(session, task_id)
     if session.in_transaction():
         await session.rollback()  # no connection waits on HubSpot
+    gave_it = auth is not None and maker is not None and maker.user_id == auth.user.id
+
+    def may_open(owner_id: str | None) -> bool:
+        mine = me is not None and owner_id == me
+        teammates = owner_id is not None and owner_id in team
+        return auth is None or mine or teammates or gave_it
+
     if not hubspot_set_up(app):
         raise hubspot_not_connected()
+    found: core_tasks.OneTask | None = None
     try:
         async with asyncio.timeout(PANEL_SECONDS), open_hubspot(app) as hubspot:
             if hubspot is None:
                 raise HubSpotUnavailable(NO_CLIENT, CANT_READ)
-            found = await core_tasks.one_task(hubspot, task_id)
+            found = await core_tasks.one_task(
+                hubspot, task_id, may_open=lambda item: may_open(item.owner_id)
+            )
+    except core_tasks.TaskNotOpen:
+        raise task_not_open() from None
     except core_tasks.TaskNotFound:
-        raise task_not_found() from None
+        found = None
     except HubSpotMissingScope:
         raise tasks_not_readable() from None
     except (HubSpotError, TimeoutError) as error:
         log.warning("tasks_page_task_failed", extra={"error": type(error).__name__})
         raise hubspot_unavailable("the task couldn't be opened") from None
     if found is None:
-        raise task_not_found()
+        known = tasks.known(task_id) or (copy.kept(me, task_id) if me is not None else None)
+        if may_open(known.owner_id if known is not None else None):
+            raise task_not_found()
+        raise task_not_open()
     item = found.item
     mine = me is not None and item.owner_id == me
-    teammates = item.owner_id is not None and item.owner_id in team
-    gave_it = auth is not None and maker is not None and maker.user_id == auth.user.id
-    if auth is not None and not (mine or teammates or gave_it):
-        raise task_not_open()
     names = await names_of(session, [item])
     last_contact = await tasks_store.last_contact_of(session, item.company_id)
     deal = await tasks_store.deal_of(session, found.deal_ids, item.company_id)
@@ -735,6 +793,8 @@ async def move(
         raise task_not_found() from None
     except core_tasks.NotYourTask:
         raise not_your_task("move it") from None
+    except core_tasks.TaskIsDone:
+        raise task_done() from None
     except HubSpotError as error:
         log.warning("tasks_page_move_failed", extra={"error": type(error).__name__})
         raise hubspot_unavailable(what) from None

@@ -340,13 +340,15 @@ async def pre_reads_to_me(
     window: SinceWindow,
     now: datetime,
 ) -> SinceCount | None:
-    """The pre-reads sent to me in the window, but the ones I sent. One on a Lead Finder lead
-    only when I may see the lead, as Today's list of them."""
+    """The pre-reads someone else sent to me in the window: when I got it and who sent it to me
+    are read from my line in the pre-read, as a teammate may send it again (PLAN-V33). One on a
+    Lead Finder lead only when I may see the lead, as Today's list of them."""
     if not viewer.pre_reads or viewer.user_id is None or viewer.address is None:
         return None
     rows = await today_store.pre_reads_sent(
         session,
-        to_me=today_store.sent_to_me(viewer.address, viewer.owner_id),
+        address=viewer.address,
+        owner_id=viewer.owner_id,
         not_by=viewer.user_id,
         leads=bool(leads),
         since=window.start,

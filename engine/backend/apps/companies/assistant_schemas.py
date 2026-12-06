@@ -1476,8 +1476,10 @@ class AssistantTasks(Out):
         "to the cap comes, so the type filter and the search work on the page"
     )
     more: int = Field(
-        description="Open tasks HubSpot has past the cap (the oldest overdue ones). Over 0: "
-        "'Showing the first 500 tasks.'"
+        description="Open tasks HubSpot has past the cap, which aren't listed: those with no due "
+        "date first, then the furthest ahead, and the oldest overdue only when the tasks due by "
+        "Sunday fill the cap on their own. Assigned by me: the open tasks I gave past the cap "
+        "(of my newest 1,000 given, TBC). Over 0: 'Showing the first 500 tasks.'"
     )
     cap: int = Field(description="The most open tasks a view lists: 500 (TBC)")
     done: list[AssistantTaskItem] = Field(

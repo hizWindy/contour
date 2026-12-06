@@ -6,7 +6,8 @@ the tasks and made-up meetings in place of core's reads. No Claude, and no real 
   note on one line with email addresses and phone numbers blanked, and the deal's value and stage.
 - One read gives every item's context: the number of queries doesn't grow with the tasks.
 - Since yesterday: on a Monday it counts from the start of Friday, Melbourne time; new leads
-  show only with the Lead Finder's Results tick; with nothing to say the part is null.
+  show only with the Lead Finder's Results tick; with nothing to say the part is null; a pre-read
+  counts by when it was sent to me and who sent it to me, as a teammate may send it again.
 - My week: my calls since Monday (a call in both Contour and HubSpot counts once) and my first
   meetings this month, as Reporting counts them, with no Reporting tick; the targets only for
   the BD team; my tasks done since 00:00 today, counted by HubSpot with each read of my tasks,
@@ -481,6 +482,44 @@ async def test_on_a_monday_since_yesterday_counts_from_the_start_of_friday(
         },
         "news": {"count": 1, "link": "/companies/201"},  # Thursday's move is older
         "pre_reads": {"count": 1, "link": f"/assistant/meetings/{made['pre_read']}"},
+    }
+
+
+async def test_since_yesterday_reads_who_sent_each_pre_read_to_me_and_when(
+    world: World, settings: dict[str, Any], meetings: DayMeetings
+) -> None:
+    """A teammate may send someone's pre-read again (PLAN-V33): my line in it says when I got it
+    and who first sent it to me. The pre-read's own sent_at and sent_by are for older lines."""
+    world.clock.now = MONDAY
+    mia, lee = await account(world, "mia", owner="o1"), await account(world, "lee", owner="o2")
+    async with signed_in(world, "jos", owner="o3", features=EVERY_TICK) as (client, jo):
+        again = form(
+            "9311",
+            "sent",
+            sent_at=melbourne(5, 9),  # Mia sent it on Thursday ...
+            sent_by=mia.id,
+            sent_to=[
+                sent_to(owner_id="o2", at=melbourne(5, 9).isoformat(), by=str(mia.id)),
+                # ... and Lee sent it again to me on Saturday: news to me.
+                sent_to(owner_id="o3", at=melbourne(7, 9).isoformat(), by=str(lee.id)),
+            ],
+        )
+        await add(
+            world,
+            company("201", "Sample Logistics Pty Ltd", owner_id="o1"),
+            again,
+            form(  # Lee sent it on Friday, and I sent it to myself on Saturday: not news to me.
+                "9312",
+                "sent",
+                sent_at=melbourne(6, 9),
+                sent_by=lee.id,
+                sent_to=[sent_to(owner_id="o3", at=melbourne(7, 10).isoformat(), by=str(jo.id))],
+            ),
+        )
+        found = await today(client)
+    assert found["since_yesterday"]["pre_reads"] == {
+        "count": 1,
+        "link": f"/assistant/meetings/{again.id}",
     }
 
 
