@@ -57,7 +57,7 @@ import threading
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final, Literal, Protocol, Self
 
@@ -76,6 +76,7 @@ from core.coresignal.errors import (
 )
 from core.coresignal.ledger import Call, CallKind, Ledger, OverBudget, Purpose
 from core.coresignal.record import (
+    DETAIL_FIELDS,
     FIELDS,
     JOB_FIELDS,
     MORE_FIELDS,
@@ -434,25 +435,29 @@ class HttpCoreSignal:
         purpose: Purpose,
         run_id: uuid.UUID | None,
     ) -> GrowthRecord | None:
-        ask = _Ask(
-            "GET",
-            path,
-            kind,
-            purpose,
-            run_id,
-            params={**params, "bundle": BUNDLE, "fields": [*FIELDS, *MORE_FIELDS]},
+        # A field Core Signal doesn't know (TBC names) would stop every read: each refusal asks
+        # once more with fewer, never charged. First without PLAN-V34's details (T5-1), then
+        # with the PLAN-V29 fields alone.
+        first, *fewer = (
+            [*FIELDS, *MORE_FIELDS, *DETAIL_FIELDS],
+            [*FIELDS, *MORE_FIELDS],
+            [*FIELDS],
         )
-        response = await self._call(ask)
-        if response.status_code in (400, 422):
-            # A field Core Signal doesn't know (TBC names) would stop every read: ask once more
-            # with the PLAN-V29 fields alone. A refusal isn't charged.
+
+        def asking(fields: list[str]) -> _Ask:
+            asked: dict[str, str | list[str]] = {**params, "bundle": BUNDLE, "fields": fields}
+            return _Ask("GET", path, kind, purpose, run_id, params=asked)
+
+        response = await self._call(asking(first))
+        for fields in fewer:
+            if response.status_code not in (400, 422):
+                break
             log.warning(
                 "coresignal_fields_refused", extra={"kind": kind, "status": response.status_code}
             )
-            fewer: dict[str, str | list[str]] = {**params, "bundle": BUNDLE, "fields": list(FIELDS)}
-            response = await self._call(replace(ask, params=fewer))
+            response = await self._call(asking(fields))
         data = self._object(response)
-        return None if data is None else read_record(data)
+        return None if data is None else read_record(data, details=True)
 
     async def search_companies(
         self,

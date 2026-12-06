@@ -5830,6 +5830,55 @@ export interface components {
             /** Website */
             website: string | null;
         };
+        /**
+         * CompanyDetails
+         * @description The company's own details from Core Signal's read (PLAN-V34 choices 33 and 34). Each is
+         *     empty when the read doesn't hold it. The phone and the email are the company's (a main line
+         *     and a shared mailbox, TBC with Levi, L3), never a person's, and never go to Claude.
+         */
+        CompanyDetails: {
+            /**
+             * Description
+             * @description Its own words, with no email or phone
+             */
+            description?: string | null;
+            /**
+             * Email
+             * @description Its general email, like info@
+             */
+            email?: string | null;
+            /** Founded Year */
+            founded_year?: number | null;
+            /** Industry */
+            industry?: string | null;
+            /**
+             * Leaders
+             * @description Its current senior people, best known first
+             * @default []
+             */
+            leaders: components["schemas"]["CompanyLeader"][];
+            /**
+             * Offices
+             * @description Every office: city, state, country and the head office first
+             * @default []
+             */
+            offices: components["schemas"]["CoreSignalOffice"][];
+            /**
+             * Ownership
+             * @description private or public
+             */
+            ownership?: ("private" | "public") | null;
+            /**
+             * Phone
+             * @description Its main phone, like a reception's
+             */
+            phone?: string | null;
+            /**
+             * Size Range
+             * @example 201-500 employees
+             */
+            size_range?: string | null;
+        };
         /** CompanyDoneData */
         CompanyDoneData: {
             /** Cost Usd */
@@ -6116,6 +6165,34 @@ export interface components {
              * @description The project's name, like Lead Finder
              */
             title: string;
+        };
+        /**
+         * CompanyLeader
+         * @description One of the company's current senior people, as Core Signal's read names them (PLAN-V34
+         *     choice 34): the name, the job title and since when. Never a profile link, an email or a
+         *     phone.
+         */
+        CompanyLeader: {
+            /**
+             * Coresignal Id
+             * @description Core Signal's id for the person, to look up a work email on a click
+             */
+            coresignal_id?: number | null;
+            /**
+             * Name
+             * @example Jo Sample
+             */
+            name: string;
+            /**
+             * Since
+             * @description When they started in the job, or the month's first day. Empty if not known
+             */
+            since?: string | null;
+            /**
+             * Title
+             * @example Chief Operating Officer
+             */
+            title: string | null;
         };
         /** CompanyNote */
         CompanyNote: {
@@ -6511,6 +6588,24 @@ export interface components {
             problem?: string | null;
             /** Scopes */
             scopes: components["schemas"]["ScopeOut"][];
+        };
+        /**
+         * CoreSignalOffice
+         * @description One of the company's offices on the lead card (PLAN-V34 T5-1): its own name in the API,
+         *     apart from the card's current office.
+         */
+        CoreSignalOffice: {
+            /** City */
+            city: string | null;
+            /** Country */
+            country: string | null;
+            /**
+             * Hq
+             * @description True for the head office
+             */
+            hq: boolean;
+            /** State */
+            state: string | null;
         };
         /**
          * CoreSignalSearch
@@ -9459,6 +9554,8 @@ export interface components {
              * @description The strategic hook, like post-merger integration
              */
             contour_angle: string | null;
+            /** @description Core Signal's details for the company, from the same read as `growth` (PLAN-V34 T5-1): its industry, description, founded year, size range, private or public, main phone, general email, every office and its current senior people (name, job title and since when). The phone and email are the company's own, never a person's, and never go to Claude. Empty unless Core Signal is on and its record is this company's, and for a card made before it. */
+            coresignal_company?: components["schemas"]["CompanyDetails"] | null;
             /**
              * Created At
              * Format: date-time
@@ -9655,6 +9752,8 @@ export interface components {
              * @description The strategic hook, like post-merger integration
              */
             contour_angle: string | null;
+            /** @description Core Signal's details for the company, from the same read as `growth` (PLAN-V34 T5-1): its industry, description, founded year, size range, private or public, main phone, general email, every office and its current senior people (name, job title and since when). The phone and email are the company's own, never a person's, and never go to Claude. Empty unless Core Signal is on and its record is this company's, and for a card made before it. */
+            coresignal_company?: components["schemas"]["CompanyDetails"] | null;
             /**
              * Created At
              * Format: date-time

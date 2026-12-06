@@ -55,7 +55,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Any, Literal, cast
+from typing import Any, Final, Literal, cast
 
 from pydantic import (
     BaseModel,
@@ -190,6 +190,7 @@ from core.claude.client import Claude, ClaudeError, ClaudeUnavailable, Reply, We
 from core.config import Settings
 from core.coresignal.client import CoreSignal, get_coresignal
 from core.coresignal.growth import GrowthState
+from core.coresignal.record import CompanyDetails
 from core.hubspot.matching import (
     HubSpotMatch,
     MatchCandidate,
@@ -340,15 +341,23 @@ class ResearchCost(BaseModel):
     angles_from_memory: list[str]
 
 
+# PLAN-V29 T2-3's growth numbers, PLAN-V30's growth_problem and growth_state, PLAN-V32's
+# who_they_are and PLAN-V34's Core Signal details are left out of `required` in the website's
+# types, so its test cards, written before them, still type-check. The API always sends them.
+# `LeadDetail` (schemas.py) adds its own to these.
+CARD_ADDED: Final = (
+    "growth",
+    "growth_problem",
+    "growth_state",
+    "who_they_are",
+    "coresignal_company",
+)
+
+
 class LeadCard(BaseModel):
-    # PLAN-V29 T2-3's growth numbers, PLAN-V30's growth_problem and growth_state, and PLAN-V32's
-    # who_they_are are left out of `required` in the website's types, so its test cards, written
-    # before them, still type-check. The API always sends them.
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
-        json_schema_extra=optional_in_types(
-            "growth", "growth_problem", "growth_state", "who_they_are"
-        ),
+        json_schema_extra=optional_in_types(*CARD_ADDED),
     )
 
     id: uuid.UUID
@@ -437,6 +446,15 @@ class LeadCard(BaseModel):
         "36-month line and the job ads' trend. Empty unless Core Signal is switched on and knows "
         "the company's website: `growth_state` and `growth_problem` then say why, when a read "
         "failed or a HubSpot company waits for Levi's OK.",
+    )
+    coresignal_company: CompanyDetails | None = Field(
+        default=None,
+        description="Core Signal's details for the company, from the same read as `growth` "
+        "(PLAN-V34 T5-1): its industry, description, founded year, size range, private or "
+        "public, main phone, general email, every office and its current senior people (name, "
+        "job title and since when). The phone and email are the company's own, never a "
+        "person's, and never go to Claude. Empty unless Core Signal is on and its record is this "
+        "company's, and for a card made before it.",
     )
     fact_sources: list[FactSource] = Field(
         default_factory=list,
@@ -1130,6 +1148,7 @@ async def _judge_and_card(
         signalhire_people=signalhire_people,
         signalhire_company=details,
         growth=growth,
+        coresignal_company=step.company,
         fact_sources=sources,
         dropped=dropped,
         problems=job.problems,
@@ -1518,6 +1537,7 @@ class GrowthStep:
 
     growth: GrowthFacts | None = None
     more: MoreSigns = field(default_factory=MoreSigns)
+    company: CompanyDetails | None = None  # PLAN-V34 T5-1: the company's own details
 
 
 async def _growth_step(
@@ -1609,7 +1629,8 @@ async def _growth_step(
         job.problems.extend(more.problems)
         if say_why:  # saved numbers on the card, but no job ad was searched
             job.problems.append(jobs_waiting)
-        return GrowthStep(growth, more)
+        # The details only when the record is this company's, as for its numbers (T5-1)
+        return GrowthStep(growth, more, company=lookup.details.company)
     finally:
         if owned is not None:
             await owned.aclose()

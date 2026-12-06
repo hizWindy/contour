@@ -163,13 +163,40 @@ NORTHWIND_ANSWER: dict[str, Any] = {
             "lead_investors": ["Sample Ventures"],
         }
     ],
+    # PLAN-V34 T5-1: the company's own details, asked for since then and kept only in
+    # `GrowthRecord.details` (never in a snapshot). A person's mobile and own email are in the
+    # lists too, and are never kept: only the main line and the shared mailbox are.
+    "industry": "Freight and logistics",
+    "description": "Northwind moves freight across Australia. Call (03) 5550 0199 to book.",
+    "founded_year": 2009,
+    "size_range": "201-500 employees",
+    "type": "Privately Held",
+    "company_phone_numbers": ["0400 000 000", "(03) 5550 0100"],
+    "company_emails": ["jo.sample@northwind.example", "hello@northwind.example"],
+    "key_executives": [
+        {
+            "member_id": 78,
+            "member_full_name": "Alex Example",
+            "member_position_title": "Chief Executive Officer",
+            "member_position_start_date": "2019-03-01",
+            "member_professional_network_url": "https://network.example/in/alex-example",
+        },
+        {
+            "member_id": 79,
+            "member_full_name": "Sam Example",
+            "member_position_title": "Head of Property",
+        },
+    ],
     # In the record, never asked for, never kept
-    "company_phone_numbers": ["(03) 5550 0100"],
-    "company_emails": ["hello@northwind.example"],
     "featured_employees": [
         {"id": "fe_1", "full_name": "Jo Sample", "headline": "CEO at Northwind"},
     ],
 }
+# What Northwind's details keep (PLAN-V34 T5-1): the main line and the shared mailbox only
+NORTHWIND_PHONE = "(03) 5550 0100"
+NORTHWIND_EMAIL = "hello@northwind.example"
+# What they never keep: a person's mobile and own email, and a number in the description
+NOT_KEPT_CONTACTS = ("0400 000 000", "jo.sample@northwind.example", "5550 0199")
 
 # Sample Logistics grew 5% (200 to 210) and has 3 job ads open: no sign.
 SAMPLE_LOGISTICS_ANSWER: dict[str, Any] = {
@@ -341,7 +368,7 @@ class FakeCoreSignal:
         if data is None:
             return None
         self.credits_used += CREDITS_PER_COMPANY
-        return read_record(deepcopy(data))
+        return read_record(deepcopy(data), details=True)  # as the real client's company read
 
     async def company_by_website(
         self, website: str, *, purpose: Purpose, run_id: uuid.UUID | None = None

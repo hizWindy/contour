@@ -17,7 +17,7 @@ from pydantic_core import PydanticCustomError
 from apps.lead_finder.context import Origin
 from apps.lead_finder.output import Headcount, Office, Space, WhatChanged
 from apps.lead_finder.params import AreaId, LeadFinderRunParams, RunSource
-from apps.lead_finder.research import LeadCard
+from apps.lead_finder.research import CARD_ADDED, LeadCard
 from apps.lead_finder.rules import Result
 from apps.lead_finder.scoring import Band, Confidence, Dampener, Excluded, Tier
 from core.api.models import OutModel, SafeText, optional_in_types
@@ -386,15 +386,12 @@ class RivalOut(BaseModel):
 class LeadDetail(LeadCard):
     """The full lead card, and what a person has done with the lead."""
 
-    # PLAN-V29 T1-4's reason, T2-3's growth numbers from the card, PLAN-V30's growth_problem
-    # and growth_state, and PLAN-V32's who_they_are are left out of `required` in the website's
-    # types, so the website's own cards, written before them, still type-check. The API always
-    # sends them. (This replaces the card's own `json_schema_extra`.)
-    model_config = ConfigDict(
-        json_schema_extra=optional_in_types(
-            "useful_reason", "growth", "growth_problem", "growth_state", "who_they_are"
-        )
-    )
+    # PLAN-V29 T1-4's reason and the card's own (`CARD_ADDED`: its growth numbers, PLAN-V30's
+    # growth_problem and growth_state, PLAN-V32's who_they_are and PLAN-V34's Core Signal
+    # details) are left out of `required` in the website's types, so the website's own cards,
+    # written before them, still type-check. The API always sends them. (This replaces the
+    # card's own `json_schema_extra`.)
+    model_config = ConfigDict(json_schema_extra=optional_in_types("useful_reason", *CARD_ADDED))
 
     status: LeadStatus
     reject_reason: RejectReason | None

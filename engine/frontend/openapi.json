@@ -5755,6 +5755,119 @@
         "title": "CompanyDetail",
         "type": "object"
       },
+      "CompanyDetails": {
+        "description": "The company's own details from Core Signal's read (PLAN-V34 choices 33 and 34). Each is\nempty when the read doesn't hold it. The phone and the email are the company's (a main line\nand a shared mailbox, TBC with Levi, L3), never a person's, and never go to Claude.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its own words, with no email or phone",
+            "title": "Description"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its general email, like info@",
+            "title": "Email"
+          },
+          "founded_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Founded Year"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "leaders": {
+            "default": [],
+            "description": "Its current senior people, best known first",
+            "items": {
+              "$ref": "#/components/schemas/CompanyLeader"
+            },
+            "title": "Leaders",
+            "type": "array"
+          },
+          "offices": {
+            "default": [],
+            "description": "Every office: city, state, country and the head office first",
+            "items": {
+              "$ref": "#/components/schemas/CoreSignalOffice"
+            },
+            "title": "Offices",
+            "type": "array"
+          },
+          "ownership": {
+            "anyOf": [
+              {
+                "enum": [
+                  "private",
+                  "public"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "private or public",
+            "title": "Ownership"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its main phone, like a reception's",
+            "title": "Phone"
+          },
+          "size_range": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "201-500 employees"
+            ],
+            "title": "Size Range"
+          }
+        },
+        "title": "CompanyDetails",
+        "type": "object"
+      },
       "CompanyDoneData": {
         "properties": {
           "cost_usd": {
@@ -6398,6 +6511,63 @@
           "link"
         ],
         "title": "CompanyLead",
+        "type": "object"
+      },
+      "CompanyLeader": {
+        "description": "One of the company's current senior people, as Core Signal's read names them (PLAN-V34\nchoice 34): the name, the job title and since when. Never a profile link, an email or a\nphone.",
+        "properties": {
+          "coresignal_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Core Signal's id for the person, to look up a work email on a click",
+            "title": "Coresignal Id"
+          },
+          "name": {
+            "examples": [
+              "Jo Sample"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When they started in the job, or the month's first day. Empty if not known",
+            "title": "Since"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Chief Operating Officer"
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "name",
+          "title"
+        ],
+        "title": "CompanyLeader",
         "type": "object"
       },
       "CompanyNote": {
@@ -7361,6 +7531,57 @@
           "checked_at"
         ],
         "title": "ConnectionCheck",
+        "type": "object"
+      },
+      "CoreSignalOffice": {
+        "description": "One of the company's offices on the lead card (PLAN-V34 T5-1): its own name in the API,\napart from the card's current office.",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "hq": {
+            "description": "True for the head office",
+            "title": "Hq",
+            "type": "boolean"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          }
+        },
+        "required": [
+          "city",
+          "state",
+          "country",
+          "hq"
+        ],
+        "title": "CoreSignalOffice",
         "type": "object"
       },
       "CoreSignalSearch": {
@@ -13965,6 +14186,17 @@
             "description": "The strategic hook, like post-merger integration",
             "title": "Contour Angle"
           },
+          "coresignal_company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompanyDetails"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Core Signal's details for the company, from the same read as `growth` (PLAN-V34 T5-1): its industry, description, founded year, size range, private or public, main phone, general email, every office and its current senior people (name, job title and since when). The phone and email are the company's own, never a person's, and never go to Claude. Empty unless Core Signal is on and its record is this company's, and for a card made before it."
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -14494,6 +14726,17 @@
             ],
             "description": "The strategic hook, like post-merger integration",
             "title": "Contour Angle"
+          },
+          "coresignal_company": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompanyDetails"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Core Signal's details for the company, from the same read as `growth` (PLAN-V34 T5-1): its industry, description, founded year, size range, private or public, main phone, general email, every office and its current senior people (name, job title and since when). The phone and email are the company's own, never a person's, and never go to Claude. Empty unless Core Signal is on and its record is this company's, and for a card made before it."
           },
           "created_at": {
             "format": "date-time",
