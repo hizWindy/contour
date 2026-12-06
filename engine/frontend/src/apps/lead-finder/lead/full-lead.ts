@@ -373,6 +373,9 @@ export function fullLead(changes: Partial<LeadDetail> = {}): Required<LeadDetail
     run_id: '0f3c9a2e-5555-6666-7777-888888888888',
     origin: 'typed',
     is_test: true,
+    // PLAN-V34 Part 1: neither reset nor deleted here; `FULL_VARIANTS` has both.
+    reset_at: null,
+    deleted_at: null,
     updated_at: '2026-12-06T02:00:00Z',
     previous: [
       {
@@ -518,8 +521,8 @@ export function fullLead(changes: Partial<LeadDetail> = {}): Required<LeadDetail
 
 /**
  * The states that show the fields the full lead hides: a rejected lead's reason and note, a lead
- * with no Why now or no growth numbers, a failed answer form, the office's other sizes, and a
- * Wouldn't call with its reason.
+ * with no Why now or no growth numbers, a failed answer form, the office's other sizes, a
+ * Wouldn't call with its reason, and a lead a Reset made a test lead, or one in the recycle bin.
  */
 export const FULL_VARIANTS = {
   rejected: {
@@ -540,4 +543,6 @@ export const FULL_VARIANTS = {
     facts: { ...fullLead().facts, staff_from_linkedin: true },
   },
   wouldNot: { useful: false, useful_reason: 'competitor' },
+  reset: { reset_at: '2026-12-02T23:30:00Z' },
+  deleted: { deleted_at: '2026-12-06T03:00:00Z' },
 } satisfies Record<string, Partial<LeadDetail>>

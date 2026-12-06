@@ -81,6 +81,9 @@ const INVENTORY = {
   status: { probe: /\bWatching\b/, places: ['header'] },
   origin: { probe: /\bTyped\b/, places: ['header'] },
   is_test: { probe: /Test set/, places: ['header'] },
+  // PLAN-V34 Part 1: a lead a Reset made a test lead says when, instead of Test set.
+  reset_at: { probe: /Reset 3 Dec/, places: ['header'], variant: 'reset' },
+  deleted_at: { probe: /\bDeleted\b/, places: ['header'], variant: 'deleted' },
   created_at: { probe: /Found 6 Dec 2026/, places: ['header'] },
   updated_at: { notShown: 'When the card last changed, for the lists. Not on the card.' },
 
