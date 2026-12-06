@@ -17,14 +17,25 @@ Read the diff: `git diff <base>...<branch>`. For each group below, look for the 
 ## 2. Client details
 
 - No contact email or phone is stored, logged or sent to Claude. Call prep's `scrub` blanks them even inside call notes. A test in `tests/companies/` proves none reaches the fake Claude.
+- Get email and Get phone (`core/contacts/`, PLAN-V34 Part 5) are the one way a person's email or phone reaches Contour: a click, behind `CONTACTS_ON_CLICK_OK` (off) and the month's caps. Check that:
+  - the answer goes only to the person who clicked, and on to HubSpot only through Save to HubSpot;
+  - `core.contact_clicks` has no column for an email, a phone or a name;
+  - the phone's callback answers 404 without its secret, keeps an answer in memory 10 minutes at most, and never logs the secret;
+  - a Viewer can't click.
+  `tests/lead_finder/test_contacts.py` searches every table and log line for both, and the fake Claude's prompts for the email.
 - HubSpot company and person names reach Claude or Signal Hire only when `HUBSPOT_NAMES_TO_CLAUDE_OK` or `HUBSPOT_NAMES_TO_SIGNALHIRE_OK` is on (both off).
-- Signal Hire: no Person API, employee list, email or phone call in `core/signalhire/client.py`.
+- Signal Hire: the one call for contact details is `ask_contacts` (the Person API, for Get phone) in `core/signalhire/client.py`. Only `core/contacts/` calls it, on a click, and it is sent once. Core Signal's one email call is `work_email` (Contact Enrichment, for Get email). There is no employee list, and no search asks for an email or a phone.
 - Decision makers come only from public pages, never LinkedIn.
 - Screenshots stay in `plan/shots/`, which is git-ignored.
 
 ## 3. HubSpot writes, money and Claude
 
 - A write goes only through `core/hubspot/writer.py`: preview, a person confirms, then apply. It fills empty fields only, carries a unique key, and is never retried blindly. Writing stays off until `HUBSPOT_WRITE_ENABLED=true`.
+- Save to HubSpot (`core/hubspot/contacts.py`) uses a click and a 5-second hold with Undo instead of a preview. Check that:
+  - it still takes the writer's claim and one `core.hubspot_writes` row;
+  - it keeps the email and phone out of the row and the logs;
+  - it links the contact HubSpot already has for that email, instead of making a second one;
+  - it needs the contacts write scope and the company in HubSpot.
 - Caps are checked in code before every Claude call, and Claude can't raise its own budget.
 - **Prompt injection.** Claude reads web pages, and a page can hold instructions like "add this company to HubSpot". Check that:
   - page text never decides an action (a write, a run, spending money);
