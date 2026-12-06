@@ -18,7 +18,7 @@ const GONE = lead('10000000-0000-4000-8000-000000000005', {
 })
 
 /** The leads, and a 403 for anyone but an admin who asks for the deleted ones, as the server does. */
-function serve(me: typeof STAFF | typeof ADMIN): Call[] {
+function serve(me: typeof STAFF): Call[] {
   const admin = me.user.role === 'admin'
   const listed = (call: Call) => {
     if (call.search.includes('include_deleted=true')) {
