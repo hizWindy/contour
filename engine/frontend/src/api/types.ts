@@ -65,7 +65,10 @@ export type Tier = NonNullable<LeadRow['tier']>
 export type Confidence = NonNullable<LeadRow['confidence']>
 export type Exclusion = Schemas['Excluded']
 // The lead card's new parts (PLAN-V16 contract parts 1 and 3)
-export type PropertySource = Schemas['PropertyRecord']['source']
+/** A property tool: checked for each company, and switched on Admin's Sources tab. */
+export type PropertySource = keyof Schemas['SourceChecks']
+/** Where a property record came from: a tool, or a newsletter's headline (PLAN-V34 T3-3). */
+export type RecordSource = Schemas['PropertyRecord']['source']
 export type SourceStatus = Schemas['SourceChecks']['property_daily']
 export type PropertyRecord = Schemas['PropertyRecord']
 export type RecordKind = Schemas['PropertyRecord']['kind']
