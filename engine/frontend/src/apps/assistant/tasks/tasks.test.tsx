@@ -7,7 +7,11 @@
  * Ltd, Northwind Pty Ltd, Sam Sample and Jo Sample.
  */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { useLocation } from 'react-router'
+import {
+  UNSAFE_createMemoryHistory as createMemoryHistory,
+  unstable_HistoryRouter as HistoryRouter,
+  useLocation,
+} from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
@@ -333,7 +337,10 @@ describe.each(WIDTHS)('the Tasks page at %s', (_, setWidth) => {
       await user.click(screen.getByRole('button', { name: 'Calls' }))
       await user.type(screen.getByRole('searchbox', { name: 'Search tasks or companies' }), 'north')
       expect(rowNames()).toEqual(['To-do: Book the site visit', 'Email: Send the lease summary'])
-      expect(where()).toBe('/assistant/tasks?q=north')
+      // The address follows once typing stops.
+      await waitFor(() => {
+        expect(where()).toBe('/assistant/tasks?q=north')
+      })
       // Typing never waits on HubSpot: the list was read once.
       expect(reads()).toEqual(['?view=mine'])
     })
@@ -618,6 +625,25 @@ describe.each(WIDTHS)('the Tasks page at %s', (_, setWidth) => {
       expect(row('Email: Email the floor plan')).toHaveFocus()
     })
 
+    it('a held D ticks one task done: its repeats tick nothing more (the T3-5 check)', async () => {
+      const { calls, posts, user } = openTasks()
+      await loaded()
+      const sent = () =>
+        calls
+          .filter((call) => call.method === 'POST' && call.path.endsWith('/done'))
+          .map((call) => call.path)
+      await user.keyboard('j')
+      // One press and four repeats, as a browser sends them. Each Done moves the focus on.
+      await user.keyboard('{d>5}')
+      await waitFor(() => {
+        expect(posts(`${LIST}/t1/done`)).toHaveLength(1)
+      })
+      expect(row('Email: Email the floor plan')).toHaveFocus()
+      // Nothing more goes after a pause.
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect(sent()).toEqual([`${LIST}/t1/done`])
+    })
+
     it('L logs a call with the row’s company', async () => {
       const { user } = openTasks()
       await loaded()
@@ -689,6 +715,260 @@ describe.each(WIDTHS)('the Tasks page at %s', (_, setWidth) => {
         '/companies/301',
       )
     })
+  })
+})
+
+describe('the search box keeps every letter (the T3-5 check)', () => {
+  /** The page hears each change of address this late, as on a slow laptop. */
+  const LATE = 60
+  /** The address follows the box this long after the last key, as Meetings' does. */
+  const SETTLE = 250
+
+  /** A history whose router hears each change `LATE` ms after it was made. */
+  function lateHistory(entries: string[]) {
+    const history = createMemoryHistory({ initialEntries: entries, v5Compat: true })
+    const late = Object.create(history) as typeof history
+    late.listen = (listener) =>
+      history.listen((update) => {
+        setTimeout(() => {
+          listener(update)
+        }, LATE)
+      })
+    return late
+  }
+
+  function openLate() {
+    const history = lateHistory(['/assistant/tasks'])
+    mockApi(taskServer())
+    const queryClient = createTestQueryClient()
+    queryClient.setQueryData(queryKeys.auth.me(), signedIn())
+    const view = renderWithProviders(
+      <HistoryRouter history={history}>
+        <TasksPage />
+        <Where />
+      </HistoryRouter>,
+      { queryClient, withRouter: false },
+    )
+    const search = () => screen.getByRole('searchbox', { name: 'Search tasks or companies' })
+    return { history, search, ...view }
+  }
+
+  async function wait(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms)
+    })
+  }
+
+  /** Typing stops: the page writes the address, and its router hears it `LATE` ms on. */
+  async function settleAndLand() {
+    // Two steps: React runs the write as `act` ends, so its late landing starts after the first.
+    await wait(SETTLE)
+    await wait(LATE)
+  }
+
+  beforeEach(() => {
+    asLaptop()
+    // The clock moves only when a test moves it, so each key's time is exact. Not setInterval:
+    // jsdom's animation frames run on it, and a frame asked for on the fake clock is lost when the
+    // real one comes back, so Motion would never get another one in this file.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    vi.stubGlobal('jest', { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) })
+  })
+
+  it('types "northwind" a key every 30ms, though the address lands 60ms late', async () => {
+    const { search, user } = openLate()
+    await loaded()
+    await user.click(search())
+    for (const letter of 'northwind') {
+      await user.keyboard(letter)
+      await wait(30)
+    }
+    expect(search()).toHaveValue('northwind')
+    // The list follows the box at once.
+    expect(rowNames()).toEqual(['To-do: Book the site visit', 'Email: Send the lease summary'])
+    // The address waits for the typing to stop, then follows, and the box keeps every letter.
+    expect(where()).toBe('/assistant/tasks')
+    await settleAndLand()
+    expect(where()).toBe('/assistant/tasks?q=northwind')
+    expect(search()).toHaveValue('northwind')
+  })
+
+  it('leaving the box writes the address at once, so a page opened next comes back to it', async () => {
+    const { search, user } = openLate()
+    await loaded()
+    await user.type(search(), 'north')
+    await user.tab()
+    // Well before typing would have settled.
+    await wait(LATE)
+    expect(where()).toBe('/assistant/tasks?q=north')
+    expect(search()).toHaveValue('north')
+  })
+
+  it('Back puts the old search back in the box, and a link to the page starts afresh', async () => {
+    const { history, search, user } = openLate()
+    await loaded()
+    await user.type(search(), 'north')
+    await settleAndLand()
+    expect(where()).toBe('/assistant/tasks?q=north')
+
+    // A link to the page, as the menu's Tasks row is: no search.
+    act(() => {
+      history.push('/assistant/tasks')
+    })
+    await wait(LATE)
+    expect(where()).toBe('/assistant/tasks')
+    expect(search()).toHaveValue('')
+    expect(rowNames()).toHaveLength(5)
+
+    // Back: the old search, in the box and in the list.
+    act(() => {
+      history.go(-1)
+    })
+    await wait(LATE)
+    expect(where()).toBe('/assistant/tasks?q=north')
+    expect(search()).toHaveValue('north')
+    expect(rowNames()).toEqual(['To-do: Book the site visit', 'Email: Send the lease summary'])
+    // Nothing is written again.
+    await settleAndLand()
+    expect(where()).toBe('/assistant/tasks?q=north')
+    expect(search()).toHaveValue('north')
+  })
+})
+
+describe('the focus after a change to the last open task (the T3-5 check)', () => {
+  /** Mine with one open task, and Done lately with one. */
+  const lastOne = (done = [doneTask()]) => taskServer({ mine: tasks({ tasks: [item()], done }) })
+
+  /** The focus is there, and stays: nothing takes it away once the page is still. */
+  async function focusStays(where: () => HTMLElement) {
+    await waitFor(() => {
+      expect(where()).toHaveFocus()
+    })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(where()).toHaveFocus()
+  }
+
+  const doneLately = () => screen.getByRole('button', { name: 'Done lately (2)' })
+
+  it.each(WIDTHS)(
+    'at %s, D on it: the focus goes to Done lately, not the page’s body',
+    async (_, setWidth) => {
+      setWidth()
+      const { posts, user } = openTasks({ server: lastOne() })
+      await loaded()
+      await user.keyboard('j')
+      expect(row('Call: Call about the quote')).toHaveFocus()
+      await user.keyboard('d')
+      await focusStays(doneLately)
+      expect(posts(`${LIST}/t1/done`)).toHaveLength(1)
+    },
+  )
+
+  it('Done in its panel, on a laptop: the focus goes to Done lately', async () => {
+    asLaptop()
+    const { user } = openTasks({ server: lastOne() })
+    await loaded()
+    const panel = await openPanel(user, 'Call: Call about the quote')
+    await user.click(panel.getByRole('button', { name: 'Done: Call about the quote' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    await focusStays(doneLately)
+  })
+
+  it('Done in its sheet, on a phone: the focus goes to Done lately', async () => {
+    asPhone()
+    const { user } = openTasks({ server: lastOne() })
+    await loaded()
+    const sheet = await openPanel(user, 'Call: Call about the quote')
+    await user.click(sheet.getByRole('button', { name: 'Done: Call about the quote' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    await focusStays(doneLately)
+  })
+
+  it('moved to another day: the focus stays with the task, in its new group', async () => {
+    asLaptop()
+    const { user } = openTasks({ server: lastOne([]) })
+    await loaded()
+    const panel = await openPanel(user, 'Call: Call about the quote')
+    await user.click(panel.getByRole('button', { name: 'Tomorrow: Call about the quote' }))
+    await waitFor(() => {
+      expect(groupTitles()).toEqual(['This week'])
+    })
+    await focusStays(() => row('Call: Call about the quote'))
+  })
+
+  it('with no Done lately (My team): the focus goes to "No open tasks."', async () => {
+    asLaptop()
+    // My team lists my own tasks too, as I am in my teams.
+    let open = [item()]
+    const { user } = openTasks({
+      route: '/assistant/tasks?view=team',
+      server: taskServer(
+        {},
+        {
+          [LIST]: () =>
+            Response.json(tasks({ view: 'team', team_state: 'ready', tasks: open, done: [] })),
+          [`${LIST}/t1/done`]: () => {
+            open = []
+            return noContent()
+          },
+        },
+      ),
+    })
+    await loaded()
+    await user.keyboard('j')
+    await user.keyboard('d')
+    const line = await screen.findByRole('heading', { name: 'No open tasks.' })
+    const search = screen.getByRole('searchbox', { name: 'Search tasks or companies' })
+    // On the empty line: not the page's body, nor anything as big as the page.
+    await waitFor(() => {
+      expect(document.activeElement).toContainElement(line)
+    })
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement).not.toContainElement(search)
+  })
+})
+
+describe('J and K in the task’s panel (the T3-5 check)', () => {
+  /** The active row's name, even under a phone's sheet (which hides the page from a reader). */
+  function activeRow(): string {
+    const active = screen
+      .queryAllByRole('article', { hidden: true })
+      .find((one) => one.getAttribute('aria-current') === 'true' && !one.closest('[inert]'))
+    const id = active?.getAttribute('aria-labelledby') ?? ''
+    return document.getElementById(id)?.textContent?.trim() ?? ''
+  }
+
+  it('on a laptop, they move on the list beside it, and the focus goes to the row', async () => {
+    asLaptop()
+    const { user } = openTasks()
+    await loaded()
+    const panel = await openPanel(user, 'Call: Call about the quote')
+    expect(panel.getByRole('heading', { name: /Call about the quote$/ })).toBeVisible()
+    await user.keyboard('j')
+    expect(activeRow()).toBe('Email: Email the floor plan')
+    expect(row('Email: Email the floor plan')).toHaveFocus()
+    // The panel stays on its task: Enter on the row shows that one.
+    expect(screen.getByRole('dialog', { name: /Call about the quote$/ })).toBeInTheDocument()
+    await user.keyboard('k')
+    expect(activeRow()).toBe('Call: Call about the quote')
+    expect(row('Call: Call about the quote')).toHaveFocus()
+  })
+
+  it('on a phone, the sheet holds the screen: they do nothing there', async () => {
+    asPhone()
+    const { user } = openTasks()
+    await loaded()
+    await openPanel(user, 'Call: Call about the quote')
+    const sheet = screen.getByRole('dialog', { name: /Call about the quote$/ })
+    const focused = document.activeElement
+    expect(sheet).toContainElement(focused instanceof HTMLElement ? focused : null)
+    await user.keyboard('j')
+    expect(activeRow()).toBe('Call: Call about the quote')
+    expect(document.activeElement).toBe(focused)
   })
 })
 
