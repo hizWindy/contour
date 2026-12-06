@@ -578,7 +578,8 @@ export function topOfToday(
 
 /**
  * Nothing due at all: every part this person sees is empty, and the tasks could be read. When they
- * couldn't, the day isn't known to be empty, and the parts say why.
+ * couldn't, the day isn't known to be empty, and the parts say why. A deal to nudge (`deals`)
+ * doesn't count: Today no longer shows them (PLAN-V33 T4-3), only the deal steps.
  */
 export function nothingToday(today: Today): boolean {
   const tasksKnown = today.tasks_state === 'ok' && today.tasks_sentence === null
@@ -587,7 +588,7 @@ export function nothingToday(today: Today): boolean {
     (!sees(today, 'meetings') || today.meetings.length === 0) &&
     (!sees(today, 'pre_reads') || preReadsOf(today).length === 0) &&
     (!sees(today, 'calls') || today.calls.to_confirm + today.calls.needs_look === 0) &&
-    (!sees(today, 'deals') || (today.deals.length === 0 && dealStepsOf(today).length === 0))
+    (!sees(today, 'deals') || dealStepsOf(today).length === 0)
   )
 }
 

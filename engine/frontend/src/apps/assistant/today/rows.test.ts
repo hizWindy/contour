@@ -261,6 +261,13 @@ describe('nothing today', () => {
   it('counts only the parts a person sees', () => {
     expect(nothingToday({ ...today({ deals: [deal()] }), ...empty, parts: ['tasks'] })).toBe(true)
   })
+
+  it('isn’t stopped by a deal to nudge: Today no longer shows them, only deal steps', () => {
+    const nudge = { ...empty, deals: [deal()] }
+    expect(nothingToday(nudge)).toBe(true)
+    expect(quietWordsOf(nudge)).toBe('Nothing needs you today.')
+    expect(nothingToday({ ...nudge, deal_steps: [step()] })).toBe(false)
+  })
 })
 
 describe('what an empty Next up says, on Today and on Home (one rule)', () => {
