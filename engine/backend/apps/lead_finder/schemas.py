@@ -11,14 +11,14 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 from pydantic_core import PydanticCustomError
 
 from apps.lead_finder.context import Origin
 from apps.lead_finder.output import Headcount, Office, Space, WhatChanged
 from apps.lead_finder.params import AreaId, LeadFinderRunParams, RunSource
 from apps.lead_finder.research import CARD_ADDED, LeadCard
-from apps.lead_finder.rules import Result
+from apps.lead_finder.rules import Result, Tiers, load_rules
 from apps.lead_finder.scoring import Band, Confidence, Dampener, Excluded, Tier
 from core.api.models import OutModel, SafeText, optional_in_types
 from core.hubspot.matching import Status
@@ -336,6 +336,16 @@ class LeadRow(BaseModel):
         "research found it on the web) or typed (a person typed the name)"
     )
     is_test: bool
+    reset_at: datetime | None = Field(
+        default=None,
+        description="When a Reset made this lead a test lead (PLAN-V34), so its company can be "
+        "researched again. Empty for every other lead, a test set's included.",
+    )
+    deleted_at: datetime | None = Field(
+        default=None,
+        description="When the lead moved to the recycle bin (PLAN-V34). Lists leave it out but "
+        "for an admin's Show deleted; the rules still read it. Empty: not deleted.",
+    )
     useful: bool | None = Field(
         description="The mark (PLAN-V29 T1-4): Would call (true), Wouldn't call (false), or "
         "none yet (null)"
@@ -386,12 +396,16 @@ class RivalOut(BaseModel):
 class LeadDetail(LeadCard):
     """The full lead card, and what a person has done with the lead."""
 
-    # PLAN-V29 T1-4's reason and the card's own (`CARD_ADDED`: its growth numbers, PLAN-V30's
+    # PLAN-V29 T1-4's reason, the card's own (`CARD_ADDED`: its growth numbers, PLAN-V30's
     # growth_problem and growth_state, PLAN-V32's who_they_are and PLAN-V34's Core Signal
-    # details) are left out of `required` in the website's types, so the website's own cards,
-    # written before them, still type-check. The API always sends them. (This replaces the
-    # card's own `json_schema_extra`.)
-    model_config = ConfigDict(json_schema_extra=optional_in_types("useful_reason", *CARD_ADDED))
+    # details and people) and PLAN-V34's tiers, reset_at and deleted_at are left out of
+    # `required` in the website's types, so the website's own cards, written before them, still
+    # type-check. The API always sends them. (This replaces the card's own `json_schema_extra`.)
+    model_config = ConfigDict(
+        json_schema_extra=optional_in_types(
+            "useful_reason", *CARD_ADDED, "tiers", "reset_at", "deleted_at"
+        )
+    )
 
     status: LeadStatus
     reject_reason: RejectReason | None
@@ -410,6 +424,16 @@ class LeadDetail(LeadCard):
     run_id: UUID | None
     origin: Origin
     is_test: bool
+    reset_at: datetime | None = Field(
+        None,
+        description="When a Reset made this lead a test lead (PLAN-V34), so its company can be "
+        "researched again. Empty for every other lead, a test set's included.",
+    )
+    deleted_at: datetime | None = Field(
+        None,
+        description="When the lead moved to the recycle bin (PLAN-V34). Lists leave it out but "
+        "for an admin's Show deleted; the rules still read it. Empty: not deleted.",
+    )
     updated_at: datetime
     previous: list[PreviousLead] = Field(
         description="Older researches of the same company, newest first"
@@ -418,6 +442,12 @@ class LeadDetail(LeadCard):
         default_factory=list,
         description="Rivals to check: competitors found because this is a good lead in a booming "
         "industry (PLAN-V9 B5). Empty for most leads.",
+    )
+    tiers: Tiers = Field(
+        default_factory=lambda: load_rules().criteria.score.tiers,
+        description="The lowest score of each tier in the rules today (PLAN-V34 T4-2): the card "
+        "draws them as lines on the score's bar. The rules' page has them too, but not everyone "
+        "may read it.",
     )
 
 
@@ -746,4 +776,193 @@ class LeadMarkCounts(BaseModel):
         description="Wouldn't call marks with no reason: the older Not useful marks, or one "
         "sent without a reason",
         examples=[1],
+    )
+
+
+# --- Reset (PLAN-V34 T1-2) ----------------------------------------------------------------------
+
+RESET_RUNS_MAX = 50  # runs ticked for one Reset (choice 7)
+
+
+def _unique_ids(ids: list[UUID]) -> list[UUID]:
+    return list(dict.fromkeys(ids))
+
+
+class RunPick(BaseModel):
+    """The runs a Reset, or a Restore, acts on: one run, or up to 50 ticked on Runs (choice 7)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_ids: list[UUID] = Field(
+        min_length=1,
+        max_length=RESET_RUNS_MAX,
+        description="The Lead Finder runs, 1 to 50. An id given twice counts once.",
+    )
+
+    _run_ids = field_validator("run_ids")(_unique_ids)
+
+
+class ResetUndo(RunPick):
+    """The Undo of one Reset: its runs and its moment, both from the Reset's answer."""
+
+    reset_at: AwareDatetime = Field(
+        description="The Reset's moment, from its answer, with its time zone. A run reset at "
+        "another moment (before, or again since) is left alone."
+    )
+
+
+class ResetNumbers(OutModel):
+    """What a Reset does, or did, to the runs and their leads (choice 4's numbers). Only an
+    untouched lead changes: status new, and not a test lead already."""
+
+    runs: int = Field(description="Runs the Reset marks", examples=[1])
+    runs_already_reset: int = Field(
+        description="Runs reset before, left alone. Restore one first to reset it again.",
+        examples=[0],
+    )
+    leads_reset: int = Field(
+        description="Untouched leads that become test leads, so the next runs can research their "
+        "companies again",
+        examples=[12],
+    )
+    leads_kept: int = Field(
+        description="Leads that stay as they are: the next three added up", examples=[3]
+    )
+    kept_in_hubspot: int = Field(description="Sent to HubSpot", examples=[2])
+    kept_rejected: int = Field(description="Rejected: they keep their companies out", examples=[1])
+    kept_watched: int = Field(description="Watched", examples=[0])
+    already_test: int = Field(
+        description="Test leads already, like a test set run's: nothing changes", examples=[0]
+    )
+
+
+class ResetPreview(ResetNumbers):
+    """The numbers for the Reset box. Free, and nothing changes."""
+
+    research_cap_usd: Decimal = Field(
+        description="The most one company's research costs (the company cap in the settings): "
+        "each company of a reset lead may be researched again at up to this",
+        examples=["2.50"],
+    )
+
+
+class ResetDone(ResetNumbers):
+    """What a Reset did. Its Undo sends `run_ids` and `reset_at` back."""
+
+    reset_at: datetime | None = Field(
+        description="The Reset's moment, on each run and each lead it marked. Empty when every "
+        "run was reset before, so nothing changed."
+    )
+    run_ids: list[UUID] = Field(description="The runs this Reset marked")
+
+
+class ResetBack(OutModel):
+    """What an Undo or a Restore brought back."""
+
+    runs: int = Field(description="Runs that are no longer reset", examples=[1])
+    restored: int = Field(description="Leads that are real leads again", examples=[12])
+    stayed_test: int = Field(
+        description="Leads that stayed test leads, because their companies have newer leads. "
+        "Always 0 for an Undo, which puts every lead back.",
+        examples=[1],
+    )
+
+
+# --- Delete (PLAN-V34 T1-3) ---------------------------------------------------------------------
+
+DELETE_LEADS_MAX = 100  # ticked leads in one Delete, as the review bar's other actions
+
+
+class LeadPick(BaseModel):
+    """The leads a Delete, or an admin's Restore, acts on: one lead, or up to 100 ticked."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    lead_ids: list[UUID] = Field(
+        min_length=1,
+        max_length=DELETE_LEADS_MAX,
+        description="1 to 100 leads. An id given twice counts once.",
+    )
+
+    _lead_ids = field_validator("lead_ids")(_unique_ids)
+
+
+class LeadDeleteUndo(LeadPick):
+    """The Undo of one Delete of leads: its leads and its moment, both from its answer."""
+
+    deleted_at: AwareDatetime = Field(
+        description="The Delete's moment, from its answer, with its time zone. A lead deleted at "
+        "another moment is left alone."
+    )
+
+
+class LeadsDeleted(OutModel):
+    """What a Delete of leads did. Its Undo sends `lead_ids` and `deleted_at` back."""
+
+    deleted: int = Field(description="Leads moved to the recycle bin", examples=[5])
+    in_hubspot: int = Field(
+        description="Of those, the leads sent to HubSpot: they stay in HubSpot", examples=[2]
+    )
+    already_deleted: int = Field(description="Leads deleted before, left alone", examples=[0])
+    deleted_at: datetime | None = Field(
+        description="The Delete's moment, on each lead it moved. Empty when every lead was "
+        "deleted before, so nothing changed."
+    )
+    lead_ids: list[UUID] = Field(description="The leads this Delete moved")
+
+
+class LeadsRestored(OutModel):
+    """What an Undo or an admin's Restore brought back from the recycle bin."""
+
+    restored: int = Field(description="Leads back in the lists", examples=[5])
+
+
+class RunDeleteUndo(RunPick):
+    """The Undo of one Delete of runs: its runs and its moment, both from its answer."""
+
+    deleted_at: AwareDatetime = Field(
+        description="The Delete's moment, from its answer, with its time zone. A run deleted at "
+        "another moment is left alone."
+    )
+
+
+class RunDeletePreview(OutModel):
+    """The numbers for the Delete box: "Delete this run and its 14 leads?" Free; nothing
+    changes."""
+
+    runs: int = Field(description="Runs that move to the recycle bin", examples=[1])
+    runs_already_deleted: int = Field(description="Runs deleted before, left alone", examples=[0])
+    leads: int = Field(
+        description="Their leads that move to the recycle bin with them: every lead but those "
+        "sent to HubSpot, and but those deleted before",
+        examples=[14],
+    )
+    leads_test: int = Field(
+        description="Of `leads`, the test leads (a Reset's or a test set's): lists hide them "
+        "already, but for Show reset leads",
+        examples=[0],
+    )
+    leads_in_hubspot: int = Field(
+        description="Their leads sent to HubSpot: they stay, in the lists and in HubSpot",
+        examples=[2],
+    )
+
+
+class RunsDeleted(RunDeletePreview):
+    """What a Delete of runs did. Its Undo sends `run_ids` and `deleted_at` back."""
+
+    deleted_at: datetime | None = Field(
+        description="The Delete's moment, on each run and lead it moved. Empty when every run was "
+        "deleted before, so nothing changed."
+    )
+    run_ids: list[UUID] = Field(description="The runs this Delete moved")
+
+
+class RunsRestored(OutModel):
+    """What an Undo or an admin's Restore brought back from the recycle bin."""
+
+    runs: int = Field(description="Runs back in the lists", examples=[1])
+    leads: int = Field(
+        description="Their leads back in the lists: the ones that run's Delete moved",
+        examples=[14],
     )

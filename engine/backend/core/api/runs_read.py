@@ -16,7 +16,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from core.api.access import APP_DEFAULT_FEATURES, AppAccessDep
+from core.api.access import APP_DEFAULT_FEATURES, AppAccessDep, check_include_deleted
 from core.api.deps import RunManagerDep
 from core.api.models import INT32_MAX, OFFSET_MAX, SafeText
 from core.runs.schemas import (
@@ -75,7 +75,9 @@ async def estimate_run(
     description=(
         "`since` and `until` are dates in Australia/Melbourne, the same kind of date as `since` "
         "of `GET /runs/summary`. A run is in when the Melbourne day it was created on is on or "
-        "after `since` and on or before `until`. `offset` can't pass 1000000."
+        "after `since` and on or before `until`. `offset` can't pass 1000000. A deleted run "
+        "(PLAN-V34) is left out unless `include_deleted`, which only an Admin may ask for: anyone "
+        "else gets 403 `admin_only`."
     ),
 )
 async def list_runs(
@@ -94,7 +96,11 @@ async def list_runs(
     ] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0, le=OFFSET_MAX)] = 0,
+    include_deleted: Annotated[
+        bool, Query(description="Admins only: include the runs in the recycle bin")
+    ] = False,
 ) -> RunPage:
+    check_include_deleted(access.auth, include_deleted)
     apps: list[str] | None = None
     if app is not None:
         _check_run_read(access, app)
@@ -110,6 +116,7 @@ async def list_runs(
         until=until,
         limit=limit,
         offset=offset,
+        include_deleted=include_deleted,
     )
 
 
@@ -119,7 +126,8 @@ async def list_runs(
     summary="Cost and runs by day",
     description=(
         "For the cost chart. Days without a run are left out. Each day is a date in "
-        "Australia/Melbourne, by the time the run was created."
+        "Australia/Melbourne, by the time the run was created. Every run counts, a deleted one "
+        "too: its cost was spent."
     ),
 )
 async def run_summary(

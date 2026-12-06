@@ -372,7 +372,7 @@ describe('the results page', () => {
     })
     await user.keyboard('{Escape}')
 
-    await user.click(within(panel).getByRole('checkbox', { name: 'Show test set leads too' }))
+    await user.click(within(panel).getByRole('checkbox', { name: 'Show reset leads' }))
     expect(address().get('include_tests')).toBe('true')
     await user.click(within(panel).getByRole('button', { name: 'Show 2 leads' }))
     await waitFor(() => {
@@ -383,7 +383,7 @@ describe('the results page', () => {
     expect(within(bar).getByRole('button', { name: 'Filters, 2 in use' })).toBeInTheDocument()
     const chips = screen.getByRole('list', { name: 'Filters in use' })
     expect(within(chips).getByText('Status: Watching')).toBeInTheDocument()
-    expect(within(chips).getByText('Test set leads shown')).toBeInTheDocument()
+    expect(within(chips).getByText('Reset leads shown')).toBeInTheDocument()
   })
 
   it('marks where each company came from, and filters by it', async () => {
@@ -428,6 +428,24 @@ describe('the results page', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
     expect(address().has('lead')).toBe(false)
+  })
+
+  it('opens the full page on the tab open in the side panel (PLAN-V34 T4-4)', async () => {
+    mockApi()
+    const { user } = renderResults()
+    await user.click(await screen.findByRole('button', { name: 'Acme Software' }))
+    const panel = await screen.findByRole('dialog', { name: 'Acme Software' })
+    await user.click(await within(panel).findByRole('tab', { name: 'Who to call' }))
+    expect(within(panel).getByRole('tab', { name: 'Who to call' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(within(panel).getByRole('link', { name: 'Open the full page' })).toHaveAttribute(
+      'href',
+      `/leads/${LEAD_ID}?tab=who`,
+    )
+    // The panel keeps its tab in its own state: the list's address doesn't change.
+    expect(address().has('tab')).toBe(false)
   })
 
   it('opens the side panel with what the row already has, while the card loads (PLAN-V7 C4)', async () => {

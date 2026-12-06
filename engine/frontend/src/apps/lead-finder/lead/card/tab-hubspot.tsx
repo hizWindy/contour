@@ -1,7 +1,8 @@
 /**
- * The HubSpot and look-alikes tab: whether HubSpot has the company (its label, owner, open deals,
- * the last dissolved deal, and possible matches for a person to confirm), then the clients with
- * deals and the other leads that read alike.
+ * The HubSpot and research tab (PLAN-V34 T4-4, choice 26; HubSpot and look-alikes, and Findings,
+ * until then): whether HubSpot has the company (its label, owner, open deals, the last dissolved
+ * deal, and possible matches for a person to confirm), the clients with deals and the other leads
+ * that read alike, and the team's note on the lead; then the research (./research.tsx).
  *
  * A possible match is settled here (PLAN-V27 T1-3, choice 4): "Same company" beside each candidate
  * links the lead to it, and "It's new" says HubSpot doesn't have it. Someone who can't change
@@ -19,7 +20,8 @@ import { ResultBadge } from '@/components/result-badge'
 import { Button } from '@/components/ui/button'
 import { formatDate, formatMonthYear, formatPercent } from '@/lib/format'
 import { IN_HUBSPOT_STATUSES } from '@/lib/labels'
-import { Section, ShowFirst } from './parts'
+import { Section, ShowFirst, TabColumns } from './parts'
+import { ResearchSection, Rivals, SourceNotes } from './research'
 import { REASON_WORDS } from './words'
 
 /** What a settled match did, in one line for the toast. */
@@ -218,11 +220,36 @@ function LookAlikes({ leadId }: { leadId: string }) {
   )
 }
 
+/** The team's note on the lead, in their words. Nothing without one. */
+function TeamNote({ note }: { note: string | null }) {
+  const words = note?.trim()
+  if (!words) {
+    return null
+  }
+  return (
+    <Section title="The team's note">
+      <p className="max-w-prose text-pretty whitespace-pre-line">{words}</p>
+    </Section>
+  )
+}
+
 export function HubSpotTab({ lead }: { lead: LeadDetail }) {
   return (
-    <>
-      <HubSpot lead={lead} />
-      <LookAlikes leadId={lead.id} />
-    </>
+    <TabColumns
+      first={
+        <>
+          <HubSpot lead={lead} />
+          <LookAlikes leadId={lead.id} />
+          <TeamNote note={lead.note} />
+        </>
+      }
+      second={
+        <>
+          <ResearchSection lead={lead} />
+          <Rivals lead={lead} />
+          <SourceNotes lead={lead} />
+        </>
+      }
+    />
   )
 }

@@ -1,16 +1,24 @@
 /**
- * The Score and rules tab: why this result, rule by rule; the five filters checked before the
- * score, each met, not met or estimated with its basis (PLAN-V16 T3-4); and the score in its
- * parts, each opening to the checks behind it, with what the dampeners took off.
+ * The Score and checks tab (PLAN-V34 T4-4, choice 26; Score and rules until then):
+ *
+ * - Score: what the dampeners took off, then each part as "18 of 30" with a bar, opening to the
+ *   checks behind it and the points the tool could check in it.
+ * - Dampeners: each one found, with its evidence and what could change it, then the ones not
+ *   found and the ones not checked.
+ * - The five filters checked before the score, each met, not met or estimated with its basis
+ *   (PLAN-V16 T3-4), and why this result, rule by rule.
+ * - In small print: the points the tool could check in all, the band from before the tiers, and
+ *   the versions of the rules and the prompts that judged it.
  */
 import { ChevronDown } from 'lucide-react'
 import type { LeadDetail, Schemas } from '@/api/types'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { formatNumber, pluralise } from '@/lib/format'
+import { formatNumber, humanise, pluralise } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { Section } from './parts'
+import { Section, TabColumns } from './parts'
+import { DampenersSection } from './property'
 import { FILTER_STATES } from './v16-words'
-import { OUTCOME } from './words'
+import { BAND_WORDS, OUTCOME } from './words'
 
 type ScorePartOut = Schemas['ScorePart']
 
@@ -91,6 +99,26 @@ function Dampened({ lead }: { lead: LeadDetail }) {
   )
 }
 
+/** A part's points as a bar, against what the part is worth. The words beside it say the same. */
+function PartBar({ earned, max }: { earned: number; max: number }) {
+  const width = max > 0 ? Math.min(100, Math.max(0, (earned / max) * 100)) : 0
+  return (
+    <span aria-hidden="true" className="relative mx-2 block h-1.5 rounded-xs bg-muted">
+      <span className="absolute inset-0 block rounded-xs border border-input" />
+      <span
+        data-slot="part-done"
+        className="absolute inset-y-0 left-0 block rounded-xs bg-muted-foreground/70"
+        style={{ width: `${String(width)}%` }}
+      />
+    </span>
+  )
+}
+
+/** The points the tool could check in all. A card that doesn't say adds up its parts. */
+function pointsChecked(lead: LeadDetail): number {
+  return lead.score_checked ?? lead.score_parts.reduce((sum, part) => sum + part.checked, 0)
+}
+
 function ScoreParts({ lead }: { lead: LeadDetail }) {
   if (lead.score_parts.length === 0) {
     return (
@@ -105,23 +133,20 @@ function ScoreParts({ lead }: { lead: LeadDetail }) {
   }
   return (
     <Section title="Score">
-      <p>
-        The tool could check {formatNumber(lead.score_checked ?? 0)} of the 100 points. Sales fills
-        in the rest after the first call.
-      </p>
       <Dampened lead={lead} />
-      <ul className="flex flex-col gap-1" aria-label="Each part of the score">
+      <ul className="flex flex-col gap-2" aria-label="Each part of the score">
         {lead.score_parts.map((part: ScorePartOut) => (
           <li key={part.id}>
             <Collapsible>
               <CollapsibleTrigger className={OPENER}>
                 <span className="font-semibold">{part.label}</span>
                 <span className="tabular-nums text-muted-foreground">
-                  {part.earned} of {part.checked} checked
+                  {part.earned} of {part.max}
                 </span>
                 <ChevronDown aria-hidden="true" className={CHEVRON} />
               </CollapsibleTrigger>
-              <CollapsibleContent className="px-2 pb-2">
+              <PartBar earned={part.earned} max={part.max} />
+              <CollapsibleContent className="px-2 pt-2 pb-2">
                 <ul className="flex flex-col gap-1 text-muted-foreground">
                   {part.checks.map((check) => (
                     <li key={check.id} className="flex flex-wrap gap-x-2">
@@ -136,7 +161,7 @@ function ScoreParts({ lead }: { lead: LeadDetail }) {
                   ))}
                 </ul>
                 <p className="mt-1 text-caption text-muted-foreground">
-                  The part is worth {part.max} points.
+                  The tool could check {part.checked} of these {part.max} points.
                 </p>
               </CollapsibleContent>
             </Collapsible>
@@ -147,12 +172,47 @@ function ScoreParts({ lead }: { lead: LeadDetail }) {
   )
 }
 
+/** The points the tool could check, the band, and the versions that judged the lead. */
+function SmallPrint({ lead }: { lead: LeadDetail }) {
+  const why = lead.why_now
+  return (
+    <div
+      data-slot="score-small-print"
+      className="flex flex-col gap-1 text-caption text-muted-foreground"
+    >
+      {lead.score_parts.length > 0 ? (
+        <p>
+          The tool could check {formatNumber(pointsChecked(lead))} of the 100 points. Sales fills in
+          the rest after the first call.
+        </p>
+      ) : null}
+      {lead.band ? (
+        <p>Its band from before the tiers: {BAND_WORDS[lead.band] ?? humanise(lead.band)}.</p>
+      ) : null}
+      <p>
+        {`Judged by the rules ${lead.rules_version}, with the prompts ${lead.prompt_version}.`}
+        {why ? ` Why now by ${why.model}, with the prompt ${why.prompt_version}.` : ''}
+      </p>
+    </div>
+  )
+}
+
 export function ScoreTab({ lead }: { lead: LeadDetail }) {
   return (
-    <>
-      <Rules lead={lead} />
-      <Filters lead={lead} />
-      <ScoreParts lead={lead} />
-    </>
+    <TabColumns
+      first={
+        <>
+          <ScoreParts lead={lead} />
+          <DampenersSection lead={lead} />
+        </>
+      }
+      second={
+        <>
+          <Filters lead={lead} />
+          <Rules lead={lead} />
+        </>
+      }
+      after={<SmallPrint lead={lead} />}
+    />
   )
 }

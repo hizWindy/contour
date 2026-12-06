@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import type { UserEvent } from '@testing-library/user-event'
-import { Route, Routes } from 'react-router'
+import { Route, Routes, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import type { LeadDetail } from '@/api/types'
 import { renderWithProviders } from '@/test/render'
@@ -61,17 +61,25 @@ function mockApi(start: LeadDetail): Seen {
   return seen
 }
 
-function renderLead() {
+/** The lead page at `route`, with the pages a person came from before it. */
+function renderLead(route = `/leads/${LEAD_ID}`, before: string[] = []) {
   return renderWithProviders(
     <Routes>
       <Route path="/leads/:leadId" element={<LeadPage />} />
       <Route path="/runs/:runId" element={<p>The new run</p>} />
+      <Route path="/results" element={<p>The list of leads</p>} />
     </Routes>,
-    { route: `/leads/${LEAD_ID}` },
+    { initialEntries: [...before, route] },
   )
 }
 
 const TAG = '<b onmouseover=alert(1)>hover</b>'
+
+/** The page's address, for a test to read. */
+function AddressProbe() {
+  const location = useLocation()
+  return <p data-testid="address">{`${location.pathname}${location.search}`}</p>
+}
 
 /** Opens one tab of the card and returns its panel. */
 async function openTab(user: UserEvent, name: string): Promise<HTMLElement> {
@@ -96,25 +104,28 @@ describe('the lead page', () => {
     ).toBeInTheDocument()
     expect(headline()).toHaveTextContent(/Tier B.*score 51.*Medium confidence/)
 
-    const score = await openTab(user, 'Score and rules')
+    const score = await openTab(user, 'Score and checks')
     const rules = within(score).getByRole('list', { name: 'Each rule' })
     await user.click(within(rules).getByRole('button', { name: /City/ }))
     expect(await within(score).findByText('Melbourne is a city we work in')).toBeInTheDocument()
 
+    // The office's size is on Size and office now (PLAN-V34 T4-4), not in the facts table.
+    const size = await openTab(user, 'Size and office')
+    expect(size.querySelector('[data-slot="office-now"]')).toHaveTextContent('2,500 m²')
+
     const factsTab = await openTab(user, 'Facts')
     const facts = within(factsTab).getByRole('table', { name: /Facts about Acme Software/ })
-    expect(within(facts).getByText('2,500 m²')).toBeInTheDocument()
+    expect(within(facts).queryByText('2,500 m²')).toBeNull()
     const website = within(facts).getByRole('link', { name: /acme\.com\.au/ })
     expect(website.getAttribute('href')).toMatch(/^https:\/\/acme\.com\.au\/?$/)
     expect(within(facts).getAllByText('Confirmed').length).toBeGreaterThan(0)
 
-    const hubspot = await openTab(user, 'HubSpot and look-alikes')
+    const hubspot = await openTab(user, 'HubSpot and research')
     expect(await within(hubspot).findByText('This lead has no profile yet.')).toBeInTheDocument()
-    const research = await openTab(user, 'Findings')
-    expect(within(research).getByText(/A summary of each page/)).toBeInTheDocument()
+    expect(within(hubspot).getByText(/A summary of each page/)).toBeInTheDocument()
   })
 
-  it('opens on a quick view: the tier headline, the best sign, staff, office, HubSpot and who to call', async () => {
+  it('opens on the header, the strip of key numbers and the actions (PLAN-V34 T4-2)', async () => {
     const base = makeLead()
     mockApi(
       makeLead({
@@ -138,72 +149,163 @@ describe('the lead page', () => {
     )
     renderLead()
 
-    const quick = await screen.findByRole('region', { name: 'Quick view' })
-    // PLAN-V16: the tier headline replaced the score bar and its band.
+    const strip = await screen.findByRole('region', { name: 'Key numbers' })
+    const header = document.querySelector('[data-slot="page-header"]') as HTMLElement
+    // The header: the industry, the city and the day it was found, then the badges.
+    expect(within(header).getByText('Software · Melbourne · Found 26 Oct 2026')).toBeInTheDocument()
+    expect(within(header).getByText('Active prospect')).toBeInTheDocument()
+    expect(within(header).getByText('Typed')).toBeInTheDocument()
+    expect(within(header).getByText('In HubSpot')).toBeInTheDocument()
+    // PLAN-V16: the tier headline replaced the score bar and its band. It heads the strip now.
     expect(headline()).toHaveTextContent(/Tier B.*score 51.*Medium confidence/)
-    expect(within(quick).getByText('Nurture')).toBeInTheDocument()
-    expect(within(quick).queryByRole('meter')).toBeNull()
-    expect(within(quick).getByText('Active prospect')).toBeInTheDocument()
-    expect(within(quick).getByText('Typed')).toBeInTheDocument()
-    expect(within(quick).getByText(/^City: Melbourne\. Size/)).toBeInTheDocument()
-    expect(
-      within(quick).getByText("Acme's Collins Street lease ends in March 2028."),
-    ).toBeInTheDocument()
-    expect(within(quick).getByText('2028-03')).toBeInTheDocument()
-    expect(within(quick).getByText('250 staff')).toBeInTheDocument()
-    expect(within(quick).getByText('from Signal Hire')).toBeInTheDocument()
-    expect(within(quick).getByText('2,500 m²')).toBeInTheDocument()
-    expect(within(quick).getByText('Owner: Sample Owner')).toBeInTheDocument()
-    expect(within(quick).getByText('Jane Citizen, Chief Operating Officer')).toBeInTheDocument()
-    expect(within(quick).getByText('Role to ask for: Head of Property')).toBeInTheDocument()
+    expect(within(strip).getByText('Nurture')).toBeInTheDocument()
+    expect(within(strip).queryByRole('meter')).toBeNull()
+    expect(within(strip).getByText('250')).toBeInTheDocument()
+    expect(within(strip).getByText('From Signal Hire')).toBeInTheDocument()
+    expect(within(strip).getByText('2,500 m²')).toBeInTheDocument()
+    expect(within(strip).getByText('Jane Citizen')).toBeInTheDocument()
+    expect(within(strip).getByText('Chief Operating Officer')).toBeInTheDocument()
+    expect(within(strip).getByText('Role to ask for: Head of Property')).toBeInTheDocument()
     for (const action of ['Watch', 'Reject', 'Send to HubSpot', 'Re-check']) {
-      expect(within(quick).getByRole('button', { name: action })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: action })).toBeInTheDocument()
     }
     // The details wait in the tabs: the facts table is not on the first screen.
-    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Why call now' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
     expect(screen.queryByRole('table', { name: /Facts about/ })).toBeNull()
-    // No Why now yet: the quick view keeps "Why it fits" (PLAN-V12 D1)
-    expect(within(quick).getByText('Why it fits')).toBeInTheDocument()
+    // Said once (choice 27): the best sign, why it fits and the owner live in their tabs.
+    // The best sign is on Why call now, the tab the card opens on, and only there.
+    expect(within(strip).queryByText("Acme's Collins Street lease ends in March 2028.")).toBeNull()
+    expect(screen.getAllByText("Acme's Collins Street lease ends in March 2028.")).toHaveLength(1)
+    expect(screen.queryByText(/^City: Melbourne\. Size/)).toBeNull()
+    expect(within(strip).queryByText('Owner: Sample Owner')).toBeNull()
   })
 
-  it("puts Why now's reason at the top of the card in place of why it fits", async () => {
+  it("says Why now's reason once, in its tab, and not at the top (PLAN-V34 choice 27)", async () => {
     mockApi(makeLead({ why_now: WHY_NOW }))
     renderLead()
 
-    const quick = await screen.findByRole('region', { name: 'Quick view' })
-    expect(within(quick).getByText('Why now')).toBeInTheDocument()
-    expect(within(quick).getByText(WHY_NOW.reason)).toBeInTheDocument()
-    expect(within(quick).queryByText('Why it fits')).toBeNull()
-    expect(within(quick).queryByText(/^City: Melbourne\. Size/)).toBeNull()
+    const strip = await screen.findByRole('region', { name: 'Key numbers' })
+    expect(within(strip).queryByText(WHY_NOW.reason)).toBeNull()
+    expect(screen.getAllByText(WHY_NOW.reason)).toHaveLength(1)
+    expect(screen.queryByText('Why it fits')).toBeNull()
   })
 
-  it('moves between the tabs with the arrow keys', async () => {
+  it('moves between the six tabs with the arrow keys (PLAN-V34 T4-4)', async () => {
     mockApi(makeLead())
     const { user } = renderLead()
 
-    const overview = await screen.findByRole('tab', { name: 'Overview' })
+    const why = await screen.findByRole('tab', { name: 'Why call now' })
     expect(
       within(screen.getByRole('tablist', { name: 'Lead details' }))
         .getAllByRole('tab')
         .map((tab) => tab.textContent),
     ).toEqual([
-      'Overview',
+      'Why call now',
+      'Who to call',
+      'Size and office',
+      'Score and checks',
       'Facts',
-      'Signs',
-      'Score and rules',
-      'HubSpot and look-alikes',
-      // Research until PLAN-V29 T3-4: the menu has a Research tab now.
-      'Findings',
+      'HubSpot and research',
     ])
-    overview.focus()
+    why.focus()
     await user.keyboard('{ArrowRight}')
-    expect(screen.getByRole('tab', { name: 'Facts' })).toHaveFocus()
-    expect(screen.getByRole('tab', { name: 'Facts' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('table', { name: /Facts about Acme Software/ })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Who to call' })).toHaveFocus()
+    expect(screen.getByRole('tab', { name: 'Who to call' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.getByRole('tabpanel', { name: 'Who to call' })).toBeInTheDocument()
     await user.keyboard('{End}')
-    expect(screen.getByRole('tab', { name: 'Findings' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'HubSpot and research' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
     await user.keyboard('{Home}')
-    expect(overview).toHaveAttribute('aria-selected', 'true')
+    expect(why).toHaveAttribute('aria-selected', 'true')
+    // The open tab has the sliding underline; the others have none.
+    expect(why.querySelector('[data-slot="tab-indicator"]')).not.toBeNull()
+    expect(document.querySelectorAll('[data-slot="tab-indicator"]')).toHaveLength(1)
+  })
+
+  it('opens on the tab the address names, and writes the open tab into it (choice 28)', async () => {
+    mockApi(makeLead())
+    const { user } = renderWithProviders(
+      <Routes>
+        <Route
+          path="/leads/:leadId"
+          element={
+            <>
+              <LeadPage />
+              <AddressProbe />
+            </>
+          }
+        />
+      </Routes>,
+      { route: `/leads/${LEAD_ID}?tab=who` },
+    )
+    expect(await screen.findByRole('tab', { name: 'Who to call' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.getByRole('tabpanel', { name: 'Who to call' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: 'Facts' }))
+    expect(screen.getByTestId('address')).toHaveTextContent(`/leads/${LEAD_ID}?tab=facts`)
+    // The first tab needs no ?tab=.
+    await user.click(screen.getByRole('tab', { name: 'Why call now' }))
+    expect(screen.getByTestId('address')).toHaveTextContent(new RegExp(`/leads/${LEAD_ID}$`))
+  })
+
+  it('opens on Why call now for an address with a tab it does not know', async () => {
+    mockApi(makeLead())
+    renderLead(`/leads/${LEAD_ID}?tab=overview`)
+    expect(await screen.findByRole('tab', { name: 'Why call now' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+  })
+
+  it('opens Who to call from the strip, with the keyboard on its tab', async () => {
+    const base = makeLead()
+    mockApi(
+      makeLead({
+        facts: {
+          ...base.facts,
+          decision_makers: [
+            {
+              name: 'Jane Citizen',
+              role: 'Chief Operating Officer',
+              source_url: 'https://acme.com.au/about',
+              source_date: null,
+            },
+          ],
+        },
+      }),
+    )
+    const { user } = renderLead()
+    const strip = await screen.findByRole('region', { name: 'Key numbers' })
+    await user.click(within(strip).getByRole('button', { name: '1 person to call →' }))
+    const who = screen.getByRole('tab', { name: 'Who to call' })
+    expect(who).toHaveAttribute('aria-selected', 'true')
+    expect(who).toHaveFocus()
+    expect(
+      within(screen.getByRole('tabpanel', { name: 'Who to call' })).getByText(
+        'Jane Citizen, Chief Operating Officer',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('goes Back to where the person came from, whatever tab they opened (choice 28)', async () => {
+    mockApi(makeLead())
+    const { user } = renderLead(`/leads/${LEAD_ID}?tab=size`, ['/results'])
+    await screen.findByRole('region', { name: 'Key numbers' })
+    await user.click(screen.getByRole('tab', { name: 'Facts' }))
+    await user.click(screen.getByRole('tab', { name: 'Score and checks' }))
+    await user.click(screen.getByRole('button', { name: /^Back/ }))
+    expect(await screen.findByText('The list of leads')).toBeInTheDocument()
   })
 
   it('shows the first three of a long list, then all of them', async () => {
@@ -217,7 +319,7 @@ describe('the lead page', () => {
     mockApi(makeLead({ notes }))
     const { user } = renderLead()
 
-    const research = await openTab(user, 'Findings')
+    const research = await openTab(user, 'HubSpot and research')
     const list = within(research).getByRole('list', { name: 'What each source said' })
     expect(within(list).getAllByRole('listitem')).toHaveLength(3)
     const more = within(research).getByRole('button', { name: 'Show all 5' })
@@ -245,23 +347,29 @@ describe('the lead page', () => {
 
     expect(await screen.findByText('Active prospect')).toBeInTheDocument()
     expect(headline()).toHaveTextContent(/Tier B.*score 51/)
-    const score = await openTab(user, 'Score and rules')
+    const score = await openTab(user, 'Score and checks')
     expect(within(score).getByText(/The tool could check 77 of the 100 points/)).toBeInTheDocument()
 
+    // Each part says what it earned of what it is worth, with a bar (PLAN-V34 T4-4).
     const parts = within(score).getByRole('list', { name: 'Each part of the score' })
-    expect(within(parts).getByText('20 of 25 checked')).toBeInTheDocument()
+    expect(within(parts).getByText('20 of 25')).toBeInTheDocument()
+    expect(within(parts).getByText('5 of 15')).toBeInTheDocument()
+    const bars = parts.querySelectorAll<HTMLElement>('[data-slot="part-done"]')
+    expect([...bars].map((bar) => bar.style.width)).toEqual(['80%', `${String((5 / 15) * 100)}%`])
     await user.click(within(parts).getByRole('button', { name: /Decision-maker access/ }))
     expect(await within(parts).findByText('A contact already in HubSpot')).toBeInTheDocument()
     expect(within(parts).getByText('Not known yet')).toBeInTheDocument()
-    expect(within(parts).getByText('The part is worth 15 points.')).toBeInTheDocument()
+    expect(
+      within(parts).getByText('The tool could check 5 of these 15 points.'),
+    ).toBeInTheDocument()
   })
 
   it('says when a lead was scored under version 1, and that a drop is not scored', async () => {
     mockApi(makeLead({ score: 78, score_parts: [], score_checked: null, band: null, stage: null }))
     const first = renderLead()
-    await screen.findByRole('region', { name: 'Quick view' })
+    await screen.findByRole('region', { name: 'Key numbers' })
     expect(headline()).toHaveTextContent(/score 78/)
-    await openTab(first.user, 'Score and rules')
+    await openTab(first.user, 'Score and checks')
     expect(screen.getByText(/scored under version 1 of the rules/)).toBeInTheDocument()
     first.unmount()
 
@@ -277,7 +385,7 @@ describe('the lead page', () => {
     )
     const second = renderLead()
     expect(await screen.findByText('Not a target')).toBeInTheDocument()
-    await openTab(second.user, 'Score and rules')
+    await openTab(second.user, 'Score and checks')
     expect(screen.getByText('A dropped company is not scored.')).toBeInTheDocument()
   })
 
@@ -303,11 +411,13 @@ describe('the lead page', () => {
     )
     const { container, user } = renderLead()
 
-    // The Overview tab is open first. Its Summary starts with the office line (PLAN-V11 B5).
-    expect(await screen.findByText('Talking points')).toBeInTheDocument()
+    // Why call now is open first. With no Why now, it gives the office line (PLAN-V11 B5).
+    await screen.findByRole('region', { name: 'Key numbers' })
     expect(
       screen.getByText(/^At this address since 2016 \(\d+ years\)\. Last fitout May 2024\.$/),
     ).toBeInTheDocument()
+    await openTab(user, 'Who to call')
+    expect(screen.getByText('Talking points')).toBeInTheDocument()
     expect(screen.getByText('Lease ends March 2028')).toBeInTheDocument()
     expect(screen.getByText(TAG)).toBeInTheDocument() // as text, never as a tag
     expect(container.querySelector('b')).toBeNull()
@@ -317,9 +427,16 @@ describe('the lead page', () => {
       within(factsTab).getByText(/Staff in Melbourne: 60 on LinkedIn, from HubSpot/),
     ).toBeInTheDocument()
     const facts = within(factsTab).getByRole('table', { name: /Facts about Acme Software/ })
-    expect(within(facts).getByText('2016')).toBeInTheDocument()
-    expect(within(facts).getByText('2024-05')).toBeInTheDocument()
-    expect(within(facts).getByText('Will need about 1,500 m² by 2027-06')).toBeInTheDocument()
+    const growing = within(facts).getByRole('rowheader', { name: 'Growing' })
+    expect(growing.closest('tr')).toHaveTextContent(/^GrowingYes/)
+    // The office's own facts are on Size and office (PLAN-V34 T4-4), and the space it will need
+    // and the last fitout, with how long ago, are What to pitch's (T6-3).
+    const size = await openTab(user, 'Size and office')
+    const office = within(size).getByRole('table', { name: /The office of Acme Software/ })
+    expect(within(office).getByText('2016')).toBeInTheDocument()
+    const pitch = within(size).getByRole('table', { name: /What to pitch to Acme Software/ })
+    expect(within(pitch).getByText('About 1,500 m² by 2027-06')).toBeInTheDocument()
+    expect(within(pitch).getByText(/^May 2024, \d+ years? ago$/)).toBeInTheDocument()
   })
 
   it('shows the staff number Signal Hire filled in, with its note as text and no link', async () => {
@@ -337,15 +454,17 @@ describe('the lead page', () => {
     )
     const { container, user } = renderLead()
 
-    await openTab(user, 'Facts')
-    const heading = await screen.findByText('From Signal Hire')
+    const factsTab = await openTab(user, 'Facts')
+    const heading = await within(factsTab).findByText('From Signal Hire')
     const notes = within(heading.parentElement as HTMLElement)
     expect(notes.getByText(note)).toBeInTheDocument()
     expect(notes.getByText(HOSTILE)).toBeInTheDocument() // as text, never as a tag
     expect(container.querySelector('img')).toBeNull()
     expect(screen.queryByText('From HubSpot')).toBeNull() // each source has its own heading
-    const facts = screen.getByRole('table', { name: /Facts about Acme Software/ })
-    const row = within(facts).getByRole('row', { name: /Staff in the city/ })
+    // The staff are on Size and office (PLAN-V34 T4-4).
+    await openTab(user, 'Size and office')
+    const staff = screen.getByRole('table', { name: /Staff at Acme Software/ })
+    const row = within(staff).getByRole('row', { name: /^Now/ })
     expect(within(row).getByText('210 staff')).toBeInTheDocument()
     expect(within(row).getByText('Estimated')).toBeInTheDocument()
     expect(within(row).getByText('Signal Hire')).toBeInTheDocument() // where it came from
@@ -357,7 +476,7 @@ describe('the lead page', () => {
     renderLead()
 
     // The loading shape is a status too, so wait for the card first.
-    await screen.findByRole('region', { name: 'Quick view' })
+    await screen.findByRole('region', { name: 'Key numbers' })
     const note = screen.getByRole('status')
     expect(note).toHaveTextContent('Facts missing.')
     expect(note).toHaveTextContent('Re-check this lead.')
@@ -367,7 +486,7 @@ describe('the lead page', () => {
     mockApi(makeLead())
     renderLead()
 
-    expect(await screen.findByRole('region', { name: 'Quick view' })).toBeVisible()
+    expect(await screen.findByRole('region', { name: 'Key numbers' })).toBeVisible()
     expect(screen.queryByText('Facts missing.')).toBeNull()
   })
 
@@ -380,9 +499,11 @@ describe('the lead page', () => {
         ],
       }),
     )
-    const { container } = renderLead()
+    const { container, user } = renderLead()
 
-    const list = await screen.findByRole('list', { name: 'Senior people from Signal Hire' })
+    // On Who to call, among the people to call (PLAN-V34 T4-4).
+    await openTab(user, 'Who to call')
+    const list = await screen.findByRole('list', { name: 'People to call' })
     expect(within(list).getByText('Pat Example, Chief Financial Officer')).toBeInTheDocument()
     expect(within(list).getByText(HOSTILE)).toBeInTheDocument() // as text, never as a tag
     expect(container.querySelector('img')).toBeNull()
@@ -417,15 +538,21 @@ describe('the lead page', () => {
     )
     const { user } = renderLead()
 
-    await openTab(user, 'Facts')
-    const facts = await screen.findByRole('table', { name: /Facts about Acme Software/ })
-    const staff = within(facts).getByRole('row', { name: /Staff in the city/ })
+    // The staff and the office's facts are on Size and office (PLAN-V34 T4-4).
+    await openTab(user, 'Size and office')
+    const staffTable = await screen.findByRole('table', { name: /Staff at Acme Software/ })
+    const staff = within(staffTable).getByRole('row', { name: /^Now/ })
     expect(within(staff).getByText('Signal Hire')).toBeInTheDocument()
     expect(within(staff).getByText('Claude says 250')).toBeInTheDocument()
     const page = within(staff).getByRole('link', { name: /afr\.com/ }) // the other source's page
     expect(page.getAttribute('href')).toBe('https://www.afr.com/property/acme-moves')
-    const since = within(facts).getByRole('row', { name: /At this address since/ })
+    const office = screen.getByRole('table', { name: /The office of Acme Software/ })
+    const since = within(office).getByRole('row', { name: /At this address since/ })
     expect(within(since).getByText('HubSpot')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Sources that disagree' })).toBeNull()
+
+    await openTab(user, 'Facts')
+    const facts = await screen.findByRole('table', { name: /Facts about Acme Software/ })
     // A fact with no entry came from Claude's web research, and shows the page it read.
     const city = within(facts).getByRole('row', { name: /^City/ })
     expect(within(city).getByText('Claude')).toBeInTheDocument()
@@ -456,12 +583,16 @@ describe('the lead page', () => {
     )
     const { container, user } = renderLead()
 
+    // Each flag sits above its own fact: the website on Facts, the staff on Size and office.
     await openTab(user, 'Facts')
     const flags = await screen.findByRole('list', { name: 'Sources that disagree' })
-    expect(within(flags).getByText(flag)).toBeInTheDocument()
     expect(within(flags).getByText(`The websites differ: ${HOSTILE}`)).toBeInTheDocument()
-    expect(within(flags).getAllByText('Check.')).toHaveLength(2)
+    expect(within(flags).getAllByText('Check.')).toHaveLength(1)
     expect(container.querySelector('img')).toBeNull() // as text, never as a tag
+    await openTab(user, 'Size and office')
+    const staffFlags = await screen.findByRole('list', { name: 'Sources that disagree' })
+    expect(within(staffFlags).getByText(flag)).toBeInTheDocument()
+    expect(within(staffFlags).getAllByText('Check.')).toHaveLength(1)
   })
 
   it("shows Signal Hire's record of the company as text, with the head office marked", async () => {
@@ -561,15 +692,24 @@ describe('the lead page', () => {
           fact_sources: [{ fact: 'decision_makers', used, others: [], conflict: null }],
         }),
       )
-      const view = renderLead()
-      const title = await screen.findByText('Who to talk to')
-      const text = (title.closest('[data-slot="card"]') as HTMLElement).textContent ?? ''
+      const view = renderLead(`/leads/${LEAD_ID}?tab=who`)
+      const list = await screen.findByRole('list', { name: 'People to call' })
+      const names = within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent ?? '')
       view.unmount()
-      return text.indexOf('From Signal Hire') < text.indexOf('Decision makers')
+      return names
     }
 
-    expect(await order('signalhire')).toBe(true)
-    expect(await order('claude')).toBe(false)
+    // The first one is Talk to first, like the strip's.
+    expect(await order('signalhire')).toEqual([
+      expect.stringMatching(/^Pat Example, CFOTalk to first/),
+      expect.stringMatching(/^Jane Citizen, Chief Operating Officer/),
+    ])
+    expect(await order('claude')).toEqual([
+      expect.stringMatching(/^Jane Citizen, Chief Operating OfficerTalk to first/),
+      expect.stringMatching(/^Pat Example, CFO/),
+    ])
   })
 
   it('shows no heading for a source that filled in nothing', async () => {
@@ -605,10 +745,10 @@ describe('the lead page', () => {
         },
       }),
     )
-    const { container } = renderLead()
+    const { container } = renderLead(`/leads/${LEAD_ID}?tab=who`)
 
-    expect(await screen.findByText('Decision makers')).toBeInTheDocument()
-    const overview = screen.getByRole('tabpanel', { name: 'Overview' })
+    expect(await screen.findByText('People to call')).toBeInTheDocument()
+    const overview = screen.getByRole('tabpanel', { name: 'Who to call' })
     const jane = within(overview).getByText('Jane Citizen, Chief Financial Officer').closest('li')
     expect(jane).not.toBeNull()
     const person = within(jane as HTMLElement)
@@ -620,18 +760,21 @@ describe('the lead page', () => {
     expect(within(overview).getByText(/check before you call/)).toBeInTheDocument()
   })
 
-  it('says so when no public page names a decision maker', async () => {
+  it('says so when no public page or Signal Hire names anyone', async () => {
     mockApi(makeLead())
-    renderLead()
+    renderLead(`/leads/${LEAD_ID}?tab=who`)
     expect(
-      await screen.findByText('No decision makers named on a public page.'),
+      await screen.findByText(
+        'No one is named on a public page or in Signal Hire yet. Ask for the role above.',
+      ),
     ).toBeInTheDocument()
   })
 
   it('says when to talk: before a consultant is appointed', async () => {
     mockApi(makeLead())
     const { user } = renderLead()
-    const signs = await openTab(user, 'Signs')
+    // On Why call now, with the signs (PLAN-V34 T4-4).
+    const signs = await openTab(user, 'Why call now')
     expect(
       within(signs).getByText("Acme's Collins Street lease ends in March 2028."),
     ).toBeInTheDocument()
@@ -653,7 +796,7 @@ describe('the lead page', () => {
   it('shows a hostile note as text and never links to javascript', async () => {
     mockApi(makeLead())
     const { container, user } = renderLead()
-    await openTab(user, 'Findings')
+    await openTab(user, 'HubSpot and research')
     expect(await screen.findByText(HOSTILE)).toBeInTheDocument()
     expect(container.querySelector('img')).toBeNull()
     for (const link of container.querySelectorAll('a')) {
@@ -830,7 +973,7 @@ describe('the lead page', () => {
       }),
     )
     const { user } = renderLead()
-    await openTab(user, 'HubSpot and look-alikes')
+    await openTab(user, 'HubSpot and research')
     expect(
       await screen.findByText('Might be the same company. A person confirms.'),
     ).toBeInTheDocument()

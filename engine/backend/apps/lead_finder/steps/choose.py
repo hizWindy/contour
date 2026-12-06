@@ -35,7 +35,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from apps.lead_finder.context import Signal
-from apps.lead_finder.fields import CompanyFacts, ExpectedMove, Fact, TriggerFound
+from apps.lead_finder.fields import MORE_TO_SHOW, CompanyFacts, ExpectedMove, Fact, TriggerFound
 from apps.lead_finder.quiet import CAN_BE_QUIET, SURE_MATCH, is_quiet, last_worked
 from apps.lead_finder.rules import LeadFinderRules, Sign
 from apps.lead_finder.scoring import DAYS_PER_YEAR, Group, judge, parse_date
@@ -218,6 +218,7 @@ def _facts_of(company: Merged) -> CompanyFacts:
         summary="",
         who_they_are=[],
         opening_line=None,
+        **{name: _unknown() for name in MORE_TO_SHOW},  # PLAN-V34 T6-1
     )
 
 

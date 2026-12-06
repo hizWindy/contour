@@ -1,14 +1,14 @@
 /**
- * The lead card's office sections for PLAN-V16 (T3-4), in the Overview:
+ * The lead card's office and dampener sections for PLAN-V16 (T3-4):
  *
- * - `PropertySection` ("Property record", above the Summary): the current office (address,
- *   building, floor, m² confirmed or estimated, "at this address since at least 2017", the lease
- *   end and who did the last fitout, with where it came from), the tools' records newest first,
- *   each with its tool, date and page, and one line for each tool, never "none".
- * - `SizeSection`: local staff now and projected, and the space they need at 10 m² a person,
- *   each marked confirmed or estimated.
- * - `DampenersSection`: each dampener found, with its evidence, date, page and what could reverse
- *   it, then "Not found" for each check that found nothing (Levi's section 5).
+ * - `PropertySection` ("Property record", on Size and office): the current office (address,
+ *   building, floor, "at this address since at least 2017", the lease end and who did the last
+ *   fitout, with where it came from), the tools' records newest first, each with its tool, date
+ *   and page, and one line for each tool, never "none". The office's floor area is in the Office
+ *   section's bars above it (PLAN-V34 T4-4), so it is said once.
+ * - `DampenersSection` (on Score and checks): each dampener found, with its evidence, date, page
+ *   and what could reverse it, then "Not found" for each check that found nothing (Levi's
+ *   section 5), and the checks not made.
  *
  * Every text came from a tool's page, the research or the backend, so it is plain text, and every
  * link goes through `SourceLink` (http and https only).
@@ -16,7 +16,7 @@
 import type { ReactNode } from 'react'
 import type { LeadDetail } from '@/api/types'
 import { SourceLink } from '@/components/source-link'
-import { formatDate, formatM2, formatStaff } from '@/lib/format'
+import { formatDate } from '@/lib/format'
 import { Section, ShowFirst } from './parts'
 import {
   hasOffice,
@@ -62,14 +62,6 @@ function CurrentOffice({ lead }: { lead: LeadDetail }) {
         className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5"
       >
         {address ? <Row label="Address">{address}</Row> : null}
-        {office.area_m2 !== null ? (
-          <Row label="Floor area">
-            <WithBasis
-              value={formatM2(office.area_m2, office.area_basis === 'estimated')}
-              basis={office.area_basis}
-            />
-          </Row>
-        ) : null}
         {office.since_words ? <Row label="How long">{office.since_words}</Row> : null}
         {office.lease_end ? (
           <Row label="Lease ends">
@@ -145,51 +137,6 @@ export function PropertySection({ lead }: { lead: LeadDetail }) {
           <li key={tool.source}>{tool.line}</li>
         ))}
       </ul>
-    </Section>
-  )
-}
-
-export function SizeSection({ lead }: { lead: LeadDetail }) {
-  const staff = lead.headcount
-  const space = lead.space
-  const noStaff = staff === null || (staff.now === null && staff.projected === null)
-  const noSpace = space === null || (space.now_m2 === null && space.projected_m2 === null)
-  if (noStaff && noSpace) {
-    return (
-      <Section title="Size">
-        <p className="text-muted-foreground">Local staff and space aren&apos;t known yet.</p>
-      </Section>
-    )
-  }
-  return (
-    <Section title="Size">
-      <dl aria-label="Size" className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
-        {staff?.now !== null && staff?.now !== undefined ? (
-          <Row label="Local staff now">
-            <WithBasis value={formatStaff(staff.now)} basis={staff.now_basis} />
-          </Row>
-        ) : null}
-        {staff?.projected !== null && staff?.projected !== undefined ? (
-          <Row label="In 24 months">
-            <WithBasis value={formatStaff(staff.projected)} basis={staff.projected_basis} />
-          </Row>
-        ) : null}
-        {space?.now_m2 !== null && space?.now_m2 !== undefined ? (
-          <Row label="Space now">
-            <WithBasis value={formatM2(space.now_m2, true)} basis="estimated" />
-          </Row>
-        ) : null}
-        {space?.projected_m2 !== null && space?.projected_m2 !== undefined ? (
-          <Row label="Space needed">
-            <WithBasis value={formatM2(space.projected_m2, true)} basis="estimated" />
-          </Row>
-        ) : null}
-      </dl>
-      <p className="text-caption text-muted-foreground">
-        Space at about 10 m² a person.
-        {staff?.source_url ? ' Staff from ' : ''}
-        {staff?.source_url ? <SourceLink href={staff.source_url} /> : null}
-      </p>
     </Section>
   )
 }

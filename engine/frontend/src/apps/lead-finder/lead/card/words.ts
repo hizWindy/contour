@@ -93,15 +93,15 @@ export function sourceWord(lead: LeadDetail, fact: FactSource['fact']): string {
   return SOURCE_WORDS[sourceOf(lead, fact)?.used ?? 'claude']
 }
 
-/** The sign that counts most (the first one on a tie), or nothing. */
-export function bestTrigger(lead: LeadDetail): TriggerScore | null {
-  let best: TriggerScore | null = null
-  for (const item of lead.triggers) {
-    if (best === null || item.points > best.points) {
-      best = item
-    }
-  }
-  return best
+const STRENGTH_RANK: Record<string, number> = { very_high: 4, high: 3, medium: 2, low: 1 }
+
+/**
+ * The signs, strongest first (PLAN-V34 T4-4), the way the backend ranks them: the rules' strength
+ * of each sign, then its points. Equal ones keep the order the research gave.
+ */
+export function strongestFirst(signs: readonly TriggerScore[]): TriggerScore[] {
+  const rank = (sign: TriggerScore): number => STRENGTH_RANK[sign.strength ?? ''] ?? 0
+  return [...signs].sort((a, b) => rank(b) - rank(a) || b.points - a.points)
 }
 
 /** The people to talk to, from the source the rules list first for decision makers. */
@@ -178,15 +178,69 @@ export function officeLine(lead: LeadDetail, today: string): string {
   return sentences.length > 0 ? `${sentences.join('. ')}.` : 'Not known yet.'
 }
 
-/** The one person to talk to first, as "Name, role", or nothing when no page names one. */
-export function firstPerson(lead: LeadDetail): string | null {
-  const fromPages = lead.facts.decision_makers[0]
-  const fromSignalHire = lead.signalhire_people[0]
-  const page = fromPages ? `${fromPages.name}, ${fromPages.role}` : null
-  const signalhire = fromSignalHire
-    ? fromSignalHire.title
-      ? `${fromSignalHire.name}, ${fromSignalHire.title}`
-      : fromSignalHire.name
-    : null
-  return peopleFirst(lead) === 'claude' ? (page ?? signalhire) : (signalhire ?? page)
+/**
+ * When the office last had a move or fitout, and how long ago: the fitout's age (PLAN-V34 T6-3,
+ * choice 40), like "August 2019, 7 years ago". The years count like the office line's. `today` is
+ * a YYYY-MM-DD day in Melbourne. Null when `text` isn't a year or a month.
+ */
+export function fitoutAge(text: string | null | undefined, today: string): string | null {
+  const when = officeDate(text)
+  if (!when) return null
+  const [year, month] = today.split('-').map(Number)
+  if (when.year > year || (when.year === year && when.month !== null && when.month > month)) {
+    return `${when.words}, still to come`
+  }
+  const years = Math.floor((Date.parse(today) - when.day) / 86_400_000 / DAYS_PER_YEAR)
+  const ago =
+    years < 1 ? 'under a year ago' : `${String(years)} ${years === 1 ? 'year' : 'years'} ago`
+  return `${when.words}, ${ago}`
+}
+
+/** One person to call: a name, a job title when a source gave one, and where they were found. */
+export interface PersonToCall {
+  name: string
+  title: string | null
+  /** The public page that names them, and its date. */
+  page: { url: string; date: string | null } | null
+  /** Signal Hire has them on file too. */
+  signalhire: boolean
+}
+
+/**
+ * The people to call (PLAN-V34 T4-2), from the source the rules list first for decision makers:
+ * the people public pages name, and the senior people Signal Hire has. A name both give counts
+ * once, with both sources. The first one is Talk to first.
+ */
+export function peopleToCall(lead: LeadDetail): PersonToCall[] {
+  const pages: PersonToCall[] = lead.facts.decision_makers.map((person) => ({
+    name: person.name,
+    title: person.role || null,
+    page: { url: person.source_url, date: person.source_date },
+    signalhire: false,
+  }))
+  const signalhire: PersonToCall[] = lead.signalhire_people.map((person) => ({
+    name: person.name,
+    title: person.title || null,
+    page: null,
+    signalhire: true,
+  }))
+  const ordered =
+    peopleFirst(lead) === 'claude' ? [...pages, ...signalhire] : [...signalhire, ...pages]
+  const people = new Map<string, PersonToCall>()
+  for (const person of ordered) {
+    const key = person.name.trim().toLowerCase()
+    if (key === '') continue
+    const known = people.get(key)
+    if (known) {
+      people.set(key, {
+        ...known,
+        title: known.title ?? person.title,
+        page: known.page ?? person.page,
+        signalhire: known.signalhire || person.signalhire,
+      })
+    } else {
+      people.set(key, person)
+    }
+  }
+  return [...people.values()]
 }

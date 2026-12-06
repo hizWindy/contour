@@ -53,6 +53,20 @@ MaybeLabel = Annotated[
     WithJsonSchema({"type": "string", "enum": [*get_args(Label), ""]}, mode="validation"),
 ]
 
+# PLAN-V34 T6-1 (choice 40): more for the lead card to show. Each is a fact like any other, with a
+# link, a date and a label, and null when no note says ("Not known"). They change no score and no
+# result: the rules never read them (a test checks it). Their homes on the card (T6-3): Who runs
+# their tender (one firm, with its role) on Who to call; When to call (a sublease) on Why call now,
+# beside the rules' own merger_or_takeover and return_to_office signs; What to pitch (the building,
+# a green rating or goal, and the fit-out's age from `last_fitout`) on Size and office; and Can
+# they pay (an insolvency notice) on Facts. One fact each for the firm and the green, as choice 40
+# words them, keeps the second form within the size checked live (`EXTRA_FACTS`).
+TENDER_FIRM = "tender_firm"
+TEXT_FACTS = (TENDER_FIRM, "sublease", "building", "green")
+MORE_TO_SHOW = (*TEXT_FACTS, "insolvency_notice")
+# A notice older than this isn't "in the last 3 years" (choice 40). The prompts say the same.
+INSOLVENCY_YEARS = 3
+
 # Facts added with company criteria version 2. A lead card saved earlier, and a test form that
 # leaves them out, don't have them: they are unknown. Claude's answer always has every fact,
 # because the form asks for all of them, so the form itself has no defaults.
@@ -69,6 +83,7 @@ NEWER_FACTS = (
     # unknown, like the others there
     "expected_move",
     "open_roles",  # PLAN-V29 T2-2
+    *MORE_TO_SHOW,  # PLAN-V34 T6-1
 )
 NEWER_LISTS = (
     "fitout_contractors",
@@ -286,10 +301,13 @@ class DecisionMaker(BaseModel):
 
 
 class CompanyFacts(BaseModel):
-    # The API always sends open_roles (PLAN-V29 T2-2) and who_they_are (PLAN-V32 T3-2). Out of
-    # `required` in the website's types only, so test cards made before them still type-check.
-    # Claude's two forms are made from the fields alone (`_part_of_facts`), so they still need them.
-    model_config = ConfigDict(json_schema_extra=optional_in_types("open_roles", "who_they_are"))
+    # The API always sends open_roles (PLAN-V29 T2-2), who_they_are (PLAN-V32 T3-2) and the facts
+    # of PLAN-V34 T6-1 (`MORE_TO_SHOW`). Out of `required` in the website's types only, so test
+    # cards made before them still type-check. Claude's two forms are made from the fields alone
+    # (`_part_of_facts`), so they still need them.
+    model_config = ConfigDict(
+        json_schema_extra=optional_in_types("open_roles", "who_they_are", *MORE_TO_SHOW)
+    )
 
     name: str
     website: Fact[str] = Field(description="The company's own website, like seek.com.au")
@@ -401,6 +419,30 @@ class CompanyFacts(BaseModel):
         "customers. Only what a note says. No people's names, emails or phone numbers. Can be "
         "empty."
     )
+    # PLAN-V34 T6-1 (choice 40): more to show on the card, asked in the second form. Claude reads
+    # what each means in the extract prompt (a fact's own description isn't in the form it gets).
+    # Firms and places only: never a person's name, an email or a phone number.
+    tender_firm: Fact[str] = Field(
+        description="Who runs their tender: the firm and its role, like 'Sample Advisory (tenant "
+        "advisor)'. Null if no note names one."
+    )
+    sublease: Fact[str] = Field(
+        description="When to call: office space the company lists for sublease, in a few words, "
+        "like 'Level 12, about 1,200 m²'. Null if no note says."
+    )
+    building: Fact[str] = Field(
+        description="What to pitch: the building and floors of its office in that city, like "
+        "'Levels 9 and 10, 1 Sample Street'. Null if no note says."
+    )
+    green: Fact[str] = Field(
+        description="What to pitch: the building's NABERS or Green Star rating, or the company's "
+        "green goal, saying which, like 'Company goal: net zero by 2030'. Null if no note says."
+    )
+    insolvency_notice: Fact[bool] = Field(
+        description="Can they pay: true if a note shows an insolvency or administration notice "
+        "about the company in the last 3 years. false only if ASIC's published notices show none "
+        "(the source check keeps a false only with ASIC's page). Null if no note says."
+    )
     opening_line: MaybeText = Field(
         description="A friendly first line for a sales email. Empty if there is nothing to say."
     )
@@ -445,6 +487,23 @@ class CompanyFacts(BaseModel):
             if line and line.casefold() not in {seen.casefold() for seen in kept}:
                 kept.append(line)
         return kept[:MAX_WHO_POINTS]
+
+    @field_validator(*TEXT_FACTS, mode="after")
+    @classmethod
+    def _plain_text_fact(cls, fact: Fact[str], info: ValidationInfo) -> Fact[str]:
+        """PLAN-V34 T6-1: one plain line as the card shows it (`_plain_point`: no em dash, and
+        every email address and phone number blanked), the tender firm cut to a name's length and
+        the rest to a line's. Cut after parsing, like the lists above. A value with nothing left
+        is unknown, with no link either."""
+        if fact.value is None:
+            return fact
+        limit = MAX_NAME_CHARS if info.field_name == TENDER_FIRM else MAX_LINE_CHARS
+        value = _plain_point(fact.value, limit)
+        if not value:
+            return fact.model_copy(
+                update={"value": None, "source_url": None, "source_date": None, "label": None}
+            )
+        return fact.model_copy(update={"value": value})
 
     @field_validator("decision_makers", mode="after")
     @classmethod
@@ -496,7 +555,13 @@ class CompanyFacts(BaseModel):
 # which has the same questions as the form that worked live until 15 Nov. The size is kept by
 # tests/lead_finder/test_forms.py (`core.claude.forms.CHARACTERS_LIMIT`). The expected move joined
 # the second form in PLAN-V29 T1-1, when it got its stage: the first form had no room for it.
-# Who they are joined it in PLAN-V32 T3-2: the first form had 368 characters to spare.
+# Who they are joined it in PLAN-V32 T3-2: the first form had 368 characters to spare. PLAN-V34
+# T6-1's five facts joined it too, so the first form, which holds most of what judges a lead, stays
+# byte for byte as it was live. The second grew from 6,557 to 7,653 characters: within the 7,697
+# the first was accepted live with on 17 Nov (PLAN-V20 M1), since no live check can run before
+# PLAN-V34's deploy. Seven facts made it 7,821, so the tender firms and the green facts became one
+# each. A fact's own description isn't sent (only its name and type are), so the size comes from
+# the names: a new fact here needs a short one, and room under 7,697 or a live check first.
 EXTRA_FACTS = (
     "staff_projected",
     "tender_only",
@@ -506,6 +571,7 @@ EXTRA_FACTS = (
     "expected_move",
     "open_roles",  # PLAN-V29 T2-2: the first form has no room
     "who_they_are",  # PLAN-V32 T3-2: nor for this
+    *MORE_TO_SHOW,  # PLAN-V34 T6-1: card only, and the first form has no room
 )
 
 

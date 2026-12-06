@@ -101,10 +101,12 @@ Where a company came from (From HubSpot, Found, Typed) is a quiet mark, not a ba
 | Reading text, like the lead card summary | 1rem (16px) | 400 |
 | Tables, forms and menus | 0.875rem (14px) | 400, and 600 for headers |
 | Labels and captions | 0.8125rem (13px) | 400 |
-| Home only: the greeting and a card's one number (`text-display`) | 2.25rem (36px) | 600 |
+| Home: the greeting and a card's one number. The lead card: its score in the strip (`text-display`) | 2.25rem (36px) | 600 |
 | Home only: the Lead Finder's count of good leads, and on a phone the big number of things that need you today (`text-figure`) | 4rem (64px) | 400 |
 
 Sizes are in rem, so browser zoom works. Nothing is smaller than 13px. Sentence case everywhere, with no all-caps labels.
+
+The big sizes are for Home, and for the lead card's strip (PLAN-V34 choice 31). Al-khair picked the strip (Option 3 of the "Lead card redesign" canvas) on 6 Dec 2026: its numbers are facts to act on, not vanity numbers. See "Lead card".
 
 - **Line breaks:** headings balance their lines (`text-wrap: balance`), and paragraphs avoid a lone word on the last line (`text-wrap: pretty`). (principles 01 #12)
 - **Line length:** reading text, like the lead card summary, stops at about 65 characters a line (`max-w-prose`). Tables and forms are not reading text. (principles 01 #15)
@@ -203,6 +205,23 @@ Sizes are in rem, so browser zoom works. Nothing is smaller than 13px. Sentence 
 - **Touch:** a phone, or any screen you tap with a finger, gets bigger controls (the `touch:` variant in `index.css`): buttons, toggles, fields and menu rows are 44px tall, and checkboxes have a larger hit area. Fields use 16px text so iPhones don't zoom in on focus. A mouse keeps the 36px sizes, but for the sidebar's rows: 32px with 2px between them (PLAN-V26 choice 22), and still 44px with 4px on touch and under 640px. On touch, the top bar's controls and breadcrumb links, `sm` and `icon-sm` buttons, a checkbox's hit area (and a row with one), and a source link on its own line are 44px too, and each segment of a `Segmented` is at least 44px wide (PLAN-V33 T5-5, choice 39). A link inside running text keeps its size, as WCAG allows. Still smaller on touch (**TBC**): `xs` and `icon-xs` buttons (32px) and the `sm` toggle (40px).
 - **Sheets from the bottom** (`components/bottom-sheet/`, PLAN-V33 T5-3, choice 35): a phone's panels come up from the bottom, like the Menu, a task and the phone Home's Needs you today. Back closes one, and so do Esc, a tap outside and its close button, with no step left in the browser's history. The focus goes in as it opens, and back to its button as it closes; after a link inside it goes to another page, the focus goes to that page. It rises 40px and fades in over 250ms, and goes in 150ms; with reduced motion it is simply there. It is at most 85% of the phone's height, with 10px corners at the top, room for the iPhone's home bar and a 44px close button.
 
+## Lead card
+
+The lead card is a strip of key numbers above six tabs (PLAN-V34 Part 4, choices 25 to 30: Option 3 of the "Lead card redesign" canvas, picked by Al-khair on 6 Dec 2026; `src/apps/lead-finder/lead/card/`; built and waiting for Al-khair's look, **TBC**). Nothing from the old card was dropped, and each fact has one home tab (choice 27). Top to bottom:
+
+- **Back, then the header:** the company's name, "Industry · City · Found 6 Dec 2026", and the badges: the result, the status, where it came from, New, HubSpot's state, and Test set ("Reset 3 Dec" for a lead a Reset made a test lead). A deleted card has a quiet "Deleted" badge.
+- **The warnings,** when they apply: Exclusion (with its evidence and Override), Facts missing, Rejected (with its reason) and Verify before outreach.
+- **The strip:** one box with five columns, above the tabs, so it stays in view while you switch tabs. It isn't sticky.
+  - **Score:** the tier and score in `text-display` ("B · 67"), the confidence word and the tier's action, then a bar from 0 to 100 with the tier lines from the rules (never typed in). A dampener shows as a dashed piece. While a lead is excluded, no score shows.
+  - **Staff in the city** with its source, and **Check** when the sources disagree ("Check. Core Signal counts 45 in all."). **Growth in 12 months** with a 36-month sparkline. **Office:** about how many m² now and needed in 2 years. **Talk to first:** a name and job title, and "4 people to call →", which opens Who to call.
+  - A missing value says "Not known yet". The strip is the only place a number repeats, as a summary.
+- **The action row,** under the strip: Send to HubSpot first, the page's one Navy button, then Watch, Reject, Re-check and Delete as outlines. Would call and Wouldn't call sit on the right. Once a lead is sent, Send becomes "In HubSpot ↗", a link, and nothing is Navy. Print the profile stays for Tier A. One lead's Delete has no box, just "Lead deleted." with Undo (see "Actions and forms").
+- **The six tabs:** Why call now, Who to call, Size and office, Score and checks, Facts, and HubSpot and research. Choice 26 says what each holds. The open tab is in the address (`?tab=who`), and the card opens on Why call now. A tab change replaces the address, so Back leaves the card.
+- **Each tab fits one 1440 × 900 screen** with the made-up lead (`node scripts/lead-card.js` measures it), except Size and office, which holds five parts: 1,138px of 808px. What to fold or move is **TBC** at the look.
+- **Results' side panel** uses the same card. The strip folds to two columns, then one, by the panel's width, the tabs scroll sideways, and the panel keeps its own tab.
+- **On a phone** (under 640px): one column. The tabs scroll sideways, but the page never does. The action row wraps, with Send to HubSpot first, and touch targets are 44px.
+- **AI's words carry the AI-made mark** (`AiMadeMark`), like What to say's "Written by AI. Check it before you use it." Why now and the research's cost each show once (choice 27).
+
 ## shadcn parts
 
 | Need | shadcn part |
@@ -264,8 +283,10 @@ Smooth and quick, like a well-made phone app (PLAN-V13, 11 Nov 2026). Motion sho
 ## Actions and forms
 
 - **Act at once, undo after.** An action that can be undone (Reject, Watch, ticking a task) shows its result at once, with an Undo toast. If the server says no, the result rolls back and a toast says why. Whether each action does this today is **TBC**. (principles 01 #6; 04 #2, #5)
-- **A real confirmation** is only for what can't be undone or leaves Contour: Send to HubSpot (an Alert Dialog with the preview), and starting a run that costs money (the cost shows first). Never "Are you sure?" for something an Undo can fix.
-- **The 5-second hold** for a send to HubSpot started from a card or a dialog: the preview first, then 5 seconds with Undo before it sends (`src/lib/hold.ts`). Focus moves to Undo, and Undo, Esc or closing sends nothing. The Assistant's card, Results' bulk add, and a deal's Fill in HubSpot (its dialog still says "Update HubSpot?") and Make it a task use it (PLAN-V29 choice 34).
+- **A real confirmation** is only for what can't be undone or leaves Contour: Send to HubSpot (an Alert Dialog with the preview), starting a run that costs money (the cost shows first), Reset, and a delete of many leads or of a run. Never "Are you sure?" for something an Undo can fix.
+  - **Reset** always asks first, because the next runs may research its companies again at a cost. The box gives the numbers from a fresh preview, like "12 leads become test leads, so the next runs can research these companies again, at up to US$2.50 each. 3 stay as they are: 2 in HubSpot and 1 rejected." Then Undo, and Restore later on the run's page (PLAN-V34 choices 4 to 7).
+  - **Delete** is a recycle bin. One lead has no box, just the Undo toast ("Lead deleted."). Many leads, or a run, get one box with the numbers, then Undo. Each box says which tool does what: Reject is for a bad lead, Reset for an old test run, and Delete for clutter, like a duplicate (PLAN-V34 choices 8 to 11).
+- **The 5-second hold** for a send to HubSpot started from a card or a dialog: the preview first, then 5 seconds with Undo before it sends (`src/lib/hold.ts`). Focus moves to Undo, and Undo, Esc or closing sends nothing. The Assistant's card, Results' bulk add, a deal's Fill in HubSpot (its dialog still says "Update HubSpot?") and Make it a task use it (PLAN-V29 choice 34), and so does Save to HubSpot for a person on the lead card's Who to call (PLAN-V34 choice 38): one click, then 5 seconds with Undo, then the contact is made and linked to the company.
 - **The command voice waits for you to finish** (PLAN-V33 Part 2, choices 8 to 14; built and waiting for a look, and the numbers are **TBC** at Levi's test, L3). One pause rule in both modes: 2 seconds of quiet ends the talk, or 4 seconds when the words sound unfinished or pass 10 real words ("um" doesn't count). The numbers live only in `TIMES` (`apps/assistant/voice/bar-session.ts`).
   - **Done is never needed, and always there:** the Navy button, with Enter, ends the talk at once. In a conversation it ends the turn and the mic listens on; Stop, an outline, ends the conversation. The bar's buttons: Type instead, Cancel (Esc), Stop (in a conversation only) and Done (Enter). The hint: "Pause when you finish, or press Enter." ("or tap Done" on a phone).
   - **Enter is Done only when nothing else wants it:** a box, a focused button or link, or an open dialog or menu keeps its own Enter.
@@ -514,7 +535,7 @@ From [PLAN-V18](../plan/PLAN-V18.md) (16 Nov 2026): five lines, built and waitin
 
 From [PLAN-V30](../plan/PLAN-V30.md) (2 Dec 2026): built and waiting for Al-khair's look (**TBC**).
 
-- **The Growth part** (`src/components/growth/`, T1-1): a company's Core Signal numbers, the same on the lead card (Overview, after Size), the company page (after About) and call prep's quick look (its last fact, across both columns).
+- **The Growth part** (`src/components/growth/`, T1-1): a company's Core Signal numbers, the same on the lead card (Size and office, after Staff), the company page (after About) and call prep's quick look (its last fact, across both columns).
   - **Full** (lead card, company page): the backend's line ("270 staff, up 12% in 12 months (Core Signal, 27 Nov)"), the 36-month headcount line, then the headcount 12 months ago, in Australia (against 12 months before when the card has it: "235 staff, up from 190 in 12 months", T2-4), and the job ads open with their trend ("16, up on 3 months ago"). No link: its line names the source. Under them, one line says a headcount is the people a professional network lists, not payroll, and "Show the months" folds the line away as a table (a row a month, a column a year).
   - **The line:** hand-built SVG, no chart library. A 2px line in the muted ink at 70% (3:1 on the card in light and dark) and one 8px dot in the accent with a 2px ring of the card's colour: the lit month, the newest unless you point at another or move to it with the arrow keys (Home and End jump). No axis and no grid: the first month and the lit month are written under it with their counts. The height spans the counts, but a change under 30% of the biggest count never fills it, so a 2% wobble isn't drawn as a boom. At most 672px wide. Nothing animates.
   - **Short** (call prep): the same line of words, the headcounts and job ads in one muted line, and a small 96px line with the newest dot, hidden from screen readers (the words say it).

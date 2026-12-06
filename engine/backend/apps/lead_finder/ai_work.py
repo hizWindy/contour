@@ -72,7 +72,8 @@ def run_subject(mode: str, params: Mapping[str, Any]) -> str:
 
 
 async def my_runs(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
-    """The person's own runs going now or ended since `ask.since`, newest first."""
+    """The person's own runs going now or ended since `ask.since`, newest first. A deleted run
+    (PLAN-V34) is left out."""
     mine = Run.started_by.is_(None) if ask.user_id is None else Run.started_by == ask.user_id
     rows = await session.execute(
         select(
@@ -90,6 +91,7 @@ async def my_runs(session: AsyncSession, ask: WorkAsk) -> list[WorkItem]:
             mine,
             Run.schedule_id.is_(None),
             Run.params["from_assistant"].as_boolean().is_not(True),
+            Run.deleted_at.is_(None),
             or_(Run.status.in_(GOING), Run.finished_at >= ask.since),
         )
         .order_by(Run.created_at.desc())

@@ -81,7 +81,7 @@ from core.hubspot.matching import clean_name, match_company
 from core.hubspot.quiet import quiet_status
 from core.runs.schemas import RunCreate, RunOut
 from core.sources.store import records_for
-from core.sources.types import SOURCE_NAMES, PropertyRecord
+from core.sources.types import RECORD_SOURCE_NAMES, PropertyRecord
 
 log = logging.getLogger(__name__)
 
@@ -221,7 +221,7 @@ async def property_facts(
     facts: list[ResearchFact] = []
     if lease is not None and lease.lease_end is not None:
         day = record_day(lease)
-        source = SOURCE_NAMES[lease.source]
+        source = RECORD_SOURCE_NAMES[lease.source]
         ends = month_words(lease.lease_end)
         facts.append(
             ResearchFact(
@@ -234,7 +234,7 @@ async def property_facts(
         )
     if size is not None and size.area_m2:
         day = record_day(size)
-        source = SOURCE_NAMES[size.source]
+        source = RECORD_SOURCE_NAMES[size.source]
         facts.append(
             ResearchFact(
                 kind="size",

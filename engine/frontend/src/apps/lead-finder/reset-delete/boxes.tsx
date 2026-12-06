@@ -1,0 +1,200 @@
+/**
+ * The boxes that ask first (PLAN-V34 choices 4, 7, 9 and 11). A Reset always asks, because later
+ * runs may research its companies again at a cost. A Delete asks for a run, or for many leads. One
+ * lead is deleted at once, with Undo in its toast (DESIGN.md "Act at once, undo after").
+ *
+ * The Reset box and the runs' Delete box read their numbers from a preview each time they open, and
+ * their button waits for it. The leads' Delete box counts from the ticked rows, which carry their
+ * status. Each box ends with choice 11's three lines: what Reject, Reset and Delete are each for.
+ */
+import { RotateCcw, Trash2 } from 'lucide-react'
+import { useDeletePreview, useResetPreview } from '@/api/hooks/reset-delete'
+import { ErrorState } from '@/components/error-state'
+import { PendingText } from '@/components/skeletons'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { useLeadActions, useRunActions } from './use-actions'
+import {
+  CANCEL,
+  deleteLeadsTitle,
+  deleteLeadsWords,
+  deleteRunsNumbers,
+  deleteRunsTitle,
+  deleteRunsWords,
+  inHubSpotWords,
+  ONE_JOB_EACH,
+  RECYCLE_BIN,
+  resetNumbers,
+  resetRunsWords,
+  resetTitle,
+} from './words'
+
+/** Choice 11: what each of the three is for, where people choose. */
+export function OneJobEach() {
+  return (
+    <ul
+      aria-label="What each one is for"
+      className="flex flex-col gap-1 border-t pt-4 text-caption text-muted-foreground"
+    >
+      {ONE_JOB_EACH.map((line) => {
+        const cut = line.indexOf(': ')
+        return (
+          <li key={line}>
+            <span className="font-semibold text-foreground">{line.slice(0, cut + 1)}</span>
+            {line.slice(cut + 1)}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+interface RunBoxProps {
+  /** The runs, one or many. The box asks for its numbers only while it is open. */
+  runIds: readonly string[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** After the change is made: clear the ticks. */
+  onDone?: () => void
+}
+
+/** Lines of numbers, or their skeleton while the preview is on its way. */
+function Numbers({ lines }: { lines: string[] | null }) {
+  return (
+    <AlertDialogDescription asChild>
+      <div className="flex flex-col gap-2">
+        {lines === null ? (
+          <PendingText label="Counting the leads." className="w-72 max-w-full" />
+        ) : (
+          lines.map((line) => <p key={line}>{line}</p>)
+        )}
+      </div>
+    </AlertDialogDescription>
+  )
+}
+
+/** "Reset this run?", with choice 4's numbers, "Reset run" and "Cancel". */
+export function ResetBox({ runIds, open, onOpenChange, onDone }: RunBoxProps) {
+  const preview = useResetPreview(runIds, open)
+  const actions = useRunActions()
+  const data = preview.data
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{resetTitle(runIds.length)}</AlertDialogTitle>
+          <Numbers lines={data ? resetNumbers(data) : preview.error ? [] : null} />
+        </AlertDialogHeader>
+        {preview.error ? (
+          <ErrorState
+            error={preview.error}
+            context="The numbers for this Reset couldn't be loaded."
+            onRetry={() => void preview.refetch()}
+          />
+        ) : null}
+        <OneJobEach />
+        <AlertDialogFooter>
+          <AlertDialogCancel>{CANCEL}</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={!data || data.runs === 0}
+            onClick={() => {
+              actions.reset(runIds, onDone)
+            }}
+          >
+            <RotateCcw aria-hidden="true" />
+            {resetRunsWords(runIds.length)}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+/** "Delete this run and its 14 leads?", with the recycle bin's words, "Delete run" and "Cancel". */
+export function DeleteRunsBox({ runIds, open, onOpenChange, onDone }: RunBoxProps) {
+  const preview = useDeletePreview(runIds, open)
+  const actions = useRunActions()
+  const data = preview.data
+  const count = runIds.length
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{deleteRunsTitle(count, data?.leads)}</AlertDialogTitle>
+          <Numbers lines={data ? deleteRunsNumbers(data, count) : preview.error ? [] : null} />
+        </AlertDialogHeader>
+        {preview.error ? (
+          <ErrorState
+            error={preview.error}
+            context="The numbers for this Delete couldn't be loaded."
+            onRetry={() => void preview.refetch()}
+          />
+        ) : null}
+        <OneJobEach />
+        <AlertDialogFooter>
+          <AlertDialogCancel>{CANCEL}</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={!data || data.runs === 0}
+            onClick={() => {
+              actions.remove(runIds, onDone)
+            }}
+          >
+            <Trash2 aria-hidden="true" />
+            {deleteRunsWords(count)}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+/** "Delete 5 leads?", for many ticked leads: the recycle bin's words, and the ones in HubSpot. */
+export function DeleteLeadsBox({
+  leadIds,
+  inHubSpot,
+  open,
+  onOpenChange,
+  onDone,
+}: {
+  leadIds: readonly string[]
+  /** How many of the ticked leads were sent to HubSpot: they stay there. */
+  inHubSpot: number
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onDone?: () => void
+}) {
+  const actions = useLeadActions()
+  const count = leadIds.length
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{deleteLeadsTitle(count)}</AlertDialogTitle>
+          <Numbers
+            lines={inHubSpot > 0 ? [RECYCLE_BIN, inHubSpotWords(inHubSpot)] : [RECYCLE_BIN]}
+          />
+        </AlertDialogHeader>
+        <OneJobEach />
+        <AlertDialogFooter>
+          <AlertDialogCancel>{CANCEL}</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              actions.remove(leadIds, onDone)
+            }}
+          >
+            <Trash2 aria-hidden="true" />
+            {deleteLeadsWords(count)}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}

@@ -40,7 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from core.data.masking import hide_contacts
 from core.sources.models import ITEM_LINK_MAX, ITEM_SUMMARY_MAX, ITEM_TITLE_MAX
 from core.sources.newsletters.outlets import Outlet, is_https
-from core.sources.newsletters.store import NewsItem, save_items
+from core.sources.newsletters.store import NewsItem, mark_outlet_read, save_items
 
 log = logging.getLogger(__name__)
 
@@ -367,6 +367,7 @@ async def _read_one(
         items = await asyncio.to_thread(parse, data, outlet.id)  # off the event loop
         async with sessions.begin() as session:  # opened after the file is read
             new = await save_items(session, items, read_at=now)
+            await mark_outlet_read(session, outlet.id, now)  # for Admin's list (T3-4)
     except FeedProblem as problem:
         log.warning(
             "newsletter_skipped",

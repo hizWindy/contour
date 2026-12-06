@@ -1272,9 +1272,10 @@ class RunManager:
         until: date | None = None,
         limit: int = 50,
         offset: int = 0,
+        include_deleted: bool = False,
     ) -> RunPage:
         """Runs, newest first. `since` and `until` are Australia/Melbourne dates, both included.
-        `apps`: only these projects (None: all)."""
+        `apps`: only these projects (None: all). A deleted run only with `include_deleted`."""
         return await reads.list_runs(
             self.session_factory,
             app=app,
@@ -1285,6 +1286,7 @@ class RunManager:
             until=until,
             limit=limit,
             offset=offset,
+            include_deleted=include_deleted,
         )
 
     async def event_log(self, run_id: UUID, after: int = 0, limit: int = 200) -> EventLog:

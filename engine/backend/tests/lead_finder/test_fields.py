@@ -9,6 +9,7 @@ from apps.lead_finder.fields import (
     EM_DASH,
     EN_DASH,
     MAX_WHO_CHARS,
+    MORE_TO_SHOW,
     NEWER_FACTS,
     NEWER_LISTS,
     NEWER_TEXTS,
@@ -25,12 +26,13 @@ NEWER = (*NEWER_FACTS, *NEWER_LISTS, *NEWER_TEXTS)
 def test_the_form_asks_claude_for_every_fact() -> None:
     """Claude fills the facts in two forms (PLAN-V20), and every fact is required in them: no
     defaults in the forms Claude sees. The card's own schema may leave one out of `required` for
-    the website's types only (open_roles, PLAN-V29 T2-2; who_they_are, PLAN-V32 T3-2)."""
+    the website's types only (open_roles, PLAN-V29 T2-2; who_they_are, PLAN-V32 T3-2; and
+    PLAN-V34 T6-1's facts for the card)."""
     required = {name for form in COMPANY_FORMS for name in form.model_json_schema()["required"]}
     assert set(NEWER) <= required
     assert required == set(CompanyFacts.model_fields)
     card_required = CompanyFacts.model_json_schema(mode="serialization")["required"]
-    assert {"open_roles", "who_they_are"}.isdisjoint(card_required)
+    assert {"open_roles", "who_they_are", *MORE_TO_SHOW}.isdisjoint(card_required)
 
 
 @pytest.mark.parametrize("name", NEWER_FACTS)

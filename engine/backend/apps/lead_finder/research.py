@@ -1,7 +1,9 @@
 """Research one company: one company in, one lead card out.
 
 The steps, in order:
-1. Memory first: reuse fresh notes about this company, so we don't pay to find them again. Then
+1. Memory first: reuse fresh notes about this company, so we don't pay to find them again. When
+   a Reset made the company's newest lead a test lead (PLAN-V34 choice 2), only the notes saved
+   since that reset count: the old research's notes are skipped, as Re-check skips them. Then
    Signal Hire's details for the company, when it is switched on: Claude gets them as hints. Then
    what Property Daily and Arealytics know about its office (PLAN-V16 T1-8, `property.py`): free,
    and Claude gets a tool's facts as hints only while that tool's `..._to_claude_ok` is on.
@@ -66,7 +68,7 @@ from pydantic import (
     field_validator,
 )
 from pydantic_core import PydanticCustomError
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -97,6 +99,7 @@ from apps.lead_finder.coresignal_company import (
 from apps.lead_finder.coresignal_signs import with_boosters
 from apps.lead_finder.fields import (
     EXTRA_FACTS,
+    MORE_TO_SHOW,
     AngleNotes,
     CompanyCoreForm,
     CompanyExtrasForm,
@@ -717,8 +720,13 @@ async def research_company(
     key = company_key(request.company)
     job = _new_job(request, rules, settings, context, today or now.date())
 
-    # 1. Memory first. The read ends its transaction, so no connection waits on Claude.
-    covered = await _notes_from_memory(session, job, now) if request.use_memory else set()
+    # 1. Memory first. The read ends its transaction, so no connection waits on Claude. After a
+    # Reset of the company's newest lead, only the notes saved since count (PLAN-V34 choice 2).
+    covered = (
+        await _notes_from_memory(session, job, now, after=await newest_reset(session, key))
+        if request.use_memory
+        else set()
+    )
     await session.rollback()
     await _company_details(session, job, signalhire, now)
 
@@ -943,7 +951,7 @@ async def refill_lead(
         }
     )
     values = _lead_values(job, card, hubspot, key, place, metro)
-    for kept in ("id", "run_id", "origin", "is_test", "company_key"):
+    for kept in ("id", "run_id", "origin", "is_test", "company_key", "found_by"):
         del values[kept]
     await session.execute(update(Lead).where(Lead.id == lead_id).values(**values))
     await session.execute(
@@ -1073,10 +1081,15 @@ async def why_now_for_lead(
     return card
 
 
-async def _notes_from_memory(session: AsyncSession, job: Job, now: datetime) -> set[str]:
-    """Adds the fresh notes memory has about the company to the job. Returns their angles."""
+async def _notes_from_memory(
+    session: AsyncSession, job: Job, now: datetime, after: datetime | None = None
+) -> set[str]:
+    """Adds the fresh notes memory has about the company to the job. Returns their angles.
+    `after`: only notes saved since then count, like the moment of a Reset (PLAN-V34 choice 2)."""
     covered: set[str] = set()
     since = now - timedelta(days=job.settings.memory_fresh_days)
+    if after is not None and after > since:
+        since = after
     for item in await recent(
         session, app=APP, kind="source_note", subject=job.company, since=since
     ):
@@ -1817,8 +1830,9 @@ async def _fill_form(job: Job, claude: Claude, prompt: Prompt) -> tuple[CompanyF
 
     Claude fills the facts in two smaller forms, one request each, side by side (`fields.py`
     says why). The first form failing leaves every fact unknown. The second failing leaves only
-    its facts unknown (`EXTRA_FACTS`: the dampener checks, the expected move, Who they are and
-    five more) and says so in the problems: the rest of the card is still worth saving."""
+    its facts unknown (`EXTRA_FACTS`: the dampener checks, the expected move, Who they are,
+    PLAN-V34's five facts for the card and five more) and says so in the problems: the rest of
+    the card is still worth saving."""
     if not job.notes:
         return empty_facts(job.company), []
     core, extras = await asyncio.gather(
@@ -1841,7 +1855,8 @@ async def _fill_form(job: Job, claude: Claude, prompt: Prompt) -> tuple[CompanyF
         job.problems.append(EXTRAS_MISSED)
     job.form_failed = False
     facts = join_facts(core, extras)
-    checked = check_sources(facts, [note.url for note in job.notes], job.rules.criteria)
+    seen = [note.url for note in job.notes]
+    checked = check_sources(facts, seen, job.rules.criteria, today=job.today)
     return checked.facts, checked.dropped
 
 
@@ -1999,6 +2014,7 @@ def empty_facts(company: str, summary: str = "Nothing useful was found.") -> Com
         summary=summary,
         who_they_are=[],
         opening_line=None,
+        **{name: unknown() for name in MORE_TO_SHOW},  # PLAN-V34 T6-1
     )
 
 
@@ -2207,6 +2223,7 @@ def _lead_values(
         "run_id": job.context.run_id,
         "origin": job.context.origin,
         "is_test": job.context.is_test,
+        "found_by": job.context.found_by,  # what found it (PLAN-V34 T2-4)
         "company": clip(card.company, LIMITS["lead.company"]),
         "company_key": key,
         "domain": clip(clean_domain(website or job.request.website), LIMITS["lead.domain"]),
@@ -2285,14 +2302,32 @@ async def lead_of_run(session: AsyncSession, run_id: uuid.UUID, key: str) -> Lea
     return found
 
 
-async def known_note_urls(session: AsyncSession, subject: str) -> set[str]:
-    """The links of the notes memory already has about a company (any age)."""
+async def known_note_urls(
+    session: AsyncSession, subject: str, since: datetime | None = None
+) -> set[str]:
+    """The links of the notes memory already has about a company (any age). `since`: only the
+    notes saved since then, like the moment of a Reset (PLAN-V34 choice 2)."""
     rows = await session.scalars(
         select(MemoryItem.url).where(
             MemoryItem.app == APP,
             MemoryItem.kind == "source_note",
             func.lower(MemoryItem.subject) == subject.lower(),
             MemoryItem.url.is_not(None),
+            *([MemoryItem.created_at >= since] if since is not None else []),
         )
     )
     return {url for url in rows if url}
+
+
+async def newest_reset(session: AsyncSession, key: str) -> datetime | None:
+    """When a Reset made the company's newest lead a test lead, the moment of that reset; else
+    None (PLAN-V34 choice 2). The notes saved before it were the old research's, and the notes
+    have no test mark, so research then skips them, as Research this company again does. A test
+    set's own leads are left out of "newest": they never change what research reads."""
+    found: datetime | None = await session.scalar(
+        select(Lead.reset_at)
+        .where(Lead.company_key == key, or_(Lead.is_test.is_(False), Lead.reset_at.is_not(None)))
+        .order_by(Lead.created_at.desc(), Lead.id.desc())
+        .limit(1)
+    )
+    return found

@@ -51,6 +51,7 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel
 from sqlalchemy.exc import OperationalError
 
+from apps.lead_finder.context import ResearchContext
 from apps.lead_finder.fields import AngleNotes, Candidates, CompanyCoreForm, CompanyExtrasForm
 from apps.lead_finder.headcount import HeadcountReading, describe_reading, read_headcount
 from apps.lead_finder.property import hidden_sources
@@ -139,18 +140,27 @@ def why_lines(card: LeadCard) -> list[str]:
     return lines
 
 
-async def _research(requests: list[ResearchRequest]) -> list[LeadCard]:
+async def _research(requests: list[ResearchRequest], *, is_test: bool = False) -> list[LeadCard]:
+    """Researches each company in turn. `is_test`: the test set's, so each lead is a test lead,
+    which Results hides and the rules ignore, like a test set run's (PLAN-V34 choice 12)."""
     from core.db.engine import get_engine, get_sessionmaker
     from core.memory.embedder import get_embedder
 
     settings = get_settings()
     claude = get_claude()
+    context = ResearchContext(is_test=is_test)
     cards = []
     try:
         async with get_sessionmaker()() as session:
             for request in requests:
                 card = await research_company(
-                    session, get_embedder(), claude, load_rules(), settings, request
+                    session,
+                    get_embedder(),
+                    claude,
+                    load_rules(),
+                    settings,
+                    request,
+                    context=context,
                 )
                 print(describe(card), end="\n\n", flush=True)
                 cards.append(card)
@@ -766,7 +776,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 for c in testset.companies
             ]
             for number in range(1, rounds + 1):
-                cards = asyncio.run(_research(requests), loop_factory=loop_factory())
+                cards = asyncio.run(_research(requests, is_test=True), loop_factory=loop_factory())
                 _table(cards, f"Round {number}")
     except OperationalError:
         print(DATABASE_DOWN, file=sys.stderr)

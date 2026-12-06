@@ -74,6 +74,9 @@ def filled(path: str) -> str:
     return re.sub(r"\{[^}]+\}", str(uuid.uuid4()), path)
 
 
+# Restore from the recycle bin is for an Admin with the tick (PLAN-V34 choice 10)
+ADMINS_ONLY = {f"{LF}/leads/delete/restore", f"{LF}/runs/delete/restore"}
+
 CORE_LEAD_FINDER_DATA = [
     ("GET", "/api/v1/runs", None),
     ("GET", "/api/v1/runs?app=lead_finder", None),
@@ -111,6 +114,9 @@ async def test_with_the_tick_every_lead_finder_route_is_open(world: World) -> No
             if path.startswith(f"{LF}/tests") or (method == "PUT" and path == f"{LF}/round"):
                 continue  # Admin settings: Platform admin only
             answer = await client.request(method, filled(path), json={})
+            if path in ADMINS_ONLY:  # an Admin's Restore from the recycle bin (PLAN-V34)
+                assert answer.json()["code"] == "admin_only", (method, path, answer.text)
+                continue
             # Get email, Get phone and Save to HubSpot answer 403 while their switch is off
             # (PLAN-V34 T5-3 and T5-4): that is the switch, not the access check.
             switch_off = answer.status_code == 403 and answer.json()["code"] == "contacts_off"

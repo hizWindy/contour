@@ -79,7 +79,9 @@ class ResearchContext:
     run_id: uuid.UUID | None = None  # None when no run asked (the research endpoint, the CLI)
     origin: Origin = "typed"
     hubspot_id: str | None = None  # set by the watchlist: the company is already known
-    is_test: bool = False  # a company from the test set
+    # A company from the test set: a test set run's, or the command line's (PLAN-V34 choice 12).
+    # Its lead is a test lead, which Results hides and the rules ignore.
+    is_test: bool = False
     signals: tuple[Signal, ...] = ()  # found by discovery. Saved to memory before research.
     on_reply: OnReply | None = None  # the run's live totals, updated as each reply arrives
     models: StepModels = StepModels()
@@ -97,3 +99,6 @@ class ResearchContext:
     # of the four angles. Only the Assistant's research, and only while `assistant_research_style`
     # is `deep`.
     deep: bool = False
+    # What found the company in a discovery run (PLAN-V34 T2-4, `found_by.py`): a `FoundBy` dump,
+    # saved on its lead. None: no search or feed found it (a typed company, the watchlist)
+    found_by: dict[str, Any] | None = None

@@ -1,21 +1,25 @@
 /**
- * The Why now section (PLAN-V12 D1), first on the Overview tab: why call this company now.
+ * The Why now section (PLAN-V12 D1), first on the Why call now tab: why call this company now.
  *
  * Claude's reason and likely next step come first, with the notes they rest on. Then the lines
- * code worked out from the facts: When (with the years at the address), Size, Missing, and the
- * questions to ask on the call. Each estimate says "estimated" and shows its working. How sure we
- * are sits next to the title; Low is a thin lead, and the card says to check the sources first.
+ * code worked out from the facts: When (with the years at the address) and Missing. Each estimate
+ * says "estimated" and shows its working. How sure we are sits next to the title; Low is a thin
+ * lead, and the card says to check the sources first. Since PLAN-V34 T4-4, Why now's size line is
+ * on Size and office, its questions to ask on Who to call, and its model and prompt in the score's
+ * small print, so each is said once.
  *
  * Every text came from Claude or a web page, so all of it is plain text, and every link goes
  * through `SourceLink`.
  */
-import { Flag } from 'lucide-react'
+import { Cpu, Flag } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { LeadDetail } from '@/api/types'
+import { WRITTEN_BY_AI } from '@/components/ai-working'
 import { SourceLink } from '@/components/source-link'
-import { formatDate } from '@/lib/format'
+import { formatDate, melbourneDate } from '@/lib/format'
 import { Section } from './parts'
-import { CONFIDENCE_WORDS, whyNotWritten, type WhyNow } from './words'
+import { hasOffice } from './v16-words'
+import { CONFIDENCE_WORDS, officeLine, whyNotWritten, type WhyNow } from './words'
 
 /** One row: a short label, and the line beside it (under it on a phone). */
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -28,7 +32,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** A line code wrote, with the page it rests on. Its text says "estimated" when it is one. */
-function Line({ line }: { line: WhyNow['when'] | WhyNow['size'] }) {
+export function WhyLine({ line }: { line: WhyNow['when'] | WhyNow['size'] }) {
   return (
     <span className="flex flex-col gap-0.5">
       <span>{line.text}</span>
@@ -44,11 +48,19 @@ function Line({ line }: { line: WhyNow['when'] | WhyNow['size'] }) {
 export function WhyNowSection({ lead }: { lead: LeadDetail }) {
   const why = lead.why_now
   if (!why) {
+    // The years at the address weigh in the score (PLAN-V11 B5), so a lead without a Why now
+    // says them here instead of a When line, unless the property record has the office.
     return (
       <Section title="Why now">
         <p className="max-w-prose text-muted-foreground">
           Not written for this lead: {whyNotWritten(lead)}
         </p>
+        {hasOffice(lead.office) ? null : (
+          <p className="max-w-prose text-body">
+            <span className="font-semibold">Office: </span>
+            {officeLine(lead, melbourneDate())}
+          </p>
+        )}
       </Section>
     )
   }
@@ -85,25 +97,10 @@ export function WhyNowSection({ lead }: { lead: LeadDetail }) {
       ) : null}
       <dl className="flex flex-col gap-3">
         <Row label="When">
-          <Line line={why.when} />
-        </Row>
-        <Row label="Size">
-          <Line line={why.size} />
+          <WhyLine line={why.when} />
         </Row>
         <Row label="Missing">
           {why.missing.length > 0 ? `${why.missing.join('; ')}.` : 'Nothing key.'}
-        </Row>
-        <Row label="Ask">
-          {why.ask.length > 0 ? (
-            <ul className="flex flex-col gap-1">
-              {/* Plain type: the serif voice is for quotes from sources (engine/DESIGN.md) */}
-              {why.ask.map((question) => (
-                <li key={question}>&ldquo;{question}&rdquo;</li>
-              ))}
-            </ul>
-          ) : (
-            <span className="text-muted-foreground">No question was written.</span>
-          )}
         </Row>
       </dl>
       {why.dropped.length > 0 ? (
@@ -116,9 +113,12 @@ export function WhyNowSection({ lead }: { lead: LeadDetail }) {
           </ul>
         </div>
       ) : null}
-      <p className="text-caption text-muted-foreground">
-        Written {formatDate(why.written_at)} by {why.model}, US$
-        {Number(why.cost_usd).toFixed(2)}. Code wrote When, Size and Missing from the facts.
+      <p className="flex items-start gap-1.5 text-caption text-muted-foreground">
+        <Cpu aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+        <span className="text-pretty">
+          {`${WRITTEN_BY_AI} on ${formatDate(why.written_at)}, US$${Number(why.cost_usd).toFixed(2)}.`}{' '}
+          Code wrote When and Missing from the facts.
+        </span>
       </p>
     </Section>
   )

@@ -6,7 +6,7 @@ Levi. The run engine calls `run_finished` through the discovery `RunKind`'s `fin
 
 What it shows:
 - the city, and the number of good leads (Pass and Director review), Watch and Drop;
-- the cost, and the cost per good lead;
+- the cost, and the cost per good lead (none for test spend: PLAN-V34 choice 3);
 - the top 5 good leads, each with one line on why it fits (its best sign);
 - how far the round of city runs is: good leads so far out of the goal, and what it cost
   (`goal.py`);
@@ -71,9 +71,11 @@ def good_leads(by_result: dict[str, int]) -> int:
     return sum(by_result.get(result, 0) for result in GOOD_RESULTS)
 
 
-def cost_per_good_lead(cost_usd: Decimal, good: int) -> Decimal | None:
-    """The run's cost shared over its good leads, to the cent. None when there are none."""
-    if good <= 0:
+def cost_per_good_lead(cost_usd: Decimal, good: int, *, test_spend: bool = False) -> Decimal | None:
+    """The run's cost shared over its good leads, to the cent. None when there are none, and for
+    a run whose cost is test spend (PLAN-V34 choice 3: a test set run or a reset run), so the
+    number stays fair: cost per good lead counts neither kind."""
+    if good <= 0 or test_spend:
         return None
     return (cost_usd / good).quantize(CENT, ROUND_HALF_UP)
 
@@ -168,16 +170,22 @@ def build_email(
         )
         return RunEmail(subject=subject, text=text, html=_page(body))
 
-    per_good = cost_per_good_lead(run.cost_usd, good)
+    # A schedule never runs the test set, and a run ends before anyone can reset it. Should one
+    # be test spend all the same, it has no cost per good lead (PLAN-V34 choice 3).
+    per_good = cost_per_good_lead(run.cost_usd, good, test_spend=run.test_spend)
     lead_word = "lead" if good == 1 else "leads"
     subject = f"Lead Finder: {good} good {lead_word} in {where}"
     tally = (
         f"{good} good {lead_word} (Pass or Director review), "
         f"{counts.get('watch', 0)} Watch, {counts.get('drop', 0)} Drop."
     )
-    cost = f"Cost {usd(run.cost_usd)}" + (
-        f", {usd(per_good)} per good lead." if per_good is not None else ". No good leads yet."
-    )
+    if per_good is not None:
+        each = f", {usd(per_good)} per good lead."
+    elif run.test_spend:
+        each = ". It's test spend, so it has no cost per good lead."
+    else:
+        each = ". No good leads yet."
+    cost = f"Cost {usd(run.cost_usd)}{each}"
     lines = [f"The scheduled {where} run is done.", tally, cost]
     if run.stop_reason:
         lines.append(f"It stopped early: {run.stop_reason}")

@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from core.runs.schemas import RunOut
     from core.runs.types import RunKind
     from core.schedules.jobs import JobSpec
+    from core.searches.report import SearchReport
 
 
 @dataclass(frozen=True)
@@ -123,6 +124,14 @@ class AppSpec:
     # like Companies' deal reviews and the Lead Finder's runs: one part a kind, each reading the
     # person's own tasks running now or finished in the last 10 minutes, in one small query.
     ai_work: "tuple[AiWorkPart, ...]" = ()
+    # PLAN-V34 T3-3: the growth signs a newsletter's headline may show, as (id, label), like the
+    # Lead Finder's `score.growth_signs`, so the newsletters' read never imports a project. Asked
+    # once each morning. Quick and free.
+    news_signs: "Callable[[], Sequence[tuple[str, str]]] | None" = None
+    # PLAN-V34 T2-4: its part of `engine searches report` (core/searches/report.py): what each of
+    # its searches found and cost in the days asked for, from its own tables and the search log.
+    # Free. Counts only, never a company's name.
+    search_report: "SearchReport | None" = None
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

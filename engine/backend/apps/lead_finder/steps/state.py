@@ -46,6 +46,9 @@ class CompanyTask(TypedDict):
     # though HubSpot names may not, as they asked (choice 17). Signal Hire still waits for its own
     # switch, by the origin. Missing: nobody asked (a watchlist company).
     asked: NotRequired[bool]
+    # What found it (PLAN-V34 T2-4): a `FoundBy` dump. Missing: no search or feed of this run
+    # found it (a typed company, the test set, the watchlist), or a run from before PLAN-V34.
+    found_by: NotRequired[dict[str, Any]]
 
 
 class SliceTask(TypedDict):

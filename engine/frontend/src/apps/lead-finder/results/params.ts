@@ -126,7 +126,10 @@ export interface LeadFilters {
   created_until: string | null
   trigger_since: string | null
   q: string
+  /** Show reset leads (PLAN-V34 choice 13): test leads too, a reset run's and the test set's. */
   include_tests: boolean
+  /** Show deleted (PLAN-V34 choice 10): the leads in the recycle bin too. Admins only. */
+  include_deleted: boolean
   /** Only leads whose facts are missing because Claude couldn't fill in the answer form. */
   facts_missing: boolean
   /**
@@ -170,6 +173,7 @@ export const NO_FILTERS: LeadFilters = {
   trigger_since: null,
   q: '',
   include_tests: false,
+  include_deleted: false,
   facts_missing: false,
   show_in_hubspot: false,
 }
@@ -272,6 +276,7 @@ export function readResults(params: URLSearchParams): ResultsState {
     run_id: uuid(params.get('run_id')),
     q: (params.get('q') ?? '').slice(0, MAX_TEXT),
     include_tests: params.get('include_tests') === 'true',
+    include_deleted: params.get('include_deleted') === 'true',
     facts_missing: params.get('facts_missing') === 'true',
     show_in_hubspot: params.get('show_in_hubspot') === 'true',
   }
@@ -334,6 +339,9 @@ export function writeResults(state: ResultsState): URLSearchParams {
   }
   if (filters.include_tests) {
     params.set('include_tests', 'true')
+  }
+  if (filters.include_deleted) {
+    params.set('include_deleted', 'true')
   }
   if (filters.facts_missing) {
     params.set('facts_missing', 'true')
@@ -417,6 +425,9 @@ export function activeFilterCount(filters: LeadFilters): number {
   if (filters.include_tests) {
     count += 1
   }
+  if (filters.include_deleted) {
+    count += 1
+  }
   if (filters.facts_missing) {
     count += 1
   }
@@ -465,6 +476,9 @@ export function filterQuery(filters: LeadFilters): FilterQuery {
   }
   if (filters.include_tests) {
     query.include_tests = true
+  }
+  if (filters.include_deleted) {
+    query.include_deleted = true
   }
   if (filters.facts_missing) {
     query.facts_missing = true

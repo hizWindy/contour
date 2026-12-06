@@ -241,9 +241,10 @@ export function bodyOf(form: StartForm, options: RunOptions): RunCreate {
     if (target !== null) {
       params.target_companies = target
     }
-    // Levi's top industries (PLAN-V29 T2-2): each once, in the options' order, and only the ones
-    // the options list, so never one the server doesn't know. The options hold at most 5, the
-    // most a run takes. None picked leaves it out, which the server reads as none.
+    // The industries (PLAN-V29 T2-2, and PLAN-V34 T2-3's ten more): each once, in the options'
+    // order, and only the ones the options list, so never one the server doesn't know. The options
+    // hold at most 15, the most a run takes. None picked leaves it out, which the server reads as
+    // none.
     const industries = (options.industries ?? [])
       .map((industry) => industry.id)
       .filter((id) => form.industries.includes(id))

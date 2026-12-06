@@ -88,6 +88,14 @@ def test_a_done_run_says_the_numbers_the_top_leads_and_links_to_the_review() -> 
     assert f'href="{LINK}"' in email.html
 
 
+def test_a_test_spend_run_has_no_cost_per_good_lead() -> None:
+    # PLAN-V34 choice 3: a test set run or a reset run, should one ever end on a schedule
+    for spent in (run(mode="testset"), run(reset_at=datetime(2026, 12, 6, tzinfo=UTC))):
+        text = build_email(spent, TOP, LINK).text
+        assert "Cost US$3.60. It's test spend, so it has no cost per good lead." in text
+        assert "per good lead." not in text.replace("no cost per good lead.", "")
+
+
 def test_a_run_with_no_good_leads_says_so() -> None:
     email = build_email(run(counts=RunCounts(by_result={"watch": 2})), [], LINK)
     assert email.subject == "Lead Finder: 0 good leads in Melbourne"

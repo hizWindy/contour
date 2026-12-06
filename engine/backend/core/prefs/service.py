@@ -22,9 +22,11 @@ The rules this follows:
   a 422 `browser_speech_off`, and a saved one reads as `browser_model` (`Settings` does that).
 - Nothing here returns a SecretStr or any other env-only secret.
 
-One row is not a setting: `lead_finder_round` holds the Lead Finder's round plan (the cities picked
-and the first day, PLAN-V13 T1-3), so they are kept while the round is off. It is read and written
-only by `apps/lead_finder/round.py`. It isn't in `EDITABLE_KEYS`, so it is never read as a setting.
+Two rows are not settings. `lead_finder_round` holds the Lead Finder's round plan (the cities
+picked and the first day, PLAN-V13 T1-3), so they are kept while the round is off. It is read and
+written only by `apps/lead_finder/round.py`. `newsletter_reads` holds when each newsletter was last
+read (PLAN-V34 T3-4), read and written only by `core/sources/newsletters/store.py`. Neither is in
+`EDITABLE_KEYS`, so neither is ever read as a setting.
 """
 
 import logging
@@ -489,6 +491,20 @@ TEXT: dict[str, tuple[str, str]] = {
         "Property Daily's list of leases of 500 m² and up that end in 12 to 36 months. On: each "
         "lease on it in a run's places comes into the run as a company found, even with the news "
         "items' switch off. Off: the research still reads the list for each company.",
+    ),
+    "newsletters_find_companies": (
+        "Newsletters find companies",
+        "On: a company with a growth sign in a newsletter's headline comes into a run in its "
+        "city, and faces the same checks as every other company. Off: the newsletters' companies "
+        "stay in our copy, and the research still reads them. A property newsletter's company "
+        "never comes in: its signed lease or move only shows the company has picked its next "
+        "office.",
+    ),
+    "newsletters_cap_usd": (
+        "Newsletters: daily limit (US$)",
+        "The most Claude's read of the newsletters' headlines may cost in a day (Melbourne days). "
+        "At the limit the job stops, says so in its log, and reads the rest the next morning. 0: "
+        "Claude reads no headline. US$1 to start, TBC.",
     ),
     "assistant_research_style": (
         "Research style",
