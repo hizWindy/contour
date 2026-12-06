@@ -8,7 +8,8 @@
  *   initials, your name and your role. Folded to icons, it shows the initials, with the name and
  *   role in a tooltip.
  * - `UserMenu`, at the end of the top bar, on a phone only, where the left menu is hidden behind
- *   its button.
+ *   its button. On the phone Home it sits at the start of the top row (PLAN-V33 T5-2): the same
+ *   menu, moved, so whether it is open is kept in a small store (`open-state.ts`).
  *
  * Nothing shows when sign-in is off on this backend, because there is no one to sign out of.
  */
@@ -39,6 +40,7 @@ import { Input } from '@/components/ui/input'
 import { SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
 import { toastProblem } from '@/lib/problems'
 import { cn } from '@/lib/utils'
+import { ACCOUNT_MENU, useOpenState } from './open-state'
 import { ROLE_NAMES } from './roles'
 import { useVisibleModules } from './visible-modules'
 
@@ -220,16 +222,18 @@ function AccountMenuContent({
   user,
   firstSignIn,
   side,
+  align = 'end',
   onChangePassword,
 }: {
   user: SignedInUser
   firstSignIn: boolean
   side?: 'right' | 'bottom' | 'top'
+  align?: 'start' | 'end'
   onChangePassword: () => void
 }) {
   const logout = useLogout()
   return (
-    <DropdownMenuContent align="end" side={side} className="w-64">
+    <DropdownMenuContent align={align} side={side} className="w-64">
       <DropdownMenuLabel className="flex items-center gap-3 p-2 font-normal text-foreground">
         <Initials name={user.name} className="size-9 text-ui" />
         <span className="flex min-w-0 flex-col">
@@ -278,10 +282,21 @@ function useSignedInAccount(): { user: SignedInUser; firstSignIn: boolean } | nu
   return { user: me.data.user, firstSignIn: me.data.firstSignIn === true }
 }
 
-/** The account at the end of the top bar. `className` hides it where the left menu shows it. */
-export function UserMenu({ className }: { className?: string }) {
+/**
+ * The account in the top bar. `className` hides it where the left menu shows it. `align`: its menu
+ * lines up with the button's end (at the end of the bar), or its start (first in the phone Home's
+ * top row).
+ */
+export function UserMenu({
+  className,
+  align = 'end',
+}: {
+  className?: string
+  align?: 'start' | 'end'
+}) {
   const account = useSignedInAccount()
   const logout = useLogout()
+  const [menuOpen, setMenuOpen] = useOpenState(ACCOUNT_MENU)
   const [passwordOpen, setPasswordOpen] = useState(false)
   if (!account) {
     return null
@@ -290,15 +305,18 @@ export function UserMenu({ className }: { className?: string }) {
   const { name } = user
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           {/* From a tablet up the name shows beside the initials. A phone has room for the initials
-              only, so the button is the same size as the search button next to it. */}
+              only, so the button is a 44px square, the size of the search button. */}
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className={cn('shrink-0 gap-2 pr-2 pl-1.5 max-sm:w-10 max-sm:px-0', className)}
+            className={cn(
+              'shrink-0 gap-2 pr-2 pl-1.5 touch:h-11 max-sm:w-11 max-sm:px-0',
+              className,
+            )}
             aria-label={`Account menu, ${name}`}
             disabled={logout.isPending}
           >
@@ -312,6 +330,7 @@ export function UserMenu({ className }: { className?: string }) {
         <AccountMenuContent
           user={user}
           firstSignIn={firstSignIn}
+          align={align}
           onChangePassword={() => {
             setPasswordOpen(true)
           }}

@@ -1,6 +1,6 @@
 import { useCommandState } from 'cmdk'
 import { Download, Moon, Monitor, PanelLeft, Search, Sun } from 'lucide-react'
-import { Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,6 +20,7 @@ import { isPlatformAdmin } from '@/auth/can'
 import { PLANNED } from '@/modules'
 import { install, INSTALL_STEPS, useInstallWay } from '@/pwa/install'
 import { byBestMatch, pageValue } from './command-order'
+import { COMMAND_MENU, useOpenState } from './open-state'
 import { useVisibleModules, visiblePages } from './visible-modules'
 import { ADMIN_TABS, HOME, type AppModule, type CommandsProps, type NavItem } from './nav'
 import { applyTheme, type ThemeChoice } from './theme'
@@ -105,9 +106,12 @@ function ProjectGroups({ go, run }: CommandsProps) {
  * in the menu's order (Reporting first, PLAN-V31 choice 24; the Assistant's "Log a call",
  * PLAN-V17 T3-7, PLAN-V22 T2-1), the projects still to be developed, the Admin tabs, and a few
  * actions. Only the projects this person may use are listed.
+ *
+ * Whether it is open is kept in a small store (`open-state.ts`), so the phone Home's top row, which
+ * draws this same menu in its own place, opens the same one (PLAN-V33 T5-2).
  */
 export function CommandMenu(): ReactNode {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useOpenState(COMMAND_MENU)
   const me = useMe().data
   const showAdmin = isPlatformAdmin(me)
   const navigate = useNavigate()
@@ -120,7 +124,7 @@ export function CommandMenu(): ReactNode {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (isOpenShortcut(event)) {
         event.preventDefault() // the browser's own Ctrl+K (a search box) stays out of the way
-        setOpen((current) => !current)
+        COMMAND_MENU.toggle()
       }
     }
     document.addEventListener('keydown', onKeyDown)
@@ -147,9 +151,9 @@ export function CommandMenu(): ReactNode {
         type="button"
         variant="outline"
         size="sm"
-        // On a phone it is a search icon: the words and the keys would crowd the bar. A touch
-        // screen has no Ctrl key, so the keys go there too.
-        className="gap-2 text-muted-foreground max-sm:w-10 max-sm:px-0"
+        // On a phone it is a search icon, 44px square: the words and the keys would crowd the bar.
+        // A touch screen has no Ctrl key, so the keys go there too, and it is 44px tall there.
+        className="gap-2 text-muted-foreground touch:h-11 max-sm:w-11 max-sm:px-0"
         onClick={() => {
           setOpen(true)
         }}

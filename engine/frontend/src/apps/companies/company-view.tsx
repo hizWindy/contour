@@ -132,8 +132,10 @@ function About({ company }: { company: CompanyDetail }) {
       )}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
         <Fact label="Website">
+          {/* 44px tall on touch, its words at the top, level with the facts beside it: the room
+              to tap is below them (PLAN-V33 T5-5). */}
           {website ? (
-            <SourceLink href={website} />
+            <SourceLink href={website} className="touch:pb-6" />
           ) : (
             <span className="text-muted-foreground">None on record</span>
           )}

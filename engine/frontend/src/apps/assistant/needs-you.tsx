@@ -10,6 +10,11 @@
  *   hands this room to the rows (`pending`), for while Today's answer comes.
  * - **Who sees it:** anyone who sees the Assistant (the Call logs or the Meetings tick). Home draws
  *   it only for them (`AppModule.homeToday`).
+ * - **On a phone** (PLAN-V33 T5-2, choices 31 and 32) it is one card with a big number instead of
+ *   rows: "4 things", a line that names them, and "See all in Today". Tapping the number opens a
+ *   sheet with the top 3, each with its one button (`needs-you-phone.tsx`, loaded late like the
+ *   rows). Its frame is here, with the same title and link, and the number's room is kept the same
+ *   way (`AppModule.phoneToday`).
  */
 import { ArrowRight } from 'lucide-react'
 import { Suspense } from 'react'
@@ -17,8 +22,8 @@ import { Link } from 'react-router'
 import { Card } from '@/components/ui/card'
 import { useAfter } from '@/lib/use-after'
 import { cn } from '@/lib/utils'
-import { NEEDS_YOU_COUNT, ROW } from './needs-you-shape'
-import { NeedsYouRows } from './parts'
+import { NEEDS_YOU_COUNT, ROW, SEE_ALL_SLOT } from './needs-you-shape'
+import { NeedsYouPhoneBody, NeedsYouRows } from './parts'
 import { TODAY_PATH } from './paths'
 import { LOADING_NEEDS_YOU, NEEDS_YOU_TODAY, SEE_ALL_IN_TODAY } from './words'
 
@@ -49,6 +54,23 @@ function NeedsYouPending() {
   )
 }
 
+/** "See all in Today": the whole list, on the Assistant's Today. */
+function SeeAllInToday({ className }: { className?: string }) {
+  return (
+    <Link
+      to={TODAY_PATH}
+      data-slot={SEE_ALL_SLOT}
+      className={cn(
+        'inline-flex items-center gap-1 rounded-sm text-ui text-link underline-offset-4 hover:underline',
+        className,
+      )}
+    >
+      {SEE_ALL_IN_TODAY}
+      <ArrowRight aria-hidden="true" className="size-4" />
+    </Link>
+  )
+}
+
 export function NeedsYouToday() {
   const pending = <NeedsYouPending />
   return (
@@ -60,13 +82,56 @@ export function NeedsYouToday() {
         <NeedsYouRows pending={pending} />
       </Suspense>
       <div className="mt-auto px-6">
-        <Link
-          to={TODAY_PATH}
-          className="inline-flex items-center gap-1 rounded-sm text-ui text-link underline-offset-4 hover:underline"
-        >
-          {SEE_ALL_IN_TODAY}
-          <ArrowRight aria-hidden="true" className="size-4" />
-        </Link>
+        <SeeAllInToday />
+      </div>
+    </Card>
+  )
+}
+
+/**
+ * The big number's room while it comes (the phone Home): still, and grey only after 200ms. It has
+ * the number's own boxes (`needs-you-phone.tsx`): the 64px figure, the noun's line and two lines
+ * for what they are, so nothing moves when the number comes.
+ */
+function PhonePending() {
+  const shown = useAfter()
+  const bar = (size: string) => cn('block rounded-sm', size, shown ? 'bg-muted' : 'invisible')
+  return (
+    <div role="status" className="mx-3 flex items-end gap-3 px-3 py-1">
+      <span className="sr-only">{LOADING_NEEDS_YOU}</span>
+      <span aria-hidden="true" className="flex h-16 items-end">
+        <span className={bar('h-12 w-10')} />
+      </span>
+      <span aria-hidden="true" className="flex min-w-0 flex-1 flex-col gap-0.5 pb-1.5">
+        <span className="flex h-lh items-center text-section">
+          <span className={bar('h-4 w-16')} />
+        </span>
+        <span className="flex min-h-10 items-center text-ui">
+          <span className={bar('h-3.5 w-48 max-w-full')} />
+        </span>
+      </span>
+    </div>
+  )
+}
+
+/**
+ * "Needs you today" on the phone Home (PLAN-V33 T5-2, choices 31 and 32): the big number of
+ * things, the line that names them and the sheet with the top 3 load late; the title and "See all
+ * in Today" are here.
+ */
+export function NeedsYouPhone() {
+  const pending = <PhonePending />
+  return (
+    <Card role="region" aria-labelledby={TITLE_ID} className="gap-3">
+      <h2 id={TITLE_ID} className="px-6 text-section font-semibold text-foreground">
+        {NEEDS_YOU_TODAY}
+      </h2>
+      <Suspense fallback={pending}>
+        <NeedsYouPhoneBody pending={pending} />
+      </Suspense>
+      <div className="px-6">
+        {/* 44px tall on a phone, like every other thing you tap there. */}
+        <SeeAllInToday className="touch:min-h-11" />
       </div>
     </Card>
   )

@@ -187,6 +187,23 @@ describe('Segmented', () => {
     expect(radios[2]).toHaveAttribute('aria-checked', 'true')
   })
 
+  it('makes each segment at least 44 by 44px on touch, a short one too (PLAN-V33 T5-5)', () => {
+    wrap(
+      <Segmented
+        aria-label="How many companies"
+        options={[
+          { value: '25', label: '25' },
+          { value: '50', label: '50' },
+        ]}
+        value="25"
+        onChange={() => undefined}
+      />,
+    )
+    for (const radio of screen.getAllByRole('radio')) {
+      expect(radio).toHaveClass('touch:min-h-11', 'touch:min-w-11')
+    }
+  })
+
   it('skips a disabled segment with the keyboard', async () => {
     const user = userEvent.setup()
     wrap(<SegmentedHarness disabled={['30d']} />)

@@ -10,8 +10,14 @@ import { parseMoney } from '@/lib/money'
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
-/** The title over the projects' quick actions on Home (PLAN-V31 T3-2, choice 25). */
+/**
+ * The title over the projects' quick actions on Home (PLAN-V31 T3-2, choice 25). On the phone Home
+ * a screen reader hears it, over the squares (PLAN-V33 T5-2).
+ */
 export const QUICK_ACTIONS = 'Quick actions'
+
+/** The phone Home's list of the projects, each with its status line (PLAN-V33 choice 31). */
+export const YOUR_WORK = 'Your work'
 
 /** How many days the Runs and cost card looks back, today included. */
 export const COST_DAYS = 30

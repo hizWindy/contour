@@ -5,7 +5,8 @@
  * choice, Home and End jump to the ends, and only the chosen segment is in the Tab order.
  *
  * On a phone the row scrolls sideways rather than wrapping (`scroll`), and the chosen segment is
- * scrolled into view.
+ * scrolled into view. On touch each segment is at least 44 by 44px, a short one like "25" too
+ * (DESIGN.md "Touch", PLAN-V33 T5-5).
  *
  * The highlight is the accent's tint with the accent's ink on it (DESIGN.md "The accent"). With
  * reduced motion the highlight simply appears under the new choice.
@@ -119,7 +120,7 @@ export function Segmented<T extends string = string>({
               })
             }
             className={cn(
-              'relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-ui whitespace-nowrap transition-colors touch:min-h-11',
+              'relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-ui whitespace-nowrap transition-colors touch:min-h-11 touch:min-w-11',
               size === 'sm' ? 'min-h-7' : 'min-h-8',
               checked
                 ? 'font-semibold text-accent-ink'

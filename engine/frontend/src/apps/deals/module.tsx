@@ -17,6 +17,7 @@
  */
 import { Briefcase } from 'lucide-react'
 import type { PrefetchArgs, RouteHandle } from '@/shell/crumbs'
+import { lateSummary } from '@/shell/late-summary'
 import type { AppModule } from '@/shell/nav'
 import { page } from '@/shell/page-route'
 import { DEALS, DEALS_PURPOSE } from './words'
@@ -45,6 +46,9 @@ export const DEALS_MODULE: AppModule = {
   tone: 'companies',
   description:
     'Says which active deals in HubSpot are off track or need a look, with their flags, what is missing and a next step.',
+  // Its status line (PLAN-V33 T5-1, choice 33): on the phone Home's "Your work", and on a
+  // laptop in its plain card. Loaded late, with the Deals hooks.
+  summary: lateSummary(() => import('./summary')),
   pages: [
     {
       to: '/deals',

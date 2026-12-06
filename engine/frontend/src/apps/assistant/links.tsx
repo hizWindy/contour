@@ -264,6 +264,14 @@ export function MicCheckHost() {
 // --- Speak (PLAN-V22 T3-1) ----------------------------------------------------------------------
 
 /**
+ * The phone Home's quick actions' icons (PLAN-V33 T5-2): Speak's mic, as on the top bar's button,
+ * and Log a call's notebook, as in Ctrl+K. They load with this file, so the first visit stays as it
+ * was: each square is there at once, and its icon comes with them.
+ */
+export const SpeakIcon = Mic
+export const LogCallIcon = NotebookPen
+
+/**
  * The top bar's mic button (choice 13): "Speak (V)" opens the voice bar, as V does, on every page.
  * On a phone it is the mic alone, and on a touch screen it is 44px, square with the 10px corner
  * (DESIGN.md: the mic button is square). Not for a Viewer (choice 18).

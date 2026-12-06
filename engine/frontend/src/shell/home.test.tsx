@@ -86,6 +86,8 @@ interface Backend {
   today?: Today
   /** My companies worth a call (PLAN-V33 T4-2: the end of Next up's list): none answers 404. */
   picks?: unknown
+  /** My open deals with no next step (PLAN-V33 T5-1: the Deals card's line): none answers 404. */
+  deals?: unknown
   me?: Response
   fail?: boolean
 }
@@ -100,6 +102,7 @@ function stubBackend({
   preps = [],
   today: day,
   picks,
+  deals,
   me,
   fail = false,
 }: Backend = {}) {
@@ -129,6 +132,7 @@ function stubBackend({
     '/api/v1/companies/preps/today': preps,
     '/api/v1/companies/assistant/today': day,
     '/api/v1/companies/accounts/picks': picks,
+    '/api/v1/companies/deals': deals,
   })
 }
 
@@ -590,6 +594,30 @@ describe('the Companies card on Home', () => {
       'href',
       '/companies?company=hs-42',
     )
+  })
+})
+
+describe('the Deals card on Home (PLAN-V33 T5-1)', () => {
+  const dealsCard = () => screen.getByRole('region', { name: 'Deals' })
+
+  it('shows its status line on a laptop: my open deals with no next step', async () => {
+    stubBackend({ deals: { items: [], total: 2, limit: 1, offset: 0 } })
+    renderHome()
+    expect(await within(dealsCard()).findByText('2 deals')).toHaveProperty('tagName', 'STRONG')
+    expect(dealsCard()).toHaveTextContent('2 deals need a next step')
+  })
+
+  it('has no line, and no box for it, when the deals can’t be read', async () => {
+    const calls = stubBackend()
+    renderHome()
+    await vi.waitFor(() => {
+      expect(calls.some((call) => call.path === '/api/v1/companies/deals')).toBe(true)
+    })
+    await vi.waitFor(() => {
+      expect(dealsCard().querySelector('[data-slot="status-room"]')).toBeNull()
+    })
+    expect(dealsCard()).not.toHaveTextContent('Nothing new')
+    expect(dealsCard().querySelector('[data-slot="status-line"]')).toBeNull()
   })
 })
 

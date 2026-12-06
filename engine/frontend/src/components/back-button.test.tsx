@@ -40,4 +40,14 @@ describe('the back button', () => {
     expect(link).toHaveAttribute('href', '/results')
     expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
   })
+
+  it('is 44px tall where a finger taps, as the link (PLAN-V33 T5-5)', () => {
+    renderWithProviders(<Pages />, { initialEntries: ['/leads/1'] })
+    expect(screen.getByRole('link', { name: 'Back to Results' })).toHaveClass('touch:h-11')
+  })
+
+  it('is 44px tall where a finger taps, as the button too', () => {
+    renderWithProviders(<Pages />, { initialEntries: ['/results', '/leads/1'] })
+    expect(screen.getByRole('button', { name: 'Back' })).toHaveClass('touch:h-11')
+  })
 })

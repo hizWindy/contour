@@ -15,6 +15,11 @@ export interface SourceLinkProps {
  * opens in a new tab with `noopener noreferrer nofollow`, and it shows the host (`afr.com`) so a
  * person sees where it goes. An address that is not a plain web address is shown as text, never
  * as a link. A source with no page for each company, like Core Signal, shows as its name.
+ *
+ * On touch the link is 44px tall, its words in the middle (DESIGN.md "Touch", PLAN-V33 T5-5). It
+ * stands on a line of its own, or with a few quiet words like "12 Nov · afr.com", and that line
+ * grows to fit. None sits inside a sentence today, where it would push the lines apart (WCAG lets
+ * a link in running text keep the text's height): TBC if one is ever needed.
  */
 export function SourceLink({ href, label, className }: SourceLinkProps) {
   const named = namedSource(href)
@@ -42,7 +47,7 @@ export function SourceLink({ href, label, className }: SourceLinkProps) {
       target="_blank"
       rel="noopener noreferrer nofollow"
       className={cn(
-        'inline-flex max-w-full items-center gap-1 rounded-sm text-foreground underline underline-offset-4 hover:text-muted-foreground',
+        'inline-flex max-w-full items-center gap-1 rounded-sm text-foreground underline underline-offset-4 hover:text-muted-foreground touch:min-h-11',
         className,
       )}
     >

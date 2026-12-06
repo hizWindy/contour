@@ -18,12 +18,14 @@
  * "Upcoming meetings" card went to the Assistant's own card (PLAN-V22 T2-3), and the search box
  * to Home's quick actions, as "Find a company" (PLAN-V31 T3-2).
  */
-import { Building2 } from 'lucide-react'
+import { Building2, Search } from 'lucide-react'
 import { OLD_PATHS } from '@/apps/assistant/old-addresses'
 import type { RouteHandle } from '@/shell/crumbs'
+import { lateSummary } from '@/shell/late-summary'
 import type { AppModule } from '@/shell/nav'
 import { page } from '@/shell/page-route'
 import { CompaniesHomeCard, FindCompany } from './home-card'
+import { FIND_A_COMPANY } from './home-words'
 import { prefetchCompanies, prefetchCompaniesHome, prefetchCompany } from './prefetch'
 
 export const COMPANIES: AppModule = {
@@ -36,7 +38,19 @@ export const COMPANIES: AppModule = {
   // "Find a company" among Home's quick actions (PLAN-V31 T3-2, choice 25): the box that sat on
   // its card.
   homeActions: [{ id: 'find-company', features: ['companies.companies'], component: FindCompany }],
+  // On the phone Home, a square that opens the same box in a sheet (PLAN-V33 choice 34).
+  phoneActions: [
+    {
+      id: 'find-company',
+      label: FIND_A_COMPANY,
+      icon: Search,
+      features: ['companies.companies'],
+      sheet: { title: FIND_A_COMPANY, component: FindCompany },
+    },
+  ],
   prefetchSummary: prefetchCompaniesHome,
+  // Its status line on the phone Home's "Your work" (PLAN-V33 T5-1, choice 33), loaded late.
+  summary: lateSummary(() => import('./summary')),
   // On Home, its page's code is fetched quietly (Improvements 1, #10), so the first click finds it.
   warm: true,
   description: 'Every client and prospect in HubSpot, and a call script before you ring.',

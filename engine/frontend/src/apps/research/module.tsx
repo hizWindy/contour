@@ -18,6 +18,7 @@
  */
 import { Telescope } from 'lucide-react'
 import type { RouteHandle } from '@/shell/crumbs'
+import { lateSummary } from '@/shell/late-summary'
 import type { AppModule } from '@/shell/nav'
 import { page } from '@/shell/page-route'
 import { ResearchHomeCard } from './home-card'
@@ -39,6 +40,8 @@ export const RESEARCH: AppModule = {
   tone: 'companies',
   homeCards: [{ id: 'research', component: ResearchHomeCard }],
   prefetchSummary: prefetchResearchHome,
+  // Its status line on the phone Home's "Your work" (PLAN-V33 T5-1, choice 33), loaded late.
+  summary: lateSummary(() => import('./summary')),
   warm: true,
   description: RESEARCH_DESCRIPTION,
   pages: [

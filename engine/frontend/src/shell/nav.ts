@@ -21,7 +21,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { QueryClient } from '@tanstack/react-query'
-import type { ComponentType } from 'react'
+import type { ComponentType, RefObject } from 'react'
 import type { RouteObject } from 'react-router'
 import type { Feature } from '@/auth/can'
 import type { ProjectTone } from './tone'
@@ -111,7 +111,31 @@ export interface AppModule {
    * (PLAN-V31 choice 25). Each shows only to someone it is open to. Optional.
    */
   homeActions?: readonly HomeAction[]
-  /** Where the project stands, for its plain Home card (the last run, the leads). Optional. */
+  /**
+   * What needs the person today on the phone Home (PLAN-V33 choices 31 and 32): the Assistant's
+   * big number of things, a line that names them, and a sheet with the top 3. It asks for its own
+   * data and keeps its room while that comes. Optional.
+   */
+  phoneToday?: ComponentType
+  /**
+   * Its quick actions on the phone Home (PLAN-V33 choice 34), like the Assistant's "Speak": a
+   * square each, with its name under it. Home draws them in its own order (`PHONE_ORDER` in
+   * src/modules.ts), each only for someone it is open to. Optional.
+   */
+  phoneActions?: readonly PhoneAction[]
+  /**
+   * The page its row in the phone Home's "Your work" opens, when it isn't its first page, like the
+   * Lead Finder's Results, where its status line's leads are (PLAN-V33 T5-2). Someone who can't
+   * open it gets the first of its pages they can. Optional.
+   */
+  mainPage?: string
+  /**
+   * Where the project stands, as its status line (PLAN-V33 T5-1, choice 33): the first of its facts
+   * with a number above 0 ("**2 deals** need a next step"), else "Nothing new", from our own data
+   * with no AI (`status-line.tsx`). It shows on the phone Home's "Your work" rows, and in its plain
+   * Home card. It draws nothing when its read fails. A project loads it late from a file of its
+   * own with `lateSummary`, which keeps its room while the file comes. Optional.
+   */
   summary?: ComponentType
   /**
    * Starts what its Home cards, its Home line or its `summary` ask for, while Home's code
@@ -187,6 +211,46 @@ export interface HomeAction {
   /** The action itself. It is in the first visit, so it stays small. */
   component: ComponentType
 }
+
+/** A phone quick action's sheet (`PhoneAction.sheet`), like Companies' "Find a company". */
+export interface PhoneSheet {
+  /** Its title, at the top. A screen reader says it as the sheet's name. */
+  title: string
+  /**
+   * What it holds. `focusRef` goes on what should have the focus as the sheet opens, like a search
+   * field. Inside the sheet, a part that leaves the page in code uses `useLeaveSheet()`.
+   */
+  component: ComponentType<{ focusRef?: RefObject<HTMLInputElement | null> }>
+}
+
+interface PhoneActionBase {
+  /** A short name for code and tests, like "speak". */
+  id: string
+  /** Its name, under its square: what a screen reader says. */
+  label: string
+  /** Its icon, in the square. It may be a `lazy` component: the square is there without it. */
+  icon: ComponentType<{ className?: string }>
+  /** Any of these ticks shows it. Omit for anyone who sees the project. */
+  features?: readonly Feature[]
+  /** It changes something, so a Viewer, who can look but not change, never sees it. */
+  write?: boolean
+  /** The screen's one Navy button (choice 34: Speak). The others are Stone. */
+  primary?: boolean
+  /**
+   * Shown only while the action with this id is hidden, in its place, like Log a call for Start a
+   * run (A3). It has no place of its own.
+   */
+  inPlaceOf?: string
+}
+
+/**
+ * A quick action on the phone Home (`AppModule.phoneActions`, PLAN-V33 choice 34): a 64px square
+ * with Contour's 10px corners, and its name under it. It opens a page (`to`), does something here
+ * (`run`, like opening the voice bar), or opens a sheet from the bottom (`sheet`). Plain data in
+ * the first visit, so it stays small.
+ */
+export type PhoneAction = PhoneActionBase &
+  ({ to: string } | { run: () => void } | { sheet: PhoneSheet })
 
 /**
  * A project still to be developed. It has a row in the menu, a card on Home and one page that says

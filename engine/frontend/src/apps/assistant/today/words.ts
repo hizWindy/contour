@@ -212,3 +212,10 @@ export const NOTHING_NEEDS_YOU = 'Nothing needs you today.'
 export const NEEDS_YOU_FAILED = "What needs you today couldn't be loaded right now."
 /** A pre-read sent to me, as a row's line. */
 export const PRE_READ_FOR_YOU = 'Pre-read for you'
+
+// --- The phone Home's "Needs you today" (PLAN-V33 T5-2, choices 31 and 32) ------------------------
+
+/** The sheet's one button for the calls to confirm: Call logs' To confirm. */
+export const CONFIRM = 'Confirm'
+/** The sheet's one button for an Off track deal step: the deal, where its next step is set. */
+export const ADD_A_STEP = 'Add a step'
