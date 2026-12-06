@@ -13,9 +13,11 @@
 Made-up people only: Jo Sample, jo.sample@example.com, +61 400 000 000.
 """
 
+import asyncio
 import json
 import logging
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -24,7 +26,7 @@ import pytest
 from pydantic import ValidationError
 
 from core.config import Settings
-from core.contacts.inbox import LIFE_SECONDS, MAX_WAITING, PhoneInbox
+from core.contacts.inbox import LIFE_SECONDS, MAX_WAITING, PhoneInbox, on_the_loop
 from core.coresignal.client import BASE_URL as CORESIGNAL_URL
 from core.coresignal.client import REQUESTS_PER_SECOND, Heard, HttpCoreSignal, Pace
 from core.coresignal.contacts import (
@@ -320,6 +322,39 @@ def test_a_lookup_is_the_askers_only_and_gone_after_10_minutes() -> None:
     clock.now += 1  # 10 minutes from the click: gone, and its phone with it
     assert inbox.get(waiting.request_id, jo) is None and len(inbox) == 0
     assert inbox.answer("sh-1", PHONE) == []  # a late answer finds no one
+
+
+def test_a_lookup_and_its_phone_go_when_its_10_minutes_are_up_even_if_nobody_asks() -> None:
+    """The sweep on each use isn't enough: with no use, a found phone would stay in memory. Each
+    lookup has a timer of its own."""
+    timers: list[tuple[float, Callable[[], None]]] = []
+
+    def schedule(delay: float, callback: Callable[[], None]) -> None:
+        timers.append((delay, callback))
+
+    inbox = PhoneInbox(clock=Clock(), schedule=schedule)
+    waiting = inbox.add(user_id=None, person_id="sh-1", click_id=1)
+    other = inbox.add(user_id=None, person_id="sh-2", click_id=2)
+    inbox.answer("sh-1", PHONE)
+    assert [delay for delay, _ in timers] == [LIFE_SECONDS, LIFE_SECONDS]
+
+    timers[0][1]()  # the first one's 10 minutes are up: nothing else touched the inbox
+    assert waiting.phone is None and inbox.get(waiting.request_id, None) is None
+    assert inbox.get(other.request_id, None) is other and len(inbox) == 1
+    timers[0][1]()  # a timer for a lookup already gone does nothing
+
+
+async def test_the_inbox_timer_runs_on_the_running_loop() -> None:
+    ran: list[str] = []
+    assert on_the_loop(0, lambda: ran.append("gone")) is not None
+    for _ in range(5):
+        await asyncio.sleep(0)
+    assert ran == ["gone"]
+
+
+def test_without_a_running_loop_there_is_no_timer() -> None:
+    """A script or a plain test: the sweep on each use keeps the 10 minutes."""
+    assert on_the_loop(LIFE_SECONDS, lambda: None) is None
 
 
 def test_an_answer_with_no_phone_is_none_and_the_oldest_lookup_goes_first() -> None:
