@@ -123,6 +123,8 @@ const INVENTORY = {
     variant: 'noWhyNow',
   },
   triggers: { probe: /hiring 12 advisers/, places: ['why'] },
+  // When to call (T6-3): with the return-to-office and merger signs, which are `triggers`.
+  'facts.sublease': { probe: /Level 12, about 1,200 m²/, places: ['why'] },
   'facts.triggers': {
     partOf: 'triggers',
     why: "The research's signs. The card shows them with their points, as `triggers`.",
@@ -135,6 +137,7 @@ const INVENTORY = {
   contact_role: { probe: /Head of Property/, places: ['strip', 'who'] },
   contact_roles: { probe: /Managing Partner, Workplace Lead/, places: ['who'] },
   'facts.fitout_contractors': { probe: /Harbour Fitouts/, places: ['who'] },
+  'facts.tender_firm': { probe: /Sample Advisory \(tenant advisor\)/, places: ['who'] },
   contour_angle: { probe: /One office for every team/, places: ['who'] },
   opening_line: { probe: /Is one office for everyone on the cards/, places: ['who'] },
   'facts.talking_points': { probe: /Room to grow the tax practice/, places: ['who'] },
@@ -201,6 +204,9 @@ const INVENTORY = {
   property: { probe: /Signed a ten-year lease on level 9/, places: ['size'] },
   'facts.office_since': { probe: /2015-03/, places: ['size'] },
   'facts.last_fitout': { probe: /August 2019/, places: ['size'] },
+  // What to pitch (T6-3), with the last fitout, the space it will need and the worth.
+  'facts.building': { probe: /Levels 9 and 10, Sample House/, places: ['size'] },
+  'facts.green': { probe: /5\.5 star NABERS Energy/, places: ['size'] },
 
   // The facts
   'facts.name': { probe: /Northwind Holdings Pty Ltd/, places: ['facts'] },
@@ -219,6 +225,8 @@ const INVENTORY = {
   'facts.owner': { probe: /Privately owned, Australian/, places: ['facts'] },
   'facts.local_team_runs_project': { probe: /Local team runs the project/, places: ['facts'] },
   'facts.healthy': { probe: /Healthy business/, places: ['facts'] },
+  // Can they pay (T6-3). ABN Lookup's years trading join it with T6-2.
+  'facts.insolvency_notice': { probe: /No insolvency notice in 3 years · ASIC/, places: ['facts'] },
   'facts.office_matters': { probe: /The office matters/, places: ['facts'] },
   'facts.expected_move': { probe: /Early 2028/, places: ['facts'] },
   'facts.tier_group': {

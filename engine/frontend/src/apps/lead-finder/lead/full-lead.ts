@@ -12,6 +12,8 @@ import { LEAD_ID } from './test-lead'
 
 const NEWS = 'https://news.example.com/northwind-one-office'
 const TEAM = 'https://team.example.org/northwind'
+/** ASIC's published notices, searched for the company: a "no insolvency notice" needs its page. */
+const ASIC = 'https://publishednotices.asic.gov.au/browsesearch-notices/?company=sample'
 
 /** 36 months of Core Signal's headcount, Dec 2023 to Nov 2026: 80, then 94 a year ago, 128 now. */
 function headcountLine(): MonthCount[] {
@@ -238,6 +240,16 @@ export function fullLead(changes: Partial<LeadDetail> = {}): Required<LeadDetail
         source_url: 'https://careers.example.org/northwind',
         source_date: '2026-11-28',
       },
+      // PLAN-V34 T6-1's five card-only facts (T6-3 shows them).
+      tender_firm: fact('Sample Advisory (tenant advisor)'),
+      sublease: fact(
+        'Level 12, about 1,200 m²',
+        'estimated',
+        'https://leases.example.org/level-12',
+      ),
+      building: fact('Levels 9 and 10, Sample House'),
+      green: fact('5.5 star NABERS Energy', 'estimated', 'https://green.example.org/sample-house'),
+      insolvency_notice: fact(false, 'confirmed', ASIC),
     },
     hubspot: {
       status: 'quiet',

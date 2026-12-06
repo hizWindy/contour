@@ -1,15 +1,17 @@
 /**
  * The Facts tab (PLAN-V34 T4-4, choice 26): each fact with how sure it is, where it came from
  * and what the other sources said; the flags where sources disagree; the numbers HubSpot and
- * Signal Hire filled in; Signal Hire's own record of the company; and who they are, in the
- * research's words. The staff, the open roles, the office's facts and the space it will need are on
- * Size and office, so each is said once.
+ * Signal Hire filled in; Signal Hire's own record of the company; who they are, in the research's
+ * words; and Can they pay (T6-3). The staff, the open roles, the office's facts and the space it
+ * will need are on Size and office, so each is said once.
  */
 import type { LeadDetail, Schemas } from '@/api/types'
 import { SourceLink } from '@/components/source-link'
 import { formatDate, formatNumber } from '@/lib/format'
-import { FactRow, FactTable, SourceFlags } from './fact-table'
+import { hostOf } from '@/lib/safe-href'
+import { FactCaption, FactRow, FactTable, SourceFlags } from './fact-table'
 import { Section, TabColumns } from './parts'
+import { NOT_KNOWN_YET } from './top-words'
 import { sourceOf, websiteHref, yesNo, type Fact } from './words'
 
 type SignalHireCompany = Schemas['SignalHireCompany']
@@ -175,6 +177,50 @@ function SignalHireRecord({ company }: { company: SignalHireCompany }) {
   )
 }
 
+/** "ASIC" for a page on ASIC's own site: the backend keeps a "no notice" only with one. */
+function asicName(url: string | null): string | null {
+  const host = hostOf(url)
+  return host !== null && (host === 'asic.gov.au' || host.endsWith('.asic.gov.au')) ? 'ASIC' : null
+}
+
+/**
+ * Can they pay (PLAN-V34 T6-3, choice 40): an insolvency or administration notice about the
+ * company in the last 3 years, from ASIC's published notices: the answer and its source's name,
+ * like "No insolvency notice in 3 years · ASIC", then the page's day, how sure it is and the
+ * page. It changes no score or result yet. A card researched before the question has no part.
+ */
+function CanTheyPay({ lead }: { lead: LeadDetail }) {
+  const notice = lead.facts.insolvency_notice
+  if (!notice) {
+    return null
+  }
+  const source = asicName(notice.source_url)
+  return (
+    <Section title="Can they pay">
+      <div className="flex flex-col gap-0.5">
+        {notice.value === null ? (
+          <p>
+            <span className="text-muted-foreground">Insolvency notices: </span>
+            {NOT_KNOWN_YET}
+          </p>
+        ) : (
+          <>
+            <p>
+              {notice.value
+                ? 'An insolvency or administration notice in the last 3 years'
+                : 'No insolvency notice in 3 years'}
+              {source ? <span className="text-muted-foreground">{` · ${source}`}</span> : null}
+            </p>
+            <FactCaption fact={notice} />
+          </>
+        )}
+      </div>
+      {/* T6-2 adds ABN Lookup's years trading here, like "Trading since 2009 · 17 years · ABN
+          Lookup", with a Check when its official name differs (choice 41). */}
+    </Section>
+  )
+}
+
 /** What the company does, in the research's words (PLAN-V34 T4-4). Nothing when it has none. */
 function WhoTheyAre({ lead }: { lead: LeadDetail }) {
   const lines = lead.who_they_are ?? []
@@ -199,6 +245,7 @@ export function FactsTab({ lead }: { lead: LeadDetail }) {
       second={
         <>
           <WhoTheyAre lead={lead} />
+          <CanTheyPay lead={lead} />
           {lead.signalhire_company ? <SignalHireRecord company={lead.signalhire_company} /> : null}
         </>
       }

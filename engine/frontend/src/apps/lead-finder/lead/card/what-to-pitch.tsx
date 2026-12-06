@@ -1,10 +1,13 @@
 /**
- * What to pitch, on Size and office (PLAN-V34 T6-3, choices 40, 42 and 43): when the office last
- * had a move or fitout and how long ago, the space the company says it will need and by when, the
- * job's size and worth, and Contour's most alike job from the look-alikes, with a link to them.
+ * What to pitch, on Size and office (PLAN-V34 T6-3, choices 40, 42 and 43): the building and its
+ * floors, when the office last had a move or fitout and how long ago, the building's green rating
+ * or the company's green goal, the space the company says it will need and by when, the job's size
+ * and worth, and Contour's most alike job from the look-alikes, with a link to them.
  *
  * Each is said once: the last fitout and the size and worth moved here from the Office section,
- * and the space it will need from the Facts tab.
+ * and the space it will need from the Facts tab. The research's building shows when it found one,
+ * or when the property record below names none. A card researched before the building and green
+ * questions has neither line.
  *
  * Every text came from a web page or from Claude, so all of it is plain text, and every link goes
  * through `SourceLink`.
@@ -19,8 +22,9 @@ import { FactRow, FactTable, PlainRow, SourceFlags } from './fact-table'
 import { Section } from './parts'
 import { useOpenTab } from './tabs'
 import { NOT_KNOWN_YET } from './top-words'
+import { hasOffice, officeAddress } from './v16-words'
 import { WhyLine } from './why-now'
-import { fitoutAge, sourceOf } from './words'
+import { fitoutAge, sourceOf, type Fact } from './words'
 
 /** "Like Northwind Partners (Level 9 fitout)": a client with deals, and its first deal's name. */
 function likeWords(deal: Schemas['DealLookalike']): string {
@@ -73,14 +77,25 @@ function spaceWords(lead: LeadDetail): string {
   return `About ${formatM2(needed)}${by ? ` by ${by}` : ''}`
 }
 
+/** A text fact's words, or "Not known yet". */
+function words(fact: Fact): string {
+  return typeof fact.value === 'string' && fact.value.trim() !== '' ? fact.value : NOT_KNOWN_YET
+}
+
 export function WhatToPitch({ lead }: { lead: LeadDetail }) {
   const facts = lead.facts
   const why = lead.why_now
   const lastFitout = facts.last_fitout.value
+  const { building, green } = facts
+  // The property record below names the building when the research found none.
+  const officeNamed = hasOffice(lead.office) && officeAddress(lead.office) !== null
   return (
     <Section title="What to pitch">
       <SourceFlags lead={lead} facts={['last_fitout']} />
       <FactTable caption={`What to pitch to ${lead.company}, with sources`}>
+        {building && (building.value || !officeNamed) ? (
+          <FactRow label="Building" value={words(building)} fact={building} />
+        ) : null}
         <FactRow
           label="Last move or fitout"
           value={
@@ -89,6 +104,7 @@ export function WhatToPitch({ lead }: { lead: LeadDetail }) {
           fact={facts.last_fitout}
           entry={sourceOf(lead, 'last_fitout')}
         />
+        {green ? <FactRow label="Green rating or goal" value={words(green)} fact={green} /> : null}
         <FactRow
           label="Space it says it needs"
           value={spaceWords(lead)}

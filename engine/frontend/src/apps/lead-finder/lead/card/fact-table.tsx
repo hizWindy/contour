@@ -6,13 +6,33 @@
  * A table has two columns, the fact's name and what is known: the value, then how sure it is and
  * its source, on one line when there is room. So it fits a card in a tab's column at 1440, in
  * Results' side panel and on a phone, with nothing past the card's edge.
+ *
+ * A fact shown on its own, under a heading, has its page under it instead (`FactCaption`).
  */
 import { Flag } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { LeadDetail } from '@/api/types'
 import { SourceLink } from '@/components/source-link'
 import { Badge } from '@/components/ui/badge'
+import { formatDate } from '@/lib/format'
 import { LABEL_WORDS, SOURCE_WORDS, type Fact, type FactSource } from './words'
+
+/**
+ * Under a fact shown on its own, like who runs the tender: the day of its page, how sure it is,
+ * and the page, the way a sign shows its own (PLAN-V34 T6-3). Nothing for a fact that isn't known.
+ */
+export function FactCaption({ fact }: { fact: Fact }) {
+  if (fact.value === null) {
+    return null
+  }
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+      {fact.source_date ? <span>{formatDate(fact.source_date)}</span> : null}
+      {fact.label ? <Badge variant="outline">{LABEL_WORDS[fact.label] ?? fact.label}</Badge> : null}
+      {fact.source_url ? <SourceLink href={fact.source_url} /> : null}
+    </p>
+  )
+}
 
 /**
  * A table of facts. It fits its card; anything wider, like a long link, scrolls inside the card

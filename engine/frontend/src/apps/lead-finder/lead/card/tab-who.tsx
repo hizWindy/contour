@@ -3,7 +3,8 @@
  *
  * - Who to call: the role to ask for and the likely roles, then the people to call, the one to
  *   talk to first at the top (`peopleToCall`: the people public pages name and the senior people
- *   Signal Hire has, each with where they were found), and the fitout firms it used before.
+ *   Signal Hire has, each with where they were found), who runs their tender (T6-3), and the
+ *   fitout firms it used before.
  * - What to say: the Contour angle, the suggested opener, the talking points, the questions to ask
  *   (Why now's) and the summary, marked "Written by AI. Check it before you use it."
  *
@@ -14,8 +15,9 @@ import type { ReactNode } from 'react'
 import type { LeadDetail } from '@/api/types'
 import { AiMadeMark } from '@/components/ai-working'
 import { SourceLink } from '@/components/source-link'
+import { FactCaption, SourceFlags } from './fact-table'
 import { Section, ShowFirst, TabColumns } from './parts'
-import { SourceFlags } from './fact-table'
+import { NOT_KNOWN_YET } from './top-words'
 import { peopleToCall, type PersonToCall } from './words'
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -42,6 +44,31 @@ function Person({ person, first }: { person: PersonToCall; first: boolean }) {
         {person.signalhire ? <span>Signal Hire</span> : null}
       </span>
     </span>
+  )
+}
+
+/**
+ * Who runs their tender (PLAN-V34 T6-3, choice 40): their property agent, tenant advisor or project
+ * manager, as the firm and its role, never a person at the firm. A card researched before the
+ * question was asked has none.
+ */
+function TenderFirm({ lead }: { lead: LeadDetail }) {
+  const firm = lead.facts.tender_firm
+  if (!firm) {
+    return null
+  }
+  return (
+    <div className="flex flex-col gap-0.5">
+      <p className="font-semibold">Who runs their tender</p>
+      {firm.value ? (
+        <>
+          <p>{firm.value}</p>
+          <FactCaption fact={firm} />
+        </>
+      ) : (
+        <p className="text-muted-foreground">{NOT_KNOWN_YET}</p>
+      )}
+    </div>
   )
 }
 
@@ -77,6 +104,7 @@ function WhoToCall({ lead }: { lead: LeadDetail }) {
           </p>
         </div>
       )}
+      <TenderFirm lead={lead} />
       {lead.facts.fitout_contractors.length > 0 ? (
         <p className="text-muted-foreground">
           Past fitout firms: {lead.facts.fitout_contractors.join(', ')}
