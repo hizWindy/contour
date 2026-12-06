@@ -14,7 +14,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v33`. 
 - **Status:** drafted on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`640cde3e`, PLAN-V32 built). Not built yet.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V32. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 18 of 23. M1 to M4: 0 of 4.
+- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 20 of 23. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Command voice: a longer pause, Enter optional (PLAN-V33)", "A Tasks page inside the Assistant", "Today and Tasks: build them like the design draft" and "The menu: tabs close and balanced";
@@ -605,7 +605,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
   - "Not now" moves an item to the end of the list for the rest of the day, Melbourne time. It is kept in the browser, like Keep listening, so no table is needed.
   - **Done when:** tests pass for each step of choice 22's order, for Not now and its Undo, and for an empty list.
   - **Done on 6 Dec 2026** (`0e8ef2a`, joined in `8f30f15`). Home's top 3 follow it (TBC at the look). See the Log.
-- [ ] **T4-3. The tiles.** (F `apps/assistant/today/`: a part for each tile, and a shorter `index.tsx`.) Choices 21, 27 and 28.
+- [x] **T4-3. The tiles.** (F `apps/assistant/today/`: a part for each tile, and a shorter `index.tsx`.) Choices 21, 27 and 28.
   - Next up, Your day, Tasks, Waiting on you, My week, and Worth a call this month come in that order, with Since yesterday under the greeting.
   - Your day shows today's meetings on a short timeline with a "now" line, and folds tomorrow.
   - Worth a call this month joins "Jump on this now" with the picks, which keep their own route.
@@ -617,14 +617,17 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - J, K, Enter, D, L and V work as today, and J and K follow the tiles' order (`rowsOf`).
     - A clear day says "Nothing needs you today."
   - Built, waiting for a look.
-- [ ] **T4-4. Next up's buttons.** (F `apps/assistant/today/`.) Choice 22.
+  - **Done on 6 Dec 2026** (`c41257a`, with `fe9b53d` for an import loop; joined in `7095365`), built, waiting for a look. See the Log.
+- [x] **T4-4. Next up's buttons.** (F `apps/assistant/today/`.) Choice 22.
   - The main button by kind: Log a call, Open the pre-read, Draft the pre-read or Open the deal. Then Done (a task) or Not now (a meeting or a deal step), each with Undo.
   - **Done when:** tests pass for each kind's button, and for Done, Not now and Undo. Built, waiting for a look.
+  - **Done on 6 Dec 2026** (in `c41257a`, tests in `923cc81`; joined in `7095365`), built, waiting for a look. See the Log.
 - [ ] **T4-5. The phone, and the check of Part 4.** Choice 26.
   - At 390px: one column in the same order, the small number tiles side by side, the Assistant's four pages as tabs at the top, a task as a sheet, and Speak pinned at the bottom.
   - A new free script, `scripts/today-page.js`, checks Today with made-up data at 1440 by 900, 1280 by 800 and 390 by 844. Nothing scrolls sideways, and Next up shows without a scroll.
   - The `review-agent` runs `flow-trace`, `security-check` and `user-sim` on Part 4. Part 4's words test passes.
   - **Done when:** the 390px page is built, the script passes, and the check's findings are fixed or in the Log. Built, waiting for a look.
+  - The 390px page and the script are built, and the script passes (`cecd584`, `7b56d58`; Part 4's words test in `80ad18f`; joined in `7095365`). The check waits for its findings. See the Log.
 
 ## Part 5: A phone Home in the GoTyme style
 
@@ -870,3 +873,23 @@ The build doesn't wait for these. Each step uses the answer that is there when i
     - The search boxes on Meetings and Companies have a smaller form of the same race. Not fixed.
     - Other test files that freeze the clock with `startManualClock()` may stop Motion's frames the same way (meetings, deals, the research box, the shell and the voice). A shared fix belongs in `src/test/`.
   - **Checks:** on the joined branch, the Assistant, hooks, components and shell tests: 2,137 passed in 132 files; types clean. `scripts/tasks-page.js`: 37 of 37. A held D, fast typing at 6x CPU slowdown, the focus after the last Done and J and K from the panel were also tried in Chromium (10 of 10).
+- 6 Dec 2026, **Today as a bento (lane E, T4-3 to T4-5), joined into `plan-v33`** (`7095365`), and pushed.
+  - **T4-3, the tiles** (`c41257a`): Next up (wide and first, its context, one main button and "Then:" with the next two), Your day (today's meetings on a short timeline with a "now" line; tomorrow folded), Tasks, Waiting on you, My week, and Worth a call this month (wide and last: "Jump on this now" and the picks joined, one row per company with a tag per move). Since yesterday is a line under the greeting. An empty tile shrinks to one quiet line or goes; a clear day says "Nothing needs you today."
+    - Next up's main button is the page's one Navy button: the Speak bar is Stone on Today. Colour shows only for overdue tasks and Off track steps, always with words, and the pre-read's dot always comes with its words.
+    - J, K, Enter, D, L and V work as before, and J and K follow the tiles' order. A task opens Part 3's side panel.
+    - The tiles wait for the call-notes switches and the picks' first answer, so Next up doesn't change under the pointer. A failed read holds nothing up.
+  - **T4-4, Next up's buttons** (`923cc81`): Log a call, Open the pre-read, Draft the pre-read, Open the deal or Confirm, then Done (a task) or Not now (a meeting or a deal step), each with Undo.
+  - **T4-5, the phone** (`cecd584`): one column (Next up, then Tasks and Waiting on you side by side, My week, Your day, Worth a call; J and K follow it), the Assistant's four pages as tabs at the top (44px, Today marked), a task as a sheet, and Speak pinned at the bottom.
+    - `scripts/today-page.js` (`7b56d58`, free, made-up data, Melbourne time) passes 39 of 39 at 1440 by 900, 1280 by 800 and 390 by 844: the tiles in order, nothing sideways or cut off, Next up's main button in view without a scroll (it ends at 586px on a laptop and 727px on the phone, above the Speak bar at 771px), and the panel beside the tiles.
+    - Part 4's words test is `today/today-words.test.ts` (`80ad18f`).
+  - **Also:** a task sent from the card now refreshes Today and Tasks (`af13254`, lane D's finding). The page-access rules moved to `shell/visible-pages.ts`, to break an import loop the tabs caused (`fe9b53d`).
+  - **Decided in the lane (TBC at the look):**
+    - "Deals that need a nudge", Make it a task and the server's 7-day Not now are gone from Today (Deals keeps them). Off track steps show in Next up and as a count in Waiting on you. Without the Deals tick, Today shows no deal.
+    - Money reads "A$250,000", as DESIGN.md writes it (the plan writes "$250,000").
+    - My week's tile goes when the server sends no numbers. "See all" on Worth a call shows only with the Research tick.
+    - New words the plan doesn't give: "Open the task", "Confirm", "Nothing needs you right now.", "Moved to the end of today's list: …", "◐ Pre-read being written", "A, B and 2 more", "Last call …" and "3 deals moved".
+  - **For Al-khair at the look:**
+    - On a small phone, a long Next up (a three-line title and both context lines) puts its main button under the Speak bar: 16px under at 390 by 844, and under it either way at 375 by 667, because the header takes about 450px. The lane suggests dropping the header's "See all tasks" on a phone (the Tasks tab and tile have it) and moving Sync into the "Checked" line.
+    - "See all tasks" shows in the header and in the Tasks tile (choices 15 and 21 ask for both). The lane suggests keeping the tile's only.
+    - On a laptop, My week stretches to Worth a call's height, leaving about 340px of empty card at 1440.
+  - **Checks:** on the merged lane, lint and types clean, 5,337 website tests passed in 308 files, `npx tsc -b && npx vite build` passed, `today-page.js` 39 of 39 and `phone-home.js` 72 of 72. The joined tree differs from the lane's only in DESIGN.md. Opening Today adds 50 kB of JavaScript gzip, 11 kB of it its own; the first visit's size is measured again in the final checks.
