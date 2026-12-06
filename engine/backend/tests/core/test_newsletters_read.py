@@ -28,6 +28,7 @@ from core.schedules.core_jobs import CORE_JOBS
 from core.schedules.jobs import JobContext, JobSettingsError, JobSkipped
 from core.sources.newsletters import jobs, read
 from core.sources.newsletters.find import Sign
+from core.sources.newsletters.listing import FILE_PROBLEM
 from core.sources.newsletters.outlets import (
     OUTLETS_FILE,
     Outlet,
@@ -537,4 +538,4 @@ def test_a_wrong_outlets_file_never_breaks_the_schedules_page(
         raise ValueError("a wrong file")
 
     monkeypatch.setattr(jobs, "newsletter_outlets", broken)
-    assert jobs.describe({}) == jobs.FILE_PROBLEM
+    assert jobs.describe({}) == FILE_PROBLEM  # the same words as Admin's list (T3-4)

@@ -18336,6 +18336,137 @@
         "title": "NewsLine",
         "type": "object"
       },
+      "NewsletterList": {
+        "properties": {
+          "days": {
+            "description": "The days the counts cover",
+            "examples": [
+              30
+            ],
+            "title": "Days",
+            "type": "integer"
+          },
+          "items": {
+            "description": "In the outlets file's order",
+            "items": {
+              "$ref": "#/components/schemas/NewsletterOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the list is empty when the outlets can't be read, in one plain sentence",
+            "title": "Problem"
+          }
+        },
+        "required": [
+          "days",
+          "items",
+          "problem"
+        ],
+        "title": "NewsletterList",
+        "type": "object"
+      },
+      "NewsletterOut": {
+        "properties": {
+          "companies_30_days": {
+            "description": "Companies its items named in the last 30 days, each once",
+            "examples": [
+              2
+            ],
+            "title": "Companies 30 Days",
+            "type": "integer"
+          },
+          "covers": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The city or industry it covers. None: all of Australia",
+            "examples": [
+              "Perth"
+            ],
+            "title": "Covers"
+          },
+          "id": {
+            "description": "Our own short name for it",
+            "examples": [
+              "startup_daily"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "items_30_days": {
+            "description": "Items first read in the last 30 days",
+            "examples": [
+              12
+            ],
+            "title": "Items 30 Days",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "national, city, growth, trade or property. Property news brings no company into a run: it only marks a company past the lead stage",
+            "enum": [
+              "national",
+              "city",
+              "growth",
+              "trade",
+              "property"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was last read without a problem. None: never",
+            "title": "Last Read At"
+          },
+          "name": {
+            "examples": [
+              "Startup Daily"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "on": {
+            "description": "Read each weekday morning while the newsletters' job is on",
+            "title": "On",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "covers",
+          "on",
+          "last_read_at",
+          "items_30_days",
+          "companies_30_days"
+        ],
+        "title": "NewsletterOut",
+        "type": "object"
+      },
       "NoteFieldOption": {
         "properties": {
           "id": {
@@ -64557,6 +64688,143 @@
           }
         ],
         "summary": "The tools and how each is doing",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/sources/newsletters": {
+      "get": {
+        "description": "Each outlet, its kind, on or off, when it was last read, and the items read and companies found in the last 30 days. Read only: an outlet is switched on in a commit. Free. Platform admin only, as the tools.",
+        "operationId": "list_newsletters",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewsletterList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The newsletters and how each is doing",
         "tags": [
           "sources"
         ]

@@ -40,6 +40,7 @@ from core.schedules.jobs import (
     JobSpec,
 )
 from core.sources.newsletters.find import RESERVE_USD, Sign, find_companies, spent_today
+from core.sources.newsletters.listing import FILE_PROBLEM
 from core.sources.newsletters.outlets import Outlet, newsletter_outlets
 from core.sources.newsletters.read import JOB_KEY, read_newsletters
 from core.sources.service import get_sources
@@ -54,7 +55,6 @@ NONE_ON: Final = (
 )
 STILL_RUNNING: Final = "Its last start is still running."
 NO_CHOICES: Final = "This job has no choices. The newsletters it reads are in its outlets file."
-FILE_PROBLEM: Final = "The newsletters' outlets file can't be read. A developer needs to fix it."
 TYPICAL_USD: Final = Decimal("0.01")  # one headlines' read with the cheapest model (TBC)
 
 

@@ -3219,6 +3219,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sources/newsletters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The newsletters and how each is doing
+         * @description Each outlet, its kind, on or off, when it was last read, and the items read and companies found in the last 30 days. Read only: an outlet is switched on in a commit. Free. Platform admin only, as the tools.
+         */
+        get: operations["list_newsletters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sources/{source_id}/check": {
         parameters: {
             query?: never;
@@ -11309,6 +11329,73 @@ export interface components {
             sources: string[];
             /** Text */
             text: string;
+        };
+        /** NewsletterList */
+        NewsletterList: {
+            /**
+             * Days
+             * @description The days the counts cover
+             * @example 30
+             */
+            days: number;
+            /**
+             * Items
+             * @description In the outlets file's order
+             */
+            items: components["schemas"]["NewsletterOut"][];
+            /**
+             * Problem
+             * @description Why the list is empty when the outlets can't be read, in one plain sentence
+             */
+            problem: string | null;
+        };
+        /** NewsletterOut */
+        NewsletterOut: {
+            /**
+             * Companies 30 Days
+             * @description Companies its items named in the last 30 days, each once
+             * @example 2
+             */
+            companies_30_days: number;
+            /**
+             * Covers
+             * @description The city or industry it covers. None: all of Australia
+             * @example Perth
+             */
+            covers: string | null;
+            /**
+             * Id
+             * @description Our own short name for it
+             * @example startup_daily
+             */
+            id: string;
+            /**
+             * Items 30 Days
+             * @description Items first read in the last 30 days
+             * @example 12
+             */
+            items_30_days: number;
+            /**
+             * Kind
+             * @description national, city, growth, trade or property. Property news brings no company into a run: it only marks a company past the lead stage
+             * @enum {string}
+             */
+            kind: "national" | "city" | "growth" | "trade" | "property";
+            /**
+             * Last Read At
+             * @description When it was last read without a problem. None: never
+             */
+            last_read_at: string | null;
+            /**
+             * Name
+             * @example Startup Daily
+             */
+            name: string;
+            /**
+             * On
+             * @description Read each weekday morning while the newsletters' job is on
+             */
+            on: boolean;
         };
         /** NoteFieldOption */
         NoteFieldOption: {
@@ -40574,6 +40661,125 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ToolList"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    list_newsletters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsletterList"];
                 };
             };
             /** @description The request can't be understood */

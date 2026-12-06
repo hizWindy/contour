@@ -22,9 +22,11 @@ The rules this follows:
   a 422 `browser_speech_off`, and a saved one reads as `browser_model` (`Settings` does that).
 - Nothing here returns a SecretStr or any other env-only secret.
 
-One row is not a setting: `lead_finder_round` holds the Lead Finder's round plan (the cities picked
-and the first day, PLAN-V13 T1-3), so they are kept while the round is off. It is read and written
-only by `apps/lead_finder/round.py`. It isn't in `EDITABLE_KEYS`, so it is never read as a setting.
+Two rows are not settings. `lead_finder_round` holds the Lead Finder's round plan (the cities
+picked and the first day, PLAN-V13 T1-3), so they are kept while the round is off. It is read and
+written only by `apps/lead_finder/round.py`. `newsletter_reads` holds when each newsletter was last
+read (PLAN-V34 T3-4), read and written only by `core/sources/newsletters/store.py`. Neither is in
+`EDITABLE_KEYS`, so neither is ever read as a setting.
 """
 
 import logging
