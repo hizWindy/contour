@@ -394,6 +394,35 @@ async def test_a_pre_read_sent_again_by_a_teammate_gives_the_tasks_of_that_send_
     }
 
 
+async def test_assigned_by_me_reads_every_task_i_gave_so_done_ones_take_no_room(
+    world: World,
+) -> None:
+    """600 tasks given to Lee in one go: the first 60 are done since, the other 540 are open.
+    All 600 are read, so the page lists 500 open ones and says 40 more."""
+    fake = FakeHubSpot()
+    for number in range(1, 601):
+        done = done_at(melbourne(4, 9)) if number <= 60 else {}
+        a_task(fake, str(3000 + number), melbourne(6, 9), hubspot_owner_id="o2", **done)
+    world.app.state.hubspot_provider = lambda: fake
+    world.app.state.meeting_source = DayMeetings(meetings=[]).source()
+    await a_copy(world)
+    async with signed_in(world, "mia", owner="o1") as (client, mia):
+        await add(
+            world,
+            write_of(
+                f"assistant_task:{mia.id.hex}:card-600",
+                [made(number, str(3000 + number)) for number in range(1, 601)],
+                tasks=[{"owner_id": "o2"}] * 600,
+            ),
+        )
+        found = await tasks_of(client, view="assigned")
+    shown = {task["id"] for task in found["tasks"]}
+    assert (len(shown), found["more"]) == (500, 40)
+    assert "3061" in shown and "3560" in shown  # the open ones, newest given first
+    assert {"3001", "3060", "3561"}.isdisjoint(shown)  # done ones, and the open ones past 500
+    assert fake.calls.count("search_tasks") == 6  # 600 ids, 100 a search
+
+
 # --- Kept for 5 minutes, and changes made here show at once ---------------------------------------
 
 

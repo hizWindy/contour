@@ -33,7 +33,7 @@ from apps.companies.notes import MELBOURNE
 from apps.companies.tables import CallNote, MeetingForm
 from core.auth.models import User
 from core.hubspot.models import HubSpotCompany, HubSpotDeal, HubSpotWrite
-from core.hubspot.tasks import LIST_CAP
+from core.hubspot.tasks import IDS_READ
 
 APP: Final = "companies"
 ASSISTANT_TASK: Final = "assistant_task"  # as assistant_tasks.TASK_SUBJECT
@@ -104,12 +104,14 @@ def _tasks_of(
 
 
 async def gave(
-    session: AsyncSession, user_id: uuid.UUID, me: str | None, *, cap: int = LIST_CAP
+    session: AsyncSession, user_id: uuid.UUID, me: str | None, *, cap: int = IDS_READ
 ) -> list[Given]:
     """The tasks Contour made in this person's name for someone else, newest first, each once,
-    at most `cap`. `me`: their HubSpot owner, whose own tasks don't count (None: not linked, or
-    no HubSpot user). One read of the newest 2,000 writes that are theirs (TBC): a write whose
-    tasks say they gave them, or an older one made in their name."""
+    at most `cap` (1,000, as many as HubSpot is asked about, TBC), done ones too: the Tasks page
+    reads each one's state, so a done one never takes the room of an older open one. `me`:
+    their HubSpot owner, whose own tasks don't count (None: not linked, or no HubSpot user). One
+    read of the newest 2,000 writes that are theirs (TBC): a write whose tasks say they gave
+    them, or an older one made in their name."""
     part = func.split_part(HubSpotWrite.subject, ":", 2)
     notes = select(cast(CallNote.id, String)).where(CallNote.made_by == user_id)
     forms = select(cast(MeetingForm.id, String)).where(MeetingForm.sent_by == user_id)

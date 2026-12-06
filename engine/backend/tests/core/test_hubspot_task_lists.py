@@ -308,7 +308,7 @@ async def test_tasks_by_ids_read_100_ids_a_search_in_the_order_given() -> None:
     assert [(task.id, task.done) for task in every.tasks] == [("999", True), ("1000", False)]
 
 
-async def test_tasks_by_ids_stop_at_the_cap_and_count_the_ids_left() -> None:
+async def test_tasks_by_ids_stop_at_the_cap_and_count_the_ones_left() -> None:
     fake = FakeHubSpot()
     for number in range(5):
         a_task(fake, str(1000 + number), NOW)
@@ -316,6 +316,39 @@ async def test_tasks_by_ids_stop_at_the_cap_and_count_the_ids_left() -> None:
     assert [task.id for task in read.tasks] == ["1000", "1001"]
     assert read.more == 3
     assert (await tasks_by_ids(fake, [])).tasks == ()
+
+
+async def test_tasks_by_ids_read_every_id_so_done_and_skipped_ones_take_no_room() -> None:
+    fake = FakeHubSpot()
+    newest = [str(1000 + number) for number in range(4)]
+    for task_id in newest:  # given last, done since
+        a_task(fake, task_id, NOW, hubspot_owner_id="12", hs_task_status="COMPLETED")
+    a_task(fake, "1100", NOW, hubspot_owner_id="11")  # mine now: not given anyone
+    a_task(fake, "1101", NOW, hubspot_owner_id=None)  # nobody's
+    older = [str(1200 + number) for number in range(5)]
+    for task_id in older:
+        a_task(fake, task_id, NOW, hubspot_owner_id="12")
+    read = await tasks_by_ids(
+        fake,
+        [*newest, "1100", "1101", *older],
+        open_only=True,
+        skip_owners=(None, "11"),
+        cap=3,
+        companies=False,
+    )
+    assert [task.id for task in read.tasks] == older[:3]  # the open ones, in the order given
+    assert read.more == 2  # the open ones past the cap: not the done or skipped ones
+
+
+async def test_tasks_by_ids_read_at_most_1000_ids_in_10_searches() -> None:
+    fake = FakeHubSpot()
+    wanted = [str(10_000 + number) for number in range(1_050)]
+    for task_id in wanted:
+        a_task(fake, task_id, NOW, hubspot_owner_id="12")
+    read = await tasks_by_ids(fake, wanted, open_only=True, companies=False)
+    assert fake.calls.count("search_tasks") == 10
+    assert (len(read.tasks), read.more) == (LIST_CAP, 500)  # 1,000 read, 500 kept
+    assert read.tasks[0].id == "10000"
 
 
 # --- Each keeps today's rules ---------------------------------------------------------------------

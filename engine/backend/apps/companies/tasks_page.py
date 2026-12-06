@@ -11,9 +11,10 @@ T3-1), and our own writes by tasks_store.py. It makes no Claude request, so it i
   - **My team**: the open tasks of the owners in my HubSpot teams (`teams_of`), me included, as
     Meetings' My team (who may see whose tasks is TBC with Levi, L4). Not in a team, or HubSpot
     has no teams: empty, with words.
-  - **Assigned by me**: the tasks Contour made in my name for someone else (tasks_store.gave).
-    Their state is read from HubSpot by id: only the open ones that someone else owns show.
-    Tasks made in HubSpot itself don't show.
+  - **Assigned by me**: the tasks Contour made in my name for someone else (tasks_store.gave),
+    the newest 1,000 (TBC). Their state is read from HubSpot by id, every one of them: only the
+    open ones that someone else owns show, up to 500, and `more` counts the rest. Tasks made in
+    HubSpot itself don't show.
 - **The groups** (choice 16), by Melbourne days: Overdue, Today, This week (after today, to
   Sunday), Later and No date. Each is soonest due first; No date is newest made first.
 - **Every task up to the cap is sent**, so the type filter and the search work on the page, and
@@ -400,9 +401,10 @@ def reader(app: FastAPI, scope: Scope, given: Sequence[str], now: datetime) -> S
             if hubspot is None:
                 raise HubSpotUnavailable(NO_CLIENT, CANT_READ)
             if scope.view == "assigned":
-                found = await core_tasks.tasks_by_ids(hubspot, given, open_only=True)
-                theirs = (task for task in found.tasks if task.owner_id not in (None, scope.me))
-                return TaskSet(open=TaskList(tuple(theirs)))
+                theirs = await core_tasks.tasks_by_ids(
+                    hubspot, given, open_only=True, skip_owners=(None, scope.me)
+                )
+                return TaskSet(open=theirs)
             opened = await core_tasks.open_tasks_of(
                 hubspot, sorted(scope.owners), week_ends=week_ends(now)
             )

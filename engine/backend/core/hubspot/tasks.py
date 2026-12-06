@@ -40,7 +40,9 @@ read of their links to companies (100 tasks a request):
   by Sunday fill the cap on their own.
 - `done_tasks`: an owner's tasks done since a moment (Done lately: the last 14 days, TBC), newest
   done first. `done_count` counts them with one search (My week's "tasks done today").
-- `tasks_by_ids`: tasks by their HubSpot ids (Assigned by me), 100 ids a search.
+- `tasks_by_ids`: tasks by their HubSpot ids (Assigned by me), 100 ids a search, up to
+  `IDS_READ` (1,000, TBC) ids: all of them are read, so a done task, or one left out by its
+  owner, never takes the room of an older open one, and `more` counts the open ones past the cap.
 Each keeps a task with no due date, a one-line subject blanked as above, and says how many more
 HubSpot has past the cap (`TaskList.more`). Log lines hold counts only.
 
@@ -60,7 +62,7 @@ very time read. A task's reminder isn't moved with it (TBC).
 
 import logging
 import uuid
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
@@ -228,6 +230,7 @@ async def open_tasks(
 LIST_CAP: Final = 500  # the most tasks one list keeps (choice 16, TBC)
 LIST_PAGE: Final = 100  # tasks asked for in one search page (choice 16)
 IDS_A_SEARCH: Final = 100  # ids in one search's IN filter (HubSpot's own limit is TBC)
+IDS_READ: Final = 1_000  # the most ids `tasks_by_ids` reads: 10 searches (Assigned by me, TBC)
 OWNERS_A_SEARCH: Final = 100  # owners in one search's IN filter: far more than a team (TBC)
 DONE_DAYS: Final = 14  # Done lately: the tasks done in the last 14 days (choice 16, TBC)
 OBJECT_ID: Final = "hs_object_id"  # a record's id, as HubSpot's search knows it
@@ -455,28 +458,33 @@ async def tasks_by_ids(
     task_ids: Sequence[str],
     *,
     open_only: bool = False,
+    skip_owners: Collection[str | None] = (),
     cap: int = LIST_CAP,
     companies: bool = True,
 ) -> TaskList:
     """These tasks as HubSpot has them now (Assigned by me), in the order given (newest first),
-    up to `cap` ids, 100 ids a search. A task HubSpot doesn't have (deleted) is left out, and
-    so is a done one with `open_only`. `more`: the ids past the cap, which aren't read. Raises
+    100 ids a search, up to 1,000 ids (`IDS_READ`, TBC: older ones aren't read). A task HubSpot
+    doesn't have (deleted) is left out, and so is a done one with `open_only`, and one owned by
+    any of `skip_owners` (None: by nobody). Every id is read before the cap, so those left out
+    never take the room of the ones kept. Up to `cap` are kept; `more`: the ones past it. Raises
     as `open_tasks_of`."""
     ids = list(dict.fromkeys(i.strip() for i in task_ids if i.strip().isascii()))
-    ids = [task_id for task_id in ids if task_id.isdigit()]
-    wanted = ids[: _cap(cap)]
+    ids = [task_id for task_id in ids if task_id.isdigit()][:IDS_READ]
     found: dict[str, HubSpotObject] = {}
-    for start in range(0, len(wanted), IDS_A_SEARCH):
-        chunk = tuple(wanted[start : start + IDS_A_SEARCH])
+    for start in range(0, len(ids), IDS_A_SEARCH):
+        chunk = tuple(ids[start : start + IDS_A_SEARCH])
         filters = [Filter(OBJECT_ID, "IN", values=chunk)]
         if open_only:
             filters.append(Filter(STATUS, "NEQ", DONE))
         records, _ = await _search(hubspot, filters, cap=len(chunk), sort_by=DUE)
         found.update((record.id, record) for record in records if record.id in chunk)
-    items = [item_of(found[task_id]) for task_id in wanted if task_id in found]
-    kept = [item for item in items if not (open_only and item.done)]
-    tasks = await _with_companies(hubspot, kept, companies)
-    more = len(ids) - len(wanted)
+    items = [item_of(found[task_id]) for task_id in ids if task_id in found]
+    kept = [
+        item for item in items if not (open_only and item.done) and item.owner_id not in skip_owners
+    ]
+    capped = kept[: _cap(cap)]
+    tasks = await _with_companies(hubspot, capped, companies)
+    more = len(kept) - len(capped)
     log.info("hubspot_task_list", extra={"read": "ids", "tasks": len(tasks), "more": more})
     return TaskList(tasks=tasks, more=more)
 
