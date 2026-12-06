@@ -1729,7 +1729,7 @@ async def _fill_form(job: Job, claude: Claude, prompt: Prompt) -> tuple[CompanyF
     Claude fills the facts in two smaller forms, one request each, side by side (`fields.py`
     says why). The first form failing leaves every fact unknown. The second failing leaves only
     its facts unknown (`EXTRA_FACTS`: the dampener checks, the expected move, Who they are,
-    PLAN-V34's seven facts for the card and five more) and says so in the problems: the rest of
+    PLAN-V34's five facts for the card and five more) and says so in the problems: the rest of
     the card is still worth saving."""
     if not job.notes:
         return empty_facts(job.company), []

@@ -56,12 +56,13 @@ MaybeLabel = Annotated[
 # PLAN-V34 T6-1 (choice 40): more for the lead card to show. Each is a fact like any other, with a
 # link, a date and a label, and null when no note says ("Not known"). They change no score and no
 # result: the rules never read them (a test checks it). Their homes on the card (T6-3): Who runs
-# their tender (the two firms) on Who to call; When to call (a sublease) on Why call now, beside
-# the rules' own merger_or_takeover and return_to_office signs; What to pitch (the building, the
-# green rating and goal, and the fit-out's age from `last_fitout`) on Size and office; and Can they
-# pay (an insolvency notice) on Facts.
-FIRM_FACTS = ("tenant_advisor_firm", "project_manager_firm")
-TEXT_FACTS = (*FIRM_FACTS, "sublease", "building", "green_rating", "green_goal")
+# their tender (one firm, with its role) on Who to call; When to call (a sublease) on Why call now,
+# beside the rules' own merger_or_takeover and return_to_office signs; What to pitch (the building,
+# a green rating or goal, and the fit-out's age from `last_fitout`) on Size and office; and Can
+# they pay (an insolvency notice) on Facts. One fact each for the firm and the green, as choice 40
+# words them, keeps the second form within the size checked live (`EXTRA_FACTS`).
+TENDER_FIRM = "tender_firm"
+TEXT_FACTS = (TENDER_FIRM, "sublease", "building", "green")
 MORE_TO_SHOW = (*TEXT_FACTS, "insolvency_notice")
 # A notice older than this isn't "in the last 3 years" (choice 40). The prompts say the same.
 INSOLVENCY_YEARS = 3
@@ -421,14 +422,9 @@ class CompanyFacts(BaseModel):
     # PLAN-V34 T6-1 (choice 40): more to show on the card, asked in the second form. Claude reads
     # what each means in the extract prompt (a fact's own description isn't in the form it gets).
     # Firms and places only: never a person's name, an email or a phone number.
-    tenant_advisor_firm: Fact[str] = Field(
-        description="Who runs their tender: the property agent or tenant advisor acting for the "
-        "company in its search for space, as the firm's name, like 'Sample Advisory'. Null if no "
-        "note names one."
-    )
-    project_manager_firm: Fact[str] = Field(
-        description="Who runs their tender: the project manager running its office project or "
-        "fit-out tender, as the firm's name. Null if no note names one."
+    tender_firm: Fact[str] = Field(
+        description="Who runs their tender: the firm and its role, like 'Sample Advisory (tenant "
+        "advisor)'. Null if no note names one."
     )
     sublease: Fact[str] = Field(
         description="When to call: office space the company lists for sublease, in a few words, "
@@ -438,13 +434,9 @@ class CompanyFacts(BaseModel):
         description="What to pitch: the building and floors of its office in that city, like "
         "'Levels 9 and 10, 1 Sample Street'. Null if no note says."
     )
-    green_rating: Fact[str] = Field(
-        description="What to pitch: the NABERS or Green Star rating of that office's building, "
-        "like 'NABERS Energy 5.5 stars'. Null if no note says."
-    )
-    green_goal: Fact[str] = Field(
-        description="What to pitch: the company's own green goal, like 'Net zero by 2030'. Null "
-        "if no note says."
+    green: Fact[str] = Field(
+        description="What to pitch: the building's NABERS or Green Star rating, or the company's "
+        "green goal, saying which, like 'Company goal: net zero by 2030'. Null if no note says."
     )
     insolvency_notice: Fact[bool] = Field(
         description="Can they pay: true if a note shows an insolvency or administration notice "
@@ -500,12 +492,12 @@ class CompanyFacts(BaseModel):
     @classmethod
     def _plain_text_fact(cls, fact: Fact[str], info: ValidationInfo) -> Fact[str]:
         """PLAN-V34 T6-1: one plain line as the card shows it (`_plain_point`: no em dash, and
-        every email address and phone number blanked), a firm's name cut to a name's length and
+        every email address and phone number blanked), the tender firm cut to a name's length and
         the rest to a line's. Cut after parsing, like the lists above. A value with nothing left
         is unknown, with no link either."""
         if fact.value is None:
             return fact
-        limit = MAX_NAME_CHARS if info.field_name in FIRM_FACTS else MAX_LINE_CHARS
+        limit = MAX_NAME_CHARS if info.field_name == TENDER_FIRM else MAX_LINE_CHARS
         value = _plain_point(fact.value, limit)
         if not value:
             return fact.model_copy(
@@ -564,10 +556,12 @@ class CompanyFacts(BaseModel):
 # tests/lead_finder/test_forms.py (`core.claude.forms.CHARACTERS_LIMIT`). The expected move joined
 # the second form in PLAN-V29 T1-1, when it got its stage: the first form had no room for it.
 # Who they are joined it in PLAN-V32 T3-2: the first form had 368 characters to spare. PLAN-V34
-# T6-1's facts joined it too, so the first form, which holds most of what judges a lead, stays
-# byte for byte as it was live. The second grew from 6,557 to 7,821 characters, over the 7,697 the
-# first was accepted live with on 17 Nov (PLAN-V20 M1), so `lead-finder forms --live --yes` (a few
-# cents) checks it before a paid run.
+# T6-1's five facts joined it too, so the first form, which holds most of what judges a lead, stays
+# byte for byte as it was live. The second grew from 6,557 to 7,653 characters: within the 7,697
+# the first was accepted live with on 17 Nov (PLAN-V20 M1), since no live check can run before
+# PLAN-V34's deploy. Seven facts made it 7,821, so the tender firms and the green facts became one
+# each. A fact's own description isn't sent (only its name and type are), so the size comes from
+# the names: a new fact here needs a short one, and room under 7,697 or a live check first.
 EXTRA_FACTS = (
     "staff_projected",
     "tender_only",

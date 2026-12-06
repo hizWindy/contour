@@ -1,11 +1,11 @@
 """More for the lead card to show (PLAN-V34 T6-1, choice 40).
 
-Seven facts, asked in the second answer form, each with a link, a date and a label, and "Not known"
-when no note says: who runs their tender (a tenant advisor's and a project manager's firm), when to
-call (space listed for sublease), what to pitch (the building and floors, a green rating and a
-green goal) and can they pay (an insolvency notice in the last 3 years). They show on the card
-only: no score and no result changes. The fast tests need nothing; the last one uses the test
-database, with the fake Claude and the fake embedder.
+Five facts, asked in the second answer form, each with a link, a date and a label, and "Not known"
+when no note says: who runs their tender (one firm, with its role), when to call (space listed for
+sublease), what to pitch (the building and floors, and a green rating or goal) and can they pay (an
+insolvency notice in the last 3 years). They show on the card only: no score and no result
+changes. The fast tests need nothing; the last ones use the test database, with the fake Claude
+and the fake embedder.
 """
 
 import json
@@ -18,9 +18,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.lead_finder.fields import (
     EM_DASH,
     EN_DASH,
-    FIRM_FACTS,
     INSOLVENCY_YEARS,
     MORE_TO_SHOW,
+    TENDER_FIRM,
     TEXT_FACTS,
     CompanyCoreForm,
     CompanyExtrasForm,
@@ -45,7 +45,7 @@ from apps.lead_finder.schemas import LeadDetail
 from apps.lead_finder.scoring import judge
 from apps.lead_finder.sources import check_sources
 from core.claude.client import ClaudeError
-from core.claude.forms import form_schema
+from core.claude.forms import form_schema, form_size
 from core.config import get_settings
 from core.hubspot.matching import HubSpotMatch
 from tests.lead_finder.factories import FakeEmbedder
@@ -66,17 +66,18 @@ TODAY = date(2026, 12, 6)
 SEEN = [NEWS, ASX, SITE]
 ASIC = "https://publishednotices.asic.gov.au/browsesearch-notices/?company=sample"
 NEW = HubSpotMatch(status="new")
+# The biggest answer form Claude accepted live (PLAN-V20 M1, 17 Nov). No live check can run before
+# PLAN-V34's deploy, so both forms stay within it.
+CHECKED_LIVE = 7_697
 
 
 def filled(**changes: Any) -> dict[str, Fact[Any]]:
     """Every new fact known, as Claude would answer from the sample's notes (made-up firms)."""
     return {
-        "tenant_advisor_firm": fact("Sample Advisory", NEWS),
-        "project_manager_firm": fact("Sample Project Management", NEWS, "estimated"),
-        "sublease": fact("Level 12, about 1,200 m²", NEWS),
+        "tender_firm": fact("Sample Advisory (tenant advisor)", NEWS),
+        "sublease": fact("Level 12, about 1,200 m²", NEWS, "estimated"),
         "building": fact("Levels 9 and 10, 1 Sample Street", NEWS),
-        "green_rating": fact("NABERS Energy 5.5 stars", NEWS),
-        "green_goal": fact("Net zero by 2030", ASX),
+        "green": fact("Company goal: net zero by 2030", ASX),
         "insolvency_notice": fact(False, ASIC),
         **changes,
     }
@@ -96,7 +97,10 @@ def notice(value: bool, url: str = NEWS, day: str | None = "2026-10-01") -> Fact
 
 def test_the_new_facts_are_asked_in_the_second_form_and_the_first_is_untouched() -> None:
     """The first form holds most of what judges a lead, and stays as it was live (7,632
-    characters). The facts for the card are in the second, which had room."""
+    characters). The facts for the card are in the second, which had room: one fact each for the
+    tender firm and the green, as choice 40 words them, keeps it within the size checked live."""
+    assert form_size(CompanyCoreForm).characters == 7_632
+    assert form_size(CompanyExtrasForm).characters <= CHECKED_LIVE
     assert set(MORE_TO_SHOW) <= set(CompanyExtrasForm.model_fields)
     assert not set(MORE_TO_SHOW) & set(CompanyCoreForm.model_fields)
     first = json.dumps(form_schema(CompanyCoreForm))
@@ -140,29 +144,29 @@ def test_each_text_fact_is_one_plain_line_with_no_email_or_phone() -> None:
     told = filled(
         sublease=fact(f"Level 12 {EM_DASH} about 1,200 m²\nCall the agent on 0412 345 678", NEWS),
         building=fact(f"Levels 9{EN_DASH}10, 1 Sample Street. Leasing: leasing@example.com", NEWS),
-        green_goal=fact("word " * 80, ASX),
-        tenant_advisor_firm=fact("  Sample   Advisory ", NEWS),
+        green=fact("word " * 80, ASX),
+        tender_firm=fact("  Sample   Advisory  (tenant advisor) ", NEWS),
     )
     kept = as_answered(make_facts(**told))
     assert kept.sublease.value == "Level 12, about 1,200 m² Call the agent on [number left out]"
     assert kept.building.value == "Levels 9-10, 1 Sample Street. Leasing: [email left out]"
-    assert kept.tenant_advisor_firm.value == "Sample Advisory"
-    goal = kept.green_goal.value or ""
-    assert len(goal) <= 200 and goal.endswith("...")
-    assert kept.green_goal.source_url == ASX  # cut, not dropped: the answer was paid for
+    assert kept.tender_firm.value == "Sample Advisory (tenant advisor)"
+    green = kept.green.value or ""
+    assert len(green) <= 200 and green.endswith("...")
+    assert kept.green.source_url == ASX  # cut, not dropped: the answer was paid for
 
 
-def test_a_firm_name_is_cut_to_a_names_length() -> None:
+def test_the_tender_firm_is_cut_to_a_names_length() -> None:
     long_name = "Sample " * 40
-    kept = as_answered(make_facts(**filled(project_manager_firm=fact(long_name, NEWS))))
-    assert len(kept.project_manager_firm.value or "") <= 120
-    assert set(FIRM_FACTS) < set(TEXT_FACTS) < set(MORE_TO_SHOW)
+    kept = as_answered(make_facts(**filled(tender_firm=fact(long_name, NEWS))))
+    assert len(kept.tender_firm.value or "") <= 120
+    assert TENDER_FIRM in TEXT_FACTS and set(TEXT_FACTS) < set(MORE_TO_SHOW)
 
 
 def test_a_text_fact_with_nothing_left_is_unknown_with_no_link() -> None:
-    kept = as_answered(make_facts(**filled(green_rating=fact(f" {EM_DASH} ", NEWS))))
-    rating = kept.green_rating
-    assert (rating.value, rating.source_url, rating.source_date, rating.label) == (
+    kept = as_answered(make_facts(**filled(green=fact(f" {EM_DASH} ", NEWS))))
+    green = kept.green
+    assert (green.value, green.source_url, green.source_date, green.label) == (
         None,
         None,
         None,
@@ -180,13 +184,13 @@ def test_each_keeps_its_link_and_date_only_from_a_page_the_research_read() -> No
 
     unread = "https://news.example.com/sample-advisory-appointed"
     checked = check_sources(
-        make_facts(**filled(tenant_advisor_firm=fact("Sample Advisory", unread))),
+        make_facts(**filled(tender_firm=fact("Sample Advisory (tenant advisor)", unread))),
         [*SEEN, ASIC],
         RULES.criteria,
     )
-    assert checked.facts.tenant_advisor_firm.value is None
-    assert checked.facts.tenant_advisor_firm.source_url is None
-    assert any(line.startswith("tenant_advisor_firm: link not among") for line in checked.dropped)
+    assert checked.facts.tender_firm.value is None
+    assert checked.facts.tender_firm.source_url is None
+    assert any(line.startswith("tender_firm: link not among") for line in checked.dropped)
 
 
 def test_a_link_on_a_blocked_site_is_dropped_even_when_it_was_read() -> None:
@@ -303,7 +307,13 @@ def test_the_extract_prompt_says_what_each_new_fact_means() -> None:
     for name in MORE_TO_SHOW:
         assert text.count(f"\n- {name}: ") == 1, name
     assert f"from the last {INSOLVENCY_YEARS} years" in text
+    assert len(MORE_TO_SHOW) == 5
+    assert (
+        "The last five facts, from tender_firm to insolvency_notice, name firms and places" in text
+    )
     assert "never a person's name, an email or a phone number" in text
+    assert '"Sample Advisory (tenant advisor)"' in text  # the firm and its role
+    assert '"Company goal: net zero by 2030"' in text  # the green fact says which it is
 
 
 def test_the_research_prompt_asks_for_them_and_keeps_its_safety_lines() -> None:
@@ -379,15 +389,16 @@ async def test_the_facts_reach_the_card_and_the_api_from_the_fake_claudes_answer
     detail = await get_detail(session, known.id)
     assert detail is not None
     answer = detail.model_dump(mode="json")["facts"]
-    assert answer["tenant_advisor_firm"] == {
-        "value": "Sample Advisory",
+    assert answer["tender_firm"] == {
+        "value": "Sample Advisory (tenant advisor)",
         "source_url": NEWS,
         "source_date": "2026-10-01",
         "label": "confirmed",
     }
-    assert answer["project_manager_firm"]["label"] == "estimated"
-    assert answer["insolvency_notice"]["value"] is True
+    assert answer["sublease"]["label"] == "estimated"
     assert answer["sublease"]["value"] == "Level 12, about 1,200 m²"
+    assert answer["green"]["value"] == "Company goal: net zero by 2030"
+    assert answer["insolvency_notice"]["value"] is True
 
     nothing = await get_detail(session, plain.id)
     assert nothing is not None
@@ -402,4 +413,4 @@ async def test_the_second_form_failing_leaves_them_not_known(session: AsyncSessi
     card = await research(session, claude, "Acme Software")
     assert all(getattr(card.facts, name).value is None for name in MORE_TO_SHOW)
     assert EXTRAS_MISSED in card.problems
-    assert "and 13 more facts couldn't be filled" in EXTRAS_MISSED
+    assert "and 11 more facts couldn't be filled" in EXTRAS_MISSED

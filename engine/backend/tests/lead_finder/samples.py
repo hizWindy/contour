@@ -333,12 +333,10 @@ def make_facts(**changes: Any) -> CompanyFacts:
         summary="Acme's Melbourne lease ends in 2028 and it is looking for a bigger office.",
         who_they_are=sample_who_they_are(),
         # PLAN-V34 T6-1: no note says any of these, so they are not known
-        tenant_advisor_firm=fact(None),
-        project_manager_firm=fact(None),
+        tender_firm=fact(None),
         sublease=fact(None),
         building=fact(None),
-        green_rating=fact(None),
-        green_goal=fact(None),
+        green=fact(None),
         insolvency_notice=fact(None),
         opening_line="Congratulations on the growth. Is a new office on the cards?",
     )
