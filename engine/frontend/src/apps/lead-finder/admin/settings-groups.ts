@@ -12,7 +12,8 @@
  * at Al-khair's look), and how many companies My accounts' monthly scan keeps and checks the news
  * of for each person (T4-2). The scan's monthly limit is with the other US$ limits, in Money, and
  * so is Core Signal's monthly tracking's share of the month's credits (PLAN-V30 T2-3), beside the
- * share of the run cap for discovery.
+ * share of the run cap for discovery. Sources holds the newsletters' switch beside the lease
+ * list's (PLAN-V34 choices 20 and 23), and their daily limit is in Money too.
  * Deals (PLAN-V29 T5-5) holds the deal review's three: on or off, its day cap and how long a review
  * is reused. Reporting targets (PLAN-V30 choice 5) holds the BD and Sales targets, the BD team's
  * name in HubSpot and the forecast's stage weights, each TBC with Levi (L2). A target may be blank:
@@ -110,6 +111,7 @@ const GROUP_OF: Record<string, GroupId> = {
   slice_reserve_usd: 'money',
   discovery_share: 'money',
   coresignal_tracking_share: 'money', // PLAN-V30 T2-3: the tracking's share of Core Signal's month
+  newsletters_cap_usd: 'money', // PLAN-V34 choice 23: Claude's read of the headlines, a day
   claude_model: 'claude',
   claude_effort: 'claude',
   claude_effort_research: 'claude', // the blank effort of Research, Answer form and Why now
@@ -157,6 +159,7 @@ const GROUP_OF: Record<string, GroupId> = {
   arealytics_to_claude_ok: 'sources',
   tool_feeds_find_companies: 'sources', // PLAN-V27 choice 8: the tools' items as companies found
   lease_list_finds_companies: 'sources', // PLAN-V34 choice 20: the lease list's own switch
+  newsletters_find_companies: 'sources', // PLAN-V34 choice 23: the newsletters' growth companies
   call_notes_enabled: 'notes',
   call_notes_ai_enabled: 'notes',
   meeting_forms_enabled: 'notes',
