@@ -4,7 +4,8 @@
  *
  * - **Behind Levi's switch** (`CONTACTS_ON_CLICK_OK`): the tab shows these only while it is on, to
  *   someone who may click (never a Viewer). A button whose month's credits are used up, or whose
- *   service isn't connected, is off, and the list says why once.
+ *   service isn't connected, is off, and the list says why once. So is Get email for a company in
+ *   HubSpot, or that may be, until Levi's OK (the offer's `held_back`, asked for this lead).
  * - **Get email** shows the email Core Signal found, and how sure it is. **Get phone** says
  *   "Looking up…" until Signal Hire's answer comes, through a tab change too.
  * - **Save to HubSpot:** one click, then 5 seconds with Undo (`lib/hold.ts`, DESIGN.md "Actions and
@@ -37,6 +38,7 @@ import { Button } from '@/components/ui/button'
 import { HOLD_MS, runHold, type HoldTimer } from '@/lib/hold'
 import { toastProblem } from '@/lib/problems'
 import {
+  canAsk,
   emailSource,
   getWords,
   holdWords,
@@ -114,7 +116,7 @@ export function PersonContacts({
               type="button"
               variant="outline"
               size="sm"
-              disabled={emailBusy || offer.email.used_up || !offer.email.set_up}
+              disabled={emailBusy || !canAsk(offer.email)}
               onClick={() => {
                 getEmail.mutate(variables, { onError: toastProblem })
               }}
@@ -127,7 +129,7 @@ export function PersonContacts({
               type="button"
               variant="outline"
               size="sm"
-              disabled={phoneBusy || offer.phone.used_up || !offer.phone.set_up}
+              disabled={phoneBusy || !canAsk(offer.phone)}
               onClick={() => {
                 askPhone.mutate(variables, { onError: toastProblem })
               }}

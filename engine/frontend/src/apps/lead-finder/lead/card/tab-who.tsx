@@ -104,8 +104,9 @@ function TenderFirm({ lead }: { lead: LeadDetail }) {
 function WhoToCall({ lead }: { lead: LeadDetail }) {
   const people = peopleToCall(lead)
   // Get email, Get phone and Save to HubSpot: only while Levi's switch is on, for someone who may
-  // click. A failed read shows no buttons.
-  const offer = useContactsOffer().data
+  // click. Asked for this lead, so Get email can say why it is off for it. A failed read shows no
+  // buttons.
+  const offer = useContactsOffer(lead.id).data
   const mayClick = offer?.on === true && offer.can_click ? offer : null
   const canSave = useCanWrite('lead_finder.send_to_hubspot')
   const inHubSpot = companyInHubSpot(lead)

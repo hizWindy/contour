@@ -30,13 +30,27 @@ function offWords(kind: ContactKind, price: ContactPrice): string | null {
 }
 
 /**
- * The lines under the list: why a button is off, said once for everyone. `canSave`: the person
- * may send to HubSpot, so Save to HubSpot's wait concerns them.
+ * Whether a kind's button works on this lead: set up, with credits left, and not held back (Get
+ * email for a company in HubSpot, or that may be, until Levi's OK).
+ */
+export function canAsk(price: ContactPrice): boolean {
+  return price.set_up && !price.used_up && !price.held_back
+}
+
+/**
+ * The lines under the list: why a button is off, said once. A kind the server holds back for this
+ * lead says why in its own words. `canSave`: the person may send to HubSpot, so Save to HubSpot's
+ * wait concerns them.
  */
 export function offerNotes(offer: ContactsOffer, canSave: boolean): string[] {
-  const notes = [offWords('email', offer.email), offWords('phone', offer.phone)]
+  const notes = [
+    offWords('email', offer.email),
+    offer.email.held_back,
+    offWords('phone', offer.phone),
+    offer.phone.held_back,
+  ]
   if (canSave && offer.save.waiting_for) notes.push(`Save to HubSpot: ${offer.save.waiting_for}`)
-  return notes.filter((note): note is string => note !== null)
+  return notes.filter((note): note is string => typeof note === 'string' && note !== '')
 }
 
 /** Where an email came from, and how sure Core Signal is: "Core Signal, 95%". */

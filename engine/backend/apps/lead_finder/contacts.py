@@ -5,9 +5,12 @@ The person is a row of the card's Who to call (apps/lead_finder/people.py), name
 never a name or an id taken from the request. The card gives what the services need: the name,
 the job title, the company's website, and each service's own id for the person. core/contacts
 does the rest of Get email and Get phone: the switch (`contacts_on_click_ok`, checked first), the
-month's cap, the click log and the call. Save to HubSpot is core/hubspot/contacts.py's, behind
-the same switch, for a lead whose company is in HubSpot. This module reads the card and turns
-their refusals into plain words.
+month's cap, the click log and the call. Get email asks Core Signal's privacy rule first
+(core/coresignal/privacy.py, through `kept_from_core_signal`): a lead whose company is in our
+HubSpot copy, or may be, is refused before a click is booked, while HubSpot companies may not go
+to Core Signal (PLAN-V29's L5, open with Levi), and the offer says why under the list. Save to
+HubSpot is core/hubspot/contacts.py's, behind the same switch, for a lead whose company is in
+HubSpot. This module reads the card and turns their refusals into plain words.
 
 **Never kept:** the email and the phone are in the answer to the person who asked, and in HubSpot
 once they save the person, and nowhere else. Not in the database, a log line, the click log or a
@@ -25,6 +28,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder import lead_store
+from apps.lead_finder.context import Origin
+from apps.lead_finder.coresignal_company import kept_from_core_signal
 from apps.lead_finder.people import KEY_CHARS, Person
 from apps.lead_finder.schemas import LeadDetail
 from core.api.errors import Problem
@@ -58,6 +63,13 @@ PERSON_KEY: Final = rf"^[0-9a-f]{{{KEY_CHARS}}}$"
 # read by, so a found email or phone can always be saved. HubSpot checks the rest. The values are
 # never echoed back in an error (the 422 answer names the field only).
 HUBSPOT_NOT_CONNECTED: Final = "HubSpot isn't connected yet. Ask an admin."
+# Get email for a lead the privacy rule keeps from Core Signal (PLAN-V29's L5): the refusal's
+# title and detail, and both as the offer's one line under the list
+EMAIL_HELD_BACK_TITLE: Final = "Get email can't be used for this company yet"
+EMAIL_HELD_BACK: Final = (
+    "It is in HubSpot, or may be, and HubSpot companies go to Core Signal only after Levi's OK."
+)
+EMAIL_HELD_BACK_NOTE: Final = f"{EMAIL_HELD_BACK_TITLE}. {EMAIL_HELD_BACK}"
 
 
 # --- What goes in and out ------------------------------------------------------------------------
@@ -85,6 +97,13 @@ class ContactPrice(OutModel):
     set_up: bool = Field(
         description="The service is set up here: its key, and for a phone the live site's "
         "address. Not set up: a click answers 503 `contacts_not_set_up`"
+    )
+    held_back: str | None = Field(
+        None,
+        description="Why this kind can't be asked for the lead the offer was asked for: one line "
+        "in plain words, said once under the list as it is. Get email for a company in HubSpot, "
+        "or that may be, while HubSpot companies don't go to Core Signal (a click answers 409 "
+        "`kept_from_core_signal`). Null when it can, and without a lead",
     )
 
 
@@ -252,6 +271,10 @@ def lookup_gone() -> Problem:
     )
 
 
+def email_held_back() -> Problem:
+    return Problem(409, EMAIL_HELD_BACK_TITLE, EMAIL_HELD_BACK, code="kept_from_core_signal")
+
+
 def send_company_first() -> Problem:
     return Problem(
         409,
@@ -281,19 +304,31 @@ async def offer(
     may_click: bool,
     may_send: bool,
     now: datetime,
+    lead_id: uuid.UUID | None = None,
 ) -> ContactsOffer:
     """Whether the buttons show, what they cost, whether this month's credits are used up, and
     whether Save to HubSpot can go. Free: one sum of our own click log a kind, and no outside
-    call. `may_send`: the person has the Send to HubSpot tick."""
+    call. `may_send`: the person has the Send to HubSpot tick. With `lead_id`, Get email says
+    whether Core Signal's privacy rule keeps that lead's company back: asked now, not at its
+    research, since a company can reach HubSpot after it. Raises 404 for a lead that isn't
+    there."""
     on = settings.contacts_on_click_ok
+    email_held: str | None = None
+    if lead_id is not None:
+        lead, _ = await _lead_on(session, lead_id)
+        if on and await _email_held_back(session, settings, lead):
+            email_held = EMAIL_HELD_BACK_NOTE
 
-    async def price(kind: ContactKind) -> ContactPrice:
+    async def price(kind: ContactKind, held_back: str | None = None) -> ContactPrice:
         used_up = await service.month_used_up(session, settings, kind, now)
         return ContactPrice(
-            credits=service.PRICES[kind], used_up=used_up, set_up=service.ready(settings, kind)
+            credits=service.PRICES[kind],
+            used_up=used_up,
+            set_up=service.ready(settings, kind),
+            held_back=held_back,
         )
 
-    email, phone = await price("email"), await price("phone")
+    email, phone = await price("email", email_held), await price("phone")
     if session.in_transaction():
         await session.rollback()  # a read only: ends the transaction
     waiting_for: str | None = None
@@ -313,35 +348,67 @@ async def offer(
 
 @dataclass(frozen=True)
 class OnLead:
-    """The person on a lead, with the company's name and website, and the company in HubSpot."""
+    """A lead's company as the buttons need it: its name and website, the company in HubSpot, and
+    what Core Signal's privacy rule asks."""
 
     company: str
     website: str | None
-    person: Person
     hubspot_id: str | None  # None until the company is in HubSpot (a maybe isn't)
     hubspot_name: str | None
+    origin: Origin
+    match_id: str | None  # the match's HubSpot id, a maybe's too: the privacy rule's
+    maybe: bool  # the match is unsure (`possible_match`)
 
 
-async def _person_on(session: AsyncSession, lead_id: uuid.UUID, key: str) -> OnLead:
-    """The person on the lead with this key. Ends the read's transaction, so no database
-    connection waits while a service is asked."""
+async def _lead_on(session: AsyncSession, lead_id: uuid.UUID) -> tuple[OnLead, LeadDetail]:
+    """The lead's company, and its card. Ends the read's transaction, so no database connection
+    waits while a service is asked."""
     detail: LeadDetail | None = await lead_store.get_detail(session, lead_id)
     if session.in_transaction():
         await session.rollback()  # a read only
     if detail is None:
         raise lead_not_found()
+    match = detail.hubspot
+    maybe = match.status == "possible_match"
+    in_hubspot = bool(match.hubspot_id) and not maybe
+    lead = OnLead(
+        detail.company,
+        detail.people_website,
+        match.hubspot_id if in_hubspot else None,
+        match.name if in_hubspot else None,
+        detail.origin,
+        match.hubspot_id or None,
+        maybe,
+    )
+    return lead, detail
+
+
+async def _person_on(session: AsyncSession, lead_id: uuid.UUID, key: str) -> tuple[OnLead, Person]:
+    """The lead's company, and the person on it with this key."""
+    lead, detail = await _lead_on(session, lead_id)
     person = detail.person_for(key)
     if person is None:
         raise person_not_found()
-    match = detail.hubspot
-    in_hubspot = bool(match.hubspot_id) and match.status != "possible_match"
-    return OnLead(
-        detail.company,
-        detail.people_website,
-        person,
-        match.hubspot_id if in_hubspot else None,
-        match.name if in_hubspot else None,
+    return lead, person
+
+
+async def _email_held_back(session: AsyncSession, settings: Settings, lead: OnLead) -> bool:
+    """Whether Core Signal's privacy rule keeps this lead's company back (core/coresignal/
+    privacy.py): it came from HubSpot, has a HubSpot id, its website is a HubSpot company's in our
+    copy, or the match is a maybe, while HubSpot companies may not go (PLAN-V29's L5). Free: one
+    query, whose transaction ends here. It fails closed: when it can't be checked, it is held
+    back."""
+    held = await kept_from_core_signal(
+        session,
+        settings,
+        origin=lead.origin,
+        hubspot_id=lead.match_id,
+        website=lead.website,
+        maybe=lead.maybe,
     )
+    if session.in_transaction():
+        await session.rollback()  # a read only
+    return held
 
 
 async def get_email(
@@ -354,10 +421,13 @@ async def get_email(
     user_id: uuid.UUID | None,
     now: datetime,
 ) -> EmailOut:
-    """One person's work email, on a click (PLAN-V34 T5-3). Never kept."""
+    """One person's work email, on a click (PLAN-V34 T5-3). Never kept. A company Core Signal's
+    privacy rule keeps back is refused (409 `kept_from_core_signal`) before the click is booked,
+    so nothing is sent and nothing is paid."""
     _on(settings)
-    found_on = await _person_on(session, lead_id, key)
-    person = found_on.person
+    found_on, person = await _person_on(session, lead_id, key)
+    if await _email_held_back(session, settings, found_on):
+        raise email_held_back()
     if person.coresignal_id is None and not found_on.website:
         raise cant_look_up("email")
     asker = service.Asker(user_id, APP, str(lead_id), found_on.company)
@@ -394,8 +464,8 @@ async def ask_phone(
 ) -> PhoneLookupOut:
     """Asks for one person's phone, on a click (PLAN-V34 T5-3): the answer comes later."""
     _on(settings)
-    found_on = await _person_on(session, lead_id, key)
-    person_id = found_on.person.signalhire_id
+    found_on, person = await _person_on(session, lead_id, key)
+    person_id = person.signalhire_id
     if person_id is None:
         raise cant_look_up("phone")
     asker = service.Asker(user_id, APP, str(lead_id), found_on.company)
@@ -425,12 +495,12 @@ async def save_to_hubspot(
     and job title come from the card, the email and the phone from the request, and those two
     go to HubSpot only."""
     _on(settings)
-    found_on = await _person_on(session, lead_id, body.person)
+    found_on, on_card = await _person_on(session, lead_id, body.person)
     if found_on.hubspot_id is None or not found_on.hubspot_id.strip().isdigit():
         raise send_company_first()
     person = NewContact(
-        name=found_on.person.name,
-        title=found_on.person.title,
+        name=on_card.name,
+        title=on_card.title,
         email=body.email,
         phone=body.phone,
     )

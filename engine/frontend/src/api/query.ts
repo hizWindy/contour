@@ -171,7 +171,9 @@ export const queryKeys = {
    */
   leadContacts: {
     all: ['lead-contacts'] as const,
-    offer: () => ['lead-contacts', 'offer'] as const,
+    /** Every lead's offer: a click changes this month's credits for all of them. */
+    offers: () => ['lead-contacts', 'offer'] as const,
+    offer: (leadId: string) => ['lead-contacts', 'offer', leadId] as const,
     found: (leadId: string, person: string) => ['lead-contacts', 'found', leadId, person] as const,
     phone: (requestId: string) => ['lead-contacts', 'phone', requestId] as const,
   },

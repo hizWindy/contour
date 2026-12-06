@@ -23,7 +23,13 @@ Every caller that sends a company's website, or Core Signal's own id for it, ask
 - the monthly tracking (core/coresignal/tracking.py), for its whole list at once (the Lead
   Finder marks a lead whose match is still a maybe as a HubSpot company);
 - the check script (`lead-finder coresignal-check`, core/coresignal/probe.py `refuse_hubspot`):
-  a website typed at the laptop that is a HubSpot company's is refused before anything is sent.
+  a website typed at the laptop that is a HubSpot company's is refused before anything is sent;
+- Get email on the lead card (PLAN-V34 T5-3, apps/lead_finder/contacts.py, through
+  `kept_from_core_signal`, with the lead's origin, HubSpot id, website and maybe): asked before
+  the click is booked, so a HubSpot company's lead answers 409 `kept_from_core_signal` with
+  nothing sent, booked or paid. Its offer asks too, when the card opens, since a company can reach
+  HubSpot after its research, and says why under Who to call. So until L5 is answered, Get email
+  works only for a lead that isn't a HubSpot company.
 
 Reading what is saved (a snapshot, a saved copy) sends nothing, so it is never held back.
 """

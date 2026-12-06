@@ -4,7 +4,7 @@
  * - one list, a row a person, with the name, job title, source and since when, and Talk to first
  *   at the top;
  * - Get email and Get phone show only while the switch is on, for someone who may click, each with
- *   its price, and the list says once why one is off;
+ *   its price, and the list says once why one is off (Get email for a company in HubSpot too);
  * - Get phone says "Looking up…" until Signal Hire's answer comes;
  * - Save to HubSpot holds 5 seconds with Undo (Esc too), then sends once, and says "Send the
  *   company first" until the company is in HubSpot;
@@ -32,8 +32,8 @@ function offer(changes: Partial<ContactsOffer> = {}): ContactsOffer {
   return {
     on: true,
     can_click: true,
-    email: { credits: 10, used_up: false, set_up: true },
-    phone: { credits: 1, used_up: false, set_up: true },
+    email: { credits: 10, used_up: false, set_up: true, held_back: null },
+    phone: { credits: 1, used_up: false, set_up: true, held_back: null },
     save: { can_save: true, waiting_for: null },
     ...changes,
   }
@@ -119,7 +119,7 @@ describe('Who to call (PLAN-V34 T5-5)', () => {
 
   it('shows each button with its price while the switch is on, and says once why one is off', async () => {
     renderWho(fullLead(), {
-      [OFFER]: offer({ phone: { credits: 1, used_up: true, set_up: true } }),
+      [OFFER]: offer({ phone: { credits: 1, used_up: true, set_up: true, held_back: null } }),
     })
 
     const jo = await row('Jo Sample')
@@ -152,6 +152,31 @@ describe('Who to call (PLAN-V34 T5-5)', () => {
     const stored = JSON.stringify({ ...window.localStorage, ...window.sessionStorage })
     expect(stored).not.toContain(EMAIL)
     expect(window.location.href).not.toContain(EMAIL)
+  })
+
+  it('keeps Get email off for a company in HubSpot, and says why once', async () => {
+    const heldBack =
+      "Get email can't be used for this company yet. It is in HubSpot, or may be, and HubSpot " +
+      "companies go to Core Signal only after Levi's OK."
+    const { calls } = renderWho(fullLead(), {
+      [OFFER]: offer({
+        email: { credits: 10, used_up: false, set_up: true, held_back: heldBack },
+      }),
+    })
+    const pat = await row('Pat Example')
+    expect(
+      await within(pat).findByRole('button', { name: 'Get email · 10 credits' }),
+    ).toBeDisabled()
+    expect(within(pat).getByRole('button', { name: 'Get phone · 1 credit' })).toBeEnabled()
+    expect(
+      within(await row('Jo Sample')).getByRole('button', { name: /^Get email/ }),
+    ).toBeDisabled()
+    expect(screen.getAllByText(heldBack)).toHaveLength(1)
+    // The offer is asked for this lead, since a company can reach HubSpot after its research.
+    expect(calls.filter((call) => call.path === OFFER).map((call) => call.search)).toContain(
+      `?lead_id=${FULL_LEAD_ID}`,
+    )
+    expect(posts(calls, '/contacts/email')).toEqual([])
   })
 
   it('says "Looking up…" until Signal Hire answers with the phone', async () => {
