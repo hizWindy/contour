@@ -67,7 +67,7 @@ From `engine/frontend/`:
 | A deal's page (PLAN-V32 T2-4, T2-6): at most 1,300px tall at 1280 by 800, its parts side by side at 1280 and 1440, and stacked in order on a phone, in Chromium with the tests' sample deal and no backend | `node scripts/deal-page.js` |
 | A Research report (PLAN-V32 T3-4, T3-6): at most 1,400px tall at 1280 by 800, and nothing sideways or cut off on a phone, in Chromium with made-up reports and no backend | `node scripts/report-height.js` |
 | The side menu's gaps (PLAN-V33 T1-2): every row 2px from the next with a mouse and 4px on touch, open and folded, and each row takes its own clicks, in Chromium with made-up data and no backend | `node scripts/menu-gaps.js` |
-| Today as a bento (PLAN-V33 T4-5): the tiles in order, nothing sideways or cut off, Next up's main button in view without a scroll, and a task's panel beside the tiles, at 1440 by 900, 1280 by 800 and 390 by 844, in Chromium on Melbourne time with made-up data and no backend | `node scripts/today-page.js` |
+| Today as a bento (PLAN-V33 T4-5): the tiles in order, nothing sideways or cut off, Next up's main button in view without a scroll (above Speak on a phone), and a task's panel beside the tiles, at 1440 by 900, 1280 by 800, 390 by 844, 375 by 667 and 360 by 740, and with a long task, in Chromium on Melbourne time with made-up data and no backend | `node scripts/today-page.js` |
 | The phone Home (PLAN-V33 T5-5): Home, Today, a company page and Start at 390 by 844 with touch (nothing sideways, nothing at the bottom covers a control, every tap target at least 44px, Back closes each sheet), then no phone part at 1440, 1280, 768 and 640px, in Chromium with made-up data and no backend (`SHOTS=1` saves screenshots, `API_LOG=1` lists the mocked requests; not `DEBUG=1`, which makes Tailwind's Vite plugin print its timings) | `node scripts/phone-home.js` |
 | The Tasks page (PLAN-V33 T3-4): the groups' order, nothing sideways or cut off, the panel's width and place, and 44px controls on a phone, at 1440 by 900, 1280 by 800 and 390 by 844, in Chromium with made-up tasks and no backend (`SHOTS=1` saves screenshots) | `node scripts/tasks-page.js` |
 
@@ -208,7 +208,8 @@ frontend/
                        bottom-sheet/ is a phone's sheet from the bottom (PLAN-V33 T5-3): Back closes
                        it (back-step.ts), and a part that leaves in code uses useLeaveSheet()
   src/lib/             small shared code; use-bar-room.ts is a page's own bottom bar and the room
-                       the toasts and the phone's Menu keep above it (PLAN-V33 T5-4)
+                       the toasts and the phone's Menu keep above it (PLAN-V33 T5-4); use-minute.ts
+                       is a minute clock, so Next up's list changes with the time on Today and Home
   src/apps/assistant/  the Assistant (Today, Tasks, Meetings and Call logs; paths.ts has their
                        addresses; tabs.tsx makes them tabs on a phone, PLAN-V33 T4-5): today/ (the
                        bento, PLAN-V33 Part 4: index.tsx, a file for each tile (next-up.tsx,
