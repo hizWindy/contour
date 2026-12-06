@@ -40,7 +40,12 @@ pytestmark = pytest.mark.integration
 
 Factory = async_sessionmaker[AsyncSession]
 MEL = ZoneInfo("Australia/Melbourne")
-SOURCE_KEYS = ("sources.property_daily.feed", "sources.property_daily.lease_endings")
+# Property Daily's two jobs (PLAN-V16 T2-7) and the newsletters' read (PLAN-V34 T3-2), all off
+SOURCE_KEYS = (
+    "sources.property_daily.feed",
+    "sources.property_daily.lease_endings",
+    "sources.newsletters.read",
+)
 TRACKING = "core.coresignal_tracking"  # PLAN-V30 T2-3: Core Signal's monthly tracking, off
 NOW = datetime(2026, 11, 4, 9, 0, tzinfo=UTC)  # Wednesday 4 Nov, 8:00 pm in Melbourne
 FORTNIGHTLY = Cadence(every=2, unit="weeks", weekday=0, at=time(7, 0))  # every 2 weeks, Monday 7:00
@@ -210,6 +215,7 @@ async def test_the_two_defaults_are_made_once(session_factory: Factory) -> None:
         "core.hubspot_sync",
         "core.sign_in_records",  # PLAN-V26 T3-4
         "lead_finder.discovery",
+        "sources.newsletters.read",  # PLAN-V34 T3-2
         "sources.property_daily.feed",
         "sources.property_daily.lease_endings",
     ]
@@ -585,7 +591,7 @@ def test_the_core_offers_the_hubspot_sync_on_by_default_every_day_at_6am() -> No
     assert (records.key, records.project) == (SIGN_IN_RECORDS, "core")
     assert records.default is not None and records.default.enabled
     assert records.default.cadence == Cadence(every=1, unit="days", at=time(5, 0))
-    # Property Daily's two jobs (PLAN-V16 T2-7) are there too, and off.
+    # Property Daily's two jobs (PLAN-V16 T2-7) and the newsletters' (PLAN-V34) are there, off.
     assert [source.key for source in source_jobs] == list(SOURCE_KEYS)
     assert all(source.default and not source.default.enabled for source in source_jobs)
     assert job.default is not None

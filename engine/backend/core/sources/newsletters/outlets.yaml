@@ -1,0 +1,32 @@
+# The newsletters the Lead Finder reads by RSS (PLAN-V34 T3-2, choices 21 and 22).
+#
+# Each outlet has:
+#   id:     a short name of our own, in lower case (letters, digits and _)
+#   name:   the outlet's name as it writes it
+#   kind:   national, city, growth, trade or property. Property news only marks companies past
+#           the lead stage: it brings no company into a run (choice 24).
+#   covers: the city (for a city outlet) or the industry (for a trade outlet) it covers. Empty:
+#           all of Australia.
+#   rss:    its RSS or Atom address, https only. Empty until it is known (TBC).
+#   terms:  the page of its terms of use. Empty until they are read (TBC).
+#   on:     false until Al-khair has read its terms and checked its name against our HubSpot copy
+#           (S1, A3). An outlet that is on needs both rss and terms.
+#
+# Switching an outlet on is a commit at the laptop. The backend reads this file when the job
+# starts, and the tests check it.
+
+outlets:
+  - id: startup_daily
+    name: Startup Daily
+    kind: growth
+    covers:
+    rss: # TBC (A3)
+    terms: # TBC (A3)
+    on: false
+  - id: smartcompany
+    name: SmartCompany
+    kind: growth
+    covers:
+    rss: # TBC (A3)
+    terms: # TBC (A3)
+    on: false
