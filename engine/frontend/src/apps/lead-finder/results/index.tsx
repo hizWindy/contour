@@ -275,6 +275,11 @@ function ResultsContent() {
   }
 
   const page: LeadPage | undefined = leads.data
+  // A lead's row in the list, by its name: where the keyboard goes as the side panel closes.
+  const rowOf = (leadId: string): HTMLElement | null =>
+    document.querySelector<HTMLElement>(
+      `[data-row-id="${CSS.escape(leadId)}"] [data-slot="row-name"]`,
+    )
   // A Delete in the side panel takes the lead's row away: the next row becomes the active one (the
   // one before, when it was the last), and the keyboard goes to its name once the panel has closed.
   const leadDeleted = (leadId: string): HTMLElement | null => {
@@ -282,10 +287,7 @@ function ResultsContent() {
     const at = rows.findIndex((row) => row.id === leadId)
     const next = at === -1 ? undefined : (rows[at + 1] ?? rows[at - 1])
     setActive(next?.id ?? null)
-    if (!next) return null
-    return document.querySelector<HTMLElement>(
-      `[data-row-id="${CSS.escape(next.id)}"] [data-slot="row-name"]`,
-    )
+    return next ? rowOf(next.id) : null
   }
 
   // The review page: one run's leads, with tick boxes (PLAN-V9 C3). The ticks stay while you page
@@ -573,6 +575,7 @@ function ResultsContent() {
         onOpenFullPage={openFullPage}
         rows={page?.items}
         onDeleted={leadDeleted}
+        rowOf={rowOf}
       />
     </>
   )

@@ -443,6 +443,33 @@ describe('the results page', () => {
     expect(address().has('lead')).toBe(false)
   })
 
+  it("gives the focus back to the lead's row as the side panel closes (PLAN-V34 T6-4)", async () => {
+    mockApi()
+    const { user } = renderResults()
+    const table = await screen.findByRole('table', { name: 'Leads' })
+    await within(table).findByText('Basalt Mining')
+    const name = (company: string) => within(table).getByRole('button', { name: company })
+    const closed = async (): Promise<void> => {
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      })
+    }
+
+    // J picks the row and Enter opens it, with nothing focused before: then Esc.
+    await user.keyboard('jj{Enter}')
+    await screen.findByRole('dialog', { name: 'Basalt Mining' })
+    await user.keyboard('{Escape}')
+    await closed()
+    expect(name('Basalt Mining')).toHaveFocus()
+
+    // A click on another row's name, then the panel's close button.
+    await user.click(name('Acme Software'))
+    const panel = await screen.findByRole('dialog', { name: 'Acme Software' })
+    await user.click(within(panel).getByRole('button', { name: 'Close' }))
+    await closed()
+    expect(name('Acme Software')).toHaveFocus()
+  })
+
   it('after a Delete in the side panel, makes the next row active, with the keyboard on it', async () => {
     mockApi()
     const { user } = renderResults()
