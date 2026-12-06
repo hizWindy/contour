@@ -56,6 +56,7 @@ describe('the Admin tabs', () => {
       'Memory',
       'HubSpot',
       'Sources',
+      'Newsletters', // PLAN-V34 T3-4
       'People',
       'Data', // PLAN-V26 T4-1
       'Settings',

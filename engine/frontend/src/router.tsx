@@ -110,6 +110,7 @@ export const routes: RouteObject[] = [
           adminTab('memory', () => import('@/apps/lead-finder/admin/memory')),
           adminTab('hubspot', () => import('@/apps/lead-finder/admin/hubspot')),
           adminTab('sources', () => import('@/apps/lead-finder/admin/sources')),
+          adminTab('newsletters', () => import('@/apps/lead-finder/admin/newsletters')),
           adminTab('people', () => import('@/apps/lead-finder/admin/people')),
           {
             // One person's Activity, opened from the People table (PLAN-V26 T3-3).
