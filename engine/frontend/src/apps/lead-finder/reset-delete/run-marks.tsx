@@ -4,14 +4,18 @@
  * with Restore for admins (they alone see deleted runs). Plain outline badges with an icon and a
  * word, as Scheduled is: colour is saved for results.
  *
- * In a table row, Restore stops the row's own click, which would open the run.
+ * In a table row, Restore stops the row's own click, which would open the run. It sends once at a
+ * time (`useOnce`), and its mark goes once it is done, so the focus goes to `focusAfter`.
  */
-import { RotateCcw, Trash2, Undo2 } from 'lucide-react'
+import { RotateCcw, Undo2 } from 'lucide-react'
 import type { Run } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import type { FocusTargets } from './focus'
+import { DeletedMark } from './lead-marks'
 import { useRunActions } from './use-actions'
-import { DELETED, resetLabel, RESTORE, restoreDeletedLabel, restoreResetLabel } from './words'
+import { useOnce } from './use-once'
+import { resetLabel, RESTORE, restoreDeletedLabel, restoreResetLabel } from './words'
 
 /** Stops the row's own click (which opens the run) when a button in it is pressed. */
 function stop(event: { stopPropagation: () => void }): void {
@@ -27,23 +31,23 @@ export function ResetMark({ at, by }: { at: string; by?: string | null }) {
   )
 }
 
-export function DeletedMark() {
-  return (
-    <Badge variant="outline">
-      <Trash2 aria-hidden="true" />
-      {DELETED}
-    </Badge>
-  )
-}
-
 /** Restore, named for what it brings back, so a list of them reads apart. */
-function RestoreButton({ label, onRestore }: { label: string; onRestore: () => void }) {
+function RestoreButton({
+  label,
+  busy,
+  onRestore,
+}: {
+  label: string
+  busy: boolean
+  onRestore: () => void
+}) {
   return (
     <Button
       type="button"
       variant="outline"
       size="sm"
       aria-label={label}
+      disabled={busy}
       onClick={(event) => {
         stop(event)
         onRestore()
@@ -65,14 +69,18 @@ export function RunMarks({
   name,
   canChange,
   canRestoreDeleted,
+  focusAfter,
 }: {
   run: Pick<Run, 'id' | 'reset_at' | 'reset_by_name' | 'deleted_at'>
   /** How the Restore buttons name the run, like "the run of 6 Dec, 9:14 am". */
   name: string
   canChange: boolean
   canRestoreDeleted: boolean
+  /** Where the focus goes after a Restore, as its button goes: the row's run. */
+  focusAfter?: FocusTargets
 }) {
   const actions = useRunActions()
+  const once = useOnce()
   if (!run.reset_at && !run.deleted_at) return null
   return (
     <span className="flex flex-wrap items-center gap-2">
@@ -82,8 +90,9 @@ export function RunMarks({
           {canRestoreDeleted ? (
             <RestoreButton
               label={restoreDeletedLabel(name)}
+              busy={once.busy}
               onRestore={() => {
-                actions.restore([run.id])
+                once.run(() => actions.restore([run.id]), focusAfter)
               }}
             />
           ) : null}
@@ -95,8 +104,9 @@ export function RunMarks({
           {canChange ? (
             <RestoreButton
               label={restoreResetLabel(name)}
+              busy={once.busy}
               onRestore={() => {
-                actions.restoreReset([run.id])
+                once.run(() => actions.restoreReset([run.id]), focusAfter)
               }}
             />
           ) : null}

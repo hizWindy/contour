@@ -9,7 +9,7 @@
  * A test lead says "Reset" or "Test set", and a deleted one (admins, with Show deleted) says
  * "Deleted", with Restore; it can't be ticked (PLAN-V34 choices 8, 10 and 13).
  */
-import { useContext } from 'react'
+import { useContext, useRef } from 'react'
 import type { LeadRow } from '@/api/types'
 import { SourceMark } from '@/components/source-mark'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -128,10 +128,13 @@ export function CompanyName({
   deletedAt?: string | null
   origin: LeadRow['origin']
 }) {
+  // An admin's Restore goes with its mark: the focus stays on the lead, by its name.
+  const nameButton = useRef<HTMLButtonElement>(null)
   return (
     <span className="flex min-w-0 flex-col">
       <span className="flex items-center gap-2">
         <button
+          ref={nameButton}
           type="button"
           data-slot="row-name"
           className="min-w-0 truncate rounded-sm text-left font-semibold underline-offset-4 hover:underline"
@@ -140,7 +143,9 @@ export function CompanyName({
         </button>
         <TestLeadMark isTest={isTest} resetAt={resetAt} />
       </span>
-      {deletedAt ? <DeletedLeadMark leadId={id} name={name} /> : null}
+      {deletedAt ? (
+        <DeletedLeadMark leadId={id} name={name} focusAfter={() => [nameButton.current]} />
+      ) : null}
       <span className="flex min-w-0 items-center gap-x-2">
         <SourceMark origin={origin} />
         {/* On a phone the score and city columns are hidden, so they sit under the name. */}

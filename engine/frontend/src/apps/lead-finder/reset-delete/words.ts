@@ -177,8 +177,16 @@ export function resetToast(done: ResetDone): string {
   return `${head} ${leads}`
 }
 
-/** "Restored 12 leads. 1 stayed a test lead, because its company has a newer lead." */
-export function restoredResetToast(back: ResetBack): string {
+/**
+ * "Restored 12 leads. 1 stayed a test lead, because its company has a newer lead." `asked`: how
+ * many runs were to be restored. None was: someone restored it first (the T1-6 check).
+ */
+export function restoredResetToast(back: ResetBack, asked = 1): string {
+  if (back.runs === 0) {
+    return asked === 1
+      ? "Nothing changed: this run isn't reset any more."
+      : "Nothing changed: these runs aren't reset any more."
+  }
   const head =
     back.restored > 0
       ? `Restored ${pluralise(back.restored, 'lead')}.`
@@ -315,6 +323,9 @@ export const TEST_LEADS_HIDDEN =
 
 /** A deleted run, for someone who isn't an admin. */
 export const ASK_AN_ADMIN = 'Only an admin can restore it.'
+
+/** A deleted run's list of companies, for someone who isn't an admin: its leads aren't listed. */
+export const DELETED_LEADS_HIDDEN = 'Its leads are in the recycle bin with it.'
 
 // --- Test spend (choice 3) ----------------------------------------------------------------------
 

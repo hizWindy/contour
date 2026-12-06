@@ -204,6 +204,13 @@ describe('Reset and Delete’s words (PLAN-V34 "Words on screen")', () => {
     expect(restoredResetToast({ runs: 1, restored: 10, stayed_test: 2 })).toBe(
       'Restored 10 leads. 2 stayed test leads, because their companies have newer leads.',
     )
+    // The T1-6 check: someone restored it first, so this Restore found nothing to do.
+    expect(restoredResetToast({ runs: 0, restored: 0, stayed_test: 0 })).toBe(
+      "Nothing changed: this run isn't reset any more.",
+    )
+    expect(restoredResetToast({ runs: 0, restored: 0, stayed_test: 0 }, 2)).toBe(
+      "Nothing changed: these runs aren't reset any more.",
+    )
   })
 
   it('the labels, and choice 11’s words', () => {

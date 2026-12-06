@@ -6,6 +6,10 @@
  * The Reset box and the runs' Delete box read their numbers from a preview each time they open, and
  * their button waits for it. The leads' Delete box counts from the ticked rows, which carry their
  * status. Each box ends with choice 11's three lines: what Reject, Reset and Delete are each for.
+ *
+ * Each box is opened in code, so it gives the focus back itself (`useBoxFocus`): to the button that
+ * opened it after Cancel or Esc, and after its change to `focusAfter`, the place the change is seen
+ * (the T1-6 check found the focus on the page's body after each).
  */
 import { RotateCcw, Trash2 } from 'lucide-react'
 import { useDeletePreview, useResetPreview } from '@/api/hooks/reset-delete'
@@ -21,6 +25,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { useBoxFocus, type FocusTargets } from './focus'
 import { useLeadActions, useRunActions } from './use-actions'
 import {
   CANCEL,
@@ -64,6 +69,8 @@ interface RunBoxProps {
   onOpenChange: (open: boolean) => void
   /** After the change is made: clear the ticks. */
   onDone?: () => void
+  /** Where the focus goes after the change and after its Undo, best first. Else the opener. */
+  focusAfter?: FocusTargets
 }
 
 /** Lines of numbers, or their skeleton while the preview is on its way. */
@@ -82,13 +89,14 @@ function Numbers({ lines }: { lines: string[] | null }) {
 }
 
 /** "Reset this run?", with choice 4's numbers, "Reset run" and "Cancel". */
-export function ResetBox({ runIds, open, onOpenChange, onDone }: RunBoxProps) {
+export function ResetBox({ runIds, open, onOpenChange, onDone, focusAfter }: RunBoxProps) {
   const preview = useResetPreview(runIds, open)
   const actions = useRunActions()
+  const focus = useBoxFocus(open, focusAfter)
   const data = preview.data
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={focus.onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{resetTitle(runIds.length)}</AlertDialogTitle>
           <Numbers lines={data ? resetNumbers(data) : preview.error ? [] : null} />
@@ -106,7 +114,7 @@ export function ResetBox({ runIds, open, onOpenChange, onDone }: RunBoxProps) {
           <AlertDialogAction
             disabled={!data || data.runs === 0}
             onClick={() => {
-              actions.reset(runIds, onDone)
+              focus.changed(actions.reset(runIds, onDone, focusAfter))
             }}
           >
             <RotateCcw aria-hidden="true" />
@@ -119,14 +127,15 @@ export function ResetBox({ runIds, open, onOpenChange, onDone }: RunBoxProps) {
 }
 
 /** "Delete this run and its 14 leads?", with the recycle bin's words, "Delete run" and "Cancel". */
-export function DeleteRunsBox({ runIds, open, onOpenChange, onDone }: RunBoxProps) {
+export function DeleteRunsBox({ runIds, open, onOpenChange, onDone, focusAfter }: RunBoxProps) {
   const preview = useDeletePreview(runIds, open)
   const actions = useRunActions()
+  const focus = useBoxFocus(open, focusAfter)
   const data = preview.data
   const count = runIds.length
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={focus.onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{deleteRunsTitle(count, data?.leads)}</AlertDialogTitle>
           <Numbers lines={data ? deleteRunsNumbers(data, count) : preview.error ? [] : null} />
@@ -144,7 +153,7 @@ export function DeleteRunsBox({ runIds, open, onOpenChange, onDone }: RunBoxProp
           <AlertDialogAction
             disabled={!data || data.runs === 0}
             onClick={() => {
-              actions.remove(runIds, onDone)
+              focus.changed(actions.remove(runIds, onDone, focusAfter))
             }}
           >
             <Trash2 aria-hidden="true" />
@@ -163,6 +172,7 @@ export function DeleteLeadsBox({
   open,
   onOpenChange,
   onDone,
+  focusAfter,
 }: {
   leadIds: readonly string[]
   /** How many of the ticked leads were sent to HubSpot: they stay there. */
@@ -170,12 +180,15 @@ export function DeleteLeadsBox({
   open: boolean
   onOpenChange: (open: boolean) => void
   onDone?: () => void
+  /** Where the focus goes after the Delete, best first. Else the opener. */
+  focusAfter?: FocusTargets
 }) {
   const actions = useLeadActions()
+  const focus = useBoxFocus(open, focusAfter)
   const count = leadIds.length
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={focus.onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{deleteLeadsTitle(count)}</AlertDialogTitle>
           <Numbers
@@ -188,6 +201,7 @@ export function DeleteLeadsBox({
           <AlertDialogAction
             onClick={() => {
               actions.remove(leadIds, onDone)
+              focus.changed()
             }}
           >
             <Trash2 aria-hidden="true" />

@@ -3,13 +3,16 @@
  * "Reset" for a reset run's lead, "Test set" for the test set's, and "Deleted" with Restore for an
  * admin. Plain outline badges with an icon and a word, as Scheduled is: colour is saved for results.
  *
- * In a table row, Restore stops the row's own click, which would open the lead.
+ * In a table row, Restore stops the row's own click, which would open the lead. It sends once at a
+ * time (`useOnce`), and its mark goes once it is done, so the focus goes to `focusAfter`.
  */
 import { FlaskConical, RotateCcw, Trash2, Undo2 } from 'lucide-react'
 import { useCanWrite, useIsAdmin } from '@/auth/can'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import type { FocusTargets } from './focus'
 import { useLeadActions } from './use-actions'
+import { useOnce } from './use-once'
 import {
   DELETED,
   RESET_LEAD,
@@ -51,7 +54,10 @@ function stop(event: { stopPropagation: () => void }): void {
   event.stopPropagation()
 }
 
-/** "Deleted" alone, as the lead card's header shows it: the card has no Restore. */
+/**
+ * "Deleted" alone: the lead card's header, a deleted run's leads on its page (the card and that
+ * list have no Restore), and a deleted run's mark on the Runs page.
+ */
 export function DeletedMark() {
   return (
     <Badge variant="outline">
@@ -62,11 +68,21 @@ export function DeletedMark() {
 }
 
 /** "Deleted", and for an admin who may change the results, Restore. */
-export function DeletedLeadMark({ leadId, name }: { leadId: string; name: string }) {
+export function DeletedLeadMark({
+  leadId,
+  name,
+  focusAfter,
+}: {
+  leadId: string
+  name: string
+  /** Where the focus goes after Restore, as its button goes: the lead's name. */
+  focusAfter?: FocusTargets
+}) {
   const isAdmin = useIsAdmin()
   const canChange = useCanWrite('lead_finder.results')
   const canRestore = isAdmin && canChange
   const actions = useLeadActions()
+  const once = useOnce()
   return (
     <span className="flex flex-wrap items-center gap-2">
       <DeletedMark />
@@ -76,9 +92,10 @@ export function DeletedLeadMark({ leadId, name }: { leadId: string; name: string
           variant="outline"
           size="sm"
           aria-label={restoreDeletedLabel(name)}
+          disabled={once.busy}
           onClick={(event) => {
             stop(event)
-            actions.restore([leadId])
+            once.run(() => actions.restore([leadId]), focusAfter)
           }}
           onKeyDown={stop}
         >

@@ -6,6 +6,9 @@
  *
  * Each change waits on its own answer (`mutateAsync`), as `use-mark.ts` does, so an Undo still
  * works after its rows have left the page. `onDone` runs once the change is made, to clear ticks.
+ * A run's change and a Restore give back their answer's promise, which never fails (a refusal is
+ * its toast), so a button can wait for it (`useOnce`). A run's Undo keeps the focus on `focus`'s
+ * first target while it is drawn, as the toast goes (`keepFocus`).
  */
 import { toast } from 'sonner'
 import {
@@ -30,16 +33,24 @@ import {
   runsRestoredToast,
   UNDO,
 } from './words'
+import { keepFocus, type FocusTargets } from './focus'
 
 type Ids = readonly string[]
 
 export interface RunActions {
-  reset: (runIds: Ids, onDone?: () => void) => void
-  restoreReset: (runIds: Ids) => void
-  remove: (runIds: Ids, onDone?: () => void) => void
-  restore: (runIds: Ids) => void
+  /** `focus`: where the focus goes after the toast's Undo, best first. */
+  reset: (runIds: Ids, onDone?: () => void, focus?: FocusTargets) => Promise<void>
+  restoreReset: (runIds: Ids) => Promise<void>
+  remove: (runIds: Ids, onDone?: () => void, focus?: FocusTargets) => Promise<void>
+  restore: (runIds: Ids) => Promise<void>
   /** True while one of them is on its way. */
   pending: boolean
+}
+
+/** The toast's Undo: a refusal in its own words (a late one, or someone else's), and the focus kept. */
+function undoing(change: Promise<unknown>, focus?: FocusTargets): void {
+  if (focus) keepFocus(focus, change)
+  void change.catch(toastProblem)
 }
 
 export function useRunActions(): RunActions {
@@ -50,8 +61,8 @@ export function useRunActions(): RunActions {
   const undoRemove = useUndoDeleteRuns()
   const restore = useRestoreRuns()
   return {
-    reset: (runIds, onDone) => {
-      void reset.mutateAsync(runIds).then((done) => {
+    reset: (runIds, onDone, focus) =>
+      reset.mutateAsync(runIds).then((done) => {
         onDone?.()
         const at = done.reset_at
         toast(resetToast(done), {
@@ -59,22 +70,18 @@ export function useRunActions(): RunActions {
             ? {
                 label: UNDO,
                 onClick: () => {
-                  void undoReset
-                    .mutateAsync({ runIds: done.run_ids, resetAt: at })
-                    .catch(toastProblem)
+                  undoing(undoReset.mutateAsync({ runIds: done.run_ids, resetAt: at }), focus)
                 },
               }
             : undefined,
         })
-      }, toastProblem)
-    },
-    restoreReset: (runIds) => {
-      void restoreReset.mutateAsync(runIds).then((back) => {
-        toast(restoredResetToast(back))
-      }, toastProblem)
-    },
-    remove: (runIds, onDone) => {
-      void remove.mutateAsync(runIds).then((done) => {
+      }, toastProblem),
+    restoreReset: (runIds) =>
+      restoreReset.mutateAsync(runIds).then((back) => {
+        toast(restoredResetToast(back, runIds.length))
+      }, toastProblem),
+    remove: (runIds, onDone, focus) =>
+      remove.mutateAsync(runIds).then((done) => {
         onDone?.()
         const at = done.deleted_at
         toast(runsDeletedToast(done), {
@@ -82,27 +89,23 @@ export function useRunActions(): RunActions {
             ? {
                 label: UNDO,
                 onClick: () => {
-                  void undoRemove
-                    .mutateAsync({ runIds: done.run_ids, deletedAt: at })
-                    .catch(toastProblem)
+                  undoing(undoRemove.mutateAsync({ runIds: done.run_ids, deletedAt: at }), focus)
                 },
               }
             : undefined,
         })
-      }, toastProblem)
-    },
-    restore: (runIds) => {
-      void restore.mutateAsync(runIds).then((back) => {
+      }, toastProblem),
+    restore: (runIds) =>
+      restore.mutateAsync(runIds).then((back) => {
         toast(runsRestoredToast(back))
-      }, toastProblem)
-    },
+      }, toastProblem),
     pending: reset.isPending || restoreReset.isPending || remove.isPending || restore.isPending,
   }
 }
 
 export interface LeadActions {
   remove: (leadIds: Ids, onDone?: () => void) => void
-  restore: (leadIds: Ids) => void
+  restore: (leadIds: Ids) => Promise<void>
   pending: boolean
 }
 
@@ -135,11 +138,10 @@ export function useLeadActions(): LeadActions {
         })
       }, toastProblem)
     },
-    restore: (leadIds) => {
-      void restore.mutateAsync(leadIds).then((back) => {
+    restore: (leadIds) =>
+      restore.mutateAsync(leadIds).then((back) => {
         toast(leadsRestoredToast(back))
-      }, toastProblem)
-    },
+      }, toastProblem),
     pending: remove.isPending || restore.isPending,
   }
 }
