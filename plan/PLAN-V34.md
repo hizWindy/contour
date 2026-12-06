@@ -17,7 +17,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v34`. 
 - **Status:** written on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`befb5bd6`, PLAN-V33 built). Being built by a cloud session since 6 Dec 2026.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V33. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 0 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
+- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 2 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Lead Finder improvements wanted (6 Dec)" (items 1 to 11) and "The lead card: Option 3, a key numbers strip and question tabs";
@@ -577,11 +577,13 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v34` f
   - **Done when** tests with the fake Claude show `user_location` on every web search: the country only for the national run, and the city, state and time zone for Perth. The web fetch tool doesn't get it.
 - [ ] **T2-2. The words Australian news uses.** (`apps/lead_finder/rules/queries.yaml`, the rules model in `rules.py`, `steps/discover.py` and `research.py`.) Choices 15 and 16. The `rule-change` skill.
   - **Done when:** the skill's free checks pass, each sign still makes one request, and the month-words switch fills the searches both ways. The paid comparison waits for M1.
-- [ ] **T2-3. Ten more industries.** (`queries.yaml`, `rules.py`'s `INDUSTRIES_MAX`, `params.py`, and the Start page's industry list.) Choices 17 and 18. The `rule-change` skill.
+  - **Done on 6 Dec 2026** (`484c57b`, `babcf6e`, `96481da`; joined in `2e3cc60`). The month words are `month_words` in `queries.yaml`, on by default. The paid comparison waits for M1.
+- [x] **T2-3. Ten more industries.** (`queries.yaml`, `rules.py`'s `INDUSTRIES_MAX`, `params.py`, and the Start page's industry list.) Choices 17 and 18. The `rule-change` skill.
   - The priority sectors in `criteria.yaml` don't change. The first six new industries fit sectors already there (financial and corporate services, professional services, and technology). A company the last four find scores by the sectors already there, as today, until Levi answers L2.
   - Count a scheduled run's requests in each place with 15 industries, against its room (about 100), and write the numbers in the Log.
   - **Done when:** the rules load with 15 industries, the Start page lists them in order, a manual run with all 15 ticked warns and cuts from the end as today, and the Log has the counts.
-- [ ] **T2-4. What found each lead, and the search report.** (`core/db/migrations/versions/0042_v34_found_by.py`, `tables.py`, `steps/graph.py`, `steps/discover.py`, and a new free script, `uv run engine searches report`.) Choice 19.
+  - **Done on 6 Dec 2026** (`2d88a3b`, `96481da`; joined in `2e3cc60`). The counts are in the Log. The Start page needed no change: it lists the run options in order.
+- [x] **T2-4. What found each lead, and the search report.** (`core/db/migrations/versions/0042_v34_found_by.py`, `tables.py`, `steps/graph.py`, `steps/discover.py`, and a new free script, `uv run engine searches report`.) Choice 19.
   - Each new lead keeps `found_by`. Old leads keep it empty.
   - The report covers the last 30 days (or the days asked for). For each sign or industry and place: the requests, companies found, good leads, cost, and cost per good lead. Then the share of pages read that are Australian (an address ending in `.au`; the rest are "not sure").
   - It also counts the companies left out, by reason, from the runs' feeds. That gives PLAN-V27 S2 its script.
@@ -767,3 +769,15 @@ The build doesn't wait for these. Each step uses the answer that is there when i
     - C (`plan-v34-c`): Australia for every web search (T2-1) and the lease list's own switch (T3-1).
     - Then Part 2's and Part 3's migrations and the newsletters (T2-4, T3-2, T3-3), Part 1's screens once A is joined, and Parts 5 and 6 once the card is joined.
   - **S1 and S2** wait for Al-khair and Levi.
+- 6 Dec 2026, **the search's words and ten more industries (lane R), joined into `plan-v34`** (`2e3cc60`).
+  - **T2-2:** 74 find searches (73 before; the tenant advisor sign gained a third) use choice 15's words, like "weighing a move", "to create 200 jobs", "Asia Pacific headquarters", "capital raising placement", "eyeing a new HQ sqm", "shortlisted" and "under one roof". "outgrowing its head office reviewing options", "appoints tenant representative" and "plans to double staff" are gone. The check searches didn't change. Each sign is still one request with at most 3 searches inside it.
+  - **Month words:** `month_words` in `queries.yaml`, on by default. Off, the searches carry no month and no year. Changing it changes the rules version, so a run's saved version shows which way it searched.
+  - **T2-3:** 15 industries, in choice 17's order: energy_transition, defence, critical_minerals, engineering_services, technology, insurance_finance, professional_services, ai_data, cyber_security, data_centres, fintech_payments, clinical_medtech, shared_services, major_projects, mets. `INDUSTRIES_MAX` is 15. The last four have no sector, so they add no priority sector (L2). Levi's question is in `LEVI.md`, and `Criteria_v2.md` section 12 has a "What changed on 6 Dec" table.
+  - **The counts (free arithmetic from the code's defaults):**
+    - A US$150 run gives discovery US$60, room for 100 requests at the US$0.60 hold.
+    - Each of the 6 places: 8 signs and 15 industries make 23 requests (13 before), so 77 spare and none cut. All six on: 138 requests a round (78 before), 60 more every 2 weeks, up to US$36 at the hold.
+    - What a run limit keeps: US$34.50 or more, all 15; US$30, 12; US$25, 8; US$20, 5; US$12, none; under US$12 the run doesn't start, as before.
+    - **A5:** at its own US$150 cap no scheduled run cuts. But the city runs share the round budget (`lead_finder_round_cap_usd`, US$150). With all six on, the fifth run would get about US$30 and keep 12 industries, and the sixth little or nothing (a city run costs about US$25 to US$30, TBC). Before this plan cuts started below US$19.50; now below US$34.50. Al-khair's choice: raise the round budget (its ceiling is US$200) or accept the cut. Today all six schedules are off.
+  - **Decided in the lane (TBC):** with month words off nothing takes the month's place; fintech is filed under Technology; the ten new industries' words and roles are a first draft; "fit-out" is in the lease-renewal search only.
+  - **For the screens:** the Start page's list is 3 times longer (8 rows, 15 on a phone). The ten more could fold away (TBC at the look).
+  - **Checks:** ruff and mypy clean (696 files); fast tests 5,075 passed and 45 skipped; the contract gate passed; rejudge on 8 made-up leads changed none. Lead Finder integration tests: 401 passed, 12 skipped, and 115 failed, all for the missing memory model (the machine). The paid test set waits for M1.
