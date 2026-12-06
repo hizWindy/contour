@@ -237,6 +237,7 @@ ROUTES = [
     ("GET", f"{LF}/contacts"),
     ("POST", f"{LF}/leads/{{lead_id}}/contacts/email"),
     ("POST", f"{LF}/leads/{{lead_id}}/contacts/phone"),
+    ("POST", f"{LF}/leads/{{lead_id}}/contacts/hubspot"),  # Save to HubSpot (PLAN-V34 T5-4)
     ("GET", f"{LF}/contacts/phone/{{request_id}}"),
     ("GET", f"{LF}/review/{{run_id}}"),
     ("POST", f"{LF}/review/status"),

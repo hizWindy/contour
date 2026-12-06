@@ -2083,8 +2083,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Whether Get email and Get phone show, and what they cost
-         * @description For the lead card's Who to call (PLAN-V34 T5-3). `on` is the switch (Levi's OK): off, the buttons don't show. `can_click` is on, for someone who may click (not a Viewer). Each kind has its price in credits, whether this month's credits are used up (a cap of 0, the default, is always used up) and whether it is set up here. Free: no outside call.
+         * Whether Get email, Get phone and Save to HubSpot show, and what they cost
+         * @description For the lead card's Who to call (PLAN-V34 T5-3 and T5-4). `on` is the switch (Levi's OK): off, the buttons don't show. `can_click` is on, for someone who may click (not a Viewer). Each kind has its price in credits, whether this month's credits are used up (a cap of 0, the default, is always used up) and whether it is set up here. `save` says whether Save to HubSpot can go now, or what it waits for. Free: no outside call.
          */
         get: operations["get_contacts_offer"];
         put?: never;
@@ -2310,6 +2310,26 @@ export interface paths {
          * @description Asks Core Signal's Contact Enrichment for the work email of one person on the lead's `people` list (`person`: the row's `key`), with its confidence. Costs 10 credits when Core Signal answers, found or not. The email is in this answer only: never kept, logged or sent to Claude. The click log keeps who asked, when, the company, the kind and the credits. 403 `contacts_off` while the switch is off; `viewer_read_only` for a Viewer. 404 `lead_not_found`, `person_not_found`. 409 `cant_look_up` without the company's website or Core Signal's record of the person. 429 `credits_used_up` past this month's cap (0, the default, means off). 502 `lookup_failed` when Core Signal didn't answer well. 503 `contacts_not_set_up` without Core Signal's key.
          */
         post: operations["post_email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lead-finder/leads/{lead_id}/contacts/hubspot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save to HubSpot: one person, as a contact linked to the lead's company
+         * @description Makes a contact in HubSpot with the person's name and job title (from the card) and the `email` and `phone` Get email and Get phone found (at least one), linked to the lead's company (PLAN-V34 T5-4). If HubSpot has the email already, that contact is linked instead and left as it was (`already_in_hubspot`). The website holds the click 5 seconds with Undo, then calls this once. Each save is one row in the HubSpot writes log; the email and the phone go to HubSpot only, never kept or logged here. A save HubSpot refuses or doesn't answer comes back `failed` or `uncertain` with plain words. 403 `contacts_off`, `viewer_read_only`. 404 `lead_not_found`, `person_not_found`. 409 `send_company_first` while the company isn't in HubSpot (a possible match isn't), `hubspot_write_off` while writing to HubSpot is off (nothing is sent), `hubspot_contacts_missing` while the key can't write contacts. 422 without an email or a phone. 503 `hubspot_key_missing`, `hubspot_unavailable`.
+         */
+        post: operations["post_save_to_hubspot"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6708,8 +6728,58 @@ export interface components {
             used_up: boolean;
         };
         /**
+         * ContactSaveOut
+         * @description How a Save to HubSpot went. Each save is one row in the HubSpot writes log.
+         */
+        ContactSaveOut: {
+            /**
+             * Contact Url
+             * @description The contact's page in HubSpot, when HubSpot's answer had it
+             */
+            contact_url: string | null;
+            /**
+             * Detail
+             * @description Why it failed or is uncertain, in plain words
+             */
+            detail: string | null;
+            /**
+             * Outcome
+             * @description saved (a new contact, linked to the company), already_in_hubspot (HubSpot had the email: that contact is linked to the company and left as it was), failed (saving again is safe) or uncertain (HubSpot didn't answer: check HubSpot before saving again)
+             * @enum {string}
+             */
+            outcome: "saved" | "already_in_hubspot" | "failed" | "uncertain";
+            /**
+             * Write Id
+             * Format: uuid
+             * @description Its row in the HubSpot writes log
+             */
+            write_id: string;
+        };
+        /**
+         * ContactToSave
+         * @description Save to HubSpot: the person on the lead's Who to call, with the email and the phone Get
+         *     email and Get phone found. They go to HubSpot and are never kept here.
+         */
+        ContactToSave: {
+            /**
+             * Email
+             * @description The work email Get email found. Sent to HubSpot only: never kept or logged
+             */
+            email?: string | null;
+            /**
+             * Person
+             * @description The person's `key` on the lead's `people` list
+             */
+            person: string;
+            /**
+             * Phone
+             * @description The phone Get phone found. Sent to HubSpot only: never kept or logged
+             */
+            phone?: string | null;
+        };
+        /**
          * ContactsOffer
-         * @description Whether Get email and Get phone show, and what they cost.
+         * @description Whether Get email, Get phone and Save to HubSpot show, and what they cost.
          */
         ContactsOffer: {
             /**
@@ -6720,10 +6790,11 @@ export interface components {
             email: components["schemas"]["ContactPrice"];
             /**
              * On
-             * @description Get email and Get phone are switched on (Levi's OK). Off: the buttons don't show, and their routes answer 403 `contacts_off`
+             * @description Get email, Get phone and Save to HubSpot are switched on (Levi's OK). Off: the buttons don't show, and their routes answer 403 `contacts_off`
              */
             on: boolean;
             phone: components["schemas"]["ContactPrice"];
+            save: components["schemas"]["SaveOffer"];
         };
         /**
          * CoreSignalOffice
@@ -15015,6 +15086,22 @@ export interface components {
             /** Runs */
             runs: number;
         };
+        /**
+         * SaveOffer
+         * @description Whether Save to HubSpot can go now (PLAN-V34 T5-4).
+         */
+        SaveOffer: {
+            /**
+             * Can Save
+             * @description On, you may send to HubSpot, HubSpot is connected and writing to it is switched on. The lead's company must be in HubSpot too, or the button says Send the company first
+             */
+            can_save: boolean;
+            /**
+             * Waiting For
+             * @description Why it can't go yet, in plain words, like Waiting for write access. Null when it can, or when it is off
+             */
+            waiting_for: string | null;
+        };
         /** ScheduleCheckOut */
         ScheduleCheckOut: {
             /** Enabled */
@@ -16506,7 +16593,7 @@ export interface components {
             status: "done" | "failed" | "uncertain" | "skipped";
             /**
              * Step
-             * @description company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again); due (a task moved to another day, PLAN-V33); fields (a deal's empty fields filled, PLAN-V29)
+             * @description company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again); due (a task moved to another day, PLAN-V33); fields (a deal's empty fields filled, PLAN-V29); contact (a new contact, linked to its company) or link (a contact HubSpot had, linked to the company: Already in HubSpot, PLAN-V34)
              * @example task:1
              */
             step: string;
@@ -18846,7 +18933,7 @@ export interface components {
             company_url: string | null;
             /**
              * Contact Id
-             * @description An activity's person in HubSpot
+             * @description An activity's person in HubSpot, or the contact HubSpot had already for a person saved
              */
             contact_id?: string | null;
             /**
@@ -18860,11 +18947,11 @@ export interface components {
             fields: components["schemas"]["FieldChange"][];
             /**
              * Kind
-             * @description company: the Lead Finder's send (a company, a note, a list). activity: a call, field changes, follow-up tasks and a note on one company (PLAN-V17). task: one task ticked done or opened again (PLAN-V22), or moved to another day (PLAN-V33). deal: a deal's empty fields filled (PLAN-V29)
+             * @description company: the Lead Finder's send (a company, a note, a list). activity: a call, field changes, follow-up tasks and a note on one company (PLAN-V17). task: one task ticked done or opened again (PLAN-V22), or moved to another day (PLAN-V33). deal: a deal's empty fields filled (PLAN-V29). contact: a person saved to HubSpot from a lead card and linked to its company (PLAN-V34)
              * @default company
              * @enum {string}
              */
-            kind: "company" | "activity" | "task" | "deal";
+            kind: "company" | "activity" | "task" | "deal" | "contact";
             /** List Id */
             list_id: string | null;
             /** List Name */
@@ -18889,6 +18976,11 @@ export interface components {
              * @description The rep's HubSpot owner id. null: HubSpot shows it as unassigned
              */
             owner_id?: string | null;
+            /**
+             * Person
+             * @description A person saved as a contact (PLAN-V34), in words: the name, the job title, and whether an email or a phone went with them. Never the email or the phone
+             */
+            person?: string | null;
             /**
              * Tasks
              * @description Each follow-up task in words: what, when it is due, and for whom
@@ -34799,6 +34891,131 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EmailOut"];
+                };
+            };
+            /** @description The request can't be understood */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not signed in (code `auth_required`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Blocked, or this isn't allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not possible in the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too much data */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A value in the request isn't valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationProblem"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Something went wrong */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not built yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description A part of the engine isn't available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    post_save_to_hubspot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactToSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactSaveOut"];
                 };
             };
             /** @description The request can't be understood */

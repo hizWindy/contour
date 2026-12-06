@@ -1,27 +1,34 @@
-"""Get email and Get phone for one person on a lead card (PLAN-V34 T5-3, choice 37).
+"""Get email, Get phone and Save to HubSpot for one person on a lead card (PLAN-V34 T5-3 and
+T5-4, choices 37 and 38).
 
 The person is a row of the card's Who to call (apps/lead_finder/people.py), named by its `key`:
 never a name or an id taken from the request. The card gives what the services need: the name,
-the company's website, and each service's own id for the person. core/contacts does the rest: the
-switch (`contacts_on_click_ok`, checked first), the month's cap, the click log and the call. This
-module reads the card and turns their refusals into plain words.
+the job title, the company's website, and each service's own id for the person. core/contacts
+does the rest of Get email and Get phone: the switch (`contacts_on_click_ok`, checked first), the
+month's cap, the click log and the call. Save to HubSpot is core/hubspot/contacts.py's, behind
+the same switch, for a lead whose company is in HubSpot. This module reads the card and turns
+their refusals into plain words.
 
-**Never kept:** the email and the phone are in the answer to the person who asked and nowhere
-else. Not in the database, a log line, the click log or a Claude request.
+**Never kept:** the email and the phone are in the answer to the person who asked, and in HubSpot
+once they save the person, and nowhere else. Not in the database, a log line, the click log or a
+Claude request.
 """
 
+import logging
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Final
+from typing import Final, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import FastAPI
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.lead_finder import lead_store
 from apps.lead_finder.people import KEY_CHARS, Person
 from apps.lead_finder.schemas import LeadDetail
 from core.api.errors import Problem
+from core.api.hubspot import KEY_MISSING, write_problem
 from core.api.models import OutModel
 from core.config import Settings
 from core.contacts import service
@@ -30,10 +37,21 @@ from core.contacts.inbox import PhoneInbox, PhoneState
 from core.contacts.models import ContactKind
 from core.coresignal.client import CoreSignal
 from core.coresignal.errors import CoreSignalError
+from core.hubspot.client import HubSpotError, HubSpotMissingScope
+from core.hubspot.connection import hubspot_set_up, open_hubspot
+from core.hubspot.contacts import NewContact, Outcome, save_contact
+from core.hubspot.writer import WRITE_OFF, WriteInProgress
 from core.signalhire.client import SignalHireError
+
+log = logging.getLogger(__name__)
 
 APP: Final = "lead_finder"
 PERSON_KEY: Final = rf"^[0-9a-f]{{{KEY_CHARS}}}$"
+# What Save to HubSpot takes: the shapes only, HubSpot checks the rest. The values are never
+# echoed back in an error (the 422 answer names the field only).
+EMAIL_SHAPE: Final = r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]+$"
+PHONE_SHAPE: Final = r"^\+?[0-9][0-9 ().-]{4,38}[0-9]$"
+HUBSPOT_NOT_CONNECTED: Final = "HubSpot isn't connected yet. Ask an admin."
 
 
 # --- What goes in and out ------------------------------------------------------------------------
@@ -64,16 +82,31 @@ class ContactPrice(OutModel):
     )
 
 
+class SaveOffer(OutModel):
+    """Whether Save to HubSpot can go now (PLAN-V34 T5-4)."""
+
+    can_save: bool = Field(
+        description="On, you may send to HubSpot, HubSpot is connected and writing to it is "
+        "switched on. The lead's company must be in HubSpot too, or the button says Send the "
+        "company first"
+    )
+    waiting_for: str | None = Field(
+        description="Why it can't go yet, in plain words, like Waiting for write access. Null "
+        "when it can, or when it is off"
+    )
+
+
 class ContactsOffer(OutModel):
-    """Whether Get email and Get phone show, and what they cost."""
+    """Whether Get email, Get phone and Save to HubSpot show, and what they cost."""
 
     on: bool = Field(
-        description="Get email and Get phone are switched on (Levi's OK). Off: the buttons "
-        "don't show, and their routes answer 403 `contacts_off`"
+        description="Get email, Get phone and Save to HubSpot are switched on (Levi's OK). Off: "
+        "the buttons don't show, and their routes answer 403 `contacts_off`"
     )
     can_click: bool = Field(description="On, and you may click: a Viewer can't")
     email: ContactPrice
     phone: ContactPrice
+    save: SaveOffer
 
 
 class EmailOut(OutModel):
@@ -96,6 +129,46 @@ class PhoneLookupOut(OutModel):
         "failed"
     )
     phone: str | None = Field(description="The phone, once found. Never kept")
+
+
+class ContactToSave(PersonPick):
+    """Save to HubSpot: the person on the lead's Who to call, with the email and the phone Get
+    email and Get phone found. They go to HubSpot and are never kept here."""
+
+    email: str | None = Field(
+        None,
+        max_length=254,
+        pattern=EMAIL_SHAPE,
+        description="The work email Get email found. Sent to HubSpot only: never kept or logged",
+    )
+    phone: str | None = Field(
+        None,
+        max_length=40,
+        pattern=PHONE_SHAPE,
+        description="The phone Get phone found. Sent to HubSpot only: never kept or logged",
+    )
+
+    @model_validator(mode="after")
+    def _email_or_phone(self) -> Self:
+        if not self.email and not self.phone:
+            raise ValueError("Give the email or the phone a click found.")
+        return self
+
+
+class ContactSaveOut(OutModel):
+    """How a Save to HubSpot went. Each save is one row in the HubSpot writes log."""
+
+    outcome: Outcome = Field(
+        description="saved (a new contact, linked to the company), already_in_hubspot (HubSpot "
+        "had the email: that contact is linked to the company and left as it was), failed "
+        "(saving again is safe) or uncertain (HubSpot didn't answer: check HubSpot before "
+        "saving again)"
+    )
+    detail: str | None = Field(description="Why it failed or is uncertain, in plain words")
+    contact_url: str | None = Field(
+        description="The contact's page in HubSpot, when HubSpot's answer had it"
+    )
+    write_id: uuid.UUID = Field(description="Its row in the HubSpot writes log")
 
 
 # --- The words (PLAN-V15 "Words for errors") ----------------------------------------------------
@@ -165,14 +238,39 @@ def lookup_gone() -> Problem:
     )
 
 
+def send_company_first() -> Problem:
+    return Problem(
+        409,
+        "Send the company first",
+        "This company isn't in HubSpot yet. Send the lead to HubSpot, then save the person.",
+        code="send_company_first",
+    )
+
+
+def contacts_permission_missing() -> Problem:
+    return Problem(
+        409,
+        "HubSpot can't take people yet",
+        "The HubSpot key can't save people as contacts yet. Ask an admin.",
+        code="hubspot_contacts_missing",
+    )
+
+
 # --- The work ------------------------------------------------------------------------------------
 
 
 async def offer(
-    session: AsyncSession, settings: Settings, *, may_click: bool, now: datetime
+    session: AsyncSession,
+    app: FastAPI,
+    settings: Settings,
+    *,
+    may_click: bool,
+    may_send: bool,
+    now: datetime,
 ) -> ContactsOffer:
-    """Whether the buttons show, what they cost, and whether this month's credits are used up.
-    Free: one sum of our own click log a kind."""
+    """Whether the buttons show, what they cost, whether this month's credits are used up, and
+    whether Save to HubSpot can go. Free: one sum of our own click log a kind, and no outside
+    call. `may_send`: the person has the Send to HubSpot tick."""
     on = settings.contacts_on_click_ok
 
     async def price(kind: ContactKind) -> ContactPrice:
@@ -184,16 +282,30 @@ async def offer(
     email, phone = await price("email"), await price("phone")
     if session.in_transaction():
         await session.rollback()  # a read only: ends the transaction
-    return ContactsOffer(on=on, can_click=on and may_click, email=email, phone=phone)
+    waiting_for: str | None = None
+    if on and not hubspot_set_up(app):
+        waiting_for = HUBSPOT_NOT_CONNECTED
+    elif on and not settings.hubspot_write_enabled:
+        waiting_for = WRITE_OFF
+    can_save = on and may_click and may_send and waiting_for is None
+    return ContactsOffer(
+        on=on,
+        can_click=on and may_click,
+        email=email,
+        phone=phone,
+        save=SaveOffer(can_save=can_save, waiting_for=waiting_for),
+    )
 
 
 @dataclass(frozen=True)
 class OnLead:
-    """The person on a lead, with the company's name and website."""
+    """The person on a lead, with the company's name and website, and the company in HubSpot."""
 
     company: str
     website: str | None
     person: Person
+    hubspot_id: str | None  # None until the company is in HubSpot (a maybe isn't)
+    hubspot_name: str | None
 
 
 async def _person_on(session: AsyncSession, lead_id: uuid.UUID, key: str) -> OnLead:
@@ -207,7 +319,15 @@ async def _person_on(session: AsyncSession, lead_id: uuid.UUID, key: str) -> OnL
     person = detail.person_for(key)
     if person is None:
         raise person_not_found()
-    return OnLead(detail.company, detail.people_website, person)
+    match = detail.hubspot
+    in_hubspot = bool(match.hubspot_id) and match.status != "possible_match"
+    return OnLead(
+        detail.company,
+        detail.people_website,
+        person,
+        match.hubspot_id if in_hubspot else None,
+        match.name if in_hubspot else None,
+    )
 
 
 async def get_email(
@@ -276,6 +396,58 @@ async def ask_phone(
     except SignalHireError as error:
         raise lookup_failed(error.title, error.detail) from error
     return PhoneLookupOut(request_id=waiting.request_id, status=waiting.state, phone=None)
+
+
+async def save_to_hubspot(
+    session: AsyncSession,
+    app: FastAPI,
+    settings: Settings,
+    *,
+    lead_id: uuid.UUID,
+    body: ContactToSave,
+) -> ContactSaveOut:
+    """Saves one person on the lead to HubSpot as a contact, linked to the lead's company (PLAN-V34
+    T5-4). The website holds the click 5 seconds with Undo first, then calls this once. The name
+    and job title come from the card, the email and the phone from the request, and those two
+    go to HubSpot only."""
+    _on(settings)
+    found_on = await _person_on(session, lead_id, body.person)
+    if found_on.hubspot_id is None or not found_on.hubspot_id.strip().isdigit():
+        raise send_company_first()
+    person = NewContact(
+        name=found_on.person.name,
+        title=found_on.person.title,
+        email=body.email,
+        phone=body.phone,
+    )
+    try:
+        async with open_hubspot(app) as hubspot:
+            if hubspot is None:
+                raise KEY_MISSING
+            saved = await save_contact(
+                session,
+                hubspot,
+                app=APP,
+                ref=f"{lead_id}:{body.person}",
+                company_id=found_on.hubspot_id,
+                company_name=found_on.hubspot_name or found_on.company,
+                person=person,
+            )
+    except HubSpotMissingScope as error:
+        raise contacts_permission_missing() from error
+    except (WriteInProgress, HubSpotError) as error:
+        raise write_problem(error) from error
+    log.info(
+        "lead_contact_saved",
+        extra={"lead_id": str(lead_id), "write_id": str(saved.write.id), "outcome": saved.outcome},
+    )
+    step = saved.write.steps[0] if saved.write.steps else None
+    return ContactSaveOut(
+        outcome=saved.outcome,
+        detail=step.detail if step is not None and step.status != "done" else None,
+        contact_url=saved.contact_url,
+        write_id=saved.write.id,
+    )
 
 
 def phone_lookup(

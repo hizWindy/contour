@@ -15,9 +15,12 @@ from apps.lead_finder.jobs import JOBS
 from apps.lead_finder.rules import load_rules
 from apps.lead_finder.runs import RUN_KINDS
 from core.apps import AppSpec
-from core.hubspot.needs import HubSpotNeeds
+from core.hubspot.check import CONTACTS_WRITE_SCOPE
+from core.hubspot.needs import HubSpotNeeds, WritePart
 
-# What the Lead Finder uses HubSpot for (PLAN-V5, "What each project needs from HubSpot").
+# What the Lead Finder uses HubSpot for (PLAN-V5, "What each project needs from HubSpot"). Save to
+# HubSpot (PLAN-V34 T5-4) saves a person as a contact with the contacts write scope: a part of its
+# own, so sending leads never waits for it.
 HUBSPOT_NEEDS = HubSpotNeeds(
     read=(
         "crm.objects.companies.read",
@@ -30,8 +33,9 @@ HUBSPOT_NEEDS = HubSpotNeeds(
     uses=(
         "Reads companies, offices, deals and owners for the watchlist and the 'already in "
         "HubSpot' check. Sends a lead as a company (empty fields only), a note and the "
-        "'AI suggested' list."
+        "'AI suggested' list, and saves a person from a lead card as a contact."
     ),
+    parts=(WritePart(CONTACTS_WRITE_SCOPE, "Saving people as contacts"),),
 )
 
 APP = AppSpec(

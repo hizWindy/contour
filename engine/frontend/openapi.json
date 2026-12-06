@@ -7559,8 +7559,107 @@
         "title": "ContactPrice",
         "type": "object"
       },
+      "ContactSaveOut": {
+        "description": "How a Save to HubSpot went. Each save is one row in the HubSpot writes log.",
+        "properties": {
+          "contact_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The contact's page in HubSpot, when HubSpot's answer had it",
+            "title": "Contact Url"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed or is uncertain, in plain words",
+            "title": "Detail"
+          },
+          "outcome": {
+            "description": "saved (a new contact, linked to the company), already_in_hubspot (HubSpot had the email: that contact is linked to the company and left as it was), failed (saving again is safe) or uncertain (HubSpot didn't answer: check HubSpot before saving again)",
+            "enum": [
+              "saved",
+              "already_in_hubspot",
+              "failed",
+              "uncertain"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "write_id": {
+            "description": "Its row in the HubSpot writes log",
+            "format": "uuid",
+            "title": "Write Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "detail",
+          "contact_url",
+          "write_id"
+        ],
+        "title": "ContactSaveOut",
+        "type": "object"
+      },
+      "ContactToSave": {
+        "additionalProperties": false,
+        "description": "Save to HubSpot: the person on the lead's Who to call, with the email and the phone Get\nemail and Get phone found. They go to HubSpot and are never kept here.",
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "pattern": "^[^@\\s]{1,64}@[^@\\s]+\\.[^@\\s]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The work email Get email found. Sent to HubSpot only: never kept or logged",
+            "title": "Email"
+          },
+          "person": {
+            "description": "The person's `key` on the lead's `people` list",
+            "pattern": "^[0-9a-f]{16}$",
+            "title": "Person",
+            "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "pattern": "^\\+?[0-9][0-9 ().-]{4,38}[0-9]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The phone Get phone found. Sent to HubSpot only: never kept or logged",
+            "title": "Phone"
+          }
+        },
+        "required": [
+          "person"
+        ],
+        "title": "ContactToSave",
+        "type": "object"
+      },
       "ContactsOffer": {
-        "description": "Whether Get email and Get phone show, and what they cost.",
+        "description": "Whether Get email, Get phone and Save to HubSpot show, and what they cost.",
         "properties": {
           "can_click": {
             "description": "On, and you may click: a Viewer can't",
@@ -7571,19 +7670,23 @@
             "$ref": "#/components/schemas/ContactPrice"
           },
           "on": {
-            "description": "Get email and Get phone are switched on (Levi's OK). Off: the buttons don't show, and their routes answer 403 `contacts_off`",
+            "description": "Get email, Get phone and Save to HubSpot are switched on (Levi's OK). Off: the buttons don't show, and their routes answer 403 `contacts_off`",
             "title": "On",
             "type": "boolean"
           },
           "phone": {
             "$ref": "#/components/schemas/ContactPrice"
+          },
+          "save": {
+            "$ref": "#/components/schemas/SaveOffer"
           }
         },
         "required": [
           "on",
           "can_click",
           "email",
-          "phone"
+          "phone",
+          "save"
         ],
         "title": "ContactsOffer",
         "type": "object"
@@ -26108,6 +26211,34 @@
         "title": "RunSummaryDay",
         "type": "object"
       },
+      "SaveOffer": {
+        "description": "Whether Save to HubSpot can go now (PLAN-V34 T5-4).",
+        "properties": {
+          "can_save": {
+            "description": "On, you may send to HubSpot, HubSpot is connected and writing to it is switched on. The lead's company must be in HubSpot too, or the button says Send the company first",
+            "title": "Can Save",
+            "type": "boolean"
+          },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it can't go yet, in plain words, like Waiting for write access. Null when it can, or when it is off",
+            "title": "Waiting For"
+          }
+        },
+        "required": [
+          "can_save",
+          "waiting_for"
+        ],
+        "title": "SaveOffer",
+        "type": "object"
+      },
       "ScheduleCheckOut": {
         "properties": {
           "enabled": {
@@ -29354,11 +29485,11 @@
             "type": "string"
           },
           "step": {
-            "description": "company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again); due (a task moved to another day, PLAN-V33); fields (a deal's empty fields filled, PLAN-V29)",
+            "description": "company, note or list (the Lead Finder); call, fields, task:1, task:2 ..., note, meeting or fyi (an activity: fyi is the FYI task for the company's owner, made once the call is in HubSpot); status (a task ticked done or opened again); due (a task moved to another day, PLAN-V33); fields (a deal's empty fields filled, PLAN-V29); contact (a new contact, linked to its company) or link (a contact HubSpot had, linked to the company: Already in HubSpot, PLAN-V34)",
             "examples": [
               "task:1"
             ],
-            "pattern": "^(?:company|note|list|call|fields|task:[1-9][0-9]*|meeting|fyi|status|due)$",
+            "pattern": "^(?:company|note|list|call|fields|task:[1-9][0-9]*|meeting|fyi|status|due|contact|link)$",
             "title": "Step",
             "type": "string"
           }
@@ -34080,7 +34211,7 @@
                 "type": "null"
               }
             ],
-            "description": "An activity's person in HubSpot",
+            "description": "An activity's person in HubSpot, or the contact HubSpot had already for a person saved",
             "title": "Contact Id"
           },
           "deal_id": {
@@ -34115,12 +34246,13 @@
           },
           "kind": {
             "default": "company",
-            "description": "company: the Lead Finder's send (a company, a note, a list). activity: a call, field changes, follow-up tasks and a note on one company (PLAN-V17). task: one task ticked done or opened again (PLAN-V22), or moved to another day (PLAN-V33). deal: a deal's empty fields filled (PLAN-V29)",
+            "description": "company: the Lead Finder's send (a company, a note, a list). activity: a call, field changes, follow-up tasks and a note on one company (PLAN-V17). task: one task ticked done or opened again (PLAN-V22), or moved to another day (PLAN-V33). deal: a deal's empty fields filled (PLAN-V29). contact: a person saved to HubSpot from a lead card and linked to its company (PLAN-V34)",
             "enum": [
               "company",
               "activity",
               "task",
-              "deal"
+              "deal",
+              "contact"
             ],
             "title": "Kind",
             "type": "string"
@@ -34194,6 +34326,18 @@
             ],
             "description": "The rep's HubSpot owner id. null: HubSpot shows it as unassigned",
             "title": "Owner Id"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A person saved as a contact (PLAN-V34), in words: the name, the job title, and whether an email or a phone went with them. Never the email or the phone",
+            "title": "Person"
           },
           "tasks": {
             "description": "Each follow-up task in words: what, when it is due, and for whom",
@@ -52574,7 +52718,7 @@
     },
     "/lead-finder/contacts": {
       "get": {
-        "description": "For the lead card's Who to call (PLAN-V34 T5-3). `on` is the switch (Levi's OK): off, the buttons don't show. `can_click` is on, for someone who may click (not a Viewer). Each kind has its price in credits, whether this month's credits are used up (a cap of 0, the default, is always used up) and whether it is set up here. Free: no outside call.",
+        "description": "For the lead card's Who to call (PLAN-V34 T5-3 and T5-4). `on` is the switch (Levi's OK): off, the buttons don't show. `can_click` is on, for someone who may click (not a Viewer). Each kind has its price in credits, whether this month's credits are used up (a cap of 0, the default, is always used up) and whether it is set up here. `save` says whether Save to HubSpot can go now, or what it waits for. Free: no outside call.",
         "operationId": "get_contacts_offer",
         "responses": {
           "200": {
@@ -52703,7 +52847,7 @@
             "sessionCookie": []
           }
         ],
-        "summary": "Whether Get email and Get phone show, and what they cost",
+        "summary": "Whether Get email, Get phone and Save to HubSpot show, and what they cost",
         "tags": [
           "Lead Finder",
           "contacts"
@@ -57113,6 +57257,166 @@
           }
         ],
         "summary": "Get email: one person's work email, on a click",
+        "tags": [
+          "Lead Finder",
+          "contacts"
+        ]
+      }
+    },
+    "/lead-finder/leads/{lead_id}/contacts/hubspot": {
+      "post": {
+        "description": "Makes a contact in HubSpot with the person's name and job title (from the card) and the `email` and `phone` Get email and Get phone found (at least one), linked to the lead's company (PLAN-V34 T5-4). If HubSpot has the email already, that contact is linked instead and left as it was (`already_in_hubspot`). The website holds the click 5 seconds with Undo, then calls this once. Each save is one row in the HubSpot writes log; the email and the phone go to HubSpot only, never kept or logged here. A save HubSpot refuses or doesn't answer comes back `failed` or `uncertain` with plain words. 403 `contacts_off`, `viewer_read_only`. 404 `lead_not_found`, `person_not_found`. 409 `send_company_first` while the company isn't in HubSpot (a possible match isn't), `hubspot_write_off` while writing to HubSpot is off (nothing is sent), `hubspot_contacts_missing` while the key can't write contacts. 422 without an email or a phone. 503 `hubspot_key_missing`, `hubspot_unavailable`.",
+        "operationId": "post_save_to_hubspot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lead_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Lead Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContactToSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactSaveOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Save to HubSpot: one person, as a contact linked to the lead's company",
         "tags": [
           "Lead Finder",
           "contacts"

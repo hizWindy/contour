@@ -1,23 +1,33 @@
-"""Get email and Get phone on the lead card (PLAN-V34 T5-3, choice 37), under /lead-finder.
+"""Get email, Get phone and Save to HubSpot on the lead card (PLAN-V34 T5-3 and T5-4, choices 37
+and 38), under /lead-finder.
 
-Off until Levi says yes (`contacts_on_click_ok`, env-only): while it is off, every click and poll
-answers 403 `contacts_off`, and `GET /contacts` says `on: false`, so the buttons don't show. A
-click needs the Results tick with write (a Viewer gets 403 `viewer_read_only`). The person is a
-row key on the lead's `people` list, never a name or an id.
+Off until Levi says yes (`contacts_on_click_ok`, env-only): while it is off, every click, poll and
+save answers 403 `contacts_off`, and `GET /contacts` says `on: false`, so the buttons don't show.
+A click needs the Results tick with write, and a save the Send to HubSpot tick with write (a
+Viewer gets 403 `viewer_read_only`). The person is a row key on the lead's `people` list, never a
+name or an id.
 
-The work is in apps/lead_finder/contacts.py and core/contacts. The email and the phone are in the
-answers here and nowhere else: never kept, logged or sent to Claude.
+The work is in apps/lead_finder/contacts.py, core/contacts and core/hubspot/contacts.py. The email
+and the phone are in the answers here, and in HubSpot once a person is saved, and nowhere else:
+never kept, logged or sent to Claude.
 """
 
 import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Request, status
 
 from apps.lead_finder import contacts
-from apps.lead_finder.contacts import ContactsOffer, EmailOut, PersonPick, PhoneLookupOut
-from core.api.access import SignedInDep, need
+from apps.lead_finder.contacts import (
+    ContactSaveOut,
+    ContactsOffer,
+    ContactToSave,
+    EmailOut,
+    PersonPick,
+    PhoneLookupOut,
+)
+from core.api.access import SignedInDep, can_feature, need
 from core.api.deps import SessionDep, SettingsDep
 from core.api.signalhire import PhoneInboxDep
 from core.api.signin import NowDep
@@ -65,19 +75,27 @@ def _user_id(auth: SignedInDep) -> uuid.UUID | None:
     "/contacts",
     response_model=ContactsOffer,
     dependencies=[Depends(need("lead_finder.results"))],
-    summary="Whether Get email and Get phone show, and what they cost",
+    summary="Whether Get email, Get phone and Save to HubSpot show, and what they cost",
     description=(
-        "For the lead card's Who to call (PLAN-V34 T5-3). `on` is the switch (Levi's OK): off, "
-        "the buttons don't show. `can_click` is on, for someone who may click (not a Viewer). "
-        "Each kind has its price in credits, whether this month's credits are used up (a cap of "
-        "0, the default, is always used up) and whether it is set up here. Free: no outside call."
+        "For the lead card's Who to call (PLAN-V34 T5-3 and T5-4). `on` is the switch (Levi's "
+        "OK): off, the buttons don't show. `can_click` is on, for someone who may click (not a "
+        "Viewer). Each kind has its price in credits, whether this month's credits are used up "
+        "(a cap of 0, the default, is always used up) and whether it is set up here. `save` says "
+        "whether Save to HubSpot can go now, or what it waits for. Free: no outside call."
     ),
 )
 async def get_contacts_offer(
-    session: SessionDep, settings: SettingsDep, auth: SignedInDep, now: NowDep
+    request: Request, session: SessionDep, settings: SettingsDep, auth: SignedInDep, now: NowDep
 ) -> ContactsOffer:
     may_click = auth is None or not is_viewer(auth.user.role)
-    return await contacts.offer(session, settings, may_click=may_click, now=now)
+    return await contacts.offer(
+        session,
+        request.app,
+        settings,
+        may_click=may_click,
+        may_send=can_feature(auth, "lead_finder.send_to_hubspot"),
+        now=now,
+    )
 
 
 @router.post(
@@ -154,6 +172,38 @@ async def post_phone(
         key=body.person,
         user_id=_user_id(auth),
         now=now,
+    )
+
+
+@router.post(
+    "/leads/{lead_id}/contacts/hubspot",
+    response_model=ContactSaveOut,
+    dependencies=[Depends(need("lead_finder.send_to_hubspot", write=True))],
+    summary="Save to HubSpot: one person, as a contact linked to the lead's company",
+    description=(
+        "Makes a contact in HubSpot with the person's name and job title (from the card) and the "
+        "`email` and `phone` Get email and Get phone found (at least one), linked to the lead's "
+        "company (PLAN-V34 T5-4). If HubSpot has the email already, that contact is linked "
+        "instead and left as it was (`already_in_hubspot`). The website holds the click 5 "
+        "seconds with Undo, then calls this once. Each save is one row in the HubSpot writes log; "
+        "the email and the phone go to HubSpot only, never kept or logged here. A save HubSpot "
+        "refuses or doesn't answer comes back `failed` or `uncertain` with plain words. 403 "
+        "`contacts_off`, `viewer_read_only`. 404 `lead_not_found`, `person_not_found`. 409 "
+        "`send_company_first` while the company isn't in HubSpot (a possible match isn't), "
+        "`hubspot_write_off` while writing to HubSpot is off (nothing is sent), "
+        "`hubspot_contacts_missing` while the key can't write contacts. 422 without an email or "
+        "a phone. 503 `hubspot_key_missing`, `hubspot_unavailable`."
+    ),
+)
+async def post_save_to_hubspot(
+    request: Request,
+    lead_id: uuid.UUID,
+    body: ContactToSave,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> ContactSaveOut:
+    return await contacts.save_to_hubspot(
+        session, request.app, settings, lead_id=lead_id, body=body
     )
 
 

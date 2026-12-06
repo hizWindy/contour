@@ -2,7 +2,7 @@
 
 HubSpot has no call that lists a service key's scopes, so the check tries one small thing for
 each and reads the answer. The probes run at the same time (the client's pacer keeps to HubSpot's
-rate, 8 requests a second), so the whole check, 18 requests, takes 2 to 3 seconds (an estimate),
+rate, 8 requests a second), so the whole check, 19 requests, takes 2 to 3 seconds (an estimate),
 not one after another (PLAN-V13 T1-2: Admin's Health tab gives each check 5 seconds). Free, and it
 changes nothing:
 - a read scope: read one record of that kind. A "missing scopes" answer means no, and the detail
@@ -45,6 +45,17 @@ MISSING_DETAIL = "HubSpot said this permission is missing."
 # answer is right whatever the name turns out to be.
 ACTIVITY_WRITE_SCOPE = "crm.objects.contacts.write"
 ACTIVITY_WRITE_KINDS: tuple[WriteScopeProbe, ...] = ("calls", "notes", "tasks")
+# Saving a person as a contact (PLAN-V34 T5-4, choice 38): HubSpot's own name for writing
+# contacts. It is the same name as the activities' guess above, so one row of the check answers
+# for both, and its probe tries a contact too. The row's state stays the activities' own: call
+# notes wait while it says no, so a contact HubSpot refuses on its own never holds them up. The
+# row says so in its detail instead (`CONTACTS_REFUSED`), and Save to HubSpot probes the scope
+# itself before each save (core/hubspot/contacts.py).
+CONTACTS_WRITE_SCOPE = "crm.objects.contacts.write"
+CONTACTS_REFUSED = (
+    "HubSpot refused saving people as contacts, so Save to HubSpot on a lead card waits for it. "
+    "Calls, tasks and notes may be written."
+)
 # Filling a deal's empty fields from the Deals tab (PLAN-V29 T5-4, A4). The key lacked it on
 # 15 Nov 2026 (its probe answered 403).
 DEALS_WRITE_SCOPE = "crm.objects.deals.write"
@@ -56,6 +67,15 @@ class Probe:
     access: Access
     label: str  # what the scope lets us do, in plain words
     run: Callable[[HubSpot], Awaitable[object]]
+
+
+@dataclass(frozen=True)
+class WriteAnswer:
+    """A write probe's answer with words for the admin, when one part of the row answered
+    differently from the rest (PLAN-V34 T5-4: a contact HubSpot refuses on its own)."""
+
+    allowed: bool | None
+    detail: str | None = None
 
 
 async def _companies(hubspot: HubSpot) -> object:
@@ -94,15 +114,20 @@ async def _write(hubspot: HubSpot, what: WriteScopeProbe) -> bool | None:
     return await hubspot.probe_write_scope(what)
 
 
-async def _write_activities(hubspot: HubSpot) -> bool | None:
+async def _write_activities(hubspot: HubSpot) -> WriteAnswer:
     """Yes only when the key may write calls, notes and tasks; no when HubSpot refuses any one;
-    otherwise HubSpot's answers don't say."""
-    answers = await asyncio.gather(*(_write(hubspot, kind) for kind in ACTIVITY_WRITE_KINDS))
+    otherwise HubSpot's answers don't say. A contact is tried at the same time (PLAN-V34 T5-4): one
+    HubSpot refuses while the row is yes adds `CONTACTS_REFUSED`, and never changes the row's
+    state."""
+    kinds: tuple[WriteScopeProbe, ...] = (*ACTIVITY_WRITE_KINDS, "contacts")
+    *answers, contacts = await asyncio.gather(*(_write(hubspot, kind) for kind in kinds))
+    allowed: bool | None = None
     if all(answer is True for answer in answers):
-        return True
-    if any(answer is False for answer in answers):
-        return False
-    return None
+        allowed = True
+    elif any(answer is False for answer in answers):
+        allowed = False
+    refused = contacts is False and allowed is True
+    return WriteAnswer(allowed, CONTACTS_REFUSED if refused else None)
 
 
 PROBES: tuple[Probe, ...] = (
@@ -132,7 +157,7 @@ PROBES: tuple[Probe, ...] = (
     Probe(
         ACTIVITY_WRITE_SCOPE,
         "write",
-        "Log calls, tasks and notes (HubSpot's scope name TBC)",
+        "Log calls, tasks and notes, and save people as contacts (HubSpot's scope name TBC)",
         _write_activities,
     ),
 )
@@ -182,12 +207,16 @@ async def _probe(hubspot: HubSpot, probe: Probe) -> ScopeOut:
     except HubSpotError as error:
         state, detail = "unknown", f"{error.title}. {error.detail}"
     else:
+        note: str | None = None
+        if isinstance(answer, WriteAnswer):
+            note = answer.detail
+            answer = answer.allowed
         if probe.access == "read" or answer is True:
-            state = "yes"
+            state, detail = "yes", note
         elif answer is False:
-            state, detail = "no", MISSING_DETAIL
+            state, detail = "no", note or MISSING_DETAIL
         else:
-            state, detail = "unknown", "HubSpot's answer didn't say either way."
+            state, detail = "unknown", note or "HubSpot's answer didn't say either way."
     return ScopeOut(
         scope=probe.scope, access=probe.access, label=probe.label, state=state, detail=detail
     )

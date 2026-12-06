@@ -1,5 +1,6 @@
-"""PLAN-V34 T5-3 (choice 37): Get email and Get phone on the lead card, over HTTP, with sign-in
-on, the fake Core Signal, a fake Signal Hire Person API and the fake Claude.
+"""PLAN-V34 T5-3 and T5-4 (choices 37 and 38): Get email, Get phone and Save to HubSpot on the
+lead card, over HTTP, with sign-in on, the fake Core Signal, a fake Signal Hire Person API, the
+fake HubSpot and the fake Claude.
 
 The plan's Done when:
 - while `CONTACTS_ON_CLICK_OK` is off, the routes answer 403 (and `GET /contacts` says the buttons
@@ -11,7 +12,13 @@ The plan's Done when:
 
 Also: the person is a row key on the card, never a name; the click log keeps who asked, when, the
 company, the kind and the credits; a failed lookup gives its credits back unless it may have been
-charged. Made-up people only: Jo Sample, Robin Sample, jo.sample@example.com, +61 400 000 000.
+charged.
+
+Save to HubSpot's Done when (T5-4), with the fake HubSpot: one `hubspot_writes` row a save;
+"Already in HubSpot" links the contact it found; "Send the company first"; and nothing goes while
+writing is off. The 5-second hold and Undo are the website's (T5-5): this route is called once,
+after the hold, and a call is what saves. Made-up people only: Jo Sample, Robin Sample,
+jo.sample@example.com, +61 400 000 000.
 """
 
 import contextlib
@@ -44,11 +51,14 @@ from core.contacts.inbox import LIFE_SECONDS, PhoneInbox
 from core.contacts.models import ContactClick
 from core.coresignal.errors import CoreSignalError, CoreSignalTimeout
 from core.coresignal.record import CompanyDetails, CompanyLeader
+from core.hubspot.check import CONTACTS_WRITE_SCOPE
+from core.hubspot.models import HubSpotWrite
 from core.memory.embedder import get_embedder
 from core.signalhire.client import SignalHireError, SignalHireMaybeCharged, SignalHireOutOfQuota
 from core.signalhire.person import CALLBACK_ROUTE, PHONE_CREDITS
 from tests.core.auth_world import World, build_world, make_platform_admin, sign_in
 from tests.core.coresignal_fake import FakeCoreSignal
+from tests.core.hubspot_fake import FakeHubSpot
 from tests.lead_finder.factories import FakeEmbedder, add_all, make_card, make_lead
 from tests.lead_finder.samples import SITE, FakeClaude
 from tests.lead_finder.test_lead_marks import make_person
@@ -482,3 +492,181 @@ async def test_a_failed_phone_ask_gives_its_credit_back_unless_it_may_have_been_
         ("failed", 0),
         ("failed", PHONE_CREDITS),
     ]
+
+
+# --- Save to HubSpot (T5-4) -----------------------------------------------------------------------
+
+IN_HUBSPOT = "201"  # Northwind Advisory's made-up HubSpot id
+SAVE_TICKS = ["lead_finder.results", "lead_finder.send_to_hubspot"]
+
+
+def save_url(lead_id: uuid.UUID) -> str:
+    return f"{BASE}/leads/{lead_id}/contacts/hubspot"
+
+
+def a_hubspot(world: World, *, writes: bool = True) -> FakeHubSpot:
+    """The fake HubSpot, with Northwind Advisory in it, for this backend."""
+    fake = FakeHubSpot()
+    if writes:
+        fake.grant_writes()
+    fake.grant_people()  # the search by email reads contacts
+    fake.add_company(IN_HUBSPOT, name=COMPANY)
+    world.app.state.hubspot_provider = lambda: fake
+    return fake
+
+
+async def lead_in_hubspot(
+    world: World, status: str = "in_hubspot", hubspot_id: str | None = IN_HUBSPOT
+) -> uuid.UUID:
+    """Northwind with its company in HubSpot (or a maybe), and Jo and Robin on Who to call."""
+    lead = northwind()
+    card = dict(lead.card)
+    card["hubspot"] = card["hubspot"] | {
+        "status": status,
+        "hubspot_id": hubspot_id,
+        "name": COMPANY,
+        "matched_by": "hubspot_id",
+    }
+    lead.card, lead.hubspot_status, lead.hubspot_id = card, status, hubspot_id
+    async with world.factory() as session:
+        await add_all(session, lead)
+    lead_id: uuid.UUID = lead.id
+    return lead_id
+
+
+async def writes_logged(world: World) -> list[HubSpotWrite]:
+    async with world.factory() as session:
+        return list(await session.scalars(select(HubSpotWrite).order_by(HubSpotWrite.created_at)))
+
+
+@db
+async def test_save_to_hubspot_makes_one_contact_with_one_row_and_keeps_no_email_or_phone(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    use(world, contacts_settings(hubspot_write_enabled=True), FakeCoreSignal(), FakePersonApi())
+    fake = a_hubspot(world)
+    await people_and_lead(world)
+    await make_person(world, "sender", "staff", SAVE_TICKS)
+    lead_id = await lead_in_hubspot(world)
+
+    with caplog.at_level(logging.DEBUG):
+        async with signed_in(world, "sender") as sender, signed_in(world) as rep:
+            offer = (await sender.get(f"{BASE}/contacts")).json()
+            assert offer["save"] == {"can_save": True, "waiting_for": None}
+            # The rep may Get email, but has no Send to HubSpot tick
+            assert (await rep.get(f"{BASE}/contacts")).json()["save"]["can_save"] is False
+            refused = await rep.post(save_url(lead_id), json={"person": JO, "email": EMAIL})
+            assert (refused.status_code, refused.json()["code"]) == (403, "feature_not_allowed")
+
+            # Neither an email nor a phone, or an email that isn't one: 422, the value not echoed
+            empty = await sender.post(save_url(lead_id), json={"person": JO})
+            assert empty.status_code == 422
+            odd = await sender.post(save_url(lead_id), json={"person": JO, "email": "jo at home"})
+            assert odd.status_code == 422 and "jo at home" not in odd.text
+            assert fake.calls == []
+
+            saved = await sender.post(
+                save_url(lead_id), json={"person": JO, "email": EMAIL, "phone": PHONE}
+            )
+            assert saved.status_code == 200, saved.text
+            body = saved.json()
+            assert (body["outcome"], body["detail"]) == ("saved", None)
+
+    [made] = fake.contacts.values()
+    assert made.properties == {  # the name and title from the card, never from the request
+        "firstname": "Jo",
+        "lastname": "Sample",
+        "jobtitle": "Chief Operating Officer",
+        "email": EMAIL,
+        "phone": PHONE,
+    }
+    assert made.companies == (IN_HUBSPOT,)
+    [row] = await writes_logged(world)  # one row a save
+    assert (str(row.id), row.app, row.status) == (body["write_id"], "lead_finder", "done")
+    assert row.subject.startswith(f"contact:{lead_id}:{JO}:")
+    assert row.plan["person"] == "Jo Sample, Chief Operating Officer, with an email and a phone"
+    # Never kept: not in any table, not in a log line
+    everything = await every_row(world)
+    assert EMAIL not in everything and PHONE not in everything
+    assert EMAIL not in logged(caplog) and PHONE not in logged(caplog)
+    async with world.factory() as session:  # the lead itself is as it was
+        lead_status = await session.scalar(
+            text("SELECT status FROM lead_finder.leads WHERE id = :id"), {"id": lead_id}
+        )
+    assert lead_status == "new"
+
+
+@db
+async def test_already_in_hubspot_links_the_contact_it_found(world: World) -> None:
+    use(world, contacts_settings(hubspot_write_enabled=True), FakeCoreSignal(), FakePersonApi())
+    fake = a_hubspot(world)
+    fake.add_contact("701", email="Jo.Sample@Example.com", firstname="Joanne")
+    await people_and_lead(world)
+    await make_person(world, "sender", "staff", SAVE_TICKS)
+    lead_id = await lead_in_hubspot(world)
+
+    async with signed_in(world, "sender") as sender:
+        saved = await sender.post(save_url(lead_id), json={"person": JO, "email": EMAIL})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["outcome"] == "already_in_hubspot"
+    assert list(fake.contacts) == ["701"] and fake.contacts["701"].companies == (IN_HUBSPOT,)
+    assert fake.contacts["701"].properties["firstname"] == "Joanne"  # left as it was
+    assert "create_contacts" not in fake.calls
+    [row] = await writes_logged(world)
+    assert (row.plan["contact_id"], row.result["steps"][0]["step"]) == ("701", "link")
+
+
+@db
+async def test_send_the_company_first_and_nothing_goes_while_writing_is_off(
+    world: World,
+) -> None:
+    use(world, contacts_settings(hubspot_write_enabled=True), FakeCoreSignal(), FakePersonApi())
+    fake = a_hubspot(world)
+    not_yet = await people_and_lead(world)  # Northwind isn't in HubSpot
+    await make_person(world, "sender", "staff", SAVE_TICKS)
+    maybe = await lead_in_hubspot(world, status="possible_match")
+    lead_id = await lead_in_hubspot(world)
+    pick = {"person": JO, "email": EMAIL, "phone": PHONE}
+
+    async with signed_in(world, "sender") as sender, signed_in(world, "looker") as viewer:
+        for lead in (not_yet, maybe):  # a maybe isn't in HubSpot either
+            first = await sender.post(save_url(lead), json=pick)
+            assert (first.status_code, first.json()["code"]) == (409, "send_company_first")
+            assert first.json()["title"] == "Send the company first"
+        looked = await viewer.post(save_url(lead_id), json=pick)
+        assert (looked.status_code, looked.json()["code"]) == (403, "viewer_read_only")
+
+        # The key can't write contacts: a free probe, then nothing
+        fake.scopes.discard(CONTACTS_WRITE_SCOPE)
+        missing = await sender.post(save_url(lead_id), json=pick)
+        assert (missing.status_code, missing.json()["code"]) == (409, "hubspot_contacts_missing")
+        assert fake.calls == ["probe_contacts"]
+
+        # Writing switched off: the button says what it waits for, and nothing goes at all
+        use(world, contacts_settings(), FakeCoreSignal(), FakePersonApi())
+        off = a_hubspot(world, writes=False)
+        offer = (await sender.get(f"{BASE}/contacts")).json()
+        assert offer["save"] == {"can_save": False, "waiting_for": "Waiting for write access"}
+        held = await sender.post(save_url(lead_id), json=pick)
+        assert (held.status_code, held.json()["code"]) == (409, "hubspot_write_off")
+        assert off.calls == []
+
+        # No HubSpot key here (the tests blank it): the button says so, and a save is a 503
+        world.app.state.hubspot_provider = None
+        offer = (await sender.get(f"{BASE}/contacts")).json()
+        assert offer["save"] == {
+            "can_save": False,
+            "waiting_for": "HubSpot isn't connected yet. Ask an admin.",
+        }
+        unset = await sender.post(save_url(lead_id), json=pick)
+        assert (unset.status_code, unset.json()["code"]) == (503, "hubspot_key_missing")
+        assert unset.headers["retry-after"]
+
+        # The switch off: 403, as for Get email and Get phone
+        use(world, contacts_settings(contacts_on_click_ok=False), FakeCoreSignal(), None)
+        a_hubspot(world)
+        closed = await sender.post(save_url(lead_id), json=pick)
+        assert (closed.status_code, closed.json()["code"]) == (403, "contacts_off")
+
+    assert fake.contacts == {} and off.contacts == {}
+    assert await writes_logged(world) == []  # nothing went, so nothing was logged

@@ -111,8 +111,8 @@ async def test_with_the_tick_every_lead_finder_route_is_open(world: World) -> No
             if path.startswith(f"{LF}/tests") or (method == "PUT" and path == f"{LF}/round"):
                 continue  # Admin settings: Platform admin only
             answer = await client.request(method, filled(path), json={})
-            # Get email and Get phone answer 403 while their switch is off (PLAN-V34 T5-3):
-            # that is the switch, not the access check.
+            # Get email, Get phone and Save to HubSpot answer 403 while their switch is off
+            # (PLAN-V34 T5-3 and T5-4): that is the switch, not the access check.
             switch_off = answer.status_code == 403 and answer.json()["code"] == "contacts_off"
             assert answer.status_code != 403 or switch_off, (method, path, answer.text)
         for path in ("rules", "leads", "leads/facets", "leads/reject-reasons"):
