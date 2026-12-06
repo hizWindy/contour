@@ -79,7 +79,10 @@ export function Actions({ lead }: { lead: LeadDetail }) {
 
   const watching = lead.status === 'watching'
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+    <div
+      data-slot="lead-actions"
+      className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center"
+    >
       {hasGroupActions ? (
         <div
           // A phone gets a tidy two-column grid of equal buttons; wider screens keep one row.

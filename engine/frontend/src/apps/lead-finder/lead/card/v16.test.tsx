@@ -1,6 +1,7 @@
 /**
- * The lead card's PLAN-V16 parts (T3-4): the tier headline, the property record, size,
- * dampeners, the Contour angle and roles, the five filters, and an excluded lead's Override.
+ * The lead card's PLAN-V16 parts (T3-4): the tier headline (the strip's Score since PLAN-V34
+ * T4-2), the property record, size, dampeners, the Contour angle and roles, the five filters, and
+ * an excluded lead's Override.
  */
 import { screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
@@ -10,10 +11,11 @@ import { mockApi } from '@/test/mock-api'
 import { renderWithProviders } from '@/test/render'
 import LeadPage from '../index'
 import { EXCLUDED, FULL_RECORD, LEAD_ID, makeLead } from '../test-lead'
-import { TierHeadline } from './headline'
+import { Strip } from './strip'
 import { OverviewTab } from './tab-overview'
 import { ScoreTab } from './tab-score'
 import { SignsTab } from './tab-signs'
+import { Warnings } from './warnings'
 
 const FULL = makeLead(FULL_RECORD)
 
@@ -33,20 +35,27 @@ function renderPage(lead: LeadDetail) {
   )
 }
 
-describe('the tier headline (PLAN-V16 T3-4)', () => {
-  it('reads "A · 82 · Medium", then what changed and what the dampeners took off', () => {
-    renderWithProviders(<TierHeadline lead={FULL} />)
+/** The strip's Score tile. */
+function scoreTile(): HTMLElement {
+  const tile = document.querySelector<HTMLElement>('[data-slot="strip-score"]')
+  if (!tile) throw new Error('no score tile')
+  return tile
+}
+
+describe('the tier headline, on the strip (PLAN-V16 T3-4, PLAN-V34 T4-2)', () => {
+  it('reads "A · 82", Medium confidence, then what changed and what the dampeners took off', () => {
+    renderWithProviders(<Strip lead={FULL} />)
     const headline = document.querySelector('[data-slot="tier-headline"]') as HTMLElement
     expect(headline).toHaveTextContent(/Tier A.*score 82.*Medium confidence/)
     // On screen it is the short form, with the dots.
     expect(within(headline).getByText('A')).toBeVisible()
     expect(within(headline).getByText('Pursue now')).toBeInTheDocument()
     expect(
-      within(headline).getByText('Up from B to A: a lease end in 2028 was found.'),
+      within(scoreTile()).getByText('Up from B to A: a lease end in 2028 was found.'),
     ).toBeInTheDocument()
-    expect(within(headline).getByText(/What changed: Up\./)).toHaveClass('sr-only')
+    expect(within(scoreTile()).getByText(/What changed: Up\./)).toHaveClass('sr-only')
     expect(
-      within(headline).getByText(/Dampeners took off 10 points \(92 before\)\./),
+      within(scoreTile()).getByText(/^It was 92, Tier A, before the dampeners? took off 10\.$/),
     ).toBeInTheDocument()
     expect(screen.queryByText('Verify before outreach.')).toBeNull()
   })
@@ -57,7 +66,7 @@ describe('the tier headline (PLAN-V16 T3-4)', () => {
     ['C', 'Watch'],
     ['discard', 'Do not list'],
   ] as [Tier, string][])('shows Tier %s and what it asks for: %s', (tier, action) => {
-    renderWithProviders(<TierHeadline lead={makeLead({ tier })} />)
+    renderWithProviders(<Strip lead={makeLead({ tier })} />)
     const headline = document.querySelector('[data-slot="tier-headline"]') as HTMLElement
     expect(headline).toHaveTextContent(new RegExp(`Tier ${tier === 'discard' ? 'Discard' : tier}`))
     expect(within(headline).getByText(action)).toBeInTheDocument()
@@ -65,12 +74,13 @@ describe('the tier headline (PLAN-V16 T3-4)', () => {
 
   it('says "no tier yet" for a lead saved before tiers, instead of breaking', () => {
     const old = makeLead({ tier: undefined as unknown as Tier })
-    renderWithProviders(<TierHeadline lead={old} />)
-    expect(screen.getByText('Score 51, no tier yet')).toBeInTheDocument()
+    renderWithProviders(<Strip lead={old} />)
+    expect(document.querySelector('[data-slot="tier-headline"]')).toHaveTextContent(/^Score 51\./)
+    expect(within(scoreTile()).getByText('No tier yet')).toBeInTheDocument()
   })
 
-  it('flags a Tier A lead with low confidence: verify before outreach', () => {
-    renderWithProviders(<TierHeadline lead={makeLead({ tier: 'A', confidence: 'low' })} />)
+  it('flags a Tier A lead with low confidence: verify before outreach, above the strip', () => {
+    renderWithProviders(<Warnings lead={makeLead({ tier: 'A', confidence: 'low' })} />)
     expect(screen.getByRole('status')).toHaveTextContent('Verify before outreach.')
   })
 })
@@ -240,16 +250,20 @@ describe('an excluded lead (PLAN-V16 T3-4)', () => {
   it('shows its reason first, with the evidence and its page, and no tier headline', async () => {
     answers(() => Response.json(judged))
     renderPage(excluded)
-    const quick = await screen.findByRole('region', { name: 'Quick view' })
-    const notice = quick.querySelector('[data-slot="exclusion"]') as HTMLElement
-    expect(quick.firstElementChild).toBe(notice)
+    const strip = await screen.findByRole('region', { name: 'Key numbers' })
+    // The warnings come first, above the strip, and the exclusion is the first of them.
+    const warnings = document.querySelector('[data-slot="warnings"]') as HTMLElement
+    expect(warnings.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const notice = warnings.querySelector('[data-slot="exclusion"]') as HTMLElement
+    expect(warnings.firstElementChild).toBe(notice)
     expect(notice).toHaveTextContent('Left out: A law firm')
     expect(notice).toHaveTextContent('Acme Software is a law firm, despite its name.')
     expect(within(notice).getByRole('link')).toHaveAttribute(
       'href',
       'https://www.example.com/acme-legal',
     )
-    expect(quick.querySelector('[data-slot="tier-headline"]')).toBeNull()
+    expect(document.querySelector('[data-slot="tier-headline"]')).toBeNull()
+    expect(within(strip).getByText('Not scored')).toBeInTheDocument()
   })
 
   it('asks once before Override, then judges it again and says the new tier', async () => {

@@ -2,8 +2,9 @@
  * One lead's card (PLAN-V6, F2). The lead page shows it, and the Results page shows the same card
  * in its side panel (`compact`).
  *
- * - At the top, the quick view (card/quick-view.tsx): what a person needs to decide, and the
- *   actions, without scrolling on a laptop.
+ * - At the top, the warnings when they apply (card/warnings.tsx), the strip of five key numbers
+ *   (card/strip.tsx, PLAN-V34 T4-2) and the actions. The name, the badges and the day it was found
+ *   are in the page's header (card/header.tsx), or the side panel's.
  * - Under it, the details in tabs, one file each in card/: Overview, Facts, Signs, Score and rules,
  *   HubSpot and look-alikes, Findings (called Research until PLAN-V29 T3-4: the menu has a Research
  *   tab now, and Findings links to this card's report there). The arrow keys move between the tabs.
@@ -17,13 +18,15 @@ import { useState, type ComponentType } from 'react'
 import type { LeadDetail } from '@/api/types'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
-import { QuickView } from './card/quick-view'
+import { Actions } from './card/actions'
 import { FactsTab } from './card/tab-facts'
 import { HubSpotTab } from './card/tab-hubspot'
 import { OverviewTab } from './card/tab-overview'
 import { FindingsTab } from './card/tab-research'
 import { ScoreTab } from './card/tab-score'
 import { SignsTab } from './card/tab-signs'
+import { Strip } from './card/strip'
+import { Warnings } from './card/warnings'
 
 interface CardTab {
   id: string
@@ -52,7 +55,16 @@ export function LeadCardView({ lead, compact = false }: LeadCardViewProps) {
   const [tab, setTab] = useState(TABS[0]?.id ?? 'overview')
   return (
     <div className="flex flex-col gap-6">
-      <QuickView lead={lead} />
+      <div className="flex flex-col gap-4">
+        <Warnings lead={lead} />
+        <Strip
+          lead={lead}
+          onOpenWho={() => {
+            setTab('overview')
+          }}
+        />
+        <Actions lead={lead} />
+      </div>
       <Tabs value={tab} onValueChange={setTab}>
         {/* One row that scrolls sideways when the screen is too narrow, never two rows. */}
         <TabsList

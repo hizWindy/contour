@@ -2,9 +2,11 @@
  * Where the lead card shows each field of `LeadDetail` (PLAN-V34 T4-1, choices 26 and 27).
  *
  * The made-up lead (`../full-lead.ts`) fills every field, each with words found nowhere else on the
- * card. The test opens the card, reads each place (the header, the quick view and each tab, with
- * every fold opened) and checks that each field's words show in the places listed here, and only
- * there. A field that another state shows, like a rejected lead's reason, is read in that state.
+ * card. The test opens the card, reads each place (the header, the warnings, the strip, the
+ * actions and each tab, with every fold opened) and checks that each field's words show in the
+ * places listed here, and only there. A place that isn't on the page, like the warnings of a lead
+ * with none, shows nothing. A field that another state shows, like a rejected lead's reason, is
+ * read in that state.
  *
  * The list is typed against `LeadDetail`, so a new field fails the typecheck until it has a line
  * here: shown (where), part of another field, or not shown (and why).
@@ -31,10 +33,15 @@ type Field =
   | `office.${keyof NonNullable<LeadDetail['office']>}`
   | `research.${keyof LeadDetail['research']}`
 
-/** The places of today's card: the page's header, the quick view, and the six tabs. */
+/**
+ * The places of the card: the page's header, the warnings, the strip of key numbers, the actions,
+ * and the tabs.
+ */
 const PLACES = {
   header: { find: () => document.querySelector<HTMLElement>('[data-slot="page-header"]') },
-  quick: { find: () => screen.queryByRole('region', { name: 'Quick view' }) },
+  warnings: { find: () => document.querySelector<HTMLElement>('[data-slot="warnings"]') },
+  strip: { find: () => screen.queryByRole('region', { name: 'Key numbers' }) },
+  actions: { find: () => document.querySelector<HTMLElement>('[data-slot="lead-actions"]') },
   overview: { tab: 'Overview' },
   facts: { tab: 'Facts' },
   signs: { tab: 'Signs' },
@@ -61,37 +68,37 @@ const INVENTORY = {
   // Who and what
   id: { notShown: 'An id. The card uses it in its links, like the one to the print profile.' },
   company: { probe: /Northwind Advisory/, places: ['header'] },
-  result: { probe: /\bPass\b/, places: ['quick'] },
-  stage: { probe: /Active prospect/, places: ['quick'] },
-  status: { probe: /\bWatching\b/, places: ['quick'] },
-  origin: { probe: /\bTyped\b/, places: ['quick'] },
-  is_test: { probe: /Test set/, places: ['quick'] },
-  created_at: { notShown: 'When the lead was found. Not on the card yet.' },
+  result: { probe: /\bPass\b/, places: ['header'] },
+  stage: { probe: /Active prospect/, places: ['header'] },
+  status: { probe: /\bWatching\b/, places: ['header'] },
+  origin: { probe: /\bTyped\b/, places: ['header'] },
+  is_test: { probe: /Test set/, places: ['header'] },
+  created_at: { probe: /Found 6 Dec 2026/, places: ['header'] },
   updated_at: { notShown: 'When the card last changed, for the lists. Not on the card.' },
 
   // The score
-  tier: { probe: /\bB · 67\b/, places: ['quick'] },
-  score: { probe: /\b67\b/, places: ['quick', 'score'] },
-  score_before_dampeners: { probe: /\b77\b/, places: ['quick', 'score'] },
+  tier: { probe: /\bB · 67\b/, places: ['strip'] },
+  score: { probe: /\b67\b/, places: ['strip', 'score'] },
+  score_before_dampeners: { probe: /\b77\b/, places: ['strip', 'score'] },
   score_checked: { probe: /could check 88 of the 100 points/, places: ['score'] },
   score_parts: { probe: /Change and timing/, places: ['score'] },
   band: { notShown: 'The band from before tiers (Investigate). Not on the card yet.' },
-  tiers: { notShown: "The rules' lowest score of each tier. Not on the card yet." },
-  confidence: { probe: /\bMedium\b/, places: ['quick'] },
-  confidence_why: { probe: /most key facts are checked/, places: ['quick'] },
-  what_changed: { probe: /New: the first research of this company/, places: ['quick'] },
+  tiers: { probe: { selector: '[data-slot="tier-line"]' }, places: ['strip'] },
+  confidence: { probe: /\bMedium\b/, places: ['strip'] },
+  confidence_why: { probe: /most key facts are checked/, places: ['strip'] },
+  what_changed: { probe: /New: the first research of this company/, places: ['strip'] },
   why_it_fits: { probe: /a city we work in, an industry we serve/, places: ['score'] },
   checks: { probe: /A contact in HubSpot/, places: ['score'] },
   filters: { probe: /Office relevance/, places: ['score'] },
   dampeners: { probe: /A refresh of two floors finished in 2021/, places: ['overview'] },
-  excluded: { probe: /Exclusion overridden by Sam Sample/, places: ['quick'] },
+  excluded: { probe: /Exclusion overridden by Sam Sample/, places: ['warnings'] },
   rules_version: { notShown: 'The rules that judged it. Not on the card yet.' },
   prompt_version: { notShown: "The research's prompts. Not on the card yet." },
 
   // Why now and the signs
   'why_now.reason': {
     probe: /may choose a fit-out partner this year/,
-    places: ['quick', 'overview'],
+    places: ['overview'],
   },
   'why_now.likely_next': { probe: /two or three fit-out firms/, places: ['overview'] },
   'why_now.ask': { probe: /Who is leading the search for one office/, places: ['overview'] },
@@ -110,7 +117,7 @@ const INVENTORY = {
     places: ['overview'],
     variant: 'noWhyNow',
   },
-  triggers: { probe: /hiring 12 advisers/, places: ['quick', 'signs'] },
+  triggers: { probe: /hiring 12 advisers/, places: ['signs'] },
   'facts.triggers': {
     partOf: 'triggers',
     why: "The research's signs. The card shows them with their points, as `triggers`.",
@@ -119,11 +126,11 @@ const INVENTORY = {
 
   // People and what to say
   'facts.decision_makers': {
-    probe: /Jo Sample, Head of Operations/,
-    places: ['quick', 'overview'],
+    probe: /Jo Sample/,
+    places: ['strip', 'overview'],
   },
   signalhire_people: { probe: /Pat Example/, places: ['overview'] },
-  contact_role: { probe: /Head of Property/, places: ['quick'] },
+  contact_role: { probe: /Head of Property/, places: ['strip'] },
   contact_roles: { probe: /Managing Partner, Workplace Lead/, places: ['overview'] },
   'facts.fitout_contractors': { probe: /Harbour Fitouts/, places: ['overview'] },
   contour_angle: { probe: /One office for every team/, places: ['overview'] },
@@ -143,19 +150,19 @@ const INVENTORY = {
   'facts.summary': { partOf: 'summary', why: "The research's copy of `summary`." },
 
   // Staff and growth
-  'facts.staff_in_city': { probe: /\b45 staff\b/, places: ['quick', 'overview', 'facts'] },
+  'facts.staff_in_city': { probe: /\b45\b/, places: ['strip', 'overview', 'facts'] },
   'facts.staff_from_linkedin': {
     probe: /on LinkedIn/,
-    places: ['quick', 'facts'],
+    places: ['strip', 'facts'],
     variant: 'linkedin',
   },
-  'facts.staff_projected': { probe: /\b74 staff\b/, places: ['overview'] },
+  'facts.staff_projected': { probe: /\b74\b/, places: ['strip', 'overview'] },
   headcount: {
     partOf: 'facts.staff_in_city',
     why: 'The staff now and in 24 months, from the facts: "45 staff confirmed", "74 staff estimated".',
   },
   fact_sources: { probe: /The staff numbers differ/, places: ['facts'] },
-  growth: { probe: /128 staff, up 36% in 12 months/, places: ['overview'] },
+  growth: { probe: /\b128\b/, places: ['strip', 'overview'] },
   growth_problem: {
     probe: /Core Signal took too long/,
     places: ['overview'],
@@ -178,18 +185,18 @@ const INVENTORY = {
   'office.address': { probe: /140 St Georges Terrace/, places: ['overview'] },
   'office.building': { probe: /Terrace Tower/, places: ['overview'] },
   'office.floor': { probe: /Level 9/, places: ['overview'] },
-  'office.area_m2': { probe: /\b520 m²/, places: ['quick', 'overview'] },
+  'office.area_m2': { probe: /\b520 m²/, places: ['strip', 'overview'] },
   'office.area_basis': { probe: /520 m² confirmed/, places: ['overview'] },
   'office.since_words': { probe: /At this address since at least 2016/, places: ['overview'] },
   'office.since': { partOf: 'office.since_words', why: 'The year in its words.' },
   'office.lease_end': { probe: /30 June 2028/, places: ['overview'] },
   'office.lease_end_basis': { probe: /30 June 2028 confirmed/, places: ['overview'] },
   'office.fitout_by': { probe: /Quay Projects/, places: ['overview'] },
-  'office.source': { probe: /from Property Daily/i, places: ['quick', 'overview'] },
-  office_m2: { probe: /about 550 m²/, places: ['quick', 'facts'], variant: 'noOfficeArea' },
+  'office.source': { probe: /from Property Daily/i, places: ['strip', 'overview'] },
+  office_m2: { probe: /\b550 m²/, places: ['strip', 'facts'], variant: 'noOfficeArea' },
   office_m2_estimated: { partOf: 'office_m2', why: 'The "about" before the size.' },
-  'facts.office_m2': { probe: /about 550 m²/, places: ['facts'] },
-  space: { probe: /about 740 m²/, places: ['overview'] },
+  'facts.office_m2': { probe: /\b550 m²/, places: ['facts'] },
+  space: { probe: /\b740 m²/, places: ['strip', 'overview'] },
   fitout_aud: { probe: /A\$825,000/, places: ['facts'] },
   property: { probe: /Signed a ten-year lease on level 9/, places: ['overview'] },
   'facts.office_since': { probe: /2015-03/, places: ['facts'] },
@@ -198,7 +205,7 @@ const INVENTORY = {
   // The facts
   'facts.name': { probe: /Northwind Holdings Pty Ltd/, places: ['facts'] },
   'facts.website': { probe: /northwind-advisory\.example/, places: ['facts'] },
-  'facts.city': { probe: /\bPerth\b/, places: ['facts'] },
+  'facts.city': { probe: /\bPerth\b/, places: ['header', 'strip', 'facts'] },
   'facts.industry': { probe: /Professional services/, places: ['header', 'facts'] },
   'facts.industry_group': { notShown: "The industry's group. Results filters by it." },
   'facts.owner': { probe: /Privately owned, Australian/, places: ['facts'] },
@@ -221,16 +228,16 @@ const INVENTORY = {
   from_hubspot: { probe: /HubSpot lists 41 contacts/, places: ['facts'] },
   from_signalhire: { probe: /Signal Hire lists 46 people/, places: ['facts'] },
   signalhire_company: { probe: /NORTHWIND ADVISORY/, places: ['facts'] },
-  form_failed: { probe: /Facts missing\./, places: ['quick'], variant: 'formFailed' },
+  form_failed: { probe: /Facts missing\./, places: ['warnings'], variant: 'formFailed' },
 
   // HubSpot
-  'hubspot.status': { probe: /In HubSpot, quiet since March 2025/, places: ['quick', 'hubspot'] },
+  'hubspot.status': { probe: /In HubSpot, quiet since March 2025/, places: ['header', 'hubspot'] },
   'hubspot.last_activity': {
     partOf: 'hubspot.status',
     why: 'The month in "quiet since March 2025".',
   },
-  'hubspot.name': { probe: /NW Advisory Group/, places: ['quick', 'hubspot'] },
-  'hubspot.owner': { probe: /Owner: Riley Sample/, places: ['quick', 'hubspot'] },
+  'hubspot.name': { probe: /NW Advisory Group/, places: ['hubspot'] },
+  'hubspot.owner': { probe: /Owner: Riley Sample/, places: ['hubspot'] },
   'hubspot.open_deals': { probe: /Level 3 refresh, 2021/, places: ['hubspot'] },
   'hubspot.last_dissolved': { probe: /Last deal dissolved 2 May 2023/, places: ['hubspot'] },
   'hubspot.candidates': { probe: /Northwind Partners/, places: ['hubspot'] },
@@ -258,11 +265,11 @@ const INVENTORY = {
   rivals: { probe: /Southern Cross Advisory/, places: ['findings'] },
 
   // What the team did with it
-  reject_reason: { probe: /Rejected: Bad timing/, places: ['quick'], variant: 'rejected' },
-  reject_note: { probe: /They signed last month/, places: ['quick'], variant: 'rejected' },
+  reject_reason: { probe: /Rejected: Bad timing/, places: ['warnings'], variant: 'rejected' },
+  reject_note: { probe: /They signed last month/, places: ['warnings'], variant: 'rejected' },
   note: { notShown: "The team's note on the lead. Not on the card yet." },
-  useful: { probe: { selector: 'button[aria-pressed="true"]' }, places: ['quick'] },
-  useful_reason: { probe: /Wouldn't call: A competitor/, places: ['quick'], variant: 'wouldNot' },
+  useful: { probe: { selector: 'button[aria-pressed="true"]' }, places: ['actions'] },
+  useful_reason: { probe: /Wouldn't call: A competitor/, places: ['actions'], variant: 'wouldNot' },
 } as const satisfies Record<Field, Entry>
 
 /**
@@ -348,7 +355,7 @@ async function placesOf(
     } else {
       element = how.find()
     }
-    if (!element) throw new Error(`The card has no ${place}.`)
+    if (!element) continue
     for (const [field, entry] of fields) {
       if (shows(entry.probe, element)) found[field]?.push(place)
     }

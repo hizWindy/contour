@@ -114,7 +114,7 @@ describe('the lead page', () => {
     expect(within(research).getByText(/A summary of each page/)).toBeInTheDocument()
   })
 
-  it('opens on a quick view: the tier headline, the best sign, staff, office, HubSpot and who to call', async () => {
+  it('opens on the header, the strip of key numbers and the actions (PLAN-V34 T4-2)', async () => {
     const base = makeLead()
     mockApi(
       makeLead({
@@ -138,43 +138,43 @@ describe('the lead page', () => {
     )
     renderLead()
 
-    const quick = await screen.findByRole('region', { name: 'Quick view' })
-    // PLAN-V16: the tier headline replaced the score bar and its band.
+    const strip = await screen.findByRole('region', { name: 'Key numbers' })
+    const header = document.querySelector('[data-slot="page-header"]') as HTMLElement
+    // The header: the industry, the city and the day it was found, then the badges.
+    expect(within(header).getByText('Software · Melbourne · Found 26 Oct 2026')).toBeInTheDocument()
+    expect(within(header).getByText('Active prospect')).toBeInTheDocument()
+    expect(within(header).getByText('Typed')).toBeInTheDocument()
+    expect(within(header).getByText('In HubSpot')).toBeInTheDocument()
+    // PLAN-V16: the tier headline replaced the score bar and its band. It heads the strip now.
     expect(headline()).toHaveTextContent(/Tier B.*score 51.*Medium confidence/)
-    expect(within(quick).getByText('Nurture')).toBeInTheDocument()
-    expect(within(quick).queryByRole('meter')).toBeNull()
-    expect(within(quick).getByText('Active prospect')).toBeInTheDocument()
-    expect(within(quick).getByText('Typed')).toBeInTheDocument()
-    expect(within(quick).getByText(/^City: Melbourne\. Size/)).toBeInTheDocument()
-    expect(
-      within(quick).getByText("Acme's Collins Street lease ends in March 2028."),
-    ).toBeInTheDocument()
-    expect(within(quick).getByText('2028-03')).toBeInTheDocument()
-    expect(within(quick).getByText('250 staff')).toBeInTheDocument()
-    expect(within(quick).getByText('from Signal Hire')).toBeInTheDocument()
-    expect(within(quick).getByText('2,500 m²')).toBeInTheDocument()
-    expect(within(quick).getByText('Owner: Sample Owner')).toBeInTheDocument()
-    expect(within(quick).getByText('Jane Citizen, Chief Operating Officer')).toBeInTheDocument()
-    expect(within(quick).getByText('Role to ask for: Head of Property')).toBeInTheDocument()
+    expect(within(strip).getByText('Nurture')).toBeInTheDocument()
+    expect(within(strip).queryByRole('meter')).toBeNull()
+    expect(within(strip).getByText('250')).toBeInTheDocument()
+    expect(within(strip).getByText('From Signal Hire')).toBeInTheDocument()
+    expect(within(strip).getByText('2,500 m²')).toBeInTheDocument()
+    expect(within(strip).getByText('Jane Citizen')).toBeInTheDocument()
+    expect(within(strip).getByText('Chief Operating Officer')).toBeInTheDocument()
+    expect(within(strip).getByText('Role to ask for: Head of Property')).toBeInTheDocument()
     for (const action of ['Watch', 'Reject', 'Send to HubSpot', 'Re-check']) {
-      expect(within(quick).getByRole('button', { name: action })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: action })).toBeInTheDocument()
     }
     // The details wait in the tabs: the facts table is not on the first screen.
     expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByRole('table', { name: /Facts about/ })).toBeNull()
-    // No Why now yet: the quick view keeps "Why it fits" (PLAN-V12 D1)
-    expect(within(quick).getByText('Why it fits')).toBeInTheDocument()
+    // Said once (choice 27): the best sign, why it fits and the owner live in their tabs.
+    expect(screen.queryByText("Acme's Collins Street lease ends in March 2028.")).toBeNull()
+    expect(screen.queryByText(/^City: Melbourne\. Size/)).toBeNull()
+    expect(within(strip).queryByText('Owner: Sample Owner')).toBeNull()
   })
 
-  it("puts Why now's reason at the top of the card in place of why it fits", async () => {
+  it("says Why now's reason once, in its tab, and not at the top (PLAN-V34 choice 27)", async () => {
     mockApi(makeLead({ why_now: WHY_NOW }))
     renderLead()
 
-    const quick = await screen.findByRole('region', { name: 'Quick view' })
-    expect(within(quick).getByText('Why now')).toBeInTheDocument()
-    expect(within(quick).getByText(WHY_NOW.reason)).toBeInTheDocument()
-    expect(within(quick).queryByText('Why it fits')).toBeNull()
-    expect(within(quick).queryByText(/^City: Melbourne\. Size/)).toBeNull()
+    const strip = await screen.findByRole('region', { name: 'Key numbers' })
+    expect(within(strip).queryByText(WHY_NOW.reason)).toBeNull()
+    expect(screen.getAllByText(WHY_NOW.reason)).toHaveLength(1)
+    expect(screen.queryByText('Why it fits')).toBeNull()
   })
 
   it('moves between the tabs with the arrow keys', async () => {
@@ -259,7 +259,7 @@ describe('the lead page', () => {
   it('says when a lead was scored under version 1, and that a drop is not scored', async () => {
     mockApi(makeLead({ score: 78, score_parts: [], score_checked: null, band: null, stage: null }))
     const first = renderLead()
-    await screen.findByRole('region', { name: 'Quick view' })
+    await screen.findByRole('region', { name: 'Key numbers' })
     expect(headline()).toHaveTextContent(/score 78/)
     await openTab(first.user, 'Score and rules')
     expect(screen.getByText(/scored under version 1 of the rules/)).toBeInTheDocument()
@@ -337,8 +337,8 @@ describe('the lead page', () => {
     )
     const { container, user } = renderLead()
 
-    await openTab(user, 'Facts')
-    const heading = await screen.findByText('From Signal Hire')
+    const factsTab = await openTab(user, 'Facts')
+    const heading = await within(factsTab).findByText('From Signal Hire')
     const notes = within(heading.parentElement as HTMLElement)
     expect(notes.getByText(note)).toBeInTheDocument()
     expect(notes.getByText(HOSTILE)).toBeInTheDocument() // as text, never as a tag
@@ -357,7 +357,7 @@ describe('the lead page', () => {
     renderLead()
 
     // The loading shape is a status too, so wait for the card first.
-    await screen.findByRole('region', { name: 'Quick view' })
+    await screen.findByRole('region', { name: 'Key numbers' })
     const note = screen.getByRole('status')
     expect(note).toHaveTextContent('Facts missing.')
     expect(note).toHaveTextContent('Re-check this lead.')
@@ -367,7 +367,7 @@ describe('the lead page', () => {
     mockApi(makeLead())
     renderLead()
 
-    expect(await screen.findByRole('region', { name: 'Quick view' })).toBeVisible()
+    expect(await screen.findByRole('region', { name: 'Key numbers' })).toBeVisible()
     expect(screen.queryByText('Facts missing.')).toBeNull()
   })
 

@@ -178,15 +178,40 @@ export function officeLine(lead: LeadDetail, today: string): string {
   return sentences.length > 0 ? `${sentences.join('. ')}.` : 'Not known yet.'
 }
 
+/** One person to call: a name, and a job title when the source gave one. */
+export interface PersonToCall {
+  name: string
+  title: string | null
+}
+
+/**
+ * The people to call (PLAN-V34 T4-2), from the source the rules list first for decision makers:
+ * the people public pages name, and the senior people Signal Hire has. A name both give counts
+ * once. The first one is Talk to first.
+ */
+export function peopleToCall(lead: LeadDetail): PersonToCall[] {
+  const pages = lead.facts.decision_makers.map((person) => ({
+    name: person.name,
+    title: person.role || null,
+  }))
+  const signalhire = lead.signalhire_people.map((person) => ({
+    name: person.name,
+    title: person.title || null,
+  }))
+  const ordered =
+    peopleFirst(lead) === 'claude' ? [...pages, ...signalhire] : [...signalhire, ...pages]
+  const seen = new Set<string>()
+  return ordered.filter((person) => {
+    const key = person.name.trim().toLowerCase()
+    if (key === '' || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 /** The one person to talk to first, as "Name, role", or nothing when no page names one. */
 export function firstPerson(lead: LeadDetail): string | null {
-  const fromPages = lead.facts.decision_makers[0]
-  const fromSignalHire = lead.signalhire_people[0]
-  const page = fromPages ? `${fromPages.name}, ${fromPages.role}` : null
-  const signalhire = fromSignalHire
-    ? fromSignalHire.title
-      ? `${fromSignalHire.name}, ${fromSignalHire.title}`
-      : fromSignalHire.name
-    : null
-  return peopleFirst(lead) === 'claude' ? (page ?? signalhire) : (signalhire ?? page)
+  const person = peopleToCall(lead)[0]
+  if (!person) return null
+  return person.title ? `${person.name}, ${person.title}` : person.name
 }

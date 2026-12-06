@@ -10,6 +10,8 @@ import { BackButton } from '@/components/back-button'
 import { PendingDetail } from '@/components/skeletons'
 import { ErrorState } from '@/components/error-state'
 import { PageHeader } from '@/components/page-header'
+import { LeadBadges } from './card/header'
+import { identityLine } from './card/top-words'
 import { LeadCardView } from './lead-card-view'
 
 function LeadContent() {
@@ -43,7 +45,8 @@ function LeadContent() {
         icon={Table2}
         tone="lead"
         title={lead.data.company}
-        description={lead.data.facts.industry.value ?? undefined}
+        description={identityLine(lead.data)}
+        meta={<LeadBadges lead={lead.data} />}
       />
       <LeadCardView lead={lead.data} />
     </>

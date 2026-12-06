@@ -23,6 +23,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { LeadBadges } from '../lead/card/header'
+import { identityLine } from '../lead/card/top-words'
 import { LeadCardView } from '../lead/lead-card-view'
 
 /** What the list row already says, shown while the card loads. */
@@ -76,7 +78,14 @@ export function LeadPanel({ leadId, onClose, onOpenFullPage, rows }: LeadPanelPr
       >
         <SheetHeader className="pr-12">
           <SheetTitle>{lead.data?.company ?? row?.company ?? 'Lead'}</SheetTitle>
-          <SheetDescription>{place || 'The lead card, rule by rule.'}</SheetDescription>
+          <SheetDescription>
+            {lead.data ? identityLine(lead.data) : place || 'The lead card, rule by rule.'}
+          </SheetDescription>
+          {lead.data ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <LeadBadges lead={lead.data} />
+            </div>
+          ) : null}
           {shown ? (
             <Link
               to={`/leads/${shown}`}
