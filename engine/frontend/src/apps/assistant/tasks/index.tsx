@@ -18,7 +18,8 @@
  * - **A task's row** opens its panel (`panel.tsx`): a side panel on a laptop, a sheet on a phone,
  *   with its main button by type, Done and Move it to. Done is on my own open task's row too.
  *   A teammate's task is read-only. Done, Open again and Move it to show at once, with Undo
- *   (`use-changes.ts`), and the focus moves on to the next row.
+ *   (`use-changes.ts`), and the focus moves on to the next row. With no row left, it goes to
+ *   Done lately's button, else the empty line, never the page's body (`landingPlace`).
  * - **The keys,** as on Today (choice 20): J and K move, Enter opens the task's panel, D ticks it
  *   done, L logs a call with its company (Call logs' panel, as on Today), and V on a row that names
  *   no company uses the row's. None of them runs while a box has the focus.
@@ -69,6 +70,7 @@ import { useDebounced } from '@/hooks/useDebounced'
 import { useListKeyboard } from '@/hooks/useListKeyboard'
 import { melbourneDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { MAIN_ID } from '@/shell/in-frame'
 import { SYNC_TASKS_NOTE, TRY_AGAIN } from '../today/words'
 import { showOnScreen } from '../voice/on-screen'
 import { TASKS, TASKS_PURPOSE } from '../words'
@@ -127,21 +129,67 @@ function rowSelector(id: string): string {
   return `[data-row="${CSS.escape(id)}"]`
 }
 
-/** A row on screen, never one that is leaving (it is inert while it fades). */
-function rowElement(id: string | null): HTMLElement | null {
-  if (!id) return null
-  for (const row of document.querySelectorAll<HTMLElement>(rowSelector(id))) {
-    if (!row.closest('[inert]')) return row
+/** The first element on screen for `selector`, never one that is leaving (inert while it fades). */
+function live(selector: string): HTMLElement | null {
+  for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+    if (!element.closest('[inert]')) return element
   }
   return null
 }
 
-function focusRow(id: string): boolean {
-  const row = rowElement(id)
-  if (!row) return false
-  row.focus({ preventScroll: true })
-  row.scrollIntoView({ block: 'nearest' })
+function rowElement(id: string | null): HTMLElement | null {
+  return id ? live(rowSelector(id)) : null
+}
+
+function focusOn(element: HTMLElement | null): boolean {
+  if (!element) return false
+  element.focus({ preventScroll: true })
+  element.scrollIntoView({ block: 'nearest' })
   return true
+}
+
+function focusRow(id: string): boolean {
+  return focusOn(rowElement(id))
+}
+
+/**
+ * Where the focus goes when a change leaves no row to move on to (WCAG 2.4.3), never the page's
+ * body, where J and K do nothing (the PLAN-V33 T3-5 check): the task itself while it is still
+ * listed (moved to another day, or opened again), else Done lately's button, else the empty line,
+ * else the page.
+ */
+function landingPlace(rowId: string): HTMLElement | null {
+  const task = { id: taskIdOfRow(rowId) }
+  return (
+    rowElement(taskRowId(task)) ??
+    rowElement(doneRowId(task)) ??
+    live('[data-done-lately]') ??
+    live('[data-slot="tasks-empty"]') ??
+    document.getElementById(MAIN_ID)
+  )
+}
+
+/** True when the focus went with a change: to the page's body, or still on the leaving row. */
+function focusLost(rowId: string): boolean {
+  const focused = document.activeElement
+  return (
+    focused === null ||
+    focused === document.body ||
+    focused.closest(`[inert], ${rowSelector(rowId)}`) !== null
+  )
+}
+
+/**
+ * A change that left no row to move on to: the focus lands once the page has drawn it, as the
+ * leaving row is still there before that.
+ */
+interface Landing {
+  /** The row the change was made on. */
+  row: string
+  /** The tasks before the change: once the page draws others, the change is drawn. */
+  before: AssistantTasks | undefined
+  /** Made in the task's panel: the focus lands as the panel closes, not before. */
+  inPanel: boolean
 }
 
 /**
@@ -283,7 +331,14 @@ function DoneLately({
       <h2 id={headingId} className="text-ui font-semibold text-foreground">
         {/* Its padding sits outside the column, so the chevron lines up with the group titles. */}
         <CollapsibleTrigger asChild>
-          <Button type="button" variant="ghost" size="sm" className="-ml-3 touch:h-11">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="-ml-3 touch:h-11"
+            // Where the focus goes when the last open task is done (`landingPlace`).
+            data-done-lately
+          >
             <ChevronRight
               aria-hidden="true"
               className={cn('transition-transform duration-150', open && 'rotate-90')}
@@ -388,17 +443,41 @@ function TasksContent() {
     }
   }, [companyKey, companyName])
 
-  /** The focus doesn't leave with a row: it moves on to the next one. */
-  const moveOnFrom = (rowId: string): void => {
+  // A change that left no row to move on to (see `Landing`).
+  const landing = useRef<Landing | null>(null)
+  useEffect(() => {
+    const waiting = landing.current
+    if (!waiting || waiting.inPanel || data === waiting.before) return
+    landing.current = null
+    if (focusLost(waiting.row)) focusOn(landingPlace(waiting.row))
+  })
+
+  /**
+   * The focus doesn't leave with a row: it moves on to the next one (the one before, after the
+   * last). With no row left to move on to, it lands where `landingPlace` says.
+   */
+  const moveOnFrom = (rowId: string, inPanel = false): void => {
     const next = nextRowId(ids, rowId)
     const focused = document.activeElement?.closest(rowSelector(rowId))
     if (activeId === rowId || focused) {
       setActiveId(next)
       if (next) focusRow(next)
+      else landing.current = { row: rowId, before: data, inPanel }
     }
   }
 
+  /**
+   * As the panel closes after a change made in it left no row to move on to: where the focus
+   * goes. The change is drawn by then: it shows at once, in the same click as the close.
+   */
+  const landFromPanel = (): HTMLElement | null => {
+    const waiting = landing.current
+    landing.current = null
+    return waiting ? landingPlace(waiting.row) : null
+  }
+
   const openPanel = (rowId: string): void => {
+    landing.current = null
     setActiveId(rowId)
     setOpenRow(rowId)
   }
@@ -422,6 +501,10 @@ function TasksContent() {
   /** As the panel closes on a laptop: back to the active row, unless Log call takes the focus. */
   const panelBack = (): boolean => {
     if (logRow.current !== null) return true
+    if (landing.current?.inPanel) {
+      focusOn(landFromPanel())
+      return true
+    }
     return activeId !== null && focusRow(activeId)
   }
 
@@ -549,7 +632,12 @@ function TasksContent() {
             {capWords(data.cap)}
           </p>
         ) : null}
-        {empty}
+        {empty ? (
+          // The focus can land here, when the last open task leaves (`landingPlace`).
+          <div data-slot="tasks-empty" tabIndex={-1} className="outline-none">
+            {empty}
+          </div>
+        ) : null}
         {/* A group leaves with its last task, fading as a row does, so nothing jumps. Not a list
             for a screen reader: each group is a list of its own, under its title. */}
         <ListExit role="none" className="flex flex-col gap-6">
@@ -644,10 +732,10 @@ function TasksContent() {
             : null
         }
         onChanged={(taskId) => {
-          if (openRow && taskIdOfRow(openRow) === taskId) moveOnFrom(openRow)
+          if (openRow && taskIdOfRow(openRow) === taskId) moveOnFrom(openRow, true)
         }}
         focusBack={panelBack}
-        returnFocus={() => rowElement(activeId)}
+        returnFocus={() => (landing.current?.inPanel ? landFromPanel() : rowElement(activeId))}
       />
       {logAsked ? (
         <Suspense fallback={null}>

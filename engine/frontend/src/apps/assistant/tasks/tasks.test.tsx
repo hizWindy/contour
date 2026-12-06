@@ -835,6 +835,103 @@ describe('the search box keeps every letter (the T3-5 check)', () => {
   })
 })
 
+describe('the focus after a change to the last open task (the T3-5 check)', () => {
+  /** Mine with one open task, and Done lately with one. */
+  const lastOne = (done = [doneTask()]) => taskServer({ mine: tasks({ tasks: [item()], done }) })
+
+  /** The focus is there, and stays: nothing takes it away once the page is still. */
+  async function focusStays(where: () => HTMLElement) {
+    await waitFor(() => {
+      expect(where()).toHaveFocus()
+    })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(where()).toHaveFocus()
+  }
+
+  const doneLately = () => screen.getByRole('button', { name: 'Done lately (2)' })
+
+  it.each(WIDTHS)(
+    'at %s, D on it: the focus goes to Done lately, not the page’s body',
+    async (_, setWidth) => {
+      setWidth()
+      const { posts, user } = openTasks({ server: lastOne() })
+      await loaded()
+      await user.keyboard('j')
+      expect(row('Call: Call about the quote')).toHaveFocus()
+      await user.keyboard('d')
+      await focusStays(doneLately)
+      expect(posts(`${LIST}/t1/done`)).toHaveLength(1)
+    },
+  )
+
+  it('Done in its panel, on a laptop: the focus goes to Done lately', async () => {
+    asLaptop()
+    const { user } = openTasks({ server: lastOne() })
+    await loaded()
+    const panel = await openPanel(user, 'Call: Call about the quote')
+    await user.click(panel.getByRole('button', { name: 'Done: Call about the quote' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    await focusStays(doneLately)
+  })
+
+  it('Done in its sheet, on a phone: the focus goes to Done lately', async () => {
+    asPhone()
+    const { user } = openTasks({ server: lastOne() })
+    await loaded()
+    const sheet = await openPanel(user, 'Call: Call about the quote')
+    await user.click(sheet.getByRole('button', { name: 'Done: Call about the quote' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+    await focusStays(doneLately)
+  })
+
+  it('moved to another day: the focus stays with the task, in its new group', async () => {
+    asLaptop()
+    const { user } = openTasks({ server: lastOne([]) })
+    await loaded()
+    const panel = await openPanel(user, 'Call: Call about the quote')
+    await user.click(panel.getByRole('button', { name: 'Tomorrow: Call about the quote' }))
+    await waitFor(() => {
+      expect(groupTitles()).toEqual(['This week'])
+    })
+    await focusStays(() => row('Call: Call about the quote'))
+  })
+
+  it('with no Done lately (My team): the focus goes to "No open tasks."', async () => {
+    asLaptop()
+    // My team lists my own tasks too, as I am in my teams.
+    let open = [item()]
+    const { user } = openTasks({
+      route: '/assistant/tasks?view=team',
+      server: taskServer(
+        {},
+        {
+          [LIST]: () =>
+            Response.json(tasks({ view: 'team', team_state: 'ready', tasks: open, done: [] })),
+          [`${LIST}/t1/done`]: () => {
+            open = []
+            return noContent()
+          },
+        },
+      ),
+    })
+    await loaded()
+    await user.keyboard('j')
+    await user.keyboard('d')
+    const line = await screen.findByRole('heading', { name: 'No open tasks.' })
+    const search = screen.getByRole('searchbox', { name: 'Search tasks or companies' })
+    // On the empty line: not the page's body, nor anything as big as the page.
+    await waitFor(() => {
+      expect(document.activeElement).toContainElement(line)
+    })
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement).not.toContainElement(search)
+  })
+})
+
 describe('Sync (choice 7, as Today)', () => {
   it('reads the view from HubSpot again, and the line says when', async () => {
     asLaptop()
