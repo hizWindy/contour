@@ -35,15 +35,22 @@ import { BottomSheet } from '@/components/bottom-sheet'
 import { RollingNumber } from '@/components/motion/rolling-number'
 import { Button } from '@/components/ui/button'
 import { melbourneDate } from '@/lib/format'
+import { useMinute } from '@/lib/use-minute'
 import { cn } from '@/lib/utils'
 import { lineOf, thingsLine, thingsNeedYou, thingsNoun, type NeedsYouLine } from './needs-you-lines'
 import { RowIcon, RowWords } from './needs-you-rows'
 import { NEEDS_YOU_COUNT, SEE_ALL_SLOT } from './needs-you-shape'
 import { TODAY_PATH } from './paths'
 import { useNotNowToday } from './today/not-now-today'
-import { needsYouCount, nextUpList, nothingToday, type NextUpItem } from './today/rows'
+import {
+  needsYouCount,
+  nextUpList,
+  nothingToday,
+  quietWordsOf,
+  type NextUpItem,
+} from './today/rows'
 import { useTaskDone } from './today/use-done'
-import { ADD_A_STEP, CONFIRM, DONE, NEEDS_YOU_FAILED, NOTHING_NEEDS_YOU, OPEN } from './today/words'
+import { ADD_A_STEP, CONFIRM, DONE, NEEDS_YOU_FAILED, OPEN } from './today/words'
 import { NEEDS_YOU_TODAY, SEE_ALL_IN_TODAY } from './words'
 
 /** "See all in Today" in the frame: the focus goes there when the number has gone. */
@@ -180,10 +187,12 @@ export function NeedsYouPhoneBody({ pending }: NeedsYouPhoneBodyProps) {
   const notNow = useNotNowToday()
   const [open, setOpen] = useState(false)
   const lineId = useId()
+  // Its own clock, as Today's: a meeting joins the list two hours before it starts.
+  const now = useMinute()
   if (today.isPending) return pending
   if (today.isError) return <Quiet>{NEEDS_YOU_FAILED}</Quiet>
   const picks = canResearch ? (picked.data?.items ?? []) : []
-  const items = nextUpList(today.data, { picks, notNow })
+  const items = nextUpList(today.data, { picks, notNow, now })
   const count = needsYouCount(items)
   const sentence = today.data.tasks_sentence?.trim()
   return (
@@ -218,7 +227,8 @@ export function NeedsYouPhoneBody({ pending }: NeedsYouPhoneBodyProps) {
       ) : !nothingToday(today.data) && sentence ? (
         <Quiet>{sentence}</Quiet>
       ) : (
-        <Quiet serif>{NOTHING_NEEDS_YOU}</Quiet>
+        // Today's Next up says the same words on the same day (`quietWordsOf`).
+        <Quiet serif>{quietWordsOf(today.data)}</Quiet>
       )}
       {/* Drawn while closed too, so it can close with its own motion when the last thing goes. */}
       <NeedsYouSheet open={open} onOpenChange={setOpen} items={items} canCompanies={canCompanies} />

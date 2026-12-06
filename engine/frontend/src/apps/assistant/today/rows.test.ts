@@ -32,6 +32,7 @@ import {
   nowLineAt,
   onPageOfRow,
   preReadStateOf,
+  quietWordsOf,
   rowsOf,
   seesWaiting,
   tasksForToday,
@@ -259,6 +260,36 @@ describe('nothing today', () => {
 
   it('counts only the parts a person sees', () => {
     expect(nothingToday({ ...today({ deals: [deal()] }), ...empty, parts: ['tasks'] })).toBe(true)
+  })
+})
+
+describe('what an empty Next up says, on Today and on Home (one rule)', () => {
+  const empty = today({
+    tasks: [],
+    meetings: [],
+    calls: { to_confirm: 0, needs_look: 0 },
+    deals: [],
+  })
+  const later = meeting({
+    starts_at: '2026-11-19T15:00:00+11:00',
+    ends_at: '2026-11-19T16:00:00+11:00',
+  })
+
+  it('a clear day: "Nothing needs you today."', () => {
+    expect(quietWordsOf(empty)).toBe('Nothing needs you today.')
+  })
+
+  it.each([
+    ['a meeting at 3 pm', { meetings: [later] }],
+    [
+      'a task due next week',
+      { tasks: [task({ id: 't3', group: 'soon', overdue: false, due: '2026-11-24' })] },
+    ],
+  ])('%s, still to come: "Nothing needs you right now."', (_, change) => {
+    const day = { ...empty, ...change }
+    // Next up's list is empty at 9 am all the same.
+    expect(nextUpList(day, { now: TEST_NOW })).toEqual([])
+    expect(quietWordsOf(day)).toBe('Nothing needs you right now.')
   })
 })
 

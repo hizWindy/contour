@@ -60,6 +60,7 @@ import { melbourneDate } from '@/lib/format'
 import { toastProblem } from '@/lib/problems'
 import { safeHref } from '@/lib/safe-href'
 import { PHONE, useMediaQuery } from '@/lib/use-media-query'
+import { useMinute } from '@/lib/use-minute'
 import { cn } from '@/lib/utils'
 import { firstName, greetingWord } from '@/shell/home-words'
 import { openCard } from '../card/store'
@@ -86,6 +87,7 @@ import {
   nextUpOf,
   NEXT_UP_ROW,
   nothingToday,
+  quietWordsOf,
   onPageOfRow,
   rowsOf,
   sees,
@@ -148,20 +150,6 @@ function focusRow(id: string): boolean {
   row.focus({ preventScroll: true })
   row.scrollIntoView({ block: 'nearest' })
   return true
-}
-
-/** The time, a minute at a time: Your day's "now" line and Next up's meetings follow it. */
-function useMinute(): Date {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNow(new Date())
-    }, 60_000)
-    return () => {
-      window.clearInterval(timer)
-    }
-  }, [])
-  return now
 }
 
 /**
@@ -429,7 +417,8 @@ function TodayTiles({
             },
           }
         }
-        if (company && canCompanies) return { label: OPEN_THE_COMPANY, to: companyHref(company.key) }
+        if (company && canCompanies)
+          return { label: OPEN_THE_COMPANY, to: companyHref(company.key) }
         return null
       }
       case 'open_pre_read':
@@ -603,6 +592,7 @@ function TodayTiles({
             : null
         }
         clearDay={clearDay}
+        quiet={quietWordsOf(today)}
         hint={<ClearHint noUser={today.tasks_state === 'none'} />}
         day={day}
         now={now}
@@ -662,9 +652,7 @@ function TodayTiles({
   if (showWaiting) {
     small.push({
       key: 'waiting',
-      node: (className) => (
-        <WaitingTile className={className} rows={waiting} rowProps={rowProps} />
-      ),
+      node: (className) => <WaitingTile className={className} rows={waiting} rowProps={rowProps} />,
     })
   }
   if (week) {

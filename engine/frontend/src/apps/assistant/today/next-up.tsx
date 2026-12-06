@@ -33,7 +33,7 @@ import { contextLines, nextUpSays } from './context'
 import type { RowAct } from './row-shell'
 import type { NextUpItem } from './rows'
 import { Tile, TileLine } from './tile'
-import { DONE, NEXT_UP, NOT_NOW, NOTHING_NEEDS_YOU, NOTHING_RIGHT_NOW, THEN } from './words'
+import { DONE, NEXT_UP, NOT_NOW, THEN } from './words'
 
 /** The main button: Navy, the page's one. A page of the app, another site, or done here. */
 function MainButton({ act, context }: { act: RowAct; context: string }) {
@@ -184,6 +184,8 @@ export interface NextUpTileProps {
   onNotNow: (() => void) | null
   /** Nothing at all on the day (every part empty, the tasks read). */
   clearDay: boolean
+  /** What it says with nothing in it: the same words as Home's (`quietWordsOf`). */
+  quiet: string
   /** How to speak on a clear day ("Press V to log a call or add a task."), or nothing. */
   hint: ReactNode
   day: string
@@ -204,6 +206,7 @@ export function NextUpTile({
   onDone,
   onNotNow,
   clearDay,
+  quiet,
   hint,
   day,
   now,
@@ -233,7 +236,7 @@ export function NextUpTile({
       {clear || (empty && !clearDay) ? (
         <div className={cn('flex flex-col gap-2 px-4 pb-5 sm:px-6', next && 'pb-3')}>
           <p data-slot="next-up-clear" className="font-serif text-section text-foreground">
-            {clear ? NOTHING_NEEDS_YOU : NOTHING_RIGHT_NOW}
+            {quiet}
           </p>
           {hint && !next ? <p className="text-ui text-muted-foreground">{hint}</p> : null}
         </div>
@@ -345,9 +348,7 @@ export function NextUpTile({
         </div>
       ) : null}
       {/* A clear day keeps its hint under the company worth a call. */}
-      {clear && next && hint ? (
-        <TileLine className="border-t pt-3">{hint}</TileLine>
-      ) : null}
+      {clear && next && hint ? <TileLine className="border-t pt-3">{hint}</TileLine> : null}
     </Tile>
   )
 }
