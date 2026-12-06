@@ -8,7 +8,9 @@ and our own copy:
   until it is opened again (Undo of a move still works then);
 - with writing off, nothing is sent (nor read);
 - the panel's note has no email address or phone number, and no log line holds it;
-- the panel opens for my task, my team's and one I gave, and no other.
+- the panel opens for my task, my team's and one I gave, and no other: it reads the task's owner
+  first and its note only then, and a task HubSpot doesn't have is 404 only when it was open to
+  me (else 403, so the answer never tells whether it exists).
 
 Made-up companies and people only (Sample Logistics Pty Ltd, Jo Sample).
 """
@@ -368,7 +370,12 @@ async def test_the_panel_shows_the_task_its_note_its_last_contact_its_deal_and_i
         with caplog.at_level(logging.DEBUG):
             response = await client.get(f"{TASKS}/501")
     assert response.status_code == 200, response.text
-    assert hubspot.calls == ["get_tasks", "linked_tasks_companies", "linked_tasks_deals"]
+    assert hubspot.calls == [
+        "get_tasks",  # who owns it
+        "get_tasks",  # its note, as it is open to me
+        "linked_tasks_companies",
+        "linked_tasks_deals",
+    ]
     panel = response.json()
     task = panel["task"]
     assert (task["id"], task["group"], task["kind"], task["can_change"]) == (
@@ -438,7 +445,9 @@ async def test_the_panel_opens_for_my_task_my_teams_and_one_i_gave_and_no_other(
     await a_copy(world)
     async with signed_in(world, "mia", owner="o1") as (client, mia):
         teammate = await client.get(f"{TASKS}/508")
+        calls = len(hubspot.calls)
         outside = await client.get(f"{TASKS}/509")
+        assert hubspot.calls[calls:] == ["get_tasks"]  # its owner only: never its note
         await add(
             world,
             write_of(f"assistant_task:{mia.id.hex}:card-8", [made(1, "509")], tasks=[FOR_JO]),
@@ -457,7 +466,8 @@ async def test_the_panel_opens_for_my_task_my_teams_and_one_i_gave_and_no_other(
     )
     assert given.status_code == 200, given.text
     assert (given.json()["made_by"], given.json()["task"]["can_change"]) == ("Mia Sample", False)
-    assert (missing.status_code, missing.json()["code"]) == (404, "task_not_found")
+    assert (missing.status_code, missing.json()["code"]) == (403, "task_not_open")  # as 509
+    assert missing.json()["detail"] == outside.json()["detail"]
     assert letters.status_code == 422
     async with signed_in(world, "pat", owner="o1", features=("companies.companies",)) as (
         client,
@@ -470,6 +480,32 @@ async def test_the_panel_opens_for_my_task_my_teams_and_one_i_gave_and_no_other(
     assert viewer.status_code == 200 and viewer.json()["task"]["can_change"] is False
     async with world.browser() as stranger:
         assert (await stranger.get(f"{TASKS}/502")).status_code == 401
+
+
+@db
+async def test_a_task_hubspot_doesnt_have_is_404_only_when_it_was_open_to_me(
+    world: World, hubspot: FakeHubSpot
+) -> None:
+    await a_copy(world)
+    async with signed_in(world, "mia", owner="o1") as (client, mia):
+        await tasks_of(client)  # Mine lists 502
+        await add(
+            world,
+            write_of(f"assistant_task:{mia.id.hex}:card-9", [made(1, "509")], tasks=[FOR_JO]),
+        )
+        del hubspot.tasks["502"], hubspot.tasks["509"]  # then deleted in HubSpot
+        mine = await client.get(f"{TASKS}/502")
+        given = await client.get(f"{TASKS}/509")
+        unknown = await client.get(f"{TASKS}/998")
+    async with signed_in(world, "jos", owner="o3") as (client, _):
+        not_theirs = await client.get(f"{TASKS}/502")  # Mia's: Jo can't tell it existed
+    for answer in (mine, given):
+        assert (answer.status_code, answer.json()["code"]) == (404, "task_not_found")
+        assert answer.json()["detail"] == (
+            "It may have been deleted in HubSpot. Press Sync to see your tasks again."
+        )
+    for answer in (unknown, not_theirs):
+        assert (answer.status_code, answer.json()["code"]) == (403, "task_not_open")
 
 
 @db

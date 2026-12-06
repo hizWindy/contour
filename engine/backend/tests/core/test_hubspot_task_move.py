@@ -8,7 +8,7 @@ HubSpot only, made-up tasks.
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
@@ -35,7 +35,9 @@ from core.hubspot.tasks import (
     NOTE_CHARS,
     NotYourTask,
     TaskIsDone,
+    TaskItem,
     TaskNotFound,
+    TaskNotOpen,
     exact_ms,
     moment_of,
     move_task,
@@ -100,14 +102,32 @@ def test_a_note_is_plain_text_with_no_email_address_or_phone_number_and_at_most_
     assert long is not None and len(long) == NOTE_CHARS and long.endswith("...")
 
 
+@dataclass
+class Asked(FakeHubSpot):
+    """The fake HubSpot, keeping the fields each read of a task asks for."""
+
+    asked: list[tuple[str, ...]] = field(default_factory=list)
+
+    async def get_object(
+        self, object_type: ObjectType, object_id: str, *, properties: Any
+    ) -> HubSpotObject | None:
+        self.asked.append(tuple(properties))
+        return await super().get_object(object_type, object_id, properties=properties)
+
+
 async def test_one_task_reads_the_task_its_note_its_company_and_its_deals(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     fake = a_fake()
     with caplog.at_level(logging.DEBUG):
-        found = await one_task(fake, "601")
+        found = await one_task(fake, "601", may_open=lambda item: item.owner_id == "11")
     assert found is not None
-    assert fake.calls == ["get_tasks", "linked_tasks_companies", "linked_tasks_deals"]
+    assert fake.calls == [
+        "get_tasks",  # its fields: who owns it
+        "get_tasks",  # its note, once it is open to the asker
+        "linked_tasks_companies",
+        "linked_tasks_deals",
+    ]
     item = found.item
     assert (item.id, item.kind, item.owner_id, item.company_id) == ("601", "call", "11", "201")
     assert item.subject == "Send the quote to [email left out]"
@@ -118,6 +138,26 @@ async def test_one_task_reads_the_task_its_note_its_company_and_its_deals(
     assert caplog.records
     for secret in ("Ring Jo", "floor plan", "0412", "jo.sample", "quote"):
         assert secret not in logged
+
+
+async def test_a_task_not_open_to_the_asker_is_read_no_further_than_its_owner() -> None:
+    fake = Asked()
+    fake.tasks = a_fake(owner="12").tasks
+    seen: list[TaskItem] = []
+
+    def mine_only(item: TaskItem) -> bool:
+        seen.append(item)
+        return item.owner_id == "11"
+
+    with pytest.raises(TaskNotOpen):
+        await one_task(fake, "601", may_open=mine_only)
+    assert fake.calls == ["get_tasks"]  # one read: no note, no links
+    assert [item.owner_id for item in seen] == ["12"]
+    assert all("hs_task_body" not in asked for asked in fake.asked)
+    fake.tasks["601"].properties["hubspot_owner_id"] = "11"
+    found = await one_task(fake, "601", may_open=mine_only)
+    assert found is not None and found.note is not None
+    assert ["hs_task_body" in asked for asked in fake.asked] == [False, False, True]
 
 
 async def test_one_task_still_opens_when_its_deals_cant_be_read() -> None:

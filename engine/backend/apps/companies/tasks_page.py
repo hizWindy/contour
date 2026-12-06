@@ -29,12 +29,15 @@ T3-1), and our own writes by tasks_store.py. It makes no Claude request, so it i
   account marked "No HubSpot user" gets Today's state for that (`none`, with no words, and no
   HubSpot request) for Mine and My team; Assigned by me goes by the Contour account, so it still
   shows. An account not linked yet: `no_owner`, with words to ask for the link.
-- **One task** (T3-3, choice 18): its side panel reads the task from HubSpot again, with its
+- **One task** (T3-3, choice 18): its side panel reads the task from HubSpot again, then its
   note (for this task only, plain text, email addresses and phone numbers blanked, at most 1,000
   characters, never logged), then from our copy its company's last contact, its deal (the one it
   is linked to, else the company's only open deal), its owner, and who made it when Contour
   knows. It opens for my own task, a task of someone in my HubSpot teams (My team's rule, TBC
-  with Levi, L4), and a task Contour made in my name; any other: 403 `task_not_open`.
+  with Levi, L4), and a task Contour made in my name; any other: 403 `task_not_open`, decided
+  on the task's owner before its note is read. A task HubSpot doesn't have is 404
+  `task_not_found` only when it was open to me as far as our copies know; else 403 too, so the
+  answer never tells whether someone else's task exists.
 - **Move it to** (T3-3, choice 19) writes the task's due time (`hs_timestamp`) at 9:00 am
   Melbourne time on the day picked, as a new task is (`assistant_tasks.due_at`), through core's
   `move_task`, with Done's guards: my own task (403 `not_your_task`), writing on (409
@@ -127,7 +130,7 @@ from core.hubspot.tasks import DONE_DAYS, LIST_CAP, OpenTask, TaskItem, TaskList
 log = logging.getLogger(__name__)
 
 READ_SECONDS: Final = 20.0  # the longest wait for one view's read: up to 8 searches (TBC)
-PANEL_SECONDS: Final = 10.0  # the longest wait for one task's three reads (TBC)
+PANEL_SECONDS: Final = 10.0  # the longest wait for one task's four reads (TBC)
 WEEKDAYS: Final = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 GROUPS: Final[tuple[TaskListGroup, ...]] = ("overdue", "today", "this_week", "later", "no_date")
 
@@ -618,11 +621,17 @@ async def task_panel(
     app: FastAPI,
     auth: AuthContext | None,
     source: MeetingSource,
+    copy: TaskCopy,
+    tasks: TasksCopy,
     now: datetime,
 ) -> AssistantTaskPanel:
     """One task's side panel: the task and its note, read from HubSpot just now, then its
     company's last contact, its deal, its owner and its maker from our copy. Open for my own
-    task, my team's (My team's rule), and one I gave through Contour; with sign-in off, any."""
+    task, my team's (My team's rule), and one I gave through Contour; with sign-in off, any.
+    HubSpot is asked for the task's owner first, and for its note only when it is open to me.
+    One HubSpot doesn't have is 404 only when it was open to me as far as Contour knows (our
+    copies of Today and Tasks, or I gave it); else 403, as for a task that isn't open to me, so
+    the answer never tells whether someone else's task exists."""
     none = no_hubspot_user(auth)
     me = None if none else await my_owner(session, auth, source)
     teams = await source.teams_of(session, me)
@@ -630,28 +639,39 @@ async def task_panel(
     maker = await tasks_store.maker_of(session, task_id)
     if session.in_transaction():
         await session.rollback()  # no connection waits on HubSpot
+    gave_it = auth is not None and maker is not None and maker.user_id == auth.user.id
+
+    def may_open(owner_id: str | None) -> bool:
+        mine = me is not None and owner_id == me
+        teammates = owner_id is not None and owner_id in team
+        return auth is None or mine or teammates or gave_it
+
     if not hubspot_set_up(app):
         raise hubspot_not_connected()
+    found: core_tasks.OneTask | None = None
     try:
         async with asyncio.timeout(PANEL_SECONDS), open_hubspot(app) as hubspot:
             if hubspot is None:
                 raise HubSpotUnavailable(NO_CLIENT, CANT_READ)
-            found = await core_tasks.one_task(hubspot, task_id)
+            found = await core_tasks.one_task(
+                hubspot, task_id, may_open=lambda item: may_open(item.owner_id)
+            )
+    except core_tasks.TaskNotOpen:
+        raise task_not_open() from None
     except core_tasks.TaskNotFound:
-        raise task_not_found() from None
+        found = None
     except HubSpotMissingScope:
         raise tasks_not_readable() from None
     except (HubSpotError, TimeoutError) as error:
         log.warning("tasks_page_task_failed", extra={"error": type(error).__name__})
         raise hubspot_unavailable("the task couldn't be opened") from None
     if found is None:
-        raise task_not_found()
+        known = tasks.known(task_id) or (copy.kept(me, task_id) if me is not None else None)
+        if may_open(known.owner_id if known is not None else None):
+            raise task_not_found()
+        raise task_not_open()
     item = found.item
     mine = me is not None and item.owner_id == me
-    teammates = item.owner_id is not None and item.owner_id in team
-    gave_it = auth is not None and maker is not None and maker.user_id == auth.user.id
-    if auth is not None and not (mine or teammates or gave_it):
-        raise task_not_open()
     names = await names_of(session, [item])
     last_contact = await tasks_store.last_contact_of(session, item.company_id)
     deal = await tasks_store.deal_of(session, found.deal_ids, item.company_id)

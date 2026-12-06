@@ -44,9 +44,11 @@ read of their links to companies (100 tasks a request):
 Each keeps a task with no due date, a one-line subject blanked as above, and says how many more
 HubSpot has past the cap (`TaskList.more`). Log lines hold counts only.
 
-**One task** (`one_task`, PLAN-V33 T3-3) is read for the side panel: its fields and its note,
-then its links to companies and deals. The note is read for that one task only, as plain text
-with email addresses and phone numbers blanked, cut to 1,000 characters (TBC), and never logged.
+**One task** (`one_task`, PLAN-V33 T3-3) is read for the side panel: first its fields, without
+its note. A task the caller may not open (`may_open`) stops there (`TaskNotOpen`): its note is
+never read. Then its note, and its links to companies and deals. The note is read for that one
+task only, as plain text with email addresses and phone numbers blanked, cut to 1,000 characters
+(TBC), and never logged.
 
 **Move it to** (`move_task`, T3-3) changes one field, the due time (`hs_timestamp`), as Done
 changes the status: the task is read again and must be the rep's and open (a done task is
@@ -58,7 +60,7 @@ very time read. A task's reminder isn't moved with it (TBC).
 
 import logging
 import uuid
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
@@ -695,7 +697,6 @@ async def _checked(hubspot: HubSpot, task_id: str, target: str) -> StepResult:
 
 NOTE: Final = "hs_task_body"  # the task's note (HTML): read for one task at a time, never logged
 NOTE_CHARS: Final = 1_000  # the most of a note the side panel shows (choice 18, TBC)
-PANEL_FIELDS: Final = (*LIST_FIELDS, NOTE)
 DUE_STEP: Final = "due"
 DUE_SUBJECT: Final = "task_due"  # the write's subject: task_due:<task id>:<a fresh key>
 DUE_LABEL: Final = "Due"
@@ -728,16 +729,28 @@ class OneTask:
     deal_ids: tuple[str, ...] = ()
 
 
-async def one_task(hubspot: HubSpot, task_id: str) -> OneTask | None:
-    """One task, read for the side panel: its fields and its note, then its links to companies
-    and to deals (three requests). None: HubSpot has no such task. Raises `TaskNotFound` for an
-    id HubSpot can't have, `HubSpotMissingScope` when the key can't read tasks, and any other
-    `HubSpotError` when HubSpot doesn't answer. The deals' links are a help only: when they
-    can't be read, the task comes with no deal ids."""
+class TaskNotOpen(Exception):
+    """The task isn't open to the asker (the side panel's rule), so nothing more of it is read."""
+
+
+async def one_task(
+    hubspot: HubSpot, task_id: str, *, may_open: Callable[[TaskItem], bool] | None = None
+) -> OneTask | None:
+    """One task, read for the side panel: first its fields, without its note. With `may_open`, a
+    task it refuses raises `TaskNotOpen`, and nothing more is read: not its note. Then its note,
+    and its links to companies and to deals (four requests in all). None: HubSpot has no such
+    task. Raises `TaskNotFound` for an id HubSpot can't have, `HubSpotMissingScope` when the key
+    can't read tasks, and any other `HubSpotError` when HubSpot doesn't answer. The deals' links
+    are a help only: when they can't be read, the task comes with no deal ids."""
     task_id = _digits(task_id)
-    found = await hubspot.get_object("tasks", task_id, properties=PANEL_FIELDS)
+    found = await hubspot.get_object("tasks", task_id, properties=LIST_FIELDS)
     if found is None:
         return None
+    if may_open is not None and not may_open(item_of(found)):
+        raise TaskNotOpen(task_id)
+    noted = await hubspot.get_object("tasks", task_id, properties=(NOTE,))
+    if noted is None:
+        return None  # deleted in HubSpot between the two reads
     companies = await hubspot.linked("tasks", "companies", [task_id])
     try:
         deals = await hubspot.linked("tasks", "deals", [task_id])
@@ -747,7 +760,7 @@ async def one_task(hubspot: HubSpot, task_id: str) -> OneTask | None:
     item = replace(item_of(found), company_id=company_of(companies.get(task_id, ())))
     deal_ids = tuple(link.id for link in deals.get(task_id, ()))
     log.info("hubspot_task_read", extra={"task_id": task_id, "deals": len(deal_ids)})
-    return OneTask(item=item, note=note_of(found.text(NOTE)), deal_ids=deal_ids)
+    return OneTask(item=item, note=note_of(noted.text(NOTE)), deal_ids=deal_ids)
 
 
 @dataclass(frozen=True)
