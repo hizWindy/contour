@@ -23731,7 +23731,7 @@
                 "type": "null"
               }
             ],
-            "description": "The run's cost shared over its good leads. Empty when there are none.",
+            "description": "The run's cost shared over its good leads. Empty when there are none, and when its cost is test spend.",
             "title": "Cost Per Good Lead Usd"
           },
           "cost_usd": {
@@ -23784,6 +23784,11 @@
             ],
             "title": "Status",
             "type": "string"
+          },
+          "test_spend": {
+            "description": "Its cost is test spend (PLAN-V34 choice 3): a test set run, or a reset run. Every total keeps it; cost per good lead counts neither kind.",
+            "title": "Test Spend",
+            "type": "boolean"
           },
           "watch": {
             "title": "Watch",
@@ -25866,6 +25871,12 @@
             "description": "Why the run ended, in plain words",
             "title": "Stop Reason"
           },
+          "test_spend": {
+            "description": "Its cost is test spend (PLAN-V34 choice 3): a test set run, or a reset run. Every total keeps it, and Runs and cost shows it on its own line; cost per good lead counts neither kind.",
+            "readOnly": true,
+            "title": "Test Spend",
+            "type": "boolean"
+          },
           "waiting_ahead": {
             "anyOf": [
               {
@@ -26114,11 +26125,22 @@
             "type": "string"
           },
           "total_cost_usd": {
+            "description": "Every run's cost, the test spend's and a deleted run's included",
             "title": "Total Cost Usd",
             "type": "string"
           },
           "total_runs": {
             "title": "Total Runs",
+            "type": "integer"
+          },
+          "total_test_cost_usd": {
+            "description": "Of `total_cost_usd`, the test spend (PLAN-V34): test set runs and reset runs. 0 when there were none.",
+            "title": "Total Test Cost Usd",
+            "type": "string"
+          },
+          "total_test_runs": {
+            "description": "Of `total_runs`, the test set and reset runs. 0 when there were none.",
+            "title": "Total Test Runs",
             "type": "integer"
           }
         },
@@ -26145,6 +26167,16 @@
           },
           "runs": {
             "title": "Runs",
+            "type": "integer"
+          },
+          "test_cost_usd": {
+            "description": "Of `cost_usd`, the test spend (PLAN-V34 choice 3): the cost of the test set runs and the reset runs. Cost per good lead leaves it out, with those runs' good leads. 0 when the day had none.",
+            "title": "Test Cost Usd",
+            "type": "string"
+          },
+          "test_runs": {
+            "description": "Of `runs`, the test set runs and the reset runs. 0 when the day had none.",
+            "title": "Test Runs",
             "type": "integer"
           }
         },
@@ -58982,7 +59014,7 @@
     },
     "/lead-finder/review/{run_id}": {
       "get": {
-        "description": "The run's city, its good leads (Pass and Director review), Watch and Drop, the cost and the cost per good lead, and whether HubSpot writing is on. Free.",
+        "description": "The run's city, its good leads (Pass and Director review), Watch and Drop, the cost and the cost per good lead (none for test spend: a test set run or a reset run), and whether HubSpot writing is on. Free.",
         "operationId": "get_review",
         "parameters": [
           {

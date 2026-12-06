@@ -2548,7 +2548,7 @@ export interface paths {
         };
         /**
          * The review bar for one run
-         * @description The run's city, its good leads (Pass and Director review), Watch and Drop, the cost and the cost per good lead, and whether HubSpot writing is on. Free.
+         * @description The run's city, its good leads (Pass and Director review), Watch and Drop, the cost and the cost per good lead (none for test spend: a test set run or a reset run), and whether HubSpot writing is on. Free.
          */
         get: operations["get_review"];
         put?: never;
@@ -14044,7 +14044,7 @@ export interface components {
             cities: string[];
             /**
              * Cost Per Good Lead Usd
-             * @description The run's cost shared over its good leads. Empty when there are none.
+             * @description The run's cost shared over its good leads. Empty when there are none, and when its cost is test spend.
              */
             cost_per_good_lead_usd: string | null;
             /** Cost Usd */
@@ -14078,6 +14078,11 @@ export interface components {
              * @enum {string}
              */
             status: "queued" | "running" | "done" | "failed" | "cancelled" | "interrupted";
+            /**
+             * Test Spend
+             * @description Its cost is test spend (PLAN-V34 choice 3): a test set run, or a reset run. Every total keeps it; cost per good lead counts neither kind.
+             */
+            test_spend?: boolean;
             /** Watch */
             watch: number;
         };
@@ -15066,6 +15071,11 @@ export interface components {
              */
             stop_reason: string | null;
             /**
+             * Test Spend
+             * @description Its cost is test spend (PLAN-V34 choice 3): a test set run, or a reset run. Every total keeps it, and Runs and cost shows it on its own line; cost per good lead counts neither kind.
+             */
+            readonly test_spend?: boolean;
+            /**
              * Waiting Ahead
              * @description While it waits over a second for Claude: how many requests are ahead of it in its lane (PLAN-V26). Only `GET /runs/{run_id}` fills it.
              */
@@ -15185,10 +15195,23 @@ export interface components {
              * @description The first day counted (Australia/Melbourne)
              */
             since: string;
-            /** Total Cost Usd */
+            /**
+             * Total Cost Usd
+             * @description Every run's cost, the test spend's and a deleted run's included
+             */
             total_cost_usd: string;
             /** Total Runs */
             total_runs: number;
+            /**
+             * Total Test Cost Usd
+             * @description Of `total_cost_usd`, the test spend (PLAN-V34): test set runs and reset runs. 0 when there were none.
+             */
+            total_test_cost_usd?: string;
+            /**
+             * Total Test Runs
+             * @description Of `total_runs`, the test set and reset runs. 0 when there were none.
+             */
+            total_test_runs?: number;
         };
         /**
          * RunSummaryDay
@@ -15204,6 +15227,16 @@ export interface components {
             date: string;
             /** Runs */
             runs: number;
+            /**
+             * Test Cost Usd
+             * @description Of `cost_usd`, the test spend (PLAN-V34 choice 3): the cost of the test set runs and the reset runs. Cost per good lead leaves it out, with those runs' good leads. 0 when the day had none.
+             */
+            test_cost_usd?: string;
+            /**
+             * Test Runs
+             * @description Of `runs`, the test set runs and the reset runs. 0 when the day had none.
+             */
+            test_runs?: number;
         };
         /**
          * RunsDeleted

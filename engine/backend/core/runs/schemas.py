@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, computed_field
 from core.api.errors import FieldError
 from core.api.models import OutModel, no_default_in_types, optional_in_types
 from core.hubspot.matching import Status as HubSpotStatus
+from core.runs.marks import is_test_spend
 
 RunStatus = Literal["queued", "running", "done", "failed", "cancelled", "interrupted"]
 CapKind = Literal["run_cost", "max_companies", "searches", "daily"]
@@ -115,12 +116,13 @@ class RunCounts(OutModel):
 class RunOut(OutModel):
     """One run."""
 
-    # PLAN-V34's Reset and Delete fields are left out of `required` in the website's types, so
-    # the website's own runs, written before them, still type-check. The API always sends them.
+    # PLAN-V34's Reset and Delete fields and its test spend are left out of `required` in the
+    # website's types, so the website's own runs, written before them, still type-check. The API
+    # always sends them.
     model_config = ConfigDict(
         from_attributes=True,
         json_schema_extra=optional_in_types(
-            "reset_at", "reset_by_name", "deleted_at", "deleted_by_name"
+            "reset_at", "reset_by_name", "deleted_at", "deleted_by_name", "test_spend"
         ),
     )
 
@@ -176,6 +178,15 @@ class RunOut(OutModel):
         description="Who deleted it. Empty when nobody was signed in, or once that account is "
         "removed.",
     )
+
+    @computed_field(  # type: ignore[prop-decorator]
+        description="Its cost is test spend (PLAN-V34 choice 3): a test set run, or a reset run. "
+        "Every total keeps it, and Runs and cost shows it on its own line; cost per good lead "
+        "counts neither kind."
+    )
+    @property
+    def test_spend(self) -> bool:
+        return is_test_spend(self.mode, self.reset_at)
 
     @computed_field(  # type: ignore[prop-decorator]
         description="The good leads the run reports against (PLAN-V16 T1-9). Empty: no goal."
@@ -287,6 +298,21 @@ class RunSummaryDay(BaseModel):
     date: date
     cost_usd: Decimal
     runs: int
+    # PLAN-V34's test spend: its OpenAPI default is left out, so the website's types take it as
+    # optional and the website's own days, written before it, still type-check. The API always
+    # sends it.
+    test_cost_usd: Decimal = Field(
+        Decimal(0),
+        description="Of `cost_usd`, the test spend (PLAN-V34 choice 3): the cost of the test set "
+        "runs and the reset runs. Cost per good lead leaves it out, with those runs' good leads. "
+        "0 when the day had none.",
+        json_schema_extra=no_default_in_types,
+    )
+    test_runs: int = Field(
+        0,
+        description="Of `runs`, the test set runs and the reset runs. 0 when the day had none.",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 class RunSummary(BaseModel):
@@ -298,8 +324,22 @@ class RunSummary(BaseModel):
 
     since: date = Field(description="The first day counted (Australia/Melbourne)")
     days: list[RunSummaryDay]
-    total_cost_usd: Decimal
+    total_cost_usd: Decimal = Field(
+        description="Every run's cost, the test spend's and a deleted run's included"
+    )
     total_runs: int
+    # As on a day: optional in the website's types, and always sent
+    total_test_cost_usd: Decimal = Field(
+        Decimal(0),
+        description="Of `total_cost_usd`, the test spend (PLAN-V34): test set runs and reset "
+        "runs. 0 when there were none.",
+        json_schema_extra=no_default_in_types,
+    )
+    total_test_runs: int = Field(
+        0,
+        description="Of `total_runs`, the test set and reset runs. 0 when there were none.",
+        json_schema_extra=no_default_in_types,
+    )
 
 
 # --- Events -------------------------------------------------------------------------------

@@ -37,6 +37,7 @@ from sqlalchemy.orm import QueryableAttribute
 from core.api.errors import Problem
 from core.api.models import INT32_MAX, OFFSET_MAX
 from core.auth.models import User
+from core.runs import marks
 from core.runs.models import Run
 from core.runs.models import RunEvent as RunEventRow
 from core.runs.schemas import (
@@ -191,8 +192,11 @@ async def summary(
 ) -> RunSummary:
     """Cost and run counts by day, oldest first, from `since` (default: 30 days ago). A day is
     the Australia/Melbourne date of the run's `created_at`. Days without a run are left out.
-    Every run counts, whatever its status."""
+    Every run counts, whatever its status, deleted or not. Of each day's cost, the test spend
+    (PLAN-V34 choice 3): its test set runs and its reset runs, as they are now (a Restore takes a
+    run out of it)."""
     day = melbourne_date(Run.created_at)
+    test = marks.counts_as_test_spend()
     async with session_factory() as session:
         if since is None:
             today = await session.scalar(select(melbourne_date(func.now())))
@@ -200,18 +204,32 @@ async def summary(
                 raise RuntimeError("The database gave no date")
             since = today - timedelta(days=SUMMARY_DEFAULT_DAYS)
         found = await session.execute(
-            select(day.label("day"), func.sum(Run.cost_usd), func.count())
+            select(
+                day.label("day"),
+                func.sum(Run.cost_usd),
+                func.count(),
+                func.sum(Run.cost_usd).filter(test),
+                func.count().filter(test),
+            )
             .where(day >= since, *([Run.app.in_(list(apps))] if apps is not None else []))
             .group_by(day)
             .order_by(day)
         )
         days = [
-            RunSummaryDay(date=row_day, cost_usd=Decimal(cost or 0), runs=runs)
-            for row_day, cost, runs in found.all()
+            RunSummaryDay(
+                date=row_day,
+                cost_usd=Decimal(cost or 0),
+                runs=runs,
+                test_cost_usd=Decimal(test_cost or 0),
+                test_runs=test_runs,
+            )
+            for row_day, cost, runs, test_cost, test_runs in found.all()
         ]
     return RunSummary(
         since=since,
         days=days,
         total_cost_usd=sum((item.cost_usd for item in days), Decimal(0)),
         total_runs=sum(item.runs for item in days),
+        total_test_cost_usd=sum((item.test_cost_usd for item in days), Decimal(0)),
+        total_test_runs=sum(item.test_runs for item in days),
     )

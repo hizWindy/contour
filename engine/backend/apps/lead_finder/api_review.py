@@ -1,7 +1,8 @@
 """The review page (PLAN-V9 C3): Results for one run, with tick boxes and three actions.
 
 - `GET /review/{run_id}`: what the bar above the list shows: the run's city, its good leads, Watch
-  and Drop, the cost and the cost per good lead, and whether HubSpot writing is on.
+  and Drop, the cost and the cost per good lead, and whether HubSpot writing is on. A test set run
+  or a reset run is test spend (PLAN-V34 choice 3): it says so, with no cost per good lead.
 - `POST /review/status`: Watch or Reject the ticked leads. Rejecting needs a reason (PLAN-V9 D1).
   Each lead goes through the same patch as the lead card, so memory and Undo work the same way.
 - `POST /review/send`: Approve and send to HubSpot. Each ticked lead is previewed and written with
@@ -31,11 +32,12 @@ from core.api.access import need
 from core.api.deps import EmbedderDep, SessionDep
 from core.api.errors import Problem
 from core.api.hubspot import KEY_MISSING
-from core.api.models import SafeText
+from core.api.models import SafeText, optional_in_types
 from core.config import get_settings
 from core.hubspot.client import HubSpotError
 from core.hubspot.connection import open_hubspot
 from core.hubspot.writer import WriteInProgress, WriteNotFound, apply_write, preview_write
+from core.runs import marks
 from core.runs.models import Run
 from core.runs.schemas import RunStatus
 
@@ -52,7 +54,12 @@ WRITE_OFF_DETAIL = (
 class ReviewOut(BaseModel):
     """What the review bar shows for one run."""
 
-    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+    # PLAN-V34's `test_spend` is left out of `required` in the website's types, so the website's
+    # own bars, written before it, still type-check. The API always sends it.
+    model_config = ConfigDict(
+        json_schema_serialization_defaults_required=True,
+        json_schema_extra=optional_in_types("test_spend"),
+    )
 
     run_id: uuid.UUID
     cities: list[str]
@@ -63,7 +70,12 @@ class ReviewOut(BaseModel):
     drop: int
     cost_usd: Decimal
     cost_per_good_lead_usd: Decimal | None = Field(
-        description="The run's cost shared over its good leads. Empty when there are none."
+        description="The run's cost shared over its good leads. Empty when there are none, and "
+        "when its cost is test spend."
+    )
+    test_spend: bool = Field(
+        description="Its cost is test spend (PLAN-V34 choice 3): a test set run, or a reset run. "
+        "Every total keeps it; cost per good lead counts neither kind."
     )
     hubspot_write_enabled: bool
     hubspot_write_off: str | None = Field(
@@ -117,7 +129,8 @@ class ReviewResult(BaseModel):
     summary="The review bar for one run",
     description=(
         "The run's city, its good leads (Pass and Director review), Watch and Drop, the cost and "
-        "the cost per good lead, and whether HubSpot writing is on. Free."
+        "the cost per good lead (none for test spend: a test set run or a reset run), and "
+        "whether HubSpot writing is on. Free."
     ),
 )
 async def get_review(run_id: Annotated[uuid.UUID, Path()], session: SessionDep) -> ReviewOut:
@@ -126,6 +139,7 @@ async def get_review(run_id: Annotated[uuid.UUID, Path()], session: SessionDep) 
         raise Problem(404, "Run not found", "It may have been removed. Go back to the runs.")
     by_result: dict[str, int] = dict((run.counts or {}).get("by_result") or {})
     good = good_leads(by_result)
+    test_spend = marks.is_test_spend(run.mode, run.reset_at)
     settings = get_settings()
     on = settings.hubspot_write_enabled
     return ReviewOut(
@@ -137,7 +151,8 @@ async def get_review(run_id: Annotated[uuid.UUID, Path()], session: SessionDep) 
         watch=by_result.get("watch", 0),
         drop=by_result.get("drop", 0),
         cost_usd=run.cost_usd,
-        cost_per_good_lead_usd=cost_per_good_lead(run.cost_usd, good),
+        cost_per_good_lead_usd=cost_per_good_lead(run.cost_usd, good, test_spend=test_spend),
+        test_spend=test_spend,
         hubspot_write_enabled=on,
         hubspot_write_off=None if on else WRITE_OFF,
     )
