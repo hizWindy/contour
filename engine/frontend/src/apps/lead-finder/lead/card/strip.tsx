@@ -19,7 +19,6 @@
  * A missing value says "Not known yet". The tile folds by the room it has (a container query):
  * five columns on a laptop, two in Results' side panel, one on a phone.
  */
-import { Flag } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { LeadDetail, Tier } from '@/api/types'
 import { GrowthSparkline } from '@/components/growth/growth-line'
@@ -28,6 +27,7 @@ import { Button } from '@/components/ui/button'
 import { formatM2, formatNumber, pluralise } from '@/lib/format'
 import { CONFIDENCE_LABELS, isTier, TIER_ACTIONS, TIER_LABELS } from '@/lib/labels'
 import { cn } from '@/lib/utils'
+import { CheckLine } from './parts'
 import { changeWords, clamp, dampenedWords, NOT_KNOWN_YET, officeSize } from './top-words'
 import { activeExclusion, CHANGE_MARKS } from './v16-words'
 import { peopleToCall, SOURCE_WORDS, sourceOf, sourceWord } from './words'
@@ -191,21 +191,6 @@ function ScoreTile({ lead, className }: { lead: LeadDetail; className?: string }
   )
 }
 
-/** "Check. Claude says about 60.": the other source's count, when the sources disagree. */
-function CheckLine({ words }: { words: string }) {
-  return (
-    <span
-      data-slot="strip-check"
-      className="mt-1 flex w-fit items-start gap-1.5 rounded-md border border-review bg-review-soft px-2 py-1 text-caption text-review-ink"
-    >
-      <Flag aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-      <span>
-        <span className="font-semibold">Check.</span> {words}
-      </span>
-    </span>
-  )
-}
-
 function StaffTile({ lead, className }: { lead: LeadDetail; className?: string }) {
   const facts = lead.facts
   const city = typeof facts.city.value === 'string' ? facts.city.value.trim() : ''
@@ -233,6 +218,7 @@ function StaffTile({ lead, className }: { lead: LeadDetail; className?: string }
       ) : null}
       {entry?.conflict ? (
         <CheckLine
+          slot="strip-check"
           words={
             other
               ? `${SOURCE_WORDS[other.source]} says ${other.value}.`
