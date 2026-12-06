@@ -13,6 +13,9 @@
  *   worker's cache, and it is what makes the browser see a new worker: any change to the shell
  *   changes it, and nothing else does.
  *
+ * A build that writes no files (`build.write: false`, like `scripts/bundle-report.js`) gets no
+ * worker: there is no new dist to read, and an older dist's sw.js stays as it was (PLAN-V33 T5-5).
+ *
  * Why not a package (vite-plugin-pwa, Workbox)? The worker is about a hundred lines whose one
  * job that matters is never to keep anything behind a sign-in, so it is easier to read and to test
  * than a configuration, and the website needs no new package for it.
@@ -95,17 +98,20 @@ export function serviceWorkerSource(code: string, build: ServiceWorkerBuild): st
 export function contourServiceWorker(): Plugin {
   let dist = ''
   let code = ''
+  let writes = true
   return {
     name: 'contour-service-worker',
     apply: 'build',
     configResolved(config) {
       dist = resolve(config.root, config.build.outDir)
       code = readFileSync(resolve(config.root, 'src/pwa/sw.js'), 'utf8')
+      writes = config.build.write
     },
     closeBundle: {
       // After Vite has written index.html and the files it names.
       order: 'post',
       handler() {
+        if (!writes) return
         writeFileSync(join(dist, 'sw.js'), serviceWorkerSource(code, describeBuild(dist)))
       },
     },
