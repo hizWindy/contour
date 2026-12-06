@@ -14,7 +14,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v33`. 
 - **Status:** drafted on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`640cde3e`, PLAN-V32 built). Not built yet.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V32. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 21 of 23. M1 to M4: 0 of 4.
+- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 22 of 23. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Command voice: a longer pause, Enter optional (PLAN-V33)", "A Tasks page inside the Assistant", "Today and Tasks: build them like the design draft" and "The menu: tabs close and balanced";
@@ -622,12 +622,12 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
   - The main button by kind: Log a call, Open the pre-read, Draft the pre-read or Open the deal. Then Done (a task) or Not now (a meeting or a deal step), each with Undo.
   - **Done when:** tests pass for each kind's button, and for Done, Not now and Undo. Built, waiting for a look.
   - **Done on 6 Dec 2026** (in `c41257a`, tests in `923cc81`; joined in `7095365`), built, waiting for a look. See the Log.
-- [ ] **T4-5. The phone, and the check of Part 4.** Choice 26.
+- [x] **T4-5. The phone, and the check of Part 4.** Choice 26.
   - At 390px: one column in the same order, the small number tiles side by side, the Assistant's four pages as tabs at the top, a task as a sheet, and Speak pinned at the bottom.
   - A new free script, `scripts/today-page.js`, checks Today with made-up data at 1440 by 900, 1280 by 800 and 390 by 844. Nothing scrolls sideways, and Next up shows without a scroll.
   - The `review-agent` runs `flow-trace`, `security-check` and `user-sim` on Part 4. Part 4's words test passes.
   - **Done when:** the 390px page is built, the script passes, and the check's findings are fixed or in the Log. Built, waiting for a look.
-  - The 390px page and the script are built, and the script passes (`cecd584`, `7b56d58`; Part 4's words test in `80ad18f`; joined in `7095365`). The check waits for its findings. See the Log.
+  - **Done on 6 Dec 2026**: the 390px page and the script are built, and the script passes (`cecd584`, `7b56d58`; Part 4's words test in `80ad18f`; joined in `7095365`). The check ran, and its findings are fixed (`8b5f340` to `2fd2449`, joined in `80e85b8`) or in the Log. Built, waiting for a look. See the Log.
 
 ## Part 5: A phone Home in the GoTyme style
 
@@ -903,3 +903,20 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Notes, left for the look (TBC):** the phone Home still asks for the laptop cards' lists (companies and leads), which a phone doesn't show; Go to a page and Find a company both use a magnifier icon; `xs` and `icon-xs` buttons are 32px on touch on pages the script doesn't visit (17 uses, like sign-in's show-password and Results' filters).
   - **Size:** the first visit's JavaScript grew from 263,802 bytes gzip before PLAN-V33 to about 268,000 after Part 5 (1.2 kB of it Part 5's, no new file). The check called it fair.
   - **Checks on the joined branch** (`7664a04`, with Today's bento and these fixes): `phone-home.js` 72 of 72, `today-page.js` and `tasks-page.js` all passed; the shell, Assistant, test helper, Companies summary and Deals tests: 2,587 passed in 134 files; types clean.
+- 6 Dec 2026, **the check of Part 4 (T4-5), and its fixes, joined into `plan-v33`** (`80e85b8`), and pushed.
+  - **The check** (review-agent: flow-trace, security-check, user-sim and design-review, at `7095365`) was "Ready with notes": no Must fix. `today-page.js` 39 of 39, `phone-home.js` 72 of 72, the words test 13 of 13 and 1,837 website tests passed. Done keeps the server's guards, a refused Done rolls back with the server's words, Not now writes nothing to the server, a held D sends one Done, and a Viewer and a person with no HubSpot user see only what they may.
+  - **The lane's decisions, as the check saw them:** dropping "Deals that need a nudge", Make it a task and the 7-day Not now from Today is right by choice 21; money as "A$250,000" is right by DESIGN.md, so the plan's "$250,000" is the one to change; the phone order, the Stone Speak bar and the tiles' wait are right.
+  - **Should fix, all fixed** (`8b5f340`, `a291dba`, `ec67574`, `30173b9` and `07eb725`):
+    - Home said "Nothing needs you today." on a day when Today said "Nothing needs you right now." (a day with only a 3 pm meeting, say). Both now use one rule, and Home has a minute clock like Today's.
+    - A deal to nudge stopped Today's clear day, though Today no longer shows nudges.
+    - The focus was lost after Done on the last Next up item.
+    - On smaller phones (375 by 667, 360 by 740), or with a long task at 390 by 844, Next up's main button sat under the Speak bar. Dropping the header's buttons alone wasn't enough, so on a phone the header keeps only its words; Add task and Email the team, then the Checked line with Sync, come under Next up, and "See all tasks" is left to the Tasks tab and tile. Next up's title takes at most 2 lines on a phone (a screen reader reads it all), and its buttons come before its context. The main button now ends at 541px on 375 by 667 and 360 by 740 (565px with a long task) and at 511px on 390 by 844. `today-page.js` checks those sizes and a long task too (new layout, TBC at the look).
+    - Today's purpose still said "deals that need a nudge". It now says "What to do next: your tasks, meetings, calls to confirm and deal steps, the most urgent first." (new words, TBC).
+  - **Notes, fixed:** a call logged from Today now refreshes Today's answer, and again after its Undo (`5f6be4d`); the script's made-up meeting has its pre-read (`2fd2449`).
+  - **Left as they are (TBC at the look):**
+    - The server still builds Today's `deals` part (the nudges), and nothing on the website shows it now. Removing it is a backend change for after the look.
+    - `hideDealStep` and `showDealStepAgain` have no callers now. A deal step put off with the old 7-day Not now stays off Today until its 7 days end; it still shows on the Deals tab.
+    - Not now on the only item moves nothing, but the toast still says "Moved to the end of today's list".
+    - On a laptop, "See all tasks" shows in the header and in the Tasks tile; at 1440, My week is about 500px tall for three lines.
+    - If the picks never answer, the tiles wait for the read's 20 s limit (from the code, not measured).
+  - **Checks** (the lane's tree is the joined one): 5,369 website tests passed in 308 files; lint, types and `npx tsc -b && npx vite build` clean; `today-page.js` 71 of 71 (with the new sizes), `phone-home.js` 72 of 72 and `tasks-page.js` 37 of 37. Ctrl+K's fuzzy search still lists Today, last, for "deals", through its "relationships" keyword.
