@@ -4,7 +4,7 @@ On 23 Oct 2026, Levi asked for the questions and information needed to build the
 
 Written up for Levi on 24 Oct 2026: [SUMMARY.pdf](../../../documents/SUMMARY.pdf) to read, and [QUESTIONS.docx](../../../documents/QUESTIONS.docx) to fill in. SUMMARY.docx is the editable copy of the PDF. This file is the source for the questions. Keep its numbering the same as QUESTIONS.docx.
 
-Last updated 2026-12-06 (PLAN-V34's L2, the ten more industries, at the end of "The questions"; before that, 2 Dec, the Lead Finder's Core Signal questions from PLAN-V30 at the end of "The questions", and L5's HubSpot question now says an unsure match isn't sent either; before that PLAN-V29's, 30 Nov).
+Last updated 2026-12-06 (PLAN-V34's more to show on the card, choice 40, at the end of "The questions"; before that PLAN-V34's L2, the ten more industries, there too; before that, 2 Dec, the Lead Finder's Core Signal questions from PLAN-V30 at the end of "The questions", and L5's HubSpot question now says an unsure match isn't sent either; before that PLAN-V29's, 30 Nov).
 
 ## Summary of our discussion
 
@@ -127,6 +127,14 @@ Added 6 Dec 2026. These use [PLAN-V34](../../../plan/PLAN-V34.md)'s numbers. Eac
   - The first six fit your priority sectors already: financial and corporate services, professional services, and technology.
   - Should the last four be priority sectors too? Today they are searched, but add no sector points.
   - Is the order right?
+
+### Lead Finder, more to show on the card (PLAN-V34)
+
+Added 6 Dec 2026, from Al-khair's choice 40 in [PLAN-V34](../../../plan/PLAN-V34.md). The research now notes seven more facts for the lead card: who runs their tender, space listed for sublease, the building and floors, a green rating or goal, and an insolvency notice in the last 3 years. Each has its link and date, or says "Not known". They change no result or score. Each question is **TBC** until Levi answers.
+
+- Should any of them count in the score later? For example, an insolvency notice could make a company unhealthy (a Drop). Space listed for sublease could be a sign of a move, or of too much space.
+- Is 3 years right for an insolvency notice to still show? An older one shows as "Not known".
+- Who runs their tender: the card names the tenant advisor's or project manager's firm only, since the research names only a company's own leaders. Should it name the person at the firm too?
 
 ## Answers
 
