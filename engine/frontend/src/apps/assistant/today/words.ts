@@ -1,50 +1,14 @@
 /**
- * Today's words (PLAN-V22 T2-2, choices 6 to 9, and "Words for when things go wrong"): plain,
- * sentence case, no em dash, and no setting or file name (the screen-words test reads them). Each
- * problem says what happened, what still works, and the one thing to do. The server's own
- * sentence about the tasks (`tasks_sentence`) shows as it comes. The wording is Al-khair's to
- * change.
+ * Today's words (PLAN-V22 T2-2, choices 6 to 9, and "Words for when things go wrong"; PLAN-V33
+ * Part 4's tiles at the end): plain, sentence case, no em dash, and no setting or file name (the
+ * screen-words test reads them). Each problem says what happened, what still works, and the one
+ * thing to do. The server's own sentence about the tasks (`tasks_sentence`) shows as it comes. The
+ * wording is Al-khair's to change.
  */
-import type { TodayPart, TodayTask } from '@/api/types'
+import type { TodayTask } from '@/api/types'
 import { pluralise } from '@/lib/format'
 
-// --- The four parts, the most urgent first (choice 6) ----------------------------------------------
-
-export const TASKS = 'Your HubSpot tasks'
-export const MEETINGS = 'Your meetings today and tomorrow'
-/** The pre-reads sent to me, for meetings from today on (PLAN-V23 T2-4, choice 9). */
-export const PRE_READS = 'Pre-reads for you'
-export const CALLS = 'Calls to confirm'
-export const DEALS = 'Deals that need a nudge'
-
-/** Each part in the line under the page's title. */
-const PART_WORDS: Readonly<Record<TodayPart, string>> = {
-  tasks: 'your HubSpot tasks',
-  meetings: 'meetings',
-  pre_reads: 'pre-reads sent to you',
-  calls: 'calls to confirm',
-  deals: 'deals that need a nudge',
-}
-
-/**
- * The line under the page's title, naming only the parts this person sees (PLAN-V23 choice 16):
- * "Pre-reads sent to you and calls to confirm, the most urgent first." Null when they see none.
- */
-export function purposeWords(parts: readonly TodayPart[]): string | null {
-  const said = parts.map((part) => PART_WORDS[part])
-  const last = said.pop()
-  if (last === undefined) return null
-  const list = said.length > 0 ? `${said.join(', ')} and ${last}` : last
-  return `${list.charAt(0).toUpperCase()}${list.slice(1)}, the most urgent first.`
-}
-
-/** The tasks' groups: overdue, then today's, then the next 7 days' (folded). */
-export const TASK_GROUPS: Readonly<Record<TodayTask['group'], string>> = {
-  overdue: 'Overdue',
-  today: 'Due today',
-  soon: 'Next 7 days',
-}
-
+/** A meeting's day, in Home's "Needs you today" and Next up's "Then:". */
 export const TODAY_LABEL = 'Today'
 export const TOMORROW_LABEL = 'Tomorrow'
 
@@ -57,19 +21,13 @@ export const KIND_WORDS: Readonly<Record<TodayTask['kind'], string>> = {
 
 // --- Empty --------------------------------------------------------------------------------------
 
-/** Nothing in any part (T2-2). */
-export const NOTHING_DUE = 'Nothing due today.'
+/** How to speak on a clear day (T2-2; PLAN-V33 choice 27). */
 export const NOTHING_DUE_NEXT = 'Press V to log a call or add a task.'
 /** On a touch screen there is no V (TBC). */
 export const NOTHING_DUE_NEXT_TOUCH = 'Tap Speak to log a call or add a task.'
 /** Someone with no HubSpot user has no tasks of their own (PLAN-V23 choice 16). */
 export const NOTHING_DUE_CALL = 'Press V to log a call.'
 export const NOTHING_DUE_CALL_TOUCH = 'Tap Speak to log a call.'
-export const NO_TASKS = 'No tasks due in the next 7 days.'
-export const NO_MEETINGS = 'No meetings today or tomorrow.'
-export const NO_PRE_READS = 'No pre-reads sent to you.'
-export const NO_CALLS = 'No calls to confirm.'
-export const NO_DEALS = 'No deals need a nudge.'
 
 // --- Buttons --------------------------------------------------------------------------------------
 
@@ -79,9 +37,7 @@ export const OPEN = 'Open'
 export const OPEN_IN_HUBSPOT = 'Open in HubSpot'
 export const NEW_TAB = '(opens in a new tab)'
 export const DRAFT_PRE_READ = 'Draft the pre-read'
-/** A deal's line in the Deals part (PLAN-V29 T5-6, choice 37). */
-export const MAKE_TASK = 'Make it a task'
-export const OPEN_DEAL = 'Open deal'
+/** Next up's Not now (PLAN-V33 choice 22). */
 export const NOT_NOW = 'Not now'
 export const SPEAK = 'Speak'
 /** Sync's description: what it reads. */
@@ -100,23 +56,6 @@ export function dueWords(task: Pick<TodayTask, 'group'>, day: string): string {
 /** Who sent me a pre-read: "Sent by Sam Sample". */
 export function sentByWords(name: string): string {
   return `Sent by ${name}`
-}
-
-/** HubSpot has more old overdue tasks than Today lists (it reads 100 at most). */
-export function tasksMoreWords(count: number): string {
-  return count === 1
-    ? '1 older overdue task is in HubSpot too.'
-    : `${String(count)} older overdue tasks are in HubSpot too.`
-}
-
-/** More quiet deals than Today lists (50 at most). */
-export function dealsMoreWords(count: number): string {
-  return `And ${pluralise(count, 'more deal')} that need a nudge.`
-}
-
-/** "Next 7 days (5)": the folded group's button. */
-export function soonWords(count: number): string {
-  return `${TASK_GROUPS.soon} (${String(count)})`
 }
 
 // --- Done and Undo (choice 7: at once, with Undo) ---------------------------------------------------
@@ -146,25 +85,6 @@ export const NOT_YOUR_TASK = "That task isn't yours in HubSpot, so it wasn't cha
 
 /** The task is gone from HubSpot (404 `task_not_found`). */
 export const TASK_GONE = "That task isn't in HubSpot any more. Today is read again."
-
-// --- Not now on a deal's line (PLAN-V29 T5-6: at once, with Undo) ----------------------------------
-// Not now hides the deal's suggested step, not the deal: the deal can still show as a nudge, so the
-// words say "step" (the PLAN-V29 M1 browser check). The wording is TBC with Al-khair.
-
-/** The toast after a Not now: the step is hidden from my Today for 7 days (TBC), for me only. */
-export function notNowWords(deal: string): string {
-  return `Step hidden for 7 days: ${deal}`
-}
-
-/** After Undo: the step is on Today again. */
-export function backOnTodayWords(deal: string): string {
-  return `Step back on Today: ${deal}`
-}
-
-/** A Not now that didn't go: the step is back, and says why. */
-export const STILL_ON_TODAY = 'The step is still on Today'
-/** An Undo that didn't go. */
-export const STILL_OFF_TODAY = 'The step is still hidden'
 
 // --- Loading and failing ---------------------------------------------------------------------------
 
@@ -212,3 +132,163 @@ export const NOTHING_NEEDS_YOU = 'Nothing needs you today.'
 export const NEEDS_YOU_FAILED = "What needs you today couldn't be loaded right now."
 /** A pre-read sent to me, as a row's line. */
 export const PRE_READ_FOR_YOU = 'Pre-read for you'
+
+// --- Today as a bento (PLAN-V33 Part 4, choices 21 to 28, "Words on screen") -----------------------
+// The plan's words, exactly, apart from the money (DESIGN.md "Money reads one way": A$250,000, as
+// the task's panel and Reporting write it). Words the plan doesn't give are marked TBC.
+
+/** The tiles' titles, in their order on a laptop (choice 21). Tasks keeps the menu's name. */
+export const NEXT_UP = 'Next up'
+export const THEN = 'Then:'
+export const YOUR_DAY = 'Your day'
+export const WAITING_ON_YOU = 'Waiting on you'
+export const MY_WEEK = 'My week'
+export const SEE_ALL = 'See all'
+
+/** Next up's main buttons, by kind (choice 22). */
+export const OPEN_THE_PRE_READ = 'Open the pre-read'
+export const OPEN_THE_DEAL = 'Open the deal'
+/** The calls to confirm: Call logs' tab, as the phone Home's sheet says it (choice 32). */
+export const CONFIRM = 'Confirm'
+/** A task that can't take Log a call (no company, or calls can't be logged): its panel (TBC). */
+export const OPEN_THE_TASK = 'Open the task'
+
+/** Your day's "now" line. */
+export const NOW = 'Now'
+/** Your day with no meeting today. Tomorrow's still fold under it. */
+export const NO_MEETINGS_TODAY = 'No meetings today.'
+
+/** "Tomorrow: 2 more": tomorrow's meetings, folded under Your day. */
+export function tomorrowMoreWords(count: number): string {
+  return `Tomorrow: ${String(count)} more`
+}
+
+/** A meeting's pre-read: its dot and its words, always together (choice 21). */
+export type PreReadState = 'ready' | 'drafting' | 'not_started'
+export const PRE_READ_DOTS: Readonly<Record<PreReadState, string>> = {
+  ready: '●',
+  // Being written (TBC: the plan names ready and not started only).
+  drafting: '◐',
+  not_started: '○',
+}
+export const PRE_READ_STATES: Readonly<Record<PreReadState, string>> = {
+  ready: 'Pre-read ready',
+  drafting: 'Pre-read being written',
+  not_started: 'Pre-read not started',
+}
+
+/** Who is coming: two names, then how many more (TBC). "Jo Sample, Sam Sample and 2 more". */
+export function attendeesWords(names: readonly string[], shown = 2): string {
+  if (names.length <= shown + 1) return andList(names)
+  return `${names.slice(0, shown).join(', ')} and ${String(names.length - shown)} more`
+}
+/** For a screen reader, before the names. */
+export const WHO_IS_COMING = 'Who is coming:'
+
+/** "5 today": the tasks overdue or due today, in the Tasks tile, after the number (shown big). */
+export const TODAY_TAIL = 'today'
+/** "2 overdue", in Ochre with its clock. */
+export function overdueWords(count: number): string {
+  return `${String(count)} overdue`
+}
+export const NO_TASKS_TODAY = 'No tasks due today.'
+
+/**
+ * Waiting on you's lines (choice 21): "3 calls to confirm", "2 deal steps", "1 pre-read for you".
+ * The number shows big, so each has its words after the number on their own (`...Tail`).
+ */
+export function callsToConfirmTail(count: number): string {
+  return count === 1 ? 'call to confirm' : 'calls to confirm'
+}
+export function callsNeedLookTail(count: number): string {
+  return count === 1 ? 'call needs a look' : 'calls need a look'
+}
+export function dealStepsTail(count: number): string {
+  return count === 1 ? 'deal step' : 'deal steps'
+}
+export function preReadsForYouTail(count: number): string {
+  return count === 1 ? 'pre-read for you' : 'pre-reads for you'
+}
+export function callsToConfirmWords(count: number): string {
+  return `${String(count)} ${callsToConfirmTail(count)}`
+}
+export const NOTHING_WAITING = 'Nothing waiting on you.'
+
+/**
+ * My week (choice 24): "12 of 14 calls this week", and with no target "12 calls this week". Each
+ * starts with its number as digits only, which the tile shows big.
+ */
+export function callsWeekWords(calls: number, target: number | null): string {
+  return target === null
+    ? `${String(calls)} ${calls === 1 ? 'call' : 'calls'} this week`
+    : `${String(calls)} of ${String(target)} calls this week`
+}
+/** "2 of 4 first meetings this month", and with no target "2 first meetings this month". */
+export function firstMeetingsWords(count: number, target: number | null): string {
+  return target === null
+    ? `${String(count)} ${count === 1 ? 'first meeting' : 'first meetings'} this month`
+    : `${String(count)} of ${String(target)} first meetings this month`
+}
+/** "3 tasks done today". */
+export function tasksDoneWords(count: number): string {
+  return `${String(count)} ${count === 1 ? 'task' : 'tasks'} done today`
+}
+
+/** Since yesterday (choice 23): each count's words. The line starts with the server's words. */
+export function newLeadsWords(count: number): string {
+  return pluralise(count, 'new lead')
+}
+/** One deal that moved: "Northwind moved to Proposal". */
+export function dealMovedWords(company: string, stage: string | null): string {
+  // A stage HubSpot didn't name (TBC).
+  return stage ? `${company} moved to ${stage}` : `${company} moved to a new stage`
+}
+/** More than one (TBC): "3 deals moved". */
+export function dealsMovedWords(count: number): string {
+  return `${pluralise(count, 'deal')} moved`
+}
+export function newsWords(count: number): string {
+  return `${pluralise(count, 'company', 'companies')} in the news`
+}
+export function preReadsSentWords(count: number): string {
+  return `${pluralise(count, 'pre-read')} sent to you`
+}
+
+/** "a, b and c". */
+export function andList(items: readonly string[]): string {
+  if (items.length <= 1) return items.join('')
+  return `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`
+}
+
+/** The greeting under Today's title: "Good morning, Jo." With no name (sign-in off), "Good morning." */
+export function greetingLine(greeting: string, name: string): string {
+  return name ? `${greeting}, ${name}.` : `${greeting}.`
+}
+
+/** Next up's context (choice 22): "Last contact 3 weeks ago: 'Send the floor plan.'" */
+export function lastContactLine(ago: string, note: string | null): string {
+  return note ? `Last contact ${ago}: '${note}'` : `Last contact ${ago}.`
+}
+/** When the last contact (an email, a meeting) is newer than the last call with a note (TBC). */
+export function lastCallLine(ago: string, note: string): string {
+  return `Last call ${ago}: '${note}'`
+}
+/** "A$250,000, Proposal", "A$250,000" or "Proposal". */
+export function dealLine(amount: string | null, stage: string | null): string | null {
+  const parts = [amount, stage].filter((part): part is string => Boolean(part))
+  return parts.length > 0 ? parts.join(', ') : null
+}
+
+/** What an item of Next up is, over its big words. */
+export const MEETING_NOW = 'Meeting now'
+export function meetingAtWords(time: string): string {
+  return `Meeting at ${time}`
+}
+
+/** Next up's Not now (choice 22): the toast, with Undo (TBC). */
+export function putOffWords(title: string): string {
+  return `Moved to the end of today's list: ${title}`
+}
+
+/** A day with nothing in Next up's list, but something later (TBC). */
+export const NOTHING_RIGHT_NOW = 'Nothing needs you right now.'

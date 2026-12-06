@@ -34,7 +34,7 @@ import { cn } from '@/lib/utils'
 import { JUMP_NOW } from './account-words'
 import { OPEN_REPORT } from './link-words'
 
-const REASON_ICONS: Readonly<Record<AccountReasonKind, LucideIcon>> = {
+export const REASON_ICONS: Readonly<Record<AccountReasonKind, LucideIcon>> = {
   lease_end: CalendarClock,
   report_sign: Telescope,
   growth: TrendingUp,
@@ -71,9 +71,11 @@ function sourceIsHost(source: string, url: string | null): boolean {
   )
 }
 
-/** One reason: its words, then where, when and its page, in quiet words under it. */
-export function ReasonLine({ reason, className }: { reason: AccountReason; className?: string }) {
-  const Icon = REASON_ICONS[reason.kind]
+/**
+ * Where a reason came from, when, and its page, in quiet words: "Core Signal · 12 Nov 2026". Under
+ * the reason's words here, and under its tag on Today's "Worth a call this month" (PLAN-V33 T4-3).
+ */
+export function ReasonWhere({ reason, className }: { reason: AccountReason; className?: string }) {
   // A source's home page, like Core Signal's, is no page about the company: its name, once.
   const named = namedSource(reason.url)
   const url = named === null ? reason.url : null
@@ -83,18 +85,31 @@ export function ReasonLine({ reason, className }: { reason: AccountReason; class
   if (reason.day) parts.push({ key: 'day', part: formatDate(reason.day) })
   if (url) parts.push({ key: 'link', part: <ReasonLink url={url} /> })
   return (
+    <span
+      className={cn(
+        'flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption text-muted-foreground',
+        className,
+      )}
+    >
+      {parts.map(({ key, part }, index) => (
+        <Fragment key={key}>
+          {index > 0 ? <span aria-hidden="true">·</span> : null}
+          <span className="min-w-0">{part}</span>
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+
+/** One reason: its words, then where, when and its page, in quiet words under it. */
+export function ReasonLine({ reason, className }: { reason: AccountReason; className?: string }) {
+  const Icon = REASON_ICONS[reason.kind]
+  return (
     <div className={cn('flex min-w-0 items-start gap-2', className)}>
       <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="text-pretty text-foreground">{reason.text}</span>
-        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-caption text-muted-foreground">
-          {parts.map(({ key, part }, index) => (
-            <Fragment key={key}>
-              {index > 0 ? <span aria-hidden="true">·</span> : null}
-              <span className="min-w-0">{part}</span>
-            </Fragment>
-          ))}
-        </span>
+        <ReasonWhere reason={reason} />
       </div>
     </div>
   )

@@ -1,10 +1,10 @@
 /**
- * Today's "Worth a call this month" (PLAN-V29 T4-2, choice 27) against a fake server, at a laptop's
- * width (1440px) and a phone's (390px): my top 5 from My accounts, last, only with the Research
- * tick, hidden while the list is empty, "See all" to My accounts, the rows reached by J and K
- * (Enter opens the company, L logs a call with it, V uses it), and under "Nothing due today." too.
- * Today's own answer and its purpose line are unchanged. Made-up names only: Northwind, Sample
- * Logistics Pty Ltd, Sample Freight, Vitera Pty Ltd, Jo Sample.
+ * Today's "Worth a call this month" (PLAN-V29 T4-2; PLAN-V33 T4-3, choice 21) against a fake
+ * server, at a laptop's width (1440px) and a phone's (390px): my top 5 from My accounts, in the
+ * wide tile that comes last, only with the Research tick, gone while the list is empty, "See all"
+ * to My accounts, the rows reached by J and K (Enter opens the company, L logs a call with it, V
+ * uses it), and on a clear day too. Made-up names only: Northwind, Sample Logistics Pty Ltd,
+ * Sample Freight, Vitera Pty Ltd, Jo Sample.
  */
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { useLocation } from 'react-router'
@@ -113,7 +113,7 @@ describe.each([
   ['a laptop (1440px)', asLaptop],
   ['a phone (390px)', asPhone],
 ])('on %s', (_, width) => {
-  it('shows my top 5 last, the ones to jump on with their badge, each with its strongest reason', async () => {
+  it('shows my top 5 last, the ones to jump on with their badge, each with its strongest reason as a tag', async () => {
     width()
     const { calls } = openToday()
     const region = await screen.findByRole('region', { name: PART })
@@ -135,27 +135,21 @@ describe.each([
       within(logistics).getByText('Property Daily: the Perth lease ends June 2027.'),
     ).toBeVisible()
     expect(part.getAllByRole('article')).toHaveLength(3)
-    // Last, after Today's own parts.
-    for (const name of ['Your HubSpot tasks', 'Deals that need a nudge']) {
-      const before = screen.getByRole('region', { name })
-      expect(before.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    }
-    // All three are on screen, so no "See all".
-    expect(part.queryByRole('link', { name: /^See all/ })).toBeNull()
-    // Today's own line about the day is as it was: the part isn't one of Today's.
-    expect(
-      screen.getByText(
-        'Your HubSpot tasks, meetings, calls to confirm and deals that need a nudge, the most urgent first.',
-      ),
-    ).toBeInTheDocument()
+    // Last, after Today's other tiles.
+    expect([...document.querySelectorAll('[data-slot="today-tile"]')].at(-1)).toBe(region)
+    // "See all" opens My accounts, where each company has all its reasons.
+    expect(part.getByRole('link', { name: 'See all in My accounts' })).toHaveAttribute(
+      'href',
+      '/research?view=accounts',
+    )
   })
 
-  it('says how many more there are, and "See all" opens My accounts', async () => {
+  it('shows my top 5, and "See all" opens My accounts for the rest', async () => {
     width()
     openToday({ picks: picksPage(FIVE, { total: 48 }) })
     const part = within(await screen.findByRole('region', { name: PART }))
     expect(part.getAllByRole('article')).toHaveLength(5)
-    expect(part.getByRole('link', { name: 'See all 48 in My accounts' })).toHaveAttribute(
+    expect(part.getByRole('link', { name: 'See all in My accounts' })).toHaveAttribute(
       'href',
       '/research?view=accounts',
     )
@@ -170,9 +164,9 @@ describe.each([
         name: /^Open: Northwind/,
       }),
     ).toHaveAttribute('href', '/companies/9001')
-    // The deal first, then the picks, in the page's order.
+    // Next up first (the first company worth a call), then the picks, in the page's order.
     await user.keyboard('j')
-    expect(document.activeElement).toHaveAttribute('data-row', 'deal:d1')
+    expect(document.activeElement).toHaveAttribute('data-row', 'next-up')
     await user.keyboard('j')
     const northwind = part.getByRole('article', { name: 'Northwind' })
     expect(northwind).toHaveAttribute('aria-current', 'true')
@@ -194,10 +188,10 @@ describe.each([
     expect(within(panel).getAllByText(/Northwind/).length).toBeGreaterThan(0)
   })
 
-  it('nothing due today: the companies worth a call show under it', async () => {
+  it('a clear day: the companies worth a call still show', async () => {
     width()
     openToday({ answer: today(NOTHING) })
-    expect(await screen.findByRole('heading', { name: 'Nothing due today.' })).toBeInTheDocument()
+    expect(await screen.findByText('Nothing needs you today.')).toBeInTheDocument()
     const part = within(await screen.findByRole('region', { name: PART }))
     expect(part.getByRole('article', { name: 'Northwind' })).toBeInTheDocument()
   })
@@ -205,7 +199,7 @@ describe.each([
   it('hidden while the list is empty, and Today shows as before', async () => {
     width()
     const { calls } = openToday({ picks: noPicks(SERVER_WORDS.noHubSpotUser) })
-    await screen.findByRole('region', { name: 'Your HubSpot tasks' })
+    await screen.findByRole('region', { name: 'Next up' })
     await waitFor(() => {
       expect(picksAsked(calls)).toHaveLength(1)
     })
@@ -221,7 +215,7 @@ describe.each([
         ALL.filter((one) => one !== 'companies.research'),
       ),
     })
-    await screen.findByRole('region', { name: 'Your HubSpot tasks' })
+    await screen.findByRole('region', { name: 'Next up' })
     expect(screen.queryByRole('region', { name: PART })).toBeNull()
     expect(picksAsked(calls)).toEqual([])
   })

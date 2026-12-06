@@ -8,8 +8,9 @@
  * on. On a new day in Melbourne the list starts empty again. Storage that is blocked (a private
  * window) or full keeps the list for this visit; storage that holds junk counts as empty.
  *
- * It is not the Deals part's Not now (`use-not-now.ts`), which hides a deal's step on the server
- * for 7 days.
+ * It is not the server's Not now for a deal's step, which hid the step for 7 days on PLAN-V29's
+ * Today (`POST /companies/assistant/today/deals/{deal_id}/not-now`). Today no longer calls it
+ * (PLAN-V33 T4-3).
  */
 import { useSyncExternalStore } from 'react'
 import { melbourneDate } from '@/lib/format'

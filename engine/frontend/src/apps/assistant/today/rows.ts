@@ -1,20 +1,22 @@
 /**
- * The rules behind Today's rows (PLAN-V22 T2-2, choices 6 and 8), in plain code with no screen, so
- * each can be tested on its own:
+ * The rules behind Today's tiles and rows (PLAN-V22 T2-2, choice 8; PLAN-V33 Part 4, choices 21 to
+ * 27), in plain code with no screen, so each can be tested on its own:
  *
- * - **The parts,** the most urgent first: tasks, then "Jump on this now" (PLAN-V30 T2-3: the big
- *   moves Core Signal saw at my companies, sent with Today's answer but never one of its `parts`,
- *   shown while there is one), meetings, the pre-reads sent to me (PLAN-V23 T2-4), calls, deals. A
- *   person sees only the parts the server lists for them (`parts`). Then the website's own part,
- *   "Worth a call this month" (PLAN-V29 T4-2): my top 5 picks from My accounts, for the Research
- *   tick, read apart from Today's answer, so it is never one of its `parts`.
- * - **The Deals part** (PLAN-V29 T5-6, choice 37): each deal's top check and one action first,
- *   red first (`deal_steps`), then the deals that need a nudge. A deal with a line of its own
- *   isn't nudged as well (TBC): a deal whose close date passed is both.
- * - **The tasks' groups:** overdue, today's, then the next 7 days' (folded). Inside a group the
- *   server's order stays.
- * - **J and K** move through every row on screen, in the page's order. The folded group's rows
- *   count only while it is open.
+ * - **The tiles,** in their order on a laptop (choice 21): Next up, Your day, Tasks, Waiting on you,
+ *   My week, and Worth a call this month. A person sees only the parts the server lists for them
+ *   (`parts`): Your day needs the meetings, Tasks the tasks, and Waiting on you the calls, the deals
+ *   or the pre-reads sent to me.
+ * - **Your day:** today's meetings by time, with tomorrow's folded (`dayMeetings`).
+ * - **Tasks:** the tasks overdue or due today, the most overdue first, the top 3 shown (TBC).
+ * - **Waiting on you:** the calls to confirm (and those that need a look), my deals' next steps and
+ *   the pre-reads sent to me, each as one number with its link (`waitingRows`).
+ * - **Worth a call this month** (choice 21): "Jump on this now" (PLAN-V30 T2-3: the big moves Core
+ *   Signal saw at my companies, sent with Today's answer but never one of its `parts`), then my top
+ *   5 from My accounts (PLAN-V29 T4-2, the Research tick, read apart from Today's answer), each
+ *   company once (`worthRows`).
+ * - **J and K** move through every row on screen in the tiles' order (`rowsOf`): Next up's item
+ *   first, then Your day's meetings (tomorrow's only while open), the Tasks tile's, Waiting on
+ *   you's and Worth a call's. My week has no rows.
  * - **A row's company,** for L (log a call) and for the voice bar's `on_page` (choice 8).
  * - **Next up's list** (PLAN-V33 T4-2, choice 22): `nextUpList`, read by Today's Next up and
  *   "Then:" (`nextUpOf`), Home's "Needs you today" (`topOfToday`) and the phone Home's big number
@@ -35,13 +37,18 @@ import type {
   TodayPart,
   TodayTask,
 } from '@/api/types'
+import { preReadHref } from '@/apps/companies/meetings/params'
 import { melbourneDate } from '@/lib/format'
 import { appPath } from '@/lib/safe-href'
+import { MEETINGS_PATH } from '../paths'
 
 /** A pre-read sent to me (PLAN-V23 T2-3), with or without a HubSpot user. */
 export type TodayPreRead = Schemas['TodayPreRead']
 
 export type CallsTab = 'to_confirm' | 'needs_look'
+
+/** What a number in Waiting on you counts, besides the calls (choice 21). */
+export type CountWhat = 'deal_steps' | 'pre_reads'
 
 export type TodayRow =
   | { kind: 'task'; id: string; task: TodayTask }
@@ -51,9 +58,10 @@ export type TodayRow =
   | { kind: 'step'; id: string; step: TodayDealStep }
   | { kind: 'deal'; id: string; deal: TodayDeal }
   | { kind: 'pick'; id: string; pick: AccountPick }
-  | { kind: 'move'; id: string; move: TodayMove }
-
-export const TASK_ORDER: readonly TodayTask['group'][] = ['overdue', 'today', 'soon']
+  /** A big move, with the other moves at the same company (Worth a call has a row a company). */
+  | { kind: 'move'; id: string; move: TodayMove; also?: readonly TodayMove[] }
+  /** A number in Waiting on you, and the page that shows what it counts. */
+  | { kind: 'count'; id: string; what: CountWhat; count: number; to: string }
 
 export function taskRowId(task: Pick<TodayTask, 'id'>): string {
   return `task:${task.id}`
@@ -147,25 +155,9 @@ export function dealStepsOf(today: Pick<Today, 'deal_steps'>): readonly TodayDea
   return today.deal_steps ?? []
 }
 
-/** The deals that need a nudge, but those with a line of their own above them (TBC). */
-export function nudgesOf(today: Pick<Today, 'deals' | 'deal_steps'>): readonly TodayDeal[] {
-  const lined = new Set(dealStepsOf(today).map((step) => step.id))
-  return today.deals.filter((deal) => !lined.has(deal.id))
-}
-
 /** True when this person sees the part. */
 export function sees(today: Pick<Today, 'parts'>, part: TodayPart): boolean {
   return today.parts.includes(part)
-}
-
-/** The tasks in their groups, in order. Empty groups are left out. */
-export function taskGroups(
-  tasks: readonly TodayTask[],
-): { group: TodayTask['group']; tasks: TodayTask[] }[] {
-  return TASK_ORDER.map((group) => ({
-    group,
-    tasks: tasks.filter((task) => task.group === group),
-  })).filter((one) => one.tasks.length > 0)
 }
 
 /** The calls part's rows: each kind of work waiting, only when there is some. */
@@ -179,39 +171,181 @@ export function callsRows(today: Pick<Today, 'calls'>): Extract<TodayRow, { kind
     .map(([tab, count]) => ({ kind: 'calls', id: callsRowId(tab), tab, count }))
 }
 
+// --- The tiles (PLAN-V33 T4-3, choice 21) ----------------------------------------------------
+
+/** My deals, Off track first: where Waiting on you's deal steps go when there are more than one. */
+export const DEAL_STEPS_HREF = '/deals?sort=rating'
+
+/** Your day's meetings: today's by time, and tomorrow's (folded), by time. */
+export function dayMeetings(today: Pick<Today, 'meetings' | 'parts'>): {
+  today: TodayMeeting[]
+  tomorrow: TodayMeeting[]
+} {
+  if (!sees(today, 'meetings')) return { today: [], tomorrow: [] }
+  const on = (day: TodayMeeting['day']) =>
+    byTime(
+      today.meetings.filter((meeting) => meeting.day === day),
+      (one) => timeOf(one.starts_at),
+    )
+  return { today: on('today'), tomorrow: on('tomorrow') }
+}
+
+/** Where Your day's "now" line goes: before the first of today's meetings that hasn't started. */
+export function nowLineAt(meetings: readonly TodayMeeting[], now: Date): number {
+  const index = meetings.findIndex((meeting) => {
+    const starts = timeOf(meeting.starts_at)
+    return starts !== null && starts > now.getTime()
+  })
+  return index === -1 ? meetings.length : index
+}
+
+/** A meeting going on now: started, and not ended. One with no end time is never "now". */
+export function meetingNow(meeting: Pick<TodayMeeting, 'starts_at' | 'ends_at'>, now: Date): boolean {
+  const starts = timeOf(meeting.starts_at)
+  const ends = timeOf(meeting.ends_at)
+  return starts !== null && ends !== null && starts <= now.getTime() && now.getTime() < ends
+}
+
+/** A meeting's pre-read: the server's word, else worked out from its form, as the server does. */
+export function preReadStateOf(
+  meeting: Pick<TodayMeeting, 'pre_read' | 'form'>,
+  drafting = false,
+): 'ready' | 'drafting' | 'not_started' {
+  if (drafting) return 'drafting'
+  if (meeting.pre_read) return meeting.pre_read
+  const status = meeting.form?.status
+  if (status === 'draft' || status === 'sent') return 'ready'
+  return status === 'drafting' ? 'drafting' : 'not_started'
+}
+
+/** How many of the tasks the Tasks tile shows (TBC: "the top few"). */
+export const TASKS_SHOWN = 3
+
+/** The Tasks tile's tasks: overdue or due today, the most overdue first. */
+export function tasksForToday(today: Pick<Today, 'tasks' | 'parts'>): TodayTask[] {
+  if (!sees(today, 'tasks')) return []
+  const overdue = today.tasks.filter((task) => task.group === 'overdue')
+  return [
+    ...byTime(overdue, (one) => timeOf(one.due_at)),
+    ...today.tasks.filter((task) => task.group === 'today'),
+  ]
+}
+
 /**
- * Every row on screen, in the page's order: what J and K move through. `picks` are the website's
- * "Worth a call this month", last.
+ * Waiting on you's numbers, each a row with its link: the calls to confirm and those that need a
+ * look (Call logs' tabs), my deals' next steps (the deal for one, else my deals by rating) and the
+ * pre-reads sent to me (the pre-read for one, else Meetings). Only the ones above 0.
+ */
+export function waitingRows(today: Today): TodayRow[] {
+  const rows: TodayRow[] = sees(today, 'calls') ? callsRows(today) : []
+  const steps = sees(today, 'deals') ? dealStepsOf(today) : []
+  const [step] = steps
+  if (step) {
+    rows.push({
+      kind: 'count',
+      id: 'count:deal_steps',
+      what: 'deal_steps',
+      count: steps.length,
+      to: steps.length === 1 ? dealHref(step.id) : DEAL_STEPS_HREF,
+    })
+  }
+  const preReads = sees(today, 'pre_reads') ? preReadsOf(today) : []
+  const [preRead] = preReads
+  if (preRead) {
+    rows.push({
+      kind: 'count',
+      id: 'count:pre_reads',
+      what: 'pre_reads',
+      count: preReads.length,
+      to: preReads.length === 1 ? preReadHref(preRead.form_id) : MEETINGS_PATH,
+    })
+  }
+  return rows
+}
+
+/** True when this person sees any part Waiting on you counts. */
+export function seesWaiting(today: Pick<Today, 'parts'>): boolean {
+  return sees(today, 'calls') || sees(today, 'deals') || sees(today, 'pre_reads')
+}
+
+/**
+ * Worth a call this month's rows (choice 21): the big moves first ("Jump on this now"), then my
+ * picks, each company once. A company with more than one move has one row: its newest move (the
+ * server sends the newest first), with the others under `also`. A pick whose company has a move is
+ * left out: the move says why it is worth a call now.
+ */
+export function worthRows(today: Pick<Today, 'moves'>, picks: readonly AccountPick[]): TodayRow[] {
+  const byCompany = new Map<string, { move: TodayMove; also: TodayMove[] }>()
+  for (const move of movesOf(today)) {
+    // A lead that isn't in HubSpot is known by its card, else by its name.
+    const key = move.hubspot_id ? `hubspot:${move.hubspot_id}` : `lead:${move.link ?? move.name}`
+    const seen = byCompany.get(key)
+    if (seen) seen.also.push(move)
+    else byCompany.set(key, { move, also: [] })
+  }
+  const moved = new Set(movesOf(today).flatMap((move) => (move.hubspot_id ? [move.hubspot_id] : [])))
+  return [
+    ...[...byCompany.values()].map(
+      ({ move, also }): TodayRow => ({
+        kind: 'move',
+        id: moveRowId(move),
+        move,
+        ...(also.length > 0 ? { also } : {}),
+      }),
+    ),
+    ...picks
+      .filter((pick) => !moved.has(pick.hubspot_id))
+      .map((pick): TodayRow => ({ kind: 'pick', id: pickRowId(pick), pick })),
+  ]
+}
+
+/**
+ * Next up's own row id, whatever its item: the same task can show in the Tasks tile too, and after
+ * Done or Not now Next up stays the active row, on its next item.
+ */
+export const NEXT_UP_ROW = 'next-up'
+
+/** True for Next up's row: Enter does its main button (choice 22), not the tile row's. */
+export function isNextUpRow(id: string): boolean {
+  return id === NEXT_UP_ROW
+}
+
+export interface RowsOptions {
+  /** Next up's item, or none. */
+  next: NextUpItem | null
+  /** Tomorrow's meetings are unfolded under Your day. */
+  tomorrowOpen: boolean
+  /** My companies worth a call this month, best first. */
+  picks?: readonly AccountPick[]
+  /** How many of the Tasks tile's tasks are rows: none on a phone, where it is a number. */
+  tasksShown?: number
+  /** On a phone, Your day comes after the small number tiles (choice 26, TBC). */
+  phone?: boolean
+}
+
+/**
+ * Every row on screen, in the tiles' order (choice 21): what J and K move through. Next up's item
+ * first, Your day's meetings (tomorrow's while unfolded), the Tasks tile's, Waiting on you's
+ * numbers, then Worth a call this month's companies. On a phone, Your day comes after the small
+ * tiles, as it shows there.
  */
 export function rowsOf(
   today: Today,
-  { soonOpen, picks = [] }: { soonOpen: boolean; picks?: readonly AccountPick[] },
+  { next, tomorrowOpen, picks = [], tasksShown = TASKS_SHOWN, phone = false }: RowsOptions,
 ): TodayRow[] {
-  const rows: TodayRow[] = []
-  if (sees(today, 'tasks')) {
-    for (const { group, tasks } of taskGroups(today.tasks)) {
-      if (group === 'soon' && !soonOpen) continue
-      for (const task of tasks) rows.push({ kind: 'task', id: taskRowId(task), task })
-    }
-  }
-  for (const move of movesOf(today)) rows.push({ kind: 'move', id: moveRowId(move), move })
-  if (sees(today, 'meetings')) {
-    for (const meeting of today.meetings) {
-      rows.push({ kind: 'meeting', id: meetingRowId(meeting), meeting })
-    }
-  }
-  if (sees(today, 'pre_reads')) {
-    for (const preRead of preReadsOf(today)) {
-      rows.push({ kind: 'pre_read', id: preReadRowId(preRead), preRead })
-    }
-  }
-  if (sees(today, 'calls')) rows.push(...callsRows(today))
-  if (sees(today, 'deals')) {
-    for (const step of dealStepsOf(today)) rows.push({ kind: 'step', id: stepRowId(step), step })
-    for (const deal of nudgesOf(today)) rows.push({ kind: 'deal', id: dealRowId(deal), deal })
-  }
-  for (const pick of picks) rows.push({ kind: 'pick', id: pickRowId(pick), pick })
-  return rows
+  const meetings = dayMeetings(today)
+  const day: TodayRow[] = [...meetings.today, ...(tomorrowOpen ? meetings.tomorrow : [])].map(
+    (meeting) => ({ kind: 'meeting', id: meetingRowId(meeting), meeting }),
+  )
+  const tasks: TodayRow[] = tasksForToday(today)
+    .slice(0, tasksShown)
+    .map((task) => ({ kind: 'task', id: taskRowId(task), task }))
+  const small = [...tasks, ...waitingRows(today)]
+  return [
+    ...(next ? [{ ...next.row, id: NEXT_UP_ROW }] : []),
+    ...(phone ? [...small, ...day] : [...day, ...small]),
+    ...worthRows(today, picks),
+  ]
 }
 
 // --- Next up (PLAN-V33 T4-2, choice 22) ------------------------------------------------------
@@ -473,6 +607,7 @@ export function companyOf(row: TodayRow | undefined): TodayCompany | null {
       // A lead that isn't in HubSpot has no company to log a call with.
       return row.move.hubspot_id ? { key: row.move.hubspot_id, name: row.move.name } : null
     case 'calls':
+    case 'count':
       return null
   }
 }

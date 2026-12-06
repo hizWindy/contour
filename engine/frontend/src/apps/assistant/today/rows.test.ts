@@ -1,171 +1,239 @@
 /**
- * Today's rules (PLAN-V22 T2-2, choices 6 and 8): the parts a person sees, the tasks' groups, the
- * order J and K move through, when the day is empty, and a row's company for L and V. PLAN-V29
- * T5-6: the Deals part's lines, before the nudges, and a nudge left out for a deal with a line.
- * Next up's list (PLAN-V33 T4-2) has its own tests, in `next-up.test.ts`. Made-up names only.
+ * Today's rules (PLAN-V22 T2-2; PLAN-V33 T4-3, choices 21 to 27): the rows J and K move through in
+ * the tiles' order (a laptop's, and a phone's), Your day's meetings and its now line, the Tasks
+ * tile's tasks, Waiting on you's numbers and their links, Worth a call this month, when the day is
+ * empty, and a row's company for L and V. Next up's list (PLAN-V33 T4-2) has its own tests, in
+ * `next-up.test.ts`. Made-up names only.
  */
 import { describe, expect, it } from 'vitest'
+import type { TodayMeeting } from '@/api/types'
 import { THREE_PICKS } from '@/apps/research/test-accounts'
-import { amberStep, deal, meeting, NORTHWIND, step, task, today, VITERA } from './fixtures'
+import {
+  bentoDay,
+  deal,
+  meeting,
+  move,
+  SAMPLE,
+  step,
+  task,
+  TEST_NOW,
+  today,
+  VITERA,
+} from './fixtures'
 import {
   callsRows,
   companyOf,
-  dealStepsOf,
+  dayMeetings,
+  meetingNow,
   nextRowId,
+  nextUpList,
+  nextUpOf,
   nothingToday,
-  nudgesOf,
+  nowLineAt,
   onPageOfRow,
+  preReadStateOf,
   rowsOf,
-  taskGroups,
+  seesWaiting,
+  tasksForToday,
+  waitingRows,
+  worthRows,
+  type RowsOptions,
   type TodayRow,
 } from './rows'
-import {
-  backOnTodayWords,
-  dealsMoreWords,
-  dueWords,
-  notNowWords,
-  soonWords,
-  STILL_OFF_TODAY,
-  STILL_ON_TODAY,
-  tasksMoreWords,
-} from './words'
+import { dueWords } from './words'
 
-describe('the rows J and K move through', () => {
-  it('go tasks, meetings, calls, then deals, the most urgent first', () => {
-    expect(rowsOf(today(), { soonOpen: true }).map((row) => row.id)).toEqual([
+const FORM: NonNullable<TodayMeeting['form']> = {
+  id: 'f9',
+  status: 'draft',
+  sent_at: null,
+  sent_count: 0,
+  sent_names: [],
+}
+
+function ids(rows: readonly (TodayRow | undefined)[]): (string | undefined)[] {
+  return rows.map((row) => row?.id)
+}
+
+/** Today's rows, with Next up's item worked out at the test's moment. */
+function rowsAt(day = bentoDay(), options: Partial<RowsOptions> = {}): (string | undefined)[] {
+  const { next } = nextUpOf(nextUpList(day, { now: TEST_NOW }))
+  return ids(rowsOf(day, { next, tomorrowOpen: false, ...options }))
+}
+
+describe('the rows J and K move through (choice 21)', () => {
+  it('on a laptop: Next up, Your day, the Tasks tile, Waiting on you, then Worth a call', () => {
+    expect(rowsAt()).toEqual([
+      'next-up',
+      'meeting:m1',
       'task:t1',
       'task:t2',
-      'task:t3',
-      'meeting:m1',
-      'meeting:m2',
       'calls:to_confirm',
       'calls:needs_look',
-      'deal:d1',
+      'count:deal_steps',
+      'count:pre_reads',
+      'move:41:new_leader',
     ])
   })
 
-  it('leave out the folded next 7 days', () => {
-    expect(rowsOf(today(), { soonOpen: false }).map((row) => row.id)).not.toContain('task:t3')
+  it('take tomorrow’s meetings only while they are unfolded', () => {
+    expect(rowsAt(bentoDay(), { tomorrowOpen: true }).slice(0, 3)).toEqual([
+      'next-up',
+      'meeting:m1',
+      'meeting:m2',
+    ])
   })
 
-  it('leave out the parts a person doesn’t see', () => {
-    const ids = rowsOf(today({ parts: ['meetings', 'deals'] }), { soonOpen: true }).map(
-      (row) => row.id,
-    )
-    expect(ids).toEqual(['meeting:m1', 'meeting:m2', 'deal:d1'])
+  it('on a phone: the Tasks tile is a number, and Your day comes after the small tiles', () => {
+    expect(rowsAt(bentoDay(), { phone: true, tasksShown: 0 })).toEqual([
+      'next-up',
+      'calls:to_confirm',
+      'calls:needs_look',
+      'count:deal_steps',
+      'count:pre_reads',
+      'meeting:m1',
+      'move:41:new_leader',
+    ])
   })
 
-  it('end with the companies worth a call this month (PLAN-V29 T4-2), Today’s parts or none', () => {
-    const picks = THREE_PICKS.slice(0, 2)
-    expect(
-      rowsOf(today({ parts: ['deals'] }), { soonOpen: false, picks }).map((row) => row.id),
-    ).toEqual(['deal:d1', 'pick:9001', 'pick:9002'])
-    expect(rowsOf(today({ parts: [] }), { soonOpen: false, picks }).map((row) => row.id)).toEqual([
-      'pick:9001',
-      'pick:9002',
+  it('take the top 3 tasks of the Tasks tile', () => {
+    const more = ['t4', 't5', 't6'].map((id) => task({ id, group: 'today', overdue: false }))
+    const day = bentoDay({ tasks: [...bentoDay().tasks, ...more] })
+    expect(rowsAt(day).filter((id) => id?.startsWith('task:'))).toEqual([
+      'task:t1',
+      'task:t2',
+      'task:t4',
+    ])
+  })
+
+  it('leave out the parts a person doesn’t see, and Next up with nothing in it', () => {
+    const day = today({ parts: ['meetings'] })
+    expect(ids(rowsOf(day, { next: null, tomorrowOpen: true }))).toEqual([
+      'meeting:m1',
+      'meeting:m2',
     ])
   })
 
   it('give a meeting typed in for a pre-read its pre-read’s id', () => {
-    const typed = meeting({
-      id: null,
-      form: { id: 'f9', status: 'drafting', sent_at: null, sent_count: 0, sent_names: [] },
-    })
-    expect(rowsOf(today({ meetings: [typed] }), { soonOpen: false })).toContainEqual(
-      expect.objectContaining({ id: 'meeting:f9' }),
-    )
+    const day = today({ meetings: [meeting({ id: null, form: FORM })] })
+    expect(ids(rowsOf(day, { next: null, tomorrowOpen: false }))).toContain('meeting:f9')
   })
 })
 
-describe("the Deals part's lines (PLAN-V29 T5-6)", () => {
-  it('come before the nudges, red first as the server sends them', () => {
-    const day = today({ parts: ['deals'], deal_steps: [step(), amberStep()] })
-    expect(rowsOf(day, { soonOpen: false }).map((row) => row.id)).toEqual([
-      'step:501',
-      'step:502',
-      'deal:d1',
-    ])
+describe('Your day (choice 21)', () => {
+  it('has today’s meetings by time, and tomorrow’s apart, by time', () => {
+    const late = meeting({ id: 'late', starts_at: '2026-11-19T15:00:00+11:00' })
+    const early = meeting({ id: 'early', starts_at: '2026-11-19T08:00:00+11:00' })
+    const days = dayMeetings(today({ meetings: [late, ...today().meetings, early] }))
+    expect(days.today.map((one) => one.id)).toEqual(['early', 'm1', 'late'])
+    expect(days.tomorrow.map((one) => one.id)).toEqual(['m2'])
+    expect(dayMeetings(today({ parts: ['tasks'] }))).toEqual({ today: [], tomorrow: [] })
   })
 
-  it('leave the companies worth a call this month last, after the nudges (PLAN-V29 T4-2)', () => {
-    const day = today({ parts: ['deals'], deal_steps: [step()] })
-    const picks = THREE_PICKS.slice(0, 1)
-    expect(rowsOf(day, { soonOpen: false, picks }).map((row) => row.id)).toEqual([
-      'step:501',
-      'deal:d1',
-      'pick:9001',
-    ])
+  it('puts the now line before the first meeting that hasn’t started, or last', () => {
+    const early = meeting({ id: 'early', starts_at: '2026-11-19T08:00:00+11:00' })
+    expect(nowLineAt([early, meeting()], TEST_NOW)).toBe(1)
+    expect(nowLineAt([meeting()], TEST_NOW)).toBe(0)
+    expect(nowLineAt([early], TEST_NOW)).toBe(1)
+    expect(nowLineAt([], TEST_NOW)).toBe(0)
   })
 
-  it('leave out the nudge of a deal that has a line (TBC), and keep the others', () => {
-    const lined = deal({ id: '501', company: NORTHWIND, name: 'Northwind fitout' })
-    const day = today({ deals: [lined, deal()], deal_steps: [step()] })
-    expect(nudgesOf(day).map((one) => one.id)).toEqual(['d1'])
-    expect(nudgesOf(today()).map((one) => one.id)).toEqual(['d1'])
+  it('says a meeting is on now only between its start and its end', () => {
+    const on = { starts_at: '2026-11-19T08:30:00+11:00', ends_at: '2026-11-19T09:30:00+11:00' }
+    expect(meetingNow(on, TEST_NOW)).toBe(true)
+    expect(meetingNow({ ...on, ends_at: '2026-11-19T09:00:00+11:00' }, TEST_NOW)).toBe(false)
+    expect(meetingNow({ ...on, ends_at: null }, TEST_NOW)).toBe(false)
+    expect(meetingNow(meeting(), TEST_NOW)).toBe(false)
   })
 
-  it('are none from a server that sends none', () => {
-    const day = today()
-    delete day.deal_steps
-    expect(dealStepsOf(day)).toEqual([])
-    expect(rowsOf(day, { soonOpen: false }).filter((row) => row.kind === 'step')).toEqual([])
-  })
-
-  it("count in the day, and give L and V the deal's company", () => {
-    const only = today({ parts: ['deals'], deals: [], deal_steps: [step()] })
-    expect(nothingToday(only)).toBe(false)
-    expect(nothingToday({ ...only, deal_steps: [] })).toBe(true)
-    const [row] = rowsOf(only, { soonOpen: false })
-    expect(companyOf(row)).toEqual(NORTHWIND)
-    expect(onPageOfRow(row)).toEqual({ company_key: '301' })
-  })
-
-  it('say Not now and its Undo in plain words: the step is hidden, not the deal', () => {
-    // The deal itself can still show as a nudge (the PLAN-V29 M1 browser check).
-    expect(notNowWords('Northwind fitout')).toBe('Step hidden for 7 days: Northwind fitout')
-    expect(backOnTodayWords('Northwind fitout')).toBe('Step back on Today: Northwind fitout')
-    expect(STILL_ON_TODAY).toBe('The step is still on Today')
-    expect(STILL_OFF_TODAY).toBe('The step is still hidden')
+  it('takes the pre-read’s state from the server, else from its form', () => {
+    expect(preReadStateOf({ pre_read: 'ready', form: null })).toBe('ready')
+    expect(preReadStateOf({ form: FORM })).toBe('ready')
+    expect(preReadStateOf({ form: { ...FORM, status: 'sent' } })).toBe('ready')
+    expect(preReadStateOf({ form: { ...FORM, status: 'drafting' } })).toBe('drafting')
+    expect(preReadStateOf({ form: null })).toBe('not_started')
+    // Being started from this page now.
+    expect(preReadStateOf({ form: null }, true)).toBe('drafting')
   })
 })
 
-describe('the tasks', () => {
-  it('group overdue, today, then the next 7 days, keeping the server’s order inside', () => {
-    const tasks = [
-      task({ id: 'a', group: 'soon' }),
-      task({ id: 'b', group: 'overdue' }),
-      task({ id: 'c', group: 'today' }),
-      task({ id: 'd', group: 'overdue' }),
-    ]
-    expect(
-      taskGroups(tasks).map(({ group, tasks: inGroup }) => [group, inGroup.map((one) => one.id)]),
-    ).toEqual([
-      ['overdue', ['b', 'd']],
-      ['today', ['c']],
-      ['soon', ['a']],
-    ])
+describe('the Tasks tile (choice 21)', () => {
+  it('has the tasks overdue, the most overdue first, then today’s; not the next 7 days', () => {
+    const older = task({ id: 'old', due: '2026-11-10', due_at: '2026-11-10T09:00:00+11:00' })
+    const day = today({ tasks: [...today().tasks, older] })
+    expect(tasksForToday(day).map((one) => one.id)).toEqual(['old', 't1', 't2'])
+    expect(tasksForToday(today({ parts: ['calls'] }))).toEqual([])
   })
 
-  it('say when each is due', () => {
+  it('says when each is due', () => {
     expect(dueWords({ group: 'overdue' }, 'Tue 17 Nov')).toBe('Overdue, due Tue 17 Nov')
     expect(dueWords({ group: 'today' }, 'Thu 19 Nov')).toBe('Due today')
     expect(dueWords({ group: 'soon' }, 'Tue 24 Nov')).toBe('Due Tue 24 Nov')
-    expect(soonWords(5)).toBe('Next 7 days (5)')
-  })
-
-  it('count the ones HubSpot has beyond the list', () => {
-    expect(tasksMoreWords(1)).toBe('1 older overdue task is in HubSpot too.')
-    expect(tasksMoreWords(3)).toBe('3 older overdue tasks are in HubSpot too.')
-    expect(dealsMoreWords(4)).toBe('And 4 more deals that need a nudge.')
   })
 })
 
-describe('the calls', () => {
-  it('show each kind of work waiting, only when there is some', () => {
+describe('Waiting on you (choice 21)', () => {
+  it('counts the calls, the deal steps and the pre-reads, each with its link', () => {
+    expect(waitingRows(bentoDay())).toEqual([
+      { kind: 'calls', id: 'calls:to_confirm', tab: 'to_confirm', count: 3 },
+      { kind: 'calls', id: 'calls:needs_look', tab: 'needs_look', count: 1 },
+      { kind: 'count', id: 'count:deal_steps', what: 'deal_steps', count: 1, to: '/deals/501' },
+      {
+        kind: 'count',
+        id: 'count:pre_reads',
+        what: 'pre_reads',
+        count: 1,
+        to: '/assistant/meetings/0f3c9a2e-1111-2222-3333-555555555555',
+      },
+    ])
+  })
+
+  it('sends more than one to its list: my deals by rating, and Meetings', () => {
+    const preReads = bentoDay().pre_reads ?? []
+    const day = bentoDay({
+      deal_steps: [step(), step({ id: '502' })],
+      pre_reads: [...preReads, ...preReads.map((one) => ({ ...one, form_id: 'f10' }))],
+    })
+    expect(waitingRows(day).filter((row) => row.kind === 'count')).toEqual([
+      {
+        kind: 'count',
+        id: 'count:deal_steps',
+        what: 'deal_steps',
+        count: 2,
+        to: '/deals?sort=rating',
+      },
+      {
+        kind: 'count',
+        id: 'count:pre_reads',
+        what: 'pre_reads',
+        count: 2,
+        to: '/assistant/meetings',
+      },
+    ])
+  })
+
+  it('counts only the parts a person sees, and only what is above 0', () => {
+    expect(ids(waitingRows(bentoDay({ parts: ['calls'] })))).toEqual([
+      'calls:to_confirm',
+      'calls:needs_look',
+    ])
     expect(callsRows(today({ calls: { to_confirm: 0, needs_look: 2 } }))).toEqual([
       { kind: 'calls', id: 'calls:needs_look', tab: 'needs_look', count: 2 },
     ])
-    expect(callsRows(today({ calls: { to_confirm: 0, needs_look: 0 } }))).toEqual([])
+    expect(waitingRows(today({ calls: { to_confirm: 0, needs_look: 0 } }))).toEqual([])
+    expect(seesWaiting(today({ parts: ['tasks', 'meetings'] }))).toBe(false)
+    expect(seesWaiting(today({ parts: ['pre_reads'] }))).toBe(true)
+  })
+})
+
+describe('Worth a call this month (choice 21)', () => {
+  it('has the big moves first, then my picks, each company once', () => {
+    const atNorthwind = move({ hubspot_id: '9001', name: 'Northwind' })
+    expect(ids(worthRows(bentoDay({ moves: [atNorthwind] }), THREE_PICKS))).toEqual([
+      'move:41:new_leader',
+      'pick:9002',
+      'pick:9003',
+    ])
+    expect(worthRows(bentoDay({ moves: [] }), [])).toEqual([])
   })
 })
 
@@ -180,6 +248,7 @@ describe('nothing today', () => {
   it('is every part empty, with the tasks read', () => {
     expect(nothingToday(empty)).toBe(true)
     expect(nothingToday(today())).toBe(false)
+    expect(nothingToday({ ...empty, deal_steps: [step()] })).toBe(false)
   })
 
   it('isn’t known while the tasks can’t be read', () => {
@@ -194,13 +263,24 @@ describe('nothing today', () => {
 })
 
 describe('a row’s company, for L and V', () => {
-  const rows = rowsOf(today(), { soonOpen: true })
+  const rows = rowsOf(today(), { next: null, tomorrowOpen: true })
   const byId = (id: string): TodayRow | undefined => rows.find((row) => row.id === id)
 
-  it('is the task’s, the meeting’s or the deal’s, and none for the calls', () => {
-    expect(companyOf(byId('task:t3'))).toEqual(VITERA)
+  it('is the task’s or the meeting’s, and none for a number', () => {
+    expect(companyOf(byId('task:t1'))).toEqual(SAMPLE)
+    expect(companyOf(byId('meeting:m1'))).toEqual(VITERA)
     expect(companyOf(byId('task:t2'))).toBeNull()
     expect(companyOf(byId('calls:to_confirm'))).toBeNull()
+    const counted = rowsOf(bentoDay(), { next: null, tomorrowOpen: false })
+    expect(companyOf(counted.find((row) => row.id === 'count:deal_steps'))).toBeNull()
+  })
+
+  it('is Next up’s item’s', () => {
+    const { next } = nextUpOf(nextUpList(bentoDay(), { now: TEST_NOW }))
+    const [first] = rowsOf(bentoDay(), { next, tomorrowOpen: false })
+    expect(first?.id).toBe('next-up')
+    expect(companyOf(first)).toEqual(SAMPLE)
+    expect(onPageOfRow(first)).toEqual({ company_key: '201' })
   })
 
   it('puts the meeting and its pre-read on screen with its company', () => {
@@ -210,14 +290,15 @@ describe('a row’s company, for L and V', () => {
       meeting_id: 'm2',
       form_id: '0f3c9a2e-1111-2222-3333-444444444444',
     })
-    expect(onPageOfRow(byId('deal:d1'))).toEqual({ company_key: '201' })
     expect(onPageOfRow(undefined)).toBeNull()
   })
 
-  it('is the company worth a call, by its HubSpot id', () => {
-    const [northwind] = rowsOf(today({ parts: [] }), { soonOpen: false, picks: THREE_PICKS })
+  it('is the company worth a call, by its HubSpot id; none for a lead not in HubSpot', () => {
+    const [northwind] = worthRows(today(), THREE_PICKS)
     expect(companyOf(northwind)).toEqual({ key: '9001', name: 'Northwind' })
     expect(onPageOfRow(northwind)).toEqual({ company_key: '9001' })
+    const [lead] = worthRows(today({ moves: [move({ hubspot_id: null })] }), [])
+    expect(companyOf(lead)).toBeNull()
   })
 })
 

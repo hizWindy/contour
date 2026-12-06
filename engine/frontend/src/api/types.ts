@@ -350,6 +350,10 @@ export type TodayCompany = Schemas['TodayCompany']
 export type TodayDealStep = Schemas['TodayDealStep']
 /** PLAN-V30 T2-3: a big move Core Signal saw at one of my companies: "Jump on this now". */
 export type TodayMove = Schemas['TodayMove']
+/** PLAN-V33 T4-1: what Next up says under an item, Since yesterday, and My week. */
+export type TodayContext = Schemas['TodayContext']
+export type TodaySince = Schemas['TodaySince']
+export type TodayWeek = Schemas['TodayWeek']
 export type DealNotNowOut = Schemas['DealNotNowOut']
 
 // The Tasks page (PLAN-V33 T3-2 and T3-3): one view's open tasks in five groups and Done lately,

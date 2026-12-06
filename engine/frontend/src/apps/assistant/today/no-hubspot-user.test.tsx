@@ -1,9 +1,9 @@
 /**
  * Today for someone with no HubSpot user (PLAN-V23 T3-4, choice 16), against a fake server that
- * answers as `today.py` does for them: only the pre-reads sent to them and their calls, no tasks
- * part and no link message, no Sync, and "Press V to log a call." when the day is empty. An account
- * not linked yet keeps the link message. At a laptop's width (1440px) and a phone's (390px). Made-up
- * names only.
+ * answers as `today.py` does for them: only the pre-reads sent to them and their calls (Next up and
+ * Waiting on you since PLAN-V33 T4-3), no Tasks tile and no link message, no Sync, and "Press V to
+ * log a call." when the day is empty. An account not linked yet keeps the link message. At a
+ * laptop's width (1440px) and a phone's (390px). Made-up names only.
  */
 import { act, screen } from '@testing-library/react'
 import { toast } from 'sonner'
@@ -19,7 +19,6 @@ import { showOnScreen } from '../voice/on-screen'
 import { closeVoiceBar } from '../voice/store'
 import { SAMPLE, TEST_NOW, today } from './fixtures'
 import TodayPage from './index'
-import { purposeWords } from './words'
 
 const TODAY = '/api/v1/companies/assistant/today'
 const OPTIONS = '/api/v1/companies/call-notes/options'
@@ -107,27 +106,24 @@ describe.each([
     size()
   })
 
-  it('shows only the parts that apply: the pre-reads sent to them and their calls', async () => {
+  it('shows only the tiles that apply: the pre-reads sent to them and their calls', async () => {
     openToday(noUserDay(), signedIn('none'))
-    await screen.findByRole('region', { name: 'Pre-reads for you' })
-    expect(screen.getByRole('region', { name: 'Calls to confirm' })).toBeInTheDocument()
-    for (const gone of [
-      'Your HubSpot tasks',
-      'Your meetings today and tomorrow',
-      'Deals that need a nudge',
-    ]) {
-      expect(screen.queryByRole('region', { name: gone })).toBeNull()
-    }
+    const waiting = await screen.findByRole('region', { name: 'Waiting on you' })
+    expect(
+      [...document.querySelectorAll('[data-slot="today-tile"]')].map((one) =>
+        one.getAttribute('data-tile'),
+      ),
+    ).toEqual(['next-up', 'waiting'])
+    expect(waiting).toHaveTextContent('2 calls to confirm')
+    expect(waiting).toHaveTextContent('1 pre-read for you')
+    // Next up: the calls to confirm, then the pre-read in "Then:".
+    expect(screen.getByRole('region', { name: 'Next up' })).toHaveTextContent('Then:')
     // No link message, and nothing about HubSpot tasks.
     expect(screen.queryByText(/linked to HubSpot/)).toBeNull()
     expect(document.querySelector('[data-slot=tasks-sentence]')).toBeNull()
     // Sync reads HubSpot tasks: they have none to read, so no Sync and no empty Checked line.
     expect(screen.queryByRole('button', { name: /^Sync/ })).toBeNull()
     expect(document.querySelector('[data-slot=sync-line]')).toBeNull()
-    // The line under the title names only their parts.
-    expect(
-      screen.getByText('Pre-reads sent to you and calls to confirm, the most urgent first.'),
-    ).toBeInTheDocument()
     expect(screen.queryByText(/HubSpot tasks/)).toBeNull()
     // They can still give a task to a teammate.
     expect(screen.getByRole('button', { name: 'Add task' })).toBeInTheDocument()
@@ -138,7 +134,7 @@ describe.each([
       noUserDay({ pre_reads: [], calls: { to_confirm: 0, needs_look: 0 } }),
       signedIn('none'),
     )
-    expect(await screen.findByText('Nothing due today.')).toBeInTheDocument()
+    expect(await screen.findByText('Nothing needs you today.')).toBeInTheDocument()
     expect(screen.getByText('Press V to log a call.')).toBeInTheDocument()
     expect(screen.getByText('Tap Speak to log a call.')).toBeInTheDocument()
     expect(screen.queryByText(/add a task/)).toBeNull()
@@ -158,20 +154,7 @@ describe.each([
         'Today needs your account linked to HubSpot. Ask Sam Sample to link it.',
       ),
     ).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Your HubSpot tasks' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Tasks' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Sync/ })).toBeInTheDocument()
-  })
-})
-
-describe('the line under the title', () => {
-  it('names the parts a person sees, in their order', () => {
-    expect(purposeWords(['tasks', 'meetings', 'pre_reads', 'calls', 'deals'])).toBe(
-      'Your HubSpot tasks, meetings, pre-reads sent to you, calls to confirm and deals that need a nudge, the most urgent first.',
-    )
-    expect(purposeWords(['pre_reads', 'calls'])).toBe(
-      'Pre-reads sent to you and calls to confirm, the most urgent first.',
-    )
-    expect(purposeWords(['calls'])).toBe('Calls to confirm, the most urgent first.')
-    expect(purposeWords([])).toBeNull()
   })
 })

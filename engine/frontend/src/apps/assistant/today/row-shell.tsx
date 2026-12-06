@@ -52,6 +52,17 @@ export interface ShellProps {
   oneButton?: boolean
 }
 
+/** What the page gives each row: its id, the active mark, its main button and Enter. */
+export interface RowBase {
+  id: string
+  active: boolean
+  onActivate: (id: string) => void
+  /** The main button, or none. */
+  main: RowAct | null
+  /** Enter: the main button. */
+  onEnter: (() => void) | null
+}
+
 /**
  * When the buttons sit beside the words: from a tablet up (`sm`), once the row's card (Today's
  * part, a `@container`) is 20rem wide for one short button, or 36rem for two or three. Written out

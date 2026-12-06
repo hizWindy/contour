@@ -4,11 +4,14 @@
  */
 import type {
   Today,
+  TodayContext,
   TodayDeal,
   TodayDealStep,
   TodayMeeting,
   TodayMove,
+  TodaySince,
   TodayTask,
+  TodayWeek,
 } from '@/api/types'
 
 /** The day the tests run on (Melbourne): Thursday 19 November 2026. */
@@ -177,4 +180,114 @@ export function today(change: Partial<Today> = {}): Today {
     checked_at: '2026-11-19T08:12:00+11:00',
     ...change,
   }
+}
+
+// --- Today as a bento (PLAN-V33 Part 4) ------------------------------------------------------------
+
+/**
+ * Next up's context: the last contact three weeks before the test day, on a call whose note says
+ * what was said, and the company's deal at Proposal.
+ */
+const CONTEXT_DEAL: NonNullable<TodayContext['deal']> = {
+  id: '901',
+  name: 'Sample Logistics fitout',
+  stage: 'Proposal',
+  amount_aud: '250000.00',
+}
+
+export function context(change: Partial<TodayContext> = {}): TodayContext {
+  return {
+    last_contact: '2026-10-29',
+    last_call: { called_at: '2026-10-29T10:00:00+11:00', note: 'Send the floor plan.' },
+    deal: CONTEXT_DEAL,
+    ...change,
+  }
+}
+
+/** Since yesterday: a count of each kind, each with its link but the news. */
+export function since(change: Partial<TodaySince> = {}): TodaySince {
+  return {
+    day: '2026-11-18',
+    start: '2026-11-18T00:00:00+11:00',
+    words: 'Since yesterday',
+    new_leads: { count: 2, link: '/leads/results?since=2026-11-18' },
+    deals_moved: {
+      count: 1,
+      link: '/deals/501',
+      deals: [
+        {
+          id: '501',
+          name: 'Northwind fitout',
+          company: NORTHWIND,
+          stage: 'Proposal',
+          moved_at: '2026-11-18T15:00:00+11:00',
+        },
+      ],
+    },
+    news: { count: 1, link: null },
+    pre_reads: { count: 1, link: '/assistant/meetings/0f3c9a2e-1111-2222-3333-555555555555' },
+    ...change,
+  }
+}
+
+/** My week: 12 of 14 calls, 2 of 4 first meetings, and 3 tasks done today. */
+export function week(change: Partial<TodayWeek> = {}): TodayWeek {
+  return {
+    calls: 12,
+    calls_target: 14,
+    first_meetings: 2,
+    first_meetings_target: 4,
+    tasks_done_today: 3,
+    week_start: '2026-11-16T00:00:00+11:00',
+    month_start: '2026-11-01T00:00:00+11:00',
+    ...change,
+  }
+}
+
+/**
+ * A busy day with every tile: the full day, its overdue task with context, its meeting at 10:00
+ * with who is coming and the deal, a pre-read sent to me, an Off track deal step, a big move at
+ * Northwind, My week and Since yesterday.
+ */
+export function bentoDay(change: Partial<Today> = {}): Today {
+  const day = today()
+  const [overdue, ...tasks] = day.tasks
+  const [soon, ...meetings] = day.meetings
+  return today({
+    parts: ['tasks', 'meetings', 'pre_reads', 'calls', 'deals'],
+    tasks: [...(overdue ? [{ ...overdue, context: context() }] : []), ...tasks],
+    meetings: [
+      ...(soon
+        ? [
+            {
+              ...soon,
+              attendees: [
+                { name: 'Sam Sample', side: 'contour' as const },
+                { name: 'Jo Client', side: 'client' as const },
+                { name: 'Lee Client', side: 'client' as const },
+                { name: 'Max Client', side: 'client' as const },
+              ],
+              pre_read: 'not_started' as const,
+              context: context({ deal: { ...CONTEXT_DEAL, name: 'Vitera fitout' } }),
+            },
+          ]
+        : []),
+      ...meetings,
+    ],
+    pre_reads: [
+      {
+        form_id: '0f3c9a2e-1111-2222-3333-555555555555',
+        company: NORTHWIND,
+        title: 'Workplace strategy',
+        starts_at: '2026-11-20T11:00:00+11:00',
+        sent_by: 'Sam Sample',
+        context: null,
+      },
+    ],
+    deal_steps: [step({ context: context() })],
+    moves: [move()],
+    my_week: week(),
+    since_yesterday: since(),
+    ...change,
+  })
 }
