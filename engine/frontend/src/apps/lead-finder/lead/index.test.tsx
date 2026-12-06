@@ -760,12 +760,12 @@ describe('the lead page', () => {
     expect(within(overview).getByText(/check before you call/)).toBeInTheDocument()
   })
 
-  it('says so when no public page or Signal Hire names anyone', async () => {
+  it('says so when no public page, Signal Hire or Core Signal names anyone', async () => {
     mockApi(makeLead())
     renderLead(`/leads/${LEAD_ID}?tab=who`)
     expect(
       await screen.findByText(
-        'No one is named on a public page or in Signal Hire yet. Ask for the role above.',
+        'No one is named on a public page, in Signal Hire or in Core Signal yet. Ask for the role above.',
       ),
     ).toBeInTheDocument()
   })

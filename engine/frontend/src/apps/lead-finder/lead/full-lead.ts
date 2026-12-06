@@ -32,6 +32,17 @@ function fact<T>(value: T, label: 'confirmed' | 'estimated' = 'confirmed', url =
 
 export const FULL_LEAD_ID = LEAD_ID
 
+/**
+ * The keys of the people on Who to call (PLAN-V34 T5-2), as the server makes them from each name,
+ * for Get email, Get phone and Save to HubSpot.
+ */
+export const FULL_PEOPLE = {
+  jo: '0a1b2c3d4e5f6a7b',
+  pat: '1a1b2c3d4e5f6a7b',
+  lee: '2a1b2c3d4e5f6a7b',
+  robin: '3a1b2c3d4e5f6a7b',
+} as const
+
 /** The current office, from Property Daily. */
 const OFFICE: Office = {
   address: '140 St Georges Terrace',
@@ -287,6 +298,86 @@ export function fullLead(changes: Partial<LeadDetail> = {}): Required<LeadDetail
     form_failed: false,
     signalhire_people: [
       { name: 'Pat Example', title: 'Chief Financial Officer', signalhire_id: 'sh-1' },
+    ],
+    // The people who run a move, from Signal Hire's search (PLAN-V34 T5-2, choice 35).
+    signalhire_movers: [
+      {
+        name: 'Robin Sample',
+        title: 'Facilities Manager',
+        signalhire_id: 'sh-3',
+        since: '2024-03-01',
+      },
+    ],
+    // Core Signal's record, from the same read as `growth` (PLAN-V34 T5-1, choice 33).
+    coresignal_company: {
+      industry: 'Accounting',
+      description: 'Tax, audit and advisory work for mid-market firms in Western Australia.',
+      founded_year: 1998,
+      size_range: '51-200 employees',
+      ownership: 'private',
+      phone: '+61 8 9000 0000',
+      email: 'hello@northwind.example',
+      offices: [
+        { city: 'Perth', state: 'Western Australia', country: 'Australia', hq: true },
+        { city: 'Sydney', state: 'New South Wales', country: 'Australia', hq: false },
+      ],
+      leaders: [
+        {
+          name: 'Lee Sample',
+          title: 'Chief Operating Officer',
+          since: '2019-07-01',
+          coresignal_id: 501,
+        },
+      ],
+    },
+    // Who to call's one list, as the server makes it from the four above (PLAN-V34 T5-2): the
+    // pages first, as `fact_sources` says for decision makers, then Signal Hire's senior people,
+    // Core Signal's leaders and the people who run a move.
+    people: [
+      {
+        key: FULL_PEOPLE.jo,
+        name: 'Jo Sample',
+        title: 'Head of Operations',
+        sources: ['page'],
+        since: null,
+        url: TEAM,
+        runs_moves: false,
+        email_lookup: true,
+        phone_lookup: false,
+      },
+      {
+        key: FULL_PEOPLE.pat,
+        name: 'Pat Example',
+        title: 'Chief Financial Officer',
+        sources: ['signalhire'],
+        since: null,
+        url: null,
+        runs_moves: false,
+        email_lookup: true,
+        phone_lookup: true,
+      },
+      {
+        key: FULL_PEOPLE.lee,
+        name: 'Lee Sample',
+        title: 'Chief Operating Officer',
+        sources: ['coresignal'],
+        since: '2019-07-01',
+        url: null,
+        runs_moves: false,
+        email_lookup: true,
+        phone_lookup: false,
+      },
+      {
+        key: FULL_PEOPLE.robin,
+        name: 'Robin Sample',
+        title: 'Facilities Manager',
+        sources: ['signalhire'],
+        since: '2024-03-01',
+        url: null,
+        runs_moves: true,
+        email_lookup: true,
+        phone_lookup: true,
+      },
     ],
     signalhire_company: {
       signalhire_id: 7,
