@@ -9,6 +9,7 @@ and the fake embedder.
 """
 
 import json
+import re
 from datetime import date
 from typing import Any
 
@@ -44,10 +45,12 @@ from apps.lead_finder.rules import load_rules
 from apps.lead_finder.schemas import LeadDetail
 from apps.lead_finder.scoring import judge
 from apps.lead_finder.sources import check_sources
+from core.abn.numbers import own_site_abns
 from core.claude.client import ClaudeError
 from core.claude.forms import form_schema, form_size
 from core.config import get_settings
 from core.hubspot.matching import HubSpotMatch
+from tests.core.abn_fake import NORTHWIND_ABN
 from tests.lead_finder.factories import FakeEmbedder
 from tests.lead_finder.samples import (
     ASX,
@@ -339,6 +342,30 @@ def test_the_research_spends_at_most_one_search_on_them() -> None:
     assert "When a page you read shows them, note the building and floors" in text
     assert "Don't spend a search on these alone." in text
     assert "when a page names the firm" in text
+
+
+def test_the_research_notes_the_abn_its_own_website_shows() -> None:
+    """PLAN-V34 T6-2 (choice 41): ABN Lookup takes an ABN from the company's own site first
+    (`core.abn.numbers.own_site_abns`), so the research notes one a page there shows, the way that
+    rule reads it: the word ABN, then the 11 digits. The prompt holds no example number, so Claude
+    can't copy one. Such a note on the company's own page is found, and on a news page it isn't.
+    tests/lead_finder/test_abn_research.py follows one through a research to the card."""
+    text = research_prompt().text
+    line = (
+        "When a page you read on the company's own website shows its ABN, note it with that "
+        'page\'s link: the word "ABN", then its 11 digits as the page writes them.'
+    )
+    assert text.count(line) == 1
+    assert re.search(r"\d{2}[\s-]?\d{3}[\s-]?\d{3}[\s-]?\d{3}", text) is None
+    assert "Never record emails or phone numbers." in text  # an ABN is a company's, not contact
+    own_page = "https://www.northwindpartners.com.au/terms"
+    spaced = f"{NORTHWIND_ABN[:2]} {NORTHWIND_ABN[2:5]} {NORTHWIND_ABN[5:8]} {NORTHWIND_ABN[8:]}"
+    for written in (spaced, NORTHWIND_ABN):
+        claim = f"Northwind Partners' terms page shows ABN {written}."
+        assert own_site_abns([(own_page, claim)], "northwindpartners.com.au") == {
+            NORTHWIND_ABN: own_page
+        }
+        assert own_site_abns([(NEWS, claim)], "northwindpartners.com.au") == {}
 
 
 # --- The API answer -----------------------------------------------------------------------------
