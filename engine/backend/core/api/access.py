@@ -90,6 +90,18 @@ def platform_admin_only() -> Problem:
     )
 
 
+def deleted_items_admin_only() -> Problem:
+    """Show deleted (PLAN-V34): only an Admin sees the recycle bin."""
+    return Problem(403, "Admins only", "Only an Admin can see deleted items.", code="admin_only")
+
+
+def check_include_deleted(auth: AuthContext | None, include_deleted: bool) -> None:
+    """Refuses `include_deleted` to anyone but an Admin or the Platform admin. With sign-in off
+    it is open, as every list is."""
+    if include_deleted and auth is not None and not is_admin(auth.user.role):
+        raise deleted_items_admin_only()
+
+
 def not_allowed(app: str, platform_admin_name: str | None = None) -> Problem:
     default = APP_FEATURES.get(app)
     if default and app not in REFUSED_BY_NAME:

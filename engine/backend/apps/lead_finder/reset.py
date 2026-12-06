@@ -12,11 +12,12 @@
   how many did.
 - **Many at once** (choice 7): up to 50 runs in one go, in one transaction.
 
-Each call checks the runs first: an unknown run (or another project's) is 404 `run_not_found`, and
-a run that is still going is 409 `run_going`. Nothing changes then. A run reset before is left
-alone by a Reset, and a run that isn't reset is left alone by an Undo or a Restore. The routes
-are in `api_runs.py`; the leads' side is in `lead_store.py`, the runs' in `core/runs/marks.py`.
-Nothing here costs money: no Claude request is made.
+Each call checks the runs first (`pick_runs`, which a run's Delete in `recycle.py` uses too): an
+unknown run (or another project's) is 404 `run_not_found`, and a run that is still going is 409
+`run_going`. Nothing changes then. A run reset before is left alone by a Reset, and a run that
+isn't reset is left alone by an Undo or a Restore. The routes are in `api_runs.py`; the leads'
+side is in `lead_store.py`, the runs' in `core/runs/marks.py`. Nothing here costs money: no
+Claude request is made.
 """
 
 import logging
@@ -46,25 +47,32 @@ def run_not_found() -> Problem:
     )
 
 
-def run_going() -> Problem:
+RESET_WORDS = "reset or restored"  # what a run can be once it ends, in `run_going`'s words
+
+
+def run_going(done: str = RESET_WORDS) -> Problem:
     return Problem(
         409,
         "This run is still going",
-        "A run can be reset or restored once it ends. Wait for it to end, or stop it first.",
+        f"A run can be {done} once it ends. Wait for it to end, or stop it first.",
         code="run_going",
     )
 
 
-async def _picked(
-    session: AsyncSession, run_ids: Sequence[uuid.UUID], *, for_update: bool
+async def pick_runs(
+    session: AsyncSession,
+    run_ids: Sequence[uuid.UUID],
+    *,
+    for_update: bool,
+    done: str = RESET_WORDS,
 ) -> list[Run]:
-    """The Lead Finder's runs among these ids, or a Problem: 404 when one isn't there, 409 when
-    one is still going."""
+    """The Lead Finder's runs among these ids, in id order, or a Problem: 404 when one isn't
+    there, 409 when one is still going (`done` says what it could be once it ends)."""
     runs = await marks.pick(session, run_ids, app=APP, for_update=for_update)
     if len(runs) != len(set(run_ids)):
         raise run_not_found()
     if any(run.status in marks.GOING for run in runs):
-        raise run_going()
+        raise run_going(done)
     return runs
 
 
@@ -87,7 +95,7 @@ async def preview(
 ) -> ResetPreview:
     """What a Reset of these runs would do: the box's numbers, with the research cap `cap_usd`
     (the settings' company cap). Changes nothing."""
-    runs = await _picked(session, run_ids, for_update=False)
+    runs = await pick_runs(session, run_ids, for_update=False)
     todo = [run.id for run in runs if run.reset_at is None]
     counts = await lead_store.reset_counts(session, todo)
     numbers = _numbers(len(todo), len(runs) - len(todo), counts)
@@ -99,7 +107,7 @@ async def reset(
 ) -> ResetDone:
     """Resets these runs at `now`, by this person (None: sign-in is off). The runs are locked in
     id order first, so two people resetting the same runs wait for each other."""
-    runs = await _picked(session, run_ids, for_update=True)
+    runs = await pick_runs(session, run_ids, for_update=True)
     todo = [run.id for run in runs if run.reset_at is None]
     counts = await lead_store.reset_counts(session, todo)
     changed = 0
@@ -133,7 +141,7 @@ async def undo(
 ) -> ResetBack:
     """Undoes the Reset made at `reset_at`: every lead it marked on these runs comes back. A run
     reset at another moment, or not reset, is left alone."""
-    runs = await _picked(session, run_ids, for_update=True)
+    runs = await pick_runs(session, run_ids, for_update=True)
     return await _bring_back(
         session,
         [run for run in runs if run.reset_at == reset_at],
@@ -145,5 +153,5 @@ async def undo(
 async def restore(session: AsyncSession, run_ids: Sequence[uuid.UUID]) -> ResetBack:
     """Restores these runs: the leads their reset marked come back, except where the company has
     a newer lead. A run that isn't reset is left alone."""
-    runs = await _picked(session, run_ids, for_update=True)
+    runs = await pick_runs(session, run_ids, for_update=True)
     return await _bring_back(session, runs, keep_newer=True, what="reset_restored")

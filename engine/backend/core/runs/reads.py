@@ -18,8 +18,10 @@ clocks change (a 25-hour and a 23-hour day) come out right.
 Two things named `RunEvent` exist: the table row in `core.runs.models` and the typed event in
 `core.runs.schemas`. This file imports the row as `RunEventRow` so they can't be mixed up.
 
-A run and a page of runs carry the name of who reset the run (PLAN-V34), for its label "Reset 6 Dec
-by Jo Sample", read from the accounts in the same session.
+A run and a page of runs carry the names of who reset the run and who deleted it (PLAN-V34), for
+its label "Reset 6 Dec by Jo Sample", read from the accounts in the same session. A page of runs
+leaves out the deleted ones (the recycle bin) unless `include_deleted` (an admin's Show deleted).
+The summary counts every run, deleted or not: its cost was spent.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -74,11 +76,16 @@ async def _names(session: AsyncSession, ids: Collection[UUID | None]) -> dict[UU
 
 
 def _out(row: Run, names: Mapping[UUID, str]) -> RunOut:
-    """The run as the API sends it, with the name of who reset it."""
+    """The run as the API sends it, with the names of who reset it and who deleted it."""
     shown = RunOut.model_validate(row)
-    if row.reset_by is None:
+    if row.reset_by is None and row.deleted_by is None:
         return shown
-    return shown.model_copy(update={"reset_by_name": names.get(row.reset_by)})
+    return shown.model_copy(
+        update={
+            "reset_by_name": names.get(row.reset_by) if row.reset_by else None,
+            "deleted_by_name": names.get(row.deleted_by) if row.deleted_by else None,
+        }
+    )
 
 
 async def get_run(session_factory: async_sessionmaker[AsyncSession], run_id: UUID) -> RunOut:
@@ -87,7 +94,7 @@ async def get_run(session_factory: async_sessionmaker[AsyncSession], run_id: UUI
         row = await session.get(Run, run_id)
         if row is None:
             raise run_not_found()
-        return _out(row, await _names(session, [row.reset_by]))
+        return _out(row, await _names(session, [row.reset_by, row.deleted_by]))
 
 
 async def list_runs(
@@ -101,13 +108,16 @@ async def list_runs(
     until: date | None = None,
     limit: int = 50,
     offset: int = 0,
+    include_deleted: bool = False,
 ) -> RunPage:
     """Runs, newest first (ties by id, so a page is stable). `since` and `until` are
     Australia/Melbourne dates (the same kind of date as `summary`'s): a run counts when the
     Melbourne day of its `created_at` is on or after `since` and on or before `until`. The
     compare is in SQL (`melbourne_date`) rather than turning a date into a moment, so an
-    extreme date can't overflow."""
+    extreme date can't overflow. A deleted run is left out unless `include_deleted`."""
     filters: list[ColumnElement[bool]] = []
+    if not include_deleted:
+        filters.append(Run.deleted_at.is_(None))
     if app is not None:
         filters.append(Run.app == app)
     if apps is not None:
@@ -133,7 +143,9 @@ async def list_runs(
             .offset(offset)
         )
         rows = (await session.scalars(page)).all()
-        names = await _names(session, [row.reset_by for row in rows])
+        names = await _names(
+            session, [who for row in rows for who in (row.reset_by, row.deleted_by)]
+        )
         return RunPage(total=total or 0, items=[_out(row, names) for row in rows])
 
 

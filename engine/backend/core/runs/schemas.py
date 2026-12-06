@@ -115,11 +115,13 @@ class RunCounts(OutModel):
 class RunOut(OutModel):
     """One run."""
 
-    # PLAN-V34's Reset fields are left out of `required` in the website's types, so the
-    # website's own runs, written before them, still type-check. The API always sends them.
+    # PLAN-V34's Reset and Delete fields are left out of `required` in the website's types, so
+    # the website's own runs, written before them, still type-check. The API always sends them.
     model_config = ConfigDict(
         from_attributes=True,
-        json_schema_extra=optional_in_types("reset_at", "reset_by_name"),
+        json_schema_extra=optional_in_types(
+            "reset_at", "reset_by_name", "deleted_at", "deleted_by_name"
+        ),
     )
 
     id: UUID
@@ -162,6 +164,17 @@ class RunOut(OutModel):
         None,
         description="Who reset it, for the label (Reset 6 Dec by Jo Sample). Empty when nobody "
         "was signed in, or once that account is removed.",
+    )
+    deleted_at: datetime | None = Field(
+        None,
+        description="When it moved to the recycle bin (PLAN-V34), with its leads but those sent "
+        "to HubSpot. Runs leaves it out but for an admin's Show deleted. Its cost stays in every "
+        "total. Empty: not deleted.",
+    )
+    deleted_by_name: str | None = Field(
+        None,
+        description="Who deleted it. Empty when nobody was signed in, or once that account is "
+        "removed.",
     )
 
     @computed_field(  # type: ignore[prop-decorator]

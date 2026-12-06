@@ -7,11 +7,17 @@ Changing: what a person does to a lead (`patch_lead`): status, note, and the mar
 Wouldn't call with a reason (the card's thumbs up or down before PLAN-V29). A change to the
 outcome is also saved to memory as ONE `lead_outcome` item per lead, so later research can learn
 from it. A Reset (PLAN-V34 T1-2) makes a run's untouched leads test leads, and its Undo and Restore
-bring them back (`reset_counts`, `mark_reset`, `unmark_reset`).
+bring them back (`reset_counts`, `mark_reset`, `unmark_reset`). A Delete (PLAN-V34 T1-3) moves
+leads to the recycle bin, alone or with their run, and its Undo and an admin's Restore bring them
+back (`lead_states`, `mark_deleted`, `unmark_deleted`, `run_lead_counts`, `mark_run_deleted`,
+`unmark_run_deleted`).
 
 The filters are shared by the list, the facets, the export, the map and the marks' counts.
 `lead_conditions` turns them into SQL. Facets call it once for each filter with that filter left
-out ("skip"), so a count shows what choosing a value WOULD give.
+out ("skip"), so a count shows what choosing a value WOULD give. A deleted lead is left out of all
+of them, and the list behaves as if it weren't there, unless `include_deleted` (an admin's Show
+deleted). One lead read by its id (`get_detail`) still answers, with `deleted_at`: a link to its
+card, from HubSpot or a toast, keeps working.
 
 Pure helpers (no database): `csv_safe`, `render_csv`, `result_rank`, `reason_of`, `apply_patch`,
 `outcome_of`, `count_marks`, `export_filename`. The functions that take a session are the only
@@ -148,6 +154,7 @@ class LeadFilters:
     city_group: list[CityGroupFilter] | None = None  # priority, secondary, capital or regional
     has_property: bool | None = None  # a property tool has a record of the company
     excluded: bool | None = None  # true: only leads left out by an exclusion nobody overrode
+    include_deleted: bool = False  # PLAN-V34 T1-3: an admin's Show deleted (the API checks who)
 
 
 # The names a facet leaves out of its own count.
@@ -232,9 +239,9 @@ def lead_conditions(
     """The WHERE parts for the filters.
 
     `skip` names filters to leave out (the SKIP_* names above). A facet skips its own, so its
-    counts show what choosing a value would give. Tests are left out unless `include_tests`, and
-    "one row per company" always applies: whether it does is decided by the filters as they
-    were sent, even when `run_id` itself is skipped.
+    counts show what choosing a value would give. Tests are left out unless `include_tests`,
+    deleted leads unless `include_deleted`, and "one row per company" always applies: whether it
+    does is decided by the filters as they were sent, even when `run_id` itself is skipped.
     """
     skipped = set(skip)
     where: list[ColumnElement[bool]] = []
@@ -288,11 +295,17 @@ def lead_conditions(
         where.append(_IS_EXCLUDED if filters.excluded else ~_IS_EXCLUDED)
     tests = [] if filters.include_tests else [Lead.is_test.is_(False)]
     where += tests
+    if not filters.include_deleted:
+        where.append(Lead.deleted_at.is_(None))
     if newest_only(filters):
         # A test lead and a real lead with one company_key are two companies here, so each keeps
         # its own newest row (and `include_tests=true` doesn't let one hide the other). "Newest"
         # means newest of the company, whatever the other filters say, so it looks at every lead
         # of the company, not only at the ones that pass the filters.
+        #
+        # A deleted lead is counted apart the same way (PLAN-V34): the list is what it would be
+        # without it, so deleting a company's newest lead shows its older one again, and an
+        # admin's Show deleted adds the deleted rows without hiding any other row.
         #
         # "No newer lead of the same company" is one look-up in ix_leads_company_key for each
         # row. It replaced a ranking over the whole table (row_number), which cost about 20 ms in
@@ -303,6 +316,7 @@ def lead_conditions(
             ~exists().where(
                 newer.company_key == Lead.company_key,
                 newer.is_test == Lead.is_test,
+                newer.deleted_at.is_(None) == Lead.deleted_at.is_(None),
                 tuple_(newer.created_at, newer.id) > tuple_(Lead.created_at, Lead.id),
             )
         )
@@ -346,6 +360,7 @@ _ROW_COLUMNS: Final = (
     "origin",
     "is_test",
     "reset_at",  # PLAN-V34 T1-2: "Show reset leads" labels them
+    "deleted_at",  # PLAN-V34 T1-3: "Show deleted" labels them
     "useful",
     "useful_reason",  # PLAN-V29 T1-4: a Results row shows the mark and its reason
     "note",
@@ -585,8 +600,11 @@ async def lead_facets(session: AsyncSession, filters: LeadFilters) -> LeadFacets
 
 
 async def _run_facets(session: AsyncSession, filters: LeadFilters) -> list[RunFacet]:
-    """The most recent runs that have leads under the other filters, with how many each has."""
+    """The most recent runs that have leads under the other filters, with how many each has. A
+    deleted run is left out unless `include_deleted`, even where its sent leads still show."""
     where = lead_conditions(filters, skip=(SKIP_RUN,))
+    if not filters.include_deleted:
+        where.append(Run.deleted_at.is_(None))
     rows = (
         await session.execute(
             select(Lead.run_id, Run.created_at, Run.mode, func.count())
@@ -890,7 +908,8 @@ async def export_rows(
 
 async def get_detail(session: AsyncSession, lead_id: uuid.UUID) -> LeadDetail | None:
     """The lead card and what a person did with it, or None for an unknown id. `previous` lists
-    the older researches of the same company, newest first."""
+    the older researches of the same company, newest first, but the deleted ones. A deleted lead
+    still answers, with `deleted_at`."""
     lead = await session.scalar(
         select(Lead).where(Lead.id == lead_id).execution_options(populate_existing=True)
     )
@@ -901,6 +920,7 @@ async def get_detail(session: AsyncSession, lead_id: uuid.UUID) -> LeadDetail | 
         .where(
             Lead.company_key == lead.company_key,
             Lead.is_test.is_(lead.is_test),
+            Lead.deleted_at.is_(None),
             # The same order as "newest": by time, then by id.
             tuple_(Lead.created_at, Lead.id) < tuple_(lead.created_at, lead.id),
         )
@@ -943,6 +963,7 @@ async def get_detail(session: AsyncSession, lead_id: uuid.UUID) -> LeadDetail | 
         "origin": lead.origin,
         "is_test": lead.is_test,
         "reset_at": lead.reset_at,
+        "deleted_at": lead.deleted_at,
         "updated_at": lead.updated_at,
         "previous": previous,
     }
@@ -1309,8 +1330,16 @@ async def mark_counts(session: AsyncSession, filters: LeadFilters) -> LeadMarkCo
 # ignore them, so the next runs can research those companies again. Its Undo and Restore bring
 # back exactly the leads stamped with the run's moment (choices 5 and 6). None of these changes
 # `updated_at`: it is when a person last decided something on the lead, and the rules read it.
+#
+# Each change to many leads locks them first, in id order (`_lock`), as a Delete does: a Reset
+# and a Delete of the same leads at the same moment then wait for each other, never deadlock.
 
 UNTOUCHED: Final = "new"  # the only status a Reset changes
+
+
+async def _lock(session: AsyncSession, *where: ColumnElement[bool]) -> None:
+    """Locks the leads that match, in id order, until the transaction ends."""
+    await session.execute(select(Lead.id).where(*where).order_by(Lead.id).with_for_update())
 
 
 @dataclass(frozen=True)
@@ -1345,9 +1374,15 @@ async def reset_counts(session: AsyncSession, run_ids: Collection[uuid.UUID]) ->
 async def mark_reset(session: AsyncSession, run_ids: Collection[uuid.UUID], at: datetime) -> int:
     """Makes the runs' untouched leads test leads, stamped `at`. Returns how many. The caller
     commits."""
+    untouched = (
+        Lead.run_id.in_(list(run_ids)),
+        Lead.status == UNTOUCHED,
+        Lead.is_test.is_(False),
+    )
+    await _lock(session, *untouched)
     done = await session.execute(
         update(Lead)
-        .where(Lead.run_id.in_(list(run_ids)), Lead.status == UNTOUCHED, Lead.is_test.is_(False))
+        .where(*untouched)
         .values(is_test=True, reset_at=at, updated_at=Lead.updated_at)
         .execution_options(synchronize_session=False)
     )
@@ -1375,6 +1410,7 @@ async def unmark_reset(
     if not resets:
         return 0, 0
     marked = _stamped(Lead, resets)
+    await _lock(session, marked)
     total = await session.scalar(select(func.count()).select_from(Lead).where(marked)) or 0
     where = [marked]
     if keep_newer:
@@ -1394,3 +1430,131 @@ async def unmark_reset(
     )
     back = int(getattr(done, "rowcount", 0) or 0)
     return back, int(total) - back
+
+
+# --- Delete (PLAN-V34 T1-3) -------------------------------------------------------------------
+#
+# A Delete moves leads to the recycle bin (choice 8): `deleted_at` and `deleted_by` say when and
+# who. Every list leaves a deleted lead out (`lead_conditions`), but the rules still read it: a
+# deleted rejected lead keeps its company out, and a deleted lead's company isn't researched again
+# within 30 days. A run's Delete moves the run's leads with it, stamped with the run's moment,
+# except the leads sent to HubSpot: they stay in the lists. An Undo, or an admin's Restore, brings
+# back exactly what that Delete moved. None of these changes `updated_at`, as a Reset doesn't.
+
+SENT: Final = "sent"  # a lead sent to HubSpot: a run's Delete leaves it in the lists
+
+
+async def lead_states(
+    session: AsyncSession, lead_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, tuple[str, datetime | None]]:
+    """Each of these leads that exists, in id order: its status, and when it was deleted (None:
+    it isn't). The rows stay locked until the transaction ends."""
+    rows = await session.execute(
+        select(Lead.id, Lead.status, Lead.deleted_at)
+        .where(Lead.id.in_(list(lead_ids)))
+        .order_by(Lead.id)
+        .with_for_update()
+    )
+    return {lead_id: (status, deleted_at) for lead_id, status, deleted_at in rows.all()}
+
+
+async def mark_deleted(
+    session: AsyncSession, lead_ids: Collection[uuid.UUID], at: datetime, by: uuid.UUID | None
+) -> int:
+    """Moves these leads to the recycle bin, stamped `at`, by this person (None: sign-in is off).
+    A lead deleted before keeps its own moment. Returns how many moved. The caller commits."""
+    here = (Lead.id.in_(list(lead_ids)), Lead.deleted_at.is_(None))
+    await _lock(session, *here)
+    done = await session.execute(
+        update(Lead)
+        .where(*here)
+        .values(deleted_at=at, deleted_by=by, updated_at=Lead.updated_at)
+        .execution_options(synchronize_session=False)
+    )
+    return int(getattr(done, "rowcount", 0) or 0)
+
+
+async def unmark_deleted(
+    session: AsyncSession, lead_ids: Collection[uuid.UUID], *, at: datetime | None
+) -> int:
+    """Brings these leads back from the recycle bin: only the ones deleted at `at` (an Undo), or
+    every one of them that is there (None: an admin's Restore). Returns how many. The caller
+    commits."""
+    where: list[ColumnElement[bool]] = [Lead.id.in_(list(lead_ids)), Lead.deleted_at.is_not(None)]
+    if at is not None:
+        where.append(Lead.deleted_at == at)
+    await _lock(session, *where)
+    done = await session.execute(
+        update(Lead)
+        .where(*where)
+        .values(deleted_at=None, deleted_by=None, updated_at=Lead.updated_at)
+        .execution_options(synchronize_session=False)
+    )
+    return int(getattr(done, "rowcount", 0) or 0)
+
+
+@dataclass(frozen=True)
+class RunLeadCounts:
+    """What a Delete of some runs does to their leads: the box's numbers (choice 9)."""
+
+    leads: int  # not sent and not deleted before: they move to the recycle bin with the runs
+    test: int  # of those, test leads (a Reset's or a test set's): hidden from lists already
+    in_hubspot: int  # sent, and not deleted before: they stay in the lists, and in HubSpot
+
+
+def _moves_with_run(run_ids: Collection[uuid.UUID]) -> tuple[ColumnElement[bool], ...]:
+    """The leads of these runs that a run's Delete moves: all but the sent and the deleted."""
+    return (Lead.run_id.in_(list(run_ids)), Lead.deleted_at.is_(None), Lead.status != SENT)
+
+
+async def run_lead_counts(session: AsyncSession, run_ids: Collection[uuid.UUID]) -> RunLeadCounts:
+    """How the leads of these runs would come out of a Delete. One count, no change."""
+    here = Lead.deleted_at.is_(None)
+    moves = and_(here, Lead.status != SENT)
+    row = (
+        await session.execute(
+            select(
+                func.count().filter(moves),
+                func.count().filter(moves, Lead.is_test.is_(True)),
+                func.count().filter(here, Lead.status == SENT),
+            ).where(Lead.run_id.in_(list(run_ids)))
+        )
+    ).one()
+    leads, test, in_hubspot = (int(count) for count in row)
+    return RunLeadCounts(leads, test, in_hubspot)
+
+
+async def mark_run_deleted(
+    session: AsyncSession, run_ids: Collection[uuid.UUID], at: datetime, by: uuid.UUID | None
+) -> int:
+    """Moves the runs' leads to the recycle bin with them, stamped with the runs' moment `at`:
+    every lead but those sent to HubSpot, and but those deleted before (they keep their own
+    moment). Returns how many moved. The caller commits."""
+    moves = _moves_with_run(run_ids)
+    await _lock(session, *moves)
+    done = await session.execute(
+        update(Lead)
+        .where(*moves)
+        .values(deleted_at=at, deleted_by=by, updated_at=Lead.updated_at)
+        .execution_options(synchronize_session=False)
+    )
+    return int(getattr(done, "rowcount", 0) or 0)
+
+
+async def unmark_run_deleted(
+    session: AsyncSession, deletes: Sequence[tuple[uuid.UUID, datetime]]
+) -> int:
+    """Brings back the leads these runs' Deletes moved, each a (run id, that Delete's moment). A
+    lead deleted on its own, at another moment, stays in the recycle bin. Returns how many. The
+    caller commits."""
+    if not deletes:
+        return 0
+    moved = or_(*(and_(Lead.run_id == run_id, Lead.deleted_at == at) for run_id, at in deletes))
+    await _lock(session, moved)
+    done = await session.execute(
+        update(Lead)
+        .where(moved)
+        .values(deleted_at=None, deleted_by=None, updated_at=Lead.updated_at)
+        .execution_options(synchronize_session=False)
+    )
+    return int(getattr(done, "rowcount", 0) or 0)

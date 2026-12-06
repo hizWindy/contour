@@ -14403,6 +14403,35 @@
         "title": "LeadCard",
         "type": "object"
       },
+      "LeadDeleteUndo": {
+        "additionalProperties": false,
+        "description": "The Undo of one Delete of leads: its leads and its moment, both from its answer.",
+        "properties": {
+          "deleted_at": {
+            "description": "The Delete's moment, from its answer, with its time zone. A lead deleted at another moment is left alone.",
+            "format": "date-time",
+            "title": "Deleted At",
+            "type": "string"
+          },
+          "lead_ids": {
+            "description": "1 to 100 leads. An id given twice counts once.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Lead Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lead_ids",
+          "deleted_at"
+        ],
+        "title": "LeadDeleteUndo",
+        "type": "object"
+      },
       "LeadDetail": {
         "description": "The full lead card, and what a person has done with the lead.",
         "properties": {
@@ -14507,6 +14536,19 @@
             },
             "title": "Dampeners",
             "type": "array"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the lead moved to the recycle bin (PLAN-V34). Lists leave it out but for an admin's Show deleted; the rules still read it. Empty: not deleted.",
+            "title": "Deleted At"
           },
           "dropped": {
             "description": "Facts the source check removed, and why",
@@ -15645,6 +15687,28 @@
         "title": "LeadPatch",
         "type": "object"
       },
+      "LeadPick": {
+        "additionalProperties": false,
+        "description": "The leads a Delete, or an admin's Restore, acts on: one lead, or up to 100 ticked.",
+        "properties": {
+          "lead_ids": {
+            "description": "1 to 100 leads. An id given twice counts once.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Lead Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lead_ids"
+        ],
+        "title": "LeadPick",
+        "type": "object"
+      },
       "LeadProfile": {
         "description": "The one-page profile of a Tier A lead (Levi's section 9, PLAN-V16 T1-10): what each lead\nshows, in one answer. Every value is the saved card's.",
         "properties": {
@@ -15910,6 +15974,19 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the lead moved to the recycle bin (PLAN-V34). Lists leave it out but for an admin's Show deleted; the rules still read it. Empty: not deleted.",
+            "title": "Deleted At"
           },
           "excluded": {
             "anyOf": [
@@ -16279,6 +16356,84 @@
           }
         },
         "title": "LeaderRule",
+        "type": "object"
+      },
+      "LeadsDeleted": {
+        "description": "What a Delete of leads did. Its Undo sends `lead_ids` and `deleted_at` back.",
+        "properties": {
+          "already_deleted": {
+            "description": "Leads deleted before, left alone",
+            "examples": [
+              0
+            ],
+            "title": "Already Deleted",
+            "type": "integer"
+          },
+          "deleted": {
+            "description": "Leads moved to the recycle bin",
+            "examples": [
+              5
+            ],
+            "title": "Deleted",
+            "type": "integer"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Delete's moment, on each lead it moved. Empty when every lead was deleted before, so nothing changed.",
+            "title": "Deleted At"
+          },
+          "in_hubspot": {
+            "description": "Of those, the leads sent to HubSpot: they stay in HubSpot",
+            "examples": [
+              2
+            ],
+            "title": "In Hubspot",
+            "type": "integer"
+          },
+          "lead_ids": {
+            "description": "The leads this Delete moved",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Lead Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "deleted",
+          "in_hubspot",
+          "already_deleted",
+          "deleted_at",
+          "lead_ids"
+        ],
+        "title": "LeadsDeleted",
+        "type": "object"
+      },
+      "LeadsRestored": {
+        "description": "What an Undo or an admin's Restore brought back from the recycle bin.",
+        "properties": {
+          "restored": {
+            "description": "Leads back in the lists",
+            "examples": [
+              5
+            ],
+            "title": "Restored",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "restored"
+        ],
+        "title": "LeadsRestored",
         "type": "object"
       },
       "LearnedNameIn": {
@@ -24926,6 +25081,89 @@
         "title": "RunCreate",
         "type": "object"
       },
+      "RunDeletePreview": {
+        "description": "The numbers for the Delete box: \"Delete this run and its 14 leads?\" Free; nothing\nchanges.",
+        "properties": {
+          "leads": {
+            "description": "Their leads that move to the recycle bin with them: every lead but those sent to HubSpot, and but those deleted before",
+            "examples": [
+              14
+            ],
+            "title": "Leads",
+            "type": "integer"
+          },
+          "leads_in_hubspot": {
+            "description": "Their leads sent to HubSpot: they stay, in the lists and in HubSpot",
+            "examples": [
+              2
+            ],
+            "title": "Leads In Hubspot",
+            "type": "integer"
+          },
+          "leads_test": {
+            "description": "Of `leads`, the test leads (a Reset's or a test set's): lists hide them already, but for Show reset leads",
+            "examples": [
+              0
+            ],
+            "title": "Leads Test",
+            "type": "integer"
+          },
+          "runs": {
+            "description": "Runs that move to the recycle bin",
+            "examples": [
+              1
+            ],
+            "title": "Runs",
+            "type": "integer"
+          },
+          "runs_already_deleted": {
+            "description": "Runs deleted before, left alone",
+            "examples": [
+              0
+            ],
+            "title": "Runs Already Deleted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs",
+          "runs_already_deleted",
+          "leads",
+          "leads_test",
+          "leads_in_hubspot"
+        ],
+        "title": "RunDeletePreview",
+        "type": "object"
+      },
+      "RunDeleteUndo": {
+        "additionalProperties": false,
+        "description": "The Undo of one Delete of runs: its runs and its moment, both from its answer.",
+        "properties": {
+          "deleted_at": {
+            "description": "The Delete's moment, from its answer, with its time zone. A run deleted at another moment is left alone.",
+            "format": "date-time",
+            "title": "Deleted At",
+            "type": "string"
+          },
+          "run_ids": {
+            "description": "The Lead Finder runs, 1 to 50. An id given twice counts once.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Run Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_ids",
+          "deleted_at"
+        ],
+        "title": "RunDeleteUndo",
+        "type": "object"
+      },
       "RunEstimate": {
         "description": "What a run would cost. An invalid body is a normal answer with `valid` false.",
         "properties": {
@@ -25439,6 +25677,31 @@
             "title": "Created At",
             "type": "string"
           },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it moved to the recycle bin (PLAN-V34), with its leads but those sent to HubSpot. Runs leaves it out but for an admin's Show deleted. Its cost stays in every total. Empty: not deleted.",
+            "title": "Deleted At"
+          },
+          "deleted_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who deleted it. Empty when nobody was signed in, or once that account is removed.",
+            "title": "Deleted By Name"
+          },
           "error": {
             "anyOf": [
               {
@@ -25891,6 +26154,111 @@
           "runs"
         ],
         "title": "RunSummaryDay",
+        "type": "object"
+      },
+      "RunsDeleted": {
+        "description": "What a Delete of runs did. Its Undo sends `run_ids` and `deleted_at` back.",
+        "properties": {
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Delete's moment, on each run and lead it moved. Empty when every run was deleted before, so nothing changed.",
+            "title": "Deleted At"
+          },
+          "leads": {
+            "description": "Their leads that move to the recycle bin with them: every lead but those sent to HubSpot, and but those deleted before",
+            "examples": [
+              14
+            ],
+            "title": "Leads",
+            "type": "integer"
+          },
+          "leads_in_hubspot": {
+            "description": "Their leads sent to HubSpot: they stay, in the lists and in HubSpot",
+            "examples": [
+              2
+            ],
+            "title": "Leads In Hubspot",
+            "type": "integer"
+          },
+          "leads_test": {
+            "description": "Of `leads`, the test leads (a Reset's or a test set's): lists hide them already, but for Show reset leads",
+            "examples": [
+              0
+            ],
+            "title": "Leads Test",
+            "type": "integer"
+          },
+          "run_ids": {
+            "description": "The runs this Delete moved",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Run Ids",
+            "type": "array"
+          },
+          "runs": {
+            "description": "Runs that move to the recycle bin",
+            "examples": [
+              1
+            ],
+            "title": "Runs",
+            "type": "integer"
+          },
+          "runs_already_deleted": {
+            "description": "Runs deleted before, left alone",
+            "examples": [
+              0
+            ],
+            "title": "Runs Already Deleted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs",
+          "runs_already_deleted",
+          "leads",
+          "leads_test",
+          "leads_in_hubspot",
+          "deleted_at",
+          "run_ids"
+        ],
+        "title": "RunsDeleted",
+        "type": "object"
+      },
+      "RunsRestored": {
+        "description": "What an Undo or an admin's Restore brought back from the recycle bin.",
+        "properties": {
+          "leads": {
+            "description": "Their leads back in the lists: the ones that run's Delete moved",
+            "examples": [
+              14
+            ],
+            "title": "Leads",
+            "type": "integer"
+          },
+          "runs": {
+            "description": "Runs back in the lists",
+            "examples": [
+              1
+            ],
+            "title": "Runs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs",
+          "leads"
+        ],
+        "title": "RunsRestored",
         "type": "object"
       },
       "ScheduleCheckOut": {
@@ -52912,6 +53280,18 @@
               "description": "true: only leads left out by an exclusion that nobody overrode. false: the others.",
               "title": "Excluded"
             }
+          },
+          {
+            "description": "Admins only (anyone else gets 403 `admin_only`): include the leads in the recycle bin (PLAN-V34), each with its `deleted_at`. A deleted lead and the others of its company are counted apart, so this adds rows and hides none.",
+            "in": "query",
+            "name": "include_deleted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Admins only (anyone else gets 403 `admin_only`): include the leads in the recycle bin (PLAN-V34), each with its `deleted_at`. A deleted lead and the others of its company are counted apart, so this adds rows and hides none.",
+              "title": "Include Deleted",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -53042,6 +53422,450 @@
           }
         ],
         "summary": "List leads",
+        "tags": [
+          "Lead Finder",
+          "leads"
+        ]
+      }
+    },
+    "/lead-finder/leads/delete": {
+      "post": {
+        "description": "One lead, or up to 100 ticked. Each moves to the recycle bin: every list leaves it out (Results with its facets, map and export, Home, Companies, Look-alikes and Reporting), and its card still opens by its id, marked deleted. The rules still read it, so a rejected lead still keeps its company out, and its company isn't researched again within 30 days (to research it again, reset its run). A lead sent to HubSpot stays in HubSpot: `in_hubspot` counts them. A lead deleted before is left alone. Free. Undo sends back `lead_ids` and `deleted_at`. A Viewer gets 403 `viewer_read_only`. One of the leads isn't there: 404 `lead_not_found`. Nothing changes then.",
+        "operationId": "delete_leads",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadPick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadsDeleted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Delete leads: move them to the recycle bin",
+        "tags": [
+          "Lead Finder",
+          "leads"
+        ]
+      }
+    },
+    "/lead-finder/leads/delete/restore": {
+      "post": {
+        "description": "Admins only (403 `admin_only`): these leads come back from the recycle bin, whenever they were deleted, alone or with their run. A lead that isn't deleted is left alone. One of the leads isn't there: 404 `lead_not_found`. Nothing changes then.",
+        "operationId": "restore_leads",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadPick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadsRestored"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Restore deleted leads",
+        "tags": [
+          "Lead Finder",
+          "leads"
+        ]
+      }
+    },
+    "/lead-finder/leads/delete/undo": {
+      "post": {
+        "description": "The leads the Delete made at `deleted_at` come back to every list. A lead deleted at another moment, or not deleted, is left alone, so a second click changes nothing. One of the leads isn't there: 404 `lead_not_found`. Nothing changes then.",
+        "operationId": "undo_delete_leads",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadDeleteUndo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadsRestored"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Undo a Delete of leads",
         "tags": [
           "Lead Finder",
           "leads"
@@ -53597,6 +54421,18 @@
               ],
               "description": "true: only leads left out by an exclusion that nobody overrode. false: the others.",
               "title": "Excluded"
+            }
+          },
+          {
+            "description": "Admins only (anyone else gets 403 `admin_only`): include the leads in the recycle bin (PLAN-V34), each with its `deleted_at`. A deleted lead and the others of its company are counted apart, so this adds rows and hides none.",
+            "in": "query",
+            "name": "include_deleted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Admins only (anyone else gets 403 `admin_only`): include the leads in the recycle bin (PLAN-V34), each with its `deleted_at`. A deleted lead and the others of its company are counted apart, so this adds rows and hides none.",
+              "title": "Include Deleted",
+              "type": "boolean"
             }
           }
         ],
@@ -54251,6 +55087,18 @@
               ],
               "description": "true: only leads left out by an exclusion that nobody overrode. false: the others.",
               "title": "Excluded"
+            }
+          },
+          {
+            "description": "Admins only (anyone else gets 403 `admin_only`): include the leads in the recycle bin (PLAN-V34), each with its `deleted_at`. A deleted lead and the others of its company are counted apart, so this adds rows and hides none.",
+            "in": "query",
+            "name": "include_deleted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Admins only (anyone else gets 403 `admin_only`): include the leads in the recycle bin (PLAN-V34), each with its `deleted_at`. A deleted lead and the others of its company are counted apart, so this adds rows and hides none.",
+              "title": "Include Deleted",
+              "type": "boolean"
             }
           }
         ],
@@ -55194,6 +56042,18 @@
               "description": "true: only leads left out by an exclusion that nobody overrode. false: the others.",
               "title": "Excluded"
             }
+          },
+          {
+            "description": "Admins only (anyone else gets 403 `admin_only`): include the leads in the recycle bin (PLAN-V34), each with its `deleted_at`. A deleted lead and the others of its company are counted apart, so this adds rows and hides none.",
+            "in": "query",
+            "name": "include_deleted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Admins only (anyone else gets 403 `admin_only`): include the leads in the recycle bin (PLAN-V34), each with its `deleted_at`. A deleted lead and the others of its company are counted apart, so this adds rows and hides none.",
+              "title": "Include Deleted",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -55840,6 +56700,18 @@
               "description": "true: only leads left out by an exclusion that nobody overrode. false: the others.",
               "title": "Excluded"
             }
+          },
+          {
+            "description": "Admins only (anyone else gets 403 `admin_only`): include the leads in the recycle bin (PLAN-V34), each with its `deleted_at`. A deleted lead and the others of its company are counted apart, so this adds rows and hides none.",
+            "in": "query",
+            "name": "include_deleted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Admins only (anyone else gets 403 `admin_only`): include the leads in the recycle bin (PLAN-V34), each with its `deleted_at`. A deleted lead and the others of its company are counted apart, so this adds rows and hides none.",
+              "title": "Include Deleted",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -56132,6 +57004,7 @@
     },
     "/lead-finder/leads/{lead_id}": {
       "get": {
+        "description": "A deleted lead's card still opens (`deleted_at` says when it moved to the recycle bin), so a link to it keeps working. 404 for an unknown lead.",
         "operationId": "get_lead",
         "parameters": [
           {
@@ -58526,6 +59399,594 @@
           }
         ],
         "summary": "What the Start page offers",
+        "tags": [
+          "Lead Finder"
+        ]
+      }
+    },
+    "/lead-finder/runs/delete": {
+      "post": {
+        "description": "One run, or up to 50 ticked. Runs leaves each run out, and every list leaves out its leads, except the leads sent to HubSpot: they stay. The rules still read the leads, so their companies aren't researched again within 30 days (to research them again, reset the run). Each run's cost stays in every total. A run deleted before is left alone. Free. Undo sends back `run_ids` and `deleted_at`. A Viewer gets 403 `viewer_read_only`. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.",
+        "operationId": "delete_runs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunPick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunsDeleted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Delete runs: move them and their leads to the recycle bin",
+        "tags": [
+          "Lead Finder"
+        ]
+      }
+    },
+    "/lead-finder/runs/delete/preview": {
+      "post": {
+        "description": "The numbers for the Delete box: the runs that move to the recycle bin (and those deleted before, left alone), their leads that move with them, of those the test leads, and their leads sent to HubSpot, which stay. Free, and nothing changes. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.",
+        "operationId": "preview_delete_runs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunPick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDeletePreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "What a Delete of these runs would do",
+        "tags": [
+          "Lead Finder"
+        ]
+      }
+    },
+    "/lead-finder/runs/delete/restore": {
+      "post": {
+        "description": "Admins only (403 `admin_only`): these runs come back from the recycle bin, with the leads their Delete moved. A lead deleted on its own stays in the bin. A run that isn't deleted is left alone. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.",
+        "operationId": "restore_runs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunPick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunsRestored"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Restore deleted runs",
+        "tags": [
+          "Lead Finder"
+        ]
+      }
+    },
+    "/lead-finder/runs/delete/undo": {
+      "post": {
+        "description": "The runs the Delete made at `deleted_at` come back, with the leads it moved. A run deleted at another moment, or not deleted, is left alone, so a second click changes nothing. One of the runs isn't there, or isn't the Lead Finder's: 404 `run_not_found`. One is still going: 409 `run_going`. Nothing changes then.",
+        "operationId": "undo_delete_runs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunDeleteUndo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunsRestored"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Undo a Delete of runs",
         "tags": [
           "Lead Finder"
         ]
@@ -62343,7 +63804,7 @@
     },
     "/runs": {
       "get": {
-        "description": "`since` and `until` are dates in Australia/Melbourne, the same kind of date as `since` of `GET /runs/summary`. A run is in when the Melbourne day it was created on is on or after `since` and on or before `until`. `offset` can't pass 1000000.",
+        "description": "`since` and `until` are dates in Australia/Melbourne, the same kind of date as `since` of `GET /runs/summary`. A run is in when the Melbourne day it was created on is on or after `since` and on or before `until`. `offset` can't pass 1000000. A deleted run (PLAN-V34) is left out unless `include_deleted`, which only an Admin may ask for: anyone else gets 403 `admin_only`.",
         "operationId": "list_runs",
         "parameters": [
           {
@@ -62477,6 +63938,18 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Admins only: include the runs in the recycle bin",
+            "in": "query",
+            "name": "include_deleted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Admins only: include the runs in the recycle bin",
+              "title": "Include Deleted",
+              "type": "boolean"
             }
           }
         ],
@@ -62938,7 +64411,7 @@
     },
     "/runs/summary": {
       "get": {
-        "description": "For the cost chart. Days without a run are left out. Each day is a date in Australia/Melbourne, by the time the run was created.",
+        "description": "For the cost chart. Days without a run are left out. Each day is a date in Australia/Melbourne, by the time the run was created. Every run counts, a deleted one too: its cost was spent.",
         "operationId": "run_summary",
         "parameters": [
           {

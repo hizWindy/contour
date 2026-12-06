@@ -341,6 +341,11 @@ class LeadRow(BaseModel):
         description="When a Reset made this lead a test lead (PLAN-V34), so its company can be "
         "researched again. Empty for every other lead, a test set's included.",
     )
+    deleted_at: datetime | None = Field(
+        default=None,
+        description="When the lead moved to the recycle bin (PLAN-V34). Lists leave it out but "
+        "for an admin's Show deleted; the rules still read it. Empty: not deleted.",
+    )
     useful: bool | None = Field(
         description="The mark (PLAN-V29 T1-4): Would call (true), Wouldn't call (false), or "
         "none yet (null)"
@@ -392,9 +397,10 @@ class LeadDetail(LeadCard):
     """The full lead card, and what a person has done with the lead."""
 
     # PLAN-V29 T1-4's reason, T2-3's growth numbers from the card, PLAN-V30's growth_problem
-    # and growth_state, PLAN-V32's who_they_are and PLAN-V34's reset_at are left out of
-    # `required` in the website's types, so the website's own cards, written before them, still
-    # type-check. The API always sends them. (This replaces the card's own `json_schema_extra`.)
+    # and growth_state, PLAN-V32's who_they_are and PLAN-V34's reset_at and deleted_at are left
+    # out of `required` in the website's types, so the website's own cards, written before them,
+    # still type-check. The API always sends them. (This replaces the card's own
+    # `json_schema_extra`.)
     model_config = ConfigDict(
         json_schema_extra=optional_in_types(
             "useful_reason",
@@ -403,6 +409,7 @@ class LeadDetail(LeadCard):
             "growth_state",
             "who_they_are",
             "reset_at",
+            "deleted_at",
         )
     )
 
@@ -427,6 +434,11 @@ class LeadDetail(LeadCard):
         None,
         description="When a Reset made this lead a test lead (PLAN-V34), so its company can be "
         "researched again. Empty for every other lead, a test set's included.",
+    )
+    deleted_at: datetime | None = Field(
+        None,
+        description="When the lead moved to the recycle bin (PLAN-V34). Lists leave it out but "
+        "for an admin's Show deleted; the rules still read it. Empty: not deleted.",
     )
     updated_at: datetime
     previous: list[PreviousLead] = Field(
@@ -853,4 +865,104 @@ class ResetBack(OutModel):
         description="Leads that stayed test leads, because their companies have newer leads. "
         "Always 0 for an Undo, which puts every lead back.",
         examples=[1],
+    )
+
+
+# --- Delete (PLAN-V34 T1-3) ---------------------------------------------------------------------
+
+DELETE_LEADS_MAX = 100  # ticked leads in one Delete, as the review bar's other actions
+
+
+class LeadPick(BaseModel):
+    """The leads a Delete, or an admin's Restore, acts on: one lead, or up to 100 ticked."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    lead_ids: list[UUID] = Field(
+        min_length=1,
+        max_length=DELETE_LEADS_MAX,
+        description="1 to 100 leads. An id given twice counts once.",
+    )
+
+    _lead_ids = field_validator("lead_ids")(_unique_ids)
+
+
+class LeadDeleteUndo(LeadPick):
+    """The Undo of one Delete of leads: its leads and its moment, both from its answer."""
+
+    deleted_at: AwareDatetime = Field(
+        description="The Delete's moment, from its answer, with its time zone. A lead deleted at "
+        "another moment is left alone."
+    )
+
+
+class LeadsDeleted(OutModel):
+    """What a Delete of leads did. Its Undo sends `lead_ids` and `deleted_at` back."""
+
+    deleted: int = Field(description="Leads moved to the recycle bin", examples=[5])
+    in_hubspot: int = Field(
+        description="Of those, the leads sent to HubSpot: they stay in HubSpot", examples=[2]
+    )
+    already_deleted: int = Field(description="Leads deleted before, left alone", examples=[0])
+    deleted_at: datetime | None = Field(
+        description="The Delete's moment, on each lead it moved. Empty when every lead was "
+        "deleted before, so nothing changed."
+    )
+    lead_ids: list[UUID] = Field(description="The leads this Delete moved")
+
+
+class LeadsRestored(OutModel):
+    """What an Undo or an admin's Restore brought back from the recycle bin."""
+
+    restored: int = Field(description="Leads back in the lists", examples=[5])
+
+
+class RunDeleteUndo(RunPick):
+    """The Undo of one Delete of runs: its runs and its moment, both from its answer."""
+
+    deleted_at: AwareDatetime = Field(
+        description="The Delete's moment, from its answer, with its time zone. A run deleted at "
+        "another moment is left alone."
+    )
+
+
+class RunDeletePreview(OutModel):
+    """The numbers for the Delete box: "Delete this run and its 14 leads?" Free; nothing
+    changes."""
+
+    runs: int = Field(description="Runs that move to the recycle bin", examples=[1])
+    runs_already_deleted: int = Field(description="Runs deleted before, left alone", examples=[0])
+    leads: int = Field(
+        description="Their leads that move to the recycle bin with them: every lead but those "
+        "sent to HubSpot, and but those deleted before",
+        examples=[14],
+    )
+    leads_test: int = Field(
+        description="Of `leads`, the test leads (a Reset's or a test set's): lists hide them "
+        "already, but for Show reset leads",
+        examples=[0],
+    )
+    leads_in_hubspot: int = Field(
+        description="Their leads sent to HubSpot: they stay, in the lists and in HubSpot",
+        examples=[2],
+    )
+
+
+class RunsDeleted(RunDeletePreview):
+    """What a Delete of runs did. Its Undo sends `run_ids` and `deleted_at` back."""
+
+    deleted_at: datetime | None = Field(
+        description="The Delete's moment, on each run and lead it moved. Empty when every run was "
+        "deleted before, so nothing changed."
+    )
+    run_ids: list[UUID] = Field(description="The runs this Delete moved")
+
+
+class RunsRestored(OutModel):
+    """What an Undo or an admin's Restore brought back from the recycle bin."""
+
+    runs: int = Field(description="Runs back in the lists", examples=[1])
+    leads: int = Field(
+        description="Their leads back in the lists: the ones that run's Delete moved",
+        examples=[14],
     )

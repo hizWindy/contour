@@ -560,6 +560,7 @@ def test_a_lead_row_has_exactly_the_fields_in_the_design() -> None:
         "origin",
         "is_test",
         "reset_at",  # PLAN-V34 T1-2
+        "deleted_at",  # PLAN-V34 T1-3
         "useful",
         "useful_reason",  # PLAN-V29 T1-4
         "note",

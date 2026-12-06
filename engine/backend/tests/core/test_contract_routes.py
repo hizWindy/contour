@@ -243,6 +243,14 @@ ROUTES = [
     ("POST", f"{LF}/runs/reset"),
     ("POST", f"{LF}/runs/reset/undo"),
     ("POST", f"{LF}/runs/reset/restore"),
+    # Delete, its Undo and Restore (PLAN-V34 T1-3)
+    ("POST", f"{LF}/leads/delete"),
+    ("POST", f"{LF}/leads/delete/undo"),
+    ("POST", f"{LF}/leads/delete/restore"),
+    ("POST", f"{LF}/runs/delete/preview"),
+    ("POST", f"{LF}/runs/delete"),
+    ("POST", f"{LF}/runs/delete/undo"),
+    ("POST", f"{LF}/runs/delete/restore"),
 ]
 
 
@@ -412,9 +420,9 @@ def test_a_field_with_a_default_is_still_required_in_an_answer(schema: dict[str,
     # the website's own counts were written before them. The API always sends them. So are T2-2's
     # industries in the Start page's defaults, T2-3's growth numbers on the lead card,
     # PLAN-V30 T1-1's growth_problem and growth_state beside them, PLAN-V32 T3-2's
-    # who_they_are, and PLAN-V34's Reset fields on a run.
+    # who_they_are, and PLAN-V34's Reset and Delete fields on a run.
     later = {
-        "RunOut": {"reset_at", "reset_by_name"},
+        "RunOut": {"reset_at", "reset_by_name", "deleted_at", "deleted_by_name"},
         "RunCounts": {"past_stage_before", "past_stage_after"},
         "LeadFinderRunParams": {"industries"},
         "LeadCard": {"growth", "growth_problem", "growth_state", "who_they_are"},
@@ -468,7 +476,16 @@ def test_the_events_route_is_documented_as_a_stream_with_a_204(schema: dict[str,
 def test_the_run_list_filters_are_declared(schema: dict[str, Any]) -> None:
     operation = schema["paths"][f"{API}/runs"]["get"]
     names = {p["name"] for p in operation["parameters"]}
-    assert names == {"app", "mode", "status", "since", "until", "limit", "offset"}
+    assert names == {
+        "app",
+        "mode",
+        "status",
+        "since",
+        "until",
+        "limit",
+        "offset",
+        "include_deleted",  # PLAN-V34 T1-3: admins only
+    }
     status = next(p for p in operation["parameters"] if p["name"] == "status")
     assert status["schema"]["anyOf"][0]["type"] == "array"
     limit = next(p for p in operation["parameters"] if p["name"] == "limit")
@@ -503,6 +520,7 @@ def test_the_lead_filters_sort_and_paging_are_declared_on_the_list(schema: dict[
         "city_group",
         "has_property",
         "excluded",
+        "include_deleted",  # PLAN-V34 T1-3: admins only
         "sort",
         "order",
         "limit",
@@ -526,6 +544,7 @@ def test_the_lead_filters_sort_and_paging_are_declared_on_the_list(schema: dict[
     assert parameters["sort"]["schema"]["default"] == "score"
     assert parameters["order"]["schema"]["default"] == "desc"
     assert parameters["include_tests"]["schema"]["default"] is False
+    assert parameters["include_deleted"]["schema"]["default"] is False
     assert "default" not in parameters["latest"]["schema"]  # no default: it depends on run_id
     assert {t["type"] for t in parameters["latest"]["schema"]["anyOf"]} == {"boolean", "null"}
     assert parameters["result"]["schema"]["anyOf"][0]["type"] == "array"  # repeated keys
