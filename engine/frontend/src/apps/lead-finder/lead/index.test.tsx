@@ -671,6 +671,10 @@ describe('the lead page', () => {
     const record = within(title.closest('[data-slot="card"]') as HTMLElement)
     expect(record.getByText(HOSTILE)).toBeInTheDocument() // as text, never as a tag
     expect(record.getByText('Software Development')).toBeInTheDocument()
+    // The site's host once, as in the facts table (T4-6's review).
+    expect(record.getByRole('link', { name: /^acme\.com\.au/ })).toHaveTextContent(
+      /^acme\.com\.au \(opens in a new tab\)$/,
+    )
     expect(record.getByRole('link', { name: /Company page/ }).getAttribute('href')).toBe(
       'https://www.linkedin.com/company/55555',
     )

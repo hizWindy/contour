@@ -117,14 +117,18 @@ function placeOf(office: SignalHireCompany['offices'][number]): string {
 function SignalHireRecord({ company }: { company: SignalHireCompany }) {
   return (
     <Section title="Signal Hire's record">
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+      {/* The second column can shrink to the card, so its words wrap on a phone instead of running
+          past the card's edge (T4-6's review). */}
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 [&_dd]:[overflow-wrap:anywhere]">
         <dt className="font-semibold">Name</dt>
         <dd>{company.name}</dd>
         {company.website ? (
           <>
             <dt className="font-semibold">Website</dt>
             <dd>
-              <SourceLink href={websiteHref(company.website)} label={company.website} />
+              {/* The site's host alone, as in the facts table: with the domain as its label too, it
+                  said the same name twice. */}
+              <SourceLink href={websiteHref(company.website)} wrap />
             </dd>
           </>
         ) : null}
@@ -138,7 +142,7 @@ function SignalHireRecord({ company }: { company: SignalHireCompany }) {
           <>
             <dt className="font-semibold">LinkedIn</dt>
             <dd>
-              <SourceLink href={company.linkedin_url} label="Company page" />
+              <SourceLink href={company.linkedin_url} label="Company page" wrap />
             </dd>
           </>
         ) : null}

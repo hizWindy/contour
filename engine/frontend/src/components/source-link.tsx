@@ -7,6 +7,11 @@ export interface SourceLinkProps {
   href: string | null | undefined
   /** Text to show instead of the host, like the page title. The host is still shown after it. */
   label?: string
+  /**
+   * Lets a long link run onto more lines instead of cutting it short, for a narrow column like
+   * Signal Hire's record on a phone. Left out, each part keeps one line and ends in "...".
+   */
+  wrap?: boolean
   className?: string
 }
 
@@ -21,7 +26,7 @@ export interface SourceLinkProps {
  * grows to fit. None sits inside a sentence today, where it would push the lines apart (WCAG lets
  * a link in running text keep the text's height): TBC if one is ever needed.
  */
-export function SourceLink({ href, label, className }: SourceLinkProps) {
+export function SourceLink({ href, label, wrap = false, className }: SourceLinkProps) {
   const named = namedSource(href)
   if (named !== null) {
     return (
@@ -32,6 +37,7 @@ export function SourceLink({ href, label, className }: SourceLinkProps) {
   }
   const safe = safeHref(href)
   const host = hostOf(href)
+  const part = wrap ? '[overflow-wrap:anywhere]' : 'truncate'
   if (safe === null || host === null) {
     return (
       <span data-slot="source-link" className={cn('text-muted-foreground', className)}>
@@ -48,11 +54,12 @@ export function SourceLink({ href, label, className }: SourceLinkProps) {
       rel="noopener noreferrer nofollow"
       className={cn(
         'inline-flex max-w-full items-center gap-1 rounded-sm text-foreground underline underline-offset-4 hover:text-muted-foreground touch:min-h-11',
+        wrap && 'flex-wrap',
         className,
       )}
     >
-      {label ? <span className="truncate">{label}</span> : null}
-      <span className={cn('truncate', label ? 'text-muted-foreground' : undefined)}>
+      {label ? <span className={part}>{label}</span> : null}
+      <span className={cn(part, label ? 'text-muted-foreground' : undefined)}>
         {label ? `(${host})` : host}
       </span>
       <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
