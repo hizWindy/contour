@@ -17,7 +17,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v34`. 
 - **Status:** written on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`befb5bd6`, PLAN-V33 built). Being built by a cloud session since 6 Dec 2026.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V33. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 11 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
+- **Progress:** Before the build: 1 of 3 (S0). Parts 1 to 6: 14 of 32. M1 to M4: 0 of 4. Being built in lanes (see the Log).
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Lead Finder improvements wanted (6 Dec)" (items 1 to 11) and "The lead card: Option 3, a key numbers strip and question tabs";
@@ -540,10 +540,11 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v34` f
 
 ## Part 1: Reset and Delete
 
-- [ ] **T1-1. The tables.** (`core/db/migrations/versions/0041_v34_reset_delete.py`, `apps/lead_finder/tables.py`, `core/runs/models.py`, the schema map.) Choices 1 and 8. The `db-migration` skill.
+- [x] **T1-1. The tables.** (`core/db/migrations/versions/0041_v34_reset_delete.py`, `apps/lead_finder/tables.py`, `core/runs/models.py`, the schema map.) Choices 1 and 8. The `db-migration` skill.
   - `lead_finder.leads` gets `reset_at`, `deleted_at` and `deleted_by`. `core.runs` gets `reset_at`, `reset_by`, `deleted_at` and `deleted_by`. All are empty by default, so old rows don't change.
   - **Done when:** the migration runs up and down on an empty database and on the test data, and the skill's checks pass.
-- [ ] **T1-2. Reset and Restore.** (The run routes in `apps/lead_finder/`, `lead_store.py`, `research.py`, `steps/company.py`, `cli.py` and `context.py`.) Choices 1, 2, 4 to 7, 10 and 12. The `api-change` skill.
+  - **Done on 6 Dec 2026** (`28bb7a3`; joined early in `e1485a4`, so 0042 and 0043 could follow it).
+- [x] **T1-2. Reset and Restore.** (The run routes in `apps/lead_finder/`, `lead_store.py`, `research.py`, `steps/company.py`, `cli.py` and `context.py`.) Choices 1, 2, 4 to 7, 10 and 12. The `api-change` skill.
   - Routes: a preview (the numbers for the box), Reset (one run, or up to 50 ticked), its Undo, and Restore. Each needs `lead_finder.results` with write.
   - Fresh notes (choice 2), and the command-line test set's test leads (choice 12).
   - **Done when** tests pass for each of these:
@@ -552,7 +553,8 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v34` f
     - Restore brings back exactly the reset's leads, skips a company with a newer lead, and says how many it skipped. Undo puts every lead back.
     - A Viewer gets 403.
     - The replay check (PLAN-V27 choice 27) keeps at least as many new companies.
-- [ ] **T1-3. Delete and restore.** (`lead_store.py`, `api_leads.py`, `api_review.py`, `core/api/runs_read.py`, `similar.py`, `dashboard_facts.py`, and Home's and Companies' reads.) Choices 8 to 10. The `api-change` skill.
+  - **Done on 6 Dec 2026** (`0569e92`, `5714eab`; joined in `2ac221a`). `tests/lead_finder/test_reset.py` (13) and `test_cli_testset.py` (3).
+- [x] **T1-3. Delete and restore.** (`lead_store.py`, `api_leads.py`, `api_review.py`, `core/api/runs_read.py`, `similar.py`, `dashboard_facts.py`, and Home's and Companies' reads.) Choices 8 to 10. The `api-change` skill.
   - Routes: Delete (one lead, up to 100, or a run), its Undo, and Restore (admins). `include_deleted` is for admins only.
   - Every list in choice 8 hides deleted items. The rules still read them: `steps/choose.py` doesn't change.
   - **Done when** tests pass for each of these:
@@ -560,8 +562,10 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v34` f
     - A deleted rejected lead still keeps its company out of the next run. A deleted new lead still blocks its company for 30 days.
     - Deleting a run hides its leads, except sent ones. Every cost total stays the same.
     - "Show deleted" works for an admin. A Staff user gets 403 on `include_deleted`.
+  - **Done on 6 Dec 2026** (`bdea567`; joined in `2ac221a`). `tests/lead_finder/test_delete.py` (11): the hiding, the rules' memory over two runs with the fake Claude, a run's sent leads kept, totals unchanged, and admins only for Show deleted and Restore.
 - [ ] **T1-4. Test spend.** (`core/runs/reads.py`, `run_email.py`, `api_review.py`; F `admin/runs.tsx`, `admin/runs-stats.ts` and `run/runs-table.tsx`.) Choice 3.
   - **Done when:** tests show every total unchanged, the test spend right (test set runs and reset runs), and cost per good lead without either kind.
+  - **Backend half done on 6 Dec 2026** (`09f0aaa`; joined in `2ac221a`): `tests/lead_finder/test_test_spend.py` (4). The website half (the "Test spend" line, and cost per good lead without it) comes with T1-5.
 - [ ] **T1-5. The screens.** (F `apps/lead-finder/run/list.tsx`, `run/runs-table.tsx`, `run/index.tsx`, `run/details.tsx`, `results/index.tsx` and `results/review-bar.tsx`. Reuse F `components/ui/alert-dialog.tsx`, the sonner Undo toast and F `lib/hold.ts`.) Choices 4, 5, 7, 9, 11 and 13. The `ui-build` skill.
   - Runs: tick boxes, "Reset 3 runs", "Delete", and "Show deleted" for admins. A reset run shows its label and Restore.
   - A run's page: Reset run, Delete run, Restore, and "Show reset leads".
@@ -820,3 +824,9 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Seen, not changed:** a rep without the Rules tick gets no consultant note, and the boosters show plain names (`/rules` needs the tick); 10 m² a person is a constant in `card/tab-size.tsx`, not read from the rules.
   - **For M4 (DESIGN.md):** a "Lead card" section (the header, the strip at `text-display` as choice 31's exception, the action row, the tabs in the address, said once); the confirm list gains Reset and the deletes of many; the 5-second hold gains Save to HubSpot; line 517's "Overview, after Size" becomes "Size and office, after Staff".
   - **Checks in the lane:** lint and types clean; 5,405 website tests passed in 312 files; `npx tsc -b && npx vite build` passed; `scripts/lead-card.js` passed. Not checked: dark mode beyond one screenshot, reduced motion, a screen reader, Safari and an iPhone.
+- 6 Dec 2026, **Reset, Delete and test spend (lane A), joined into `plan-v34`** (`2ac221a`, one conflict in `LeadDetail`'s list of fields left out of the website's `required`, kept from both sides; the contract and types made again matched; the hook passed on the merge).
+  - **Routes** (all POST under `/api/v1/lead-finder`, each needs `lead_finder.results` with write; a Viewer gets 403): `/runs/reset/preview`, `/runs/reset`, `/runs/reset/undo`, `/runs/reset/restore`; `/runs/delete/preview`, `/runs/delete`, `/runs/delete/undo`, `/runs/delete/restore` (admins); `/leads/delete`, `/leads/delete/undo`, `/leads/delete/restore` (admins). Up to 50 runs or 100 leads. Undo sends back the moment the first answer gave, so a second click changes nothing.
+  - **Reads:** `include_deleted` on the leads list (and its facets, map, export and marks) and on `GET /runs`, for admins only. Runs carry `reset_at`, `reset_by_name`, `deleted_at`, `deleted_by_name` and `test_spend`; leads `reset_at` and `deleted_at`; `/runs/summary` adds `total_test_cost_usd`, `total_test_runs`, and each day's `test_cost_usd` and `test_runs`. The Reset box's numbers come from `/runs/reset/preview`, with `research_cap_usd` from `company_cap_usd` (US$2.50).
+  - **Fresh notes:** a company whose newest lead is a reset lead is researched without its old notes. The command-line test set saves test leads (choice 12).
+  - **Decided in the lane (TBC):** a deleted card still opens by its id; Results shows a company's newest lead that isn't deleted; Companies' detail (and so call prep) hides deleted leads; a run's Delete moves its test leads too; single leads can be deleted while their run is going; a run already reset or deleted is skipped and counted, not refused; Reset and Delete lock rows in id order; test spend counts on the run's day (Melbourne) and follows the run as it is now; Restore needs Results write and Admin (A6 is open).
+  - **Checks in the lane:** ruff and format clean, mypy clean (703 files), fast tests 5,044 passed and 45 skipped; `tests/core` 2,976 passed, 59 skipped, 20 failed; `tests/lead_finder` 2,510 passed, 29 skipped, 115 failed (all the machine's: the memory model and `COMPANIES.xlsx`); the contract gate passed.
