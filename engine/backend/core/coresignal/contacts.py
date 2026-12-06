@@ -16,6 +16,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Final
 
+from core.contacts.shapes import MAX_EMAIL_CHARS, is_email
+
 CONTACT_CREDITS: Final = 10  # a person (the plan, TBC with the account)
 CONTACT_PATH: Final = "/contact_enrichment/enrich"  # TBC
 # What is sent, by our name for it (TBC)
@@ -23,7 +25,6 @@ CONTACT_KEYS: Final = {"person": "member_id", "name": "full_name", "website": "c
 EMAIL_KEYS: Final = ("work_email", "professional_email", "email")
 CONFIDENCE_KEYS: Final = ("confidence", "email_confidence", "score", "status")
 _EMAIL: Final = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
-MAX_EMAIL_CHARS: Final = 254
 
 
 @dataclass(frozen=True)
@@ -71,7 +72,9 @@ def _confidence(value: Any) -> str | None:
 
 def read_work_email(data: Any) -> WorkEmail | None:
     """The email in an answer, or None when it holds none. The first key that holds a plain email
-    wins; a list of them gives its first. Nothing else in the answer is read."""
+    wins; a list of them gives its first. An email Save to HubSpot wouldn't take (one shape for
+    both, core/contacts/shapes.py), like one whose name before the @ is over 64 characters, is
+    passed over, so the card never shows an email it can't save. Nothing else is read."""
     items = data if isinstance(data, list) else [data]
     for item in items[:5]:
         if not isinstance(item, dict):
@@ -81,14 +84,13 @@ def read_work_email(data: Any) -> WorkEmail | None:
             found = value[0] if isinstance(value, list) and value else value
             if isinstance(found, dict):
                 found = found.get("email") or found.get("value")
-            if (
-                isinstance(found, str)
-                and len(found) <= MAX_EMAIL_CHARS
-                and _EMAIL.fullmatch(found.strip())
-            ):
+            if not isinstance(found, str) or len(found) > MAX_EMAIL_CHARS:
+                continue
+            email = found.strip().lower()
+            if _EMAIL.fullmatch(email) and is_email(email):
                 confidence = next(
                     (c for k in CONFIDENCE_KEYS if (c := _confidence(item.get(k))) is not None),
                     None,
                 )
-                return WorkEmail(found.strip().lower(), confidence)
+                return WorkEmail(email, confidence)
     return None

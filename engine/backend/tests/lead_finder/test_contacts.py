@@ -26,10 +26,12 @@ import json
 import logging
 import uuid
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 import pytest
+from pydantic import ValidationError
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -37,6 +39,8 @@ from apps.lead_finder.api_contacts import (
     contacts_coresignal_dependency,
     contacts_signalhire_dependency,
 )
+from apps.lead_finder.app import APP
+from apps.lead_finder.contacts import EMAIL_HELD_BACK, EMAIL_HELD_BACK_NOTE, ContactToSave
 from apps.lead_finder.fields import DecisionMaker
 from apps.lead_finder.headcount import SignalHirePerson
 from apps.lead_finder.people import person_key
@@ -51,8 +55,15 @@ from core.contacts.inbox import LIFE_SECONDS, PhoneInbox
 from core.contacts.models import ContactClick
 from core.coresignal.errors import CoreSignalError, CoreSignalTimeout
 from core.coresignal.record import CompanyDetails, CompanyLeader
-from core.hubspot.check import CONTACTS_WRITE_SCOPE
-from core.hubspot.models import HubSpotWrite
+from core.hubspot.check import (
+    CONTACTS_READ_SCOPE,
+    CONTACTS_WRITE_SCOPE,
+    PROBES,
+    ConnectionCheck,
+    ScopeOut,
+)
+from core.hubspot.connection import project_readiness
+from core.hubspot.models import HubSpotCompany, HubSpotWrite
 from core.memory.embedder import get_embedder
 from core.signalhire.client import SignalHireError, SignalHireMaybeCharged, SignalHireOutOfQuota
 from core.signalhire.person import CALLBACK_ROUTE, PHONE_CREDITS
@@ -402,6 +413,91 @@ async def test_a_failed_email_gives_its_credits_back_unless_it_may_have_been_cha
     assert [(c.status, c.credits) for c in await clicks(world)] == [("failed", 0), ("failed", 10)]
 
 
+# --- Get email and Core Signal's privacy rule (PLAN-V29's L5) ------------------------------------
+
+
+async def a_lead(world: World, **columns: Any) -> uuid.UUID:
+    """Northwind, with these columns changed, like `origin="hubspot"` (a watchlist lead)."""
+    lead = northwind()
+    for name, value in columns.items():
+        setattr(lead, name, value)
+    async with world.factory() as session:
+        await add_all(session, lead)
+    lead_id: uuid.UUID = lead.id
+    return lead_id
+
+
+@db
+async def test_get_email_asks_core_signals_privacy_rule_first_and_the_offer_says_why(
+    world: World,
+) -> None:
+    """While HubSpot companies don't go to Core Signal (L5, off by default), Get email is refused
+    for a company in HubSpot, or that may be, before the click is booked: nothing is sent, booked
+    or paid. The offer for the lead says why, asked when the card opens, since a company can reach
+    HubSpot after its research. Get phone is Signal Hire's, so the rule isn't its."""
+    core = FakeCoreSignal(emails={77: EMAIL})
+    use(world, contacts_settings(), core, FakePersonApi())
+    plain = await people_and_lead(world)
+    held = {
+        "in HubSpot": await lead_in_hubspot(world),
+        "a maybe": await lead_in_hubspot(world, status="possible_match", hubspot_id=None),
+        "from the watchlist": await a_lead(world, origin="hubspot"),
+    }
+
+    async with signed_in(world) as rep:
+
+        async def offered(lead_id: uuid.UUID) -> dict[str, Any]:
+            answer = await rep.get(f"{BASE}/contacts", params={"lead_id": str(lead_id)})
+            assert answer.status_code == 200, answer.text
+            found: dict[str, Any] = answer.json()
+            return found
+
+        assert (await offered(plain))["email"]["held_back"] is None
+        assert (await rep.get(f"{BASE}/contacts")).json()["email"]["held_back"] is None
+        for why, lead_id in held.items():
+            offer = await offered(lead_id)
+            assert (offer["email"]["held_back"], offer["phone"]["held_back"]) == (
+                EMAIL_HELD_BACK_NOTE,
+                None,
+            ), why
+            refused = await rep.post(email_url(lead_id), json={"person": JO})
+            assert refused.status_code == 409, (why, refused.text)
+            assert (refused.json()["code"], refused.json()["detail"]) == (
+                "kept_from_core_signal",
+                EMAIL_HELD_BACK,
+            )
+            assert refused.json()["title"] == "Get email can't be used for this company yet"
+        assert core.asked == [] and await clicks(world) == []  # nothing sent, booked or paid
+
+        # A lead that isn't a HubSpot company: sent and booked
+        assert (await rep.post(email_url(plain), json={"person": JO})).status_code == 200
+        # Then its website reaches our HubSpot copy: held back from now on
+        async with world.factory() as session:
+            session.add(
+                HubSpotCompany(hubspot_id="301", name=COMPANY, domain=WEBSITE, source="api")
+            )
+            await session.commit()
+        assert (await offered(plain))["email"]["held_back"] == EMAIL_HELD_BACK_NOTE
+        late = await rep.post(email_url(plain), json={"person": JO})
+        assert (late.status_code, late.json()["code"]) == (409, "kept_from_core_signal")
+
+        # With Levi's OK, each one may
+        use(world, contacts_settings(coresignal_hubspot_ok=True), core, FakePersonApi())
+        for lead_id in (plain, *held.values()):
+            assert (await offered(lead_id))["email"]["held_back"] is None
+            assert (await rep.post(email_url(lead_id), json={"person": JO})).status_code == 200
+
+        # The switch off: the buttons don't show, so there is nothing to say
+        use(world, contacts_settings(contacts_on_click_ok=False), core, FakePersonApi())
+        assert (await offered(held["in HubSpot"]))["email"]["held_back"] is None
+        # A lead that isn't there
+        gone = await rep.get(f"{BASE}/contacts", params={"lead_id": str(uuid.uuid4())})
+        assert (gone.status_code, gone.json()["code"]) == (404, "lead_not_found")
+
+    assert len(core.asked) == 5  # the plain lead's first click, then the four with Levi's OK
+    assert [click.status for click in await clicks(world)] == ["found"] * 5
+
+
 # --- Get phone and its callback -------------------------------------------------------------------
 
 
@@ -670,3 +766,63 @@ async def test_send_the_company_first_and_nothing_goes_while_writing_is_off(
 
     assert fake.contacts == {} and off.contacts == {}
     assert await writes_logged(world) == []  # nothing went, so nothing was logged
+
+
+def test_save_to_hubspot_takes_every_email_and_phone_a_click_can_show() -> None:
+    """One shape for both sides (core/contacts/shapes.py): a phone is saved as Signal Hire wrote
+    it, like (03) 9000 0000, and what a click never shows is refused (422)."""
+    for phone in ("(03) 9000 0000", "+61 (0)4 0000 0000", PHONE, "1300 000 000"):
+        assert ContactToSave(person=JO, phone=phone).phone == phone
+    for phone in ("12345", "+" + "1" * 16, "(03) 9000 000x", ") 9000 0000"):
+        with pytest.raises(ValidationError):
+            ContactToSave(person=JO, phone=phone)
+    assert ContactToSave(person=JO, email=EMAIL).email == EMAIL
+    with pytest.raises(ValidationError):
+        ContactToSave(person=JO, email="j" * 65 + "@example.com")  # Get email drops it too
+
+
+@db
+async def test_a_key_that_cant_read_contacts_saves_nothing(world: World) -> None:
+    """Save to HubSpot searches by the email first, so it reads contacts: a key without that
+    scope is refused like one that can't write them, before anything is saved."""
+    use(world, contacts_settings(hubspot_write_enabled=True), FakeCoreSignal(), FakePersonApi())
+    fake = a_hubspot(world)
+    fake.scopes.discard(CONTACTS_READ_SCOPE)
+    await people_and_lead(world)
+    await make_person(world, "sender", "staff", SAVE_TICKS)
+    lead_id = await lead_in_hubspot(world)
+
+    async with signed_in(world, "sender") as sender:
+        missing = await sender.post(save_url(lead_id), json={"person": JO, "email": EMAIL})
+    assert (missing.status_code, missing.json()["code"]) == (409, "hubspot_contacts_missing")
+    assert fake.calls == ["probe_contacts", "search_contacts"] and fake.contacts == {}
+    assert await writes_logged(world) == []
+
+
+def every_scope(**states: str) -> ConnectionCheck:
+    """The connection check, with each scope yes unless given."""
+    return ConnectionCheck(
+        key_set=True,
+        connected=True,
+        scopes=[
+            ScopeOut(
+                scope=p.scope, access=p.access, label=p.label, state=states.get(p.scope, "yes")
+            )
+            for p in PROBES
+        ],
+        checked_at=datetime.now(UTC),
+    )
+
+
+def test_admins_check_asks_for_reading_contacts_only_while_contacts_are_on() -> None:
+    check = every_scope(**{CONTACTS_READ_SCOPE: "no"})
+    [off] = project_readiness(
+        [APP], check, contacts_settings(contacts_on_click_ok=False, hubspot_write_enabled=True)
+    )
+    assert off.summary == "Lead Finder: reading ready. Sending ready." and off.waiting_for == []
+    [on] = project_readiness([APP], check, contacts_settings(hubspot_write_enabled=True))
+    assert on.waiting_for == [CONTACTS_READ_SCOPE]
+    assert on.summary == (
+        "Lead Finder: reading ready. Sending ready. Saving people as contacts waits for "
+        "crm.objects.contacts.read."
+    )

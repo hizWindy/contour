@@ -2084,7 +2084,7 @@ export interface paths {
         };
         /**
          * Whether Get email, Get phone and Save to HubSpot show, and what they cost
-         * @description For the lead card's Who to call (PLAN-V34 T5-3 and T5-4). `on` is the switch (Levi's OK): off, the buttons don't show. `can_click` is on, for someone who may click (not a Viewer). Each kind has its price in credits, whether this month's credits are used up (a cap of 0, the default, is always used up) and whether it is set up here. `save` says whether Save to HubSpot can go now, or what it waits for. Free: no outside call.
+         * @description For the lead card's Who to call (PLAN-V34 T5-3 and T5-4). `on` is the switch (Levi's OK): off, the buttons don't show. `can_click` is on, for someone who may click (not a Viewer). Each kind has its price in credits, whether this month's credits are used up (a cap of 0, the default, is always used up) and whether it is set up here. `save` says whether Save to HubSpot can go now, or what it waits for. With `lead_id`, Get email's `held_back` says why it can't be asked for that lead: its company is in HubSpot, or may be, and HubSpot companies don't go to Core Signal yet (PLAN-V29's L5). Free: no outside call. 404 `lead_not_found` for a lead that isn't there.
          */
         get: operations["get_contacts_offer"];
         put?: never;
@@ -2370,7 +2370,7 @@ export interface paths {
         put?: never;
         /**
          * Get email: one person's work email, on a click
-         * @description Asks Core Signal's Contact Enrichment for the work email of one person on the lead's `people` list (`person`: the row's `key`), with its confidence. Costs 10 credits when Core Signal answers, found or not. The email is in this answer only: never kept, logged or sent to Claude. The click log keeps who asked, when, the company, the kind and the credits. 403 `contacts_off` while the switch is off; `viewer_read_only` for a Viewer. 404 `lead_not_found`, `person_not_found`. 409 `cant_look_up` without the company's website or Core Signal's record of the person. 429 `credits_used_up` past this month's cap (0, the default, means off). 502 `lookup_failed` when Core Signal didn't answer well. 503 `contacts_not_set_up` without Core Signal's key.
+         * @description Asks Core Signal's Contact Enrichment for the work email of one person on the lead's `people` list (`person`: the row's `key`), with its confidence. Costs 10 credits when Core Signal answers, found or not. The email is in this answer only: never kept, logged or sent to Claude. The click log keeps who asked, when, the company, the kind and the credits. 403 `contacts_off` while the switch is off; `viewer_read_only` for a Viewer. 404 `lead_not_found`, `person_not_found`. 409 `kept_from_core_signal` for a company in HubSpot, or that may be, while HubSpot companies don't go to Core Signal (PLAN-V29's L5): nothing is sent, booked or paid. 409 `cant_look_up` without the company's website or Core Signal's record of the person. 429 `credits_used_up` past this month's cap (0, the default, means off). 502 `lookup_failed` when Core Signal didn't answer well. 503 `contacts_not_set_up` without Core Signal's key.
          */
         post: operations["post_email"];
         delete?: never;
@@ -2390,7 +2390,7 @@ export interface paths {
         put?: never;
         /**
          * Save to HubSpot: one person, as a contact linked to the lead's company
-         * @description Makes a contact in HubSpot with the person's name and job title (from the card) and the `email` and `phone` Get email and Get phone found (at least one), linked to the lead's company (PLAN-V34 T5-4). If HubSpot has the email already, that contact is linked instead and left as it was (`already_in_hubspot`). The website holds the click 5 seconds with Undo, then calls this once. Each save is one row in the HubSpot writes log; the email and the phone go to HubSpot only, never kept or logged here. A save HubSpot refuses or doesn't answer comes back `failed` or `uncertain` with plain words. 403 `contacts_off`, `viewer_read_only`. 404 `lead_not_found`, `person_not_found`. 409 `send_company_first` while the company isn't in HubSpot (a possible match isn't), `hubspot_write_off` while writing to HubSpot is off (nothing is sent), `hubspot_contacts_missing` while the key can't write contacts. 422 without an email or a phone. 503 `hubspot_key_missing`, `hubspot_unavailable`.
+         * @description Makes a contact in HubSpot with the person's name and job title (from the card) and the `email` and `phone` Get email and Get phone found (at least one), linked to the lead's company (PLAN-V34 T5-4). If HubSpot has the email already, that contact is linked instead and left as it was (`already_in_hubspot`). The website holds the click 5 seconds with Undo, then calls this once. Each save is one row in the HubSpot writes log; the email and the phone go to HubSpot only, never kept or logged here. A save HubSpot refuses or doesn't answer comes back `failed` or `uncertain` with plain words. 403 `contacts_off`, `viewer_read_only`. 404 `lead_not_found`, `person_not_found`. 409 `send_company_first` while the company isn't in HubSpot (a possible match isn't), `hubspot_write_off` while writing to HubSpot is off (nothing is sent), `hubspot_contacts_missing` while the key can't write contacts, or read them for the search by email. 422 without an email or a phone, or with one that isn't one. 503 `hubspot_key_missing`, `hubspot_unavailable`.
          */
         post: operations["post_save_to_hubspot"];
         delete?: never;
@@ -7040,6 +7040,11 @@ export interface components {
              */
             credits: number;
             /**
+             * Held Back
+             * @description Why this kind can't be asked for the lead the offer was asked for: one line in plain words, said once under the list as it is. Get email for a company in HubSpot, or that may be, while HubSpot companies don't go to Core Signal (a click answers 409 `kept_from_core_signal`). Null when it can, and without a lead
+             */
+            held_back: string | null;
+            /**
              * Set Up
              * @description The service is set up here: its key, and for a phone the live site's address. Not set up: a click answers 503 `contacts_not_set_up`
              */
@@ -7096,7 +7101,7 @@ export interface components {
             person: string;
             /**
              * Phone
-             * @description The phone Get phone found. Sent to HubSpot only: never kept or logged
+             * @description The phone Get phone found, as it was shown, like (03) 9000 0000: 6 to 15 digits. Sent to HubSpot only: never kept or logged
              */
             phone?: string | null;
         };
@@ -34020,7 +34025,10 @@ export interface operations {
     };
     get_contacts_offer: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The lead whose Who to call shows the buttons: Get email says if it can be asked for it */
+                lead_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;

@@ -25,7 +25,7 @@ from core.config import Settings, get_settings
 from core.hubspot.check import ConnectionCheck, ScopeState, check_connection
 from core.hubspot.client import HubSpot, WriteScopeProbe, get_hubspot
 from core.hubspot.meetings import MeetingsRefresher, SyncAnswer
-from core.hubspot.needs import ProjectReadiness, readiness
+from core.hubspot.needs import ProjectReadiness, needs_now, readiness
 from core.hubspot.service import HubSpotSummary, summary
 from core.hubspot.sync import SyncOut, SyncRunner, last_good, recent_syncs, running_sync
 
@@ -222,7 +222,7 @@ def project_readiness(
         readiness(
             spec.name,
             spec.title,
-            spec.hubspot_needs,
+            needs_now(spec.hubspot_needs, settings),
             check,
             write_enabled=settings.hubspot_write_enabled,
         )

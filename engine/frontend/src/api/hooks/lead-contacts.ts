@@ -3,9 +3,10 @@
  * T5-3 to T5-5, choices 37 and 38). A file of its own, out of `./index`: only the lead card uses
  * it, and it loads with it.
  *
- * - **The offer** (`GET /lead-finder/contacts`): whether the buttons show (Levi's switch), what a
- *   click costs, whether this month's credits are used up, and whether Save to HubSpot can go now.
- *   Free: it asks no outside service.
+ * - **The offer** (`GET /lead-finder/contacts`, for one lead): whether the buttons show (Levi's
+ *   switch), what a click costs, whether this month's credits are used up, whether Save to HubSpot
+ *   can go now, and why Get email can't be asked for this lead (`held_back`: its company is in
+ *   HubSpot, or may be). Free: it asks no outside service.
  * - **Get email:** one request, with the email in its answer.
  * - **Get phone:** the ask answers at once with a lookup's id, and the phone comes later. The
  *   lookup is read again every few seconds while it says `looking_up` ("Looking up…"). The server
@@ -46,12 +47,20 @@ export interface FoundContact {
   saved?: ContactSaveOut
 }
 
-/** Whether the buttons show, what they cost, and whether Save to HubSpot can go now. */
-export function useContactsOffer() {
+/**
+ * Whether the buttons show on this lead, what they cost, and whether Save to HubSpot can go now.
+ * Asked for the lead, since a company can reach HubSpot after its research.
+ */
+export function useContactsOffer(leadId: string) {
   return useQuery({
-    queryKey: queryKeys.leadContacts.offer(),
+    queryKey: queryKeys.leadContacts.offer(leadId),
     queryFn: async ({ signal }): Promise<ContactsOffer> =>
-      unwrap(await api.GET('/lead-finder/contacts', { signal })),
+      unwrap(
+        await api.GET('/lead-finder/contacts', {
+          params: { query: { lead_id: leadId } },
+          signal,
+        }),
+      ),
     staleTime: OFFER_FRESH_MS,
   })
 }
@@ -111,8 +120,8 @@ export function useGetEmail() {
       })
     },
     onSettled: () => {
-      // The month's credits may have changed.
-      void client.invalidateQueries({ queryKey: queryKeys.leadContacts.offer() })
+      // The month's credits may have changed, for every lead.
+      void client.invalidateQueries({ queryKey: queryKeys.leadContacts.offers() })
     },
   })
 }
@@ -135,7 +144,7 @@ export function useAskPhone() {
       })
     },
     onSettled: () => {
-      void client.invalidateQueries({ queryKey: queryKeys.leadContacts.offer() })
+      void client.invalidateQueries({ queryKey: queryKeys.leadContacts.offers() })
     },
   })
 }

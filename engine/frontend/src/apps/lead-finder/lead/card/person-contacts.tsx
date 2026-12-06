@@ -4,9 +4,13 @@
  *
  * - **Behind Levi's switch** (`CONTACTS_ON_CLICK_OK`): the tab shows these only while it is on, to
  *   someone who may click (never a Viewer). A button whose month's credits are used up, or whose
- *   service isn't connected, is off, and the list says why once.
+ *   service isn't connected, is off, and the list says why once. So is Get email for a company in
+ *   HubSpot, or that may be, until Levi's OK (the offer's `held_back`, asked for this lead).
  * - **Get email** shows the email Core Signal found, and how sure it is. **Get phone** says
- *   "Looking up…" until Signal Hire's answer comes, through a tab change too.
+ *   "Looking up…" until Signal Hire's answer comes, through a tab change too. Each says it is
+ *   shown until the page closes. When the answer comes and its button goes, the focus moves to
+ *   the answer's line (back to the button, if it stays), so a keyboard or a screen reader keeps
+ *   its place. Never when the person has moved the focus on.
  * - **Save to HubSpot:** one click, then 5 seconds with Undo (`lib/hold.ts`, DESIGN.md "Actions and
  *   forms"). Focus moves to Undo, and Undo, Esc or leaving the card sends nothing. Then the
  *   contact is made and linked to the company, or HubSpot's own contact with that email is
@@ -37,7 +41,9 @@ import { Button } from '@/components/ui/button'
 import { HOLD_MS, runHold, type HoldTimer } from '@/lib/hold'
 import { toastProblem } from '@/lib/problems'
 import {
-  emailSource,
+  canAsk,
+  type ContactKind,
+  emailWords,
   getWords,
   holdWords,
   isSaved,
@@ -47,6 +53,7 @@ import {
   NO_PHONE,
   OPEN_IN_HUBSPOT,
   PHONE_FAILED,
+  PHONE_WORDS,
   SAVE,
   SAVE_AGAIN,
   savedWords,
@@ -57,6 +64,12 @@ import {
 import type { PersonToCall } from './words'
 
 type Phone = NonNullable<FoundContact['phone']>
+
+/** True when the focus went back to the page itself, as when the focused button went away. */
+function focusLost(): boolean {
+  const active = document.activeElement
+  return active === null || active === document.body
+}
 
 /** The words for a phone's lookup that ended, or none while it runs. */
 function phoneWords(phone: Phone): string | null {
@@ -101,6 +114,25 @@ export function PersonContacts({
   const phoneNumber = phone?.value ?? null
   const variables = { leadId, person: person.key }
 
+  // The click this row waits on. Once it has its answer (or failed), the focus goes to the answer's
+  // line, or back to the button if it stays, but only if it was lost with the button.
+  const asked = useRef<ContactKind | null>(null)
+  const emailButton = useRef<HTMLButtonElement>(null)
+  const phoneButton = useRef<HTMLButtonElement>(null)
+  const emailLine = useRef<HTMLParagraphElement>(null)
+  const phoneLine = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    const kind = asked.current
+    if (kind === null || (kind === 'email' ? emailBusy : phoneBusy)) return
+    asked.current = null
+    if (!focusLost()) return
+    const stays = kind === 'email' ? askEmail : askForPhone
+    const button = kind === 'email' ? emailButton : phoneButton
+    const line = kind === 'email' ? emailLine : phoneLine
+    const target = stays ? button.current : line.current
+    target?.focus()
+  })
+
   return (
     <div className="flex flex-col gap-1.5" data-slot="person-contacts">
       {askEmail || askForPhone ? (
@@ -111,11 +143,13 @@ export function PersonContacts({
         >
           {askEmail ? (
             <Button
+              ref={emailButton}
               type="button"
               variant="outline"
               size="sm"
-              disabled={emailBusy || offer.email.used_up || !offer.email.set_up}
+              disabled={emailBusy || !canAsk(offer.email)}
               onClick={() => {
+                asked.current = 'email'
                 getEmail.mutate(variables, { onError: toastProblem })
               }}
             >
@@ -124,11 +158,13 @@ export function PersonContacts({
           ) : null}
           {askForPhone ? (
             <Button
+              ref={phoneButton}
               type="button"
               variant="outline"
               size="sm"
-              disabled={phoneBusy || offer.phone.used_up || !offer.phone.set_up}
+              disabled={phoneBusy || !canAsk(offer.phone)}
               onClick={() => {
+                asked.current = 'phone'
                 askPhone.mutate(variables, { onError: toastProblem })
               }}
             >
@@ -144,12 +180,16 @@ export function PersonContacts({
           {phoneBusy ? lookingUpWords('phone', person.name) : ''}
         </span>
         {found?.email ? (
-          <p className="flex flex-wrap items-baseline gap-x-2">
+          <p
+            ref={emailLine}
+            tabIndex={-1}
+            className="flex flex-wrap items-baseline gap-x-2 outline-none"
+          >
             {email ? (
               <>
                 <span className="break-all select-all">{email}</span>
                 <span className="text-caption text-muted-foreground">
-                  {emailSource(found.email.confidence)}
+                  {emailWords(found.email.confidence)}
                 </span>
               </>
             ) : (
@@ -158,13 +198,19 @@ export function PersonContacts({
           </p>
         ) : null}
         {phone && phoneNumber ? (
-          <p className="flex flex-wrap items-baseline gap-x-2">
+          <p
+            ref={phoneLine}
+            tabIndex={-1}
+            className="flex flex-wrap items-baseline gap-x-2 outline-none"
+          >
             <span className="select-all">{phoneNumber}</span>
-            <span className="text-caption text-muted-foreground">Signal Hire</span>
+            <span className="text-caption text-muted-foreground">{PHONE_WORDS}</span>
           </p>
         ) : null}
         {phone && phoneWords(phone) ? (
-          <p className="text-muted-foreground">{phoneWords(phone)}</p>
+          <p ref={phoneLine} tabIndex={-1} className="text-muted-foreground outline-none">
+            {phoneWords(phone)}
+          </p>
         ) : null}
       </div>
       {canSave && (email || phoneNumber) ? (
@@ -278,7 +324,7 @@ function SaveToHubSpot({
     <div className="flex flex-col gap-1.5" data-slot="save-to-hubspot" onKeyDown={onKeyDown}>
       {phase === 'hold' ? (
         <div className="flex flex-wrap items-center gap-3">
-          <Countdown ms={holdMs} words={(seconds) => holdWords(person.name, seconds)} />
+          <Countdown ms={holdMs} words={holdWords} />
           <Button
             ref={undoRef}
             type="button"

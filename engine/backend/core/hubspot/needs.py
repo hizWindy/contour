@@ -7,15 +7,18 @@ reading ready. Sending waits for crm.objects.companies.write."
 A write that one part of a project needs on its own is a `WritePart` (PLAN-V29 T5-4): while its
 scope is missing, only that part waits, and the summary says so ("Filling deal fields waits for
 crm.objects.deals.write."). The project's sending doesn't wait for it: the Companies page's call
-notes go on while the key can't write deals.
+notes go on while the key can't write deals. A part may be needed only while a setting is on
+(`needed`): the Lead Finder's Save to HubSpot reads contacts only while Get email and Get phone
+are on (PLAN-V34 T5-4), so Admin's check doesn't ask for it while they are off.
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from core.config import Settings
 from core.hubspot.check import ConnectionCheck
 
 ReadState = Literal["ready", "waiting", "unknown"]
@@ -24,11 +27,14 @@ WriteState = Literal["ready", "waiting", "off", "unknown", "not_needed"]
 
 @dataclass(frozen=True)
 class WritePart:
-    """A write one part of a project needs on its own: its scope, and what it lets the project
-    do, in plain words for the Admin page, like "Filling deal fields"."""
+    """A scope one part of a project's sending needs on its own (a write's, or a read the write
+    does first), and what it lets the project do, in plain words for the Admin page, like
+    "Filling deal fields". `needed`: asked only while it says so, like a switch being on; None
+    for always."""
 
     scope: str
     what: str
+    needed: Callable[[Settings], bool] | None = None
 
 
 @dataclass(frozen=True)
@@ -52,6 +58,12 @@ class ProjectReadiness(BaseModel):
         description="The scopes still missing: reads first, then writes, then a part's own"
     )
     summary: str = Field(description="One line for a person, like 'reading ready'")
+
+
+def needs_now(needs: HubSpotNeeds, settings: Settings) -> HubSpotNeeds:
+    """The needs with only the parts these settings need now (`WritePart.needed`)."""
+    parts = tuple(part for part in needs.parts if part.needed is None or part.needed(settings))
+    return needs if parts == needs.parts else replace(needs, parts=parts)
 
 
 def readiness(

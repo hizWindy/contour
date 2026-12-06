@@ -79,7 +79,8 @@ function Person({
 /**
  * Who runs their tender (PLAN-V34 T6-3, choice 40): their property agent, tenant advisor or project
  * manager, as the firm and its role, never a person at the firm. A card researched before the
- * question was asked has none.
+ * question was asked says "Not known yet": the server sends the fact as unknown for every saved
+ * card.
  */
 function TenderFirm({ lead }: { lead: LeadDetail }) {
   const firm = lead.facts.tender_firm
@@ -104,8 +105,9 @@ function TenderFirm({ lead }: { lead: LeadDetail }) {
 function WhoToCall({ lead }: { lead: LeadDetail }) {
   const people = peopleToCall(lead)
   // Get email, Get phone and Save to HubSpot: only while Levi's switch is on, for someone who may
-  // click. A failed read shows no buttons.
-  const offer = useContactsOffer().data
+  // click. Asked for this lead, so Get email can say why it is off for it. A failed read shows no
+  // buttons.
+  const offer = useContactsOffer(lead.id).data
   const mayClick = offer?.on === true && offer.can_click ? offer : null
   const canSave = useCanWrite('lead_finder.send_to_hubspot')
   const inHubSpot = companyInHubSpot(lead)

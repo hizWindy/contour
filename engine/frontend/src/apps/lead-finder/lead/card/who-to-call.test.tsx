@@ -4,8 +4,9 @@
  * - one list, a row a person, with the name, job title, source and since when, and Talk to first
  *   at the top;
  * - Get email and Get phone show only while the switch is on, for someone who may click, each with
- *   its price, and the list says once why one is off;
- * - Get phone says "Looking up…" until Signal Hire's answer comes;
+ *   its price, and the list says once why one is off (Get email for a company in HubSpot too);
+ * - Get phone says "Looking up…" until Signal Hire's answer comes, and each found email or phone
+ *   says it is shown until the page closes, in the plan's words;
  * - Save to HubSpot holds 5 seconds with Undo (Esc too), then sends once, and says "Send the
  *   company first" until the company is in HubSpot;
  * - the email and the phone stay in the page's memory: never in the browser's storage.
@@ -32,8 +33,8 @@ function offer(changes: Partial<ContactsOffer> = {}): ContactsOffer {
   return {
     on: true,
     can_click: true,
-    email: { credits: 10, used_up: false, set_up: true },
-    phone: { credits: 1, used_up: false, set_up: true },
+    email: { credits: 10, used_up: false, set_up: true, held_back: null },
+    phone: { credits: 1, used_up: false, set_up: true, held_back: null },
     save: { can_save: true, waiting_for: null },
     ...changes,
   }
@@ -119,7 +120,7 @@ describe('Who to call (PLAN-V34 T5-5)', () => {
 
   it('shows each button with its price while the switch is on, and says once why one is off', async () => {
     renderWho(fullLead(), {
-      [OFFER]: offer({ phone: { credits: 1, used_up: true, set_up: true } }),
+      [OFFER]: offer({ phone: { credits: 1, used_up: true, set_up: true, held_back: null } }),
     })
 
     const jo = await row('Jo Sample')
@@ -142,7 +143,11 @@ describe('Who to call (PLAN-V34 T5-5)', () => {
     await user.click(await within(jo).findByRole('button', { name: 'Get email · 10 credits' }))
 
     expect(await within(jo).findByText(EMAIL)).toBeInTheDocument()
-    expect(within(jo).getByText('Core Signal, 95%')).toBeInTheDocument()
+    expect(
+      within(jo).getByText(
+        'Work email from Core Signal, 95% sure. Shown until you close this page.',
+      ),
+    ).toBeInTheDocument()
     // Asked once: the answer stays, so there is no button to pay for it again.
     expect(within(jo).queryByRole('button', { name: /^Get email/ })).toBeNull()
     // The person is named by the row's key, never by a name.
@@ -152,6 +157,51 @@ describe('Who to call (PLAN-V34 T5-5)', () => {
     const stored = JSON.stringify({ ...window.localStorage, ...window.sessionStorage })
     expect(stored).not.toContain(EMAIL)
     expect(window.location.href).not.toContain(EMAIL)
+  })
+
+  it('says "No email found" and "No phone found" when neither service has one', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user } = renderWho(fullLead(), {
+      [`${LEAD}/contacts/email`]: { email: null, confidence: null, credits: 10 },
+      [`${LEAD}/contacts/phone`]: { request_id: REQUEST_ID, status: 'looking_up', phone: null },
+      [`${LF}/contacts/phone/${REQUEST_ID}`]: {
+        request_id: REQUEST_ID,
+        status: 'none',
+        phone: null,
+      },
+    })
+    const pat = await row('Pat Example')
+    await user.click(await within(pat).findByRole('button', { name: 'Get email · 10 credits' }))
+    expect(await within(pat).findByText('No email found.')).toBeInTheDocument()
+    await user.click(within(pat).getByRole('button', { name: 'Get phone · 1 credit' }))
+    await wait(3_000)
+    expect(await within(pat).findByText('No phone found.')).toBeInTheDocument()
+    expect(within(pat).queryByText(/Shown until you close this page/)).toBeNull()
+  })
+
+  it('keeps Get email off for a company in HubSpot, and says why once', async () => {
+    const heldBack =
+      "Get email can't be used for this company yet. It is in HubSpot, or may be, and HubSpot " +
+      "companies go to Core Signal only after Levi's OK."
+    const { calls } = renderWho(fullLead(), {
+      [OFFER]: offer({
+        email: { credits: 10, used_up: false, set_up: true, held_back: heldBack },
+      }),
+    })
+    const pat = await row('Pat Example')
+    expect(
+      await within(pat).findByRole('button', { name: 'Get email · 10 credits' }),
+    ).toBeDisabled()
+    expect(within(pat).getByRole('button', { name: 'Get phone · 1 credit' })).toBeEnabled()
+    expect(
+      within(await row('Jo Sample')).getByRole('button', { name: /^Get email/ }),
+    ).toBeDisabled()
+    expect(screen.getAllByText(heldBack)).toHaveLength(1)
+    // The offer is asked for this lead, since a company can reach HubSpot after its research.
+    expect(calls.filter((call) => call.path === OFFER).map((call) => call.search)).toContain(
+      `?lead_id=${FULL_LEAD_ID}`,
+    )
+    expect(posts(calls, '/contacts/email')).toEqual([])
   })
 
   it('says "Looking up…" until Signal Hire answers with the phone', async () => {
@@ -175,6 +225,9 @@ describe('Who to call (PLAN-V34 T5-5)', () => {
     expect(within(pat).queryByText(PHONE)).toBeNull()
     await wait(3_000)
     expect(await within(pat).findByText(PHONE)).toBeInTheDocument()
+    expect(
+      within(pat).getByText('Phone from Signal Hire. Shown until you close this page.'),
+    ).toBeInTheDocument()
     expect(within(pat).queryByRole('button', { name: 'Looking up…' })).toBeNull()
     expect(posts(calls, '/contacts/phone').map((call) => call.body)).toEqual([
       { person: FULL_PEOPLE.pat },
@@ -182,6 +235,54 @@ describe('Who to call (PLAN-V34 T5-5)', () => {
     expect(asks).toBe(2)
     await wait(9_000)
     expect(asks).toBe(2) // found: no more asking
+  })
+
+  it('moves the focus to the answer when its button goes, so a keyboard keeps its place', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user } = renderWho(fullLead(), {
+      [`${LEAD}/contacts/email`]: { email: EMAIL, confidence: '95%', credits: 10 },
+      [`${LEAD}/contacts/phone`]: { request_id: REQUEST_ID, status: 'looking_up', phone: null },
+      [`${LF}/contacts/phone/${REQUEST_ID}`]: {
+        request_id: REQUEST_ID,
+        status: 'found',
+        phone: PHONE,
+      },
+    })
+    const pat = await row('Pat Example')
+    await user.click(await within(pat).findByRole('button', { name: 'Get email · 10 credits' }))
+    const emailLine = (await within(pat).findByText(EMAIL)).closest('p')
+    await waitFor(() => {
+      expect(emailLine).toHaveFocus()
+    })
+
+    await user.click(within(pat).getByRole('button', { name: 'Get phone · 1 credit' }))
+    await wait(3_000)
+    const phoneLine = (await within(pat).findByText(PHONE)).closest('p')
+    await waitFor(() => {
+      expect(phoneLine).toHaveFocus()
+    })
+  })
+
+  it('leaves the focus where the person moved it while the phone was looked up', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user } = renderWho(fullLead(), {
+      [`${LEAD}/contacts/phone`]: { request_id: REQUEST_ID, status: 'looking_up', phone: null },
+      [`${LF}/contacts/phone/${REQUEST_ID}`]: {
+        request_id: REQUEST_ID,
+        status: 'found',
+        phone: PHONE,
+      },
+    })
+    const pat = await row('Pat Example')
+    await user.click(await within(pat).findByRole('button', { name: 'Get phone · 1 credit' }))
+    expect(await within(pat).findByRole('button', { name: 'Looking up…' })).toBeDisabled()
+    const elsewhere = within(await row('Jo Sample')).getByRole('button', { name: /^Get email/ })
+    act(() => {
+      elsewhere.focus()
+    })
+    await wait(3_000)
+    expect(await within(pat).findByText(PHONE)).toBeInTheDocument()
+    expect(elsewhere).toHaveFocus()
   })
 
   it('holds Save to HubSpot 5 seconds with Undo, then sends it once', async () => {
@@ -196,7 +297,7 @@ describe('Who to call (PLAN-V34 T5-5)', () => {
 
     // Undo: nothing goes, and the focus comes back to the button.
     await user.click(save)
-    expect(within(jo).getAllByText('Saving Jo Sample to HubSpot in 5 s.').length).toBeGreaterThan(0)
+    expect(within(jo).getAllByText('Saving to HubSpot in 5 s.').length).toBeGreaterThan(0)
     expect(within(jo).getByRole('button', { name: 'Undo' })).toHaveFocus()
     await user.click(within(jo).getByRole('button', { name: 'Undo' }))
     await wait(6_000)

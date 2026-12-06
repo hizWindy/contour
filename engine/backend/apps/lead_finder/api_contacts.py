@@ -16,7 +16,7 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
 
 from apps.lead_finder import contacts
 from apps.lead_finder.contacts import (
@@ -81,11 +81,25 @@ def _user_id(auth: SignedInDep) -> uuid.UUID | None:
         "OK): off, the buttons don't show. `can_click` is on, for someone who may click (not a "
         "Viewer). Each kind has its price in credits, whether this month's credits are used up "
         "(a cap of 0, the default, is always used up) and whether it is set up here. `save` says "
-        "whether Save to HubSpot can go now, or what it waits for. Free: no outside call."
+        "whether Save to HubSpot can go now, or what it waits for. With `lead_id`, Get email's "
+        "`held_back` says why it can't be asked for that lead: its company is in HubSpot, or may "
+        "be, and HubSpot companies don't go to Core Signal yet (PLAN-V29's L5). Free: no outside "
+        "call. 404 `lead_not_found` for a lead that isn't there."
     ),
 )
 async def get_contacts_offer(
-    request: Request, session: SessionDep, settings: SettingsDep, auth: SignedInDep, now: NowDep
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    auth: SignedInDep,
+    now: NowDep,
+    lead_id: Annotated[
+        uuid.UUID | None,
+        Query(
+            description="The lead whose Who to call shows the buttons: Get email says if it "
+            "can be asked for it"
+        ),
+    ] = None,
 ) -> ContactsOffer:
     may_click = auth is None or not is_viewer(auth.user.role)
     return await contacts.offer(
@@ -95,6 +109,7 @@ async def get_contacts_offer(
         may_click=may_click,
         may_send=can_feature(auth, "lead_finder.send_to_hubspot"),
         now=now,
+        lead_id=lead_id,
     )
 
 
@@ -109,7 +124,9 @@ async def get_contacts_offer(
         "Core Signal answers, found or not. The email is in this answer only: never kept, "
         "logged or sent to Claude. The click log keeps who asked, when, the company, the kind "
         "and the credits. 403 `contacts_off` while the switch is off; `viewer_read_only` for a "
-        "Viewer. 404 `lead_not_found`, `person_not_found`. 409 `cant_look_up` without the "
+        "Viewer. 404 `lead_not_found`, `person_not_found`. 409 `kept_from_core_signal` for a "
+        "company in HubSpot, or that may be, while HubSpot companies don't go to Core Signal "
+        "(PLAN-V29's L5): nothing is sent, booked or paid. 409 `cant_look_up` without the "
         "company's website or Core Signal's record of the person. 429 `credits_used_up` past "
         "this month's cap (0, the default, means off). 502 `lookup_failed` when Core Signal "
         "didn't answer well. 503 `contacts_not_set_up` without Core Signal's key."
@@ -191,8 +208,9 @@ async def post_phone(
         "`contacts_off`, `viewer_read_only`. 404 `lead_not_found`, `person_not_found`. 409 "
         "`send_company_first` while the company isn't in HubSpot (a possible match isn't), "
         "`hubspot_write_off` while writing to HubSpot is off (nothing is sent), "
-        "`hubspot_contacts_missing` while the key can't write contacts. 422 without an email or "
-        "a phone. 503 `hubspot_key_missing`, `hubspot_unavailable`."
+        "`hubspot_contacts_missing` while the key can't write contacts, or read them for the "
+        "search by email. 422 without an email or a phone, or with one that isn't one. 503 "
+        "`hubspot_key_missing`, `hubspot_unavailable`."
     ),
 )
 async def post_save_to_hubspot(

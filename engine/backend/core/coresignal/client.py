@@ -563,10 +563,11 @@ class HttpCoreSignal:
         self, *, name: str, website: str | None, person_id: int | None
     ) -> EmailAnswer:
         body = contact_body(name=name, website=website, person_id=person_id)
-        # A 429 or a 503 isn't charged, so it is asked once more, as every call is. The person
-        # goes in the body, never the address.
+        # Sent once, never asked again by itself: a 503 may have been charged and is booked at
+        # its full price, so a second try could pay twice for one click. A person's click asks
+        # again. The person goes in the body, never the address.
         ask = _Ask("POST", CONTACT_PATH, "contact", "contacts", None, body=body)
-        response = await self._call(ask)
+        response = await self._call(ask, retry=False)
         if response.status_code == 404:  # a person Core Signal doesn't know: not charged
             return EmailAnswer(None, charged=False)
         return EmailAnswer(read_work_email(self._decoded(response)), charged=True)
@@ -580,7 +581,9 @@ class HttpCoreSignal:
         return read_ids(self._decoded(response), min(limit, MAX_IDS))
 
     async def _call(self, ask: _Ask, *, retry: bool = True) -> httpx2.Response:
-        """The answer, after one more try for a 429 or a 503 (neither was charged)."""
+        """The answer, after one more try for a 429 or a 503 unless `retry` is off. A 503 is
+        booked at its full price in case it was charged (TBC with T1-4), so a second try books
+        it again: Get email sends once (`work_email`)."""
         response = await self._send(ask)
         if retry and response.status_code in RETRY_ONCE:
             await self._pause(_wait(response))

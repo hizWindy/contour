@@ -30,22 +30,50 @@ function offWords(kind: ContactKind, price: ContactPrice): string | null {
 }
 
 /**
- * The lines under the list: why a button is off, said once for everyone. `canSave`: the person
- * may send to HubSpot, so Save to HubSpot's wait concerns them.
+ * Whether a kind's button works on this lead: set up, with credits left, and not held back (Get
+ * email for a company in HubSpot, or that may be, until Levi's OK).
+ */
+export function canAsk(price: ContactPrice): boolean {
+  return price.set_up && !price.used_up && !price.held_back
+}
+
+/**
+ * The lines under the list: why a button is off, said once. A kind the server holds back for this
+ * lead says why in its own words. `canSave`: the person may send to HubSpot, so Save to HubSpot's
+ * wait concerns them.
  */
 export function offerNotes(offer: ContactsOffer, canSave: boolean): string[] {
-  const notes = [offWords('email', offer.email), offWords('phone', offer.phone)]
+  const notes = [
+    offWords('email', offer.email),
+    offer.email.held_back,
+    offWords('phone', offer.phone),
+    offer.phone.held_back,
+  ]
   if (canSave && offer.save.waiting_for) notes.push(`Save to HubSpot: ${offer.save.waiting_for}`)
-  return notes.filter((note): note is string => note !== null)
+  return notes.filter((note): note is string => typeof note === 'string' && note !== '')
 }
 
-/** Where an email came from, and how sure Core Signal is: "Core Signal, 95%". */
-export function emailSource(confidence: string | null): string {
-  return confidence ? `Core Signal, ${confidence}` : 'Core Signal'
+/** Under each email or phone a click found: it lives in this page's memory only. */
+export const SHOWN_UNTIL_CLOSED = 'Shown until you close this page.'
+
+/**
+ * Under a found email, where it came from and how sure Core Signal is: "Work email from Core
+ * Signal, 92% sure. Shown until you close this page." A confidence in words is said as it is,
+ * like "marked verified".
+ */
+export function emailWords(confidence: string | null): string {
+  let sure = ''
+  if (confidence) {
+    sure = /^\d{1,3}%$/.test(confidence) ? `, ${confidence} sure` : `, marked ${confidence}`
+  }
+  return `Work email from Core Signal${sure}. ${SHOWN_UNTIL_CLOSED}`
 }
 
-export const NO_EMAIL = 'Core Signal has no email for them.'
-export const NO_PHONE = 'Signal Hire has no phone for them.'
+/** Under a found phone. */
+export const PHONE_WORDS = `Phone from Signal Hire. ${SHOWN_UNTIL_CLOSED}`
+
+export const NO_EMAIL = 'No email found.'
+export const NO_PHONE = 'No phone found.'
 export const PHONE_FAILED = "Signal Hire couldn't look up their phone. Try again later."
 
 // --- Save to HubSpot ----------------------------------------------------------------------------
@@ -57,9 +85,9 @@ export const SAVING = 'Saving to HubSpot…'
 export const UNDO = 'Undo'
 export const OPEN_IN_HUBSPOT = 'Open in HubSpot'
 
-/** The hold's line, counting down: "Saving Jo Sample to HubSpot in 5 s." */
-export function holdWords(name: string, seconds: number): string {
-  return `Saving ${name} to HubSpot in ${formatNumber(seconds)} s.`
+/** The hold's line under the person, counting down: "Saving to HubSpot in 5 s." */
+export function holdWords(seconds: number): string {
+  return `Saving to HubSpot in ${formatNumber(seconds)} s.`
 }
 
 /** True once HubSpot has the person, linked to the company: no second save. */

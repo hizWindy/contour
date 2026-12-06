@@ -52,6 +52,9 @@ ACTIVITY_WRITE_KINDS: tuple[WriteScopeProbe, ...] = ("calls", "notes", "tasks")
 # row says so in its detail instead (`CONTACTS_REFUSED`), and Save to HubSpot probes the scope
 # itself before each save (core/hubspot/contacts.py).
 CONTACTS_WRITE_SCOPE = "crm.objects.contacts.write"
+# Save to HubSpot searches HubSpot by the email first, so it reads contacts too (its probe is the
+# check's "Read people at companies" row)
+CONTACTS_READ_SCOPE = "crm.objects.contacts.read"
 CONTACTS_REFUSED = (
     "HubSpot refused saving people as contacts, so Save to HubSpot on a lead card waits for it. "
     "Calls, tasks and notes may be written."
