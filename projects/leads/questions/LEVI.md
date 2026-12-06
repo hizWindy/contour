@@ -130,11 +130,11 @@ Added 6 Dec 2026. These use [PLAN-V34](../../../plan/PLAN-V34.md)'s numbers. Eac
 
 ### Lead Finder, more to show on the card (PLAN-V34)
 
-Added 6 Dec 2026, from Al-khair's choice 40 in [PLAN-V34](../../../plan/PLAN-V34.md). The research now notes seven more facts for the lead card: who runs their tender, space listed for sublease, the building and floors, a green rating or goal, and an insolvency notice in the last 3 years. Each has its link and date, or says "Not known". They change no result or score. Each question is **TBC** until Levi answers.
+Added 6 Dec 2026, from Al-khair's choice 40 in [PLAN-V34](../../../plan/PLAN-V34.md). The research now notes five more facts for the lead card: who runs their tender, space listed for sublease, the building and floors, a green rating or goal, and an insolvency notice in the last 3 years. Each has its link and date, or says "Not known". They change no result or score. Each question is **TBC** until Levi answers.
 
 - Should any of them count in the score later? For example, an insolvency notice could make a company unhealthy (a Drop). Space listed for sublease could be a sign of a move, or of too much space.
 - Is 3 years right for an insolvency notice to still show? An older one shows as "Not known".
-- Who runs their tender: the card names the tenant advisor's or project manager's firm only, since the research names only a company's own leaders. Should it name the person at the firm too?
+- Who runs their tender: the card names the firm and its role only, like "Sample Advisory (tenant advisor)", since the research names only a company's own leaders. Should it name the person at the firm too? When notes name more than one firm, the newest is kept: is that right?
 
 ## Answers
 
