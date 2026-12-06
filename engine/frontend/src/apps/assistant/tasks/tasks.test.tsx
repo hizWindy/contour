@@ -618,6 +618,25 @@ describe.each(WIDTHS)('the Tasks page at %s', (_, setWidth) => {
       expect(row('Email: Email the floor plan')).toHaveFocus()
     })
 
+    it('a held D ticks one task done: its repeats tick nothing more (the T3-5 check)', async () => {
+      const { calls, posts, user } = openTasks()
+      await loaded()
+      const sent = () =>
+        calls
+          .filter((call) => call.method === 'POST' && call.path.endsWith('/done'))
+          .map((call) => call.path)
+      await user.keyboard('j')
+      // One press and four repeats, as a browser sends them. Each Done moves the focus on.
+      await user.keyboard('{d>5}')
+      await waitFor(() => {
+        expect(posts(`${LIST}/t1/done`)).toHaveLength(1)
+      })
+      expect(row('Email: Email the floor plan')).toHaveFocus()
+      // Nothing more goes after a pause.
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect(sent()).toEqual([`${LIST}/t1/done`])
+    })
+
     it('L logs a call with the row’s company', async () => {
       const { user } = openTasks()
       await loaded()

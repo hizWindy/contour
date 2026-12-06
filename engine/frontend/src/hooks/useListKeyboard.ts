@@ -10,7 +10,10 @@
  *  - `scope: 'container'` listens only for keys pressed inside the element, and adds ArrowUp and
  *    ArrowDown. In `document` scope the arrow keys also work while focus is inside the element.
  *  - `letters` adds a page's own keys for the active row, like P for "Prep a call" on Companies.
- *    They follow the same rules as J and K.
+ *    They follow the same rules as J and K, but a held letter runs once: its repeats do nothing.
+ *    A letter acts on a row, and the row can change under it: a held D on Tasks or Today ticked
+ *    one task done after another, as the focus moved on to the next row after each (the PLAN-V33
+ *    T3-5 check). J, K and the arrows keep moving while held.
  */
 import { useEffect, useEffectEvent, type RefObject } from 'react'
 
@@ -131,7 +134,9 @@ export function useListKeyboard(options: ListKeyboardOptions): void {
         }
         break
       default: {
-        const run = event.key.length === 1 ? letters?.[event.key.toLowerCase()] : undefined
+        // A held letter's repeats run nothing (see the top of this file).
+        const run =
+          event.key.length === 1 && !event.repeat ? letters?.[event.key.toLowerCase()] : undefined
         if (run && activeId && !event.shiftKey) {
           event.preventDefault()
           run(activeId)
