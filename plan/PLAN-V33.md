@@ -14,7 +14,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v33`. 
 - **Status:** drafted on 6 Dec 2026 at the laptop, from the AI Brain's notes of 6 Dec. Checked against the code on `master` (`640cde3e`, PLAN-V32 built). Not built yet.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V32. **Signed off by:** Al-khair, for the code and every screen. Levi confirms what is marked **TBC with Levi**.
 - **Last updated:** 6 Dec 2026.
-- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 17 of 23. M1 to M4: 0 of 4.
+- **Progress:** Building. Before the build: 1 of 2 (S0). Parts 1 to 5: 18 of 23. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's notes of 6 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - the decisions "Command voice: a longer pause, Enter optional (PLAN-V33)", "A Tasks page inside the Assistant", "Today and Tasks: build them like the design draft" and "The menu: tabs close and balanced";
@@ -577,9 +577,10 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v33` f
     - J, K, Enter, D, L and V work as on Today, and none of them runs while a box has the focus.
   - Built, waiting for a look.
   - **Done on 6 Dec 2026** (`200d32a`, with `a86fd9c`, `d623207`, `99e0863`, `0a356db`, `bf684d8`, `a31edde`, `205cd29`, `bca5c83` and `a5fcfb3`; joined in `91d09b1`; "open my tasks" in `9a76f31`), built, waiting for a look. See the Log.
-- [ ] **T3-5. The check of Part 3.**
+- [x] **T3-5. The check of Part 3.**
   - The `review-agent` runs `flow-trace`, `security-check` (others' tasks, the note and the HubSpot writes) and `user-sim` (keyboard only, and the phone's sheet) on Part 3. Part 3's words test passes.
   - **Done when:** the check's findings are fixed or in the Log. Built, waiting for a look.
+  - **Done on 6 Dec 2026**: the check ran, and its findings are fixed (the website in `e654803`, `b629684`, `798ca6a`, `39dcd8f` and `d398952`, joined in `2752134`; the backend in lane C's fixes, joined in `d3fdc4e`) or in the Log. Built, waiting for a look. See the Log.
 
 ## Part 4: Today as a bento
 
@@ -854,3 +855,18 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Notes from the check, left for later (TBC):** Today now runs about 35 database statements a view (about 25 more than before), and Home reads the same answer. Assigned by me reads up to 2,000 write-log rows on each view, and the panel finds a task's maker with a search on `result`, which has no index. Deal amounts now reach people with only the Call logs or Meetings tick (Today, the panel) and the Research tick (the picks), as choice 21 plans: worth Levi knowing. A task with no due date has no Undo after a move, because it had no date to put back.
   - **Not confirmed yet:** how real HubSpot takes the split searches, `NOT_HAS_PROPERTY`, an `IN` search on 100 ids and the `hs_task_completion_date` field. Only the fake HubSpot was used.
   - **Checks:** the hook passed on all 7 commits. `tests/companies` with the core task, activity, alert and safe-deploy tests: 1,464 passed. The contract changed only in its words (a new 409 `task_done`).
+- 6 Dec 2026, **the check of Part 3 (T3-5), and its fixes, joined into `plan-v33`** (`2752134`), and pushed.
+  - **The check** (review-agent: flow-trace, security-check and user-sim, keyboard only and the phone's sheet, at `cb0d50e`) was "Not ready": 2 Must fix and 2 Should fix. Part 3's words test passed (12 of 12), and the rules for others' tasks, the note and the HubSpot writes all worked as planned.
+  - **Must fix, both fixed:**
+    - Holding D marked a run of tasks done in HubSpot: a letter key ran again on every key repeat, and D moved the focus to the next row (J then a held D sent Done for 5 tasks). Today had the same path from before PLAN-V33. A held letter now runs once; J, K and the arrows still repeat (`e654803`).
+    - The search box dropped letters: the page wrote the address on every key and copied it back into the box, so a late update wiped newer letters ("northwind" typed fast became "d" or "wind"). The list now filters from the box's own text, and the address follows 250 ms after the last key, as on Meetings (`b629684`, with `798ca6a` for the tests' clock).
+  - **Should fix, both fixed:** after Done on the last open row, the focus went nowhere. It now goes to the task itself if it is still listed, else Done lately's button, the empty line or the page (`39dcd8f`). The other, the pre-read's sender, was the backend check's Must fix (see the entry above).
+  - **Notes:** J and K in a task's panel now move the list beside it on a laptop, as the panel's comment said (`d398952`); on a phone they do nothing.
+  - **Left as they are (TBC):**
+    - On a phone, "Log a call" from a task's sheet, then Back, leaves Tasks for the page before, because Log call adds no Back step of its own. That was so before, and is now reachable from the sheet.
+    - Undo in the toast by keyboard leaves the focus on the page's body, as the toast library does on Today too.
+    - A task with no due date gets no Undo after a move, because there is no old date to put back.
+    - A held Enter still repeats: on Today, holding Enter on a row whose button opens HubSpot would open a tab for each repeat.
+    - The search boxes on Meetings and Companies have a smaller form of the same race. Not fixed.
+    - Other test files that freeze the clock with `startManualClock()` may stop Motion's frames the same way (meetings, deals, the research box, the shell and the voice). A shared fix belongs in `src/test/`.
+  - **Checks:** on the joined branch, the Assistant, hooks, components and shell tests: 2,137 passed in 132 files; types clean. `scripts/tasks-page.js`: 37 of 37. A held D, fast typing at 6x CPU slowdown, the focus after the last Done and J and K from the panel were also tried in Chromium (10 of 10).
