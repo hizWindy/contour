@@ -14,8 +14,13 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-import { LISTENING_YES } from '../card/research-words'
-import { LISTENING_SEND_IT } from '../card/words'
+import { LISTENING_YES, LISTENING_YES_TOUCH, SAY_YES, SAY_YES_TOUCH } from '../card/research-words'
+import {
+  LISTENING_SEND_IT,
+  LISTENING_SEND_IT_TOUCH,
+  SAY_SEND_IT,
+  SAY_SEND_IT_TOUCH,
+} from '../card/words'
 import {
   CANCEL,
   DONE,
@@ -32,7 +37,7 @@ const SRC = join(import.meta.dirname, '..', '..', '..')
 /** Part 2's folders: the voice bar and the review card, with the research card. */
 const PART_2_FOLDERS = ['apps/assistant/voice', 'apps/assistant/card']
 /** The shared pieces Part 2 changed: the countdown bar, and the seconds left for a count. */
-const PART_2_SHARED = ['components/countdown.tsx', 'hooks/useSecondsLeft.ts']
+const PART_2_SHARED = ['components/countdown.tsx', 'hooks/useCountdownSeconds.ts']
 
 /** Files the app is built from: not tests, test helpers or type files. */
 function isAppSource(path: string): boolean {
@@ -175,6 +180,18 @@ describe('the voice’s words (PLAN-V33 "Words on screen")', () => {
     expect(LISTENING_YES).toBe("Listening. Say 'yes', or press Enter.")
     expect(LISTENING).toBe('Listening')
   })
+
+  it('the same strips in touch mode name the button to tap, as the bar names Done (TBC)', () => {
+    expect(LISTENING_SEND_IT_TOUCH).toBe("Listening. Say 'send it', or tap Send.")
+    expect(LISTENING_YES_TOUCH).toBe("Listening. Say 'yes', or tap Start research.")
+  })
+
+  it('the pill’s hint beside each card, on a laptop and in touch mode (touch: TBC)', () => {
+    expect(SAY_SEND_IT).toBe("Say 'send it' or press Enter")
+    expect(SAY_SEND_IT_TOUCH).toBe("Say 'send it' or tap Send")
+    expect(SAY_YES).toBe("Say 'yes' or press Enter")
+    expect(SAY_YES_TOUCH).toBe("Say 'yes' or tap Start research")
+  })
 })
 
 describe('what the voice and the cards never say', () => {
@@ -189,7 +206,7 @@ describe('what the voice and the cards never say', () => {
         'apps/assistant/card/parts.tsx',
         'apps/assistant/card/research.tsx',
         'components/countdown.tsx',
-        'hooks/useSecondsLeft.ts',
+        'hooks/useCountdownSeconds.ts',
       ]),
     )
     expect(files.some((file) => file.endsWith('.test.ts') || file.endsWith('.test.tsx'))).toBe(
@@ -201,7 +218,13 @@ describe('what the voice and the cards never say', () => {
       PAUSE_OR_ENTER,
       PAUSE_OR_TAP,
       LISTENING_SEND_IT,
+      LISTENING_SEND_IT_TOUCH,
       LISTENING_YES,
+      LISTENING_YES_TOUCH,
+      SAY_SEND_IT,
+      SAY_SEND_IT_TOUCH,
+      SAY_YES,
+      SAY_YES_TOUCH,
     ]) {
       expect(said).toContain(words)
     }

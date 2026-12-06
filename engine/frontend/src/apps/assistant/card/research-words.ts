@@ -5,7 +5,7 @@
  * lead.", "Open the lead card", "Add to HubSpot" and "It's new". Every other line here is new, so it
  * is TBC until Al-khair's look. Plain, sentence case, no em dash, no setting name.
  */
-import { formatDate } from '@/lib/format'
+import { formatDate, formatNumber } from '@/lib/format'
 import { resultLabel } from '@/lib/labels'
 
 // --- The card ----------------------------------------------------------------------------------
@@ -22,11 +22,23 @@ export const CHECKING = 'Checking what we know.'
 export const WHAT_WE_KNOW = 'What we know'
 /** In the voice bar's pill beside the card, while the conversation's mic is on. */
 export const SAY_YES = "Say 'yes' or press Enter"
+/** The same in touch mode, as the card's strip says it (TBC). */
+export const SAY_YES_TOUCH = "Say 'yes' or tap Start research"
 /** The card's strip while it listens with its own mic, like the review card's (PLAN-V33 T2-5). */
 export const LISTENING_YES = "Listening. Say 'yes', or press Enter."
+/** The same in touch mode, where the card hides its key hints (from PLAN-V33 T2-6's check; TBC). */
+export const LISTENING_YES_TOUCH = "Listening. Say 'yes', or tap Start research."
 /** A turn said to the card in a conversation that isn't yes or no. */
 export function sayYesWords(name: string): string {
   return `Say 'yes' to research ${name}, or 'cancel'.`
+}
+/**
+ * The 5 second hold after a spoken "yes", beside Undo (from PLAN-V33 T2-6's check; TBC), as the
+ * other holds in a dialog say it ("Sending in 5 s."): a misheard "yeah" is undone before anything
+ * is spent.
+ */
+export function startingIn(seconds: number): string {
+  return `Starting research in ${formatNumber(seconds)} s.`
 }
 /** A new company named with no name: the server's own line, else this. */
 export const NO_NAME = 'Research which company? Say or type its name.'

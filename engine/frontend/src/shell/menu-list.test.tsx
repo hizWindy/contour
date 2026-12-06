@@ -1,11 +1,11 @@
 /**
  * The menu's list (PLAN-V33 T5-4): the side menu and the phone's Menu draw from one list, so a
  * page added to a project shows in both, in the same place, and a tick hides it in both. Here the
- * Assistant gets a made-up Tasks page between Today and Meetings, as PLAN-V33 Part 3 plans, and
- * a page behind the Deals tick. Made-up names only: Jo Sample, Northwind.
+ * Assistant's Tasks page (PLAN-V33 T3-4) sits between Today and Meetings, and the Assistant gets
+ * a made-up page behind the Deals tick. Made-up names only: Jo Sample, Northwind.
  */
 import { screen, within } from '@testing-library/react'
-import { ClipboardList, Handshake } from 'lucide-react'
+import { Handshake } from 'lucide-react'
 import { describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import type { Feature } from '@/auth/can'
@@ -24,14 +24,11 @@ vi.mock('@/modules', async (importOriginal) => {
   return {
     ...real,
     MODULES: real.MODULES.map((app): AppModule => {
-      const [today, ...rest] = app.pages
-      if (app.id !== 'assistant' || !today) return app
+      if (app.id !== 'assistant') return app
       return {
         ...app,
         pages: [
-          today,
-          { to: '/assistant/tasks', label: 'Tasks', icon: ClipboardList, features: today.features },
-          ...rest,
+          ...app.pages,
           {
             to: '/assistant/northwind-board',
             label: 'Northwind board',

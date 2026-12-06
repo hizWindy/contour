@@ -10,6 +10,9 @@
  *   nothing. Sync (`fresh=true`) reads them again, at most once a minute a person.
  * - **A task done, or open again** (T1-4): each at once, in HubSpot. Undo is the reopen.
  * - **Not now on a deal's line** (PLAN-V29 T5-6): hidden from my Today for 7 days. Undo shows it.
+ * - **Tasks** (PLAN-V33 T3-2 and T3-3): one view's open tasks of any date and Done lately, kept by
+ *   the server for 5 minutes a view; one task's side panel; and Move it to, whose Undo sends the
+ *   old due time back.
  */
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '../client'
@@ -20,7 +23,12 @@ import type {
   AssistantResearch,
   AssistantResearchIn,
   AssistantResearchStarted,
+  AssistantTaskMoved,
+  AssistantTaskMoveIn,
+  AssistantTaskPanel,
+  AssistantTasks,
   DealNotNowOut,
+  TasksView,
   Today,
 } from '../types'
 
@@ -98,6 +106,84 @@ export async function readTodayAgain(client: QueryClient): Promise<Today> {
   )
   client.setQueryData(todayKey(), today)
   return today
+}
+
+// --- Tasks (PLAN-V33 T3-2 and T3-3) ---------------------------------------------------------------
+
+/**
+ * Every view of the Tasks page: a change made here (Done, Open again, Move it to) reads them all
+ * again. A task's panel has a key of its own (`taskPanelKey`), outside this one, so reading the
+ * lists again never reads HubSpot for an open panel too.
+ */
+export function tasksKey() {
+  return [...queryKeys.companies.all, 'assistant', 'tasks'] as const
+}
+
+export function tasksListKey(view: TasksView) {
+  return [...tasksKey(), view] as const
+}
+
+export function tasksQueryOptions(view: TasksView) {
+  return queryOptions({
+    queryKey: tasksListKey(view),
+    queryFn: async ({ signal }): Promise<AssistantTasks> =>
+      unwrap(await api.GET('/companies/assistant/tasks', { params: { query: { view } }, signal })),
+  })
+}
+
+/** One view: the server's 5-minute copy of HubSpot's tasks (Sync reads them again). */
+export function useTasks(view: TasksView, enabled = true) {
+  return useQuery({ ...tasksQueryOptions(view), enabled })
+}
+
+/** Sync: the view read from HubSpot again (at most once a minute a view), and on screen with it. */
+export async function readTasksAgain(
+  client: QueryClient,
+  view: TasksView,
+): Promise<AssistantTasks> {
+  const tasks = unwrap(
+    await api.GET('/companies/assistant/tasks', { params: { query: { view, fresh: true } } }),
+  )
+  client.setQueryData(tasksListKey(view), tasks)
+  return tasks
+}
+
+export function taskPanelKey(taskId: string) {
+  return [...queryKeys.companies.all, 'assistant', 'task', taskId] as const
+}
+
+export function taskPanelQueryOptions(taskId: string) {
+  return queryOptions({
+    queryKey: taskPanelKey(taskId),
+    queryFn: async ({ signal }): Promise<AssistantTaskPanel> =>
+      unwrap(
+        await api.GET('/companies/assistant/tasks/{task_id}', {
+          params: { path: { task_id: taskId } },
+          signal,
+        }),
+      ),
+  })
+}
+
+/** One task's side panel: its note, read from HubSpot just now, and our copy's facts. */
+export function useTaskPanel(taskId: string | null) {
+  return useQuery({ ...taskPanelQueryOptions(taskId ?? ''), enabled: taskId !== null })
+}
+
+/**
+ * Move it to: the task is due at 9:00 am on `day`, Melbourne time; or, for Undo, at `due_at`
+ * exactly (the move's `old_due_at`). Answers the task in its new group, or the `ApiProblem`.
+ */
+export async function moveTask(
+  taskId: string,
+  body: AssistantTaskMoveIn,
+): Promise<AssistantTaskMoved> {
+  return unwrap(
+    await api.POST('/companies/assistant/tasks/{task_id}/move', {
+      params: { path: { task_id: taskId } },
+      body,
+    }),
+  )
 }
 
 /** Ticks my HubSpot task done (204), or the `ApiProblem`. */

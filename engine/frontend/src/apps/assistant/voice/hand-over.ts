@@ -37,7 +37,7 @@ import { toast } from 'sonner'
 import { placeOf } from '../card/research-flow'
 import { NO_NAME } from '../card/research-words'
 import { openCard } from '../card/store'
-import { CALL_LOGS_PATH, MEETINGS_PATH, TODAY_PATH } from '../paths'
+import { CALL_LOGS_PATH, MEETINGS_PATH, TASKS_PATH, TODAY_PATH } from '../paths'
 import { isVoiceBarOpen } from './store'
 import { CANT_READ_YET, unclearWords } from './words'
 
@@ -117,6 +117,8 @@ export function pageFor(open: AssistantOpen): string {
       return '/'
     case 'today':
       return TODAY_PATH
+    case 'tasks':
+      return TASKS_PATH
     case 'meetings':
       return MEETINGS_PATH
     case 'call_logs':

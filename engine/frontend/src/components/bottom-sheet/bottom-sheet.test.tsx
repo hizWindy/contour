@@ -2,13 +2,15 @@ import { act, screen, waitFor } from '@testing-library/react'
 import { StrictMode, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAIN_ID } from '@/shell/in-frame'
 import { renderWithProviders } from '@/test/render'
 import { BottomSheet, useLeaveSheet } from '.'
 
 /*
   Sheets that come up from the bottom of a phone (PLAN-V33 T5-3, choice 35): the phone's Back
   button, Esc and a tap outside close one; the focus goes in as it opens and back to its button as
-  it closes; and with reduced motion it is simply there. Opening one adds a step to the browser's
+  it closes (to the page itself after going to another page); and with reduced motion it is simply
+  there. Opening one adds a step to the browser's
   history, and closing it any way takes the step away, so Back never shows the same page twice.
 */
 
@@ -51,14 +53,17 @@ function SearchButton() {
 function Page({
   onOpenChange,
   withField = false,
+  inFrame = true,
 }: {
   onOpenChange?: (open: boolean) => void
   withField?: boolean
+  /** In the app's frame, with the page itself to take the focus (`MAIN_ID`), as every page is. */
+  inFrame?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const field = useRef<HTMLInputElement>(null)
   return (
-    <>
+    <div {...(inFrame ? { id: MAIN_ID, tabIndex: -1 } : {})}>
       <button
         type="button"
         onClick={() => {
@@ -91,6 +96,46 @@ function Page({
         </button>
       </BottomSheet>
       <Where />
+    </div>
+  )
+}
+
+/** A row whose sheet ticks its task done: the row leaves (inert while it fades) as it closes. */
+function LeavingRow() {
+  const [open, setOpen] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const next = useRef<HTMLButtonElement>(null)
+  return (
+    <>
+      <div inert={leaving}>
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true)
+          }}
+        >
+          Call Northwind
+        </button>
+      </div>
+      <button ref={next} type="button">
+        Email Jo Sample
+      </button>
+      <BottomSheet
+        open={open}
+        onOpenChange={setOpen}
+        title="Call Northwind"
+        returnFocus={() => next.current}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setLeaving(true)
+            setOpen(false)
+          }}
+        >
+          Done
+        </button>
+      </BottomSheet>
     </>
   )
 }
@@ -302,6 +347,94 @@ describe('a sheet from the bottom: the focus', () => {
     })
     await waitFor(() => {
       expect(button).toHaveFocus()
+    })
+  })
+
+  it('goes back to its button after its close button, a tap outside, or a link to the page you are on', async () => {
+    const { user } = renderWithProviders(<Page />)
+    const button = screen.getByRole('button', { name: 'Open the sheet' })
+    const ways: [string, () => Promise<void>][] = [
+      ['its close button', () => user.click(screen.getByRole('button', { name: 'Close' }))],
+      [
+        'a tap outside',
+        () =>
+          user.click(
+            document.querySelector<HTMLElement>('[data-slot=sheet-overlay]') as HTMLElement,
+          ),
+      ],
+      [
+        'a link to the page you are on',
+        () => user.click(screen.getByRole('link', { name: 'Home' })),
+      ],
+    ]
+    for (const [way, close] of ways) {
+      await openSheet(user)
+      await close()
+      await waitFor(() => {
+        expect(sheet(), way).not.toBeInTheDocument()
+      })
+      await waitFor(() => {
+        expect(button, way).toHaveFocus()
+      })
+      // Its step is gone before it opens again.
+      await waitFor(() => {
+        expect(sheetStep(), way).toBeUndefined()
+      })
+    }
+    expect(where()).toHaveTextContent('/')
+  })
+
+  it('goes to the page itself after a link to another page, not back to its button', async () => {
+    const { user } = renderWithProviders(<Page />)
+    await openSheet(user)
+    await user.click(screen.getByRole('link', { name: 'Companies' }))
+    await waitFor(() => {
+      expect(where()).toHaveTextContent('/companies')
+    })
+    // Where "Skip to the page" puts it, so Tab goes on from the new page's top.
+    await waitFor(() => {
+      expect(document.getElementById(MAIN_ID)).toHaveFocus()
+    })
+  })
+
+  it('goes to the page itself after leaving in code too (useLeaveSheet)', async () => {
+    const { user } = renderWithProviders(<Page />)
+    await openSheet(user)
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    await waitFor(() => {
+      expect(where()).toHaveTextContent('/companies?q=Northwind')
+    })
+    await waitFor(() => {
+      expect(document.getElementById(MAIN_ID)).toHaveFocus()
+    })
+  })
+
+  it('goes back to its button after leaving, when there is no page to take it (outside the frame)', async () => {
+    const { user } = renderWithProviders(<Page inFrame={false} />)
+    const button = screen.getByRole('button', { name: 'Open the sheet' })
+    await openSheet(user)
+    await user.click(screen.getByRole('link', { name: 'Companies' }))
+    await waitFor(() => {
+      expect(where()).toHaveTextContent('/companies')
+    })
+    await waitFor(() => {
+      expect(button).toHaveFocus()
+    })
+  })
+
+  it('goes to the next row when the row that opened it is leaving (PLAN-V33 T3-4)', async () => {
+    const { user } = renderWithProviders(<LeavingRow />)
+    await user.click(screen.getByRole('button', { name: 'Call Northwind' }))
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: 'Call Northwind' })).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Email Jo Sample' })).toHaveFocus()
     })
   })
 

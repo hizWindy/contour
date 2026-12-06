@@ -3,7 +3,8 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { signInOff, stubAuthBackend } from '@/test/fake-auth'
 import { renderWithProviders, startManualClock } from '@/test/render'
-import { AppFrame, MAIN_ID } from './app-frame'
+import { AppFrame } from './app-frame'
+import { MAIN_ID } from './in-frame'
 
 /** The app frame with a Home page and a page whose code arrives only when the test lets it. */
 function renderApp() {

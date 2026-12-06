@@ -3,8 +3,9 @@
  * talk, the fake mic, a fake clock and a fake server: a tool call opens the same card as the same
  * words typed; neither card opens a mic of its own; only the rep's own "send it" sends, once, and
  * "Sent." comes back only once the send worked, after the 5-second hold; a failed send and Undo
- * are said as they went; a "yes" only in Gemini's request starts no research; and a quick log
- * opens its card. Nothing reaches Google or HubSpot.
+ * are said as they went; a "yes" only in Gemini's request starts no research, and the rep's own
+ * starts it after the same 5-second hold (PLAN-V33 T2-6's check); and a quick log opens its card.
+ * Nothing reaches Google or HubSpot.
  *
  * Made-up names only: Sample Logistics, Northwind, Jo Sample.
  */
@@ -369,6 +370,10 @@ describe('"send it" (T3-2, choice 7)', () => {
     expect(talk.answerTo('call-2')?.status).toBe('unsure')
 
     await call(talk, 'call-3', 'Yes, start the research', 'Yes.')
+    // It waits 5 seconds with Undo first, as the card's own mic does (PLAN-V33 T2-6's check).
+    expect(of(RESEARCH)).toEqual([])
+    expect(talk.answerTo('call-3')).toBeUndefined()
+    await wait(HOLD + 100)
     await waitFor(() => {
       expect(talk.answerTo('call-3')?.status).toBe('ok')
     })

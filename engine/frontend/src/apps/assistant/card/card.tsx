@@ -196,7 +196,7 @@ import { cardLinesOf, unsureLeft } from './lines'
 import { listenForSendIt } from './listen'
 import { ResearchCard } from './research'
 import { CARD_TIMES, type CardTimes } from './times'
-import { HintBar, ListenStrip, PartProblem, VoiceStrip } from './parts'
+import { HintBar, ListenStrip, PartProblem, TOUCH, VoiceStrip } from './parts'
 import {
   heardNoteBodyOf,
   patchNote,
@@ -234,10 +234,12 @@ import {
   PICK_ONE,
   SAY_COMPANY,
   SAY_SEND_IT,
+  SAY_SEND_IT_TOUCH,
   SAY_YES,
   SEND,
   SEND_OR_KEEP,
   SENT,
+  TYPING_HOLDS,
   WHICH_MEETING,
 } from './words'
 
@@ -485,6 +487,8 @@ function DraftCard({
   const navigate = useNavigate()
   const options = useCallNoteOptions()
   const onPhone = useMediaQuery(PHONE)
+  // Touch mode: the pill's hint names Send to tap, as the strip does (the key hints are hidden).
+  const touch = useMediaQuery(TOUCH)
   const today = melbourneDate()
   const tool = voiceToolOf(options.data)
   const mic = !onPhone && tool !== 'typing' ? tool : null
@@ -509,8 +513,11 @@ function DraftCard({
   // Over for good: Send, Cancel, Esc as it closes the card, 2 minutes with no words, a hidden tab,
   // or a mic that failed.
   const [listenOver, setListenOver] = useState(false)
-  // The rep typed in one of the card's boxes: it waits until the focus leaves the box.
+  // The rep typed in one of the card's boxes (`typedBox`): it waits until the focus moves on in the
+  // page, or the box goes with the focus in it (a company picked from its search). Another window
+  // in front doesn't count: the rep is still in the box.
   const [typedIn, setTypedIn] = useState(false)
+  const typedBox = useRef<EventTarget | null>(null)
   // A box's own mic card has the focus, and its mic runs.
   const [otherMic, setOtherMic] = useState(false)
   const [voice, setVoice] = useState<BarSession | null>(null)
@@ -1153,6 +1160,12 @@ function DraftCard({
   const takeTurn = (words: string): CardTook | null => {
     if (closing.current) return null
     const fixed = cardWordsOf(words)
+    // Typing in a box holds the card's listening back in a conversation too (PLAN-V33 choice 13):
+    // "send it" or "cancel" said meanwhile does nothing until the focus leaves the box, and the
+    // card says why. Other turns (a pick, a change) go on as before.
+    if (fixed !== null && typedIn) {
+      return { line: TYPING_HOLDS, reply: unsureReply(TYPING_HOLDS) }
+    }
     if (fixed === 'send') {
       // In live voice, the answer waits for the real send, after the hold (PLAN-V28 T3-2).
       const started = trySend('voice')
@@ -1214,17 +1227,42 @@ function DraftCard({
   }, [listening, tool, env, makeTool, t.quiet])
 
   // A box's own mic card (`NoteMic`) has the focus while it is open: its mic runs, so the card's
-  // own listening waits until the focus is back (one mic at a time, choice 13).
+  // own listening waits until the focus is back (one mic at a time, choice 13). And the focus on
+  // anything but the box typed in leaves that box. A window in front moves no focus in the page, and
+  // the box takes the focus again as the window comes back: neither leaves it. On every open card,
+  // spoken or not: a conversation's "send it" waits for the box to be left too (`takeTurn`).
   useEffect(() => {
-    if (!canListen || !open) return undefined
+    if (!open) return undefined
     const onFocusIn = (event: globalThis.FocusEvent): void => {
       setOtherMic(inMicCard(event.target))
+      if (typedBox.current !== null && event.target !== typedBox.current) {
+        typedBox.current = null
+        setTypedIn(false)
+      }
     }
     document.addEventListener('focusin', onFocusIn)
     return () => {
       document.removeEventListener('focusin', onFocusIn)
     }
-  }, [canListen, open])
+  }, [open])
+
+  // The box typed in is gone with the focus in it, so no focus moves (a company picked from its
+  // search list, before the card moves the focus on): that leaves it too.
+  useEffect(() => {
+    const root = card.current
+    if (!typedIn || root === null) return undefined
+    const watch = new MutationObserver(() => {
+      const box = typedBox.current
+      if (box instanceof Node && !box.isConnected) {
+        typedBox.current = null
+        setTypedIn(false)
+      }
+    })
+    watch.observe(root, { childList: true, subtree: true })
+    return () => {
+      watch.disconnect()
+    }
+  }, [typedIn])
 
   // A hidden tab ends it for good while the rep holds it back too, so leaving the box never opens
   // the mic by itself after the rep has left the page (choice 13). While the conversation's mic or
@@ -1602,7 +1640,9 @@ function DraftCard({
     ? SAY_YES
     : draft.action !== 'email' && draft.company.found === null
       ? SAY_COMPANY
-      : SAY_SEND_IT
+      : touch
+        ? SAY_SEND_IT_TOUCH
+        : SAY_SEND_IT
 
   // A call is put off, not cancelled: it waits in Call logs (PLAN-V23 T4-2).
   const putOff = draft.action === 'log_call' ? LATER : CANCEL
@@ -1714,12 +1754,11 @@ function DraftCard({
         className="flex min-h-0 flex-col"
         onFocus={onFocus}
         // Typing in one of its boxes holds the listening back, until the focus leaves the box
-        // (choice 13). Other keys and clicks don't.
+        // (choice 13, above). Other keys and clicks don't.
         onInput={(event) => {
-          if (inTextBox(event.target)) setTypedIn(true)
-        }}
-        onBlur={(event) => {
-          if (inTextBox(event.target)) setTypedIn(false)
+          if (!inTextBox(event.target)) return
+          typedBox.current = event.target
+          setTypedIn(true)
         }}
       >
         <div className="flex flex-col gap-4 p-5">

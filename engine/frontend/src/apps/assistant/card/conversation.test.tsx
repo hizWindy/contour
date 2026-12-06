@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useLocation } from 'react-router'
 import { queryKeys } from '@/api/query'
-import type { AssistantCommand, AssistantCommandIn } from '@/api/types'
+import type { AssistantCommand, AssistantCommandIn, AssistantCompanyFind } from '@/api/types'
 import { FakeMic } from '@/apps/companies/call-notes/mic/fake-mic'
 import { mockApi, type Answer } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
@@ -29,6 +29,7 @@ import {
   command,
   JAMES,
   JAMES_TOO,
+  NORTHWIND,
   note,
   notePath,
   notePreview,
@@ -40,7 +41,7 @@ import {
   teamEmail,
   write,
 } from './fixtures'
-import { closeCard } from './store'
+import { closeCard, openCard } from './store'
 
 const BAR = 'Speak to the Assistant'
 const HOLD = 5000
@@ -55,6 +56,25 @@ const CALL_WORDS = 'Log a call with Jo from Sample Logistics, the lease ends Jun
 const TASK_CARD = 'Add a task for you: send Sample Logistics the quote, due Fri 27 Nov.'
 const LISTENING = "Listening. Say 'send it', or press Enter."
 const CALL_CARD = 'Log a call with Jo Sample at Sample Logistics. Follow-up task on Fri 27 Nov.'
+const TYPING_HOLDS = "You're typing in a box. Leave it, then say it again."
+const FIND = '/api/v1/companies/assistant/companies/find'
+const NEW_IN_HUBSPOT = "Northwind Pty Ltd is new in HubSpot. We'll use it."
+
+/** The card's find: "North Wind" is Northwind, one company, new in HubSpot. */
+const FOUND_NORTHWIND: Answer = () => {
+  const answer: AssistantCompanyFind = {
+    company: {
+      heard: 'North Wind',
+      from_page: false,
+      found: NORTHWIND,
+      choices: [],
+      from_hubspot: true,
+      can_add: false,
+    },
+    line: NEW_IN_HUBSPOT,
+  }
+  return Response.json(answer)
+}
 
 function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>
@@ -68,8 +88,14 @@ function byWords(answers: Record<string, AssistantCommand>): Answer {
   }
 }
 
-/** A page with the voice bar on it, "Keep listening" as given, and a fake server. */
-function page(answers: Record<string, AssistantCommand>, { keep = true } = {}) {
+/**
+ * A page with the voice bar on it, "Keep listening" as given, and a fake server (`server`: more
+ * answers of its own).
+ */
+function page(
+  answers: Record<string, AssistantCommand>,
+  { keep = true, server = {} }: { keep?: boolean; server?: Record<string, unknown> } = {},
+) {
   setKeepListening(keep)
   const mic = new FakeMic()
   const calls = mockApi({
@@ -86,6 +112,7 @@ function page(answers: Record<string, AssistantCommand>, { keep = true } = {}) {
     }),
     [notePath()]: note(),
     [API.notePreview]: notePreview(),
+    ...server,
   })
   const queryClient = createTestQueryClient()
   queryClient.setQueryData(queryKeys.auth.me(), { state: 'off' })
@@ -379,6 +406,80 @@ describe('the card in a conversation (T2-3)', () => {
     expect(card.querySelector('[data-slot=card-listen]')).toBeNull()
     expect(mic.tools).toHaveLength(1)
     expect(of(API.command)).toHaveLength(2)
+  })
+
+  it('"send it" or "cancel" said while the rep types in a box does nothing, and says why; once the box is left, it sends every word typed (PLAN-V33 choice 13)', async () => {
+    vi.useFakeTimers(CLOCK)
+    const { mic, of, user } = page({ [TASK_WORDS]: taskCommand() })
+    await listening()
+    await say(mic, TASK_WORDS)
+    const card = await screen.findByRole('dialog', { name: TASK_CARD })
+    const subject = within(card).getByRole('textbox', { name: 'What to do' })
+    await user.click(subject)
+    await user.keyboard('{End} and the plan')
+    await say(mic, 'send it')
+    // Said in the pill beside the card, and to a screen reader.
+    expect((await screen.findAllByText(TYPING_HOLDS)).length).toBeGreaterThan(0)
+    await wait(HOLD)
+    expect(screen.queryByText('Adding the task in HubSpot')).toBeNull()
+    expect(of(API.tasks)).toHaveLength(0)
+    await say(mic, 'cancel')
+    await wait(100)
+    expect(card).toBeInTheDocument()
+    expect(screen.queryByText('Not sent. Your draft is kept in this browser.')).toBeNull()
+    // Neither went to the command step either.
+    expect(of(API.command)).toHaveLength(1)
+    // The focus moves on: "send it" sends, with every word typed.
+    await user.keyboard('{Tab}')
+    await say(mic, 'send it')
+    expect(await screen.findByText('Adding the task in HubSpot')).toBeInTheDocument()
+    await wait(HOLD)
+    await waitFor(() => {
+      expect(of(API.tasks)).toHaveLength(1)
+    })
+    expect((of(API.tasks)[0]?.body as { subject: string }).subject).toMatch(/ and the plan$/)
+  })
+
+  it('on a card opened with no words said, typing then leaving the box lets "send it" send (PLAN-V33 choice 13)', async () => {
+    vi.useFakeTimers(CLOCK)
+    const { mic, of, user } = page(
+      {},
+      { server: { [FIND]: FOUND_NORTHWIND, [API.search]: { people: [], companies: [] } } },
+    )
+    act(() => {
+      openCard({ kind: 'empty', action: 'task' })
+    })
+    const card = await screen.findByRole('dialog', { name: /task/i })
+    // Add task: the rep types the company, what to do and when. Nothing listens on its own.
+    const find = await within(card).findByRole('textbox', { name: 'Find a company' })
+    await user.type(find, 'North Wind')
+    await wait(500)
+    await user.keyboard('{Enter}')
+    expect(await within(card).findByText(NEW_IN_HUBSPOT)).toBeInTheDocument()
+    await user.type(within(card).getByRole('textbox', { name: 'What to do' }), 'Send the quote')
+    await user.type(within(card).getByRole('textbox', { name: 'When' }), 'Friday')
+    expect(mic.tools).toHaveLength(0)
+    // Esc leaves the box for Send, and V starts a conversation.
+    await user.keyboard('{Escape}')
+    const send = within(card).getByRole('button', { name: 'Send' })
+    await waitFor(() => {
+      expect(send).toHaveFocus()
+    })
+    await user.keyboard('v')
+    await waitFor(() => {
+      expect(mic.tools[0]?.started).toBe(true)
+    })
+    await say(mic, 'send it')
+    expect(await screen.findByText('Adding the task in HubSpot')).toBeInTheDocument()
+    expect(screen.queryByText(TYPING_HOLDS)).toBeNull()
+    await wait(HOLD)
+    await waitFor(() => {
+      expect(of(API.tasks)).toHaveLength(1)
+    })
+    expect(of(API.tasks)[0]?.body).toMatchObject({
+      company_key: NORTHWIND.key,
+      subject: 'Send the quote',
+    })
   })
 
   it('Esc on the card does what it did: the draft is kept, and the bar listens on', async () => {

@@ -363,6 +363,7 @@ describe('pageFor', () => {
   it.each<[AssistantOpen, string]>([
     [{ page: 'home', company_key: null }, '/'],
     [{ page: 'today', company_key: null }, '/assistant'],
+    [{ page: 'tasks', company_key: null }, '/assistant/tasks'],
     [{ page: 'meetings', company_key: null }, '/assistant/meetings'],
     [{ page: 'call_logs', company_key: null }, '/assistant/call-logs'],
     [{ page: 'companies', company_key: null }, '/companies'],

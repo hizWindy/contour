@@ -4,6 +4,8 @@ with a fake Claude: nothing is paid and nothing reaches HubSpot. Made-up names o
 - `GET /companies/accounts/picks` needs the Research tick, and a Viewer may read it. It gives my
   list, best first, each pick with its reasons and links; the property tools' lease ends only
   with a Lead Finder tick. With no list it says why.
+- Each pick has its context for Today's Next up (PLAN-V33 T4-1), contact details blanked, from
+  one query however many picks there are.
 - The monthly job's schedule is made off.
 - `GET /companies?worth_a_call=true` keeps only my companies worth a call, with the Research tick.
 """
@@ -11,17 +13,20 @@ with a fake Claude: nothing is paid and nothing reaches HubSpot. Made-up names o
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, time, timedelta
+from decimal import Decimal
 from typing import Any
 
 import httpx
 import pytest
 from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from apps.companies.accounts import words
 from apps.companies.accounts.job import ACCOUNT_SCAN, JOB
-from apps.companies.accounts.models import AccountScan
+from apps.companies.accounts.models import AccountPick, AccountScan
 from apps.companies.accounts.scan import first_monday, month_of, next_month
 from apps.companies.notes import MELBOURNE
+from core.hubspot.models import HubSpotCall, HubSpotDeal, HubSpotDealStage
 from core.schedules import service as schedules
 from core.schedules.models import Schedule
 from tests.companies.accounts_world import (
@@ -36,6 +41,7 @@ from tests.companies.accounts_world import (
     scan_settings,
 )
 from tests.companies.helpers import API, add
+from tests.companies.test_today_tiles import counted
 from tests.core.auth_world import GOOD, World, sign_in
 
 pytestmark = pytest.mark.integration
@@ -256,6 +262,102 @@ async def test_a_running_scan_and_another_month_say_so(world: World) -> None:
         None,
     )
     assert bad.status_code == 422
+
+
+# --- Each pick's context, for Today's Next up (PLAN-V33 T4-1) ------------------------------------
+
+
+def a_pick(hubspot_id: str, name: str, rank: int) -> AccountPick:
+    """One more company on o1's list this month, with no reasons (only a test makes one so)."""
+    return AccountPick(
+        month=month_of(NOW).first,
+        owner_id="o1",
+        hubspot_id=hubspot_id,
+        company_name=name,
+        rank=rank,
+        score=10,
+        reasons=[],
+    )
+
+
+async def test_each_pick_has_its_context_with_contact_details_left_out(world: World) -> None:
+    """What was said on the newest call (one line, an address and a number blanked) and the
+    active deal, as Today's items have them. A company that left our copy has none."""
+    await linked(world, "josample", "o1", WITH_BOTH)
+    await a_scanned_owner(world)
+    called_at = datetime(2026, 11, 2, 23, 0, tzinfo=UTC)
+    await add(
+        world,
+        HubSpotDealStage(
+            pipeline_id="default",
+            stage_id="proposal",
+            pipeline="Sales Pipeline",
+            label="Proposal",
+            closed=False,
+        ),
+        HubSpotCall(
+            hubspot_id="k1",
+            hubspot_company_id="103",
+            called_at=called_at,
+            note="Ring Jo on 0412 345 678\nor write to jo@sample.example about the move.",
+        ),
+        a_pick("199", "Sample Gone Pty Ltd", 3),  # it has left our copy since the scan
+    )
+    await add(
+        world,
+        HubSpotDeal(
+            hubspot_deal_id="701",
+            hubspot_company_id="103",
+            name="Sample Quiet - Fitout",
+            stage="Proposal",
+            pipeline_id="default",
+            stage_id="proposal",
+            owner_id="o1",
+            amount_aud=Decimal("250000"),
+        ),
+    )
+    async with signed_in(world, "josample") as jo:
+        page = (await jo.get(PICKS)).json()
+    quiet, northwind, gone = page["items"]
+    assert quiet["context"] == {
+        "last_contact": "2026-06-01",
+        "last_call": {
+            "called_at": "2026-11-02T23:00:00Z",
+            "note": "Ring Jo on [number left out] or write to [email left out] about the move.",
+        },
+        "deal": {
+            "id": "701",
+            "name": "Sample Quiet - Fitout",
+            "stage": "Proposal",
+            "amount_aud": "250000.00",
+        },
+    }
+    assert northwind["context"] == {"last_contact": "2026-06-01", "last_call": None, "deal": None}
+    assert (gone["company"], gone["context"]) == ("Sample Gone Pty Ltd", None)
+
+
+async def test_the_number_of_queries_doesnt_grow_with_the_number_of_picks(
+    world: World, engine: AsyncEngine
+) -> None:
+    await linked(world, "josample", "o1", WITH_BOTH)
+    await a_scanned_owner(world)
+    async with signed_in(world, "josample") as jo:
+
+        async def picks_of() -> dict[str, Any]:
+            found: dict[str, Any] = (await jo.get(PICKS)).json()
+            return found
+
+        await picks_of()  # the first read after signing in
+        few, two = await counted(engine, picks_of)
+        await add(
+            world,
+            *(owned(f"3{n:02}", f"Sample Company {n} Pty Ltd", "o1") for n in range(10)),
+            *(a_pick(f"3{n:02}", f"Sample Company {n} Pty Ltd", 3 + n) for n in range(10)),
+        )
+        many, twelve = await counted(engine, picks_of)
+    assert (len(two["items"]), len(twelve["items"])) == (2, 12)
+    assert all(item["context"] is not None for item in twelve["items"])
+    assert many == few
 
 
 # --- The Companies list's "Worth a call" ---------------------------------------------------------

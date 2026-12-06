@@ -268,12 +268,25 @@ export const CHANGE_WAITS = 'That change will be made once the call is sorted.'
  * to say to the card.
  */
 export const SAY_SEND_IT = "Say 'send it' or press Enter"
+/** The same in touch mode, as the card's strip says it: Send is the button (TBC). */
+export const SAY_SEND_IT_TOUCH = "Say 'send it' or tap Send"
 
 /**
  * The card's strip while it listens with its own mic (PLAN-V33 choice 13): no countdown, since it
  * listens until it closes. A screen reader hears it once, with the read-back.
  */
 export const LISTENING_SEND_IT = "Listening. Say 'send it', or press Enter."
+/**
+ * The same in touch mode (a phone, or a screen tapped with a finger), where the card hides its key
+ * hints: Send is the button's own name (from PLAN-V33 T2-6's check; TBC).
+ */
+export const LISTENING_SEND_IT_TOUCH = "Listening. Say 'send it', or tap Send."
+
+/**
+ * "Send it" or "cancel" said in a conversation while the rep types in one of the card's boxes
+ * (PLAN-V33 choice 13, from T2-6's check; TBC): nothing goes or closes, and the card says why.
+ */
+export const TYPING_HOLDS = "You're typing in a box. Leave it, then say it again."
 
 /**
  * In the voice bar's pill beside a card that waits on its company (PLAN-V24 T5-1, from T3-2's

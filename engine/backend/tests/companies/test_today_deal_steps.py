@@ -74,6 +74,18 @@ async def test_todays_deals_part_keeps_its_nudges_and_adds_the_top_check_and_one
         "action": "Agree a new close date with the client, then change it in HubSpot",
         "task_kind": "todo",
         "hubspot_url": "https://app.hubspot.com/deals/501",
+        # PLAN-V33 T4-1: its amount, and its context for Next up (the deal itself)
+        "amount_aud": "450000.00",
+        "context": {
+            "last_contact": "2026-09-20",
+            "last_call": None,
+            "deal": {
+                "id": "501",
+                "name": "Northwind - Fitout",
+                "stage": "Qualified Deal",
+                "amount_aud": "450000.00",
+            },
+        },
     }
     assert (amber["rating"], amber["check"], amber["words"]) == (
         "amber",

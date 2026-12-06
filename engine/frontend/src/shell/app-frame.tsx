@@ -7,13 +7,10 @@ import { cn } from '@/lib/utils'
 import { AppSidebar } from './app-sidebar'
 import { BottomMenu } from './bottom-menu'
 import { ConnectionBar } from './connection-bar'
-import { InFrameContext } from './in-frame'
+import { InFrameContext, MAIN_ID } from './in-frame'
 import { RequireSignIn } from './require-sign-in'
 import { TopBar } from './top-bar'
 import { useVisibleModules } from './visible-modules'
-
-/** Where "Skip to the page" lands: the page content, after the menu and the top bar. */
-export const MAIN_ID = 'page'
 
 /**
  * The frame around every page: a skip link, the menu on the left, the top bar, then the page,

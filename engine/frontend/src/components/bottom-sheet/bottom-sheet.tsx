@@ -1,5 +1,5 @@
 import { XIcon } from 'lucide-react'
-import { useRef, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useRef, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { useStill } from '@/components/motion/use-still'
 import { Button } from '@/components/ui/button'
@@ -11,8 +11,9 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
+import { MAIN_ID } from '@/shell/in-frame'
 import { useBackStep } from './back-step'
-import { LeaveContext } from './leave'
+import { LeaveContext, type Leave } from './leave'
 
 export interface BottomSheetProps {
   /**
@@ -36,12 +37,20 @@ export interface BottomSheetProps {
   initialFocus?: RefObject<HTMLElement | null>
   /**
    * Where the focus goes as it closes, when the button that opened it can't have it (it is gone,
-   * or nothing had the focus, as after Ctrl+K). Optional: without it, the focus goes nowhere.
+   * it is leaving, like a task's row that fades out once the task is done, or nothing had the
+   * focus, as after Ctrl+K). Optional: without it, the focus goes nowhere. After going to another
+   * page, the focus goes to that page instead (see below).
    */
   returnFocus?: () => HTMLElement | null
   /** Classes for the sheet's box, like a smaller height. */
   className?: string
   children: ReactNode
+}
+
+/** Whether the button that opened the sheet can have the focus back: not gone, and not leaving. */
+function canTakeFocus(element: HTMLElement): boolean {
+  // A row that is leaving is inert while it fades (`ListExit`): the focus would go nowhere.
+  return element.isConnected && element.closest('[inert]') === null
 }
 
 /** A plain click on a link to a page of this site, which the sheet takes over (see below). */
@@ -67,7 +76,10 @@ function pageLinkOf(event: MouseEvent): HTMLAnchorElement | null {
  *   you are on only closes it. A part that leaves in code uses `useLeaveSheet()`. A click with Ctrl
  *   or Cmd, or a link that opens a new tab, keeps the browser's own way.
  * - **The focus** goes into it as it opens (`initialFocus`, or its first control that isn't a link),
- *   and back to the button that opened it as it closes (or to `returnFocus`).
+ *   and back to the button that opened it as it closes (or to `returnFocus`). After going to
+ *   another page (a link, or `useLeaveSheet()`), it goes to the page itself, where "Skip to the
+ *   page" puts it (`MAIN_ID`), so Tab starts from the new page's top, not from the button that
+ *   opened the sheet, like the Menu at the foot of a phone page.
  * - **Motion:** it rises 40px and fades in over 250ms, and goes in 150ms, as every sheet does. With
  *   reduced motion it is simply there, with no slide (`data-still`).
  * - **Its size:** the phone's width, at most 85% of its height (the rest scrolls inside), with 10px
@@ -86,11 +98,20 @@ export function BottomSheet({
   const still = useStill()
   const navigate = useNavigate()
   const location = useLocation()
-  const leave = useBackStep(open, () => {
+  const step = useBackStep(open, () => {
     onOpenChange(false)
   })
   // The control that had the focus as it opened, to give it back as it closes.
   const opener = useRef<HTMLElement | null>(null)
+  // True once it closes to go to another page: the focus then goes to that page.
+  const leaving = useRef(false)
+  const leave = useCallback<Leave>(
+    (then) => {
+      leaving.current = true
+      step(then)
+    },
+    [step],
+  )
 
   const onClickCapture = (event: MouseEvent<HTMLDivElement>): void => {
     const link = pageLinkOf(event)
@@ -99,8 +120,13 @@ export function BottomSheet({
     event.preventDefault()
     const to = `${link.pathname}${link.search}${link.hash}`
     const here = `${location.pathname}${location.search}${location.hash}`
+    // A link to the page you are on only closes it, and the focus goes back to its button.
+    if (to === here) {
+      onOpenChange(false)
+      return
+    }
     leave(() => {
-      if (to !== here) void navigate(to)
+      void navigate(to)
     })
   }
 
@@ -119,6 +145,7 @@ export function BottomSheet({
           className,
         )}
         onOpenAutoFocus={(event) => {
+          leaving.current = false
           // Still the control that opened it: the sheet takes the focus right after this.
           const active = document.activeElement
           opener.current = active instanceof HTMLElement && active !== document.body ? active : null
@@ -132,7 +159,14 @@ export function BottomSheet({
           event.preventDefault()
           const before = opener.current
           opener.current = null
-          const target = before?.isConnected === true ? before : (returnFocus?.() ?? null)
+          // Gone to another page: the page itself (the frame's, which stays as the page changes).
+          const page = leaving.current ? document.getElementById(MAIN_ID) : null
+          leaving.current = false
+          if (page) {
+            page.focus({ preventScroll: true })
+            return
+          }
+          const target = before && canTakeFocus(before) ? before : (returnFocus?.() ?? null)
           target?.focus()
         }}
         onClickCapture={onClickCapture}

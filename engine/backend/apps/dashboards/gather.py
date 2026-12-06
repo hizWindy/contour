@@ -7,7 +7,8 @@ pre-reads, and the leads the Lead Finder sent to HubSpot.
   to 90 days before a first meeting of the last 90 days (PLAN-V31 choice 30). An older call
   changes no other count, and its company is read only when a newer call, a meeting, a lead or a
   pre-read names it, as before.
-- **Each call once** (`merge_calls`): our copy's calls, then each call logged in Contour whose
+- **Each call once** (`merge_calls`, in core since PLAN-V33 T4-1: `core/bd_counts.py`, so
+  Today's My week counts the same way): our copy's calls, then each call logged in Contour whose
   call isn't in our copy. Contour puts a call it sends into our copy at once (`activities.py`),
   so that one is counted from the copy. A meeting's notes logged as a call (Log meeting) are
   neither a call made nor, in our copy, a HubSpot call.
@@ -33,8 +34,7 @@ companies and owners for the rows.
 with its project's tick (`projects`). Free: one query on our own table, never Core Signal.
 """
 
-import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 from typing import Final
 
@@ -42,11 +42,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.dashboards import store
 from apps.dashboards.facts import (
-    ACTIVE_DAYS,
     BOOKED_AHEAD,
     BdFacts,
     BigMove,
-    Call,
     NewLead,
     PreReadFact,
     SalesFacts,
@@ -55,10 +53,12 @@ from apps.dashboards.metrics import FIRST_CALL_DAYS, MEETING_DAYS, WINDOW_DAYS
 from apps.dashboards.schemas import Scope
 from apps.dashboards.words import day_start, melbourne_day
 from core.apps import AppSpec
+from core.bd_counts import merge_calls as merge_calls
 from core.config import Settings
 from core.coresignal.changes import moves_for_person
 from core.coresignal.moves import MOVE_DAYS
-from core.dashboard_facts import DashboardFacts, FactsReader, LoggedCall, PreRead, SentLead
+from core.dashboard_facts import DashboardFacts, FactsReader, PreRead, SentLead
+from core.hubspot.owners import team_owners
 
 LOOK_BACK: Final = timedelta(weeks=12)
 CALLS_LOOK_BACK: Final = max(LOOK_BACK, timedelta(days=MEETING_DAYS + FIRST_CALL_DAYS))
@@ -83,46 +83,6 @@ async def _read_all[T](
         if reader is not None:
             found.extend(await reader(session, since, until))
     return found
-
-
-def merge_calls(
-    copied: Sequence[store.CopiedCall],
-    logged: Sequence[LoggedCall],
-    links: Mapping[uuid.UUID, str],
-    now: datetime,
-) -> tuple[list[Call], bool]:
-    """(every call once, whether our copy's own calls are thin). See the module text."""
-    meeting_notes = {c.hubspot_call_id for c in logged if c.meeting_notes and c.hubspot_call_id}
-    sent_by_contour = {c.hubspot_call_id for c in logged if c.hubspot_call_id}
-    in_copy = {call.id for call in copied}
-    calls = [
-        Call(
-            key=f"hubspot:{call.id}",
-            company_id=call.company_id,
-            owner_id=call.owner_id,
-            at=call.at,
-            contact_id=call.contact_id,
-            source="hubspot",
-        )
-        for call in copied
-        if call.id not in meeting_notes
-    ]
-    for note in logged:
-        if note.meeting_notes or (note.hubspot_call_id and note.hubspot_call_id in in_copy):
-            continue
-        calls.append(
-            Call(
-                key=f"contour:{note.id}",
-                company_id=note.hubspot_company_id,
-                owner_id=links.get(note.made_by) if note.made_by is not None else None,
-                at=note.called_at,
-                contact_id=note.contact_id,
-                source="contour",
-            )
-        )
-    recent = now - timedelta(days=ACTIVE_DAYS)
-    own = [call for call in copied if call.id not in sent_by_contour and recent < call.at <= now]
-    return calls, not own
 
 
 def new_leads(created: Sequence[store.CreatedCompany], sent: Sequence[SentLead]) -> list[NewLead]:
@@ -170,7 +130,7 @@ async def bd_facts(
     ids |= {lead.company_id for lead in leads}
     ids |= {form.company_id for form in pre_reads if form.company_id}
     team_name = settings.bd_team_name
-    team = await store.team_owners(session, team_name) if team_name else frozenset()
+    team = await team_owners(session, team_name) if team_name else frozenset()
     return BdFacts(
         now=now,
         calls=tuple(calls),

@@ -150,6 +150,17 @@
             "title": "Company",
             "type": "string"
           },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its context for Today's Next up, as Today's items have it: when anyone last talked to it, its newest call's note on one line (email addresses and phone numbers left out), and its active deal, mine first. One read for the whole page. null: the company has left our HubSpot copy, or the context couldn't be read"
+          },
           "domain": {
             "anyOf": [
               {
@@ -2119,6 +2130,7 @@
             "enum": [
               "home",
               "today",
+              "tasks",
               "meetings",
               "call_logs",
               "companies",
@@ -27464,6 +27476,35 @@
         "title": "SimilarOut",
         "type": "object"
       },
+      "SinceCount": {
+        "description": "One count in Since yesterday (PLAN-V33 choice 23), with the page it opens.",
+        "properties": {
+          "count": {
+            "description": "How many: 1 or more (none is left out)",
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The website's page that shows them, like /assistant/meetings. null: no one page shows them all",
+            "title": "Link"
+          }
+        },
+        "required": [
+          "count",
+          "link"
+        ],
+        "title": "SinceCount",
+        "type": "object"
+      },
       "SinceDaysOption": {
         "properties": {
           "choices": {
@@ -27483,6 +27524,92 @@
           "default"
         ],
         "title": "SinceDaysOption",
+        "type": "object"
+      },
+      "SinceDeal": {
+        "description": "A deal of mine that moved, for \"Northwind moved to Proposal\".",
+        "properties": {
+          "company": {
+            "$ref": "#/components/schemas/TodayCompany"
+          },
+          "id": {
+            "description": "HubSpot's deal id: its page on the Deals tab is /deals/<id>",
+            "title": "Id",
+            "type": "string"
+          },
+          "moved_at": {
+            "description": "When it entered that stage",
+            "format": "date-time",
+            "title": "Moved At",
+            "type": "string"
+          },
+          "name": {
+            "description": "The deal's name in HubSpot",
+            "examples": [
+              "Northwind - Fitout"
+            ],
+            "title": "Name",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stage it moved to, like Proposal",
+            "title": "Stage"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "company",
+          "stage",
+          "moved_at"
+        ],
+        "title": "SinceDeal",
+        "type": "object"
+      },
+      "SinceDeals": {
+        "description": "My open deals that moved to a new stage in the window (PLAN-V33 choice 23).",
+        "properties": {
+          "count": {
+            "description": "How many: 1 or more (none is left out)",
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "deals": {
+            "description": "The newest moves first, at most 3",
+            "items": {
+              "$ref": "#/components/schemas/SinceDeal"
+            },
+            "title": "Deals",
+            "type": "array"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With the Deals tick: /deals/<id> for one deal, /deals for more. Without it: one deal's company page, /companies/<key>, with the Companies tick. Else null",
+            "title": "Link"
+          }
+        },
+        "required": [
+          "count",
+          "deals",
+          "link"
+        ],
+        "title": "SinceDeals",
         "type": "object"
       },
       "SinceItem": {
@@ -30056,6 +30183,17 @@
             "title": "Moves",
             "type": "array"
           },
+          "my_week": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayWeek"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: My week, my own numbers. null: sign-in is off, my account has no HubSpot user (it counts by HubSpot user), or it couldn't be read"
+          },
           "parts": {
             "description": "The parts this person sees, in order. A part left out also comes back empty",
             "items": {
@@ -30083,6 +30221,17 @@
             "description": "The days without contact that make a deal quiet",
             "title": "Quiet Days",
             "type": "integer"
+          },
+          "since_yesterday": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodaySince"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: Since yesterday, the line under the greeting. null: nothing to say, or it couldn't be read"
           },
           "tasks": {
             "description": "My open HubSpot tasks: overdue first, then today's, then the next 7 days', each group soonest due first",
@@ -30138,6 +30287,30 @@
         "title": "Today",
         "type": "object"
       },
+      "TodayAttendee": {
+        "description": "Someone on a meeting, by name only: never an email address or a phone number.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "side": {
+            "description": "contour: a HubSpot user. client: a HubSpot contact",
+            "enum": [
+              "contour",
+              "client"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "side"
+        ],
+        "title": "TodayAttendee",
+        "type": "object"
+      },
       "TodayCalls": {
         "properties": {
           "needs_look": {
@@ -30180,8 +30353,113 @@
         "title": "TodayCompany",
         "type": "object"
       },
+      "TodayContext": {
+        "description": "What Next up says under an item (PLAN-V33 choice 22): when anyone last talked to the\ncompany, what was said on its newest call, and the deal's value and stage, like \"Last contact\n3 weeks ago: 'Send the floor plan.'\" and \"$250,000, Proposal\". From our HubSpot copy, one\nquery for all of Today's items; no AI.",
+        "properties": {
+          "deal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayContextDeal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a deal or a deal step: the deal itself. For anything else: the company's active deal (HubSpot doesn't mark its stage closed), mine first, then the newest. null: none"
+          },
+          "last_call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayLastCall"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its newest call with a note. null: no call with a note in our copy"
+          },
+          "last_contact": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When anyone last talked to the company, Melbourne time: the newest of its last activity and last contacted (for a deal, the deal's last contacted too). It may be newer than `last_call` (an email or a meeting). null: none on record",
+            "title": "Last Contact"
+          }
+        },
+        "required": [
+          "last_contact",
+          "last_call",
+          "deal"
+        ],
+        "title": "TodayContext",
+        "type": "object"
+      },
+      "TodayContextDeal": {
+        "description": "The deal an item is about (PLAN-V33 T4-1): a deal's own, or its company's active deal.",
+        "properties": {
+          "amount_aud": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its amount in Australian dollars, if set",
+            "title": "Amount Aud"
+          },
+          "id": {
+            "description": "HubSpot's deal id: its page on the Deals tab is /deals/<id>",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HubSpot's stage, like Proposal",
+            "title": "Stage"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "stage",
+          "amount_aud"
+        ],
+        "title": "TodayContextDeal",
+        "type": "object"
+      },
       "TodayDeal": {
         "properties": {
+          "amount_aud": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its amount in Australian dollars. null: not set",
+            "title": "Amount Aud"
+          },
           "close_date": {
             "anyOf": [
               {
@@ -30196,6 +30474,17 @@
           },
           "company": {
             "$ref": "#/components/schemas/TodayCompany"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its context (the deal itself as `deal`). null: it couldn't be read"
           },
           "hubspot_url": {
             "anyOf": [
@@ -30282,6 +30571,18 @@
             "title": "Action",
             "type": "string"
           },
+          "amount_aud": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its amount in Australian dollars. null: not set",
+            "title": "Amount Aud"
+          },
           "check": {
             "description": "Its top check: the Deals tab's top flag",
             "enum": [
@@ -30299,6 +30600,17 @@
           },
           "company": {
             "$ref": "#/components/schemas/TodayCompany"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its context for Next up (the deal itself as `deal`). null: it couldn't be read"
           },
           "flags": {
             "description": "How many of the deal's checks flag it",
@@ -30378,10 +30690,54 @@
         "title": "TodayDealStep",
         "type": "object"
       },
+      "TodayLastCall": {
+        "description": "A company's newest call with a note, from our HubSpot copy (PLAN-V33 T4-1).",
+        "properties": {
+          "called_at": {
+            "description": "When the call was: it dates the note",
+            "format": "date-time",
+            "title": "Called At",
+            "type": "string"
+          },
+          "note": {
+            "description": "What was said: the call's note on one line, cut to 140 characters (TBC), with email addresses and phone numbers left out",
+            "examples": [
+              "Send the floor plan."
+            ],
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "called_at",
+          "note"
+        ],
+        "title": "TodayLastCall",
+        "type": "object"
+      },
       "TodayMeeting": {
         "properties": {
+          "attendees": {
+            "description": "PLAN-V33 T4-1: who is coming, by name: Contour's people first (the meeting's owner, then the other HubSpot users on it, never me), then the client's (HubSpot's contacts on it), each once, at most 20. Someone our copy has no name for is left out. Empty for a meeting typed in, or when the names couldn't be read",
+            "items": {
+              "$ref": "#/components/schemas/TodayAttendee"
+            },
+            "title": "Attendees",
+            "type": "array"
+          },
           "company": {
             "$ref": "#/components/schemas/TodayCompany"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its company's context for Next up and Your day. Its deal's value is `context.deal.amount_aud`: our copy doesn't link a meeting to a deal, so it is the company's active deal, mine first. null: a company not in our HubSpot copy (a lead typed in), or the context couldn't be read"
           },
           "day": {
             "description": "today or tomorrow, Melbourne time",
@@ -30438,6 +30794,16 @@
             "description": "HubSpot's meeting id. None for a meeting typed in for a pre-read",
             "title": "Id"
           },
+          "pre_read": {
+            "description": "PLAN-V33 T4-1: its pre-read, from `form`: ready (a draft to check, or sent), drafting (being written), or not_started (none, or its last try failed)",
+            "enum": [
+              "ready",
+              "drafting",
+              "not_started"
+            ],
+            "title": "Pre Read",
+            "type": "string"
+          },
           "starts_at": {
             "format": "date-time",
             "title": "Starts At",
@@ -30464,6 +30830,17 @@
       "TodayMove": {
         "description": "A big move Core Signal saw at one of my companies in the last 31 days (PLAN-V30 T2-3):\n\"Jump on this now\". From the monthly tracking's comparison of two reads, or a change alert.",
         "properties": {
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its company's context. null: a company not in HubSpot (a lead), or the context couldn't be read"
+          },
           "found_at": {
             "description": "When Core Signal's read or alert saw it",
             "format": "date-time",
@@ -30556,6 +30933,17 @@
             "$ref": "#/components/schemas/TodayCompany",
             "description": "The meeting's company. Its key is lead:<id> for a Lead Finder company"
           },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its company's context for Next up. null: a Lead Finder company, or the context couldn't be read"
+          },
           "form_id": {
             "description": "The pre-read's id: its page is /assistant/meetings/<form_id>",
             "format": "uuid",
@@ -30596,6 +30984,86 @@
         "title": "TodayPreRead",
         "type": "object"
       },
+      "TodaySince": {
+        "description": "Since yesterday (PLAN-V33 choice 23): what changed since the last working day began,\nMelbourne time, as counts with links. A count with nothing to say is null; with nothing to\nsay at all, Today's `since_yesterday` is null and the website leaves the line out.",
+        "properties": {
+          "day": {
+            "description": "That day, Melbourne time",
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "deals_moved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SinceDeals"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "My open deals (HubSpot doesn't mark the stage closed) that entered their stage in the window. With sign-in off, everyone's. null: none, or no HubSpot user"
+          },
+          "new_leads": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SinceCount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The good leads the Lead Finder found in the window (pass or Director review, not sent to HubSpot or rejected, as the Companies page counts them), for everyone: leads have no owner. Only with the Lead Finder's Results tick. Its link is the Results page from that day"
+          },
+          "news": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SinceCount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The companies with big moves Core Signal saw in the window, of those Jump on this now shows (`moves`). Its link: the company's page when there is one company, else null (the website may point at Jump on this now)"
+          },
+          "pre_reads": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SinceCount"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The pre-reads sent to me in the window (by when they were sent), but the ones I sent. Only with the Meetings tick. Its link: the pre-read for one, /assistant/meetings for more"
+          },
+          "start": {
+            "description": "When the window starts: 00:00 Melbourne time on the last working day (yesterday; on a Sunday or a Monday, Friday). Public holidays aren't known (TBC)",
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "words": {
+            "description": "The line's start, without its colon: 'Since yesterday', or 'Since Friday' on a Sunday or a Monday",
+            "examples": [
+              "Since yesterday"
+            ],
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "day",
+          "words",
+          "new_leads",
+          "deals_moved",
+          "news",
+          "pre_reads"
+        ],
+        "title": "TodaySince",
+        "type": "object"
+      },
       "TodayTask": {
         "properties": {
           "company": {
@@ -30608,6 +31076,17 @@
               }
             ],
             "description": "Its company, when it is linked to one in our HubSpot copy"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TodayContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "PLAN-V33 T4-1: its company's context for Next up. null: no company in our copy, or the context couldn't be read"
           },
           "due": {
             "description": "The day it is due, Melbourne time",
@@ -30698,6 +31177,82 @@
           "hubspot_url"
         ],
         "title": "TodayTask",
+        "type": "object"
+      },
+      "TodayWeek": {
+        "description": "My week (PLAN-V33 choice 24): my own numbers, counted as Reporting counts them (each call\nonce across HubSpot and Contour, and first meetings with new leads), with no Reporting tick\nneeded. Only I see them, and there is never a ranking. The targets come only to people in\nthe BD team.",
+        "properties": {
+          "calls": {
+            "description": "My calls from week_start to now: our HubSpot copy's and the ones logged in Contour, a call in both counted once, a meeting's notes not counted",
+            "minimum": 0.0,
+            "title": "Calls",
+            "type": "integer"
+          },
+          "calls_target": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reporting's calls a week for each BD rep (14 to start, set in Admin), only for someone in the BD team. null: not in it, no BD team set, or no target set",
+            "title": "Calls Target"
+          },
+          "first_meetings": {
+            "description": "My first meetings with new leads from month_start to now: each company's first meeting in our copy that wasn't cancelled, mine, with no deal opened before its day",
+            "minimum": 0.0,
+            "title": "First Meetings",
+            "type": "integer"
+          },
+          "first_meetings_target": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reporting's first meetings a month for each BD rep (4 to start, set in Admin), only for someone in the BD team. null: not in it, no BD team set, or no target set",
+            "title": "First Meetings Target"
+          },
+          "month_start": {
+            "description": "00:00 on the 1st of this month, Melbourne time",
+            "format": "date-time",
+            "title": "Month Start",
+            "type": "string"
+          },
+          "tasks_done_today": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "My HubSpot tasks done since 00:00 today, Melbourne time: HubSpot counts them with each read of my tasks, and the count is kept with them (5 minutes; Sync reads again). null: my tasks can't be read now (`tasks_state` isn't ok, or the read failed), or HubSpot didn't count them",
+            "title": "Tasks Done Today"
+          },
+          "week_start": {
+            "description": "00:00 on Monday this week, Melbourne time: calls count from here (TBC: Reporting counts the last 7 days)",
+            "format": "date-time",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week_start",
+          "calls",
+          "calls_target",
+          "month_start",
+          "first_meetings",
+          "first_meetings_target",
+          "tasks_done_today"
+        ],
+        "title": "TodayWeek",
         "type": "object"
       },
       "ToneChoice": {
@@ -38036,7 +38591,7 @@
     },
     "/companies/assistant/today": {
       "get": {
-        "description": "The Assistant's first page, the most urgent first (`parts` says which this person sees). `tasks`: my open HubSpot tasks, overdue first, then today's, then the next 7 days' (Melbourne days), at most 100, latest due kept (`tasks_more` counts older overdue ones). They are read from HubSpot (two free requests: the tasks, then their companies) and kept for 5 minutes a person; `fresh=true` (Sync) reads them again, but HubSpot is asked at most once a minute a person. `tasks_state`: `ok`, `no_owner` (no HubSpot link: the rest still shows), `no_access` (HubSpot won't let the key read tasks), `off` (HubSpot isn't connected), `failed` (HubSpot didn't answer and no earlier read is kept) or `none` (PLAN-V23 T3-3: my account has no HubSpot user, so HubSpot isn't asked and `parts` is only `pre_reads` and `calls`), with `tasks_sentence` in plain words (none for `none`); a read that fails after a good one keeps the good one, and the sentence says from when. `meetings`: mine today and tomorrow, not cancelled, each with its pre-read (`form`), and my typed-in pre-reads. `pre_reads` (PLAN-V23 T2-3): the pre-reads sent to me, by my HubSpot user or my own address, for meetings from today on, soonest first, at most 20, each with the meeting's title and time, its company, who sent it and `form_id` (one on a Lead Finder lead only for those who may see the lead). `calls`: my notes to confirm and those that need a look. `deals`: my open deals whose close date has passed or whose company nobody has talked to for `quiet_days` days, at most 50 (`deals_more`). `deal_steps` (PLAN-V29 T5-6): with the Deals tick (never a Viewer), my active deals with a check to act on, red first, at most 10, each with its top check and one action, without those I said Not now to. `checked_at`: when the tasks were read. No Claude request: it is free. Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may read it.",
+        "description": "The Assistant's first page, the most urgent first (`parts` says which this person sees). `tasks`: my open HubSpot tasks, overdue first, then today's, then the next 7 days' (Melbourne days), at most 100, latest due kept (`tasks_more` counts older overdue ones). They are read from HubSpot (two free requests: the tasks, then their companies) and kept for 5 minutes a person; `fresh=true` (Sync) reads them again, but HubSpot is asked at most once a minute a person. `tasks_state`: `ok`, `no_owner` (no HubSpot link: the rest still shows), `no_access` (HubSpot won't let the key read tasks), `off` (HubSpot isn't connected), `failed` (HubSpot didn't answer and no earlier read is kept) or `none` (PLAN-V23 T3-3: my account has no HubSpot user, so HubSpot isn't asked and `parts` is only `pre_reads` and `calls`), with `tasks_sentence` in plain words (none for `none`); a read that fails after a good one keeps the good one, and the sentence says from when. `meetings`: mine today and tomorrow, not cancelled, each with its pre-read (`form`), and my typed-in pre-reads. `pre_reads` (PLAN-V23 T2-3): the pre-reads sent to me, by my HubSpot user or my own address, for meetings from today on, soonest first, at most 20, each with the meeting's title and time, its company, who sent it and `form_id` (one on a Lead Finder lead only for those who may see the lead). `calls`: my notes to confirm and those that need a look. `deals`: my open deals whose close date has passed or whose company nobody has talked to for `quiet_days` days, at most 50 (`deals_more`). `deal_steps` (PLAN-V29 T5-6): with the Deals tick (never a Viewer), my active deals with a check to act on, red first, at most 10, each with its top check and one action, without those I said Not now to. `checked_at`: when the tasks were read. PLAN-V33 T4-1: each meeting says who is coming (`attendees`, names only) and where its pre-read is (`pre_read`); deals and deal steps carry `amount_aud`; tasks, meetings, pre-reads, deals, deal steps and moves carry their `context` (the last contact, the newest call's note on one line with emails and phone numbers blanked, and the deal), one read for all of them; `since_yesterday` counts what changed since the last working day began, each count with its link; `my_week` gives my calls since Monday and my first meetings this month as Reporting counts them, with targets only for the BD team, and my tasks done today (one more free HubSpot request, made with each read of my tasks and kept with them, so HubSpot is still asked at most once a minute a person). A new part that can't be read is left out, and the rest still shows. No Claude request: it is free. Behind the Call logs or the Meetings tick (403 `feature_not_allowed`); a Viewer may read it.",
         "operationId": "read_today",
         "parameters": [
           {

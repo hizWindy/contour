@@ -5,6 +5,11 @@
  * stays at the bottom of the screen. With call notes on (PLAN-V17 T3-5), "Log call" sits beside
  * it, and opens Log call's note view in the panel, which asks who the call was with.
  *
+ * The bar at the bottom of a phone is there from the first frame, its buttons greyed out until
+ * the company is in (PLAN-V33 T5-4): pinned late, it would hide the Menu and bring the top bar's
+ * menu button in after the page had opened, and the page's top would jump. "Log call" holds its
+ * place while call notes say whether they are on (they usually are), and goes if they are off.
+ *
  * `?prep=1` opens the prep panel as the page opens (PLAN-V27 T4-2: the Assistant's "Research
  * Northwind" on a HubSpot company that isn't quiet opens its call prep). The address then drops
  * it, so Back and a reload don't open the panel again. Without call prep, it is ignored.
@@ -67,7 +72,11 @@ function CompanyPageContent() {
       person: person ? { id: person.id, name: person.name, title: person.title } : null,
     })
   }
-  const notesOn = useCallNoteOptions(canLogNotes).data?.enabled === true && canLogNotes
+  const noteOptions = useCallNoteOptions(canLogNotes)
+  const notesOn = noteOptions.data?.enabled === true && canLogNotes
+  // On a phone's bar: Log call's place, while call notes load too (greyed out until they say).
+  const logInBar = canLogNotes && (noteOptions.data?.enabled ?? noteOptions.isPending)
+  const barShown = phone && !company.error && (canPrep || logInBar)
   const logCall =
     notesOn && company.data
       ? () => {
@@ -108,14 +117,14 @@ function CompanyPageContent() {
           ) : null
         }
       />
-      {phone && company.data && (canPrep || logCall) ? (
+      {barShown ? (
         <div
           ref={barRoom}
           data-slot="prep-bar"
           className="fixed inset-x-0 bottom-0 z-20 flex gap-2 border-t bg-popover p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
         >
-          {logCall ? (
-            <Button type="button" variant="outline" size="lg" onClick={logCall}>
+          {logInBar ? (
+            <Button type="button" variant="outline" size="lg" disabled={!logCall} onClick={logCall}>
               <NotebookPen aria-hidden="true" />
               {LOG_CALL}
             </Button>
@@ -125,8 +134,9 @@ function CompanyPageContent() {
               type="button"
               size="lg"
               className="min-w-0 flex-1"
+              disabled={!detail}
               onClick={() => {
-                prepCall(company.data, null)
+                if (detail) prepCall(detail, null)
               }}
             >
               <PhoneCall aria-hidden="true" />

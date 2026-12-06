@@ -13,7 +13,7 @@ import { queryKeys } from '@/api/query'
 import type { CallNoteOptions, Today } from '@/api/types'
 import { mockApi, type Answer, type Call } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
-import { asPhone } from '@/test/screen'
+import { asLaptop, asPhone } from '@/test/screen'
 import { write } from '../card/fixtures'
 import { closeCard } from '../card/store'
 import { VoiceKey } from '../voice/key'
@@ -232,6 +232,23 @@ describe('the four parts, the most urgent first (choice 6)', () => {
     expect(screen.queryByRole('region', { name: 'Your HubSpot tasks' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Deals that need a nudge' })).toBeNull()
   })
+})
+
+describe('"See all tasks" (PLAN-V33 T3-4)', () => {
+  it.each([
+    ['1440px', asLaptop],
+    ['390px', asPhone],
+  ] as const)(
+    'the header links to every open task, on the Tasks page, at %s',
+    async (_, setWidth) => {
+      setWidth()
+      const { user } = openToday()
+      const link = await screen.findByRole('link', { name: 'See all tasks' })
+      expect(link).toHaveAttribute('href', '/assistant/tasks')
+      await user.click(link)
+      expect(screen.getByTestId('where')).toHaveTextContent('/assistant/tasks')
+    },
+  )
 })
 
 describe('every state', () => {
@@ -508,6 +525,17 @@ describe('on a phone (choice 13)', () => {
     await part('Your HubSpot tasks')
     await user.click(screen.getByRole('button', { name: 'Speak' }))
     expect(isVoiceBarOpen()).toBe(true)
+  })
+
+  it('"Speak" is there from the first frame, while Today loads, so nothing jumps (PLAN-V33 T5-4)', async () => {
+    asPhone()
+    openToday()
+    // Today isn't in yet, but the bar and its room are: the phone's Menu never shows first.
+    expect(screen.queryByRole('region', { name: 'Your HubSpot tasks' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Speak' })).toBeInTheDocument()
+    expect(document.documentElement.style.getPropertyValue('--bottom-bar')).not.toBe('')
+    await part('Your HubSpot tasks')
+    expect(screen.getAllByRole('button', { name: 'Speak' })).toHaveLength(1)
   })
 
   it('"Speak" steps aside while the voice bar is open, and its room stays (PLAN-V23 T4-4)', async () => {

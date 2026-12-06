@@ -352,6 +352,18 @@ export type TodayDealStep = Schemas['TodayDealStep']
 export type TodayMove = Schemas['TodayMove']
 export type DealNotNowOut = Schemas['DealNotNowOut']
 
+// The Tasks page (PLAN-V33 T3-2 and T3-3): one view's open tasks in five groups and Done lately,
+// one task's side panel, and Move it to
+export type AssistantTasks = Schemas['AssistantTasks']
+export type TasksView = AssistantTasks['view']
+export type AssistantTaskItem = Schemas['AssistantTaskItem']
+export type TaskGroup = AssistantTaskItem['group']
+export type TaskOwner = Schemas['TaskOwner']
+export type TaskDeal = Schemas['TaskDeal']
+export type AssistantTaskPanel = Schemas['AssistantTaskPanel']
+export type AssistantTaskMoveIn = Schemas['AssistantTaskMoveIn']
+export type AssistantTaskMoved = Schemas['AssistantTaskMoved']
+
 // The Deals tab (PLAN-V29 T5-5): the owner picker, the list of active deals (red first), one
 // deal's page, its review (T5-3) and the review's fills for HubSpot (T5-4)
 export type DealOwners = Schemas['DealOwners']
