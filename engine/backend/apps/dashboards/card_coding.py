@@ -16,6 +16,9 @@ there.
   - **Lines left to code**, the headline: the month's lines that are still To code. None left is
     On track. With lines left it is On track before the due day, Watch on the due day and Behind
     after it.
+  Every card has a target line ("None left by Mon 7 Dec", "All exported by Mon 7 Dec",
+  "Target: none", "Every line exported by Mon 7 Dec"), so "ask your numbers" can say what a
+  status is measured against.
   - **Ready to export**: the lines that are Coded and not exported yet. A plain count, with no
     status, until nothing is left to code: then it is Needs you, because the month only closes
     with an export.
@@ -94,6 +97,7 @@ SPEND_HOW: Final = (
 NO_READER: Final = "Card coding isn't switched on here, so there is nothing to count."
 NO_STATEMENT: Final = "No card statement is loaded yet. Load one in Finance, under Card coding."
 NO_STATEMENT_VALUE: Final = "No statement"
+NO_PROBLEMS_TARGET: Final = "Target: none"  # the words every problem count uses (`metrics.py`)
 # The steps, in order: the line list's `status` filter, and its words on screen.
 STEPS: Final[tuple[tuple[str, str], ...]] = (
     ("to_code", "To code"),
@@ -239,7 +243,7 @@ def left_card(month: CardMonthFact | None, today: date, settings: Settings) -> K
     )
 
 
-def ready_card(month: CardMonthFact | None) -> KpiOut:
+def ready_card(month: CardMonthFact | None, settings: Settings) -> KpiOut:
     name, meaning = "Ready to export", "Coded, and not exported yet"
     if month is None:
         return card(
@@ -259,6 +263,7 @@ def ready_card(month: CardMonthFact | None) -> KpiOut:
         meaning,
         value=Decimal(month.coded),
         value_text=count_text(month.coded),
+        target_line=f"All exported by {week_day(due_day(month.month, settings))}",
         status="needs_you" if all_coded else None,
         note="Every line is coded. Export them to close the month." if all_coded else None,
         link=card_link(month.month, status="coded"),
@@ -286,6 +291,8 @@ def receipts_card(month: CardMonthFact | None) -> KpiOut:
         meaning,
         value=missing,
         value_text=count_text(missing),
+        target=Decimal(0),
+        target_line=NO_PROBLEMS_TARGET,
         status=status_of(missing, None, rule="problems"),
         link=card_link(month.month, receipt="missing"),
         period=month_label(month.month),
@@ -318,6 +325,7 @@ def due_card(month: CardMonthFact | None, today: date, settings: Settings) -> Kp
         meaning,
         value=None if is_done(month) else Decimal((due - today).days),
         value_text=week_day(due),
+        target_line=f"Every line exported by {week_day(due)}",
         status=status,
         note=note,
         link=card_link(month.month),
@@ -515,7 +523,7 @@ def build(facts: CardFacts | None, scope: Scope, settings: Settings, now: dateti
     month = this_month(known)
     cards = [
         left_card(month, known.today, settings),
-        ready_card(month),
+        ready_card(month, settings),
         receipts_card(month),
         due_card(month, known.today, settings),
     ]

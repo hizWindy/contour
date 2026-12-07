@@ -104,6 +104,10 @@ def test_the_four_kpis_against_the_sample() -> None:
         "Due in 3 days.",
         None,
     )
+    # Every card says what it is aiming at, so "ask your numbers" has a sentence for it.
+    assert (ready.target, ready.target_line) == (None, "All exported by Mon 7 Dec")
+    assert (missing.target, missing.target_line) == (D(0), "Target: none")
+    assert (due.target, due.target_line) == (None, "Every line exported by Mon 7 Dec")
     # No weekly history is kept: no change and no trend, on any card.
     assert all(card.trend == [] and card.change is None for card in dashboard.kpis)
     assert (dashboard.status, dashboard.amber) == ("on_track", 1)
