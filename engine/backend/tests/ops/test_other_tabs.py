@@ -1,0 +1,490 @@
+"""PLAN-V35 T4-4: Ops in the other tabs, on the real app and the test database.
+
+- Reporting's Ops report, counted from real jobs: each number's link lists the same jobs in Ops,
+  someone without the report's tick gets a 404, and the Overview shows its card only with it;
+- Sales' "Hand over to Ops": only with the Ops tick, and it finds the deal's job or makes it;
+- a deal's job and a company's jobs for the other tabs' pages: empty, never an error, without the
+  Ops tick;
+- Today, for a job's project manager: "Handover Mon: Sample Bakery" and "Variation waiting 15
+  days: Sample Freight".
+
+The clock starts on Wed 4 Nov 2026 (Melbourne). Every name is made up.
+"""
+
+import logging
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+import httpx
+import pytest
+
+from apps.ops.tables import Job
+from core import today_items
+from core.auth.features import effective_features, is_admin
+from core.auth.models import User
+from core.hubspot.models import HubSpotDealStage
+from core.today_items import TodayAsk, TodayItemOut
+from tests.core.auth_world import World, all_rows, make_platform_admin
+from tests.ops.helpers import API, BOSS, add, as_person, company, deal, person
+from tests.ops.test_jobs_api import job, seed_for_filters, variation
+
+pytestmark = pytest.mark.integration
+
+REPORTS = "/api/v1/dashboards"
+CLIENT_JOBS = "/api/v1/client-jobs"
+NOBODY = {"jobs": [], "total": 0, "can_see": False}
+
+
+@pytest.fixture
+async def boss(world: World) -> User:
+    return await make_platform_admin(world, name=BOSS)
+
+
+async def seeded(world: World) -> dict[str, Job]:
+    """The jobs of the list's filter test (`seed_for_filters`), with Sample Vets deleted.
+
+    Five open jobs on 4 Nov: Northwind (5 days late) and Sample Freight (1 day late, a variation
+    of A$7,000 waiting 15 days, no budget) are late; Sample Bakery (due Mon 9 Nov, a cent over
+    its budget after a credit), Sample Legal (due today) and Sample Dental (no dates) are on
+    time. Sample Logistics was handed over on 16 Sep.
+    """
+    jobs = await seed_for_filters(world)  # it makes jones and patty, with the Ops tick
+    async with as_person(world, "jones") as browser:
+        assert (await browser.delete(f"{API}/jobs/{jobs['Sample Vets'].id}")).status_code == 200
+    return jobs
+
+
+async def total_of(browser: httpx.AsyncClient, link: str) -> int:
+    """How many jobs a report's link lists: the Jobs list route takes the same filters."""
+    assert link.startswith("/ops/jobs?"), link
+    answer = await browser.get(f"{API}/jobs?{link.split('?', 1)[1]}")
+    assert answer.status_code == 200, (link, answer.text)
+    return int(answer.json()["total"])
+
+
+# --- Reporting's Ops report -----------------------------------------------------------------------
+
+
+async def test_the_ops_report_counts_the_jobs_and_each_link_lists_the_same(
+    world: World, boss: User
+) -> None:
+    jobs = await seeded(world)
+    async with as_person(world, "alkhair") as browser:
+        answer = await browser.get(f"{REPORTS}/ops")
+        assert answer.status_code == 200, answer.text
+        body = answer.json()
+        assert (body["key"], body["title"], body["scopes"]) == ("ops", "Ops", ["team"])
+        assert body["answer"]["line"] == (
+            "Not yet. 3 of 5 open jobs are on time. 1 is over budget. 2 handovers are due this "
+            "week. 1 variation has waited 14 days or more."
+        )
+        on_time, over, waiting, month = body["kpis"]
+        assert (on_time["value_text"], on_time["status"], on_time["headline"]) == (
+            "3 of 5",
+            "behind",
+            True,
+        )
+        assert (over["value"], over["status"]) == ("1", "needs_you")
+        assert (waiting["value"], waiting["value_text"], waiting["status"]) == (
+            "7000",
+            "A$7,000 in 1 variation",
+            "needs_you",
+        )
+        assert (month["value_text"], month["period"], month["status"]) == (
+            "0 done, 3 due",
+            "November 2026",
+            None,
+        )
+        assert month["note"] == "1 of those due is past its date."
+        # Each number's link opens the Jobs list with the same filter: the same count.
+        assert await total_of(browser, on_time["link"]) == 3
+        assert await total_of(browser, over["link"]) == 1
+        assert await total_of(browser, waiting["link"]) == 1
+        assert await total_of(browser, month["link"]) == 3
+        stages, progress = body["charts"]
+        assert (stages["kind"], progress["kind"]) == ("bars", "progress")
+        assert [(bar["label"], bar["value"]) for bar in stages["bars"]] == [
+            ("Design and approvals", "2"),
+            ("Ordering", "1"),
+            ("On site", "1"),
+            ("Handover", "1"),
+        ]
+        for bar in stages["bars"]:
+            assert await total_of(browser, bar["link"]) == int(bar["value"]), bar["label"]
+        # Three open jobs have a budget. Sample Bakery has spent it all, with all the work
+        # still to do on record; Northwind likewise; Sample Legal has spent nothing.
+        assert [bar["label"] for bar in progress["bars"]] == [
+            "Northwind",
+            "Sample Bakery",
+            "Sample Legal",
+        ]
+        northwind = progress["bars"][0]
+        assert northwind["link"] == f"/ops/jobs?job={jobs['Northwind'].id}"
+        assert (await browser.get(f"{API}/jobs/{jobs['Northwind'].id}")).status_code == 200
+        assert [(row["kind"], row["company"]["name"]) for row in body["do_next"]] == [
+            ("handover_due", "Sample Legal"),
+            ("late_job", "Northwind"),
+            ("variation_waiting", "Sample Freight"),
+            ("handover_due", "Sample Bakery"),
+            ("late_job", "Sample Freight"),
+        ]
+        assert (
+            body["do_next"][0]["line"]
+            == "Handover due Wed 4 Nov. 0% done, at Design and approvals."
+        )
+        assert body["do_next"][0]["company"]["link"] == f"/ops/jobs?job={jobs['Sample Legal'].id}"
+        assert body["do_next"][1]["owner"] == "Jones Sample"
+        assert all(row["actions"] == [] for row in body["do_next"])
+        assert body["notices"] == [
+            "2 open jobs have no budget yet, so they can't be over budget and aren't on the "
+            "budget chart. Add the budget in Ops."
+        ]
+        assert "Dashboard" not in answer.text
+
+        # Kept for 5 minutes, then counted again: a deleted job leaves the numbers.
+        await browser.delete(f"{API}/jobs/{jobs['Sample Freight'].id}")
+        assert (await browser.get(f"{REPORTS}/ops")).json()["kpis"][0]["value_text"] == "3 of 5"
+        world.clock.advance(minutes=6)
+        again = (await browser.get(f"{REPORTS}/ops")).json()
+        assert again["kpis"][0]["value_text"] == "3 of 4"
+        assert again["kpis"][2]["value_text"] == "None waiting"
+        # It is whole team only.
+        me = await browser.get(f"{REPORTS}/ops", params={"scope": "me"})
+        assert me.status_code == 409
+
+
+async def test_the_ops_report_needs_its_own_tick(world: World, boss: User) -> None:
+    await seeded(world)
+    await person(world, "olive", ["dashboards.ops"])
+    await person(world, "vance", ["dashboards.ops"], role="viewer")
+    await person(world, "sally", ["dashboards.overview", "dashboards.sales", "ops.jobs"])
+    for login in ("olive", "vance"):  # the report's tick alone opens it, for a Viewer too
+        async with as_person(world, login) as browser:
+            listed = (await browser.get(REPORTS)).json()
+            assert [module["key"] for module in listed["modules"]] == ["ops"], login
+            (module,) = listed["modules"]
+            assert (module["title"], module["status"], module["amber"]) == ("Ops", "behind", 3)
+            # Its headline, for Home's Reporting card.
+            assert (module["headline_name"], module["headline_value"]) == ("Jobs on time", "3 of 5")
+            assert (await browser.get(f"{REPORTS}/ops")).status_code == 200, login
+    # The Ops tab's own tick isn't the report's: without `dashboards.ops` the report isn't there.
+    async with as_person(world, "sally") as browser:
+        listed = (await browser.get(REPORTS)).json()
+        assert [module["key"] for module in listed["modules"]] == ["overview", "sales"]
+        gone = await browser.get(f"{REPORTS}/ops")
+        assert (gone.status_code, gone.json()["code"]) == (404, "dashboard_not_found")
+        assert gone.json()["title"] == "We can't find that report"
+        starred = await browser.put(f"{REPORTS}/star", json={"module": "ops"})
+        assert starred.status_code == 404
+        overview = (await browser.get(f"{REPORTS}/overview")).json()
+        assert "ops" not in [card["module"] for card in overview["kpis"]]
+        assert "Ops" not in overview["answer"]["line"]
+
+
+async def test_the_overview_shows_the_ops_card_only_with_the_tick(world: World, boss: User) -> None:
+    await seeded(world)
+    await person(world, "olive", ["dashboards.overview", "dashboards.ops"])
+    await person(world, "nolan", ["dashboards.overview"])
+    async with as_person(world, "olive") as browser:
+        overview = (await browser.get(f"{REPORTS}/overview")).json()
+        (card,) = overview["kpis"]
+        assert (card["module"], card["key"], card["value_text"]) == (
+            "ops",
+            "jobs_on_time",
+            "3 of 5",
+        )
+        assert card["why"].startswith("Not yet. 3 of 5 open jobs are on time.")
+        assert card["link"] == "/ops/jobs?open=true&late=false"
+        assert overview["answer"]["line"].startswith("Not yet. Look first at Ops: 3 of 5 open")
+        (row,) = overview["do_next"]
+        assert (row["module"], row["kind"], row["company"]["name"]) == (
+            "ops",
+            "handover_due",
+            "Sample Legal",
+        )
+        # Just me has no Ops card: the report is whole team only.
+        # (This account has no HubSpot user, so Just me is refused before that.)
+        assert (await browser.get(f"{REPORTS}/overview", params={"scope": "me"})).status_code == 409
+    async with as_person(world, "nolan") as browser:
+        overview = (await browser.get(f"{REPORTS}/overview")).json()
+        assert (overview["kpis"], overview["do_next"]) == ([], [])
+
+
+# --- Sales' Hand over to Ops ----------------------------------------------------------------------
+
+
+async def a_deal_won_this_week(world: World) -> None:
+    await add(
+        world,
+        HubSpotDealStage(
+            pipeline_id="default",
+            stage_id="closedwon",
+            pipeline="Sales Pipeline",
+            label="Ordered - Contract Signed",
+            display_order=12,
+            closed=True,
+        ),
+        company("301", "Northwind"),
+    )
+    await add(
+        world,
+        deal(
+            "901",
+            "301",
+            "Northwind - Fitout",
+            pipeline_id="default",
+            stage_id="closedwon",
+            amount_aud=Decimal("400000"),
+            close_date=date(2026, 11, 2),
+        ),
+    )
+
+
+def hand_overs(body: dict[str, Any]) -> list[str]:
+    return [
+        row["deal_id"]
+        for row in body["do_next"]
+        for item in row["actions"]
+        if item["action"] == "hand_over"
+    ]
+
+
+async def test_hand_over_to_ops_shows_with_the_ops_tick_and_opens_the_deals_job(
+    world: World, boss: User
+) -> None:
+    await a_deal_won_this_week(world)
+    await person(world, "sally", ["dashboards.sales", "ops.jobs"])
+    await person(world, "sammy", ["dashboards.sales", "companies.call_logs", "companies.deals"])
+    await person(world, "vance", ["dashboards.sales", "ops.jobs"], role="viewer")
+    for login in ("sammy", "vance"):  # no Ops tick, and a Viewer: the row, with no button
+        async with as_person(world, login) as browser:
+            body = (await browser.get(f"{REPORTS}/sales")).json()
+            assert [row["key"] for row in body["do_next"]] == ["won_deal:901"], login
+            assert hand_overs(body) == [], login
+            refused = await browser.post(f"{API}/jobs/from-deal/901")
+            assert refused.status_code == 403, login
+    async with as_person(world, "sally") as browser:
+        body = (await browser.get(f"{REPORTS}/sales")).json()
+        assert hand_overs(body) == ["901"]
+        (row,) = body["do_next"]
+        assert row["actions"] == [
+            {"action": "hand_over", "label": "Hand over to Ops", "reminder": None}
+        ]
+        # The button's flow: ask Ops for the deal's job, then open it.
+        made = await browser.post(f"{API}/jobs/from-deal/{row['deal_id']}")
+        assert made.status_code == 200, made.text
+        assert made.json()["made"] is True
+        job_id = made.json()["job"]["id"]
+        again = await browser.post(f"{API}/jobs/from-deal/{row['deal_id']}")
+        assert (again.json()["made"], again.json()["job"]["id"]) == (False, job_id)
+        # The deal's page then shows its job.
+        line = (await browser.get(f"{CLIENT_JOBS}/by-deal/901")).json()
+        assert (line["total"], line["can_see"]) == (1, True)
+        assert line["jobs"][0]["id"] == job_id
+        assert line["jobs"][0]["line"] == "Design and approvals. No handover date yet."
+        assert line["jobs"][0]["link"] == f"/ops/jobs?job={job_id}"
+    assert len(await all_rows(world, Job)) == 1
+
+
+# --- A deal's job and a company's jobs, on the other tabs' pages ---------------------------------
+
+
+async def test_a_company_page_and_a_deal_page_read_their_jobs(world: World, boss: User) -> None:
+    await person(world, "jones", ["ops.jobs"])
+    await person(world, "veena", ["ops.jobs"], role="viewer")
+    await person(world, "sammy", ["companies.companies", "companies.deals", "dashboards.ops"])
+    late = job(
+        "Northwind",
+        site_address="1 Sample Street",
+        hubspot_company_id="301",
+        hubspot_deal_id="901",
+        stage="on_site",
+        agreed_handover=date(2026, 11, 2),
+        budget_cents=100,
+        spent_cents=101,
+    )
+    due = job(
+        "Northwind",
+        site_address="9 Sample Parade",
+        hubspot_company_id="301",
+        stage="ordering",
+        agreed_handover=date(2026, 12, 10),
+        expected_handover=date(2026, 12, 10),
+    )
+    done = job(
+        "Northwind",
+        hubspot_company_id="301",
+        hubspot_deal_id="902",
+        stage="done",
+        handed_over_on=date(2026, 9, 16),
+        percent_done=100,
+    )
+    gone = job("Northwind", hubspot_company_id="301", hubspot_deal_id="903", stage="on_site")
+    other = job("Sample Freight", hubspot_company_id="302", stage="on_site")
+    typed = job("Northwind", stage="on_site")  # the client typed by hand: no company to go by
+    await add(world, late, due, done, gone, other, typed)
+    async with as_person(world, "jones") as browser:
+        assert (await browser.delete(f"{API}/jobs/{gone.id}")).status_code == 200
+        answer = await browser.get(f"{CLIENT_JOBS}/by-company/301")
+        assert answer.status_code == 200, answer.text
+        body = answer.json()
+        assert (body["total"], body["can_see"]) == (3, True)
+        # Open jobs first, the soonest handover first, then the Done one.
+        assert [(found["id"], found["status_label"], found["line"]) for found in body["jobs"]] == [
+            (str(late.id), "Late", "On site. Handover due Mon 2 Nov. 2 days late. Over budget."),
+            (str(due.id), "On time", "Ordering. Handover due Thu 10 Dec. On time."),
+            (str(done.id), "Done", "Done. Handed over 16 Sep 2026."),
+        ]
+        first = body["jobs"][0]
+        assert (first["stage"], first["stage_label"], first["handover_day"]) == (
+            "on_site",
+            "On site",
+            "2026-11-02",
+        )
+        assert (first["late"], first["days_late"], first["over_budget"], first["done"]) == (
+            True,
+            2,
+            True,
+            False,
+        )
+        assert (first["client_name"], first["site_address"]) == ("Northwind", "1 Sample Street")
+        assert first["link"] == f"/ops/jobs?job={late.id}"
+        one = (await browser.get(f"{CLIENT_JOBS}/by-deal/901")).json()
+        assert [found["id"] for found in one["jobs"]] == [str(late.id)]
+        # A deal with no job, a deal whose job was deleted, and a company with none.
+        for path in ("by-deal/999", "by-deal/903", "by-company/999"):
+            assert (await browser.get(f"{CLIENT_JOBS}/{path}")).json() == {
+                "jobs": [],
+                "total": 0,
+                "can_see": True,
+            }
+        assert (await browser.get(f"{CLIENT_JOBS}/by-deal/a%20b")).status_code == 422
+    async with as_person(world, "veena") as viewer:  # a Viewer with the tick can look
+        assert (await viewer.get(f"{CLIENT_JOBS}/by-company/301")).json()["total"] == 3
+    # Without the Ops tick: an empty answer, never an error, so the page shows no jobs.
+    async with as_person(world, "sammy") as browser:
+        for path in ("by-company/301", "by-deal/901"):
+            answer = await browser.get(f"{CLIENT_JOBS}/{path}")
+            assert (answer.status_code, answer.json()) == (200, NOBODY), path
+    async with world.browser() as stranger:
+        assert (await stranger.get(f"{CLIENT_JOBS}/by-company/301")).status_code == 401
+    # With Ops switched off, nobody sees jobs.
+    world.app.state.apps = [spec for spec in world.app.state.apps if spec.name != "ops"]
+    async with as_person(world, "alkhair") as browser:
+        assert (await browser.get(f"{CLIENT_JOBS}/by-company/301")).json() == NOBODY
+
+
+# --- Today ----------------------------------------------------------------------------------------
+
+
+async def todays(world: World, user: User | None) -> list[TodayItemOut]:
+    """Today's items from every loaded project, as Today's route gathers them."""
+
+    def may(tick: str) -> bool:
+        if user is None or is_admin(user.role):
+            return True
+        return tick in effective_features(user.role, user.features)
+
+    async with world.factory() as db:
+        ask = TodayAsk(user=user, now=world.clock.now, may=may)
+        found = await today_items.gather(db, world.app.state.apps, ask)
+    return [item for item in found if item.app == "ops"]
+
+
+async def user_of(world: World, login: str) -> User:
+    people: list[User] = await all_rows(world, User)
+    return next(user for user in people if user.username == login)
+
+
+async def test_today_shows_a_project_manager_their_handovers_and_old_variations(
+    world: World, boss: User, caplog: pytest.LogCaptureFixture
+) -> None:
+    jobs = await seeded(world)
+    jones, patty = await user_of(world, "jones"), await user_of(world, "patty")
+    # Jones runs Sample Bakery (due Mon 9 Nov) and Northwind (due 23 Dec: not this week).
+    with caplog.at_level(logging.WARNING, logger="core.today_items"):
+        mine = await todays(world, jones)
+    # No item broke Today's rules, and no read failed.
+    assert [found for found in caplog.records if found.name == "core.today_items"] == []
+    assert [(item.title, item.place, item.line) for item in mine] == [
+        ("Handover Mon: Sample Bakery", "next_up", "Mon 9 Nov. 0% done, at Handover.")
+    ]
+    (handover,) = mine
+    assert handover.id == f"ops:handover:{jobs['Sample Bakery'].id}"
+    assert (handover.kind, handover.app) == ("job_handover", "ops")
+    assert handover.link == f"/ops/jobs?job={jobs['Sample Bakery'].id}"
+    assert handover.due_at is not None
+    assert handover.due_at.isoformat() == "2026-11-09T06:00:00+00:00"  # 5 pm in Melbourne
+
+    # Patty runs Sample Freight: its variation of A$7,000 has waited 15 days, past the 14 set
+    # in Admin. Its handover was yesterday, so it isn't "this week" any more.
+    theirs = await todays(world, patty)
+    assert [(item.title, item.place, item.line) for item in theirs] == [
+        ("Variation waiting 15 days: Sample Freight", "waiting", "A$7,000, sent 20 Oct 2026.")
+    ]
+    assert theirs[0].link == f"/ops/jobs?job={jobs['Sample Freight'].id}"
+    assert (theirs[0].kind, theirs[0].due_at) == ("variation_waiting", None)
+
+    # Nobody else's: the Platform admin runs no job, and sign-in off has no "me".
+    assert await todays(world, boss) == []
+    assert await todays(world, None) == []
+
+
+async def test_todays_items_follow_the_tick_the_role_and_the_setting(
+    world: World, boss: User
+) -> None:
+    jones = await person(world, "jones", ["ops.jobs"])
+    await add(
+        world,
+        *(
+            job(
+                f"Sample Company {n}",
+                manager_id=jones.id,
+                stage="on_site",
+                agreed_handover=date(2026, 11, 4 + n),
+            )
+            for n in range(8)
+        ),
+    )
+    late = job("Northwind", manager_id=jones.id, stage="on_site", agreed_handover=date(2026, 9, 1))
+    done = job(
+        "Sample Vets",
+        manager_id=jones.id,
+        stage="done",
+        agreed_handover=date(2026, 11, 5),
+        handed_over_on=date(2026, 11, 3),
+    )
+    await add(world, late, done)
+    await add(
+        world,
+        variation(late.id, 100_000, date(2026, 10, 21)),  # 14 days: old enough
+        variation(late.id, 200_000, date(2026, 10, 22)),  # 13 days: not yet
+        variation(late.id, 300_000, date(2026, 9, 1), "approved"),
+        variation(done.id, 400_000, date(2026, 10, 1)),  # a Done job's still waits: 34 days
+    )
+    mine = await todays(world, jones)
+    # 7 handovers fall in the 7 days from today (4 to 10 Nov); the 8th is on the 11th. A late
+    # job with no day this week and a Done job have none. At most 5 items in all: the first 3
+    # handovers, then the old variations, the oldest first.
+    assert [(item.place, item.title) for item in mine] == [
+        ("next_up", "Handover Wed: Sample Company 0"),
+        ("next_up", "Handover Thu: Sample Company 1"),
+        ("next_up", "Handover Fri: Sample Company 2"),
+        ("waiting", "Variation waiting 34 days: Sample Vets"),
+        ("waiting", "Variation waiting 14 days: Northwind"),
+    ]
+    # Without the tick, or as a Viewer, the same person gets none.
+    async with world.factory() as db:
+        user = await db.get(User, jones.id)
+        assert user is not None
+        user.features = ["companies.companies"]
+        await db.commit()
+    assert await todays(world, await user_of(world, "jones")) == []
+    async with world.factory() as db:
+        user = await db.get(User, jones.id)
+        assert user is not None
+        user.features = ["ops.jobs"]
+        user.role = "viewer"
+        await db.commit()
+    assert await todays(world, await user_of(world, "jones")) == []

@@ -14,7 +14,8 @@ which deals need a push?" For Sales reps every day, and Levi on Mondays.
 - **A deal's row** says what it needs, the first that applies (`need_of`): its close date passed
   (Move the date, Draft a nudge), gone quiet (Draft a nudge, Set a reminder), a proposal asked for
   (Send the proposal), a proposal in with no contact for a week (Draft a follow-up), or won in the
-  last 7 days (Hand over to Ops). Any other deal has no button yet.
+  last 7 days in the Sales Pipeline (Hand over to Ops: its job in Ops opens, made if it has none,
+  PLAN-V35 T4-4). Any other deal has no button yet.
 - **Do next**: at most 8 deals, taken in turn from five lists, each the most urgent first: close
   date passed (the longest first), gone quiet (the biggest first), a proposal asked for (the
   oldest ask first), a proposal to follow up (the longest without contact first), and won lately
@@ -80,6 +81,7 @@ from apps.dashboards.words import (
     short_day,
 )
 from core.config import Settings
+from core.hubspot.deal_stages import is_main_pipeline
 
 TITLE: Final = "Sales pipeline"
 QUESTION: Final = "Will we hit this quarter's sales target, and which deals need a push?"
@@ -231,7 +233,9 @@ def _actions(index: SalesIndex, deal: SalesDeal, need: Need | None, name: str) -
             action("set_reminder", reminder("todo", f"Follow up with {name}", now)),
         ]
     if need == "won":
-        return [action("hand_over", reminder("todo", f"Hand over {deal.name} to Ops", now))]
+        # Its job in Ops, found or made. Only a Sales Pipeline deal makes a job (PLAN-V35 choice
+        # 26): a signed whale is moved there as a new deal, and that one is handed over.
+        return [action("hand_over")] if is_main_pipeline(deal.pipeline) else []
     return []
 
 

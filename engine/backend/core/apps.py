@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from core.data.edits import Editable
     from core.data.spec import DataTable
     from core.health.outlook import OutlookReader
+    from core.job_lines import JobLines
     from core.runs.schemas import RunOut
     from core.runs.types import RunKind
     from core.schedules.jobs import JobSpec
@@ -159,6 +160,10 @@ class AppSpec:
     # with (the app, a session, the meeting). Companies starts the pre-read's draft there and
     # answers its id. A failure is logged and never changes the booking.
     meeting_booked: "OnMeetingBooked | None" = None
+    # PLAN-V35 T4-4: the jobs it keeps, as rows for the other tabs' pages (core/job_lines.py): a
+    # won deal's job on the deal's page, and a company's jobs on the company's page, only for
+    # someone with its jobs tick. Ops gives it. It reads its own tables only.
+    job_lines: "JobLines | None" = None
 
 
 def load_apps(names: Sequence[str]) -> list[AppSpec]:

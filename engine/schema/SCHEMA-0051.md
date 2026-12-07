@@ -1,13 +1,13 @@
 # Database schema 0051
 
-Migration `0051_v35_calendar`, the newest one applied to the database `leadfinder_dev_c`.
+Migration `0051_v35_calendar`, the newest one applied to the database `leadfinder`.
 
-- **Tables:** 54 in 4 schemas (`core`, `lead_finder`, `calendar`, `companies`).
-- **Links:** 38 foreign keys and 18 soft links.
+- **Tables:** 58 in 5 schemas (`core`, `lead_finder`, `calendar`, `companies`, `ops`).
+- **Links:** 46 foreign keys and 18 soft links.
 - **Extensions:** `vector`.
 - **Made by** `engine/backend/scripts/schema_map.py` from the live database. Don't edit it by hand. Run the script after every migration. `--check` says whether this file is out of date.
 
-## Changes since 0046
+## Changes since 0049
 
 - New table `calendar.bookings` (30 columns).
 - New table `calendar.connections` (17 columns).
@@ -57,6 +57,14 @@ erDiagram
     core_users |o--o{ core_runs : "reset_by"
     core_users |o--o{ core_runs : "deleted_by"
     core_users |o--o{ core_contact_clicks : "user_id"
+    core_users |o--o{ ops_jobs : "manager_id"
+    core_users |o--o{ ops_jobs : "created_by"
+    core_users |o--o{ ops_jobs : "deleted_by"
+    ops_jobs ||--o{ ops_variations : "job_id"
+    core_users |o--o{ ops_variations : "created_by"
+    ops_jobs ||--o{ ops_job_changes : "job_id"
+    core_users |o--o{ ops_job_changes : "changed_by"
+    core_users |o--o{ ops_csv_layouts : "saved_by"
     core_users |o--o{ calendar_bookings : "user_id"
     core_users ||--o{ calendar_connections : "user_id"
     core_hubspot_companies |o..o{ lead_finder_leads : "hubspot_id (soft)"
@@ -913,6 +921,58 @@ erDiagram
         integer tool_calls
         integer reconnects
         numeric cost_usd
+    }
+    ops_csv_layouts {
+        varchar header_hash PK
+        jsonb columns
+        uuid saved_by FK
+        timestamptz saved_at
+    }
+    ops_job_changes {
+        uuid id PK
+        uuid job_id FK
+        uuid changed_by FK
+        timestamptz changed_at
+        varchar field
+        text from_value
+        text to_value
+    }
+    ops_jobs {
+        uuid id PK
+        varchar client_name
+        varchar hubspot_company_id
+        varchar hubspot_deal_id
+        varchar deal_name
+        text site_address
+        uuid manager_id FK
+        varchar stage
+        date start_on
+        date agreed_handover
+        date expected_handover
+        date handed_over_on
+        bigint budget_cents
+        bigint spent_cents
+        smallint percent_done
+        text note
+        varchar source
+        integer version
+        uuid created_by FK
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+        uuid deleted_by FK
+    }
+    ops_variations {
+        uuid id PK
+        uuid job_id FK
+        text description
+        bigint amount_cents
+        date sent_on
+        varchar status
+        date decided_on
+        uuid created_by FK
+        timestamptz created_at
+        timestamptz updated_at
     }
 ```
 
@@ -2533,3 +2593,132 @@ One row for each live voice talk (PLAN-V28): who, when, its status and why it en
 - `ck_voice_sessions_handle_cleared`: ((((status) <> 'ended') OR (resume_handle IS NULL)))
 - `ck_voice_sessions_service`: (((service) = ANY ((ARRAY['gemini_api', 'agent_platform']))))
 - `ck_voice_sessions_status`: (((status) = ANY ((ARRAY['ready', 'open', 'dropped', 'ended']))))
+
+## Tables in ops
+
+
+
+### ops.csv_layouts
+
+Which column of the old tool's jobs file is which (PLAN-V35), kept by the hash of the file's header, so the same header loads in one step next time.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `header_hash` | varchar(64) | no | PK |  |
+| `columns` | jsonb | no |  |  |
+| `saved_by` | uuid | yes | FK -> core.users.id (set null) |  |
+| `saved_at` | timestamptz | no |  |  |
+
+**Checks**
+
+- `ck_csv_layouts_header_hash`: (((header_hash) ~ '^[0-9a-f]{64}$'))
+
+### ops.job_changes
+
+A job's history (PLAN-V35): who changed what and when, with the value before and after as text. The stage's moves, the handover dates, the budget, the project manager, and when it was added, deleted or brought back.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `id` | uuid | no | PK |  |
+| `job_id` | uuid | no | FK -> ops.jobs.id (cascade) |  |
+| `changed_by` | uuid | yes | FK -> core.users.id (set null) |  |
+| `changed_at` | timestamptz | no |  |  |
+| `field` | varchar(32) | no |  |  |
+| `from_value` | text | yes |  |  |
+| `to_value` | text | yes |  |  |
+
+**Indexes**
+
+- `ix_job_changes_changed_by`: btree (changed_by)
+- `ix_job_changes_job_id_changed_at`: btree (job_id, changed_at)
+
+**Checks**
+
+- `ck_job_changes_field`: (((field) = ANY ((ARRAY['created', 'stage', 'agreed_handover', 'expected_handover', 'budget_cents', 'manager', 'deleted', 'restored']))))
+- `ck_job_changes_stage_values`: ((((field) <> 'stage') OR ((from_value IS NOT NULL) AND (to_value IS NOT NULL) AND (from_value = ANY (ARRAY['design_approvals', 'ordering', 'on_site', 'handover', 'done'])) AND (to_value = ANY (ARRAY['design_approvals', 'ordering', 'on_site', 'handover', 'done'])) AND (from_value <> to_value))))
+
+### ops.jobs
+
+One fit-out after its deal is won (PLAN-V35): the client (the HubSpot company's id as our copy keeps it, and its name), the deal (one deal makes one job, deleted or not), the site, the project manager, the stage, the start and handover dates, the budget and what is spent in whole cents, how much is done, a note, where it came from (a won deal, by hand or the old tool's file), a version that goes up at every change, and a soft delete. No email address or phone number.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `id` | uuid | no | PK |  |
+| `client_name` | varchar(300) | no |  |  |
+| `hubspot_company_id` | varchar(32) | yes |  |  |
+| `hubspot_deal_id` | varchar(32) | yes |  |  |
+| `deal_name` | varchar(300) | yes |  |  |
+| `site_address` | text | no |  |  |
+| `manager_id` | uuid | yes | FK -> core.users.id (set null) |  |
+| `stage` | varchar(24) | no |  |  |
+| `start_on` | date | yes |  |  |
+| `agreed_handover` | date | yes |  |  |
+| `expected_handover` | date | yes |  |  |
+| `handed_over_on` | date | yes |  |  |
+| `budget_cents` | bigint | yes |  |  |
+| `spent_cents` | bigint | no |  |  |
+| `percent_done` | smallint | no |  |  |
+| `note` | text | no |  |  |
+| `source` | varchar(16) | no |  |  |
+| `version` | integer | no |  |  |
+| `created_by` | uuid | yes | FK -> core.users.id (set null) |  |
+| `created_at` | timestamptz | no |  |  |
+| `updated_at` | timestamptz | no |  |  |
+| `deleted_at` | timestamptz | yes |  |  |
+| `deleted_by` | uuid | yes | FK -> core.users.id (set null) |  |
+
+**Indexes**
+
+- `ix_jobs_created_at`: btree (created_at)
+- `ix_jobs_hubspot_company_id`: btree (hubspot_company_id)
+- `ix_jobs_manager_id`: btree (manager_id)
+- `ix_jobs_stage`: btree (stage)
+- `uq_jobs_csv_client_site`: unique btree (lower((client_name)::text), lower(btrim(site_address))) WHERE ((source)::text = 'csv'::text)
+- `uq_jobs_hubspot_deal_id`: unique btree (hubspot_deal_id) WHERE (hubspot_deal_id IS NOT NULL)
+
+**Checks**
+
+- `ck_jobs_agreed_after_start`: (((start_on IS NULL) OR (agreed_handover IS NULL) OR (agreed_handover >= start_on)))
+- `ck_jobs_budget_cents`: (((budget_cents IS NULL) OR ((budget_cents >= 0) AND (budget_cents <= '100000000000'))))
+- `ck_jobs_client_name`: ((((client_name) = btrim((client_name))) AND ((char_length((client_name)) >= 1) AND (char_length((client_name)) <= 300))))
+- `ck_jobs_deal_source`: ((((source) <> 'deal') OR (hubspot_deal_id IS NOT NULL)))
+- `ck_jobs_deleted`: (((deleted_by IS NULL) OR (deleted_at IS NOT NULL)))
+- `ck_jobs_expected_after_start`: (((start_on IS NULL) OR (expected_handover IS NULL) OR (expected_handover >= start_on)))
+- `ck_jobs_handed_over`: (((handed_over_on IS NULL) OR ((stage) = 'done')))
+- `ck_jobs_note`: ((char_length(note) <= 4000))
+- `ck_jobs_percent_done`: (((percent_done >= 0) AND (percent_done <= 100)))
+- `ck_jobs_site_address`: ((char_length(site_address) <= 500))
+- `ck_jobs_source`: (((source) = ANY ((ARRAY['deal', 'hand', 'csv']))))
+- `ck_jobs_spent_cents`: (((spent_cents >= 0) AND (spent_cents <= '100000000000')))
+- `ck_jobs_stage`: (((stage) = ANY ((ARRAY['design_approvals', 'ordering', 'on_site', 'handover', 'done']))))
+- `ck_jobs_version`: ((version >= 1))
+
+### ops.variations
+
+A job's changes the client must approve (PLAN-V35): what, the amount in cents (a credit is below zero), the day sent, waiting, approved or declined, and the day decided.
+
+| Column | Type | Null | Key | Note |
+|---|---|---|---|---|
+| `id` | uuid | no | PK |  |
+| `job_id` | uuid | no | FK -> ops.jobs.id (cascade) |  |
+| `description` | text | no |  |  |
+| `amount_cents` | bigint | no |  |  |
+| `sent_on` | date | no |  |  |
+| `status` | varchar(16) | no |  |  |
+| `decided_on` | date | yes |  |  |
+| `created_by` | uuid | yes | FK -> core.users.id (set null) |  |
+| `created_at` | timestamptz | no |  |  |
+| `updated_at` | timestamptz | no |  |  |
+
+**Indexes**
+
+- `ix_variations_job_id`: btree (job_id)
+- `ix_variations_status_sent_on`: btree (status, sent_on)
+
+**Checks**
+
+- `ck_variations_amount_cents`: (((amount_cents >= '-100000000000') AND (amount_cents <= '100000000000')))
+- `ck_variations_decided`: ((((status) = 'waiting') = (decided_on IS NULL)))
+- `ck_variations_decided_after_sent`: (((decided_on IS NULL) OR (decided_on >= sent_on)))
+- `ck_variations_description`: (((description = btrim(description)) AND ((char_length(description) >= 1) AND (char_length(description) <= 1000))))
+- `ck_variations_status`: (((status) = ANY ((ARRAY['waiting', 'approved', 'declined']))))

@@ -91,6 +91,10 @@ for _key in ("MS_TENANT_ID", "MS_CLIENT_ID", "MS_CLIENT_SECRET", "CALENDAR_TOKEN
 get_settings.cache_clear()
 
 TEST_TABLES = (
+    "ops.csv_layouts",  # PLAN-V35 T4-1
+    "ops.job_changes",
+    "ops.variations",
+    "ops.jobs",
     "calendar.bookings",  # PLAN-V35 T6-1
     "calendar.connections",
     "companies.account_scans",  # PLAN-V29 T4-1

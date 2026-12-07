@@ -605,7 +605,7 @@
         "description": "One button on a row. The first is the main one.",
         "properties": {
           "action": {
-            "description": "draft_follow_up: an Assistant card for a follow-up (on a deal's row, about the deal, `deal`). draft_pre_read: the meeting's pre-read (`meeting_id`). open_deal: the company in HubSpot, to open a deal there. call_now: call prep. set_reminder: a HubSpot task (`reminder`). draft_nudge: an Assistant card for a nudge about a deal that has gone quiet or is late. send_proposal: an Assistant card to send the proposal the client asked for. move_date: the deal's page on the Deals tab, where its close date can be moved in HubSpot. hand_over: a HubSpot task to hand a won deal over to Ops (`reminder`), for the person to pick who and confirm",
+            "description": "draft_follow_up: an Assistant card for a follow-up (on a deal's row, about the deal, `deal`). draft_pre_read: the meeting's pre-read (`meeting_id`). open_deal: the company in HubSpot, to open a deal there. call_now: call prep. set_reminder: a HubSpot task (`reminder`). draft_nudge: an Assistant card for a nudge about a deal that has gone quiet or is late. send_proposal: an Assistant card to send the proposal the client asked for. move_date: the deal's page on the Deals tab, where its close date can be moved in HubSpot. hand_over: the won deal's job in Ops: POST /ops/jobs/from-deal/{deal_id} finds it or makes it, then its page opens (/ops/jobs?job=<id>). Only on a won Sales Pipeline deal, for someone with the Ops tick who isn't a Viewer. Nothing goes to HubSpot",
             "enum": [
               "draft_follow_up",
               "draft_pre_read",
@@ -636,7 +636,7 @@
                 "type": "null"
               }
             ],
-            "description": "Only for set_reminder and hand_over"
+            "description": "Only for set_reminder"
           }
         },
         "required": [
@@ -3438,7 +3438,7 @@
         "description": "One bar, and the list behind it.",
         "properties": {
           "key": {
-            "description": "A HubSpot owner's id, or a week's last day",
+            "description": "A HubSpot owner's id, a week's last day, or a job stage's key",
             "title": "Key",
             "type": "string"
           },
@@ -3448,6 +3448,21 @@
             ],
             "title": "Label",
             "type": "string"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Ops report's bars (PLAN-V35 T4-4): the page of this app that lists what the bar counts, like the Jobs list at that stage. A click on the bar opens it, and it has no `rows`. Empty on every other bar",
+            "examples": [
+              "/ops/jobs?stage=on_site"
+            ],
+            "title": "Link"
           },
           "rows": {
             "description": "The click list: the first meetings this bar counts, at most 25, those with no deal yet first, the oldest first",
@@ -3867,6 +3882,58 @@
           "file"
         ],
         "title": "Body_import_export",
+        "type": "object"
+      },
+      "Body_load_csv": {
+        "properties": {
+          "columns": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Columns"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_load_csv",
+        "type": "object"
+      },
+      "Body_preview_csv": {
+        "properties": {
+          "columns": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Columns"
+          },
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_preview_csv",
         "type": "object"
       },
       "BoosterFound": {
@@ -7152,7 +7219,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its own page in Contour when it isn't in HubSpot yet, like /leads/<id> for a lead the Lead Finder found: the row's name opens it. Empty for a HubSpot company",
+            "description": "Its own page in Contour when it isn't in HubSpot yet, like /leads/<id> for a lead the Lead Finder found: the row's name opens it. On the Ops report's rows: the job's own page, /ops/jobs?job=<id>. Empty for a HubSpot company on any other row",
             "examples": [
               "/leads/3f2b9c1d-0000-4000-8000-000000000000"
             ],
@@ -8919,13 +8986,14 @@
             "$ref": "#/components/schemas/AnswerOut"
           },
           "charts": {
-            "description": "The main chart first, then the side chart. None on the Overview",
+            "description": "The main chart first, then the side chart. None on the Overview. The Ops report's are `bars` (open jobs by stage) and `progress` (budget used against work done)",
             "items": {
               "discriminator": {
                 "mapping": {
                   "bars": "#/components/schemas/BarsChart",
                   "funnel": "#/components/schemas/FunnelChart",
                   "pace": "#/components/schemas/PaceChart",
+                  "progress": "#/components/schemas/ProgressChart",
                   "stages": "#/components/schemas/StagesChart"
                 },
                 "propertyName": "kind"
@@ -8942,6 +9010,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/StagesChart"
+                },
+                {
+                  "$ref": "#/components/schemas/ProgressChart"
                 }
               ]
             },
@@ -8966,7 +9037,8 @@
             "enum": [
               "overview",
               "bd",
-              "sales"
+              "sales",
+              "ops"
             ],
             "title": "Key",
             "type": "string"
@@ -9090,7 +9162,7 @@
             "title": "Just Me Note"
           },
           "modules": {
-            "description": "Overview first, then BD pipeline, then Sales pipeline: only the built ones this person has the tick for. One: no switcher. Two or more: a switcher. None: nothing is open to this person yet",
+            "description": "Overview first, then BD pipeline, Sales pipeline and Ops: only the built ones this person has the tick for. One: no switcher. Two or more: a switcher. None: nothing is open to this person yet",
             "items": {
               "$ref": "#/components/schemas/ModuleOut"
             },
@@ -9103,7 +9175,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "ops"
                 ],
                 "type": "string"
               },
@@ -9129,7 +9202,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "ops"
                 ],
                 "type": "string"
               },
@@ -12806,6 +12880,25 @@
         "title": "FreeTimesOut",
         "type": "object"
       },
+      "FromDealOut": {
+        "description": "A deal's job, found or made.",
+        "properties": {
+          "job": {
+            "$ref": "#/components/schemas/JobOut"
+          },
+          "made": {
+            "description": "True: the job was made just now. False: it was there",
+            "title": "Made",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "job",
+          "made"
+        ],
+        "title": "FromDealOut",
+        "type": "object"
+      },
       "FundingRule": {
         "additionalProperties": false,
         "description": "A capital raise (PLAN-V30 T2-4): a funding round of one of these kinds (whole words, like\n\"series b\" or \"private equity\"), announced in the last `triggers.recent_months`, adds `sign`\n(a growth sign the searches also look for) and the card's `booster` (can pay).",
@@ -14451,6 +14544,1659 @@
         "title": "Item",
         "type": "object"
       },
+      "JobChangeOut": {
+        "description": "One line of a job's history.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who changed it. Empty: the daily job, or an account that is gone"
+          },
+          "field": {
+            "description": "created, stage, agreed_handover, expected_handover, budget_cents, manager, deleted or restored",
+            "title": "Field",
+            "type": "string"
+          },
+          "from_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value before, as saved",
+            "title": "From Value"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "line": {
+            "description": "The change in plain words, ready to show",
+            "examples": [
+              "Stage: Ordering to On site"
+            ],
+            "title": "Line",
+            "type": "string"
+          },
+          "to_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value after, as saved",
+            "title": "To Value"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "by",
+          "field",
+          "from_value",
+          "to_value",
+          "line"
+        ],
+        "title": "JobChangeOut",
+        "type": "object"
+      },
+      "JobClientOut": {
+        "description": "A HubSpot company from our copy, to pick as a job's client.",
+        "properties": {
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Melbourne"
+            ],
+            "title": "City"
+          },
+          "hubspot_company_id": {
+            "examples": [
+              "301"
+            ],
+            "title": "Hubspot Company Id",
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hubspot_company_id",
+          "name",
+          "city"
+        ],
+        "title": "JobClientOut",
+        "type": "object"
+      },
+      "JobClientsOut": {
+        "properties": {
+          "clients": {
+            "description": "At most 20, names that start with it first",
+            "items": {
+              "$ref": "#/components/schemas/JobClientOut"
+            },
+            "title": "Clients",
+            "type": "array"
+          }
+        },
+        "required": [
+          "clients"
+        ],
+        "title": "JobClientsOut",
+        "type": "object"
+      },
+      "JobCsvLoadOut": {
+        "description": "What the load did. The rows that could be read are loaded; the others are listed.",
+        "properties": {
+          "already_loaded": {
+            "description": "Rows left out: their job was there already",
+            "title": "Already Loaded",
+            "type": "integer"
+          },
+          "loaded": {
+            "description": "New jobs made",
+            "title": "Loaded",
+            "type": "integer"
+          },
+          "problems": {
+            "description": "Rows that couldn't be read, at most 200",
+            "items": {
+              "$ref": "#/components/schemas/JobCsvProblem"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "problems_total": {
+            "title": "Problems Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "loaded",
+          "already_loaded",
+          "problems",
+          "problems_total"
+        ],
+        "title": "JobCsvLoadOut",
+        "type": "object"
+      },
+      "JobCsvPreviewOut": {
+        "description": "What the file would load, before anything is saved.",
+        "properties": {
+          "already_loaded": {
+            "description": "Rows whose job is there already",
+            "title": "Already Loaded",
+            "type": "integer"
+          },
+          "columns": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Which column is which, as it would be used: my choice, else the one remembered for this header, else a guess from the column names. Keys: client, site, stage, manager, start_on, agreed_handover, expected_handover, budget, spent, percent_done, note",
+            "title": "Columns",
+            "type": "object"
+          },
+          "header": {
+            "description": "The file's column names, in order",
+            "items": {
+              "type": "string"
+            },
+            "title": "Header",
+            "type": "array"
+          },
+          "needs_columns": {
+            "description": "No column is picked for the client yet: ask which column is which",
+            "title": "Needs Columns",
+            "type": "boolean"
+          },
+          "problems": {
+            "description": "Rows that can't be read, at most 200",
+            "items": {
+              "$ref": "#/components/schemas/JobCsvProblem"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "problems_total": {
+            "title": "Problems Total",
+            "type": "integer"
+          },
+          "ready": {
+            "description": "Rows that would load as new jobs",
+            "title": "Ready",
+            "type": "integer"
+          },
+          "remembered": {
+            "description": "The choice was kept from an earlier load of this header",
+            "title": "Remembered",
+            "type": "boolean"
+          },
+          "rows": {
+            "description": "Rows in the file, the header not counted",
+            "title": "Rows",
+            "type": "integer"
+          },
+          "sample": {
+            "description": "The first 20 rows that can be read",
+            "items": {
+              "$ref": "#/components/schemas/JobCsvRow"
+            },
+            "title": "Sample",
+            "type": "array"
+          }
+        },
+        "required": [
+          "header",
+          "columns",
+          "remembered",
+          "needs_columns",
+          "rows",
+          "ready",
+          "already_loaded",
+          "problems",
+          "problems_total",
+          "sample"
+        ],
+        "title": "JobCsvPreviewOut",
+        "type": "object"
+      },
+      "JobCsvProblem": {
+        "description": "A row of the file that can't be loaded, and why.",
+        "properties": {
+          "reason": {
+            "examples": [
+              "The agreed handover '31/02/2027' isn't a date."
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "row": {
+            "description": "The row's number in the file: the header is row 1",
+            "title": "Row",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "row",
+          "reason"
+        ],
+        "title": "JobCsvProblem",
+        "type": "object"
+      },
+      "JobCsvRow": {
+        "description": "A row of the file as it would load.",
+        "properties": {
+          "agreed_handover": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agreed Handover"
+          },
+          "already_loaded": {
+            "description": "A job with the same client and site is there already: it won't load again",
+            "title": "Already Loaded",
+            "type": "boolean"
+          },
+          "budget_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Cents"
+          },
+          "client_name": {
+            "title": "Client Name",
+            "type": "string"
+          },
+          "expected_handover": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Handover"
+          },
+          "manager": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "percent_done": {
+            "title": "Percent Done",
+            "type": "integer"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          },
+          "site_address": {
+            "title": "Site Address",
+            "type": "string"
+          },
+          "spent_cents": {
+            "title": "Spent Cents",
+            "type": "integer"
+          },
+          "stage": {
+            "enum": [
+              "design_approvals",
+              "ordering",
+              "on_site",
+              "handover",
+              "done"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "stage_label": {
+            "title": "Stage Label",
+            "type": "string"
+          },
+          "start_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start On"
+          }
+        },
+        "required": [
+          "row",
+          "client_name",
+          "site_address",
+          "stage",
+          "stage_label",
+          "manager",
+          "start_on",
+          "agreed_handover",
+          "expected_handover",
+          "budget_cents",
+          "spent_cents",
+          "percent_done",
+          "already_loaded"
+        ],
+        "title": "JobCsvRow",
+        "type": "object"
+      },
+      "JobEdit": {
+        "additionalProperties": false,
+        "description": "A change to a job. Only the fields sent change. The stage has its own route.",
+        "properties": {
+          "agreed_handover": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agreed Handover"
+          },
+          "budget_cents": {
+            "anyOf": [
+              {
+                "maximum": 100000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Cents"
+          },
+          "client_name": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Name"
+          },
+          "expected_handover": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Handover"
+          },
+          "hubspot_company_id": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]{1,32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null (sent) takes the HubSpot company off the job",
+            "title": "Hubspot Company Id"
+          },
+          "manager_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null (sent): nobody",
+            "title": "Manager Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "percent_done": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent Done"
+          },
+          "site_address": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Address"
+          },
+          "spent_cents": {
+            "anyOf": [
+              {
+                "maximum": 100000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spent Cents"
+          },
+          "start_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start On"
+          },
+          "version": {
+            "description": "The job's `version` as I read it. A change made from an older copy is refused (409 `job_changed`), so it never undoes someone else's",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "JobEdit",
+        "type": "object"
+      },
+      "JobIn": {
+        "additionalProperties": false,
+        "description": "A job added by hand.",
+        "properties": {
+          "agreed_handover": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agreed Handover"
+          },
+          "budget_cents": {
+            "anyOf": [
+              {
+                "maximum": 100000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Cents"
+          },
+          "client_name": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client's name, typed. Left out with `hubspot_company_id`: our copy's name is used",
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Client Name"
+          },
+          "expected_handover": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Handover"
+          },
+          "hubspot_company_id": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]{1,32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client picked from our HubSpot copy (`GET /ops/clients`)",
+            "title": "Hubspot Company Id"
+          },
+          "manager_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One of `GET /ops/managers`. Empty: nobody yet",
+            "title": "Manager Id"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 4000,
+            "pattern": "^[^\\x00]*$",
+            "title": "Note",
+            "type": "string"
+          },
+          "percent_done": {
+            "default": 0,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Percent Done",
+            "type": "integer"
+          },
+          "site_address": {
+            "default": "",
+            "maxLength": 500,
+            "pattern": "^[^\\x00]*$",
+            "title": "Site Address",
+            "type": "string"
+          },
+          "spent_cents": {
+            "default": 0,
+            "maximum": 100000000000.0,
+            "minimum": 0.0,
+            "title": "Spent Cents",
+            "type": "integer"
+          },
+          "stage": {
+            "default": "design_approvals",
+            "enum": [
+              "design_approvals",
+              "ordering",
+              "on_site",
+              "handover",
+              "done"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "start_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start On"
+          }
+        },
+        "title": "JobIn",
+        "type": "object"
+      },
+      "JobLineOut": {
+        "description": "One job, as a row on a deal's or a company's page.",
+        "properties": {
+          "client_name": {
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Client Name",
+            "type": "string"
+          },
+          "days_late": {
+            "title": "Days Late",
+            "type": "integer"
+          },
+          "done": {
+            "description": "The job is Done",
+            "title": "Done",
+            "type": "boolean"
+          },
+          "handover_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day it was handed over, else the expected day, else the agreed one",
+            "title": "Handover Day"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "late": {
+            "title": "Late",
+            "type": "boolean"
+          },
+          "line": {
+            "description": "The job in one line, ready to show",
+            "examples": [
+              "On site. Handover due Thu 10 Dec. On time."
+            ],
+            "title": "Line",
+            "type": "string"
+          },
+          "link": {
+            "description": "The job's own page",
+            "examples": [
+              "/ops/jobs?job=3f2b9c1d"
+            ],
+            "title": "Link",
+            "type": "string"
+          },
+          "over_budget": {
+            "title": "Over Budget",
+            "type": "boolean"
+          },
+          "site_address": {
+            "examples": [
+              "Level 3, 1 Sample Street, Melbourne"
+            ],
+            "title": "Site Address",
+            "type": "string"
+          },
+          "stage": {
+            "description": "design_approvals, ordering, on_site, handover or done",
+            "title": "Stage",
+            "type": "string"
+          },
+          "stage_label": {
+            "examples": [
+              "On site"
+            ],
+            "title": "Stage Label",
+            "type": "string"
+          },
+          "status_label": {
+            "description": "On time, Late or Done",
+            "examples": [
+              "On time"
+            ],
+            "title": "Status Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "client_name",
+          "site_address",
+          "stage",
+          "stage_label",
+          "done",
+          "handover_day",
+          "late",
+          "days_late",
+          "over_budget",
+          "status_label",
+          "line",
+          "link"
+        ],
+        "title": "JobLineOut",
+        "type": "object"
+      },
+      "JobLinesOut": {
+        "properties": {
+          "can_see": {
+            "description": "I have the tick that opens jobs. False: show nothing about jobs here, and no link to them",
+            "title": "Can See",
+            "type": "boolean"
+          },
+          "jobs": {
+            "description": "Open jobs first, the soonest handover first. At most 20. Never a deleted one",
+            "items": {
+              "$ref": "#/components/schemas/JobLineOut"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "total": {
+            "description": "How many there are in all",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "jobs",
+          "total",
+          "can_see"
+        ],
+        "title": "JobLinesOut",
+        "type": "object"
+      },
+      "JobOut": {
+        "description": "One job, with its note, its variations and its history.",
+        "properties": {
+          "agreed_handover": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The handover date agreed with the client",
+            "title": "Agreed Handover"
+          },
+          "approved_variations_cents": {
+            "description": "The approved variations added up, in cents (a credit lowers it)",
+            "title": "Approved Variations Cents",
+            "type": "integer"
+          },
+          "budget_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The budget, in cents. Empty: not known yet",
+            "title": "Budget Cents"
+          },
+          "budget_with_variations_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The budget with the approved variations: what `spent_cents` is held against",
+            "title": "Budget With Variations Cents"
+          },
+          "client_name": {
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Client Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "days_late": {
+            "description": "How many days late. 0 when on time",
+            "title": "Days Late",
+            "type": "integer"
+          },
+          "deal_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Northwind - Fitout"
+            ],
+            "title": "Deal Name"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Empty unless an admin asked for deleted jobs",
+            "title": "Deleted At"
+          },
+          "expected_handover": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When we now expect to hand over",
+            "title": "Expected Handover"
+          },
+          "handed_over_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day it moved to Done. Done jobs only",
+            "title": "Handed Over On"
+          },
+          "handover_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The handover day that counts: the day it was handed over, else the expected one, else the agreed one. Empty: the job has no date yet",
+            "title": "Handover Day"
+          },
+          "history": {
+            "description": "The newest first, at most 200",
+            "items": {
+              "$ref": "#/components/schemas/JobChangeOut"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "hubspot_company_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client's id in our HubSpot copy. Empty: the client was typed",
+            "title": "Hubspot Company Id"
+          },
+          "hubspot_deal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The won deal it came from. Empty: none",
+            "title": "Hubspot Deal Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "late": {
+            "description": "Late: an open job whose expected handover is after the agreed one, or whose agreed date has passed",
+            "title": "Late",
+            "type": "boolean"
+          },
+          "manager": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project manager. Empty: nobody yet"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "oldest_variation_sent_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the oldest waiting variation was sent. Empty: none waits",
+            "title": "Oldest Variation Sent On"
+          },
+          "on_time": {
+            "description": "On time: Done, or with no agreed date, or expected on or before the agreed date while that date hasn't passed. The opposite of `late`",
+            "title": "On Time",
+            "type": "boolean"
+          },
+          "over_budget": {
+            "description": "Spent is more than the budget with the approved variations",
+            "title": "Over Budget",
+            "type": "boolean"
+          },
+          "percent_done": {
+            "description": "How much of the work is done, 0 to 100",
+            "title": "Percent Done",
+            "type": "integer"
+          },
+          "site_address": {
+            "examples": [
+              "Level 3, 1 Sample Street, Melbourne"
+            ],
+            "title": "Site Address",
+            "type": "string"
+          },
+          "source": {
+            "description": "deal: a won deal. hand: added by hand. csv: the old tool",
+            "enum": [
+              "deal",
+              "hand",
+              "csv"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "spent_cents": {
+            "description": "Spent so far, in cents",
+            "title": "Spent Cents",
+            "type": "integer"
+          },
+          "stage": {
+            "enum": [
+              "design_approvals",
+              "ordering",
+              "on_site",
+              "handover",
+              "done"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "stage_label": {
+            "examples": [
+              "On site"
+            ],
+            "title": "Stage Label",
+            "type": "string"
+          },
+          "start_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start On"
+          },
+          "status_label": {
+            "description": "On time or Late, as on screen",
+            "examples": [
+              "On time"
+            ],
+            "title": "Status Label",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "variations": {
+            "description": "The newest sent first",
+            "items": {
+              "$ref": "#/components/schemas/VariationOut"
+            },
+            "title": "Variations",
+            "type": "array"
+          },
+          "variations_waiting": {
+            "description": "How many variations wait for the client",
+            "title": "Variations Waiting",
+            "type": "integer"
+          },
+          "variations_waiting_cents": {
+            "description": "Their amounts added up, in cents",
+            "title": "Variations Waiting Cents",
+            "type": "integer"
+          },
+          "version": {
+            "description": "Goes up by one at every change. Send it back with a change",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "client_name",
+          "hubspot_company_id",
+          "hubspot_deal_id",
+          "deal_name",
+          "site_address",
+          "manager",
+          "stage",
+          "stage_label",
+          "start_on",
+          "agreed_handover",
+          "expected_handover",
+          "handed_over_on",
+          "handover_day",
+          "budget_cents",
+          "approved_variations_cents",
+          "budget_with_variations_cents",
+          "spent_cents",
+          "percent_done",
+          "variations_waiting",
+          "variations_waiting_cents",
+          "oldest_variation_sent_on",
+          "on_time",
+          "late",
+          "days_late",
+          "status_label",
+          "over_budget",
+          "source",
+          "version",
+          "created_at",
+          "updated_at",
+          "deleted_at",
+          "note",
+          "variations",
+          "history"
+        ],
+        "title": "JobOut",
+        "type": "object"
+      },
+      "JobPeopleOut": {
+        "properties": {
+          "people": {
+            "description": "Who can be a project manager: everyone with the Ops tick who isn't a Viewer",
+            "items": {
+              "$ref": "#/components/schemas/JobPersonOut"
+            },
+            "title": "People",
+            "type": "array"
+          }
+        },
+        "required": [
+          "people"
+        ],
+        "title": "JobPeopleOut",
+        "type": "object"
+      },
+      "JobPersonOut": {
+        "description": "An account, by name: never an email address.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "examples": [
+              "Jo Sample"
+            ],
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "JobPersonOut",
+        "type": "object"
+      },
+      "JobRow": {
+        "description": "A job as the Jobs list shows it.",
+        "properties": {
+          "agreed_handover": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The handover date agreed with the client",
+            "title": "Agreed Handover"
+          },
+          "approved_variations_cents": {
+            "description": "The approved variations added up, in cents (a credit lowers it)",
+            "title": "Approved Variations Cents",
+            "type": "integer"
+          },
+          "budget_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The budget, in cents. Empty: not known yet",
+            "title": "Budget Cents"
+          },
+          "budget_with_variations_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The budget with the approved variations: what `spent_cents` is held against",
+            "title": "Budget With Variations Cents"
+          },
+          "client_name": {
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Client Name",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "days_late": {
+            "description": "How many days late. 0 when on time",
+            "title": "Days Late",
+            "type": "integer"
+          },
+          "deal_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "examples": [
+              "Northwind - Fitout"
+            ],
+            "title": "Deal Name"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Empty unless an admin asked for deleted jobs",
+            "title": "Deleted At"
+          },
+          "expected_handover": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When we now expect to hand over",
+            "title": "Expected Handover"
+          },
+          "handed_over_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day it moved to Done. Done jobs only",
+            "title": "Handed Over On"
+          },
+          "handover_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The handover day that counts: the day it was handed over, else the expected one, else the agreed one. Empty: the job has no date yet",
+            "title": "Handover Day"
+          },
+          "hubspot_company_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The client's id in our HubSpot copy. Empty: the client was typed",
+            "title": "Hubspot Company Id"
+          },
+          "hubspot_deal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The won deal it came from. Empty: none",
+            "title": "Hubspot Deal Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "late": {
+            "description": "Late: an open job whose expected handover is after the agreed one, or whose agreed date has passed",
+            "title": "Late",
+            "type": "boolean"
+          },
+          "manager": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project manager. Empty: nobody yet"
+          },
+          "oldest_variation_sent_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the oldest waiting variation was sent. Empty: none waits",
+            "title": "Oldest Variation Sent On"
+          },
+          "on_time": {
+            "description": "On time: Done, or with no agreed date, or expected on or before the agreed date while that date hasn't passed. The opposite of `late`",
+            "title": "On Time",
+            "type": "boolean"
+          },
+          "over_budget": {
+            "description": "Spent is more than the budget with the approved variations",
+            "title": "Over Budget",
+            "type": "boolean"
+          },
+          "percent_done": {
+            "description": "How much of the work is done, 0 to 100",
+            "title": "Percent Done",
+            "type": "integer"
+          },
+          "site_address": {
+            "examples": [
+              "Level 3, 1 Sample Street, Melbourne"
+            ],
+            "title": "Site Address",
+            "type": "string"
+          },
+          "source": {
+            "description": "deal: a won deal. hand: added by hand. csv: the old tool",
+            "enum": [
+              "deal",
+              "hand",
+              "csv"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "spent_cents": {
+            "description": "Spent so far, in cents",
+            "title": "Spent Cents",
+            "type": "integer"
+          },
+          "stage": {
+            "enum": [
+              "design_approvals",
+              "ordering",
+              "on_site",
+              "handover",
+              "done"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "stage_label": {
+            "examples": [
+              "On site"
+            ],
+            "title": "Stage Label",
+            "type": "string"
+          },
+          "start_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start On"
+          },
+          "status_label": {
+            "description": "On time or Late, as on screen",
+            "examples": [
+              "On time"
+            ],
+            "title": "Status Label",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "variations_waiting": {
+            "description": "How many variations wait for the client",
+            "title": "Variations Waiting",
+            "type": "integer"
+          },
+          "variations_waiting_cents": {
+            "description": "Their amounts added up, in cents",
+            "title": "Variations Waiting Cents",
+            "type": "integer"
+          },
+          "version": {
+            "description": "Goes up by one at every change. Send it back with a change",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "client_name",
+          "hubspot_company_id",
+          "hubspot_deal_id",
+          "deal_name",
+          "site_address",
+          "manager",
+          "stage",
+          "stage_label",
+          "start_on",
+          "agreed_handover",
+          "expected_handover",
+          "handed_over_on",
+          "handover_day",
+          "budget_cents",
+          "approved_variations_cents",
+          "budget_with_variations_cents",
+          "spent_cents",
+          "percent_done",
+          "variations_waiting",
+          "variations_waiting_cents",
+          "oldest_variation_sent_on",
+          "on_time",
+          "late",
+          "days_late",
+          "status_label",
+          "over_budget",
+          "source",
+          "version",
+          "created_at",
+          "updated_at",
+          "deleted_at"
+        ],
+        "title": "JobRow",
+        "type": "object"
+      },
+      "JobStageIn": {
+        "additionalProperties": false,
+        "description": "A job's move to another stage.",
+        "properties": {
+          "handed_over_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `done` only: the day it was handed over. Left out: today, in Melbourne. Never after today",
+            "title": "Handed Over On"
+          },
+          "stage": {
+            "enum": [
+              "design_approvals",
+              "ordering",
+              "on_site",
+              "handover",
+              "done"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "version": {
+            "description": "The job's `version` as I read it. A change made from an older copy is refused (409 `job_changed`), so it never undoes someone else's",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "stage"
+        ],
+        "title": "JobStageIn",
+        "type": "object"
+      },
+      "JobStageOut": {
+        "description": "One stage a job moves through.",
+        "properties": {
+          "key": {
+            "enum": [
+              "design_approvals",
+              "ordering",
+              "on_site",
+              "handover",
+              "done"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "description": "The words on screen",
+            "examples": [
+              "Design and approvals"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "open": {
+            "description": "A job at this stage is still open. False for Done only",
+            "title": "Open",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "open"
+        ],
+        "title": "JobStageOut",
+        "type": "object"
+      },
+      "JobStagesOut": {
+        "properties": {
+          "stages": {
+            "description": "In the order a job moves through them",
+            "items": {
+              "$ref": "#/components/schemas/JobStageOut"
+            },
+            "title": "Stages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stages"
+        ],
+        "title": "JobStagesOut",
+        "type": "object"
+      },
+      "JobsOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "description": "How many jobs match in all",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "JobsOut",
+        "type": "object"
+      },
       "KpiOut": {
         "description": "One KPI card (choice 4).",
         "properties": {
@@ -14497,6 +16243,21 @@
             "title": "Key",
             "type": "string"
           },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Ops report's cards (PLAN-V35 T4-4): the page of this app that lists what the number counts, with the same filter, like the Jobs list's late jobs. A click on the number opens it. Empty on every other card",
+            "examples": [
+              "/ops/jobs?open=true&over_budget=true"
+            ],
+            "title": "Link"
+          },
           "lit": {
             "description": "PLAN-V31 choice 31: the one number shown in the accent, the KPI furthest behind its pace or target, as a share of it. At most one on a page (the Overview's too); none when every KPI with a target is on track, or none has a target. A count with no target (like Deals gone quiet) is never lit: its Needs you mark shows it. False when left out",
             "title": "Lit",
@@ -14516,7 +16277,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "ops"
                 ],
                 "type": "string"
               },
@@ -19227,7 +20989,8 @@
             "enum": [
               "overview",
               "bd",
-              "sales"
+              "sales",
+              "ops"
             ],
             "title": "Key",
             "type": "string"
@@ -22263,6 +24026,157 @@
           "url"
         ],
         "title": "ProfileSign",
+        "type": "object"
+      },
+      "ProgressBar": {
+        "description": "One job on the progress chart: the share of its budget spent beside the share of the work\ndone.",
+        "properties": {
+          "ahead": {
+            "description": "The money is going faster than the work (`gap` above 0)",
+            "title": "Ahead",
+            "type": "boolean"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The job's site. Empty: none typed",
+            "examples": [
+              "Level 3, 1 Sample Street, Melbourne"
+            ],
+            "title": "Detail"
+          },
+          "gap": {
+            "description": "`spent_share` less `percent_done`, in points. Above zero: the money is going faster than the work",
+            "examples": [
+              "-5.8"
+            ],
+            "title": "Gap",
+            "type": "string"
+          },
+          "key": {
+            "description": "The job's id",
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "description": "The job's client",
+            "examples": [
+              "Northwind"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "line": {
+            "description": "The bar in words, ready to show",
+            "examples": [
+              "54% of the budget spent, 60% of the work done"
+            ],
+            "title": "Line",
+            "type": "string"
+          },
+          "link": {
+            "description": "The job's own page",
+            "examples": [
+              "/ops/jobs?job=3f2b9c1d"
+            ],
+            "title": "Link",
+            "type": "string"
+          },
+          "over_budget": {
+            "description": "Spent is more than the budget with variations",
+            "title": "Over Budget",
+            "type": "boolean"
+          },
+          "percent_done": {
+            "description": "The share of the work done, 0 to 100",
+            "title": "Percent Done",
+            "type": "integer"
+          },
+          "spent_share": {
+            "description": "Spent as a share of the budget with the approved variations, 0 and up, to one place: past 100 is over budget",
+            "examples": [
+              "54.2"
+            ],
+            "title": "Spent Share",
+            "type": "string"
+          },
+          "spent_text": {
+            "examples": [
+              "A$650K of A$1.2M"
+            ],
+            "title": "Spent Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "detail",
+          "spent_share",
+          "spent_text",
+          "percent_done",
+          "gap",
+          "ahead",
+          "over_budget",
+          "line",
+          "link"
+        ],
+        "title": "ProgressBar",
+        "type": "object"
+      },
+      "ProgressChart": {
+        "description": "The Ops report's side chart (PLAN-V35 T4-4): budget used against work done, for each open\njob that has a budget. The jobs whose money runs furthest ahead of the work come first.",
+        "properties": {
+          "bars": {
+            "description": "At most 25 jobs, the widest gap first",
+            "items": {
+              "$ref": "#/components/schemas/ProgressBar"
+            },
+            "title": "Bars",
+            "type": "array"
+          },
+          "how_to_read": {
+            "title": "How To Read",
+            "type": "string"
+          },
+          "key": {
+            "examples": [
+              "budget_against_work"
+            ],
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "const": "progress",
+            "default": "progress",
+            "title": "Kind",
+            "type": "string"
+          },
+          "more": {
+            "description": "Jobs left out, past the first 25",
+            "title": "More",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "key",
+          "title",
+          "how_to_read",
+          "bars",
+          "more"
+        ],
+        "title": "ProgressChart",
         "type": "object"
       },
       "ProgressData": {
@@ -26106,7 +28020,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet. met: a first meeting held, a deal opened since (a bar's click list on BD; nothing to do). big_move: on the Overview's Needs you today, the newest big move Core Signal saw at a company I may see in the last 31 days (a headcount jump, a new senior leader, a new office or a capital raise): Jump on this now. Call now on a HubSpot company; a company not in HubSpot opens its own page (`link`)",
+            "description": "call: a new lead not called yet. follow_up: called, no meeting since. pre_read: a first meeting coming with no pre-read sent. meeting: a first meeting coming, its pre-read sent (nothing to do yet). open_deal: met, no deal yet. The Sales pipeline's deals: late_deal: open, its close date passed. quiet_deal: open, no contact for the quiet days. proposal: the client asked for a proposal. deal_follow_up: a proposal is in, no contact for a week. won_deal: won this quarter (Hand over to Ops while won in the last 7 days). deal: an open deal with nothing to do yet. met: a first meeting held, a deal opened since (a bar's click list on BD; nothing to do). big_move: on the Overview's Needs you today, the newest big move Core Signal saw at a company I may see in the last 31 days (a headcount jump, a new senior leader, a new office or a capital raise): Jump on this now. Call now on a HubSpot company; a company not in HubSpot opens its own page (`link`). The Ops report's jobs, each opening the job's own page (`company.link`), with no button: handover_due: an open job's handover is in the next 7 days. late_job: an open job that is late. variation_waiting: a variation still waits for the client",
             "enum": [
               "call",
               "follow_up",
@@ -26120,7 +28034,10 @@
               "won_deal",
               "deal",
               "met",
-              "big_move"
+              "big_move",
+              "handover_due",
+              "late_job",
+              "variation_waiting"
             ],
             "title": "Kind",
             "type": "string"
@@ -26150,7 +28067,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "ops"
                 ],
                 "type": "string"
               },
@@ -30963,7 +32881,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "ops"
                 ],
                 "type": "string"
               },
@@ -30992,7 +32911,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "ops"
                 ],
                 "type": "string"
               },
@@ -31008,7 +32928,8 @@
                 "enum": [
                   "overview",
                   "bd",
-                  "sales"
+                  "sales",
+                  "ops"
                 ],
                 "type": "string"
               },
@@ -32384,6 +34305,71 @@
           "efforts_when_off"
         ],
         "title": "ThinkFirstPart",
+        "type": "object"
+      },
+      "ThisWeekOut": {
+        "description": "The \"This week\" box: at most 5 rows a list, each with the full count.",
+        "properties": {
+          "from_day": {
+            "description": "Today, in Melbourne",
+            "format": "date",
+            "title": "From Day",
+            "type": "string"
+          },
+          "handovers": {
+            "description": "Open jobs whose handover day is in the 7 days",
+            "items": {
+              "$ref": "#/components/schemas/WeekJob"
+            },
+            "title": "Handovers",
+            "type": "array"
+          },
+          "handovers_total": {
+            "title": "Handovers Total",
+            "type": "integer"
+          },
+          "late": {
+            "description": "Late jobs, the most days late first",
+            "items": {
+              "$ref": "#/components/schemas/WeekJob"
+            },
+            "title": "Late",
+            "type": "array"
+          },
+          "late_total": {
+            "title": "Late Total",
+            "type": "integer"
+          },
+          "to_day": {
+            "description": "6 days on: 7 days in all",
+            "format": "date",
+            "title": "To Day",
+            "type": "string"
+          },
+          "variations": {
+            "description": "Waiting variations, the oldest first",
+            "items": {
+              "$ref": "#/components/schemas/WeekVariation"
+            },
+            "title": "Variations",
+            "type": "array"
+          },
+          "variations_total": {
+            "title": "Variations Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "from_day",
+          "to_day",
+          "handovers",
+          "handovers_total",
+          "late",
+          "late_total",
+          "variations",
+          "variations_total"
+        ],
+        "title": "ThisWeekOut",
         "type": "object"
       },
       "Tiers": {
@@ -34493,6 +36479,224 @@
         "title": "ValidationProblem",
         "type": "object"
       },
+      "VariationDecisionIn": {
+        "additionalProperties": false,
+        "description": "What the client said about a variation.",
+        "properties": {
+          "decided_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day it was decided. Left out: today, in Melbourne. Not for waiting",
+            "title": "Decided On"
+          },
+          "status": {
+            "description": "approved or declined. waiting takes a decision back",
+            "enum": [
+              "waiting",
+              "approved",
+              "declined"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "VariationDecisionIn",
+        "type": "object"
+      },
+      "VariationEdit": {
+        "additionalProperties": false,
+        "description": "A change to a variation's words, amount or sent day. Only the fields sent change.",
+        "properties": {
+          "amount_cents": {
+            "anyOf": [
+              {
+                "maximum": 100000000000.0,
+                "minimum": -100000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Cents"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "sent_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent On"
+          }
+        },
+        "title": "VariationEdit",
+        "type": "object"
+      },
+      "VariationIn": {
+        "additionalProperties": false,
+        "description": "A new variation. It starts as waiting.",
+        "properties": {
+          "amount_cents": {
+            "description": "In cents. Below zero: a credit",
+            "maximum": 100000000000.0,
+            "minimum": -100000000000.0,
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "description": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "title": "Description",
+            "type": "string"
+          },
+          "sent_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Left out: today, in Melbourne",
+            "title": "Sent On"
+          }
+        },
+        "required": [
+          "description",
+          "amount_cents"
+        ],
+        "title": "VariationIn",
+        "type": "object"
+      },
+      "VariationOut": {
+        "description": "A change to a job that the client must approve.",
+        "properties": {
+          "amount_cents": {
+            "description": "In cents. Below zero: a credit",
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "days_waiting": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Days since it was sent, while it waits. Empty once decided",
+            "title": "Days Waiting"
+          },
+          "decided_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day it was approved or declined",
+            "title": "Decided On"
+          },
+          "description": {
+            "examples": [
+              "More power points in the boardroom"
+            ],
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "sent_on": {
+            "format": "date",
+            "title": "Sent On",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "waiting",
+              "approved",
+              "declined"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "status_label": {
+            "examples": [
+              "Waiting"
+            ],
+            "title": "Status Label",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "job_id",
+          "description",
+          "amount_cents",
+          "sent_on",
+          "status",
+          "status_label",
+          "decided_on",
+          "days_waiting",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "VariationOut",
+        "type": "object"
+      },
       "VoiceBrowserMessage": {
         "discriminator": {
           "mapping": {
@@ -35550,6 +37754,85 @@
         "title": "WeekEvent",
         "type": "object"
       },
+      "WeekJob": {
+        "description": "A job on the \"This week\" box.",
+        "properties": {
+          "client_name": {
+            "title": "Client Name",
+            "type": "string"
+          },
+          "days_late": {
+            "title": "Days Late",
+            "type": "integer"
+          },
+          "handover_day": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handover Day"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "line": {
+            "examples": [
+              "Handover Thu 10 Dec"
+            ],
+            "title": "Line",
+            "type": "string"
+          },
+          "manager": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "site_address": {
+            "title": "Site Address",
+            "type": "string"
+          },
+          "stage": {
+            "enum": [
+              "design_approvals",
+              "ordering",
+              "on_site",
+              "handover",
+              "done"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "stage_label": {
+            "title": "Stage Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "client_name",
+          "site_address",
+          "manager",
+          "stage",
+          "stage_label",
+          "handover_day",
+          "days_late",
+          "line"
+        ],
+        "title": "WeekJob",
+        "type": "object"
+      },
       "WeekOut": {
         "properties": {
           "day_end": {
@@ -35626,6 +37909,61 @@
           "error"
         ],
         "title": "WeekOut",
+        "type": "object"
+      },
+      "WeekVariation": {
+        "description": "A waiting variation on the \"This week\" box.",
+        "properties": {
+          "amount_cents": {
+            "title": "Amount Cents",
+            "type": "integer"
+          },
+          "client_name": {
+            "title": "Client Name",
+            "type": "string"
+          },
+          "days_waiting": {
+            "title": "Days Waiting",
+            "type": "integer"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "line": {
+            "examples": [
+              "Waiting 21 days"
+            ],
+            "title": "Line",
+            "type": "string"
+          },
+          "sent_on": {
+            "format": "date",
+            "title": "Sent On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "job_id",
+          "client_name",
+          "description",
+          "amount_cents",
+          "sent_on",
+          "days_waiting",
+          "line"
+        ],
+        "title": "WeekVariation",
         "type": "object"
       },
       "WhatChanged": {
@@ -39057,6 +41395,308 @@
         "summary": "My week in Outlook",
         "tags": [
           "Calendar"
+        ]
+      }
+    },
+    "/client-jobs/by-company/{company_id}": {
+      "get": {
+        "description": "The jobs whose client is this HubSpot company: open ones first, the soonest handover first, then the Done ones. A job whose client was typed by hand isn't linked to a company, so it isn't here. Any signed-in person may ask. Without the Ops tick, or while Ops is off, it answers no jobs and `can_see` false: never an error. Free: it reads our own tables only.",
+        "operationId": "jobs_of_company",
+        "parameters": [
+          {
+            "description": "The company's id in HubSpot",
+            "in": "path",
+            "name": "company_id",
+            "required": true,
+            "schema": {
+              "description": "The company's id in HubSpot",
+              "pattern": "^[A-Za-z0-9_-]{1,32}$",
+              "title": "Company Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobLinesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "A company's jobs, for the company's page",
+        "tags": [
+          "client jobs"
+        ]
+      }
+    },
+    "/client-jobs/by-deal/{deal_id}": {
+      "get": {
+        "description": "The job a won deal became, with its stage and handover: one job, or none when the deal has no job yet or its job was deleted. Any signed-in person may ask. Without the Ops tick, or while Ops is off, it answers no jobs and `can_see` false: never an error. Free: it reads our own tables only.",
+        "operationId": "jobs_of_deal",
+        "parameters": [
+          {
+            "description": "The deal's id in HubSpot",
+            "in": "path",
+            "name": "deal_id",
+            "required": true,
+            "schema": {
+              "description": "The deal's id in HubSpot",
+              "pattern": "^[A-Za-z0-9_-]{1,32}$",
+              "title": "Deal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobLinesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "A deal's job, for the deal's page",
+        "tags": [
+          "client jobs"
         ]
       }
     },
@@ -65653,6 +68293,2837 @@
         "summary": "Search memory by meaning",
         "tags": [
           "memory"
+        ]
+      }
+    },
+    "/ops/clients": {
+      "get": {
+        "description": "The companies whose name holds the word: names that start with it first, then A to Z, at most 20. An empty word finds none. It reads our copy only: nothing asks HubSpot. 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "find_clients",
+        "parameters": [
+          {
+            "description": "A word in the company's name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "A word in the company's name",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobClientsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Find a client in our HubSpot copy, to add a job by hand",
+        "tags": [
+          "Ops"
+        ]
+      }
+    },
+    "/ops/jobs": {
+      "get": {
+        "description": "Each job with its client, site, project manager, stage, handover dates, budget, spent, % done, variations waiting (how many and their cents), on time or late, and over budget. Open jobs come first, the soonest handover first. Every filter left out lists everything; filters add up (all must hold). `include_deleted` is for an Admin (403 `admin_only`). 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "list_jobs",
+        "parameters": [
+          {
+            "description": "One or more stages. Repeat it for more than one",
+            "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "design_approvals",
+                      "ordering",
+                      "on_site",
+                      "handover",
+                      "done"
+                    ],
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One or more stages. Repeat it for more than one",
+              "title": "Stage"
+            }
+          },
+          {
+            "description": "Jobs of this project manager only",
+            "in": "query",
+            "name": "manager_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Jobs of this project manager only",
+              "title": "Manager Id"
+            }
+          },
+          {
+            "description": "true: jobs with no project manager",
+            "in": "query",
+            "name": "unassigned",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "true: jobs with no project manager",
+              "title": "Unassigned",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "true: late jobs. false: jobs on time (Done ones too)",
+            "in": "query",
+            "name": "late",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: late jobs. false: jobs on time (Done ones too)",
+              "title": "Late"
+            }
+          },
+          {
+            "description": "true: spent is more than the budget with variations",
+            "in": "query",
+            "name": "over_budget",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: spent is more than the budget with variations",
+              "title": "Over Budget"
+            }
+          },
+          {
+            "description": "true: jobs not Done. false: Done jobs only",
+            "in": "query",
+            "name": "open",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: jobs not Done. false: Done jobs only",
+              "title": "Open"
+            }
+          },
+          {
+            "description": "true: jobs with a variation waiting for the client",
+            "in": "query",
+            "name": "variations_waiting",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: jobs with a variation waiting for the client",
+              "title": "Variations Waiting"
+            }
+          },
+          {
+            "description": "The handover day (handed over, else expected, else agreed) from here",
+            "in": "query",
+            "name": "handover_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The handover day (handed over, else expected, else agreed) from here",
+              "title": "Handover From"
+            }
+          },
+          {
+            "description": "... to here, both days counted",
+            "in": "query",
+            "name": "handover_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "... to here, both days counted",
+              "title": "Handover To"
+            }
+          },
+          {
+            "description": "Jobs of this HubSpot company",
+            "in": "query",
+            "name": "company_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9_-]{1,32}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Jobs of this HubSpot company",
+              "title": "Company Id"
+            }
+          },
+          {
+            "description": "A word in the client, the site or the deal name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A word in the client, the site or the deal name",
+              "title": "Q"
+            }
+          },
+          {
+            "description": "handover: open jobs first, the soonest handover first. newest: the newest job first. client: A to Z. stage: in the order of the stages",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "handover",
+              "description": "handover: open jobs first, the soonest handover first. newest: the newest job first. client: A to Z. stage: in the order of the stages",
+              "enum": [
+                "handover",
+                "newest",
+                "client",
+                "stage"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Show deleted jobs too. Admins only",
+            "in": "query",
+            "name": "include_deleted",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Show deleted jobs too. Admins only",
+              "title": "Include Deleted",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 1000000,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The Jobs list, paged and filtered",
+        "tags": [
+          "Ops"
+        ]
+      },
+      "post": {
+        "description": "The client is picked from our HubSpot copy (`hubspot_company_id`, from `GET /ops/clients`) or typed (`client_name`); one of the two is needed. Nothing is written to HubSpot. 422 names the field that is wrong. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "add_job",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Add a job by hand",
+        "tags": [
+          "Ops"
+        ]
+      }
+    },
+    "/ops/jobs/csv/load": {
+      "post": {
+        "description": "A form upload: `file` (a CSV of at most 2 MB and 5,000 rows, its column names in the first row) and, optionally, `columns`: JSON that says which column is which, like `{\"client\": \"Customer\", \"site\": \"Address\"}` (keys: client, site, stage, manager, start_on, agreed_handover, expected_handover, budget, spent, percent_done, note; only client is needed). With no `columns`, the choice kept for this header is used, else a guess from the column names. The rows that can be read load as jobs; the others are listed with the reason. A row whose client and site match a job that is there (deleted or not) isn't loaded again, so the same file can be loaded twice safely. The choice of columns is kept for this header. 422 `csv_columns` while no column is picked for the client. 413 `csv_too_large` over 2 MB. 422 `csv_unreadable` for a file that isn't a CSV, and `csv_columns` for a column that isn't in the file. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "load_csv",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_load_csv"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobCsvLoadOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Load the old tool's jobs from a CSV file",
+        "tags": [
+          "Ops"
+        ]
+      }
+    },
+    "/ops/jobs/csv/preview": {
+      "post": {
+        "description": "A form upload: `file` (a CSV of at most 2 MB and 5,000 rows, its column names in the first row) and, optionally, `columns`: JSON that says which column is which, like `{\"client\": \"Customer\", \"site\": \"Address\"}` (keys: client, site, stage, manager, start_on, agreed_handover, expected_handover, budget, spent, percent_done, note; only client is needed). With no `columns`, the choice kept for this header is used, else a guess from the column names. Nothing is saved. It answers the column choice it used, how many rows would load, how many are there already (same client and site), each row that can't be read with the reason, and the first 20 rows as jobs. `needs_columns` is true while no column is picked for the client: ask which column is which, then preview again. 413 `csv_too_large` over 2 MB. 422 `csv_unreadable` for a file that isn't a CSV, and `csv_columns` for a column that isn't in the file. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "preview_csv",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_preview_csv"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobCsvPreviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Preview the old tool's jobs from a CSV file",
+        "tags": [
+          "Ops"
+        ]
+      }
+    },
+    "/ops/jobs/from-deal/{deal_id}": {
+      "post": {
+        "description": "The deal's job if it has one (`made` false), else a new one (`made` true): the deal's company as the client, its amount as the budget, at Design and approvals. Only a won deal of the Sales Pipeline makes a job: 409 `deal_not_won` otherwise, 404 `deal_not_found` for a deal our HubSpot copy doesn't have, and 409 `job_deleted` when the deal's job was deleted. Nothing is written to HubSpot. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "job_from_deal",
+        "parameters": [
+          {
+            "description": "The deal's id in HubSpot",
+            "in": "path",
+            "name": "deal_id",
+            "required": true,
+            "schema": {
+              "description": "The deal's id in HubSpot",
+              "pattern": "^[A-Za-z0-9_-]{1,32}$",
+              "title": "Deal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FromDealOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Open a won deal's job, or make it (Sales' Hand over to Ops)",
+        "tags": [
+          "Ops"
+        ]
+      }
+    },
+    "/ops/jobs/this-week": {
+      "get": {
+        "description": "Handovers of open jobs in the 7 days from today (Melbourne), the soonest first; late jobs, the most days late first; and the variations waiting longest. At most 5 of each, with the full count. 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "read_this_week",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThisWeekOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The \"This week\" box: handovers due, late jobs and the oldest variations",
+        "tags": [
+          "Ops"
+        ]
+      }
+    },
+    "/ops/jobs/{job_id}": {
+      "delete": {
+        "description": "Marks the job deleted. It leaves the list, Reporting and Today. Its won deal doesn't come back as a new job. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "delete_job",
+        "parameters": [
+          {
+            "description": "The job's id",
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "description": "The job's id",
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Delete a job (it is kept, and an Admin can bring it back)",
+        "tags": [
+          "Ops"
+        ]
+      },
+      "get": {
+        "description": "Everything the list row has, plus the note, the variations (the newest sent first) and the history (the newest first): when it was added, each stage move, each change of a handover date, the budget or the project manager, with who and when. A deleted job opens for an Admin only. 404 `job_not_found` for a job that isn't there or is deleted. 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "read_job",
+        "parameters": [
+          {
+            "description": "The job's id",
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "description": "The job's id",
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "One job, with its variations and its history",
+        "tags": [
+          "Ops"
+        ]
+      },
+      "patch": {
+        "description": "Only the fields sent change. The stage has its own route. A change of a handover date, the budget or the project manager is kept in the history. Send the job's `version` as you read it: 409 `job_changed` when someone else changed the job since. 404 `job_not_found` for a job that isn't there or is deleted. 422 names the field that is wrong. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "edit_job",
+        "parameters": [
+          {
+            "description": "The job's id",
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "description": "The job's id",
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Change a job",
+        "tags": [
+          "Ops"
+        ]
+      }
+    },
+    "/ops/jobs/{job_id}/restore": {
+      "post": {
+        "description": "Admins only (403 `admin_only`). A job that isn't deleted is given back as it is. 404 `job_not_found` for a job that was never there. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "restore_job",
+        "parameters": [
+          {
+            "description": "The job's id",
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "description": "The job's id",
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Bring a deleted job back",
+        "tags": [
+          "Ops"
+        ]
+      }
+    },
+    "/ops/jobs/{job_id}/stage": {
+      "post": {
+        "description": "The move is kept in the history with who and when. A move to Done keeps the day it was handed over (`handed_over_on`, else today in Melbourne; never after today) and sets the work to 100% done. A move back out of Done takes the day away. Send the job's `version` as you read it: 409 `job_changed` when someone else changed the job since. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "change_stage",
+        "parameters": [
+          {
+            "description": "The job's id",
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "description": "The job's id",
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobStageIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Move a job to another stage",
+        "tags": [
+          "Ops"
+        ]
+      }
+    },
+    "/ops/jobs/{job_id}/variations": {
+      "post": {
+        "description": "A change the client must approve: what it is, its amount in cents (below zero for a credit) and the day it was sent (today when left out; never after today). It starts as waiting. It answers the job as it stands. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "add_variation",
+        "parameters": [
+          {
+            "description": "The job's id",
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "description": "The job's id",
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VariationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Add a variation to a job",
+        "tags": [
+          "Ops"
+        ]
+      }
+    },
+    "/ops/jobs/{job_id}/variations/{variation_id}": {
+      "patch": {
+        "description": "Only the fields sent change. It answers the job as it stands. 404 `variation_not_found` for a variation that isn't this job's. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "edit_variation",
+        "parameters": [
+          {
+            "description": "The job's id",
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "description": "The job's id",
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The variation's id",
+            "in": "path",
+            "name": "variation_id",
+            "required": true,
+            "schema": {
+              "description": "The variation's id",
+              "format": "uuid",
+              "title": "Variation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VariationEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Change a variation's words, amount or sent day",
+        "tags": [
+          "Ops"
+        ]
+      }
+    },
+    "/ops/jobs/{job_id}/variations/{variation_id}/decide": {
+      "post": {
+        "description": "`approved` or `declined`, with the day (today when left out; never after today or before the day it was sent). An approved variation is added to the budget the job is held against. `waiting` takes a decision back. It answers the job as it stands. 404 `variation_not_found` for a variation that isn't this job's. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "decide_variation",
+        "parameters": [
+          {
+            "description": "The job's id",
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "description": "The job's id",
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The variation's id",
+            "in": "path",
+            "name": "variation_id",
+            "required": true,
+            "schema": {
+              "description": "The variation's id",
+              "format": "uuid",
+              "title": "Variation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VariationDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Say what the client decided about a variation",
+        "tags": [
+          "Ops"
+        ]
+      }
+    },
+    "/ops/managers": {
+      "get": {
+        "description": "Every active account with the Ops tick that isn't a Viewer (Admins have every tick), by name. Names only: never an email. 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "list_managers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobPeopleOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Who can be a job's project manager",
+        "tags": [
+          "Ops"
+        ]
+      }
+    },
+    "/ops/stages": {
+      "get": {
+        "description": "Design and approvals, Ordering, On site, Handover and Done, in that order, each with its key and the words on screen, for the list's filter and a job's stage picker. Free: fixed by code. 403 `feature_not_allowed` without the Ops tick.",
+        "operationId": "list_stages",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStagesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "The request can't be understood"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not signed in (code `auth_required`)"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Blocked, or this isn't allowed"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not possible in the current state"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too much data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblem"
+                }
+              }
+            },
+            "description": "A value in the request isn't valid"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Something went wrong"
+          },
+          "501": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not built yet"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "A part of the engine isn't available"
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "The stages a job moves through",
+        "tags": [
+          "Ops"
         ]
       }
     },

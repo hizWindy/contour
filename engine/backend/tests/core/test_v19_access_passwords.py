@@ -68,11 +68,16 @@ SELF_AUTH_ROUTES = {
 }
 # Any signed-in person may read these. My AI work (PLAN-V31 T2-4) holds only their own tasks,
 # each kind behind its ticks. My Today items (PLAN-V35 T1-4) hold only what each project gives
-# this person: every project's reader checks the person's ticks itself.
+# this person: every project's reader checks the person's ticks itself. A deal's job and a
+# company's jobs (PLAN-V35 T4-4) are asked by a deal's page and a company's page, so they answer
+# no jobs, never an error, without the tick that opens jobs: the route checks that tick itself
+# (`core/api/job_lines.py`, and `tests/ops/test_other_tabs.py` for what someone without it gets).
 SHARED_SIGNED_IN_READS = {
     ("GET", "/api/v1/schedules"),
     ("GET", "/api/v1/ai/work"),
     ("GET", "/api/v1/today/items"),
+    ("GET", "/api/v1/client-jobs/by-deal/{deal_id}"),
+    ("GET", "/api/v1/client-jobs/by-company/{company_id}"),
 }
 
 ALL_EIGHT = set(FEATURES)

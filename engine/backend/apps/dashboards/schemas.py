@@ -15,6 +15,11 @@ The Sales pipeline (T4-2) and the Overview (T4-3) only added: two chart kinds (`
 PLAN-V31 T3-2, T4-3 and T4-4 only added a module's headline (`headline_name`,
 `headline_value`), a card's value at risk (`risk_value`, `risk_line`), the funnel's `note`, and a
 card's nudges (`lit`, `to_go_line`, `target_hit`), in the same way.
+
+PLAN-V35 T4-4 (the Ops report) only added: the module `ops`, a KPI's and a bar's `link` (the
+list in Ops that the number counts, with the same filter), three row kinds (`handover_due`,
+`late_job` and `variation_waiting`), and one chart kind (`progress`: budget used against work
+done, for each job). Hand over to Ops now opens the deal's job in Ops, so it has no `reminder`.
 """
 
 from datetime import date, datetime
@@ -25,9 +30,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from core.api.models import OutModel, no_default_in_types, optional_in_types
 
-# The modules with a tick now (PLAN-V30 choice 2). Claims, Card coding and Ops join with Parts 5
-# and 6.
-ModuleKey = Literal["overview", "bd", "sales"]
+# The built modules (PLAN-V30 choice 2). Ops joined with PLAN-V35 Part 4; Claims and Card coding
+# join with its Parts 2 and 3.
+ModuleKey = Literal["overview", "bd", "sales", "ops"]
 # Whole team, or just me (choice 23).
 Scope = Literal["team", "me"]
 # A KPI's status (choice 4). Amber only for behind and needs_you.
@@ -50,7 +55,8 @@ ActionKey = Literal[
     "hand_over",
 ]
 # Why a row is on a list. BD's are about companies; Sales' (from late_deal on) about deals;
-# big_move is Core Signal's "Jump on this now" on the Overview (choice 15).
+# big_move is Core Signal's "Jump on this now" on the Overview (choice 15); the last three are
+# the Ops report's, about jobs (PLAN-V35 T4-4).
 RowKind = Literal[
     "call",
     "follow_up",
@@ -65,6 +71,9 @@ RowKind = Literal[
     "deal",
     "met",
     "big_move",
+    "handover_due",
+    "late_job",
+    "variation_waiting",
 ]
 TaskKind = Literal["call", "email", "todo"]
 # The Sales pipeline's open deals, by how far on their stage is (T4-2, `stages.py`).
@@ -119,7 +128,7 @@ class DashboardsOut(OutModel):
 
     modules: list[ModuleOut] = Field(
         description=(
-            "Overview first, then BD pipeline, then Sales pipeline: only the built ones this "
+            "Overview first, then BD pipeline, Sales pipeline and Ops: only the built ones this "
             "person has the tick for. One: no switcher. Two or more: a switcher. None: nothing "
             "is open to this person yet"
         )
@@ -161,7 +170,7 @@ class KpiOut(OutModel):
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
         json_schema_extra=optional_in_types(
-            "module", "why", "risk_value", "risk_line", "lit", "to_go_line", "target_hit"
+            "module", "why", "risk_value", "risk_line", "lit", "to_go_line", "target_hit", "link"
         ),
     )
 
@@ -259,6 +268,15 @@ class KpiOut(OutModel):
         ),
         json_schema_extra=no_default_in_types,
     )
+    link: str | None = Field(
+        default=None,
+        description=(
+            "The Ops report's cards (PLAN-V35 T4-4): the page of this app that lists what the "
+            "number counts, with the same filter, like the Jobs list's late jobs. A click on "
+            "the number opens it. Empty on every other card"
+        ),
+        examples=["/ops/jobs?open=true&over_budget=true"],
+    )
 
 
 class ReminderOut(OutModel):
@@ -281,12 +299,14 @@ class ActionOut(OutModel):
             "HubSpot task (`reminder`). draft_nudge: an Assistant card for a nudge about a deal "
             "that has gone quiet or is late. send_proposal: an Assistant card to send the "
             "proposal the client asked for. move_date: the deal's page on the Deals tab, where "
-            "its close date can be moved in HubSpot. hand_over: a HubSpot task to hand a won "
-            "deal over to Ops (`reminder`), for the person to pick who and confirm"
+            "its close date can be moved in HubSpot. hand_over: the won deal's job in Ops: "
+            "POST /ops/jobs/from-deal/{deal_id} finds it or makes it, then its page opens "
+            "(/ops/jobs?job=<id>). Only on a won Sales Pipeline deal, for someone with the Ops "
+            "tick who isn't a Viewer. Nothing goes to HubSpot"
         )
     )
     label: str = Field(examples=["Draft a follow-up"])
-    reminder: ReminderOut | None = Field(description="Only for set_reminder and hand_over")
+    reminder: ReminderOut | None = Field(description="Only for set_reminder")
 
 
 class CompanyRef(OutModel):
@@ -310,7 +330,8 @@ class CompanyRef(OutModel):
         default=None,
         description=(
             "Its own page in Contour when it isn't in HubSpot yet, like /leads/<id> for a lead the "
-            "Lead Finder found: the row's name opens it. Empty for a HubSpot company"
+            "Lead Finder found: the row's name opens it. On the Ops report's rows: the job's own "
+            "page, /ops/jobs?job=<id>. Empty for a HubSpot company on any other row"
         ),
         examples=["/leads/3f2b9c1d-0000-4000-8000-000000000000"],
     )
@@ -361,7 +382,10 @@ class RowOut(OutModel):
             "list on BD; nothing to do). big_move: on the Overview's Needs you today, the newest "
             "big move Core Signal saw at a company I may see in the last 31 days (a headcount "
             "jump, a new senior leader, a new office or a capital raise): Jump on this now. Call "
-            "now on a HubSpot company; a company not in HubSpot opens its own page (`link`)"
+            "now on a HubSpot company; a company not in HubSpot opens its own page (`link`). The "
+            "Ops report's jobs, each opening the job's own page (`company.link`), with no "
+            "button: handover_due: an open job's handover is in the next 7 days. late_job: an "
+            "open job that is late. variation_waiting: a variation still waits for the client"
         )
     )
     company: CompanyRef
@@ -449,10 +473,10 @@ class BarOut(OutModel):
     # types leave them optional.
     model_config = ConfigDict(
         json_schema_serialization_defaults_required=True,
-        json_schema_extra=optional_in_types("you", "rows", "rows_total"),
+        json_schema_extra=optional_in_types("you", "rows", "rows_total", "link"),
     )
 
-    key: str = Field(description="A HubSpot owner's id, or a week's last day")
+    key: str = Field(description="A HubSpot owner's id, a week's last day, or a job stage's key")
     label: str = Field(examples=["Jo Sample"])
     value: Decimal
     value_text: str
@@ -478,6 +502,15 @@ class BarOut(OutModel):
         default=0,
         description="How many first meetings it counts in all",
         json_schema_extra=no_default_in_types,
+    )
+    link: str | None = Field(
+        default=None,
+        description=(
+            "The Ops report's bars (PLAN-V35 T4-4): the page of this app that lists what the "
+            "bar counts, like the Jobs list at that stage. A click on the bar opens it, and it "
+            "has no `rows`. Empty on every other bar"
+        ),
+        examples=["/ops/jobs?stage=on_site"],
     )
 
 
@@ -585,7 +618,56 @@ class StagesChart(OutModel):
     counts_text: str
 
 
-Chart = Annotated[FunnelChart | BarsChart | PaceChart | StagesChart, Field(discriminator="kind")]
+class ProgressBar(OutModel):
+    """One job on the progress chart: the share of its budget spent beside the share of the work
+    done."""
+
+    key: str = Field(description="The job's id")
+    label: str = Field(description="The job's client", examples=["Northwind"])
+    detail: str | None = Field(
+        description="The job's site. Empty: none typed",
+        examples=["Level 3, 1 Sample Street, Melbourne"],
+    )
+    spent_share: Decimal = Field(
+        description=(
+            "Spent as a share of the budget with the approved variations, 0 and up, to one "
+            "place: past 100 is over budget"
+        ),
+        examples=["54.2"],
+    )
+    spent_text: str = Field(examples=["A$650K of A$1.2M"])
+    percent_done: int = Field(description="The share of the work done, 0 to 100")
+    gap: Decimal = Field(
+        description=(
+            "`spent_share` less `percent_done`, in points. Above zero: the money is going "
+            "faster than the work"
+        ),
+        examples=["-5.8"],
+    )
+    ahead: bool = Field(description="The money is going faster than the work (`gap` above 0)")
+    over_budget: bool = Field(description="Spent is more than the budget with variations")
+    line: str = Field(
+        description="The bar in words, ready to show",
+        examples=["54% of the budget spent, 60% of the work done"],
+    )
+    link: str = Field(description="The job's own page", examples=["/ops/jobs?job=3f2b9c1d"])
+
+
+class ProgressChart(OutModel):
+    """The Ops report's side chart (PLAN-V35 T4-4): budget used against work done, for each open
+    job that has a budget. The jobs whose money runs furthest ahead of the work come first."""
+
+    kind: Literal["progress"] = "progress"
+    key: str = Field(examples=["budget_against_work"])
+    title: str
+    how_to_read: str
+    bars: list[ProgressBar] = Field(description="At most 25 jobs, the widest gap first")
+    more: int = Field(description="Jobs left out, past the first 25")
+
+
+Chart = Annotated[
+    FunnelChart | BarsChart | PaceChart | StagesChart | ProgressChart, Field(discriminator="kind")
+]
 
 
 class AnswerOut(OutModel):
@@ -619,7 +701,10 @@ class DashboardOut(OutModel):
         )
     )
     charts: list[Chart] = Field(
-        description="The main chart first, then the side chart. None on the Overview"
+        description=(
+            "The main chart first, then the side chart. None on the Overview. The Ops report's "
+            "are `bars` (open jobs by stage) and `progress` (budget used against work done)"
+        )
     )
     do_next: list[RowOut] = Field(
         description=(

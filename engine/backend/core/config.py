@@ -182,6 +182,9 @@ EDITABLE_KEYS: Final[list[str]] = [
     # Two more numbers, each can be hidden (PLAN-V31 choice 30), TBC with Levi (L2)
     "sales_show_value_at_risk",
     "bd_show_days_to_first_meeting",
+    # Ops (PLAN-V35 Part 4)
+    "ops_won_deal_days",
+    "ops_variation_waiting_days",
     # Calendar (PLAN-V35 T6-2, choice 41): working hours, travel time, a meeting's length, and
     # whether a booking is also logged in HubSpot (choice 42, A5)
     "calendar_day_start",
@@ -388,7 +391,7 @@ class Settings(BaseSettings):
     # companies: PLAN-V10. dashboards: PLAN-V30. PLAN-V35 adds "finance", "ops" and "calendar"
     # here, in that order after "dashboards", each with its own folder (its lane adds the name).
     # Their ticks and titles are in core already (core/auth/features.py, core/api/access.py).
-    apps: list[str] = ["lead_finder", "companies", "dashboards", "calendar"]
+    apps: list[str] = ["lead_finder", "companies", "dashboards", "ops", "calendar"]
 
     # --- API (env-only) ----------------------------------------------------------------
     api_host: str = "127.0.0.1"  # must be this computer; the engine is not for a network
@@ -903,6 +906,14 @@ class Settings(BaseSettings):
     # first meeting, a note under the funnel. Off: the number is left out.
     sales_show_value_at_risk: StrictBool = True
     bd_show_days_to_first_meeting: StrictBool = True
+
+    # --- Ops (PLAN-V35 Part 4). Both TBC in the side-by-side week. -----------------------------
+    # "Jobs from won deals" makes a job for each Sales Pipeline deal won in the last this many
+    # days that has none, so the first run doesn't fill Ops with years of old deals (choice 26).
+    ops_won_deal_days: int = Field(90, ge=1, le=3650)
+    # A variation waiting this many days or more is on its project manager's Today, and marks
+    # Reporting's "Variations waiting" as Needs you.
+    ops_variation_waiting_days: int = Field(14, ge=1, le=365)
 
     # --- Live voice (PLAN-V28). Off until Levi's OK and Al-khair's switch. ----------------------
     # Gemini 3.8 Live talks with the rep; our server carries the sound, so the key never leaves

@@ -15,18 +15,20 @@ import uuid
 from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import Any, Final
+from typing import Final
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.dashboards.facts import Company, Deal, Meeting, SalesDeal
-from apps.dashboards.stages import SALES_PIPELINES, WON_WORDS, bucket_of
+from apps.dashboards.stages import SALES_PIPELINES, bucket_of
 from apps.dashboards.words import day_start, melbourne_day
 from core.auth.models import User
 from core.bd_counts import CANCELLED as CANCELLED
 from core.bd_counts import CopiedCall as CopiedCall
 from core.bd_counts import is_cancelled
+from core.hubspot.deal_stages import won_stage_sql as _won_stage
+from core.hubspot.deal_stages import words_sql as _words_of
 from core.hubspot.deals import same_stage
 from core.hubspot.models import (
     HubSpotCall,
@@ -190,17 +192,6 @@ def last_contact_day(
         if day is not None
     ]
     return max(days) if days else None
-
-
-def _words_of(column: Any) -> Any:
-    """A label in lower case with single spaces, as `stages.words_of` has it."""
-    return func.lower(func.btrim(func.regexp_replace(column, r"\s+", " ", "g")))
-
-
-def _won_stage(column: Any) -> Any:
-    """The stage's words say it is won (`stages.WON_WORDS`), as `stages.bucket_of` reads them."""
-    words = _words_of(column)
-    return or_(*(words.contains(found, autoescape=True) for found in WON_WORDS))
 
 
 async def sales_deals(session: AsyncSession, since: date) -> list[SalesDeal]:

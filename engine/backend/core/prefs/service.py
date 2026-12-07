@@ -463,6 +463,19 @@ TEXT: dict[str, tuple[str, str]] = {
         "over the first meetings of the last 90 days. It shows from 5 leads. On to start, TBC "
         "with Levi.",
     ),
+    # PLAN-V35 Part 4: Ops.
+    "ops_won_deal_days": (
+        "Ops: how far back a won deal makes a job",
+        "Each morning, Jobs from won deals makes a job for each Sales Pipeline deal won in the "
+        "last this many days that has none. So the first morning doesn't fill Ops with years of "
+        "old deals. An older deal's job can still be added by hand. 90 days to start, TBC.",
+    ),
+    "ops_variation_waiting_days": (
+        "Ops: days before a waiting variation needs a push",
+        "A variation still waiting for the client after this many days shows on its project "
+        "manager's Today, and marks Variations waiting as Needs you in Reporting. 14 days to "
+        "start, TBC.",
+    ),
     # Calendar (PLAN-V35 T6-2, choices 41 and 42)
     "calendar_day_start": (
         "Calendar: working day starts",

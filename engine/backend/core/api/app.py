@@ -21,6 +21,7 @@ from core.api import (
     data_edits,
     health,
     hubspot,
+    job_lines,
     memory,
     people,
     runs,
@@ -267,6 +268,7 @@ def create_app() -> FastAPI:
     api.include_router(activity.router)  # one person's Activity page (PLAN-V26 Part 3)
     api.include_router(ai_work.router)  # my AI work, for the top bar (PLAN-V31 T2-4)
     api.include_router(today_routes.router)  # my Today items, for Home (PLAN-V35 T1-4)
+    api.include_router(job_lines.router)  # a deal's and a company's jobs (PLAN-V35 T4-4)
     app.include_router(api)
     _check_operation_ids(app)
     check_open_projects(app)  # no route of an open project is left without its own guard

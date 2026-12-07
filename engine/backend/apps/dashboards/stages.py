@@ -27,14 +27,18 @@ from decimal import Decimal
 from typing import Final, Literal, get_args
 
 from core.config import Settings
+from core.hubspot.deal_stages import SALES_PIPELINES as SALES_PIPELINES
+from core.hubspot.deal_stages import WON_WORDS as WON_WORDS
+from core.hubspot.deal_stages import is_won_stage
+from core.hubspot.deal_stages import words_of as words_of
 
 Bucket = Literal["early", "proposal", "negotiation", "on_hold", "won", "lost", "closed", "unknown"]
 # The open groups, in the pipeline's order: the side chart's bars.
 OpenBucket = Literal["early", "proposal", "negotiation", "on_hold"]
 OPEN_BUCKETS: Final[tuple[OpenBucket, ...]] = get_args(OpenBucket)
 
-SALES_PIPELINES: Final = frozenset({"sales pipeline", "whales pipeline"})
-WON_WORDS: Final = ("contract signed",)
+# The two pipelines and the words for won are core's (`core/hubspot/deal_stages.py`), since Ops
+# makes a job from a won deal by the same rule (PLAN-V35 T4-2).
 LOST_WORDS: Final = ("closed lost", "dissolved")
 ON_HOLD_WORDS: Final = ("on hold",)
 NEGOTIATION_WORDS: Final = re.compile(r"design engagement|\bloi\b|negotiat")
@@ -49,11 +53,6 @@ BUCKET_LABELS: Final[dict[OpenBucket, str]] = {
 }
 
 
-def words_of(label: str | None) -> str:
-    """A label in lower case with single spaces, for comparing."""
-    return " ".join((label or "").lower().split())
-
-
 def is_sales_pipeline(pipeline: str | None) -> bool:
     """The Sales Pipeline or the Whales Pipeline."""
     return words_of(pipeline) in SALES_PIPELINES
@@ -63,7 +62,7 @@ def bucket_of(stage: str | None, closed: bool | None) -> Bucket:
     """How a stage counts (see the module text). `closed` is HubSpot's flag for the stage, or None
     when our copy doesn't know the stage."""
     words = words_of(stage)
-    if any(found in words for found in WON_WORDS):
+    if is_won_stage(stage):
         return "won"
     if any(found in words for found in LOST_WORDS):
         return "lost"

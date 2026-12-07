@@ -144,6 +144,24 @@ ROUTES = [
     ("GET", f"{API}/dashboards"),
     ("GET", f"{API}/dashboards/{{module}}"),
     ("PUT", f"{API}/dashboards/star"),
+    # Ops (PLAN-V35 Part 4)
+    ("GET", f"{API}/ops/stages"),
+    ("GET", f"{API}/ops/managers"),
+    ("GET", f"{API}/ops/clients"),
+    ("GET", f"{API}/ops/jobs"),
+    ("POST", f"{API}/ops/jobs"),
+    ("GET", f"{API}/ops/jobs/this-week"),
+    ("POST", f"{API}/ops/jobs/csv/preview"),
+    ("POST", f"{API}/ops/jobs/csv/load"),
+    ("POST", f"{API}/ops/jobs/from-deal/{{deal_id}}"),
+    ("GET", f"{API}/ops/jobs/{{job_id}}"),
+    ("PATCH", f"{API}/ops/jobs/{{job_id}}"),
+    ("DELETE", f"{API}/ops/jobs/{{job_id}}"),
+    ("POST", f"{API}/ops/jobs/{{job_id}}/stage"),
+    ("POST", f"{API}/ops/jobs/{{job_id}}/restore"),
+    ("POST", f"{API}/ops/jobs/{{job_id}}/variations"),
+    ("PATCH", f"{API}/ops/jobs/{{job_id}}/variations/{{variation_id}}"),
+    ("POST", f"{API}/ops/jobs/{{job_id}}/variations/{{variation_id}}/decide"),
     # Calendar (PLAN-V35 T6-2 and T6-3): connect Outlook, free times, the week and the clash check.
     ("GET", f"{API}/calendar/connection"),
     ("DELETE", f"{API}/calendar/connection"),
@@ -179,6 +197,9 @@ ROUTES = [
     ("PUT", f"{API}/people/{{user_id}}/hubspot-owner"),  # who a person is in HubSpot (PLAN-V17)
     ("GET", f"{API}/ai/work"),  # my AI work, for the top bar (PLAN-V31 T2-4)
     ("GET", f"{API}/today/items"),  # my Today items, for Home (PLAN-V35 T1-4)
+    # A deal's job and a company's jobs, for the other tabs' pages (PLAN-V35 T4-4)
+    ("GET", f"{API}/client-jobs/by-deal/{{deal_id}}"),
+    ("GET", f"{API}/client-jobs/by-company/{{company_id}}"),
     ("GET", f"{API}/data/tables"),  # PLAN-V26 T4-1
     ("GET", f"{API}/data/tables/{{table}}"),
     ("GET", f"{API}/data/tables/{{table}}/rows/{{row_id}}"),  # PLAN-V26 T4-3
@@ -326,6 +347,13 @@ def operations(schema: dict[str, Any]) -> Iterator[tuple[str, str, dict[str, Any
 
 
 # --- The routes -----------------------------------------------------------------------------
+
+
+def test_no_two_models_share_a_name(schema: dict[str, Any]) -> None:
+    """Two response or request models with one class name make FastAPI rename both in the contract
+    (to their module's path, like `apps__ops__schemas__PersonOut`), which breaks the website's
+    types for a model nobody touched. So each model's name is its own."""
+    assert [name for name in schema["components"]["schemas"] if "__" in name] == []
 
 
 def test_every_route_in_the_design_is_in_the_openapi_file(schema: dict[str, Any]) -> None:

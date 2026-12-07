@@ -57,7 +57,7 @@ from core.bd_counts import merge_calls as merge_calls
 from core.config import Settings
 from core.coresignal.changes import moves_for_person
 from core.coresignal.moves import MOVE_DAYS
-from core.dashboard_facts import DashboardFacts, FactsReader, PreRead, SentLead
+from core.dashboard_facts import DashboardFacts, FactsReader, JobFacts, PreRead, SentLead
 from core.hubspot.owners import team_owners
 
 LOOK_BACK: Final = timedelta(weeks=12)
@@ -197,3 +197,15 @@ async def big_move(
         owner=owners.get(its_owner) if its_owner else None,
         link=None if item.hubspot_id else item.link,
     )
+
+
+async def job_facts(
+    session: AsyncSession, specs: Sequence[AppSpec], now: datetime
+) -> JobFacts | None:
+    """How the jobs stand today, from the project that keeps jobs (Ops, through core's hook:
+    PLAN-V35 T4-4). None when no loaded project does."""
+    for spec in specs:
+        hook = spec.dashboard_facts
+        if hook is not None and hook.jobs is not None:
+            return await hook.jobs(session, now)
+    return None

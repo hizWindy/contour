@@ -535,7 +535,8 @@ def test_the_main_chart_draws_won_against_the_pace_with_today_and_the_forecast()
         "Sample Company 3",
         "Kim Sample",
     )
-    assert [item.action for item in newest.actions] == ["hand_over"]  # won in the last 7 days
+    # Won in the last 7 days, but a whale: it makes no job, so there is nothing to hand over.
+    assert newest.actions == []
     assert pace.rows[1].actions == []  # w2, 7 days ago: past the hand-over days
     assert pace.rows[2].line == "Won 22 days ago. No amount."
 
@@ -645,10 +646,62 @@ def test_each_deal_row_says_what_it_needs_and_offers_its_buttons() -> None:
     assert [item.action for item in follow.actions] == ["draft_follow_up", "set_reminder"]
     won = rows["w3"]
     assert (won.kind, won.line) == ("won_deal", "Won 2 days ago. A$200K.")
-    hand_over = won.actions[0]
-    assert (hand_over.action, hand_over.label) == ("hand_over", "Hand over to Ops")
-    assert hand_over.reminder is not None
-    assert hand_over.reminder.subject == "Hand over Sample Bank - Head office to Ops"
+    assert won.actions == []  # a Whales Pipeline deal: see the Hand over tests below
+
+
+# --- Hand over to Ops (PLAN-V35 T4-4) ----------------------------------------------------------
+
+WON_LATELY = sales_facts(
+    companies={"s1": company("s1", "Northwind"), "s3": company("s3", "Sample Company 3")},
+    deals=(
+        # Won 2 days ago in the Sales Pipeline: it makes a job in Ops.
+        sales_deal("n1", "s1", KIM, "Ordered - Contract Signed", closed=True, amount=400_000,
+                   close=D_(2026, 11, 30), name="Northwind - Fitout"),
+        # Won 3 days ago in the Whales Pipeline: no job, so no button.
+        sales_deal("n2", "s3", KIM, "Contract Signed - transfer to main pipeline", closed=True,
+                   pipeline="Whales Pipeline", amount=200_000, close=D_(2026, 11, 29)),
+        # Won 7 days ago in the Sales Pipeline: past the hand-over days.
+        sales_deal("n3", "s1", KIM, "Ordered - Contract Signed", closed=True, amount=100_000,
+                   close=D_(2026, 11, 25)),
+    ),
+)  # fmt: skip
+
+
+def won_lately() -> DashboardOut:
+    return sales.build(WON_LATELY, whole_team(), "team", settings())
+
+
+def test_hand_over_to_ops_is_on_a_sales_pipeline_deal_won_lately_only() -> None:
+    rows = {row.deal_id: row for row in pace_of(won_lately()).rows}
+    hand_over = rows["n1"].actions
+    assert [(item.action, item.label) for item in hand_over] == [("hand_over", "Hand over to Ops")]
+    # It opens the deal's job in Ops (the website asks Ops for it by the row's deal): no HubSpot
+    # task any more, so nothing to pre-fill.
+    assert hand_over[0].reminder is None
+    assert rows["n1"].deal_id == "n1"
+    assert rows["n2"].actions == []
+    assert rows["n3"].actions == []
+    assert keys(won_lately().do_next) == ["won_deal:n1", "won_deal:n2"]
+
+
+@pytest.mark.parametrize(
+    ("role", "features", "shown"),
+    [
+        ("staff", ["dashboards.sales", "ops.jobs"], True),
+        ("admin", [], True),
+        # The old button's ticks (the Assistant's) don't show it: it is Ops' job now.
+        ("staff", ["dashboards.sales", "companies.call_logs", "companies.meetings"], False),
+        ("staff", ["dashboards.sales", "dashboards.ops"], False),
+        # A Viewer can't make a job (the route refuses one): no button.
+        ("viewer", ["dashboards.sales", "ops.jobs"], False),
+    ],
+)
+def test_hand_over_needs_the_ops_tick_and_is_never_a_viewers(
+    role: str, features: list[str], shown: bool
+) -> None:
+    narrowed = actions.for_person(won_lately(), person(role, features))
+    assert ("hand_over" in actions_on(narrowed)) is shown
+    assert keys(narrowed.do_next) == ["won_deal:n1", "won_deal:n2"]  # the rows keep their place
 
 
 # --- Do next ---------------------------------------------------------------------------------
@@ -900,7 +953,7 @@ def actions_on(dashboard: DashboardOut) -> set[str]:
         (
             "staff",
             ["dashboards.sales", "companies.call_logs"],
-            {"draft_nudge", "set_reminder", "send_proposal", "draft_follow_up", "hand_over"},
+            {"draft_nudge", "set_reminder", "send_proposal", "draft_follow_up"},
         ),
         # Moving the date is a write in HubSpot (the Deals tab refuses a Viewer): no button.
         ("viewer", ["dashboards.sales", "companies.deals", "companies.call_logs"], set()),
@@ -910,14 +963,7 @@ def test_each_person_gets_only_the_sales_buttons_they_may_use(
     role: str, features: list[str], kept: set[str]
 ) -> None:
     dashboard = team()
-    every = {
-        "move_date",
-        "draft_nudge",
-        "set_reminder",
-        "send_proposal",
-        "draft_follow_up",
-        "hand_over",
-    }
+    every = {"move_date", "draft_nudge", "set_reminder", "send_proposal", "draft_follow_up"}
     assert actions_on(dashboard) == every
     assert actions.for_person(dashboard, person("admin", [])) is dashboard
     narrowed = actions.for_person(dashboard, person(role, features))
@@ -926,17 +972,11 @@ def test_each_person_gets_only_the_sales_buttons_they_may_use(
 
 
 def test_no_hubspot_user_gets_no_reminder_but_keeps_the_cards_that_ask_for_a_teammate() -> None:
-    """A reminder for itself is refused (409 `no_hubspot_user`); a nudge, the proposal, a
-    follow-up and the hand-over open the Assistant's card, which asks it for a teammate."""
+    """A reminder for itself is refused (409 `no_hubspot_user`); a nudge, the proposal and a
+    follow-up open the Assistant's card, which asks it for a teammate."""
     every_tick = ["dashboards.sales", "companies.deals", "companies.call_logs"]
     marked = actions.for_person(team(), person("staff", every_tick, no_hubspot_user=True))
-    assert actions_on(marked) == {
-        "move_date",
-        "draft_nudge",
-        "send_proposal",
-        "draft_follow_up",
-        "hand_over",
-    }
+    assert actions_on(marked) == {"move_date", "draft_nudge", "send_proposal", "draft_follow_up"}
 
 
 def test_a_deal_closed_long_ago_is_left_out_of_the_windows() -> None:
@@ -945,3 +985,17 @@ def test_a_deal_closed_long_ago_is_left_out_of_the_windows() -> None:
     lost = index.closed_between("lost", whole_team(), date(2026, 1, 1), date(2026, 12, 31))
     assert [deal.id for deal in lost] == ["l3", "l2", "l1"]  # the oldest first
     assert NOW - timedelta(days=200) < datetime(2026, 6, 1, tzinfo=UTC)
+
+
+def test_won_is_read_by_cores_rule_that_ops_reads_too() -> None:
+    """PLAN-V35 T4-2: the won rule moved to core, so Reporting and Ops never disagree."""
+    from apps.dashboards import stages
+    from core.hubspot import deal_stages
+
+    assert stages.WON_WORDS is deal_stages.WON_WORDS
+    for label in ("Ordered - Contract Signed", "Contract Sent", "Closed Lost", None):
+        assert (stages.bucket_of(label, None) == "won") is deal_stages.is_won_stage(label)
+    assert stages.SALES_PIPELINES is deal_stages.SALES_PIPELINES
+    # Reporting's Sales pipeline counts both pipelines; Ops makes jobs from the main one only.
+    assert stages.is_sales_pipeline("Whales Pipeline") is True
+    assert deal_stages.is_main_pipeline("Whales Pipeline") is False

@@ -117,12 +117,17 @@ def test_overview_comes_first_then_bd_then_sales() -> None:
     assert keys(service.visible(None, ALL_THREE)) == ["overview", "bd", "sales"]  # sign-in off
 
 
-def test_the_built_modules_are_overview_bd_pipeline_and_sales_pipeline() -> None:
-    assert keys(ordered(MODULES)) == ["overview", "bd", "sales"]
-    assert keys(service.visible(person("admin", []))) == ["overview", "bd", "sales"]
+def test_the_built_modules_are_overview_bd_pipeline_sales_pipeline_and_ops() -> None:
+    assert keys(ordered(MODULES)) == ["overview", "bd", "sales", "ops"]
+    assert keys(service.visible(person("admin", []))) == ["overview", "bd", "sales", "ops"]
     seller = person("staff", ["dashboards.overview", "dashboards.sales"])
     assert keys(service.visible(seller)) == ["overview", "sales"]
-    assert [module.gathers for module in ordered(MODULES)] == [True, False, False]
+    assert [module.gathers for module in ordered(MODULES)] == [True, False, False, False]
+    # Ops is whole team only (PLAN-V35 T4-4): the Overview gathers it for Whole team, not Just me.
+    overview = ordered(MODULES)[0]
+    every = ["overview", "bd", "sales", "ops"]
+    assert keys(service.gathered_by(overview, every, "team", MODULES)) == ["bd", "sales", "ops"]
+    assert keys(service.gathered_by(overview, every, "me", MODULES)) == ["bd", "sales"]
 
 
 def test_the_dashboards_ticks_are_opt_in() -> None:

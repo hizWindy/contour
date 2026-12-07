@@ -393,7 +393,7 @@ async def test_the_dashboards_show_real_looking_numbers(session: AsyncSession) -
             module,
             access=AppAccess(auth=None, every=("dashboards",)),  # sign-in is off
             session=session,
-            specs=load_apps(["lead_finder", "companies", "dashboards"]),
+            specs=load_apps(["lead_finder", "companies", "dashboards", "ops"]),
             settings=settings,
             now=DASH_NOW,
             scope="team",
@@ -446,7 +446,9 @@ async def test_the_dashboards_show_real_looking_numbers(session: AsyncSession) -
     # As the fake backend starts: Sample Freight's big moves (the Core Signal sample) too.
     await add_hubspot_growth(session, DASH_NOW)
     overview = await read("overview")
-    assert [card.module for card in overview.kpis] == ["bd", "sales"]
+    # Ops' card too (PLAN-V35 T4-4): no job here yet, so it has no line under Needs you.
+    assert [card.module for card in overview.kpis] == ["bd", "sales", "ops"]
+    assert overview.kpis[2].value_text == "No open jobs"
     assert [(row.module, row.kind) for row in overview.do_next] == [
         ("bd", "pre_read"),
         ("sales", "late_deal"),
@@ -456,6 +458,100 @@ async def test_the_dashboards_show_real_looking_numbers(session: AsyncSession) -
     assert (move.company.name, move.company.link) == ("Sample Freight Pty Ltd", None)
     assert move.line == f"{SAMPLE_MOVES[0][1]}. Found by Core Signal on 27 Nov."
     assert overview.answer.line.startswith("Not yet. Look first at BD pipeline:")
+
+
+@pytest.mark.integration
+async def test_ops_has_made_up_jobs_and_its_report_counts_them(session: AsyncSession) -> None:
+    """PLAN-V35 T4-4: seven made-up jobs, written afresh at each start, and Reporting's Ops report
+    counted from them. Worked by hand for 2 Dec: six open jobs, of which Sample Property Group
+    (expected a week after its agreed day) and Sample Freight (its agreed day was 29 Nov) are late;
+    Sample Logistics West has spent A$262,000 of A$250,000."""
+    from apps.dashboards import service as dashboards
+    from apps.dashboards.cache import DashboardCache
+    from apps.ops.tables import Job, JobChange, Variation
+    from core.api.access import AppAccess
+    from core.apps import load_apps
+    from core.auth.models import User
+    from core.prefs.service import effective_settings
+    from tests.e2e.serve import (
+        DASH_REP,
+        OPS_DEMO_JOBS,
+        OPS_JOBS,
+        add_sample_dashboards,
+        add_sample_ops,
+        give_ops_jobs,
+        ops_job_id,
+    )
+
+    assert "ops.jobs" in WIPED_TABLES
+    await add_sample_deals(session, DASH_NOW.date())
+    await add_sample_dashboards(session, DASH_NOW)
+    said = await add_sample_ops(session, DASH_NOW)
+    again = await add_sample_ops(session, DASH_NOW)  # each start writes them afresh
+    assert said == again == "Added Ops' made-up jobs: 7 jobs and 4 variations."
+    jobs = {job.id: job for job in await session.scalars(select(Job))}
+    assert set(jobs) == {ops_job_id(spec["key"]) for spec in OPS_JOBS}  # the same ids each start
+    assert len(list(await session.scalars(select(Variation)))) == 4
+    assert len(list(await session.scalars(select(JobChange)))) == 7 + 5  # made, and five moved
+    names = [job.client_name for job in jobs.values()]
+    assert all(name == "Northwind" or name.startswith("Sample ") for name in names)
+    # Each job from a deal names one of the Dashboards' won deals; Sample Clinic's has no job yet.
+    assert {job.hubspot_deal_id for job in jobs.values()} == {None, "990000532", "990000535"}
+    jo = await session.scalar(select(User).where(User.email == DASH_REP[0]))
+    assert jo is not None and "ops.jobs" in jo.features
+    jo_id = jo.id  # read now: the report's read ends with a rollback
+    managed = sorted(job.client_name for job in jobs.values() if job.manager_id == jo_id)
+    assert managed == ["Northwind", "Sample Dental Group", "Sample Labs"]
+
+    settings = await effective_settings(session)
+    ops = await dashboards.read_dashboard(
+        "ops",
+        access=AppAccess(auth=None, every=("dashboards", "ops")),  # sign-in is off
+        session=session,
+        specs=load_apps(["lead_finder", "companies", "dashboards", "ops"]),
+        settings=settings,
+        now=DASH_NOW,
+        scope="team",
+        cache=DashboardCache(),
+    )
+    on_time, over, waiting, handovers = ops.kpis
+    assert (on_time.value_text, on_time.status) == ("4 of 6", "behind")
+    assert (over.value_text, over.status) == ("1", "needs_you")
+    # A$12,000 sent 16 days ago and A$3,500 sent 4 days ago: the older one has waited too long.
+    assert (waiting.value_text, waiting.status) == ("A$15.5K in 2 variations", "needs_you")
+    # Due in December: Logistics West (4 Dec), Dental (6 Dec) and Property Group (29 Dec). Sample
+    # Labs was handed over on 26 Nov, last month.
+    assert handovers.value_text == "0 done, 3 due"
+    assert ops.answer.line == (
+        "Not yet. 4 of 6 open jobs are on time. 1 is over budget. 2 handovers are due this week. "
+        "1 variation has waited 14 days or more."
+    )
+    stages, budget = ops.charts
+    assert stages.kind == "bars" and budget.kind == "progress"
+    assert [(bar.label, int(bar.value)) for bar in stages.bars] == [
+        ("Design and approvals", 1),
+        ("Ordering", 2),
+        ("On site", 2),
+        ("Handover", 1),
+    ]
+    # Every open job with a budget: all but Sample Freight.
+    assert len(budget.bars) == 5 and [bar.label for bar in budget.bars if bar.over_budget] == [
+        "Sample Logistics West"
+    ]
+    assert [(row.kind, row.company.name) for row in ops.do_next] == [
+        ("handover_due", "Sample Logistics West"),
+        ("late_job", "Sample Property Group"),
+        ("variation_waiting", "Sample Property Group"),
+        ("handover_due", "Sample Dental Group"),
+        ("late_job", "Sample Freight Pty Ltd"),
+        ("variation_waiting", "Sample Property Group"),
+    ]
+
+    # With --auth, the demo Admin manages the two jobs from won deals.
+    await give_ops_jobs(session, jo_id)
+    await session.commit()
+    mine = await session.scalars(select(Job.id).where(Job.manager_id == jo_id))
+    assert set(OPS_DEMO_JOBS) < set(mine) and len(OPS_DEMO_JOBS) == 2
 
 
 @pytest.mark.integration
