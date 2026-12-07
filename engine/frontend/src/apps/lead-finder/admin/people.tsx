@@ -1,8 +1,13 @@
 /**
  * Admin, People (PLAN-V9 E1, PLAN-V17 T3-7, PLAN-V19 T3-2..T3-4): who has an account, their
- * role, optional position, feature ticks in three groups (Companies, Assistant and Lead Finder,
- * PLAN-V22 choice 4), HubSpot user (PLAN-V23 T3-4, `hubspot-user.tsx`: a HubSpot user, "No
- * HubSpot user", or "Not set" for an older account), and starting/reset passwords.
+ * role, optional position, feature ticks in a group for each project, in the menu's order
+ * (`FEATURE_GROUPS`; PLAN-V22 choice 4, and Calendar, Ops and Finance since PLAN-V35 T1-2),
+ * HubSpot user (PLAN-V23 T3-4, `hubspot-user.tsx`: a HubSpot user, "No HubSpot user", or "Not set"
+ * for an older account), and starting/reset passwords.
+ *
+ * PLAN-V35 T1-2: Edit person keeps two places for lines later steps bring, each in a file of its
+ * own so two lanes never edit the same one: `WeeklyReportLine` (`people-weekly-report.tsx`, T5-2)
+ * and `OutlookCalendarLine` (`people-outlook.tsx`, T6-2). Each draws nothing until its step.
  *
  * PLAN-V26 Part 2: Reset password has "Sign them out everywhere", the username can be changed,
  * a locked person's row has Unlock, and one button copies the sign-in details.
@@ -45,7 +50,6 @@ import {
   ALL_FEATURES,
   DEFAULT_FEATURES_BY_ROLE,
   FEATURE_GROUPS,
-  appsToFeatures,
   contractFeatures,
   type Feature,
 } from '@/auth/can'
@@ -90,6 +94,7 @@ import {
 } from '@/components/ui/table'
 import { formatRelative, formatTime } from '@/lib/format'
 import { toastProblem } from '@/lib/problems'
+import { cn } from '@/lib/utils'
 import { firstName } from '@/shell/home-words'
 import { ROLE_NAMES, roleName } from '@/shell/roles'
 import { takenUsers, type HubSpotChoice } from './hubspot-choice'
@@ -116,14 +121,18 @@ import {
   ShowPassword,
   SignInLines,
 } from './people-extras'
+import { OutlookCalendarLine } from './people-outlook'
 import {
+  accessOf,
   daysOf,
   endsWords,
   hasEnded,
+  personFeatures,
   useFillFromHubSpot,
   type DaysChoice,
   type SignIn,
 } from './people-rules'
+import { WeeklyReportLine } from './people-weekly-report'
 
 /** Each person's live voice switch (PLAN-V28 T1-1, "Words on screen"; the hint is TBC). */
 const LIVE_VOICE = 'Live voice (paid by the minute)'
@@ -157,20 +166,6 @@ function RoleBadge({ role }: { role: string }) {
   )
 }
 
-function personFeatures(person: Person): Feature[] {
-  if (person.role === 'platform_admin' || person.role === 'admin') {
-    return [...ALL_FEATURES]
-  }
-  const features = person.features ?? []
-  if (features.length > 0) {
-    return ALL_FEATURES.filter((feature) => features.includes(feature))
-  }
-  if (person.apps.length > 0) {
-    return appsToFeatures(person.apps)
-  }
-  return []
-}
-
 function adminTicksNote(role: string, self: boolean): string | null {
   if (role === 'platform_admin') {
     return self ? '(you are the Platform admin)' : '(the Platform admin has everything)'
@@ -201,51 +196,59 @@ function FeatureGroups({
   const note = adminTicksNote(role, self)
   return (
     <div className="flex flex-col gap-4">
-      {FEATURE_GROUPS.map((group) => (
-        <fieldset key={group.id} className="flex flex-col gap-2">
-          <legend className="text-ui font-semibold text-foreground">{group.label}</legend>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {group.features.map((item) => {
-              const boxId = `${idPrefix}-${item.key}`
-              const checked = allOn || selectedSet.has(item.key)
-              return (
-                <label key={item.key} htmlFor={boxId} className="flex items-center gap-2 text-ui">
-                  <Checkbox
-                    id={boxId}
-                    checked={checked}
-                    disabled={allOn || disabled}
-                    onCheckedChange={(next) => {
-                      onToggle(item.key, next === true)
-                    }}
-                  />
-                  <span>{item.label}</span>
-                </label>
-              )
-            })}
-          </div>
-        </fieldset>
-      ))}
+      {FEATURE_GROUPS.map((group) => {
+        // What the project gives with no tick, like Finance's own claims (PLAN-V35 T1-2). A
+        // screen reader hears it with the group's name.
+        const noteId = group.note ? `${idPrefix}-${group.id}-note` : undefined
+        return (
+          <fieldset key={group.id} aria-describedby={noteId} className="flex flex-col gap-2">
+            <legend className="text-ui font-semibold text-foreground">{group.label}</legend>
+            {group.note ? (
+              <p id={noteId} className="text-caption text-muted-foreground">
+                {group.note}
+              </p>
+            ) : null}
+            {/* Two columns from a tablet up, but a lone tick keeps the whole row, so "Book
+                meetings in Outlook" stays on one line. On touch a tick's row is 44px tall, as its
+                box's hit area is (DESIGN.md "Touch"), and the rows touch, so one box's hit area
+                never cuts into the next one's. */}
+            <div
+              className={cn(
+                'grid grid-cols-1 gap-2 touch:gap-y-0',
+                group.features.length > 1 && 'sm:grid-cols-2',
+              )}
+            >
+              {group.features.map((item) => {
+                const boxId = `${idPrefix}-${item.key}`
+                const checked = allOn || selectedSet.has(item.key)
+                return (
+                  <label
+                    key={item.key}
+                    htmlFor={boxId}
+                    className="flex items-start gap-2 text-ui touch:min-h-11 touch:items-center"
+                  >
+                    {/* The box sits on the first line of a name that wraps, like "Approve claims
+                        and mark them paid" in two columns. */}
+                    <Checkbox
+                      id={boxId}
+                      className="mt-0.5 touch:mt-0"
+                      checked={checked}
+                      disabled={allOn || disabled}
+                      onCheckedChange={(next) => {
+                        onToggle(item.key, next === true)
+                      }}
+                    />
+                    <span>{item.label}</span>
+                  </label>
+                )
+              })}
+            </div>
+          </fieldset>
+        )
+      })}
       {note ? <span className="text-caption text-muted-foreground">{note}</span> : null}
     </div>
   )
-}
-
-/** What a person can use, summarised in plain words for the People list. */
-function accessOf(person: Person): string {
-  if (person.role === 'platform_admin' || person.role === 'admin') return 'Everything'
-  const enabled = new Set(personFeatures(person))
-  if (enabled.size === 0) return 'None yet'
-  if (enabled.size === ALL_FEATURES.length) return 'Everything'
-  const parts: string[] = []
-  for (const group of FEATURE_GROUPS) {
-    const picked = group.features.filter((item) => enabled.has(item.key))
-    if (picked.length === group.features.length) {
-      parts.push(group.label)
-    } else {
-      parts.push(...picked.map((item) => item.label))
-    }
-  }
-  return parts.join(', ')
 }
 
 /** A new password, shown with Copy sign-in details. Password in the list shows it again. */
@@ -666,6 +669,9 @@ function EditPerson({
             />
           </label>
 
+          {/* PLAN-V35 T5-2 fills this in: whether the person gets a weekly report. */}
+          <WeeklyReportLine person={person} />
+
           <HubSpotUserField
             id={`${id}-hubspot`}
             person={person}
@@ -674,6 +680,9 @@ function EditPerson({
               nameFromHubSpot(owner.name)
             }}
           />
+
+          {/* PLAN-V35 T6-2 fills this in: "Outlook calendar: connected", with Disconnect. */}
+          <OutlookCalendarLine person={person} />
 
           <DaysField
             key={person.expires_at ?? 'none'}

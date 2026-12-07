@@ -458,7 +458,8 @@ describe('PLAN-V19 T3-3: Position, ticks, generated starting/reset passwords & C
     await user.type(within(sheet).getByLabelText('Email'), 'jo@example.test')
     await user.type(within(sheet).getByLabelText('Position (optional)'), 'Senior Broker')
 
-    // Staff starts with 7 ticks (Lead Finder Rules off), Viewer drops to 4, Admin disables all 8.
+    // Staff starts with 7 ticks (Lead Finder Rules off), Viewer drops to 4, and Admin shows all
+    // 20 on and read-only (13 until PLAN-V35 T1-1).
     const rulesBox = within(sheet).getByRole('checkbox', { name: 'Rules' })
     const startRunBox = within(sheet).getByRole('checkbox', { name: 'Start a run' })
     const resultsBox = within(sheet).getByRole('checkbox', { name: 'See results' })
@@ -472,6 +473,8 @@ describe('PLAN-V19 T3-3: Position, ticks, generated starting/reset passwords & C
 
     await user.click(within(sheet).getByRole('combobox', { name: 'Role' }))
     await user.click(await screen.findByRole('option', { name: 'Admin' }))
+    expect(within(sheet).getAllByRole('checkbox')).toHaveLength(ALL_FEATURES.length)
+    expect(ALL_FEATURES).toHaveLength(20)
     for (const box of within(sheet).getAllByRole('checkbox')) {
       expect(box).toBeChecked()
       expect(box).toBeDisabled()
