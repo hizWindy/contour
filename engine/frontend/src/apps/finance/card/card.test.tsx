@@ -1088,6 +1088,13 @@ describe('the export', () => {
       expect(within(row(SOFTWARE_ID)).getByText('Coded')).toBeInTheDocument()
     })
     expect(document.querySelector('[data-slot="exports-made"]')).toBeNull()
+    // "Undo export" went with its row: the Exports box has the focus, and it never left the
+    // page, so the keyboard carries on from the export buttons.
+    const box = screen.getByRole('region', { name: 'Exports' })
+    await waitFor(() => {
+      expect(box).toHaveFocus()
+    })
+    expect(within(box).getByRole('button', { name: 'Export for Xero' })).toBeEnabled()
   })
 
   it('downloads an export again without making a new one', async () => {
@@ -1291,6 +1298,10 @@ describe('a statement', () => {
     expect(
       await screen.findByRole('heading', { name: 'No card statement yet.' }),
     ).toBeInTheDocument()
+    // "Delete" went with its month: the next step has the focus, not the top of the page.
+    await waitFor(() => {
+      expect(document.activeElement).toHaveAttribute('data-load')
+    })
   })
 
   it('has no Delete once a line is exported, and says why if the server refuses', async () => {

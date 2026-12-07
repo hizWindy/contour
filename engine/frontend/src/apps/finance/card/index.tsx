@@ -238,6 +238,20 @@ function CardCoding() {
     refocus.current = true
   }
 
+  // A deleted statement can take its month with it, and the control that had the focus: the
+  // page's next step (a "Load" button, else the month's pick) takes the focus then.
+  const monthCount = monthList.length
+  const monthsBefore = useRef(monthCount)
+  useEffect(() => {
+    const fewer = monthCount < monthsBefore.current
+    monthsBefore.current = monthCount
+    if (!fewer) return
+    const active = document.activeElement
+    if (active === null || active === document.body || !active.isConnected) {
+      document.querySelector<HTMLElement>('[data-load], [data-slot="month-pick"]')?.focus()
+    }
+  }, [monthCount])
+
   const pickable = canCode ? items.filter(canBatch) : []
   const chosen = pickable.filter((line) => pickedIds.has(line.id))
   const toConfirm = chosen.filter((line) => line.actions.includes('confirm'))

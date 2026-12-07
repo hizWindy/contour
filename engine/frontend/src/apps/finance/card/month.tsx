@@ -103,6 +103,7 @@ import {
   MONTH_FAILED,
   MONTH_LABEL,
   MONTH_TOTAL,
+  NOTHING_CODED,
   OVERDUE,
   READY_TO_EXPORT,
   SHOW_ITS_LINES,
@@ -334,7 +335,17 @@ function Statements({
       </h2>
       {statements.isPending ? (
         <Pending label={STATEMENTS}>
-          <Skeleton className="h-12 w-full" />
+          {/* The size of one statement and the line under it, so the filters below don't move. */}
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 rounded-lg border p-3">
+              <div className="flex min-w-0 flex-col gap-1.5 py-0.5">
+                <Skeleton className="h-4 w-56 max-w-full" />
+                <Skeleton className="h-3.5 w-44 max-w-full" />
+              </div>
+              {form.can_code ? <Skeleton className="h-8 w-28 touch:h-11" /> : null}
+            </div>
+            {form.can_code ? <Skeleton className="my-0.5 h-3.5 w-3/5" /> : null}
+          </div>
         </Pending>
       ) : statements.isError ? (
         <ErrorState
@@ -394,6 +405,7 @@ function StatementRow({
   const [asking, setAsking] = useState(false)
   // A second press lands before the button is drawn as off: this stops it at once.
   const starting = useRef(false)
+  const saidYes = useRef(false)
   const state = statement.suggest.status
   const note = statement.suggest.note?.trim() ?? ''
 
@@ -492,7 +504,15 @@ function StatementRow({
         </p>
       ) : null}
       <AlertDialog open={asking} onOpenChange={setAsking}>
-        <AlertDialogContent>
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            // After a yes the row goes, and "Delete" with it: the month's pick takes the focus.
+            if (!saidYes.current) return
+            saidYes.current = false
+            event.preventDefault()
+            document.getElementById(focusAfterDelete)?.focus()
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>{DELETE_TITLE}</AlertDialogTitle>
             <AlertDialogDescription>
@@ -505,15 +525,12 @@ function StatementRow({
               variant="destructive"
               onClick={() => {
                 if (remove.isPending) return
+                saidYes.current = true
                 remove.mutate(
                   { id: statement.id },
                   {
                     onSuccess: () => {
                       toast(STATEMENT_DELETED)
-                      // Its row is gone: the month's pick takes the focus.
-                      requestAnimationFrame(() => {
-                        document.getElementById(focusAfterDelete)?.focus()
-                      })
                     },
                     onError: (error) => {
                       toast.error(DELETE_FAILED, { description: cardProblemWords(error) })
@@ -546,6 +563,11 @@ function Exports({ month, info, form }: { month: string; info: CardMonth; form: 
   const rereading = useIsFetching({ queryKey: cardKeys.months() }) > 0
   const made = exports.data?.items ?? []
   const canExport = form.can_code && info.counts.coded > 0
+  // An undone export's row goes, and "Undo export" with it: once the question is answered with
+  // a yes, this box takes the focus, so the keyboard carries on from the exports and not from
+  // the top of the page.
+  const box = useRef<HTMLElement>(null)
+  const saidYes = useRef(false)
   const layouts: readonly CardLayout[] =
     form.export_layout === 'myob' ? ['myob', 'xero'] : ['xero', 'myob']
 
@@ -601,12 +623,21 @@ function Exports({ month, info, form }: { month: string; info: CardMonth; form: 
     )
   }
 
-  if (!canExport && made.length === 0) return null
+  // An undone export leaves nothing here for a moment: its row is gone, and the month's counts
+  // (which bring the export buttons back) are still being read. Once an export was undone on
+  // this visit the box stays, so the focus it was given isn't lost.
+  const stays = undo.isPending || undo.isSuccess
+  // The month has exported lines, so it has an export: a still row keeps its room while the
+  // list is read, and the filters below don't move when it comes.
+  const coming = exports.isPending && info.counts.exported > 0
+  if (!canExport && made.length === 0 && !stays && !coming) return null
   return (
     <section
+      ref={box}
+      tabIndex={-1}
       aria-labelledby={titleId}
       data-slot="card-exports"
-      className="flex flex-col gap-3 border-t pt-4"
+      className="flex flex-col gap-3 border-t pt-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
     >
       <h2 id={titleId} className="text-ui font-semibold text-foreground">
         {EXPORTS}
@@ -644,6 +675,13 @@ function Exports({ month, info, form }: { month: string; info: CardMonth; form: 
           </p>
         </div>
       ) : null}
+      {coming ? (
+        <Pending label={EXPORTS}>
+          <Skeleton className="h-12.5 w-full rounded-lg" />
+        </Pending>
+      ) : !canExport && made.length === 0 ? (
+        <p className="text-ui text-muted-foreground">{NOTHING_CODED}</p>
+      ) : null}
       {made.length > 0 ? (
         <ul data-slot="exports-made" className="divide-y rounded-lg border">
           {made.map((one) => (
@@ -665,7 +703,14 @@ function Exports({ month, info, form }: { month: string; info: CardMonth; form: 
           if (!open) setAsking(null)
         }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            if (!saidYes.current) return
+            saidYes.current = false
+            event.preventDefault()
+            box.current?.focus()
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>{UNDO_EXPORT_TITLE}</AlertDialogTitle>
             <AlertDialogDescription>
@@ -676,7 +721,9 @@ function Exports({ month, info, form }: { month: string; info: CardMonth; form: 
             <AlertDialogCancel>{KEEP}</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                if (asking) undoNow(asking.id)
+                if (!asking) return
+                saidYes.current = true
+                undoNow(asking.id)
               }}
             >
               {UNDO_EXPORT_YES}

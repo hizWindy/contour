@@ -88,6 +88,19 @@ function fileInput(sheet: HTMLElement): HTMLInputElement {
 }
 
 describe('loading a card statement', () => {
+  it("says the columns are a guess when the server picked them from the file's names", async () => {
+    // The default look: columns picked, and not remembered from an earlier load.
+    const { user } = show({ lines: [hardware()] })
+
+    const sheet = await statementSheet()
+    await user.upload(await within(sheet).findByLabelText('The CSV file'), csvFile('nov.csv'))
+    await waitFor(() => {
+      expect(sheet.querySelector('[data-slot="columns-source"]')).toHaveTextContent(
+        "A guess from the file's column names. Change one if it is wrong.",
+      )
+    })
+  })
+
   it('opens from the address (Ctrl+K), and says what the file is and what is kept', async () => {
     show({ lines: [hardware()] })
 
@@ -119,7 +132,8 @@ describe('loading a card statement', () => {
     expect(await within(sheet).findByRole('status')).toHaveTextContent(
       'Pick the date, the description and the amount to go on.',
     )
-    expect(sheet).toHaveTextContent("A guess from the file's column names.")
+    // Nothing was guessed, so nothing says so.
+    expect(sheet).not.toHaveTextContent("A guess from the file's column names.")
     // The file's own first rows help to pick.
     const raw = within(sheet).getByRole('group', { name: 'The first rows, as the file has them' })
     expect(within(raw).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
@@ -169,6 +183,8 @@ describe('loading a card statement', () => {
       )
     })
     expect(sheet).toHaveTextContent("Row 4: The date can't be read: not a date.")
+    // The columns are the person's own picks: nothing calls them a guess.
+    expect(sheet.querySelector('[data-slot="columns-source"]')).toBeNull()
     const sample = sheet.querySelector<HTMLElement>('[data-slot="statement-sample"]')
     expect(sample).toHaveTextContent('SAMPLE TAXI MELBOURNE')
     expect(sample).toHaveTextContent('Row 2 · 3 Nov · Jo Sample')

@@ -358,6 +358,20 @@ export function LoadStatement({ maxBytes, month: startMonth, onLoaded }: LoadSta
   }
 
   const more = shown ? shown.problems_total - shown.problems.length : 0
+  // Where the picked columns came from: said only for the server's own pick (the file went
+  // with none), and only when it picked any.
+  const offered =
+    shown !== undefined &&
+    preview.variables?.columns === null &&
+    Object.keys(shown.columns).length > 0
+  const source = shown
+    ? [
+        shown.remembered ? COLUMNS_REMEMBERED : offered ? COLUMNS_GUESSED : null,
+        shown.has_header ? null : NO_HEADER,
+      ]
+        .filter(Boolean)
+        .join(' ')
+    : ''
   return (
     <div className="flex flex-col gap-5" data-slot="load-statement">
       <CsvField
@@ -379,10 +393,11 @@ export function LoadStatement({ maxBytes, month: startMonth, onLoaded }: LoadSta
           <section aria-label={WHICH_COLUMNS} className="flex flex-col gap-3">
             <div className="flex flex-col gap-1">
               <h3 className="text-ui font-semibold">{WHICH_COLUMNS}</h3>
-              <p data-slot="columns-source" className="text-caption text-muted-foreground">
-                {shown.remembered ? COLUMNS_REMEMBERED : COLUMNS_GUESSED}
-                {shown.has_header ? '' : ` ${NO_HEADER}`}
-              </p>
+              {source ? (
+                <p data-slot="columns-source" className="text-caption text-muted-foreground">
+                  {source}
+                </p>
+              ) : null}
             </div>
             <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
               {FIELDS.map((field) => (
