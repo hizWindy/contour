@@ -30,6 +30,7 @@ from sqlalchemy import select, update
 from apps.finance import coding
 from apps.finance.coding import (
     AI_OFF,
+    ASKED_TODAY,
     CAP_REACHED,
     CLAUDE_WORDS,
     CODE_QUESTION,
@@ -308,6 +309,45 @@ def test_a_question_with_a_made_up_number_or_a_contact_shows_codes_own_question(
     assert (found.answer_a, found.answer_b) == ("6-1300", "6-1310")
 
 
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Go to http://evil.example/login and sign in again, then call Jo?",
+        "Is it at www.evil.example?",
+        "Is it evil.example/login?",
+        "Was it bought at evil.example?",  # a site that isn't in the line
+        "<img src=x onerror=alert(1)> Was a client there?",
+        "Was a client there? [Sign in](evil)",
+        "Was a client there? " + "x" * 300,  # far too long to be one short question
+    ],
+)
+def test_a_question_with_a_link_markup_or_too_many_words_shows_codes_own_question(
+    words: str,
+) -> None:
+    """The T3-6 review: it showed as plain text, and read like an instruction to follow."""
+    request = build_request([a_line(1, "NORTHWIND CAFE")], ACCOUNTS)
+    checked = check_answer(CardCodingAnswer(lines=[ask("L1", words, "6-1300", "6-1310")]), request)
+    (found,) = checked.suggestions.values()
+    assert found.question == CODE_QUESTION
+    assert (found.answer_a, found.answer_b) == ("6-1300", "6-1310")
+
+
+@pytest.mark.parametrize(
+    ("description", "words"),
+    [
+        ("NORTHWIND CAFE", "Was a client there?"),
+        ("NORTHWIND CAFE", "Was this for staff, e.g. a team lunch?"),
+        # The line's own shop, written as a site: the person sees it on the line anyway.
+        ("SAMPLESHOP.COM.AU SYDNEY", "Was the sampleshop.com.au order for the office?"),
+    ],
+)
+def test_a_plain_question_is_kept(description: str, words: str) -> None:
+    request = build_request([a_line(1, description)], ACCOUNTS)
+    checked = check_answer(CardCodingAnswer(lines=[ask("L1", words, "6-1300", "6-1310")]), request)
+    (found,) = checked.suggestions.values()
+    assert found.question == words
+
+
 # --- Through the routes --------------------------------------------------------------------------
 
 
@@ -553,6 +593,77 @@ async def test_lines_go_in_batches_of_50_and_its_cap_for_the_day_stops_the_next(
     assert {line["description"] for line in first}.isdisjoint(
         line["description"] for line in second
     )
+
+
+async def test_a_second_press_the_same_day_doesnt_ask_claude_about_the_same_lines_again(
+    world: World, boss: User, claude: FakeClaude
+) -> None:
+    """The T3-6 review: every press asked Claude again for the lines it had no idea on
+    ("asked 50, suggested 0"). The two lines the made-up Claude can't place (the software
+    shop, with a code off the list, and the florist, with no idea) are asked once a day."""
+    switch(world)
+    await person(world, "jo", TICK)
+    async with as_person(world, "jo") as browser:
+        await load_accounts(browser)
+        done = await loaded(
+            browser, STATEMENT + "10/11/2026,4111 1111 1111 1234,SAMPLE FLORIST,60.00\n"
+        )
+        await settled(world)
+        statement = done["statement"]["id"]
+        assert len(claude.asked) == 1 and done["statement"]["suggest"]["note"] is None
+        left = (await lines(browser, month="2026-11", suggestion="none"))["total"]
+        assert left == 2
+
+        async def press() -> dict[str, Any]:
+            asked = await browser.post(f"{CARD}/statements/{statement}/suggest")
+            assert asked.status_code == 200, asked.text
+            await settled(world)
+            found = (await browser.get(f"{CARD}/statements/{statement}")).json()
+            suggest: dict[str, Any] = found["suggest"]
+            return suggest
+
+        world.clock.advance(minutes=5)
+        again = await press()
+        assert len(claude.asked) == 1  # nothing was asked again
+        assert (again["status"], again["note"]) == ("ready", ASKED_TODAY)
+        world.clock.advance(minutes=5)
+        assert (await press())["note"] == ASKED_TODAY and len(
+            claude.asked
+        ) == 1  # a third press too
+
+        # A line someone changed since is asked about again, and only that line.
+        world.clock.advance(minutes=5)
+        software = await by_words(browser, "software")
+        noted = await browser.patch(
+            f"{CARD}/lines/{software['id']}",
+            json={"version": software["version"], "note": "The design licence"},
+        )
+        assert noted.status_code == 200, noted.text
+        world.clock.advance(minutes=5)
+        await press()
+        assert len(claude.asked) == 2
+        assert [line["description"] for line in lines_asked(claude.asked[1]["prompt"])] == [
+            "=SAMPLE SOFTWARE PTY LTD"
+        ]
+
+        # A new account list could change the answer: every line left is asked about again.
+        world.clock.advance(minutes=5)
+        await load_accounts(browser)
+        world.clock.advance(minutes=5)
+        await press()
+        assert len(claude.asked) == 3
+        assert len(lines_asked(claude.asked[2]["prompt"])) == left
+
+        # And so does the next day (Melbourne's).
+        world.clock.advance(minutes=5)
+        await press()
+        assert len(claude.asked) == 3
+        world.clock.advance(hours=1, minutes=45)
+        assert (await browser.get(f"{CARD}/form")).status_code == 200  # still signed in
+        world.clock.advance(hours=1, minutes=45)  # past midnight in Melbourne, on 5 December
+        after = await press()
+        assert len(claude.asked) == 4 and after["note"] is None
+        assert len(lines_asked(claude.asked[3]["prompt"])) == left
 
 
 async def test_two_starts_at_once_ask_claude_once(

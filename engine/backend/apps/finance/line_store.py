@@ -388,10 +388,16 @@ async def drop_stale_suggestions(
 
 
 async def without_suggestion(
-    session: AsyncSession, statement_id: uuid.UUID, *, limit: int, after_row: int = 0
+    session: AsyncSession,
+    statement_id: uuid.UUID,
+    *,
+    limit: int,
+    after_row: int = 0,
+    changed_after: datetime | None = None,
 ) -> list[CardLine]:
     """The statement's lines that are To code with no suggestion, in the file's order, after
-    this row."""
+    this row. `changed_after`: only the lines changed since that moment."""
+    changed = [] if changed_after is None else [CardLine.updated_at > changed_after]
     found = await session.scalars(
         select(CardLine)
         .where(
@@ -399,6 +405,7 @@ async def without_suggestion(
             CardLine.status == "to_code",
             CardLine.suggestion.is_(None),
             CardLine.row > after_row,
+            *changed,
         )
         .order_by(CardLine.row, CardLine.id)
         .limit(limit)
