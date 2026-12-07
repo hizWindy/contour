@@ -64,6 +64,13 @@ describe('a KPI card', () => {
   it('says its meaning with its period, and a count of how things stand alone', () => {
     expect(meaningOf(FIRST_MEETINGS)).toBe('First meetings with new leads, last 30 days.')
     expect(meaningOf(WAITING)).toBe('Leads called with no meeting since and no later call.')
+    // A month's name keeps its capital (Card coding's cards, PLAN-V35 T3-5).
+    expect(meaningOf({ meaning: 'Coded, and not exported yet', period: 'November 2026' })).toBe(
+      'Coded, and not exported yet, November 2026.',
+    )
+    expect(meaningOf({ meaning: 'Claims paid', period: 'This month' })).toBe(
+      'Claims paid, this month.',
+    )
   })
 
   it('shows the server’s target line, its change with an arrow, and its status', () => {
