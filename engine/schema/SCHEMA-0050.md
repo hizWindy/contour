@@ -10,7 +10,7 @@ Migration `0050_v35_ai_helpers`, the newest one applied to the database `leadfin
 ## Changes since 0046
 
 - New table `companies.call_picks` (12 columns).
-- New table `companies.weekly_reports` (22 columns).
+- New table `companies.weekly_reports` (23 columns).
 - New table `dashboards.notes` (14 columns).
 - `core.users`: new column `weekly_report` (boolean).
 
@@ -899,6 +899,7 @@ erDiagram
         timestamptz sent_at
         timestamptz created_at
         timestamptz updated_at
+        timestamptz draft_started_at
         timestamptz drafted_at
     }
     dashboards_notes {
@@ -2573,6 +2574,7 @@ One weekly report a person and week (PLAN-V35): code's numbers for the week, the
 | `sent_at` | timestamptz | yes |  |  |
 | `created_at` | timestamptz | no |  |  |
 | `updated_at` | timestamptz | no |  |  |
+| `draft_started_at` | timestamptz | yes |  |  |
 | `drafted_at` | timestamptz | yes |  |  |
 
 **Indexes**

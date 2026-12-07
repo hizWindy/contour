@@ -33,3 +33,13 @@ def company_link(settings: Settings, company_key: str) -> str:
 def call_logs_link(settings: Settings) -> str:
     """Call logs on the website: the Assistant's, opening on To confirm (PLAN-V22)."""
     return f"{app_url(settings)}/assistant/call-logs"
+
+
+def weekly_report_link(settings: Settings) -> str:
+    """A rep's own weekly reports: the Assistant's "Weekly report" page (PLAN-V35 T5-2)."""
+    return f"{app_url(settings)}/assistant/weekly-report"
+
+
+def bd_pipeline_link(settings: Settings) -> str:
+    """Reporting's BD pipeline, where everyone's weekly reports show (PLAN-V35 T5-2)."""
+    return f"{app_url(settings)}/reporting/bd"

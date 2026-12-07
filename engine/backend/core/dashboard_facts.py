@@ -23,12 +23,17 @@ copy's calls), so a record on an edge falls in one window only, and a call made 
 
 Every record holds ids, times and states only: never a name, a note's text, an email address or
 a phone number. The Dashboards take names from our HubSpot copy.
+
+One more reader, with words (PLAN-V35 T5-2): `weekly_reports` gives everyone's weekly reports by
+week, for the past weeks under BD pipeline. A weekly report is written to be read by the team, so
+this one record carries its writer's name (staff, never a client), code's four numbers and, once
+it is sent, the three answers. A report that isn't sent yet has no answers here.
 """
 
 import uuid
 from collections.abc import Awaitable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -77,6 +82,48 @@ class FactsReader[T](Protocol):
 
 
 @dataclass(frozen=True)
+class WeeklyAnswer:
+    """One answer of a sent weekly report."""
+
+    key: str  # wins, help or focus
+    question: str
+    text: str
+
+
+@dataclass(frozen=True)
+class WeeklyReportRecord:
+    """One person's weekly report for one week (see the module text)."""
+
+    id: str
+    person: str  # the writer's own name
+    week_start: date  # the week's Monday, Melbourne time
+    sent_at: datetime | None  # none: not sent yet
+    calls: int
+    first_meetings: int
+    pre_reads_sent: int
+    deals_moved: int
+    answers: tuple[WeeklyAnswer, ...] = ()  # empty until it is sent
+
+
+@dataclass(frozen=True)
+class WeeklyReportWeeks:
+    """A page of weeks that have a weekly report, the newest first."""
+
+    weeks: Sequence[date]  # this page's weeks, by their Monday
+    reports: Sequence[WeeklyReportRecord]  # every report of those weeks: by week, then by name
+    total: int  # how many weeks have a report
+
+
+class WeeklyReportsReader(Protocol):
+    """(session, now, limit, offset): the weeks with a report up to this week, the newest first,
+    `limit` weeks from `offset`. It only reads."""
+
+    def __call__(
+        self, session: AsyncSession, now: datetime, limit: int, offset: int, /
+    ) -> Awaitable[WeeklyReportWeeks]: ...
+
+
+@dataclass(frozen=True)
 class DashboardFacts:
     """The hook (see the module text). `app` is the project that gives these records."""
 
@@ -84,3 +131,4 @@ class DashboardFacts:
     calls: FactsReader[LoggedCall] | None = None
     pre_reads: FactsReader[PreRead] | None = None
     sent_leads: FactsReader[SentLead] | None = None
+    weekly_reports: WeeklyReportsReader | None = None  # PLAN-V35 T5-2

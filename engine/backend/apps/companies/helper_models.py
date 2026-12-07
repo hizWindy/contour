@@ -130,6 +130,8 @@ class WeeklyReport(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=_now(), onupdate=func.now()
     )
+    # When the draft now being written (or the last one) started, and when it ended.
+    draft_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     drafted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

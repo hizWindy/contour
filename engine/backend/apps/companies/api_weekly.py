@@ -1,0 +1,175 @@
+"""The weekly report's routes (PLAN-V35 T5-2), under /api/v1/companies/weekly-reports.
+
+Behind the Call logs tick (`companies.call_logs`), which the weekly report follows (choice 3): a
+person reads, edits and sends their own reports only. A Viewer may read, but never edits, sends
+or starts a draft. Everyone's weeks are Reporting's route, behind its BD pipeline tick
+(`GET /dashboards/bd/weekly-reports`, `apps/dashboards/weekly.py`).
+
+No route here waits for Claude: "Draft it now" starts the draft in the background and the page
+reads the report again until it is ready. Reading never starts a draft.
+"""
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
+
+from apps.companies import weekly_service as service
+from apps.companies.weekly_report import WeeklyRunner, weekly_runner
+from apps.companies.weekly_service import (
+    PAGE_MAX,
+    PAGE_SIZE,
+    WeeklyDraftIn,
+    WeeklyEditIn,
+    WeeklyReportOut,
+    WeeklyReportsOut,
+)
+from core.api.access import SignedInDep, need
+from core.api.deps import SessionDep, SettingsDep
+from core.api.models import OFFSET_MAX
+from core.api.signin import NowDep
+
+router = APIRouter(prefix="/weekly-reports")
+
+READS = need("companies.call_logs")
+CHANGES = need("companies.call_logs", write=True)
+
+ReportId = Annotated[uuid.UUID, Path(description="The report's id")]
+
+
+def runner_of(request: Request) -> WeeklyRunner:
+    """The app's weekly report runner, made on first use. A test puts its own in app.state."""
+    return weekly_runner(request.app)
+
+
+RunnerDep = Annotated[WeeklyRunner, Depends(runner_of)]
+
+
+@router.get(
+    "",
+    response_model=WeeklyReportsOut,
+    dependencies=[Depends(READS)],
+    summary="My weekly reports, this week first",
+    description=(
+        "The signed-in person's own weekly reports, the newest week first, paged with `limit` "
+        "(1 to 52) and `offset`. Each has code's four numbers (calls, first meetings, pre-reads "
+        "sent, deals moved), the three answers, whether AI wrote part of it (`ai_written`), and "
+        "`note`, one plain line on why there is no AI text. `week_start` and `week_end` are this "
+        "week's (Melbourne time); `can_draft` says whether 'Draft it now' would start this "
+        "week's draft. `gets_report` is false, with `why_not` in plain words, for someone with "
+        "no HubSpot user or whose weekly report an admin switched off. With sign-in off the "
+        "list is empty. A draft a restart left running fails here, in plain words. Free: it "
+        "reads saved rows only and never asks Claude. Behind the Call logs tick (403 "
+        "`feature_not_allowed`); a Viewer may read it."
+    ),
+)
+async def list_my_weekly_reports(
+    session: SessionDep,
+    auth: SignedInDep,
+    runner: RunnerDep,
+    now: NowDep,
+    limit: Annotated[int, Query(ge=1, le=PAGE_MAX)] = PAGE_SIZE,
+    offset: Annotated[int, Query(ge=0, le=OFFSET_MAX)] = 0,
+) -> WeeklyReportsOut:
+    user = auth.user if auth is not None else None
+    return await service.my_reports(
+        session, user, runner=runner, now=now, limit=limit, offset=offset
+    )
+
+
+@router.post(
+    "/draft",
+    response_model=WeeklyReportOut,
+    status_code=202,
+    dependencies=[Depends(CHANGES)],
+    summary="Draft it now",
+    description=(
+        "Starts the signed-in person's own draft for this week, or with `week_start` for last "
+        "week: 202, `status` `drafting`. Read it every 2 seconds with GET "
+        "/weekly-reports/{report_id} until it is `ready` or `failed`. Code counts the numbers "
+        "first; then AI drafts the three answers from the person's own call notes and meetings, "
+        "inside the weekly report's switch, its own limit for the day and the daily limit. "
+        "While AI is off or at a limit the report is still made, with the numbers, empty "
+        "answers and `note` saying why. AI text only fills answers the person left empty. 200 "
+        "with the report as it is when there is nothing to draft: it is sent, has AI text "
+        "already, or is being drafted now. One small Claude request, about US$0.03 (TBC). 409 "
+        "`weekly_report_not_for_you` for someone who gets no weekly report (no HubSpot user, "
+        "or switched off by an admin); 422 `weekly_report_week` for any other week. Behind the "
+        "Call logs tick; a Viewer gets 403 `viewer_read_only`."
+    ),
+    responses={200: {"model": WeeklyReportOut, "description": "Nothing to draft: as it is"}},
+)
+async def draft_my_weekly_report(
+    body: WeeklyDraftIn,
+    response: Response,
+    session: SessionDep,
+    settings: SettingsDep,
+    auth: SignedInDep,
+    runner: RunnerDep,
+    now: NowDep,
+) -> WeeklyReportOut:
+    user = auth.user if auth is not None else None
+    report, started = await service.draft_now(
+        session, user, body, settings=settings, runner=runner, now=now
+    )
+    if not started:
+        response.status_code = 200
+    return report
+
+
+@router.get(
+    "/{report_id}",
+    response_model=WeeklyReportOut,
+    dependencies=[Depends(READS)],
+    summary="One of my weekly reports",
+    description=(
+        "One report of the signed-in person's own, as it is now: the page reads it every 2 "
+        "seconds while `status` is `drafting`. 404 `weekly_report_not_found` for an id that "
+        "isn't theirs. Free. Behind the Call logs tick; a Viewer may read it."
+    ),
+)
+async def read_my_weekly_report(
+    report_id: ReportId, session: SessionDep, auth: SignedInDep, runner: RunnerDep, now: NowDep
+) -> WeeklyReportOut:
+    user = auth.user if auth is not None else None
+    return await service.read_report(session, user, report_id, runner=runner, now=now)
+
+
+@router.patch(
+    "/{report_id}",
+    response_model=WeeklyReportOut,
+    dependencies=[Depends(CHANGES)],
+    summary="Edit my answers",
+    description=(
+        "Saves the answers given (`wins`, `help`, `focus`); one left out stays as it is. An "
+        "email address or a phone number typed in is blanked. 409 `weekly_report_sent` once it "
+        "is sent (a sent report can't be changed), `weekly_report_drafting` while AI writes it. "
+        "404 `weekly_report_not_found`. Behind the Call logs tick; a Viewer gets 403 "
+        "`viewer_read_only`."
+    ),
+)
+async def edit_my_weekly_report(
+    report_id: ReportId, body: WeeklyEditIn, session: SessionDep, auth: SignedInDep, now: NowDep
+) -> WeeklyReportOut:
+    user = auth.user if auth is not None else None
+    return await service.edit_report(session, user, report_id, body, now=now)
+
+
+@router.post(
+    "/{report_id}/send",
+    response_model=WeeklyReportOut,
+    dependencies=[Depends(CHANGES)],
+    summary="Send my report",
+    description=(
+        "Sends the report: its numbers are counted once more, and it is marked sent. It then "
+        "shows under Reporting's BD pipeline and in Monday's email as sent. Sent once: a "
+        "second click answers with the sent report and changes nothing. There is no approval "
+        "step. 409 `weekly_report_drafting` while AI writes it. 404 `weekly_report_not_found`. "
+        "Behind the Call logs tick; a Viewer gets 403 `viewer_read_only`."
+    ),
+)
+async def send_my_weekly_report(
+    report_id: ReportId, session: SessionDep, auth: SignedInDep, now: NowDep
+) -> WeeklyReportOut:
+    user = auth.user if auth is not None else None
+    return await service.send_report(session, user, report_id, now=now)

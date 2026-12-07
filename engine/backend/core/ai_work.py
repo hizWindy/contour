@@ -42,7 +42,13 @@ FINISHED_MINUTES: Final = 10  # a finished task stays in the list this long (cho
 MOST: Final = 20  # the most in the list: the running ones first
 
 AiKind = Literal[
-    "deal_review", "call_prep", "pre_read", "call_notes", "research", "lead_finder_run"
+    "deal_review",
+    "call_prep",
+    "pre_read",
+    "call_notes",
+    "research",
+    "lead_finder_run",
+    "weekly_report",  # a rep's own "Draft it now" (PLAN-V35 T5-2), never Friday's job
 ]
 AiStatus = Literal["running", "ready", "failed"]
 

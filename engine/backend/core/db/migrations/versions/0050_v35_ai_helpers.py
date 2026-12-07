@@ -130,6 +130,7 @@ def _create_reports() -> None:
         _moment("sent_at"),
         _moment("created_at", now=True),
         _moment("updated_at", now=True),
+        _moment("draft_started_at"),
         _moment("drafted_at"),
         sa.CheckConstraint(
             _in_list("status", REPORT_STATUSES), name=op.f("ck_weekly_reports_status")

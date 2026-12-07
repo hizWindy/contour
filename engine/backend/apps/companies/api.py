@@ -21,6 +21,7 @@ from apps.companies import (
     api_notes,
     api_preps,
     api_script,
+    api_weekly,
     meeting_store,
     store,
 )
@@ -175,6 +176,7 @@ router.include_router(api_deals.router)  # PLAN-V29: Deals
 router.include_router(live_voice_api.router)  # PLAN-V28: live voice
 router.include_router(research_api.router)  # PLAN-V29 T3-2: Research
 router.include_router(accounts_api.router)  # PLAN-V29 T4-1: My accounts
+router.include_router(api_weekly.router)  # PLAN-V35 T5-2: the weekly report
 
 
 @router.get(
