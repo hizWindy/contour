@@ -21,6 +21,10 @@
  * - **Next up's list** (PLAN-V33 T4-2, choice 22): `nextUpList`, read by Today's Next up and
  *   "Then:" (`nextUpOf`), Home's "Needs you today" (`topOfToday`) and the phone Home's big number
  *   (`needsYouCount`), so the three never disagree. Not now is kept in `not-now-today.ts`.
+ * - **Other projects' items** (PLAN-V35 T1-4, choice 7): what Finance, Ops, Calendar and the AI
+ *   helpers add through the server's hook (`items`), each with its place. A `next_up` item joins
+ *   Next up's list (`nextUpList` says where), and a `waiting` item is a row of Waiting on you.
+ *   A project needs no change here: its item's words, link and button come with it.
  */
 import type {
   AccountPick,
@@ -34,6 +38,7 @@ import type {
   TodayDealStep,
   TodayMeeting,
   TodayMove,
+  TodayItem,
   TodayPart,
   TodayTask,
 } from '@/api/types'
@@ -63,6 +68,8 @@ export type TodayRow =
   | { kind: 'move'; id: string; move: TodayMove; also?: readonly TodayMove[] }
   /** A number in Waiting on you, and the page that shows what it counts. */
   | { kind: 'count'; id: string; what: CountWhat; count: number; to: string }
+  /** What another project added (PLAN-V35 T1-4): in Next up's list or in Waiting on you. */
+  | { kind: 'item'; id: string; item: TodayItem }
 
 export function taskRowId(task: Pick<TodayTask, 'id'>): string {
   return `task:${task.id}`
@@ -101,6 +108,43 @@ export function stepRowId(step: Pick<TodayDealStep, 'id'>): string {
 /** One saved change can hold several moves (a new leader and a jump): its id and the move's kind. */
 export function moveRowId(move: Pick<TodayMove, 'id' | 'kind'>): string {
   return `move:${String(move.id)}:${move.kind}`
+}
+
+/**
+ * An item's row id: the server's id ("finance:claims_to_approve"), the same at every read, after
+ * "item:", so it can never be taken for a task's or a meeting's.
+ */
+export function itemRowId(item: Pick<TodayItem, 'id'>): string {
+  return `item:${item.id}`
+}
+
+/**
+ * What the other projects added (PLAN-V35 T1-4), in the server's order: none from a server that
+ * doesn't send them yet. With `place`, only Next up's or only Waiting on you's.
+ */
+export function itemsOf(
+  today: Pick<Today, 'items'>,
+  place?: TodayItem['place'],
+): readonly TodayItem[] {
+  const items = today.items ?? []
+  return place ? items.filter((item) => item.place === place) : items
+}
+
+/**
+ * Where an item's one button goes: only a page of this app (`appPath`). The server sends nothing
+ * else; a link that isn't one draws no button.
+ */
+export function itemHref(item: Pick<TodayItem, 'link'>): string | null {
+  return appPath(item.link)
+}
+
+/** How many things an item stands for: its count, or one. */
+export function itemCount(item: Pick<TodayItem, 'count'>): number {
+  return item.count ?? 1
+}
+
+function itemRow(item: TodayItem): Extract<TodayRow, { kind: 'item' }> {
+  return { kind: 'item', id: itemRowId(item), item }
 }
 
 /** Jump on this now (PLAN-V30 T2-3): none from a server that doesn't send them yet. */
@@ -238,7 +282,8 @@ export function tasksForToday(today: Pick<Today, 'tasks' | 'parts'>): TodayTask[
 /**
  * Waiting on you's numbers, each a row with its link: the calls to confirm and those that need a
  * look (Call logs' tabs), my deals' next steps (the deal for one, else my deals by rating) and the
- * pre-reads sent to me (the pre-read for one, else Meetings). Only the ones above 0.
+ * pre-reads sent to me (the pre-read for one, else Meetings). Only the ones above 0. Then what the
+ * other projects have waiting on me (PLAN-V35 T1-4), in the server's order.
  */
 export function waitingRows(today: Today): TodayRow[] {
   const rows: TodayRow[] = sees(today, 'calls') ? callsRows(today) : []
@@ -264,12 +309,20 @@ export function waitingRows(today: Today): TodayRow[] {
       to: preReads.length === 1 ? preReadHref(preRead.form_id) : MEETINGS_PATH,
     })
   }
-  return rows
+  return [...rows, ...itemsOf(today, 'waiting').map(itemRow)]
 }
 
-/** True when this person sees any part Waiting on you counts. */
-export function seesWaiting(today: Pick<Today, 'parts'>): boolean {
-  return sees(today, 'calls') || sees(today, 'deals') || sees(today, 'pre_reads')
+/**
+ * True when this person sees any part Waiting on you counts, or another project has something
+ * waiting on them.
+ */
+export function seesWaiting(today: Pick<Today, 'parts' | 'items'>): boolean {
+  return (
+    sees(today, 'calls') ||
+    sees(today, 'deals') ||
+    sees(today, 'pre_reads') ||
+    itemsOf(today, 'waiting').length > 0
+  )
 }
 
 /**
@@ -357,20 +410,32 @@ export function rowsOf(
 /**
  * What an item of Next up's list is, in choice 22's order: an overdue task, a meeting that starts
  * within 2 hours, an Off track deal step, then a task due today, calls to confirm, a pre-read sent
- * to me, and the first company worth a call.
+ * to me, and the first company worth a call. `item`: what another project added (PLAN-V35 T1-4).
  */
 export type NextUpKind =
-  'overdue_task' | 'meeting' | 'off_track_step' | 'today_task' | 'calls' | 'pre_read' | 'company'
+  | 'overdue_task'
+  | 'meeting'
+  | 'off_track_step'
+  | 'today_task'
+  | 'calls'
+  | 'pre_read'
+  | 'company'
+  | 'item'
 
 /**
  * An item's main button (choice 22): Log a call (a task or a company), Open the pre-read (a meeting
  * with one, or a pre-read sent to me), Draft the pre-read (a meeting with none), Open the deal (a
  * deal step) or Confirm (the calls to confirm). The screen still checks the person may take it, as
- * Today's own buttons do.
+ * Today's own buttons do. Another project's item opens its own page, with its own word
+ * (`open_item`, PLAN-V35 T1-4).
  */
-export type NextUpAction = 'log_call' | 'open_pre_read' | 'draft_pre_read' | 'open_deal' | 'confirm'
+export type NextUpAction =
+  'log_call' | 'open_pre_read' | 'draft_pre_read' | 'open_deal' | 'confirm' | 'open_item'
 
-/** What comes after the main button: Done (a task) or Not now (a meeting or a deal step). */
+/**
+ * What comes after the main button: Done (a task) or Not now (a meeting, a deal step or another
+ * project's item).
+ */
 export type NextUpThen = 'done' | 'not_now'
 
 /** One item of Next up's list. */
@@ -382,7 +447,10 @@ export interface NextUpItem {
   row: TodayRow
   action: NextUpAction
   then: NextUpThen | null
-  /** How many things it stands for: one for each call to confirm, and one for the rest. */
+  /**
+   * How many things it stands for: one for each call to confirm, another project's item's own
+   * count, and one for the rest.
+   */
   count: number
   /** Put off with Not now: it is at the end of the list for the rest of the day. */
   notNow: boolean
@@ -414,6 +482,21 @@ export function startsSoon(
   return ends !== null && ends > now.getTime()
 }
 
+/**
+ * True for another project's item that is late or due within 2 hours (PLAN-V35 T1-4): as urgent
+ * as a meeting that starts soon, as the server says it (`DUE_SOON`). One with no due time never is.
+ */
+export function itemDueSoon(item: Pick<TodayItem, 'due_at'>, now: Date): boolean {
+  const due = timeOf(item.due_at)
+  return due !== null && due - now.getTime() <= MEETING_SOON_MS
+}
+
+/** True for an item whose due time has passed: its due words are Ochre, with the clock. */
+export function itemLate(item: Pick<TodayItem, 'due_at'>, now: Date): boolean {
+  const due = timeOf(item.due_at)
+  return due !== null && due < now.getTime()
+}
+
 /** Earliest first; a time that can't be read goes last. The sort keeps the server's order for ties. */
 function byTime<T>(items: readonly T[], time: (item: T) => number | null): T[] {
   return [...items].sort((one, other) => {
@@ -440,20 +523,48 @@ function taskItem(task: TodayTask, kind: 'overdue_task' | 'today_task'): ItemOf 
   return { id, kind, row: { kind: 'task', id, task }, action: 'log_call', then: 'done', count: 1 }
 }
 
+/** Another project's item as an item of Next up's list: its own page, then Not now. */
+function nextUpItemOf(item: TodayItem): ItemOf {
+  const row = itemRow(item)
+  return {
+    id: row.id,
+    kind: 'item',
+    row,
+    action: 'open_item',
+    then: 'not_now',
+    count: itemCount(item),
+  }
+}
+
+/**
+ * The projects' items as Next up's items, in the server's order (Next up's first, then Waiting on
+ * you's): Home's "Needs you today" for someone who can't open Today (PLAN-V35 T1-4), who has no
+ * Waiting on you to see the second kind in.
+ */
+export function itemsAsNextUp(items: readonly TodayItem[]): NextUpItem[] {
+  return items.map((item) => ({ ...nextUpItemOf(item), notNow: false }))
+}
+
 /**
  * Next up's list (choice 22), from Today's answer, with no AI: what Today's Next up shows first,
  * then "Then:", Home's "Needs you today" and the phone Home's big number. Only the parts this
  * person sees (`parts`), and the companies only for whoever reads the picks (the Research tick).
  *
  * 1. Overdue tasks, the most overdue first.
- * 2. Meetings that start within 2 hours (`startsSoon`), the soonest first.
+ * 2. Meetings that start within 2 hours (`startsSoon`), the soonest first. Another project's item
+ *    that is late or due within 2 hours (`itemDueSoon`) is as urgent: it takes its place among
+ *    them by its due time, after a meeting at the same minute.
  * 3. Off track deal steps (two flags or more), as the server orders them.
- * 4. Then (TBC at the look): tasks due today, the calls to confirm (one item that counts each
- *    call), the pre-reads sent to me, and the first company worth a call.
+ * 4. Then (TBC at the look): tasks due today, the other projects' items that aren't due soon (in
+ *    the server's order: the soonest due, then the heaviest), the calls to confirm (one item that
+ *    counts each call), the pre-reads sent to me, and the first company worth a call.
+ *
+ * Only an item for Next up (`place`) is on the list (PLAN-V35 T1-4, TBC at the look); one that
+ * waits on me is in Waiting on you. With no items, the list is what it was before them.
  *
  * An item put off with Not now goes to the end, after the rest, in the order it was put off. Undo
  * takes it off that list, so it is back in its place. Built from the fields Today's answer has now:
- * a new kind joins by adding its step here, in its place in the order.
+ * a new kind of Contour's own joins by adding its step here, in its place in the order.
  */
 export function nextUpList(today: Today, options: NextUpOptions = {}): NextUpItem[] {
   const { picks = [], notNow = [], now = new Date() } = options
@@ -464,20 +575,29 @@ export function nextUpList(today: Today, options: NextUpOptions = {}): NextUpIte
   for (const task of byTime(overdue, (one) => timeOf(one.due_at))) {
     items.push(taskItem(task, 'overdue_task'))
   }
+  const added = itemsOf(today, 'next_up')
+  const soon: { at: string | null; item: ItemOf }[] = []
   if (sees(today, 'meetings')) {
-    const soon = today.meetings.filter((meeting) => startsSoon(meeting, now))
-    for (const meeting of byTime(soon, (one) => timeOf(one.starts_at))) {
+    for (const meeting of today.meetings.filter((one) => startsSoon(one, now))) {
       const id = meetingRowId(meeting)
-      items.push({
-        id,
-        kind: 'meeting',
-        row: { kind: 'meeting', id, meeting },
-        action: meeting.form ? 'open_pre_read' : 'draft_pre_read',
-        then: 'not_now',
-        count: 1,
+      soon.push({
+        at: meeting.starts_at,
+        item: {
+          id,
+          kind: 'meeting',
+          row: { kind: 'meeting', id, meeting },
+          action: meeting.form ? 'open_pre_read' : 'draft_pre_read',
+          then: 'not_now',
+          count: 1,
+        },
       })
     }
   }
+  // The meetings first, so one at the same minute as an item stays ahead of it.
+  for (const item of added.filter((one) => itemDueSoon(one, now))) {
+    soon.push({ at: item.due_at, item: nextUpItemOf(item) })
+  }
+  for (const { item } of byTime(soon, (one) => timeOf(one.at))) items.push(item)
   if (sees(today, 'deals')) {
     for (const step of dealStepsOf(today).filter((one) => one.rating === 'red')) {
       const id = stepRowId(step)
@@ -493,6 +613,9 @@ export function nextUpList(today: Today, options: NextUpOptions = {}): NextUpIte
   }
   for (const task of tasks.filter((one) => one.group === 'today')) {
     items.push(taskItem(task, 'today_task'))
+  }
+  for (const item of added.filter((one) => !itemDueSoon(one, now))) {
+    items.push(nextUpItemOf(item))
   }
   if (sees(today, 'calls') && today.calls.to_confirm > 0) {
     const id = callsRowId('to_confirm')
@@ -545,7 +668,8 @@ export function nextUpList(today: Today, options: NextUpOptions = {}): NextUpIte
 
 /**
  * How many things need me today, for the phone Home's big number (PLAN-V33 choice 31): Next up's
- * items without the company worth a call, each call to confirm counted.
+ * items without the company worth a call, each call to confirm counted, and another project's
+ * item by its own count (4 claims to approve are 4 things).
  */
 export function needsYouCount(items: readonly NextUpItem[]): number {
   return items.reduce((sum, item) => (item.kind === 'company' ? sum : sum + item.count), 0)
@@ -579,7 +703,8 @@ export function topOfToday(
 /**
  * Nothing due at all: every part this person sees is empty, and the tasks could be read. When they
  * couldn't, the day isn't known to be empty, and the parts say why. A deal to nudge (`deals`)
- * doesn't count: Today no longer shows them (PLAN-V33 T4-3), only the deal steps.
+ * doesn't count: Today no longer shows them (PLAN-V33 T4-3), only the deal steps. Another
+ * project's item counts, in either place (PLAN-V35 T1-4).
  */
 export function nothingToday(today: Today): boolean {
   const tasksKnown = today.tasks_state === 'ok' && today.tasks_sentence === null
@@ -588,7 +713,8 @@ export function nothingToday(today: Today): boolean {
     (!sees(today, 'meetings') || today.meetings.length === 0) &&
     (!sees(today, 'pre_reads') || preReadsOf(today).length === 0) &&
     (!sees(today, 'calls') || today.calls.to_confirm + today.calls.needs_look === 0) &&
-    (!sees(today, 'deals') || dealStepsOf(today).length === 0)
+    (!sees(today, 'deals') || dealStepsOf(today).length === 0) &&
+    itemsOf(today).length === 0
   )
 }
 
@@ -622,6 +748,7 @@ export function companyOf(row: TodayRow | undefined): TodayCompany | null {
       return row.move.hubspot_id ? { key: row.move.hubspot_id, name: row.move.name } : null
     case 'calls':
     case 'count':
+    case 'item':
       return null
   }
 }

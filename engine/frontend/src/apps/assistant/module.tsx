@@ -32,7 +32,8 @@ import { lateSummary } from '@/shell/late-summary'
 import type { AppModule, NavItem } from '@/shell/nav'
 import { page } from '@/shell/page-route'
 import { AssistantFrame } from './frame'
-import { NeedsYouPhone, NeedsYouToday } from './needs-you'
+import { todayItemsQueryOptions } from '@/api/hooks/today-items'
+import { NeedsYouOpen, NeedsYouOpenPhone, NeedsYouPhone, NeedsYouToday } from './needs-you'
 import { MovedAddress } from './old-route'
 import { AssistantPages } from './tabs'
 import {
@@ -179,6 +180,13 @@ export const ASSISTANT: AppModule = {
   // On the phone Home, the same list as a big number with a sheet (PLAN-V33 T5-2, choices 31 and
   // 32): its frame is here, its number and sheet load late.
   phoneToday: NeedsYouPhone,
+  // For someone who can't open Today (PLAN-V35 T1-4, choice 7): what their other projects add to
+  // it, from a route open to anyone signed in. Nothing shows, and no room is taken, with no item.
+  homeTodayOpen: NeedsYouOpen,
+  phoneTodayOpen: NeedsYouOpenPhone,
+  prefetchTodayOpen: (client) => {
+    void client.prefetchQuery(todayItemsQueryOptions())
+  },
   // The phone Home's quick actions (PLAN-V33 choice 34): Speak first, Navy, as V does (not for a
   // Viewer, choice 18); Log a call takes Start a run's place when that is hidden (TBC, A3), while
   // call notes are on.

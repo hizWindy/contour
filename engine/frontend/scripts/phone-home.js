@@ -31,6 +31,13 @@
  * Then, with a mouse, at 1440, 1280, 768 and 640px wide, it checks that no phone part shows on
  * the same four pages. Start's bar isn't one: it follows you under 1024px, on a tablet too.
  *
+ * Last, Home for someone who can't open Today (PLAN-V35 T1-4: a made-up person with Companies and
+ * the Lead Finder's Results only), on a phone and at 1440px: "Needs you today" shows their
+ * projects' items, after the other cards; none of those moves when it comes (the items' answer is
+ * held back a moment, and each card is measured before and after; it prints how far "To be
+ * developed", under a laptop's cards, moved); there is no box before it comes; and on the phone
+ * its controls are at least 44px, in its sheet too.
+ *
  * It prints what it measured, then "All checks passed." and code 0, or the failed checks and code
  * 1. With SHOTS, it also saves each page on the phone in light and dark, each sheet open, and Home
  * at each width. Nothing is sent anywhere: an API call it doesn't know gets a 404 here, and the dev
@@ -709,6 +716,149 @@ async function homeLayout(page) {
   return { top: card?.y ?? 0, height: card?.height ?? 0, actions: actions?.y ?? 0 }
 }
 
+/** Someone who can't open Today: Companies and the Lead Finder's Results, no Assistant tick. */
+const NO_TODAY = {
+  ...ME,
+  user: {
+    ...ME.user,
+    role: 'staff',
+    apps: ['lead_finder', 'companies'],
+    features: ['lead_finder.results', 'companies.companies'],
+  },
+}
+
+/** What a made-up project, "sample", adds to Today for them: two to do, one that waits. */
+const ITEMS = {
+  items: [
+    day.item({ due_at: '2026-11-18T21:30:00Z', button: 'Fix it' }),
+    day.item({
+      id: 'sample:report',
+      kind: 'weekly_report',
+      title: 'Send the weekly report',
+      line: 'For the week to Fri 13 Nov',
+      link: '/sample/report',
+    }),
+    day.waitingItem(),
+  ],
+}
+
+/** Every titled card of Home, by its title: where it is and how tall. */
+function homeParts(page) {
+  return page.evaluate(() =>
+    Object.fromEntries(
+      [
+        ...document.querySelectorAll(
+          '[role=region][aria-labelledby], [data-slot=card][aria-labelledby]',
+        ),
+      ].map((part) => {
+        const rect = part.getBoundingClientRect()
+        const title = document.getElementById(part.getAttribute('aria-labelledby') ?? '')
+        return [
+          title?.textContent?.trim() ?? '',
+          { top: rect.top + window.scrollY, height: rect.height },
+        ]
+      }),
+    ),
+  )
+}
+
+/** Where "To be developed" starts, under a laptop's cards, or null on a phone. */
+function plannedTop(page) {
+  return page.evaluate(() => {
+    const title = [...document.querySelectorAll('h2')].find(
+      (one) => one.textContent?.trim() === 'To be developed',
+    )
+    return title ? title.getBoundingClientRect().top + window.scrollY : null
+  })
+}
+
+/**
+ * Home for someone who can't open Today (PLAN-V35 T1-4): their items come late, after the other
+ * cards, and none of those moves.
+ */
+async function openHomeItems(browser, viewport, phone) {
+  const at = `Home without Today ${phone ? 'on a phone' : `at ${viewport.width.toString()}px`}`
+  const page = await newPage(browser, viewport, phone)
+  let release = () => undefined
+  const held = new Promise((resolve) => {
+    release = resolve
+  })
+  let askedToday = 0
+  // The last routes added are asked first.
+  await page.route('**/api/v1/auth/me', (route) => route.fulfill({ status: 200, json: NO_TODAY }))
+  await page.route('**/api/v1/companies/assistant/today*', async (route) => {
+    askedToday += 1
+    await answer(route)
+  })
+  await page.route('**/api/v1/today/items', async (route) => {
+    await held
+    await route.fulfill({ status: 200, json: ITEMS })
+  })
+  await page.goto(base)
+  await page.getByRole('heading', { level: 1 }).waitFor({ timeout: 60_000 })
+  await page
+    .getByRole('region', { name: phone ? 'Your work' : 'Lead Finder' })
+    .getByRole('link')
+    .first()
+    .waitFor()
+  await page.waitForTimeout(SETTLE_MS)
+  const before = await homeParts(page)
+  const plannedBefore = await plannedTop(page)
+  check(
+    !('Needs you today' in before) && (await page.getByText('Needs you today').count()) === 0,
+    `${at}: no "Needs you today", and no box for it, before the items come`,
+  )
+  release()
+  const card = page.getByRole('region', { name: 'Needs you today' })
+  await card.waitFor()
+  await page.waitForTimeout(SETTLE_MS)
+  const after = await homeParts(page)
+  const plannedAfter = await plannedTop(page)
+  if (plannedBefore !== null && plannedAfter !== null) {
+    // Under the cards, not one of them: it moves when the card starts a new row of the grid, as
+    // it does for the Assistant's late card.
+    note(
+      `${at}: "To be developed", under the cards, moved ${Math.round(plannedAfter - plannedBefore).toString()}px`,
+    )
+  }
+  const moved = Object.entries(before).filter(
+    ([title, was]) =>
+      Math.abs((after[title]?.top ?? -1) - was.top) > 1 ||
+      Math.abs((after[title]?.height ?? -1) - was.height) > 1,
+  )
+  check(
+    moved.length === 0,
+    `${at}: none of the ${Object.keys(before).length.toString()} other cards moves when it comes${moved.length > 0 ? `, but ${moved.map(([title]) => title).join(', ')}` : ''}`,
+  )
+  check('Needs you today' in after, `${at}: "Needs you today" shows once the items come`)
+  const below = Object.entries(after).filter(
+    ([title, part]) =>
+      title !== 'Needs you today' && part.top > (after['Needs you today']?.top ?? 0) + 1,
+  )
+  check(
+    below.length === 0,
+    `${at}: it comes after the other cards${below.length > 0 ? `, but before ${below.map(([title]) => title).join(', ')}` : ''}`,
+  )
+  check(askedToday === 0, `${at}: Today is never asked (${askedToday.toString()} requests)`)
+  if (phone) {
+    report(at, await page.evaluate(measure, { within: null, tap: TAP, near: NEAR }))
+    await card.scrollIntoViewIfNeeded()
+    await shot(page, `${at} card`)
+    await backCloses(
+      page,
+      at,
+      'Needs you today',
+      () => page.getByRole('button', { name: /needs? you today$/ }).click(),
+      '/',
+    )
+  } else {
+    const rows = await card.getByRole('listitem').count()
+    check(rows === 3, `${at}: its 3 items are rows, each a link (${rows.toString()})`)
+    await shot(page, at, true)
+  }
+  await page.context().close()
+}
+
 /** Opens a sheet, measures inside it, then Back: it closes, and the page stays. */
 async function backCloses(page, at, name, openIt, path) {
   await openIt()
@@ -847,6 +997,10 @@ try {
       await page.context().close()
     }
   }
+
+  // 3. Home for someone who can't open Today: their projects' items (PLAN-V35 T1-4).
+  await openHomeItems(browser, PHONE, true)
+  await openHomeItems(browser, { width: 1440, height: WIDE_HEIGHT }, false)
 } finally {
   await browser.close()
   await server.close()

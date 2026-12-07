@@ -19,6 +19,10 @@
  *   the Checked line with Sync, come under Next up (`PhoneTools`), and "See all tasks" is left to
  *   the Tasks tab and tile. With Next up's title in 2 lines at most and its buttons before its
  *   context, its main button shows above Speak on a 375 by 667 phone (`scripts/today-page.js`).
+ * - **Other projects' items** (PLAN-V35 T1-4, choice 7): what Finance, Ops, Calendar and the AI
+ *   helpers add shows in Next up (and "Then:") or in Waiting on you, by the item's place and
+ *   `nextUpList`'s fixed order. Each has its own words and one button to its own page. With no
+ *   items, the page is what it was before them.
  * - **Empty tiles** shrink to one quiet line, or go (Worth a call, My week with no numbers). A
  *   clear day says "Nothing needs you today." (choice 27).
  * - **Colour only for urgency** (choice 28): an overdue task's Ochre, always with its clock and its
@@ -46,7 +50,14 @@ import { useAccountPicks } from '@/api/hooks/accounts'
 import { todayKey, useToday } from '@/api/hooks/assistant'
 import { useCallNoteOptions } from '@/api/hooks/call-note-counts'
 import { useStartMeetingForm } from '@/api/hooks/meetings'
-import type { AccountPick, Today, TodayCompany, TodayMeeting, TodayTask } from '@/api/types'
+import type {
+  AccountPick,
+  Today,
+  TodayCompany,
+  TodayItem,
+  TodayMeeting,
+  TodayTask,
+} from '@/api/types'
 import type { LogTarget } from '@/apps/companies/call-logs/log-call'
 import { callLogsHref } from '@/apps/companies/call-logs/params'
 import { preReadHref } from '@/apps/companies/meetings/params'
@@ -87,6 +98,7 @@ import {
   dayMeetings,
   dealHref,
   isNextUpRow,
+  itemHref,
   moveHref,
   nextRowId,
   nextUpList,
@@ -136,6 +148,15 @@ import { YourDayTile } from './your-day'
 const TodayLogCall = lazy(() => import('./log-call'))
 
 const NO_PICKS: readonly AccountPick[] = []
+
+/**
+ * Another project's item's one button (PLAN-V35 T1-4): its own word, else Open, to its own page.
+ * None for a link that isn't a page of this app.
+ */
+function itemAct(item: TodayItem): RowAct | null {
+  const to = itemHref(item)
+  return to ? { label: item.button?.trim() || OPEN, to } : null
+}
 
 function rowSelector(id: string): string {
   return `[data-row="${CSS.escape(id)}"]`
@@ -509,6 +530,8 @@ function TodayTiles({
         return row.kind === 'step' ? { label: OPEN_THE_DEAL, to: dealHref(row.step.id) } : null
       case 'confirm':
         return { label: CONFIRM, to: callLogsHref('to_confirm') }
+      case 'open_item':
+        return row.kind === 'item' ? itemAct(row.item) : null
     }
   }
 
@@ -554,6 +577,8 @@ function TodayTiles({
         if (!href || (row.move.hubspot_id && !canCompanies)) return null
         return { label: OPEN, to: href }
       }
+      case 'item':
+        return itemAct(row.item)
     }
   }
 

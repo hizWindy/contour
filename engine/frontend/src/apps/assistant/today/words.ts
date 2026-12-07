@@ -6,7 +6,7 @@
  * wording is Al-khair's to change.
  */
 import type { TodayTask } from '@/api/types'
-import { pluralise } from '@/lib/format'
+import { formatNumber, pluralise } from '@/lib/format'
 
 /** A meeting's day, in Home's "Needs you today" and Next up's "Then:". */
 export const TODAY_LABEL = 'Today'
@@ -283,6 +283,33 @@ export function dealLine(amount: string | null, stage: string | null): string | 
 export const MEETING_NOW = 'Meeting now'
 export function meetingAtWords(time: string): string {
   return `Meeting at ${time}`
+}
+
+// --- Another project's item (PLAN-V35 T1-4, choice 7) --------------------------------------------
+// Its title, line and button word come from the project, as they are. These are the words around
+// them (TBC at the look).
+
+/**
+ * An item's title, with its number first when it stands for more than one thing: "4 Claims to
+ * approve". One thing says its title alone.
+ */
+export function itemTitleWords(title: string, count: number | null): string {
+  return count !== null && count > 1 ? `${formatNumber(count)} ${title}` : title
+}
+
+/**
+ * When an item is due, over Next up's big words and in a row's line: "Due today, 4:00 pm", "Due
+ * Thu 10 Dec", and once the time has passed "Overdue, due today, 9:00 am", as a task says it.
+ * `day` is the due day in words ("Thu 10 Dec"), or null for today.
+ */
+export function itemDueWords(day: string | null, time: string, late: boolean): string {
+  const when = day === null ? `today, ${time}` : day
+  return late ? `Overdue, due ${when}` : `Due ${when}`
+}
+
+/** Home's "Needs you today" for someone who can't open Today: the items after the first 3. */
+export function moreItemsWords(count: number): string {
+  return `And ${formatNumber(count)} more.`
 }
 
 /** Next up's Not now (choice 22): the toast, with Undo (TBC). */

@@ -11,11 +11,16 @@
  * - **What it says:** a title and a line under it, in Today's words. A big move says the server's
  *   words ("Jump on this now: a new COO"), then Core Signal and its day. A company worth a call
  *   says so, then its strongest reason.
+ * - **Another project's item** (PLAN-V35 T1-4) says its own words: its title (its number first
+ *   when it stands for more than one, "4 Claims to approve"), then its line and when it is due. It
+ *   goes to its own page, only a page of this app. Every kind has the same plain icon until it
+ *   is given one of its own (`ITEM_ICONS`).
  * - **The phone Home's big number** (PLAN-V33 T5-2, choice 31): how many things ("4 things"), what
  *   a screen reader hears ("4 things need you today"), and the line that names them ("2 calls to
  *   confirm, 1 meeting at 2:00 pm, 1 deal step").
  */
 import {
+  Bell,
   Briefcase,
   Building2,
   CalendarCheck,
@@ -28,7 +33,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react'
-import type { Today, TodayTask } from '@/api/types'
+import type { Today, TodayItem, TodayTask } from '@/api/types'
 import { callLogsHref } from '@/apps/companies/call-logs/params'
 import { preReadHref } from '@/apps/companies/meetings/params'
 import { dayText } from '@/apps/companies/meetings/words'
@@ -37,9 +42,12 @@ import { WORTH_A_CALL_THIS_MONTH } from '@/apps/research/account-words'
 import { formatDate, formatNumber, formatTime, pluralise } from '@/lib/format'
 import { NEEDS_YOU_COUNT } from './needs-you-shape'
 import { TODAY_PATH } from './paths'
+import { itemDue } from './today/context'
 import {
   companyHref,
   dealHref,
+  itemHref,
+  itemLate,
   moveHref,
   moveReason,
   topOfToday,
@@ -50,6 +58,7 @@ import {
 } from './today/rows'
 import {
   dueWords,
+  itemTitleWords,
   KIND_WORDS,
   PRE_READ_FOR_YOU,
   sentByWords,
@@ -61,6 +70,23 @@ const KIND_ICONS: Readonly<Record<TodayTask['kind'], LucideIcon>> = {
   call: Phone,
   email: Mail,
   todo: ListTodo,
+}
+
+/**
+ * An item's icon by its kind (PLAN-V35 T1-4), like `claims_to_approve`. None has its own yet: a
+ * project that wants one adds a line here. Every other kind gets the plain one.
+ */
+export const ITEM_ICONS: Readonly<Record<string, LucideIcon | undefined>> = {}
+
+/**
+ * The plain icon, for a kind with none of its own: a bell (TBC at the look). Not the in-tray: that
+ * is a new lead's mark, and it is in the first visit, which a second use from here would split.
+ */
+export const ITEM_ICON: LucideIcon = Bell
+
+/** The icon of another project's item: its kind's own, else the plain one. */
+export function itemIcon(item: Pick<TodayItem, 'kind'>): LucideIcon {
+  return ITEM_ICONS[item.kind] ?? ITEM_ICON
 }
 
 /** A part of the line under a row's title. `late`: an overdue task's due words. */
@@ -83,10 +109,16 @@ export interface NeedsYouLine {
 }
 
 /**
- * A row of the top of Today as Home shows it. `day` is today in Melbourne (YYYY-MM-DD), and
- * `canCompanies` whether this person may open a company's page.
+ * A row of the top of Today as Home shows it. `day` is today in Melbourne (YYYY-MM-DD),
+ * `canCompanies` whether this person may open a company's page, and `now` the moment it is (an
+ * item's due time is late once it has passed).
  */
-export function lineOf(row: TodayRow, day: string, canCompanies: boolean): NeedsYouLine | null {
+export function lineOf(
+  row: TodayRow,
+  day: string,
+  canCompanies: boolean,
+  now: Date = new Date(),
+): NeedsYouLine | null {
   const company = (key: string): string => (canCompanies ? companyHref(key) : TODAY_PATH)
   switch (row.kind) {
     case 'task': {
@@ -177,6 +209,23 @@ export function lineOf(row: TodayRow, day: string, canCompanies: boolean): Needs
     case 'count':
       // Waiting on you's numbers (PLAN-V33 T4-3): never in Next up's list.
       return null
+    case 'item': {
+      // Another project's item (PLAN-V35 T1-4). A link that isn't a page of this app goes
+      // nowhere else: the row stays on Today, where the item shows with no button.
+      const { item } = row
+      const said = item.line?.trim()
+      const due = itemDue(item, day, now)
+      return {
+        id: row.id,
+        to: itemHref(item) ?? TODAY_PATH,
+        icon: itemIcon(item),
+        title: itemTitleWords(item.title, item.count),
+        detail: [
+          ...(said ? [{ text: said }] : []),
+          ...(due ? [{ text: due, late: itemLate(item, now) }] : []),
+        ],
+      }
+    }
     case 'pick': {
       // The first company worth a call: last in Next up's list (PLAN-V33 choice 22).
       const { pick } = row
@@ -203,7 +252,7 @@ export function needsYouLines(
   options: NextUpOptions = {},
 ): NeedsYouLine[] {
   return topOfToday(today, { ...options, count: NEEDS_YOU_COUNT }).flatMap(({ row }) => {
-    const line = lineOf(row, day, canCompanies)
+    const line = lineOf(row, day, canCompanies, options.now)
     return line ? [line] : []
   })
 }
@@ -245,6 +294,13 @@ function kindWords(kind: NextUpKind, items: readonly NextUpItem[]): string {
       return `${pluralise(count, 'pre-read')} for you`
     case 'company':
       return pluralise(count, 'company', 'companies')
+    case 'item': {
+      // Another project's item names itself: "4 Claims to approve" (PLAN-V35 T1-4).
+      const [only] = items
+      return only?.row.kind === 'item'
+        ? itemTitleWords(only.row.item.title, only.row.item.count)
+        : pluralise(count, 'thing')
+    }
   }
 }
 
@@ -252,18 +308,22 @@ function kindWords(kind: NextUpKind, items: readonly NextUpItem[]): string {
  * The line under the big number that names the things, in Next up's order (choice 22): each kind
  * once, with its count, like "2 calls to confirm, 1 meeting at 2:00 pm, 1 deal step". After 3
  * kinds, the rest are counted: "and 3 more". The company worth a call isn't one of the things.
+ * Another project's item is a kind of its own, named by its title (PLAN-V35 T1-4).
  */
 export function thingsLine(items: readonly NextUpItem[]): string {
-  const kinds = new Map<NextUpKind, NextUpItem[]>()
+  const kinds = new Map<string, { kind: NextUpKind; group: NextUpItem[] }>()
   for (const item of items) {
     if (item.kind === 'company') continue
-    kinds.set(item.kind, [...(kinds.get(item.kind) ?? []), item])
+    const key = item.kind === 'item' ? item.id : item.kind
+    const seen = kinds.get(key)
+    if (seen) seen.group.push(item)
+    else kinds.set(key, { kind: item.kind, group: [item] })
   }
-  const groups = [...kinds.entries()]
-  const named = groups.slice(0, LINE_KINDS).map(([kind, group]) => kindWords(kind, group))
+  const groups = [...kinds.values()]
+  const named = groups.slice(0, LINE_KINDS).map(({ kind, group }) => kindWords(kind, group))
   const more = groups
     .slice(LINE_KINDS)
-    .reduce((sum, [, group]) => sum + group.reduce((total, item) => total + item.count, 0), 0)
+    .reduce((sum, { group }) => sum + group.reduce((total, item) => total + item.count, 0), 0)
   const line = named.join(', ')
   return more > 0 ? `${line} and ${formatNumber(more)} more` : line
 }

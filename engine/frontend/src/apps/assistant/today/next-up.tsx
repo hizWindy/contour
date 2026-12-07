@@ -6,10 +6,12 @@
  * - **The list** is Next up's (`nextUpList`), so Home's "Needs you today" never disagrees.
  * - **The main button is the page's one Navy button** (choice 28): Log a call (a task or a
  *   company), Open the pre-read or Draft the pre-read (a meeting), Open the deal (an Off track deal
- *   step), Confirm (the calls to confirm) or Open the pre-read (a pre-read sent to me). The page
- *   works it out (`index.tsx`), as it knows who may do what.
- * - **Then Done** (a task: ticked in HubSpot at once, with Undo) **or Not now** (a meeting or a
- *   deal step: the end of the list for the rest of the day, in this browser, with Undo).
+ *   step), Confirm (the calls to confirm) or Open the pre-read (a pre-read sent to me). Another
+ *   project's item (PLAN-V35 T1-4) has its own word, else Open, to its own page. The page works
+ *   it out (`index.tsx`), as it knows who may do what.
+ * - **Then Done** (a task: ticked in HubSpot at once, with Undo) **or Not now** (a meeting, a
+ *   deal step or another project's item: the end of the list for the rest of the day, in this
+ *   browser, with Undo).
  * - **It is a row:** J and K reach it, Enter does its main button, D ticks its task done, L logs a
  *   call with its company, and V uses its company.
  * - **"Then:"** names the next two, each a link to where its work is, or its task's panel. They
@@ -87,17 +89,19 @@ function MainButton({ act, context }: { act: RowAct; context: string }) {
 function ThenLine({
   item,
   day,
+  now,
   canCompanies,
   onOpenTask,
   onShowRow,
 }: {
   item: NextUpItem
   day: string
+  now: Date
   canCompanies: boolean
   onOpenTask: (task: TodayTask) => void
   onShowRow: (id: string) => void
 }) {
-  const line = lineOf(item.row, day, canCompanies)
+  const line = lineOf(item.row, day, canCompanies, now)
   if (!line) return null
   const Icon = line.icon
   const words = (
@@ -279,6 +283,8 @@ export function NextUpTile({
           data-row={rowId}
           data-slot="next-up-item"
           data-kind={next.kind}
+          // Another project's item says its own kind too, like "claims_to_approve".
+          data-item-kind={next.row.kind === 'item' ? next.row.item.kind : undefined}
           tabIndex={-1}
           aria-labelledby={says.sub ? `${titleId} ${subId}` : titleId}
           aria-current={active || undefined}
@@ -368,6 +374,7 @@ export function NextUpTile({
                 <ThenLine
                   item={item}
                   day={day}
+                  now={now}
                   canCompanies={canCompanies}
                   onOpenTask={onOpenTask}
                   onShowRow={onShowRow}

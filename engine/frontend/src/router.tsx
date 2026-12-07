@@ -15,6 +15,7 @@ import { isPlatformAdmin } from '@/auth/can'
 import { MODULES, PLANNED } from '@/modules'
 import { AppFrame } from '@/shell/app-frame'
 import type { RouteHandle } from '@/shell/crumbs'
+import { openTodayFor } from '@/shell/home-data'
 import { costSince } from '@/shell/home-words'
 import { adminTabLabel } from '@/shell/nav'
 import { page, type PageModule } from '@/shell/page-route'
@@ -82,6 +83,10 @@ export const routes: RouteObject[] = [
             const me = client.getQueryData<SignIn>(queryKeys.auth.me())
             for (const app of visibleModules(me)) {
               app.prefetchSummary?.(client)
+            }
+            // "Needs you today" for someone who can't open Today (PLAN-V35 T1-4): their items.
+            for (const app of openTodayFor(me, MODULES)) {
+              app.prefetchTodayOpen?.(client)
             }
             if (isPlatformAdmin(me)) {
               void client.prefetchQuery(runSummaryQueryOptions(costSince()))

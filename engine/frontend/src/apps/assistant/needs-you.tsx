@@ -15,15 +15,23 @@
  *   sheet with the top 3, each with its one button (`needs-you-phone.tsx`, loaded late like the
  *   rows). Its frame is here, with the same title and link, and the number's room is kept the same
  *   way (`AppModule.phoneToday`).
+ * - **Someone who can't open Today** (PLAN-V35 T1-4, choice 7: no Call logs or Meetings tick, like
+ *   a Finance approver) still has what their projects add to Today. `NeedsYouOpen` and
+ *   `NeedsYouOpenPhone` ask for those items alone (`GET /today/items`, open to anyone signed in,
+ *   never Today's own answer) and draw nothing until there is one: no title, no box and no room,
+ *   so with none Home is as it was. Home draws them late, after its other cards, so their coming
+ *   moves nothing (`AppModule.homeTodayOpen`). The card's code (`needs-you-open.tsx`) downloads
+ *   only once there is an item.
  */
 import { ArrowRight } from 'lucide-react'
 import { Suspense } from 'react'
 import { Link } from 'react-router'
+import { useTodayItems } from '@/api/hooks/today-items'
 import { Card } from '@/components/ui/card'
 import { useAfter } from '@/lib/use-after'
 import { cn } from '@/lib/utils'
 import { NEEDS_YOU_COUNT, ROW, SEE_ALL_SLOT } from './needs-you-shape'
-import { NeedsYouPhoneBody, NeedsYouRows } from './parts'
+import { NeedsYouOpenCard, NeedsYouOpenPhoneCard, NeedsYouPhoneBody, NeedsYouRows } from './parts'
 import { TODAY_PATH } from './paths'
 import { LOADING_NEEDS_YOU, NEEDS_YOU_TODAY, SEE_ALL_IN_TODAY } from './words'
 
@@ -134,5 +142,30 @@ export function NeedsYouPhone() {
         <SeeAllInToday className="touch:min-h-11" />
       </div>
     </Card>
+  )
+}
+
+/**
+ * "Needs you today" for someone who can't open Today (PLAN-V35 T1-4): their projects' items, on a
+ * laptop. Nothing while the answer comes, when it fails, or with no item.
+ */
+export function NeedsYouOpen() {
+  const items = useTodayItems().data?.items ?? []
+  if (items.length === 0) return null
+  return (
+    <Suspense fallback={null}>
+      <NeedsYouOpenCard items={items} />
+    </Suspense>
+  )
+}
+
+/** The same on the phone Home: the big number of things, with its sheet. */
+export function NeedsYouOpenPhone() {
+  const items = useTodayItems().data?.items ?? []
+  if (items.length === 0) return null
+  return (
+    <Suspense fallback={null}>
+      <NeedsYouOpenPhoneCard items={items} />
+    </Suspense>
   )
 }

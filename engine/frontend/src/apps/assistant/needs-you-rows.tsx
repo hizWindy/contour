@@ -9,6 +9,9 @@
  *   (`GET /companies/accounts/picks?limit=5`), only with the Research tick. While it comes, the
  *   room stays only if it could still join the rows; a failed read leaves it out.
  * - **Not now** on Today puts an item last for the rest of the day here too (`not-now-today.ts`).
+ * - **Another project's item** (PLAN-V35 T1-4) is a row like the rest when it is in the top 3 of
+ *   Next up's list: it comes inside Today's answer, with no request of its own. Someone who can't
+ *   open Today gets their items from `needs-you-open.tsx` instead, with these rows.
  * - **Each row is one link,** to where its work is. The buttons (Done, Log a call, Make it a task)
  *   stay on Today.
  * - **Every status has an icon and a word:** an overdue task's clock and "Overdue", a call that
@@ -76,7 +79,19 @@ export function RowWords({ line, titleId }: { line: NeedsYouLine; titleId?: stri
   )
 }
 
-function NeedsYouRow({ line }: { line: NeedsYouLine }) {
+/**
+ * One row: a link to where its work is. `plain`: words only, with no link and no arrow, for
+ * another project's item whose link isn't a page of this app (`needs-you-open.tsx`).
+ */
+export function NeedsYouRow({ line, plain = false }: { line: NeedsYouLine; plain?: boolean }) {
+  if (plain) {
+    return (
+      <li className={ROW}>
+        <RowIcon line={line} />
+        <RowWords line={line} />
+      </li>
+    )
+  }
   return (
     <li>
       <Link

@@ -13,7 +13,9 @@
  * - **Tapping it** opens a sheet from the bottom with the top 3 of Next up's list, each with its
  *   one button: Done (a task), Confirm (the calls to confirm), Add a step (an Off track deal step,
  *   on the deal's page) or Open (a meeting, a pre-read or the company worth a call). A Viewer, who
- *   can't change HubSpot, gets Open for a task. Then "See all in Today".
+ *   can't change HubSpot, gets Open for a task. Another project's item (PLAN-V35 T1-4) has its
+ *   own word, else Open, to its own page; a link that isn't a page of this app draws no button.
+ *   Then "See all in Today".
  * - **Done** closes the sheet first, so its toast's Undo can be reached, then marks the task done,
  *   as Today's Done does (`useTaskDone`). The number follows at once.
  * - **With nothing,** "Nothing needs you today." in the serif voice, and no number. While the
@@ -22,6 +24,9 @@
  * - **While Today's answer comes,** the frame's room for the number shows (`pending`), as tall as
  *   the number and its line's two lines, so nothing below it moves when it comes. This file
  *   never imports the frame, so the build keeps the first visit as it is (`needs-you-shape.ts`).
+ * - **Someone who can't open Today** (PLAN-V35 T1-4) gets the same number and sheet from their
+ *   projects' items alone (`needs-you-open.tsx`), which takes `BigNumber` and `NeedsYouSheet`
+ *   from here, with no "See all in Today".
  */
 import { ChevronRight } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
@@ -43,6 +48,7 @@ import { NEEDS_YOU_COUNT, SEE_ALL_SLOT } from './needs-you-shape'
 import { TODAY_PATH } from './paths'
 import { useNotNowToday } from './today/not-now-today'
 import {
+  itemHref,
   needsYouCount,
   nextUpList,
   nothingToday,
@@ -50,7 +56,7 @@ import {
   type NextUpItem,
 } from './today/rows'
 import { useTaskDone } from './today/use-done'
-import { ADD_A_STEP, CONFIRM, DONE, NEEDS_YOU_FAILED, OPEN } from './today/words'
+import { ADD_A_STEP, CONFIRM, DONE, moreItemsWords, NEEDS_YOU_FAILED, OPEN } from './today/words'
 import { NEEDS_YOU_TODAY, SEE_ALL_IN_TODAY } from './words'
 
 /** "See all in Today" in the frame: the focus goes there when the number has gone. */
@@ -84,6 +90,16 @@ function ItemButton({
   onDone: (task: TodayTask) => void
 }) {
   const { row } = item
+  if (row.kind === 'item') {
+    // Another project's item: its own word, to its own page, or no button at all.
+    const to = itemHref(row.item)
+    if (!to) return null
+    return (
+      <Button asChild variant="outline" aria-describedby={titleId}>
+        <Link to={to}>{row.item.button?.trim() || OPEN}</Link>
+      </Button>
+    )
+  }
   if (row.kind === 'task' && !viewer) {
     return (
       <Button
@@ -128,21 +144,27 @@ function SheetItem({
   )
 }
 
-/** The sheet: the top 3 of Next up's list, each with its one button, then "See all in Today". */
-function NeedsYouSheet({
+/**
+ * The sheet: the top 3 of Next up's list, each with its one button, then "See all in Today"
+ * (`seeAll`: not for someone who can't open Today, who gets how many more there are instead).
+ */
+export function NeedsYouSheet({
   open,
   onOpenChange,
   items,
   canCompanies,
+  seeAll = true,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   items: readonly NextUpItem[]
   canCompanies: boolean
+  seeAll?: boolean
 }) {
   const viewer = useIsViewer()
   const done = useTaskDone()
   const day = melbourneDate()
+  const more = items.length - NEEDS_YOU_COUNT
   const onDone = (task: TodayTask): void => {
     // The sheet goes first: its toast's Undo can't be reached while a sheet covers the page.
     onOpenChange(false)
@@ -163,14 +185,59 @@ function NeedsYouSheet({
           ) : null
         })}
       </ul>
-      <Link
-        to={TODAY_PATH}
-        className="mt-1 inline-flex min-h-11 items-center gap-1 rounded-sm text-ui text-link underline-offset-4 hover:underline"
-      >
-        {SEE_ALL_IN_TODAY}
-        <ChevronRight aria-hidden="true" className="size-4" />
-      </Link>
+      {seeAll ? (
+        <Link
+          to={TODAY_PATH}
+          className="mt-1 inline-flex min-h-11 items-center gap-1 rounded-sm text-ui text-link underline-offset-4 hover:underline"
+        >
+          {SEE_ALL_IN_TODAY}
+          <ChevronRight aria-hidden="true" className="size-4" />
+        </Link>
+      ) : more > 0 ? (
+        <p className="mt-3 text-ui text-muted-foreground">{moreItemsWords(more)}</p>
+      ) : null}
     </BottomSheet>
+  )
+}
+
+/**
+ * The big number as one button: "4 things", the line that names them, and an arrow. It opens the
+ * sheet. `lineId` names the line, the button's description.
+ */
+export function BigNumber({
+  count,
+  line,
+  open,
+  onOpen,
+}: {
+  count: number
+  line: string
+  open: boolean
+  onOpen: () => void
+}) {
+  const lineId = useId()
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-label={thingsNeedYou(count)}
+      aria-describedby={lineId}
+      onClick={onOpen}
+      className="press mx-3 flex items-end gap-3 rounded-lg px-3 py-1 text-left transition-colors duration-150 hover:bg-muted"
+    >
+      <span className="text-figure text-foreground">
+        <RollingNumber value={count} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 pb-1.5">
+        <span className="text-section font-semibold text-foreground">{thingsNoun(count)}</span>
+        {/* Room for two lines, as while it loads: one line or two, nothing moves. */}
+        <span id={lineId} className="min-h-10 text-ui text-muted-foreground">
+          {line}
+        </span>
+      </span>
+      <ChevronRight aria-hidden="true" className="mb-2.5 size-4 shrink-0 text-muted-foreground" />
+    </button>
   )
 }
 
@@ -186,7 +253,6 @@ export function NeedsYouPhoneBody({ pending }: NeedsYouPhoneBodyProps) {
   const picked = useAccountPicks(TODAY_PICKS, { enabled: canResearch })
   const notNow = useNotNowToday()
   const [open, setOpen] = useState(false)
-  const lineId = useId()
   // Its own clock, as Today's: a meeting joins the list two hours before it starts.
   const now = useMinute()
   if (today.isPending) return pending
@@ -198,32 +264,14 @@ export function NeedsYouPhoneBody({ pending }: NeedsYouPhoneBodyProps) {
   return (
     <>
       {count > 0 ? (
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-label={thingsNeedYou(count)}
-          aria-describedby={lineId}
-          onClick={() => {
+        <BigNumber
+          count={count}
+          line={thingsLine(items)}
+          open={open}
+          onOpen={() => {
             setOpen(true)
           }}
-          className="press mx-3 flex items-end gap-3 rounded-lg px-3 py-1 text-left transition-colors duration-150 hover:bg-muted"
-        >
-          <span className="text-figure text-foreground">
-            <RollingNumber value={count} />
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5 pb-1.5">
-            <span className="text-section font-semibold text-foreground">{thingsNoun(count)}</span>
-            {/* Room for two lines, as while it loads: one line or two, nothing moves. */}
-            <span id={lineId} className="min-h-10 text-ui text-muted-foreground">
-              {thingsLine(items)}
-            </span>
-          </span>
-          <ChevronRight
-            aria-hidden="true"
-            className="mb-2.5 size-4 shrink-0 text-muted-foreground"
-          />
-        </button>
+        />
       ) : !nothingToday(today.data) && sentence ? (
         <Quiet>{sentence}</Quiet>
       ) : (

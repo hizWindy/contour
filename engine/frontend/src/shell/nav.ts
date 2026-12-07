@@ -131,6 +131,21 @@ export interface AppModule {
    */
   phoneToday?: ComponentType
   /**
+   * What needs the person today, for someone who can't see this project (PLAN-V35 T1-4, choice 7):
+   * the Assistant's card of what their other projects add to Today, like Finance's claims to
+   * approve. Home draws it only for them, late, after its other cards: it draws nothing until it
+   * has something to show, and takes no place till then, so with nothing Home is as it was and
+   * its coming moves no other card. `phoneTodayOpen` is the same on the phone Home, after "Your
+   * work". Optional.
+   */
+  homeTodayOpen?: ComponentType
+  phoneTodayOpen?: ComponentType
+  /**
+   * Starts what `homeTodayOpen` and `phoneTodayOpen` ask for, while Home's code downloads, only
+   * for someone who can't see this project. Optional.
+   */
+  prefetchTodayOpen?: (client: QueryClient) => void
+  /**
    * Its quick actions on the phone Home (PLAN-V33 choice 34), like the Assistant's "Speak": a
    * square each, with its name under it. Home draws them in its own order (`PHONE_ORDER` in
    * src/modules.ts), each only for someone it is open to. Optional.

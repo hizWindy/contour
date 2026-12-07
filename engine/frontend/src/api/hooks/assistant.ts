@@ -99,6 +99,16 @@ export function useToday(enabled = true) {
   return useQuery({ ...todayQueryOptions(), enabled })
 }
 
+/**
+ * After a change that adds or clears one of a project's Today items (PLAN-V35 T1-4), like a claim
+ * approved: Today and Home's "Needs you today" ask again, so the item goes at once. Both reads
+ * are free (our own tables, and the server's 5-minute copy of the tasks).
+ */
+export function todayItemsChanged(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: todayKey() })
+  void client.invalidateQueries({ queryKey: queryKeys.today.items() })
+}
+
 /** Sync: the tasks read from HubSpot again, and Today on screen with them. */
 export async function readTodayAgain(client: QueryClient): Promise<Today> {
   const today = unwrap(
