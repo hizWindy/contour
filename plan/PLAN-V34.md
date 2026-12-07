@@ -91,7 +91,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v34`. 
 7. **RSS first.** A shared inbox only for outlets without RSS, later.
 8. **"More to show" comes from the research Claude already does,** plus ABN Lookup for years trading. Contour's similar jobs come from Look-alikes.
 9. **Built UI/UX first:** `engine/DESIGN.md` and `design/principles/` (the `ui-build` skill), checked with `design-review` and `user-sim` before the merge.
-10. **Later, in PLAN-V35:** the market list, the free data (WGEA, ACCC, AusTender, ASX, Adzuna and planning approvals), trials of paid data, tenders and permits, and the ideas not picked yet.
+10. **Later, in a later plan (PLAN-V36 or after; PLAN-V35 went to Finance, Ops, AI helpers and Calendar on 7 Dec):** the market list, the free data (WGEA, ACCC, AusTender, ASX, Adzuna and planning approvals), trials of paid data, tenders and permits, and the ideas not picked yet.
 
 ## Words used here
 
@@ -792,9 +792,9 @@ The build doesn't wait for these. Each step uses the answer that is there when i
 
 ## Not in this plan
 
-- **The market list:** every right-size company not in HubSpot (from Core Signal's company search and WGEA's list of employers with 100+ staff), checked each month for growth, new leaders, office hires and lease ends. PLAN-V35.
-- **More data.** Free: WGEA, ACCC's register, AusTender and ASX announcements, Adzuna job ads and planning approvals. Paid: a construction projects database, a commercial lease database, a licence from Property Daily or Arealytics, and more Core Signal credits. Recommended: ask for trials of the paid data now, since contracts take time. PLAN-V35.
-- **Government fit-out tenders, council permits for office works, and new office towers about to finish.** They find leads rather than fill the card. PLAN-V35.
+- **The market list:** every right-size company not in HubSpot (from Core Signal's company search and WGEA's list of employers with 100+ staff), checked each month for growth, new leaders, office hires and lease ends. A later plan (PLAN-V36 or after).
+- **More data.** Free: WGEA, ACCC's register, AusTender and ASX announcements, Adzuna job ads and planning approvals. Paid: a construction projects database, a commercial lease database, a licence from Property Daily or Arealytics, and more Core Signal credits. Recommended: ask for trials of the paid data now, since contracts take time. A later plan (PLAN-V36 or after).
+- **Government fit-out tenders, council permits for office works, and new office towers about to finish.** They find leads rather than fill the card. A later plan (PLAN-V36 or after).
 - **A shared newsletter inbox** for outlets without RSS. It needs a mailbox (TBC).
 - **A permanent wipe.** Only for privacy requests, by the Platform admin, later.
 - **The ideas not picked yet:** learning from Would call marks, more like won deals, weak signs that add up over time, a second opinion on top leads, champion moves (after a privacy check), a timeline of signs, a warm path in, a "nearly" list with a fill-the-gap button, a first email draft, and a Monday digest for each rep.
