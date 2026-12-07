@@ -19,7 +19,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v35`. 
 - **Status:** written on 7 Dec 2026 at the laptop, from the AI Brain's notes of 7 Dec. Checked against the code on `master` (`0d8c5570`, PLAN-V34 built and the Deals list's table). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V34. **Signed off by:** Al-khair, for the code and every screen. The manager tries Finance and Ops beside the old tools for a week.
 - **Last updated:** 7 Dec 2026.
-- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 6 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 12 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's decisions of 7 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - "Claims, Card coding and Ops: basic first (7 Dec)", saved at 14:48 (UTC+8);
@@ -350,21 +350,24 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
   - `TodayItem`, `AppSpec.today_items`, and Today and "Needs you today" showing them in Next up or Waiting by due time and weight. A broken project's items are left out with a log line, and Today still opens.
   - **Done when:** tests with a fake project show its items in Next up and Waiting, in order, and Today opens with no Claude request and no HubSpot request.
   - **Built on 7 Dec 2026** (`2b79e65d` and `de9ab9c9` backend, `9c3a45b7` website). Today and Home with a project's items wait for a look.
-- [ ] **T1-5. The check of Part 1.** The `review-agent` runs `security-check` on the ticks (who may do what) and `user-sim` on People, Home and Today.
+- [x] **T1-5. The check of Part 1.** The `review-agent` runs `security-check` on the ticks (who may do what) and `user-sim` on People, Home and Today.
   - **Done when:** the findings are fixed or in the Log. Then Part 1 is joined, and the lanes start.
+  - **Done on 7 Dec 2026:** the review found one fault to fix before Finance joined and four to fix after; all are fixed (`fa5e6d80` backend, `7dbd87bb` to `396dc4d9` website). The rest is in the Log.
 
 ## Part 2: Claims
 
-- [ ] **T2-1. The tables.** (`core/db/migrations/versions/0047_v35_claims.py`, `apps/finance/tables.py`, the schema map.) The `db-migration` skill.
+- [x] **T2-1. The tables.** (`core/db/migrations/versions/0047_v35_claims.py`, `apps/finance/tables.py`, the schema map.) The `db-migration` skill.
   - `finance.claims`: person, spent on, what for, category, client job (an Ops job, a HubSpot company or none), amount and GST in cents, note, status, sent at, decided by and at, the send-back note, paid on and by, and a soft delete.
   - `finance.receipts`: the claim, the file's bytes, type, size and a hash (to spot the same receipt twice).
   - `finance.categories` (choice 13).
   - **Done when:** the migration runs up and down on an empty database and on the test data, and the skill's checks pass.
-- [ ] **T2-2. The routes.** (`apps/finance/`: `app.py`, `claims.py`, `api_claims.py`; `core/config.py`; the contract.) Choices 12 to 19. The `api-change` skill.
+  - **Done on 7 Dec 2026** (`9d560344`).
+- [x] **T2-2. The routes.** (`apps/finance/`: `app.py`, `claims.py`, `api_claims.py`; `core/config.py`; the contract.) Choices 12 to 19. The `api-change` skill.
   - Send a claim (a form with the file), my claims, edit, withdraw, and the receipt (claimant and approvers only).
   - For approvers: the list with filters and flags, approve (one or up to 100), its Undo, send back, mark paid, and the pay run's CSV.
   - Settings: `claim_limit_aud` (500) and the Finance group. A Data table for categories. Activity rows: claims sent, approved and paid.
   - **Done when** tests pass for each of these:
+  - **Done on 7 Dec 2026** (`84da5537`). Its choices are in the Log (TBC).
     - A file over 2 MB, or one that isn't a JPEG, PNG or PDF by its first bytes, is refused in plain words.
     - Only the claimant and approvers can open a receipt. Someone else gets 403, and a Viewer can send but not approve.
     - An approver can't approve their own claim.
@@ -415,13 +418,15 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
 
 ## Part 4: Ops
 
-- [ ] **T4-1. The tables.** (`0049_v35_ops.py`, `apps/ops/tables.py`.) Choices 27 to 30.
+- [x] **T4-1. The tables.** (`0049_v35_ops.py`, `apps/ops/tables.py`.) Choices 27 to 30.
   - `ops.jobs`, `ops.variations` and `ops.job_changes`, with a soft delete.
   - **Done when:** as T2-1.
-- [ ] **T4-2. Jobs from won deals, and the routes.** (`apps/ops/`: `app.py`, `jobs.py`, `from_deals.py`, `api_jobs.py`; its job in `AppSpec.jobs`.) Choice 26.
+  - **Done on 7 Dec 2026** (`139cf4cb`).
+- [x] **T4-2. Jobs from won deals, and the routes.** (`apps/ops/`: `app.py`, `jobs.py`, `from_deals.py`, `api_jobs.py`; its job in `AppSpec.jobs`.) Choice 26.
   - A daily job at 6:20 (after the 6:00 sync, off by default): each newly won deal in the Sales Pipeline becomes a job, once. Add a job by hand, edit it, change its stage, variations, and the one-time CSV load.
   - Activity rows: jobs added and stages changed.
   - **Done when** tests show: a won deal makes one job and a second run makes none; a Whales Pipeline deal makes none; a stage change is kept in the history; on time and over budget follow choice 28; and a Viewer can look but not change.
+  - **Done on 7 Dec 2026** (`ecc71697`). The daily job is off until an Admin turns it on in Schedules.
 - [ ] **T4-3. The Ops tab.** (F `apps/ops/`: `module.tsx`, `jobs/`; F `modules.ts`.) The `ui-build` skill.
   - The Jobs list (client, site, project manager, stage, handover date, budget, spent, % done, variations waiting, on time or late), with filters (stage, project manager, late, over budget), a "This week" box (handovers due, late jobs, the oldest variations), and a job's sheet.
   - Ctrl+K: Jobs and Add a job.
@@ -436,9 +441,10 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
 
 ## Part 5: AI on Home and Reporting
 
-- [ ] **T5-1. The saved text and the number check.** (`0050_v35_ai_helpers.py`; `core/ai_notes.py` for the number check; the tables `companies.weekly_reports`, `companies.call_picks` and `dashboards.notes`.) Choices 31, 32 and 38.
+- [x] **T5-1. The saved text and the number check.** (`0050_v35_ai_helpers.py`; `core/ai_notes.py` for the number check; the tables `companies.weekly_reports`, `companies.call_picks` and `dashboards.notes`.) Choices 31, 32 and 38.
   - The number check as one shared function, and the "AI helpers" settings group: five switches (off) and five daily caps.
   - **Done when:** tests show the check throws out a line with a number that isn't a fact, keeps "2 of 4", and a switched-off helper makes no Claude request.
+  - **Done on 7 Dec 2026** (`705a33ca`).
 - [ ] **T5-2. The weekly report.** (`apps/companies/weekly_report.py`, its jobs and emails, `api_weekly.py`; F `apps/assistant/weekly/`; F Reporting's BD pipeline; F People's Edit person.) Choice 33.
   - The Friday draft, the Monday nudge and Levi's Monday email (three jobs, off). The Assistant's "Weekly report" page, Home's "Your weekly report is ready to check" card (late, so nothing jumps), the Friday Today item, past weeks under BD pipeline, and Edit person's "Gets a weekly report" line.
   - **Done when** tests with the fake Claude and the log email show: the draft's numbers come from code; a rep without a HubSpot user gets none; the nudge goes once and only if unsent; Levi's email has numbers and a link, no client name, and only Contour addresses; and an empty `weekly_report_to` sends nothing. Built, waiting for a look.
@@ -605,3 +611,50 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Also changed:** `.do/app.yaml` (comment lines naming the four new keys, which `test_app_platform_file.py` asks for).
   - **Not done yet:** our copy of HubSpot's meetings isn't updated at once after a booking; the 15-minute refresh brings it.
   - **Checks:** the join's commit ran ruff, mypy and the fast tests (all passed; the lane's run was 5,574 passed and 45 skipped). `tests/calendar` and the touched files with the database: 715 passed, 9 failed, all the memory model. The migration goes down and up.
+- 7 Dec 2026, **T1-5, the check of Part 1** (the `review-agent`: `security-check` on the ticks and guards, `user-sim` on People, Home and Today with 5 people at 3 widths).
+  - **Fixed, backend** (`fa5e6d80`):
+    - The start-up check of an open project counted the access helper as a guard, so a Finance route that only asked for the helper would have been open to everyone signed in. Only a real guard counts now, with a test.
+    - An Admin made Staff or Viewer through the bare API kept all 20 ticks, the opt-in ones too. They now get the new role's own ticks.
+    - Today's items: a late or due-soon item is never cut by heavier ones with no due time; a title or line that is too long is cut with "…", not left out; a key given twice keeps the one that would stay.
+  - **Fixed, website** (`7dbd87bb`, `d10f5157`, `b2346872`, `396dc4d9`):
+    - An open page shows only when sign-in's `open_apps` names its project, so a tab can't show for a project the backend didn't load.
+    - Home's "Needs you today" for someone without Today shows on a phone as on a laptop, and shows every item (10 at most) with no dead "And 1 more.".
+    - A Next up item that doesn't fit the tile is a row in Waiting on you, so no item is hidden.
+  - **Checked and clean:** only the Platform admin changes ticks; an unknown tick is refused; no default or old `apps` list grants the seven; a Viewer can't write behind `need(write=True)`; `/today/items` needs sign-in; a failing reader logs only the project and the error's type; links to other sites are dropped.
+  - **For Al-khair's look (TBC):** the card without Today starts its own row on a laptop; 10 item rows make Waiting on you long on a phone; Home moves a little when the items load ("To be developed" shifts 0.03 to 0.044).
+  - **Found, not fixed (from before this plan):** People's focus ring is lost after each saved tick (Tab still goes on).
+  - **Not checked here:** a real backend with the website, dark mode, a real phone, a slow network.
+- 7 Dec 2026, **Ops' backend, joined** (`08cfe9c3`): T4-1, T4-2 and T4-4's backend half.
+  - **Decided in the lane (TBC):**
+    - Late: an open job whose expected date is after its agreed date, or whose agreed date has passed. Done, or no agreed date, counts as on time.
+    - Over budget: spent is more than the budget plus approved variations. No budget is never over. A variation may be a credit (below zero).
+    - Moving to Done sets the handover day and 100% done. "Handovers this month" counts by that day.
+    - The daily job is off by default, runs at 6:20 am, looks back 90 days (`ops_won_deal_days`), and skips won deals with no close date. Whales deals make no job.
+    - A fourth table, `ops.csv_layouts`, remembers which column of the old tool's file is which.
+    - Restore and "Show deleted" are for an Admin only.
+    - The Ops report is Whole team only, with no 8-week trend. Without its tick it answers 404, while BD, Sales and Claims answer 403 (one way for all: TBC).
+    - "Hand over to Ops" shows only for Sales Pipeline deals won in the last 7 days.
+    - Today: a handover is due at 5 pm Melbourne; at most 3 handovers before variations.
+    - Three routes the plan didn't name: `/ops/stages`, `/ops/jobs/this-week`, `/ops/clients`.
+  - **For the security look:** a deal's page and a company's page ask `/client-jobs/...` for anyone signed in. They answer no jobs and `can_see: false` without the Ops tick, never an error. They are on the list of shared signed-in reads.
+- 7 Dec 2026, **Claims' backend, joined** (`742e4acf`): T2-1, T2-2 and the backend half of T2-4 and T2-5.
+  - **The join's own work:** Ops gives its jobs to the hook Finance reads (`AppSpec.job_picks`, `core/job_picks.py`), so a claim can belong to an Ops job with the label Ops gives, and keeps it when the job is deleted. Reporting lists Overview, BD pipeline, Sales pipeline, Claims and Ops. No two API models or routes share a name (Finance's `JobOut` became `ClaimJobOut`).
+  - **For Al-khair's word:** `GET /finance/jobs` lets anyone signed in search client names (the Ops job's client and site, and a HubSpot company's name and city, from 2 letters), because anyone may send a claim for a client job (choice 14).
+  - **Decided in the lane (TBC):**
+    - Nobody decides their own claim, admins included: approve, send back, pay and undo.
+    - Any change to a sent-back claim sends it again and restarts its wait.
+    - Days to repay is the headline: from the last send to the pay date, over claims paid in the last 30 days. Money waiting and Problems have no trend. The report is Whole team only.
+    - Categories can be renamed or switched off, never added or deleted. Over the limit means strictly more than `claim_limit_aud` (A$500).
+    - With sign-in off, a write answers 409 `no_account`.
+    - `deleted_at` exists and every read leaves deleted claims out; nothing sets it yet.
+- 7 Dec 2026, **The AI helpers' first half, joined** (`0cf05e26`): T5-1 and the backend half of T5-2 and T5-3. Every helper and job starts off, so nothing costs money.
+  - **Decided in the lane (TBC):**
+    - First calls use the weekly report's list of people, so switching a person's report off stops both.
+    - Late tasks are read live from HubSpot (read only, 10 seconds at most).
+    - Left out of First calls: a pick contacted in the last 7 days, and a lead contacted since it was sent.
+    - Task subjects and deal names reach Claude only with the names switch on.
+    - Weeks are Monday to Sunday. A weekly report can't be edited after it is sent.
+  - **Not confirmed yet:** no real Claude run was made. The cost estimates (1 and 3 US cents) are TBC. A number in a rep's own note passes the number check.
+  - **The schema maps** `SCHEMA-0047` to `SCHEMA-0051` were made at the joins, from a database with the run checkpoints' tables, so each lists only its own new tables. The chain is `0046`, `0047` (claims), `0049` (ops), `0050` (AI helpers), `0051` (calendar); `0048` (card coding) goes in with Part 3.
+  - **Checks at the joins:** each join's commit ran ruff, mypy and the fast tests (all passed). The joined folders with the database (Finance, Ops, Calendar, Reporting, the AI helpers and the touched core tests): 892 passed and 2 failed, both the memory model. The website's type check passes.
+  - **Building now:** Card coding's backend, the AI helpers' second half (T5-4 to T5-6), and the screens for Claims, Ops, Calendar and the AI helpers.
