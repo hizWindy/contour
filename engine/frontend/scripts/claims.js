@@ -416,6 +416,10 @@ function finance(asker, account, claims, canDecide) {
         offset,
         people: [JO, PAT],
         claim_limit: '500.00',
+        // Every Sent claim but the asker's own, whatever the filters.
+        to_approve: claims.filter(
+          (claim) => claim.status === 'sent' && claim.person.id !== asker.id,
+        ).length,
         can_decide: canDecide,
       })
     }

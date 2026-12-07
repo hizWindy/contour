@@ -9,6 +9,7 @@ import { createMemoryRouter, matchRoutes, RouterProvider } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
+import { itemTitleWords } from '@/apps/assistant/today/words'
 import { Command, CommandList } from '@/components/ui/command'
 import { HOME_ORDER, MODULES, PHONE_ORDER } from '@/modules'
 import { routes } from '@/router'
@@ -174,20 +175,25 @@ describe("Finance's card on Home", () => {
     expect(asked(calls, MINE)).toEqual(['?limit=25&offset=0'])
   })
 
-  it('tells an approver how many claims wait, with a link to that list', async () => {
+  it('tells an approver how many claims wait, without their own, with a link to that list', async () => {
+    // 34 claims are Sent, and one of them is the approver's own: 33 wait for them, as on Today.
     openCard(APPROVER, {
       [MINE]: myPage([]),
-      [TO_APPROVE]: approverPage([toApprove()], { total: 4 }),
+      [TO_APPROVE]: approverPage([toApprove()], { total: 34, to_approve: 33 }),
     })
 
     const card = within(await screen.findByRole('region', { name: 'Finance' }))
-    const line = await card.findByRole('link', { name: '4 claims wait for an approver' })
+    const line = await card.findByRole('link', { name: '33 claims wait for an approver' })
     expect(line).toHaveAttribute('href', '/finance/approve?status=sent')
     expect(await card.findByText('No claims yet.')).toBeInTheDocument()
   })
 
   it('draws no approver line when no claim waits', async () => {
-    openCard(APPROVER, { [MINE]: myPage([claim()]), [TO_APPROVE]: approverPage([], { total: 0 }) })
+    // The only Sent claim is the approver's own: nothing waits for them.
+    openCard(APPROVER, {
+      [MINE]: myPage([claim()]),
+      [TO_APPROVE]: approverPage([], { total: 1, to_approve: 0 }),
+    })
 
     const card = within(await screen.findByRole('region', { name: 'Finance' }))
     await card.findByRole('link', { name: /Taxi to the Northwind site/ })
@@ -246,7 +252,7 @@ describe('Finance around the app', () => {
   it('says on the phone Home what waits for me, and for an approver what waits to approve', async () => {
     const calls = mockApi({
       [MINE]: myPage([sentBack()], 1),
-      [TO_APPROVE]: approverPage([toApprove()], { total: 4 }),
+      [TO_APPROVE]: approverPage([toApprove()], { total: 4, to_approve: 3 }),
     })
     const staff = renderWithProviders(
       <Suspense>
@@ -272,6 +278,33 @@ describe('Finance around the app', () => {
     const off = renderWithProviders(<FinanceSummary />, { queryClient: withSignIn(OFF) })
     expect(off.container).not.toHaveTextContent('claim')
     expect(calls).toHaveLength(before)
+  })
+
+  it("counts the claims to approve on the phone Home without the approver's own", async () => {
+    mockApi({
+      [MINE]: myPage([], 0),
+      // 4 claims are Sent, and one of them is the approver's own.
+      [TO_APPROVE]: approverPage([toApprove()], { total: 4, to_approve: 3 }),
+    })
+    const { container } = renderWithProviders(<FinanceSummary />, {
+      queryClient: withSignIn(APPROVER),
+    })
+
+    await waitFor(() => {
+      expect(container).toHaveTextContent('3 claims to approve')
+    })
+  })
+
+  it("says the number of Finance's items once on Today and Home, for one and for many", () => {
+    // What the server sends (`apps/finance/today.py`), through the words Today and Home's "Needs
+    // you today" draw an item with: a count above 1 goes in front of the title.
+    expect(itemTitleWords('claims to approve', 32)).toBe('32 claims to approve')
+    expect(itemTitleWords('1 claim to approve', null)).toBe('1 claim to approve')
+    expect(itemTitleWords('Claim sent back: fix it', null)).toBe('Claim sent back: fix it')
+    // The card statement says its own number, so it sends no count.
+    expect(itemTitleWords('Card statement: 37 lines to code, due Mon', null)).toBe(
+      'Card statement: 37 lines to code, due Mon',
+    )
   })
 
   it('reads a page ahead only for someone who may open it', async () => {

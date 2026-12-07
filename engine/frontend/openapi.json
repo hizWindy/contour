@@ -1003,6 +1003,14 @@
             "title": "People",
             "type": "array"
           },
+          "to_approve": {
+            "description": "How many claims wait for me to approve: every Sent claim but my own, whatever the filters. The same number as Today's 'claims to approve', for Home's Finance card",
+            "examples": [
+              4
+            ],
+            "title": "To Approve",
+            "type": "integer"
+          },
           "total": {
             "description": "How many claims match the filters in all",
             "title": "Total",
@@ -1017,6 +1025,7 @@
           "offset",
           "people",
           "claim_limit",
+          "to_approve",
           "can_decide"
         ],
         "title": "ApproverClaimsOut",

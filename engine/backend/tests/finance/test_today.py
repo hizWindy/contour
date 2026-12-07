@@ -2,6 +2,8 @@
 
 - an approver sees "N claims to approve" in Waiting on you: the Sent claims without their own,
   with how long the oldest has waited, and a link to the approver's list;
+- the number is said once, for one claim and for many, as the website draws an item; and it is
+  the number Home's Finance card reads from the approver's list (`to_approve`);
 - the claim's own person sees "Claim sent back: fix it" in Next up, with a link to that claim;
 - nobody else sees either, a Viewer doesn't get "to approve", and with nothing to do there is
   no item.
@@ -43,6 +45,22 @@ async def items_of(world: World, user: User | None, now: datetime = NOW) -> list
         return await today_items.gather(db, [APP], ask)
 
 
+def shown(item: TodayItemOut) -> str:
+    """An item's title as Today and Home's "Needs you today" say it: a count above 1 goes first
+    (the website's `itemTitleWords`)."""
+    many = item.count is not None and item.count > 1
+    return f"{item.count:,} {item.title}" if many else item.title
+
+
+async def to_approve_on_home(world: World, login: str) -> int:
+    """The number Home's Finance card shows this approver: the approver's list's own count."""
+    async with as_person(world, login) as browser:
+        answer = await browser.get(LIST, params={"status": "sent", "limit": 1})
+        assert answer.status_code == 200, answer.text
+        count: int = answer.json()["to_approve"]
+        return count
+
+
 async def send_back(world: World, login: str, claim_id: str, note: str) -> None:
     async with as_person(world, login) as browser:
         answer = await helpers.send_back(browser, claim_id, note)
@@ -71,14 +89,18 @@ async def test_an_approver_sees_how_many_claims_wait_without_their_own(
     (item,) = await items_of(world, pat)
     assert item.id == "finance:claims_to_approve" and item.app == "finance"
     assert (item.kind, item.place) == ("claims_to_approve", "waiting")
-    assert (item.title, item.count) == ("2 claims to approve", 2)  # Sent, and not Pat's own
+    # Sent, and not Pat's own. The number is said once: the count goes before the title.
+    assert (item.title, item.count) == ("claims to approve", 2)
+    assert shown(item) == "2 claims to approve"
+    assert await to_approve_on_home(world, "pat") == 2  # Home's card says the same number
     assert item.line == "The oldest has waited 8 days"
     assert item.link == "/finance/approve?status=sent" == links.approve_list({"status": "sent"})
     assert item.button == "Approve" and item.weight == 70
 
     # The admin has every tick, and no claim of their own here: Pat's own counts for them.
     (for_boss,) = await items_of(world, boss)
-    assert (for_boss.title, for_boss.count) == ("3 claims to approve", 3)
+    assert shown(for_boss) == "3 claims to approve" and for_boss.count == 3
+    assert await to_approve_on_home(world, "alkhair") == 3
     # Jo sent them, and has no tick: nothing about approving.
     assert await items_of(world, jo) == []
     assert second["status"] == "sent"
@@ -97,11 +119,15 @@ async def test_the_line_counts_melbourne_days_and_one_claim_reads_right(
         "The oldest was sent today",
         50,
     )
+    assert item.count is None and shown(item) == "1 claim to approve"  # one thing: no count
     # 5 hours later it is the 5th in Melbourne: one day.
     (later,) = await items_of(world, pat, datetime(2026, 12, 4, 14, 0, tzinfo=UTC))
     assert later.line == "The oldest has waited 1 day"
     assert today.waited(3) == "The oldest has waited 3 days"
-    assert today.to_approve_title(1234) == "1,234 claims to approve"
+    assert today.to_approve_words(1234) == ("claims to approve", 1234)
+    assert today.to_approve_words(2) == ("claims to approve", 2)
+    assert today.to_approve_words(1) == ("1 claim to approve", None)
+    assert today.to_approve_words(20_000) == ("claims to approve", 9_999)  # the hook's cap
 
 
 async def test_a_viewer_with_the_tick_and_someone_without_it_see_no_claims_to_approve(
@@ -145,7 +171,7 @@ async def test_the_claimant_sees_their_claim_sent_back_with_a_link_to_it(
         assert fixed.json()["status"] == "sent"
     assert await items_of(world, jo) == []
     (for_pat,) = await items_of(world, pat)
-    assert for_pat.count == 2
+    assert for_pat.count == 2 and shown(for_pat) == "2 claims to approve"
     assert other["status"] == "sent"
 
 
@@ -165,7 +191,9 @@ async def test_an_approver_with_a_claim_sent_back_sees_both_and_at_most_five_ite
     assert len(found) == 5  # a project adds 5 at most: 4 sent back, and the claims to approve
     assert [item.place for item in found] == ["next_up"] * 4 + ["waiting"]
     assert found[-1].title == "1 claim to approve"
+    assert await to_approve_on_home(world, "pat") == 1  # Pat's own six never count
     for item in found[:4]:
+        assert item.count is None and shown(item) == "Claim sent back: fix it"
         assert item.line is not None and len(item.line) <= 140 and item.line.endswith("…")
 
 

@@ -454,6 +454,7 @@ async def approver_list(
         session, filters, now=now, limit_cents=cents_limit, limit=limit, offset=offset
     )
     people = await claim_store.claimants(session)
+    waiting, _ = await claim_store.to_approve(session, not_by=asker.user_id)
     return ApproverClaimsOut(
         items=await outs(session, rows, asker=asker, settings=settings, now=now),
         total=total,
@@ -462,6 +463,7 @@ async def approver_list(
         offset=offset,
         people=[PersonRef(id=user_id, name=name) for user_id, name in people],
         claim_limit=settings.claim_limit_aud.quantize(Decimal("0.01")),
+        to_approve=waiting,
         can_decide=asker.can_decide,
     )
 

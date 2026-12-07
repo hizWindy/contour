@@ -214,6 +214,13 @@ class ApproverClaimsOut(OutModel):
     claim_limit: Money = Field(
         description="The claim limit in A$: a claim over it is flagged", examples=["500.00"]
     )
+    to_approve: int = Field(
+        description=(
+            "How many claims wait for me to approve: every Sent claim but my own, whatever the "
+            "filters. The same number as Today's 'claims to approve', for Home's Finance card"
+        ),
+        examples=[4],
+    )
     can_decide: bool = Field(
         description=(
             "I may approve, send back and mark paid: I have the tick, I am signed in, and I am "

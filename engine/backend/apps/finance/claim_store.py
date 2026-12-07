@@ -337,14 +337,17 @@ async def pay_lines(session: AsyncSession) -> list[PayLine]:
     ]
 
 
-async def to_approve(session: AsyncSession, *, not_by: uuid.UUID) -> tuple[int, datetime | None]:
-    """How many claims wait for an approver, and when the oldest was sent. The approver's own
-    claims are left out: they can never approve them."""
-    found = await session.execute(
-        select(func.count(), func.min(Claim.sent_at)).where(
-            Claim.status == "sent", Claim.person_id != not_by, NOT_DELETED
-        )
-    )
+async def to_approve(
+    session: AsyncSession, *, not_by: uuid.UUID | None
+) -> tuple[int, datetime | None]:
+    """How many claims wait for this approver, and when the oldest was sent. The approver's own
+    claims are left out: they can never approve them. The one count behind Today's "claims to
+    approve" and Home's Finance card, so the two always agree. `not_by` is None while sign-in is
+    off: nobody is "me", so every Sent claim counts."""
+    where = [Claim.status == "sent", NOT_DELETED]
+    if not_by is not None:
+        where.append(Claim.person_id != not_by)
+    found = await session.execute(select(func.count(), func.min(Claim.sent_at)).where(*where))
     count, oldest = found.one()
     return int(count), oldest
 

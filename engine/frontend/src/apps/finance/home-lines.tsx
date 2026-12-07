@@ -2,8 +2,9 @@
  * The lines of Home's Finance card (PLAN-V35 T2-4), loaded late:
  *
  * - **For an approver, first:** "4 claims wait for an approver", a link to the list of Sent claims.
- *   It counts what that list shows, and draws nothing with none. It checks the tick itself, since
- *   the card shows to everyone signed in.
+ *   The number is the server's `to_approve`: the Sent claims without the approver's own, since
+ *   nobody decides their own claim. Today's "claims to approve" is the same count. It draws
+ *   nothing with none. It checks the tick itself, since the card shows to everyone signed in.
  * - **My newest claims,** three at most, each a link to its claim, with its step and its amount.
  *   It asks for My claims' own first page (the same request), so the page opens with its list.
  * - Where sign-in is off, "Claims need an account", and nothing is asked of the server.
@@ -30,7 +31,7 @@ import {
 /** "4 claims wait for an approver", for a person with the tick. Nothing with none. */
 function ToApprove() {
   const waiting = useApproverClaims(WAITING_QUERY)
-  const count = waiting.data?.total ?? 0
+  const count = waiting.data?.to_approve ?? 0
   if (count === 0) return null
   return (
     <Link

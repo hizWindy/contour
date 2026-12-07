@@ -110,6 +110,8 @@ export function approverPage(items: Claim[], over: Partial<ApproverClaims> = {})
     offset: 0,
     people: [JO, PAT],
     claim_limit: '500.00',
+    // Every Sent claim but the reader's own: here, the ones on the page they may approve.
+    to_approve: items.filter((item) => item.actions.includes('approve')).length,
     can_decide: true,
     ...over,
   }

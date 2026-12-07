@@ -5664,6 +5664,12 @@ export interface components {
              */
             people: components["schemas"]["PersonRef"][];
             /**
+             * To Approve
+             * @description How many claims wait for me to approve: every Sent claim but my own, whatever the filters. The same number as Today's 'claims to approve', for Home's Finance card
+             * @example 4
+             */
+            to_approve: number;
+            /**
              * Total
              * @description How many claims match the filters in all
              */
