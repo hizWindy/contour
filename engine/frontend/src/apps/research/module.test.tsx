@@ -274,6 +274,7 @@ describe('Settings', () => {
       'Call notes',
       'Deals', // PLAN-V29 T5-5
       'Reporting targets', // PLAN-V30 choice 5, named so by PLAN-V31 T3-1
+      'Ops', // PLAN-V35 T4-4
     ])
   })
 

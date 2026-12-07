@@ -7,6 +7,7 @@ import { matchRoutes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SignIn } from '@/api/hooks/auth'
 import { queryKeys } from '@/api/query'
+import { GROUPS, groupOf } from '@/apps/lead-finder/admin/settings-groups'
 import { Command, CommandList } from '@/components/ui/command'
 import { HOME_ORDER, MODULES, PHONE_ORDER } from '@/modules'
 import { routes } from '@/router'
@@ -145,5 +146,13 @@ describe("Ops' status line on Home", () => {
       expect(document.querySelector('[data-slot="status-line"]')).toBeNull()
     })
     expect(server.sent).toHaveLength(0)
+  })
+})
+
+describe("Ops' settings", () => {
+  it('has its own group on Admin’s Settings, for its two numbers (T4-4)', () => {
+    expect(groupOf('ops_won_deal_days')).toBe('ops')
+    expect(groupOf('ops_variation_waiting_days')).toBe('ops')
+    expect(GROUPS.find((group) => group.value === 'ops')?.label).toBe('Ops')
   })
 })
