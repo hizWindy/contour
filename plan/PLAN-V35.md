@@ -19,7 +19,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v35`. 
 - **Status:** written on 7 Dec 2026 at the laptop, from the AI Brain's notes of 7 Dec. Checked against the code on `master` (`0d8c5570`, PLAN-V34 built and the Deals list's table). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V34. **Signed off by:** Al-khair, for the code and every screen. The manager tries Finance and Ops beside the old tools for a week.
 - **Last updated:** 7 Dec 2026.
-- **Progress:** Before the build: 0 of 2. Parts 1 to 6: 0 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 3 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's decisions of 7 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - "Claims, Card coding and Ops: basic first (7 Dec)", saved at 14:48 (UTC+8);
@@ -313,7 +313,7 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
 
 ## Before the build starts
 
-- [ ] **S0. The branch and the computer** (the cloud session).
+- [x] **S0. The branch and the computer** (the cloud session).
   - `plan-v35` is on GitHub with this plan: `git fetch origin`, `git switch plan-v35`, `git pull`.
   - Set up the computer, as in PLAN-V29.
   - Run the baseline and write the counts in the Log.
@@ -329,20 +329,23 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
 
 ## Part 1: The new tabs' groundwork
 
-- [ ] **T1-1. The ticks.** (`core/auth/features.py`, `core/api/access.py`, `core/api/people.py`, `core/config.py`; F `auth/can.ts`; the tests that pin ticks; the fake backend's users.) Choices 2 to 4.
+- [x] **T1-1. The ticks.** (`core/auth/features.py`, `core/api/access.py`, `core/api/people.py`, `core/config.py`; F `auth/can.ts`; the tests that pin ticks; the fake backend's users.) Choices 2 to 4.
   - The seven ticks of choice 2, with labels, in `FEATURES`, `APP_FEATURES`, `OPT_IN_FEATURES` and `DASHBOARD_FEATURES` (the three Reporting ones), and the same on the website.
   - New groups in `FEATURE_GROUPS`: Finance, Ops and Calendar. `appOf` learns `finance.*`, `ops.*` and `calendar.*`.
   - `max_length` 40 in `people.py`.
   - **Done when:** tests show an admin has 20 ticks; a Staff user has none of the new ones; a Staff user given `finance.approve` keeps it after a save; each `appOf` is right; and the API refuses an unknown tick.
-- [ ] **T1-2. Admin → People.** (F `apps/lead-finder/admin/people.tsx`, `people-rules.ts`.) Choice 2.
+  - **Done on 7 Dec 2026** (`26bdda3e` backend, `b3f26d92` website).
+- [x] **T1-2. Admin → People.** (F `apps/lead-finder/admin/people.tsx`, `people-rules.ts`.) Choice 2.
   - The new groups in Add a person and Edit person, in the menu's order. Under Finance, the line "Everyone can send their own claims."
   - The Access column names a fully ticked group by its project (Finance, Ops, Calendar), like today.
   - Room in Edit person for T5-2's weekly report line and T6-2's Outlook line (they fill it in).
   - **Done when:** the website tests cover the new groups, the Access column and a Viewer's read-only view, and `user-sim` adds a person with Calendar only, by keyboard and at 390 px. Built, waiting for a look.
-- [ ] **T1-3. Open pages and the new tabs' places.** (F `auth/can.ts` `canSeeModule`, F `shell/visible-modules.ts`, F `shell/nav.ts`, F `shell/tone.ts`.) Choices 4 to 6.
+  - **Built on 7 Dec 2026** (`193a7f05`), waiting for a look.
+- [x] **T1-3. Open pages and the new tabs' places.** (F `auth/can.ts` `canSeeModule`, F `shell/visible-modules.ts`, F `shell/nav.ts`, F `shell/tone.ts`.) Choices 4 to 6.
   - `canSeeModule` shows a project that has a page with no tick. A test project proves it.
   - Write the order of choice 5 in a comment at `MODULES`, `HOME_ORDER` and `PHONE_ORDER`, so each lane puts its tab in the right place.
   - **Done when:** tests show a Staff user with no ticks sees a project with an open page, and doesn't see one without.
+  - **Done on 7 Dec 2026** (`9e62b78f` backend, `f629555d` website).
 - [ ] **T1-4. The Today hook.** (`core/today_items.py`, `core/apps.py`, `apps/companies/today.py`, F `apps/assistant/today/`.) Choice 7.
   - `TodayItem`, `AppSpec.today_items`, and Today and "Needs you today" showing them in Next up or Waiting by due time and weight. A broken project's items are left out with a log line, and Today still opens.
   - **Done when:** tests with a fake project show its items in Next up and Waiting, in order, and Today opens with no Claude request and no HubSpot request.
@@ -562,3 +565,14 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Keys:** no Contour key (Claude, HubSpot, Microsoft, Signal Hire or Core Signal) is in the environment.
   - **How it is built:** Part 1 first (backend in the main folder, the website in `plan-v35-w`), joined. Then lanes, each in its own worktree and branch, joined into `plan-v35` as merge commits: F (Parts 2 and 3), O (Part 4), A (Part 5) and C (Part 6). Each lane writes its migration on `0046` and the join puts the chain in one line, `0047` to `0051`.
   - **S1** waits for Al-khair.
+- 7 Dec 2026, **Part 1's ticks, open pages and the Today hook's backend, joined into `plan-v35`** (`b97815a8`).
+  - **T1-1:** 20 ticks. The seven new ones are opt-in, so no data migration. `people.py` takes 40. The website's `contractFeatures()` keeps the tick list type-safe against the contract.
+  - **T1-2:** People's Add a person and Edit person show Finance, Ops and Calendar in the menu's order, with "Everyone can send their own claims." under Finance. Edit person has two slots, `WeeklyReportLine` and `OutlookCalendarLine`, that draw nothing until T5-2 and T6-2. `scripts/people-access.js` (free, Chromium) adds a person with Calendar only by keyboard, at 1440, 1280 and 390 px.
+  - **T1-3:** a backend project says `open_to_all=True` and every route names a guard (`open_page()` or `need(tick)`); the backend won't start if one names none. `GET /auth/me` sends `open_apps`. On the website a page says `open: true`, and `shell/open-pages.test.ts` pins the list (empty until Finance).
+  - **T1-4's backend:** `core/today_items.py`, `AppSpec.today_items`, and `items` in Today's answer: Next up's first, then Waiting's, the soonest due, then the heaviest; at most 5 a project and 5 a place. A project whose reader fails is left out with one log line.
+  - **Decided in the lanes (TBC):** People has no Viewer view (Platform admin only), so the tests cover an Admin's read-only groups; the Access column says "Ops in Reporting" for Reporting's Ops tick; on touch a tick row is 44px; a tick's refusal uses its label ("You don't have access to See and update jobs."); `open_page()` lets a Viewer write their own rows (their own claims).
+  - **For Al-khair's look (A1):** the side menu draws one-page projects first, so a one-page Calendar or Ops would sit above the Assistant, not where choice 5 puts it. Someone with only a new Reporting tick sees the Reporting tab with no report until Parts 2 to 4 are joined.
+  - **A gap found and closed:** Today needs Call logs or Meetings, so a Finance approver without them would never see "4 claims to approve". A core route, `GET /today/items`, gives anyone signed in their own items, and Home's "Needs you today" reads it when the person can't open Today (built next, with T1-4's website half).
+  - **Found, not fixed:** while a toast shows, Tab from a page's last control goes back to it (the toast library, on every page, before this plan).
+  - **Checks:** backend fast tests 5,539 passed and 45 skipped; ruff and mypy clean. `tests/core` and `tests/companies` with the database: 1,652 passed and 20 failed, all the machine's (10 need the memory model, 10 need `COMPANIES.xlsx`). Website: 5,634 tests passed in 332 files; lint and types clean; the first visit is 263 kB gzip.
+  - **The lanes started** from `b97815a8`: F (`plan-v35-f`, Claims' backend), O (`plan-v35-o`, Ops' backend), A (`plan-v35-a`, the saved text, the weekly report and first calls) and C (`plan-v35-c`, Microsoft, Connect Outlook and free times).
