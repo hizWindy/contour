@@ -4,6 +4,11 @@ Every route needs the Ops tick, `ops.jobs` ("See and update jobs"): the project'
 refuses anyone with no Ops tick, and each route names the tick again. A Viewer with the tick can
 look but not change: every route that writes says `write=True`.
 
+Every write to a job that is there takes the job's `version` and refuses an old one (409
+`job_changed`): the edit, the stage move and the three variation writes in the body, the delete
+in the address (`?version=`), as a DELETE carries no body. Bringing a job back is the one that
+takes none: nothing else can change a deleted job, so it has nothing to undo.
+
 A route checks the request and calls `jobs.py` (the logic), `from_deals.py` (a deal's job) or
 `csv_load.py` (the old tool's file). The fixed paths (`/jobs/this-week`, `/jobs/csv/...`,
 `/jobs/from-deal/...`) come before `/jobs/{job_id}`.
@@ -21,6 +26,8 @@ from apps.ops import csv_load, from_deals, jobs
 from apps.ops.job_store import JobFilters, Sort
 from apps.ops.rules import STAGE_LABELS, STAGES, Stage, is_open
 from apps.ops.schemas import (
+    VERSION_MAX,
+    VERSION_WORDS,
     FromDealOut,
     JobClientsOut,
     JobCsvLoadOut,
@@ -64,6 +71,7 @@ STALE: Final = (
 GONE: Final = "404 `job_not_found` for a job that isn't there or is deleted. "
 
 JobId = Annotated[uuid.UUID, Path(description="The job's id")]
+JobVersion = Annotated[int, Query(ge=1, le=VERSION_MAX, description=VERSION_WORDS)]
 VariationId = Annotated[uuid.UUID, Path(description="The variation's id")]
 
 
@@ -430,12 +438,17 @@ async def change_stage(
     summary="Delete a job (it is kept, and an Admin can bring it back)",
     description=(
         "Marks the job deleted. It leaves the list, Reporting and Today. Its won deal doesn't "
-        "come back as a new job. " + GONE + VIEWER
+        "come back as a new job. The job's `version` goes in the address (`?version=`). "
+        + STALE
+        + GONE
+        + VIEWER
     ),
     dependencies=[WRITE],
 )
-async def delete_job(session: SessionDep, auth: SignedInDep, now: NowDep, job_id: JobId) -> JobOut:
-    return await jobs.delete_job(session, job_id, actor_of(auth), now)
+async def delete_job(
+    session: SessionDep, auth: SignedInDep, now: NowDep, job_id: JobId, version: JobVersion
+) -> JobOut:
+    return await jobs.delete_job(session, job_id, version, actor_of(auth), now)
 
 
 @router.post(
@@ -443,8 +456,9 @@ async def delete_job(session: SessionDep, auth: SignedInDep, now: NowDep, job_id
     response_model=JobOut,
     summary="Bring a deleted job back",
     description=(
-        "Admins only (403 `admin_only`). A job that isn't deleted is given back as it is. 404 "
-        "`job_not_found` for a job that was never there. " + VIEWER
+        "Admins only (403 `admin_only`). A job that isn't deleted is given back as it is. It "
+        "takes no `version`: nothing else can change a deleted job, so there is no other change "
+        "to undo. 404 `job_not_found` for a job that was never there. " + VIEWER
     ),
     dependencies=[WRITE],
 )
@@ -463,7 +477,10 @@ async def restore_job(session: SessionDep, auth: SignedInDep, now: NowDep, job_i
     description=(
         "A change the client must approve: what it is, its amount in cents (below zero for a "
         "credit) and the day it was sent (today when left out; never after today). It starts "
-        "as waiting. It answers the job as it stands. " + GONE + VIEWER
+        "as waiting. It answers the job as it stands, its `version` one higher. "
+        + STALE
+        + GONE
+        + VIEWER
     ),
     dependencies=[WRITE],
 )
@@ -478,8 +495,9 @@ async def add_variation(
     response_model=JobOut,
     summary="Change a variation's words, amount or sent day",
     description=(
-        "Only the fields sent change. It answers the job as it stands. 404 "
-        "`variation_not_found` for a variation that isn't this job's. " + GONE + VIEWER
+        "Only the fields sent change. It answers the job as it stands, its `version` one "
+        "higher when something changed. 404 `variation_not_found` for a variation that isn't "
+        "this job's. " + STALE + GONE + VIEWER
     ),
     dependencies=[WRITE],
 )
@@ -496,8 +514,9 @@ async def edit_variation(
     description=(
         "`approved` or `declined`, with the day (today when left out; never after today or "
         "before the day it was sent). An approved variation is added to the budget the job is "
-        "held against. `waiting` takes a decision back. It answers the job as it stands. 404 "
-        "`variation_not_found` for a variation that isn't this job's. " + GONE + VIEWER
+        "held against. `waiting` takes a decision back. It answers the job as it stands, its "
+        "`version` one higher when something changed. 404 `variation_not_found` for a variation "
+        "that isn't this job's. " + STALE + GONE + VIEWER
     ),
     dependencies=[WRITE],
 )

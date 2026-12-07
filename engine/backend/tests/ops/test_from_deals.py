@@ -165,7 +165,7 @@ async def test_a_deleted_jobs_deal_doesnt_come_back(world: World, boss: User) ->
     await run(world)
     made = (await all_rows(world, Job))[0]
     async with as_person(world, "jones") as browser:
-        assert (await browser.delete(f"{API}/jobs/{made.id}")).status_code == 200
+        assert (await browser.delete(f"{API}/jobs/{made.id}?version=1")).status_code == 200
         assert await run(world) == Made(made=0, undated=0)
         assert len(await all_rows(world, Job)) == 1
         answer = await browser.post(f"{API}/jobs/from-deal/901")

@@ -3664,7 +3664,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a job (it is kept, and an Admin can bring it back)
-         * @description Marks the job deleted. It leaves the list, Reporting and Today. Its won deal doesn't come back as a new job. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
+         * @description Marks the job deleted. It leaves the list, Reporting and Today. Its won deal doesn't come back as a new job. The job's `version` goes in the address (`?version=`). Send the job's `version` as you read it: 409 `job_changed` when someone else changed the job since. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
          */
         delete: operations["delete_job"];
         options?: never;
@@ -3687,7 +3687,7 @@ export interface paths {
         put?: never;
         /**
          * Bring a deleted job back
-         * @description Admins only (403 `admin_only`). A job that isn't deleted is given back as it is. 404 `job_not_found` for a job that was never there. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
+         * @description Admins only (403 `admin_only`). A job that isn't deleted is given back as it is. It takes no `version`: nothing else can change a deleted job, so there is no other change to undo. 404 `job_not_found` for a job that was never there. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
          */
         post: operations["restore_job"];
         delete?: never;
@@ -3727,7 +3727,7 @@ export interface paths {
         put?: never;
         /**
          * Add a variation to a job
-         * @description A change the client must approve: what it is, its amount in cents (below zero for a credit) and the day it was sent (today when left out; never after today). It starts as waiting. It answers the job as it stands. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
+         * @description A change the client must approve: what it is, its amount in cents (below zero for a credit) and the day it was sent (today when left out; never after today). It starts as waiting. It answers the job as it stands, its `version` one higher. Send the job's `version` as you read it: 409 `job_changed` when someone else changed the job since. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
          */
         post: operations["add_variation"];
         delete?: never;
@@ -3751,7 +3751,7 @@ export interface paths {
         head?: never;
         /**
          * Change a variation's words, amount or sent day
-         * @description Only the fields sent change. It answers the job as it stands. 404 `variation_not_found` for a variation that isn't this job's. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
+         * @description Only the fields sent change. It answers the job as it stands, its `version` one higher when something changed. 404 `variation_not_found` for a variation that isn't this job's. Send the job's `version` as you read it: 409 `job_changed` when someone else changed the job since. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
          */
         patch: operations["edit_variation"];
         trace?: never;
@@ -3767,7 +3767,7 @@ export interface paths {
         put?: never;
         /**
          * Say what the client decided about a variation
-         * @description `approved` or `declined`, with the day (today when left out; never after today or before the day it was sent). An approved variation is added to the budget the job is held against. `waiting` takes a decision back. It answers the job as it stands. 404 `variation_not_found` for a variation that isn't this job's. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
+         * @description `approved` or `declined`, with the day (today when left out; never after today or before the day it was sent). An approved variation is added to the budget the job is held against. `waiting` takes a decision back. It answers the job as it stands, its `version` one higher when something changed. 404 `variation_not_found` for a variation that isn't this job's. Send the job's `version` as you read it: 409 `job_changed` when someone else changed the job since. 404 `job_not_found` for a job that isn't there or is deleted. 403 `viewer_read_only` for a Viewer. 403 `feature_not_allowed` without the Ops tick.
          */
         post: operations["decide_variation"];
         delete?: never;
@@ -22013,6 +22013,11 @@ export interface components {
              * @enum {string}
              */
             status: "waiting" | "approved" | "declined";
+            /**
+             * Version
+             * @description The job's `version` as I read it. A change made from an older copy is refused (409 `job_changed`), so it never undoes someone else's
+             */
+            version: number;
         };
         /**
          * VariationEdit
@@ -22025,6 +22030,11 @@ export interface components {
             description?: string | null;
             /** Sent On */
             sent_on?: string | null;
+            /**
+             * Version
+             * @description The job's `version` as I read it. A change made from an older copy is refused (409 `job_changed`), so it never undoes someone else's
+             */
+            version: number;
         };
         /**
          * VariationIn
@@ -22043,6 +22053,11 @@ export interface components {
              * @description Left out: today, in Melbourne
              */
             sent_on?: string | null;
+            /**
+             * Version
+             * @description The job's `version` as I read it. A change made from an older copy is refused (409 `job_changed`), so it never undoes someone else's
+             */
+            version: number;
         };
         /**
          * VariationOut
@@ -48411,7 +48426,10 @@ export interface operations {
     };
     delete_job: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The job's `version` as I read it. A change made from an older copy is refused (409 `job_changed`), so it never undoes someone else's */
+                version: number;
+            };
             header?: never;
             path: {
                 /** @description The job's id */

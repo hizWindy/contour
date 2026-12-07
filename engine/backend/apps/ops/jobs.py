@@ -2,9 +2,14 @@
 
 - **The list** (`list_jobs`): paged, with filters, each row carrying what the list shows. On
   time, late and over budget follow `rules.py`.
-- **A change needs the job's version** (`edit_job`, `change_stage`): the row is held while it
-  changes, and a change made from an older copy is refused (409 `job_changed`), so the last
-  write never undoes another person's stage change without anyone seeing it.
+- **A change needs the job's version** (`edit_job`, `change_stage`, `delete_job` and the three
+  variation writes): the row is held while it changes, and a change made from an older copy is
+  refused (409 `job_changed`), so the last write never undoes another person's change without
+  anyone seeing it. A change that changes something raises the version by one; a variation is
+  part of its job, so its changes raise the job's version too.
+- **Bringing a job back needs no version** (`restore_job`): nothing else can change a deleted
+  job (every other write answers 404 for one), so there is no other change to undo. A job that
+  is live already is given back as it is.
 - **The history** (`ops.job_changes`): when a job is added, each stage move, each change of a
   handover date, the budget or the project manager, and a delete or a bring back, with who and
   when. A project manager is kept by name, as the history is read by people.
@@ -490,13 +495,13 @@ def _number(value: int | None) -> str | None:
     return str(value) if value is not None else None
 
 
-async def _locked(session: AsyncSession, job_id: uuid.UUID, version: int | None) -> Job:
+async def _locked(session: AsyncSession, job_id: uuid.UUID, version: int) -> Job:
     """The live job, held for this change. 404 when it is gone or deleted; 409 when it changed
     since the caller read it."""
     job = await job_store.lock(session, job_id)
     if job is None or job.deleted_at is not None:
         raise job_not_found()
-    if version is not None and job.version != version:
+    if job.version != version:
         raise job_changed()
     return job
 
@@ -660,10 +665,12 @@ async def change_stage(
 
 
 async def delete_job(
-    session: AsyncSession, job_id: uuid.UUID, actor: Actor, now: datetime
+    session: AsyncSession, job_id: uuid.UUID, version: int, actor: Actor, now: datetime
 ) -> JobOut:
-    """Marks the job deleted and keeps it, so its deal never comes back as a new job."""
-    job = await _locked(session, job_id, None)
+    """Marks the job deleted and keeps it, so its deal never comes back as a new job. A job
+    someone else changed since (an old `version`) isn't deleted: the person sees the change
+    first."""
+    job = await _locked(session, job_id, version)
     job.deleted_at = now
     job.deleted_by = actor.user_id
     change_store.add(session, job.id, "deleted", before=None, after=None, by=actor.user_id, at=now)
@@ -675,7 +682,8 @@ async def delete_job(
 async def restore_job(
     session: AsyncSession, job_id: uuid.UUID, actor: Actor, now: datetime
 ) -> JobOut:
-    """Brings a deleted job back. One that isn't deleted is given back as it is."""
+    """Brings a deleted job back. One that isn't deleted is given back as it is. It takes no
+    version (see the module text): nothing else can change a deleted job."""
     job = await job_store.lock(session, job_id)
     if job is None:
         raise job_not_found()
@@ -690,12 +698,6 @@ async def restore_job(
     return await _fresh(session, job_id, now)
 
 
-async def _live_job(session: AsyncSession, job_id: uuid.UUID) -> None:
-    found = await session.scalar(select(Job.id).where(Job.id == job_id, Job.deleted_at.is_(None)))
-    if found is None:
-        raise job_not_found()
-
-
 async def add_variation(
     session: AsyncSession, job_id: uuid.UUID, body: VariationIn, actor: Actor, now: datetime
 ) -> JobOut:
@@ -704,7 +706,7 @@ async def add_variation(
     sent_on = body.sent_on or today
     if sent_on > today:
         raise field_problem(("sent_on", FUTURE_WORDS))
-    await _live_job(session, job_id)
+    job = await _locked(session, job_id, body.version)
     session.add(
         Variation(
             job_id=job_id,
@@ -717,18 +719,21 @@ async def add_variation(
             updated_at=now,
         )
     )
+    _touch(job, now)
     await session.commit()
     return await _fresh(session, job_id, now)
 
 
 async def _locked_variation(
-    session: AsyncSession, job_id: uuid.UUID, variation_id: uuid.UUID
-) -> Variation:
-    await _live_job(session, job_id)
+    session: AsyncSession, job_id: uuid.UUID, variation_id: uuid.UUID, version: int
+) -> tuple[Job, Variation]:
+    """The live job and its variation, both held for this change. The job first, as every other
+    change to a job holds it first."""
+    job = await _locked(session, job_id, version)
     variation = await variation_store.lock(session, job_id, variation_id)
     if variation is None:
         raise variation_not_found()
-    return variation
+    return job, variation
 
 
 async def edit_variation(
@@ -740,22 +745,25 @@ async def edit_variation(
 ) -> JobOut:
     """Changes a variation's words, amount or sent day: only the fields sent."""
     today = today_of(now)
-    sent = body.model_fields_set
+    sent = body.model_fields_set - {"version"}
     empty = [name for name in sent if getattr(body, name) is None]
     if empty:
         raise field_problem(*((name, EMPTY_WORDS) for name in sorted(empty)))
-    variation = await _locked_variation(session, job_id, variation_id)
+    job, variation = await _locked_variation(session, job_id, variation_id, body.version)
     if body.sent_on is not None:
         if body.sent_on > today:
             raise field_problem(("sent_on", FUTURE_WORDS))
         if variation.decided_on is not None and body.sent_on > variation.decided_on:
             raise field_problem(("sent_on", DECIDED_WORDS))
-        variation.sent_on = body.sent_on
-    if body.description is not None:
-        variation.description = body.description
-    if body.amount_cents is not None:
-        variation.amount_cents = body.amount_cents
-    variation.updated_at = now
+    changed = False
+    for name in sorted(sent):
+        value = getattr(body, name)
+        if value != getattr(variation, name):
+            setattr(variation, name, value)
+            changed = True
+    if changed:  # the same values again change nothing: no new version
+        variation.updated_at = now
+        _touch(job, now)
     await session.commit()
     return await _fresh(session, job_id, now)
 
@@ -773,15 +781,17 @@ async def decide_variation(
         raise field_problem(("decided_on", WAITING_WORDS))
     if body.decided_on is not None and body.decided_on > today:
         raise field_problem(("decided_on", FUTURE_WORDS))
-    variation = await _locked_variation(session, job_id, variation_id)
+    job, variation = await _locked_variation(session, job_id, variation_id, body.version)
     if body.status == "waiting":
-        variation.decided_on = None
+        decided = None
     else:
         decided = body.decided_on or today
         if decided < variation.sent_on:
             raise field_problem(("decided_on", DECIDED_WORDS))
+    if (variation.status, variation.decided_on) != (body.status, decided):
+        variation.status = body.status
         variation.decided_on = decided
-    variation.status = body.status
-    variation.updated_at = now
+        variation.updated_at = now
+        _touch(job, now)
     await session.commit()
     return await _fresh(session, job_id, now)

@@ -4,7 +4,7 @@ moments are UTC with their zone."""
 
 import uuid
 from datetime import date, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -35,17 +35,12 @@ Description = Annotated[
     ),
 ]
 HubSpotId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,32}$")]
-Version = Annotated[
-    int,
-    Field(
-        ge=1,
-        le=2_147_483_647,
-        description=(
-            "The job's `version` as I read it. A change made from an older copy is refused "
-            "(409 `job_changed`), so it never undoes someone else's"
-        ),
-    ),
-]
+VERSION_MAX: Final = 2_147_483_647
+VERSION_WORDS: Final = (
+    "The job's `version` as I read it. A change made from an older copy is refused "
+    "(409 `job_changed`), so it never undoes someone else's"
+)
+Version = Annotated[int, Field(ge=1, le=VERSION_MAX, description=VERSION_WORDS)]
 
 
 class JobStageOut(OutModel):
@@ -274,17 +269,12 @@ class JobStageIn(BaseModel):
     )
 
 
-class JobVersionIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    version: Version
-
-
 class VariationIn(BaseModel):
     """A new variation. It starts as waiting."""
 
     model_config = ConfigDict(extra="forbid")
 
+    version: Version
     description: Description
     amount_cents: SignedCents = Field(description="In cents. Below zero: a credit")
     sent_on: date | None = Field(default=None, description="Left out: today, in Melbourne")
@@ -295,6 +285,7 @@ class VariationEdit(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    version: Version
     description: Description | None = None
     amount_cents: SignedCents | None = None
     sent_on: date | None = None
@@ -305,6 +296,7 @@ class VariationDecisionIn(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    version: Version
     status: VariationStatus = Field(
         description="approved or declined. waiting takes a decision back"
     )

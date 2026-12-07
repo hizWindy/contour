@@ -161,7 +161,7 @@ async def test_a_deleted_job_isnt_loaded_again(world: World, boss: User) -> None
     async with as_person(world, "jones") as browser:
         assert (await send(browser, "load", file)).json()["loaded"] == 1
         job_id = (await browser.get(f"{API}/jobs")).json()["items"][0]["id"]
-        assert (await browser.delete(f"{API}/jobs/{job_id}")).status_code == 200
+        assert (await browser.delete(f"{API}/jobs/{job_id}?version=1")).status_code == 200
         again = await send(browser, "load", file)
         assert again.json() == {
             "loaded": 0,

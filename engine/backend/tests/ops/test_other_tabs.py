@@ -51,7 +51,9 @@ async def seeded(world: World) -> dict[str, Job]:
     """
     jobs = await seed_for_filters(world)  # it makes jones and patty, with the Ops tick
     async with as_person(world, "jones") as browser:
-        assert (await browser.delete(f"{API}/jobs/{jobs['Sample Vets'].id}")).status_code == 200
+        assert (
+            await browser.delete(f"{API}/jobs/{jobs['Sample Vets'].id}?version=1")
+        ).status_code == 200
     return jobs
 
 
@@ -143,7 +145,7 @@ async def test_the_ops_report_counts_the_jobs_and_each_link_lists_the_same(
         assert "Dashboard" not in answer.text
 
         # Kept for 5 minutes, then counted again: a deleted job leaves the numbers.
-        await browser.delete(f"{API}/jobs/{jobs['Sample Freight'].id}")
+        await browser.delete(f"{API}/jobs/{jobs['Sample Freight'].id}?version=1")
         assert (await browser.get(f"{REPORTS}/ops")).json()["kpis"][0]["value_text"] == "3 of 5"
         world.clock.advance(minutes=6)
         again = (await browser.get(f"{REPORTS}/ops")).json()
@@ -325,7 +327,7 @@ async def test_a_company_page_and_a_deal_page_read_their_jobs(world: World, boss
     typed = job("Northwind", stage="on_site")  # the client typed by hand: no company to go by
     await add(world, late, due, done, gone, other, typed)
     async with as_person(world, "jones") as browser:
-        assert (await browser.delete(f"{API}/jobs/{gone.id}")).status_code == 200
+        assert (await browser.delete(f"{API}/jobs/{gone.id}?version=1")).status_code == 200
         answer = await browser.get(f"{CLIENT_JOBS}/by-company/301")
         assert answer.status_code == 200, answer.text
         body = answer.json()

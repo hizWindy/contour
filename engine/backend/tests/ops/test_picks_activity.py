@@ -41,7 +41,7 @@ async def test_job_picks_lists_live_jobs_first(world: World, boss: User) -> None
     gone = job("Sample Vets", stage="on_site")
     await add(world, done, live, north, bare, gone)
     async with as_person(world, "jones") as browser:
-        assert (await browser.delete(f"{API}/jobs/{gone.id}")).status_code == 200
+        assert (await browser.delete(f"{API}/jobs/{gone.id}?version=1")).status_code == 200
     # Live jobs first, A to Z; a Done job after them; a deleted one never.
     assert await picks(world, "") == [
         (str(north.id), "Northwind, 1 Sample Street"),
@@ -102,7 +102,7 @@ async def test_ops_tables_show_on_the_data_tab_read_only(world: World, boss: Use
         )
         await browser.post(
             f"{API}/jobs/{added.json()['id']}/variations",
-            json={"description": "A new wall", "amount_cents": 5},
+            json={"version": 1, "description": "A new wall", "amount_cents": 5},
         )
         assert (await browser.get("/api/v1/data/tables")).status_code == 403
     async with as_person(world, "alkhair") as admin:

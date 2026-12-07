@@ -8,8 +8,10 @@
  *   decided one, which is the way to take a wrong click back. An approved amount joins the
  *   budget at once, so "Over budget" follows it.
  * - **A waiting variation says how long:** "Waiting 14 days", with a clock, in Ochre.
- * - A variation's own change carries no version: the server keeps none for them. It answers the
- *   whole job as it stands, which the panel then shows.
+ * - **Every change sends the job's version,** as an edit and a stage move do: a variation is part
+ *   of its job. If someone else changed the job first, nothing is saved, the form closes, and the
+ *   panel reads the job again and says so (409 `job_changed`). A change that is saved answers the
+ *   whole job as it stands, with its next version, which the panel then shows.
  */
 import { Check, Clock, Plus, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
@@ -90,18 +92,22 @@ function VariationForm({ job, variation, today, onProblem, onSaved, onClose }: F
     const send = async (): Promise<void> => {
       if (!variation) {
         await add.mutateAsync({
+          version: job.version,
           description: description.trim(),
           amount_cents: cents,
           sent_on: sentOn,
         })
         return
       }
-      const body: VariationEdit = {}
-      if (description.trim() !== variation.description) body.description = description.trim()
-      if (cents !== variation.amount_cents) body.amount_cents = cents
-      if (sentOn !== variation.sent_on) body.sent_on = sentOn
-      if (Object.keys(body).length > 0) {
-        await edit.mutateAsync({ variationId: variation.id, body })
+      const changes: Omit<VariationEdit, 'version'> = {}
+      if (description.trim() !== variation.description) changes.description = description.trim()
+      if (cents !== variation.amount_cents) changes.amount_cents = cents
+      if (sentOn !== variation.sent_on) changes.sent_on = sentOn
+      if (Object.keys(changes).length > 0) {
+        await edit.mutateAsync({
+          variationId: variation.id,
+          body: { ...changes, version: job.version },
+        })
       }
     }
     send().then(
@@ -204,7 +210,7 @@ export function VariationsSection({
   const say = (variation: JobVariation, status: JobVariation['status']): void => {
     if (decide.isPending) return
     decide.mutate(
-      { variationId: variation.id, body: { status } },
+      { variationId: variation.id, body: { version: job.version, status } },
       {
         onSuccess: () => {
           onSaved()
