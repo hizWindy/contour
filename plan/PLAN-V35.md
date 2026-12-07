@@ -557,7 +557,7 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **The computer:** uv's Python 3.12.13 (the system's 3.12.3 breaks the imports, as before). The database is the computer's PostgreSQL 16 with pgvector, on port 5433. `engine/.env` holds the `POSTGRES_*` lines only.
   - **Baseline:**
     - Backend: ruff and the format check clean (820 files), mypy clean (762 files), fast tests 5,471 passed and 45 skipped (3 min 19 s).
-    - Website: lint and types clean, and the tests are running (the counts follow in the next Log line).
+    - Website: lint and types clean, and 5,569 tests passed in 328 files (4 min 13 s).
   - The newest migration is still `0046_people_days_password`.
   - **Keys:** no Contour key (Claude, HubSpot, Microsoft, Signal Hire or Core Signal) is in the environment.
   - **How it is built:** Part 1 first (backend in the main folder, the website in `plan-v35-w`), joined. Then lanes, each in its own worktree and branch, joined into `plan-v35` as merge commits: F (Parts 2 and 3), O (Part 4), A (Part 5) and C (Part 6). Each lane writes its migration on `0046` and the join puts the chain in one line, `0047` to `0051`.
