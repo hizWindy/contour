@@ -6,6 +6,7 @@
  */
 import type { ReactNode } from 'react'
 import type { DashboardsOut } from '@/api/types'
+import { CardCodingView } from './card-coding-view'
 import { ClaimsView } from './claims-view'
 import { OpsView } from './ops-view'
 import { TEAM_TITLE } from '@/apps/assistant/weekly/words'
@@ -60,6 +61,13 @@ export const VIEWS: Readonly<Record<string, ModuleView>> = {
   // Claims (PLAN-V35 T2-5) is for the whole team only: a claim has no HubSpot owner.
   claims: {
     draw: (props) => <ClaimsView {...props} />,
+    scoped: false,
+    cards: () => 4,
+    charts: true,
+  },
+  // Card coding (PLAN-V35 T3-5) is for the whole team only: a card line has no HubSpot owner.
+  card_coding: {
+    draw: (props) => <CardCodingView {...props} />,
     scoped: false,
     cards: () => 4,
     charts: true,

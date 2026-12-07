@@ -92,6 +92,8 @@ const KIND_TITLES: Readonly<Record<string, string>> = {
   variation_waiting: 'Variations waiting',
   // The Claims report's rows (PLAN-V35 T2-5): each opens its claim in Finance.
   claim: 'Claims to approve',
+  // The Card coding report's rows (PLAN-V35 T3-5): each opens its month in Finance.
+  card_month: 'Months to close',
   // The Overview's big move (choice 15), in Today's and My accounts' words.
   big_move: JUMP_NOW,
 }
@@ -362,3 +364,19 @@ export const CLAIMS_HINT = 'Each one opens in Finance. Nothing changes here.'
 export function seeClaimsOf(name: string): string {
   return `${SEE_CLAIMS}: ${name}`
 }
+
+// --- Card coding (PLAN-V35 T3-5) -------------------------------------------------------------------
+
+/** Under a Card coding card: the way to Finance's lines with the filter the number counted. */
+export const SEE_LINES = 'See these lines'
+
+/** A card's link, for a screen reader: "See these lines: Missing receipts". */
+export function seeLinesOf(name: string): string {
+  return `${SEE_LINES}: ${name}`
+}
+
+export const NO_CARD_MONTHS = 'No month waits to be closed.'
+
+/** Under Do next's title on Card coding: nothing changes here. Without the tick, plain words. */
+export const CARD_HINT = 'Each one opens in Finance. Nothing changes here.'
+export const CARD_HINT_NO_TICK = 'Card lines are coded in Finance, by people who have Card coding.'
