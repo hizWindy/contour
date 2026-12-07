@@ -1,0 +1,74 @@
+/**
+ * An event in words (PLAN-V35 T6-9): when it is, and the one line a screen reader hears for it.
+ * Plain functions with no screen. The times are the person's own (`time.ts`).
+ */
+import type { CalendarEvent } from '@/api/hooks/calendar'
+import type { DayPiece } from './layout'
+import {
+  addDays,
+  DAY_MINUTES,
+  longDay,
+  rangeWords,
+  shortDay,
+  timeWords,
+  utcDay,
+  wallTime,
+} from './time'
+import { ALL_DAY, BOOKED_HERE, FREE, TENTATIVE, UNTIL } from './words'
+
+/** "Tuesday 8 December, 10:00 to 11:00 am", "All day, Friday 11 December", or null if unreadable. */
+export function whenWords(event: CalendarEvent, zone: string): string | null {
+  if (event.all_day) {
+    const first = utcDay(event.starts_at)
+    const end = utcDay(event.ends_at)
+    if (first === null || end === null) return null
+    const last = end > first ? addDays(end, -1) : first
+    return last === first
+      ? `${ALL_DAY}, ${longDay(first)}`
+      : `${ALL_DAY}, ${shortDay(first)} to ${shortDay(last)}`
+  }
+  const from = wallTime(event.starts_at, zone)
+  let to = wallTime(event.ends_at, zone)
+  if (from === null || to === null) return null
+  if (to.minutes === 0 && to.day > from.day) {
+    to = { day: addDays(to.day, -1), minutes: DAY_MINUTES }
+  }
+  if (to.day <= from.day) {
+    return to.minutes <= from.minutes
+      ? `${longDay(from.day)}, ${timeWords(from.minutes)}`
+      : `${longDay(from.day)}, ${rangeWords(from.minutes, to.minutes)}`
+  }
+  return `${shortDay(from.day)}, ${timeWords(from.minutes)} to ${shortDay(to.day)}, ${timeWords(to.minutes)}`
+}
+
+/** The marks an event carries, in words: "Booked here for Northwind", "Tentative", "Free". */
+export function markWords(event: CalendarEvent): string[] {
+  const marks: string[] = []
+  if (event.booked_here) {
+    marks.push(event.company_name ? `${BOOKED_HERE} for ${event.company_name}` : BOOKED_HERE)
+  }
+  if (event.tentative) marks.push(TENTATIVE)
+  if (!event.busy) marks.push(FREE)
+  return marks
+}
+
+/** The whole event in one line, for a screen reader: its title, when, where and its marks. */
+export function eventSummary(event: CalendarEvent, zone: string): string {
+  return [event.title, whenWords(event, zone), event.place, ...markWords(event)]
+    .filter((part): part is string => typeof part === 'string' && part !== '')
+    .join(', ')
+}
+
+/**
+ * One day's piece of an event as the day list writes it: "10:00 to 11:00 am", "From 10:00 pm"
+ * for one that runs on past midnight, "Until 1:30 am" for the rest of it, and "All day" for a
+ * day in its middle.
+ */
+export function pieceWords(
+  piece: Pick<DayPiece, 'start' | 'end' | 'startsBefore' | 'endsAfter'>,
+): string {
+  if (piece.startsBefore && piece.endsAfter) return ALL_DAY
+  if (piece.startsBefore) return `${UNTIL} ${timeWords(piece.end)}`
+  if (piece.endsAfter) return `From ${timeWords(piece.start)}`
+  return piece.end <= piece.start ? timeWords(piece.start) : rangeWords(piece.start, piece.end)
+}
