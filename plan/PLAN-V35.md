@@ -19,7 +19,7 @@ One Claude Code session on the web builds it from top to bottom, on `plan-v35`. 
 - **Status:** written on 7 Dec 2026 at the laptop, from the AI Brain's notes of 7 Dec. Checked against the code on `master` (`0d8c5570`, PLAN-V34 built and the Deals list's table). Not started.
 - **Built by:** one Claude Code session on the web (claude.ai/code), for Al-khair Pama, like PLAN-V34. **Signed off by:** Al-khair, for the code and every screen. The manager tries Finance and Ops beside the old tools for a week.
 - **Last updated:** 7 Dec 2026.
-- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 27 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
+- **Progress:** Before the build: 1 of 2. Parts 1 to 6: 33 of 39. Part 7 (extras): 0 of 6, waits for its go signal. M1 to M4: 0 of 4.
 - **Sources:**
   - The AI Brain's decisions of 7 Dec 2026. Their words are copied here, so the cloud doesn't need them:
     - "Claims, Card coding and Ops: basic first (7 Dec)", saved at 14:48 (UTC+8);
@@ -491,21 +491,27 @@ Same as PLAN-V29's "How to work this plan" and "Cloud set-up", with `plan-v35` f
 - [x] **T6-3. Free times.** (`apps/calendar/free_times.py`, `api_times.py`.) Choice 41.
   - **Done when:** tests with fixed calendars show the best 3, the travel time, working hours, and a person in Perth's time zone.
   - **Built on 7 Dec 2026** (`72b11d71`). The rules are TBC at the look.
-- [ ] **T6-4. Book in one sentence.** (`book_meeting`, `move_meeting` and `cancel_meeting` in `assistant_schemas.py`; a time, a length and a place in `CommandAnswer`; `assistant_card.py`; `apps/calendar/booking.py`; F the booking card in `card/layouts.tsx`, `draft.ts`, `send.ts`; F `voice/hand-over.ts`.) Choices 42 to 44.
+- [x] **T6-4. Book in one sentence.** (`book_meeting`, `move_meeting` and `cancel_meeting` in `assistant_schemas.py`; a time, a length and a place in `CommandAnswer`; `assistant_card.py`; `apps/calendar/booking.py`; F the booking card in `card/layouts.tsx`, `draft.ts`, `send.ts`; F `voice/hand-over.ts`.) Choices 42 to 44.
   - "Meeting with Jo at Northwind, Tuesday 10, at their office" and "Move my 2 pm with Sample Co to Thursday".
   - **Done when** tests show: the contact's email comes from our copy and never goes to Claude; a clash shows; Undo in the 5 seconds sends nothing; after Send, Outlook (fake) has the event with the guest, HubSpot (fake) has the meeting linked once, and the pre-read has started; a move changes both; and `PROMPT_VERSION` is raised once. Built, waiting for a look.
-- [ ] **T6-5. Free times on the call.** (F call prep: a "Free times" box after `CallingRow`.)
+  - **Done on 7 Dec 2026** (`8542c342` and `00b2edd0` the backend, `f9b58853` the website). Built, waiting for a look.
+- [x] **T6-5. Free times on the call.** (F call prep: a "Free times" box after `CallingRow`.)
   - **Done when:** tests show 3 slots for a connected person, "Connect Outlook calendar" for one who isn't, and one click opens the booking card filled with the contact being called. Built, waiting for a look.
-- [ ] **T6-6. Booked from call notes.** (`apps/companies/notes.py`: a meeting part in `NoteAnswer` and `NoteCard`; F `call-logs/note-card.tsx`, the review card's `CallLayout`.)
+  - **Done on 7 Dec 2026** (`f9b58853`). Built, waiting for a look.
+- [x] **T6-6. Booked from call notes.** (`apps/companies/notes.py`: a meeting part in `NoteAnswer` and `NoteCard`; F `call-logs/note-card.tsx`, the review card's `CallLayout`.)
   - "They agreed to meet Tuesday at 10" puts a meeting card next to the call, ready to send.
   - **Done when:** tests show the card, the booking card it opens, no card when no meeting was agreed, and the form-size test passing. Built, waiting for a look.
-- [ ] **T6-7. Ready before the meeting.** (`apps/calendar/today_items`; F Today's Next up; F Meetings' "Booked here" mark.) Choices 43, 45.
+  - **Done on 7 Dec 2026** (`8542c342` the backend, `f9b58853` the website). Built, waiting for a look.
+- [x] **T6-7. Ready before the meeting.** (`apps/calendar/today_items`; F Today's Next up; F Meetings' "Booked here" mark.) Choices 43, 45.
   - **Done when:** tests show the brief an hour before (who's coming, the last contact and what was said, the deal, news since), built with no Claude request, and the pre-read linked. Built, waiting for a look.
-- [ ] **T6-8. Followed up after.** (`apps/calendar/follow_up.py`, called from `MeetingsRefresher`; F the follow-up card.) Choice 46.
+  - **Done on 7 Dec 2026** (`8542c342` the backend, `f9b58853` the website). Built, waiting for a look.
+- [x] **T6-8. Followed up after.** (`apps/calendar/follow_up.py`, called from `MeetingsRefresher`; F the follow-up card.) Choice 46.
   - **Done when** tests show: a meeting that ended gets one "How did it go?" item; the answer becomes one card (outcome, notes, tasks, the deal's next step); after Send, HubSpot (fake) has the outcome and the tasks once; and the item goes away. Built, waiting for a look.
-- [ ] **T6-9. The Calendar tab, and Calendar in the other tabs.** (F `apps/calendar/`: `module.tsx`, `week.tsx`; F `modules.ts` (Calendar leaves `PLANNED`); F Home's card and quick action; F Ctrl+K.) Choice 47.
+  - **Done on 7 Dec 2026** (`8542c342` the backend, `f9b58853` the website). Built, waiting for a look.
+- [x] **T6-9. The Calendar tab, and Calendar in the other tabs.** (F `apps/calendar/`: `module.tsx`, `week.tsx`; F `modules.ts` (Calendar leaves `PLANNED`); F Home's card and quick action; F Ctrl+K.) Choice 47.
   - The week view (the person's Outlook events and client meetings), Book a meeting, and a Connect prompt. Home: Book a meeting and a Calendar card. Ctrl+K: Book a meeting.
   - **Done when:** the website tests cover the week, a person who isn't connected, and the new order, and Home's "To be developed" shows Company hub only. Built, waiting for a look.
+  - **Done on 7 Dec 2026** (`ec08d47b` the week view, `f9b58853` the rest). Built, waiting for a look.
 - [ ] **T6-10. The check of Part 6.** `flow-trace` on connect, book, move, follow-up and disconnect; `security-check` (tokens, the state check, permissions, what goes to Claude, words in a meeting's title that try to steer the AI); `user-sim` on the booking card by voice and keyboard, call prep, Today and a 390 px phone.
   - **Done when:** the findings are fixed or in the Log.
 
@@ -742,3 +748,9 @@ The build doesn't wait for these. Each step uses the answer that is there when i
   - **Checked and clean:** another person's weekly report is 404 for a rep, a manager and a Viewer; a Viewer can't edit, send or draft; a draft's answers never reach the team list; a Sales question without its tick gets "not on the list"; the 11th typed question in a minute is refused, for that person only; weeks either side of midnight UTC; notes go to Claude as escaped data; Claude's ids are checked against code's lists; the log held no question words or names.
   - **Found, not fixed (TBC):** one company can be in two reps' first calls; the code counts a meeting within 28 days and the plan says 60 (for Levi).
   - **Not checked here:** a real Claude answer, the emails, dark mode.
+- 7 Dec 2026, **Calendar's booking screens, joined** (`f9b58853`): the website of T6-4 to T6-9.
+  - **Built:** the booking card with Move and Cancel, unfinished bookings, the brief, "How did it go?", Free times in call prep, a call note's meeting, "Booked here" on Meetings, and the Assistant's card for book, move and cancel.
+  - **Decided in the lane (TBC):** the 5-second hold sits inside the card, and Undo ignores presses for 400 ms and held keys. The Assistant's cancel holds 5 seconds with Undo; Calendar's own Cancel asks once, then acts. The Assistant's card is centred on a phone, not a sheet from the bottom. A note's booking is remembered in the browser only. A spoken "cancel" on a cancel card asks which is meant.
+  - **For the backend (TBC, with T6-10's review):** `BookingOut` has no `source_ref`; a refused booking answers 503 with no booking id, and no route drops a `failed` booking; `GET /bookings` has no company filter.
+  - **Checks:** the joined website suite, whole: 6,583 passed. `scripts/calendar-booking.js` in a browser (82 checks, 1440 by keyboard and 390 by touch) passed in the lane. The first visit is 268.6 kB gzip (0.8 kB more).
+  - **Not checked here:** call prep's Free times and the note's meeting card in a browser, real speech, dark mode beyond the booking card, Safari or an iPhone. On a 390 phone the Assistant card's place row scrolls sideways.
