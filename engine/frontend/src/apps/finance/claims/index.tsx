@@ -130,6 +130,8 @@ export default function MyClaimsPage() {
         <section aria-label={MY_CLAIMS} className="flex flex-col gap-4">
           <Segmented<Step>
             aria-label={STEP_LABEL}
+            // Six steps are wider than a phone: the row scrolls sideways there.
+            scroll
             options={STEPS}
             value={address.status ?? 'all'}
             onChange={(step) => {

@@ -544,23 +544,43 @@ function Filters({
     kinds.push({ value: address.category, label: named?.category.name ?? address.category })
   }
 
+  // A filter only a link sets (a month, "paid in the last 30 days"): its row shows only then.
+  const linked = Boolean(address.month) || Boolean(address.paidMonth) || address.paidDays !== null
+
   return (
     <section aria-label={FILTERS} data-slot="claim-filters" className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
-        <span id={stepsId} className="text-caption font-semibold text-muted-foreground">
-          {STEP_LABEL}
-        </span>
-        <ChipGroup
-          aria-labelledby={stepsId}
-          options={STEP_OPTIONS}
-          value={address.statuses}
-          onChange={(statuses) => {
-            onFilter({ statuses })
-          }}
-        />
-        {address.statuses.length === 0 ? (
-          <p className="text-caption text-muted-foreground">{EVERY_STEP}</p>
-        ) : null}
+      {/* The steps and the order share a row on a laptop, so the list starts sooner. */}
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <span id={stepsId} className="text-caption font-semibold text-muted-foreground">
+            {STEP_LABEL}
+          </span>
+          <ChipGroup
+            aria-labelledby={stepsId}
+            options={STEP_OPTIONS}
+            value={address.statuses}
+            onChange={(statuses) => {
+              onFilter({ statuses })
+            }}
+          />
+          {address.statuses.length === 0 ? (
+            <p className="text-caption text-muted-foreground">{EVERY_STEP}</p>
+          ) : null}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <span id={orderId} className="text-caption font-semibold text-muted-foreground">
+            {ORDER_LABEL}
+          </span>
+          <Segmented<ListOrder>
+            aria-labelledby={orderId}
+            size="sm"
+            options={ORDER_OPTIONS}
+            value={address.sort}
+            onChange={(sort) => {
+              onFilter({ sort })
+            }}
+          />
+        </div>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <FilterSelect
@@ -601,7 +621,7 @@ function Filters({
           }}
         />
       </div>
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      {linked ? (
         <div className="flex flex-wrap items-center gap-2">
           {address.month ? (
             <FilterNote
@@ -628,21 +648,7 @@ function Filters({
             />
           ) : null}
         </div>
-        <div className="flex flex-col gap-1.5">
-          <span id={orderId} className="text-caption font-semibold text-muted-foreground">
-            {ORDER_LABEL}
-          </span>
-          <Segmented<ListOrder>
-            aria-labelledby={orderId}
-            size="sm"
-            options={ORDER_OPTIONS}
-            value={address.sort}
-            onChange={(sort) => {
-              onFilter({ sort })
-            }}
-          />
-        </div>
-      </div>
+      ) : null}
     </section>
   )
 }
