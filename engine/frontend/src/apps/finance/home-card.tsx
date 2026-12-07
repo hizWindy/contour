@@ -13,7 +13,7 @@ import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FinanceHomeLines } from './parts'
 import { MY_CLAIMS_PATH } from './paths'
-import { FINANCE, OPEN_FINANCE } from './words'
+import { FINANCE, OPEN_FINANCE } from './names'
 
 const TITLE_ID = 'home-finance'
 /** How many of my newest claims the card lists. */

@@ -9,32 +9,12 @@
  * "Waiting 8 days". A claim's step and its flags come from the server in words (`status_word`,
  * `flag_words`); the maps here are for the filters, which have no claim to read them from.
  *
- * This file is in the first visit (the menu and Home's card read it), so it holds words only.
+ * This file loads with Finance's pages. The names the menu and Home need first are in `names.ts`.
  */
 import type { ClaimFlag, ClaimSkipped, ClaimStatus } from '@/api/hooks/finance'
 
-export const FINANCE = 'Finance'
-export const FINANCE_DESCRIPTION =
-  'Claims for work costs staff paid themselves: send one with its receipt, and approve and pay them.'
-/** What Ctrl+K also finds each page by. None is another page's word. */
-export const MY_CLAIMS_KEYWORDS = [
-  'finance',
-  'expenses',
-  'expense claim',
-  'reimbursement',
-  'receipt',
-]
-export const APPROVE_KEYWORDS = ['finance', 'approve', 'pay run', 'mark paid', 'reimbursement']
-export const NEW_CLAIM_KEYWORDS = ['finance', 'send a claim', 'expense', 'receipt', 'reimbursement']
-
-export const MY_CLAIMS = 'My claims'
-export const MY_CLAIMS_PURPOSE =
-  'Send a claim for a work cost you paid yourself, and see where each one is.'
-export const NEW_CLAIM = 'New claim'
-export const CLAIMS_TO_APPROVE = 'Claims to approve'
-export const APPROVE_PURPOSE =
-  'Approve claims, send one back with a note, and mark them paid. Contour pays no one: this keeps the record.'
-export const OPEN_FINANCE = 'Open My claims'
+// The tab's and the pages' names are in `names.ts`, which the first visit reads.
+export * from './names'
 
 // --- Steps and flags ------------------------------------------------------------------------------
 

@@ -69,7 +69,7 @@ describe('the first visit', () => {
   it("has Finance's menu entry and card frame, and none of its pages or hooks (PLAN-V35 T2-3)", () => {
     const files = [...graph.keys()].map(slashes)
     expect(files).toContain('apps/finance/module.tsx')
-    expect(files).toContain('apps/finance/words.ts')
+    expect(files).toContain('apps/finance/names.ts')
     expect(files).toContain('apps/finance/home-card.tsx')
     for (const late of [
       'api/hooks/finance.ts',
@@ -80,6 +80,7 @@ describe('the first visit', () => {
       'apps/finance/summary.tsx',
       'apps/finance/prefetch.ts',
       'apps/finance/address.ts',
+      'apps/finance/words.ts',
     ]) {
       expect(files, late).not.toContain(late)
     }

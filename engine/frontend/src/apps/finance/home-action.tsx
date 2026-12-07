@@ -6,7 +6,7 @@ import { Plus } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { NEW_CLAIM_HREF } from './paths'
-import { NEW_CLAIM } from './words'
+import { NEW_CLAIM } from './names'
 
 export function NewClaimAction() {
   return (

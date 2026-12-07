@@ -13,7 +13,7 @@
  * - **Around the app** (T2-4): "New claim" among Home's quick actions, on the phone Home and in
  *   Ctrl+K; a Home card with my newest claims and, for an approver, how many wait; and a status
  *   line on the phone Home.
- * - **The first visit stays small:** only this file, the words, the addresses, the quick action
+ * - **The first visit stays small:** only this file, the names, the addresses, the quick action
  *   and the card's frame are in it. The pages, their hooks, the card's lines, the Ctrl+K entry and
  *   the prefetches load late.
  */
@@ -37,7 +37,7 @@ import {
   MY_CLAIMS_KEYWORDS,
   MY_CLAIMS_PURPOSE,
   NEW_CLAIM,
-} from './words'
+} from './names'
 
 const loadPrefetch = () => import('./prefetch')
 
