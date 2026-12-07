@@ -475,3 +475,52 @@ async def test_the_demo_admin_is_pat_sample_in_hubspot_for_just_me(session: Asyn
         "person",
     )
     assert DEMO_OWNER == PAT
+
+
+# --- Calendar (PLAN-V35 Part 6) -------------------------------------------------------------------
+
+
+@pytest.mark.usefixtures("settings_restored")
+def test_calendar_is_on_against_the_fake_microsoft_only() -> None:
+    """The Microsoft keys in the fake backend are made up, whatever engine/.env holds, and the
+    client it uses is answered by the fake Microsoft: nothing reaches Microsoft."""
+    from tests.e2e.serve import CALENDAR_ENV
+
+    use_e2e_database()
+    settings = get_settings()
+    assert settings.calendar_ready
+    assert {name: os.environ[name] for name in CALENDAR_ENV} == CALENDAR_ENV
+    assert all("made-up" in os.environ[name] for name in ("MS_CLIENT_SECRET", "CALENDAR_TOKEN_KEY"))
+    assert {"calendar.bookings", "calendar.connections"} <= set(WIPED_TABLES)
+    app = build_app(fake_claude(TODAY, delay_seconds=0))
+    transport = app.state.outlook.client._http._transport
+    assert type(transport).__name__ == "MockTransport"
+
+
+async def test_the_sample_fortnight_gives_a_week_view_and_three_free_times() -> None:
+    from zoneinfo import ZoneInfo
+
+    from apps.calendar import free_times
+    from tests.e2e.serve import DEMO_ACCESS, DEMO_EVENT, fake_microsoft, sample_events
+
+    zone = ZoneInfo("Australia/Melbourne")
+    monday = date(2026, 12, 7)
+    now = datetime(2026, 12, 6, 21, 0, tzinfo=UTC)  # Monday 8:00 am in Melbourne
+    fake = fake_microsoft(monday)
+    async with fake.client() as client:
+        start, end = free_times.window(now, zone)
+        events = await client.events(DEMO_ACCESS, start, end)
+    assert len(events) == 8 and any(event.id == DEMO_EVENT for event in events)
+    names = {item["subject"] for item in sample_events(monday)}
+    assert all("Sample" in name or "Northwind" in name or " " in name for name in names)
+    slots = free_times.best_slots(
+        free_times.busy_blocks(events, zone, ("Contour",)),
+        now=now,
+        zone=zone,
+        hours=free_times.Hours.of("08:30", "17:30"),
+        minutes=60,
+        travel_minutes=30,
+    )
+    found = [slot.start.astimezone(zone).strftime("%a %H:%M") for slot in slots]
+    # Tuesday 10:00 is the client meeting across town, so Tuesday's best is mid-afternoon.
+    assert found == ["Mon 10:00", "Tue 14:00", "Wed 10:00"]

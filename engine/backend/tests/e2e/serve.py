@@ -94,6 +94,8 @@ WIPED_TABLES = (
     "core.coresignal_calls",
     "core.coresignal_changes",  # PLAN-V30 T2-3
     "core.abn_lookups",  # PLAN-V34 T6-2
+    "calendar.bookings",  # PLAN-V35 Part 6
+    "calendar.connections",
 )
 
 
@@ -110,7 +112,21 @@ E2E_ENV_NAMES = (
     "HUBSPOT_SYNC_MAX_AGE_HOURS",
     "AUTH_REQUIRED",
     "SESSION_COOKIE_SECURE",
+    "MS_TENANT_ID",  # PLAN-V35 Part 6: Calendar
+    "MS_CLIENT_ID",
+    "MS_CLIENT_SECRET",
+    "CALENDAR_TOKEN_KEY",
 )
+# Calendar's keys here are made up, and so are the demo person's tokens: the fake Microsoft
+# (tests/calendar/microsoft_fake.py) is all that ever answers them.
+CALENDAR_ENV = {
+    "MS_TENANT_ID": "11111111-2222-3333-4444-555555555555",
+    "MS_CLIENT_ID": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    "MS_CLIENT_SECRET": "made-up-client-secret",
+    "CALENDAR_TOKEN_KEY": "made-up-key-that-locks-the-saved-tokens-0123456789",
+}
+DEMO_ACCESS, DEMO_REFRESH = "access-demo-made-up", "refresh-demo-made-up"
+DEMO_EVENT = "evt-demo-booked"  # the one event of the sample week that was booked here
 DEMO_EMAIL = "demo@example.test"
 DEMO_USERNAME = "demo"
 DEMO_WORDS = (
@@ -139,6 +155,7 @@ def use_e2e_database(
     # can be on and a send can be tried in the browser. Nothing at start syncs by itself.
     os.environ["HUBSPOT_WRITE_ENABLED"] = "true"
     os.environ["HUBSPOT_SYNC_MAX_AGE_HOURS"] = "0"
+    os.environ.update(CALENDAR_ENV)  # Calendar is on, against the fake Microsoft only
     from core.config import get_settings
 
     get_settings.cache_clear()
@@ -583,7 +600,140 @@ def build_app(claude: "FakeClaude") -> "FastAPI":
     app.dependency_overrides[claude_dependency] = lambda: claude
     hubspot = fake_hubspot()
     app.state.hubspot_provider = lambda: hubspot
+    from apps.calendar.connect import Outlook
+
+    # Calendar (PLAN-V35 Part 6): the real client, answered by the fake Microsoft and its
+    # made-up week. With --auth the demo Admin is connected to it (`seed_calendar_sample`).
+    app.state.outlook = Outlook(fake_microsoft(date.today()).client())
     return app
+
+
+def sample_events(today: date) -> list[dict[str, Any]]:
+    """A made-up fortnight in Outlook, in Melbourne's time: a short catch-up each working day
+    at our office, one client meeting across town (booked here), one online, a tentative one
+    and a day off. Free times and the week view have something to work around."""
+    from zoneinfo import ZoneInfo
+
+    zone = ZoneInfo("Australia/Melbourne")
+    monday = today - timedelta(days=today.weekday())
+
+    def at(day: date, hour: int, minute: int = 0) -> datetime:
+        return datetime(day.year, day.month, day.day, hour, minute, tzinfo=zone).astimezone(UTC)
+
+    found: list[dict[str, Any]] = []
+    for week in (0, 1):
+        first = monday + timedelta(days=7 * week)
+        for offset in range(5):
+            day = first + timedelta(days=offset)
+            found.append(
+                {
+                    "subject": "Team catch-up",
+                    "start": at(day, 9),
+                    "end": at(day, 9, 30),
+                    "place": "Contour office",
+                }
+            )
+        found += [
+            {
+                "subject": "Sample Logistics and Contour",
+                "start": at(first + timedelta(days=1), 10),
+                "end": at(first + timedelta(days=1), 11),
+                "place": "Level 3, 1 Sample Street, Richmond",
+                **({"id": DEMO_EVENT} if week == 0 else {}),
+            },
+            {
+                "subject": "Northwind: design review",
+                "start": at(first + timedelta(days=2), 14),
+                "end": at(first + timedelta(days=2), 15),
+                "place": "Microsoft Teams Meeting",
+                "online": True,
+            },
+            {
+                "subject": "Supplier lunch (to be confirmed)",
+                "start": at(first + timedelta(days=3), 12),
+                "end": at(first + timedelta(days=3), 13),
+                "show_as": "tentative",
+            },
+        ]
+    friday = monday + timedelta(days=11)  # next week's Friday: a day off, all day
+    found.append(
+        {
+            "subject": "Day off",
+            "start": datetime(friday.year, friday.month, friday.day, tzinfo=UTC),
+            "end": datetime(friday.year, friday.month, friday.day, tzinfo=UTC) + timedelta(days=1),
+            "all_day": True,
+            "show_as": "oof",
+        }
+    )
+    return found
+
+
+def fake_microsoft(today: date) -> Any:
+    """The fake Microsoft with the sample fortnight, and the demo person's made-up tokens."""
+    from tests.calendar.microsoft_fake import FakeMicrosoft
+
+    fake = FakeMicrosoft()
+    fake.email, fake.name = "demo.admin@contour.example", "Demo Admin"
+    fake.known_tokens(DEMO_ACCESS, DEMO_REFRESH)
+    for event in sample_events(today):
+        fake.add_event(**event)
+    return fake
+
+
+async def seed_calendar_sample(today: date) -> str:
+    """With --auth: the demo Admin's Outlook calendar is connected (to the fake Microsoft), and
+    the sample week's client meeting is a booking made here."""
+    from sqlalchemy import select
+
+    from apps.calendar import lock
+    from apps.calendar.tables import Booking, Connection
+    from core.auth.models import User
+    from core.config import get_settings
+    from core.db.engine import get_engine, get_sessionmaker
+
+    settings = get_settings()
+    now = datetime.now(UTC)
+    booked = next(item for item in sample_events(today) if item.get("id") == DEMO_EVENT)
+    try:
+        async with get_sessionmaker()() as db:
+            user = await db.scalar(select(User).where(User.email == DEMO_EMAIL))
+            if user is None:
+                return "No demo Admin, so nobody's calendar is connected."
+            db.add(
+                Connection(
+                    user_id=user.id,
+                    status="connected",
+                    email="demo.admin@contour.example",
+                    microsoft_id="00000000-0000-0000-0000-00000000a001",
+                    access_token=lock.seal(DEMO_ACCESS, settings),
+                    refresh_token=lock.seal(DEMO_REFRESH, settings),
+                    expires_at=now + timedelta(days=30),
+                    time_zone="Australia/Melbourne",
+                    connected_at=now,
+                )
+            )
+            db.add(
+                Booking(
+                    user_id=user.id,
+                    source="calendar",
+                    send_key="demo-sample-booking",
+                    status="booked",
+                    title=booked["subject"],
+                    starts_at=booked["start"],
+                    ends_at=booked["end"],
+                    time_zone="Australia/Melbourne",
+                    place_kind="their_office",
+                    place=booked["place"],
+                    outlook_event_id=DEMO_EVENT,
+                    company_name="Sample Logistics Pty Ltd",
+                    contact_name="Pat Sample",
+                    hubspot_state="off",
+                )
+            )
+            await db.commit()
+    finally:
+        await get_engine().dispose()
+    return "Connected the demo Admin's Outlook calendar (a fake one) with a sample fortnight."
 
 
 def prepare_database(database: str = DATABASE) -> None:
@@ -1572,6 +1722,8 @@ def main(argv: list[str] | None = None) -> int:
         password = demo_password()
         print(asyncio.run(make_demo_admin(password), loop_factory=loop_factory()), file=sys.stderr)
         print(f"Sign in with the password: {password}", file=sys.stderr)  # a throwaway one
+        calendar = asyncio.run(seed_calendar_sample(date.today()), loop_factory=loop_factory())
+        print(calendar, file=sys.stderr)
     app = build_app(fake_claude(date.today()))
     print(f"Fake backend on http://127.0.0.1:8000 (database {DATABASE}).", file=sys.stderr)
     asyncio.run(serve(app), loop_factory=loop_factory())
