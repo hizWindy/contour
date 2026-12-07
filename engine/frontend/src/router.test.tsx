@@ -236,6 +236,7 @@ describe('the router', () => {
       '/assistant/tasks',
       '/assistant/meetings',
       '/assistant/call-logs',
+      '/assistant/weekly-report', // PLAN-V35 T5-2
     ])
     const links = menu.getAllByRole('link').map((link) => link.getAttribute('href'))
     expect(links.slice(0, 6)).toEqual([

@@ -36,7 +36,7 @@ export function TodaysFirstLine({ call }: { call: PrepFirstCall | null | undefin
       {line ? <CallNote text={line} className="text-body" /> : null}
       {why ? (
         <p className="max-w-prose text-ui text-pretty text-muted-foreground">
-          {line ? <span className="font-medium text-foreground">{WHY_TODAY}: </span> : null}
+          {line ? <span className="font-semibold text-foreground">{WHY_TODAY}: </span> : null}
           {why}
         </p>
       ) : null}
