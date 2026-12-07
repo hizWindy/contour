@@ -165,6 +165,16 @@ export const AI_TASKS = {
     steps: ['Counting your week', 'Writing the draft'],
     subject: (name: string) => `your weekly report for ${name}`,
   },
+  /**
+   * "Reading the November 2026 card statement": Finance's code suggestions for a statement's
+   * lines (PLAN-V35 T3-4). The name is the statement's, as the server's AI work list says it. The
+   * server counts no steps for it: its lines fill in as their suggestions come.
+   */
+  card_coding: {
+    verb: 'Reading',
+    steps: [],
+    subject: (name: string) => `the ${name}`,
+  },
 } as const satisfies Record<string, AiTask>
 
 export type AiTaskKind = keyof typeof AI_TASKS
@@ -220,7 +230,7 @@ export const EDITED_BY_YOU = 'Edited by you'
 // ------------------------------------------------------------------------------------------------
 // The top bar's sign and the "done" notice (PLAN-V31 T2-4, choices 19 and 20). A section of its
 // own, apart from `AI_TASKS` above. It names the server's kinds of AI work (`GET /ai/work`): the
-// seven in `AI_TASKS`, whose verbs and steps it uses.
+// eight in `AI_TASKS`, whose verbs and steps it uses.
 // ------------------------------------------------------------------------------------------------
 
 /** What each kind of AI work is called in a notice: "Deal review ready: Northwind". */
@@ -233,7 +243,7 @@ export const AI_WORK_NAMES = {
   lead_finder_run: 'Lead Finder run',
   // A rep's own "Draft it now" (PLAN-V35 T5-2).
   weekly_report: 'Weekly report',
-  // Finance's code suggestions for a card statement (PLAN-V35 T3-3). Its page comes with T3-4.
+  // Finance's code suggestions for a card statement (PLAN-V35 T3-3 and T3-4).
   card_coding: 'Card coding',
 } as const
 

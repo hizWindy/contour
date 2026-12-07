@@ -7,17 +7,18 @@
  *   no tick and wears no guard, and the menu shows it when sign-in's `open_apps` names Finance.
  * - **Claims to approve** (`/finance/approve`) needs the "Approve claims" tick, and keeps its
  *   guard.
- * - **Card coding** (Part 3) adds its page after these two, with its own tick, and its route
- *   beside theirs under `finance`.
+ * - **Card coding** (`/finance/card`, Part 3) needs the "Code the card statement" tick, and keeps
+ *   its guard. It comes after the two claims pages.
  * - **Its colour** is Stone, like Reporting: it sets no `tone`.
- * - **Around the app** (T2-4): "New claim" among Home's quick actions, on the phone Home and in
- *   Ctrl+K; a Home card with my newest claims and, for an approver, how many wait; and a status
- *   line on the phone Home.
+ * - **Around the app** (T2-4, T3-5): "New claim" among Home's quick actions, on the phone Home and
+ *   in Ctrl+K, where "Load a card statement" is too for someone who codes the card; a Home card
+ *   with my newest claims and, for an approver, how many wait, and for someone who codes the card,
+ *   the month's lines left; and a status line on the phone Home.
  * - **The first visit stays small:** only this file, the names, the addresses, the quick action
  *   and the card's frame are in it. The pages, their hooks, the card's lines, the Ctrl+K entry and
  *   the prefetches load late.
  */
-import { ClipboardCheck, Landmark, Plus, ReceiptText } from 'lucide-react'
+import { ClipboardCheck, CreditCard, Landmark, Plus, ReceiptText } from 'lucide-react'
 import { Navigate } from 'react-router'
 import type { PrefetchArgs, RouteHandle } from '@/shell/crumbs'
 import { lateSummary } from '@/shell/late-summary'
@@ -26,10 +27,13 @@ import { page } from '@/shell/page-route'
 import { NewClaimAction } from './home-action'
 import { FinanceHomeCard } from './home-card'
 import { FinanceCommands } from './parts'
-import { APPROVE_PATH, FINANCE_PATH, MY_CLAIMS_PATH, NEW_CLAIM_HREF } from './paths'
+import { APPROVE_PATH, CARD_PATH, FINANCE_PATH, MY_CLAIMS_PATH, NEW_CLAIM_HREF } from './paths'
 import {
   APPROVE_KEYWORDS,
   APPROVE_PURPOSE,
+  CARD_CODING,
+  CARD_KEYWORDS,
+  CARD_PURPOSE,
   CLAIMS_TO_APPROVE,
   FINANCE,
   FINANCE_DESCRIPTION,
@@ -90,6 +94,14 @@ export const FINANCE_MODULE: AppModule = {
       keywords: APPROVE_KEYWORDS,
       purpose: APPROVE_PURPOSE,
     },
+    {
+      to: CARD_PATH,
+      label: CARD_CODING,
+      icon: CreditCard,
+      features: ['finance.card_coding'],
+      keywords: CARD_KEYWORDS,
+      purpose: CARD_PURPOSE,
+    },
   ],
   routes: [
     {
@@ -113,6 +125,14 @@ export const FINANCE_MODULE: AppModule = {
             prefetch: latePrefetch((file) => file.prefetchApprove),
           } satisfies RouteHandle,
           ...page(() => import('./approve/index')),
+        },
+        {
+          path: 'card',
+          handle: {
+            crumb: CARD_CODING,
+            prefetch: latePrefetch((file) => file.prefetchCard),
+          } satisfies RouteHandle,
+          ...page(() => import('./card/index')),
         },
       ],
     },
