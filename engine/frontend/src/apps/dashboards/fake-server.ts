@@ -18,7 +18,7 @@ import type {
 import type { Feature } from '@/auth/can'
 import { job } from '@/apps/ops/jobs/fixtures'
 import { BD, BD_ME, OVERVIEW, SALES, SALES_ME } from './fixtures'
-import { OPS } from './ops-fixtures'
+import { OPS, opsForReader } from './ops-fixtures'
 
 const API = '/api/v1'
 
@@ -146,6 +146,17 @@ export function meAs(
 
 export const SIGN_IN_OFF = { auth_required: false, user: null, session: null }
 
+/**
+ * This person can open Ops' Jobs, as the server decides it: sign-in is off, an Admin or the
+ * Platform admin, or the Ops tick (`ops.jobs`).
+ */
+function opensJobs(me: unknown): boolean {
+  const user = (me as { user?: { role?: string; features?: string[] } | null } | undefined)?.user
+  if (!user) return true
+  if (user.role === 'admin' || user.role === 'platform_admin') return true
+  return user.features?.includes('ops.jobs') ?? false
+}
+
 /** A module's sample for a scope, as the server would count it. */
 function sample(key: string, scope: DashboardScope): DashboardOut | undefined {
   if (key === 'bd') return scope === 'me' ? BD_ME : BD
@@ -208,7 +219,10 @@ export function dashboardServer(options: ServerOptions = {}): DashboardServer {
           return problem(404, WORDS.notFound.title, WORDS.notFound.detail, 'dashboard_not_found')
         }
         const out = typeof answer === 'function' ? answer(scope) : answer
-        return out instanceof Response ? out : Response.json(out)
+        if (out instanceof Response) return out
+        // The links into Ops go only to someone who can open Jobs, as the server fits each
+        // report to its reader (`ops.for_reader`).
+        return Response.json(opensJobs(options.me) ? out : opsForReader(out))
       }
       if (path.startsWith('/ops/jobs/from-deal/') && request.method === 'POST') {
         if (options.fromDeal) return options.fromDeal

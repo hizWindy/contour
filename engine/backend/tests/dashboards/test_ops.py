@@ -180,8 +180,9 @@ def only(*keep: str) -> JobFacts:
 
 def test_jobs_on_time_is_the_open_jobs_that_arent_late_out_of_all_open_jobs() -> None:
     found = cards(build())["jobs_on_time"]
-    # 6 open jobs; Northwind and Sample Freight are late: 4 of 6.
-    assert (found.name, found.value, found.value_text) == ("Jobs on time", D(4), "4 of 6")
+    # 6 open jobs; Northwind and Sample Freight are late: 4 of 6. The 4 is the number, the 6 its
+    # target, as every report sends "n of m": the words are the number alone.
+    assert (found.name, found.value, found.value_text) == ("Jobs on time", D(4), "4")
     assert (found.target, found.target_line) == (D(6), "All 6 open jobs on time")
     # 4 is more than 15% short of 6: Behind.
     assert (found.status, found.status_word, found.amber) == ("behind", "Behind", True)
@@ -192,27 +193,42 @@ def test_jobs_on_time_is_the_open_jobs_that_arent_late_out_of_all_open_jobs() ->
 
 
 @pytest.mark.parametrize(
-    ("keep", "value_text", "status"),
+    ("keep", "value", "out_of", "value_text", "status"),
     [
-        (("b", "d", "e", "f"), "4 of 4", "on_track"),  # none late
-        (("a", "b", "d", "e", "f", "g"), "4 of 5", "behind"),  # 1 of 5 late: 20% short
-        (("c",), "0 of 1", "behind"),
-        (("g", "h"), "No open jobs", None),  # only Done jobs: nothing to judge
-        ((), "No open jobs", None),
+        (("b", "d", "e", "f"), D(4), D(4), "4", "on_track"),  # none late
+        (("a", "b", "d", "e", "f", "g"), D(4), D(5), "4", "behind"),  # 1 of 5 late: 20% short
+        (("c",), D(0), D(1), "0", "behind"),
+        (("g", "h"), None, None, "No open jobs", None),  # only Done jobs: nothing to judge
+        ((), None, None, "No open jobs", None),
     ],
 )
 def test_jobs_on_time_goes_by_the_shared_status_rule(
-    keep: tuple[str, ...], value_text: str, status: str | None
+    keep: tuple[str, ...], value: D | None, out_of: D | None, value_text: str, status: str | None
 ) -> None:
     found = cards(build(only(*keep)))["jobs_on_time"]
+    assert (found.value, found.target) == (value, out_of)
     assert (found.value_text, found.status) == (value_text, status)
+    # No open job: no target line either, so the card shows the words alone.
+    assert (found.target_line is None) is (out_of is None)
+
+
+def test_a_cards_words_are_its_number_alone() -> None:
+    """The website shows `value_text` as the number and never splits it: "out of" is the
+    target's, and anything more is the target line's or the note's."""
+    for facts in (FACTS, only("e"), only("b"), only("c", "h"), only()):
+        for found in build(facts).kpis:
+            if found.value is None:
+                assert found.value_text == "No open jobs", found.key
+                continue
+            assert " " not in found.value_text, (found.key, found.value_text)
+            assert found.value_text.lstrip("-").startswith(("A$", *"0123456789")), found.key
 
 
 def test_one_late_job_in_seven_is_a_watch() -> None:
     more = tuple(job(f"x{n}", f"Sample Company {n}", "on_site") for n in range(6))
     facts = replace(FACTS, jobs=(JOBS[0], *more))  # Northwind is late: 6 of 7, 14% short
     found = cards(build(facts))["jobs_on_time"]
-    assert (found.value_text, found.status) == ("6 of 7", "watch")
+    assert (found.value, found.target, found.status) == (D(6), D(7), "watch")
 
 
 def test_jobs_over_budget_counts_open_jobs_only() -> None:
@@ -230,24 +246,27 @@ def test_variations_waiting_is_the_dollars_and_how_many() -> None:
     found = cards(build())["variations_waiting"]
     # 2,000 + 12,000 + 3,000 - 5,000 (a credit) = 12,000, in 4 variations.
     assert (found.value, found.unit) == (D(12_000), "aud")
-    assert found.value_text == "A$12K in 4 variations"
+    assert (found.value_text, found.target) == ("A$12K", None)
     # The oldest (Sample Vets', sent 5 Nov) has waited 27 days: past the 14 set in Admin.
-    assert (found.status, found.note) == ("needs_you", "The oldest has waited 27 days.")
+    assert (found.status, found.note) == (
+        "needs_you",
+        "4 variations. The oldest has waited 27 days.",
+    )
     assert found.link == "/ops/jobs?variations_waiting=true"
     # With 30 days set, 27 isn't old yet.
     assert cards(build(ops_variation_waiting_days=30))["variations_waiting"].status == "on_track"
     young = cards(build(only("e")))["variations_waiting"]
     assert (young.value_text, young.status, young.note) == (
-        "-A$5,000 in 1 variation",
+        "-A$5,000",
         "on_track",
-        "The oldest has waited 1 day.",
+        "1 variation. The oldest has waited 1 day.",
     )
     none = cards(build(only("b")))["variations_waiting"]
     assert (none.value, none.value_text, none.status, none.note) == (
         D(0),
-        "None waiting",
+        "A$0",
         "on_track",
-        None,
+        "No variation is waiting.",
     )
 
 
@@ -256,13 +275,25 @@ def test_handovers_this_month_says_done_and_due() -> None:
     # Done in December: Sample Vets (1 Dec). Sample Florist was November's. Due in December:
     # Northwind (23), Sample Logistics (4), Sample Dental (15) and Sample Bakery (8). Sample
     # Freight's date was 30 Nov.
-    assert (found.value, found.value_text, found.period) == (D(1), "1 done, 4 due", "December 2026")
-    assert (found.status, found.target, found.note) == (None, None, None)
+    # 1 done, out of 5 done or due this month. It has no status: some still to come isn't behind.
+    assert (found.value, found.value_text, found.period) == (D(1), "1", "December 2026")
+    assert (found.target, found.target_line) == (D(5), "5 this month: 1 done, 4 due")
+    assert (found.status, found.status_word, found.amber, found.note) == (None, None, False, None)
     assert found.link == "/ops/jobs?handover_from=2026-12-01&handover_to=2026-12-31"
     # On 10 Dec, two of those still due are past their date.
     later = cards(build(replace(FACTS, today=date(2026, 12, 10))))["handovers_month"]
     assert later.note == "2 of those due are past their date."
-    assert cards(build(only("c", "h")))["handovers_month"].value_text == "None this month"
+    # Sample Freight's date was November's and Sample Florist was handed over then: none.
+    none = cards(build(only("c", "h")))["handovers_month"]
+    assert (none.value, none.value_text, none.target, none.target_line) == (D(0), "0", None, None)
+    assert none.note == "No handover is done or due this month."
+    # Only done ones: all of them, with nothing still to come.
+    done = cards(build(only("g")))["handovers_month"]
+    assert (done.value, done.target, done.target_line) == (
+        D(1),
+        D(1),
+        "1 this month: 1 done, 0 due",
+    )
 
 
 def test_at_most_one_card_is_lit_the_one_furthest_behind() -> None:
@@ -401,6 +432,82 @@ def test_do_next_keeps_8_rows_at_most() -> None:
     rows = build(replace(FACTS, jobs=many)).do_next
     assert len(rows) == 8
     assert rows[0].key == "late_job:x00"  # the most days late first
+
+
+# --- Who gets the links --------------------------------------------------------------------------
+
+
+def test_someone_who_can_open_jobs_gets_every_link_and_hint() -> None:
+    dashboard = build()
+    fitted = ops.for_reader(dashboard, opens=True)
+    assert fitted is dashboard  # nothing is taken out
+    assert all(card.link is not None and card.link.startswith("/ops/jobs?") for card in fitted.kpis)
+    stages, progress = fitted.charts
+    assert isinstance(stages, BarsChart)
+    assert isinstance(progress, ProgressChart)
+    assert stages.how_to_read == (
+        "Each bar is the open jobs at that stage. Click a bar to see them in Ops."
+    )
+    assert progress.how_to_read == (
+        "Each job has two bars: the share of its budget spent, and the share of the work done. "
+        "Where the money runs ahead of the work, look at the job. Click a job to open it."
+    )
+    assert all(bar.link is not None for bar in stages.bars)
+    assert all(job.link is not None for job in progress.bars)
+    assert all(row.company.link is not None for row in fitted.do_next)
+
+
+def test_someone_who_cant_open_jobs_gets_the_numbers_with_no_way_into_ops() -> None:
+    dashboard = build()
+    before = dashboard.model_dump(mode="json")
+    fitted = ops.for_reader(dashboard, opens=False)
+    stages, progress = fitted.charts
+    assert isinstance(stages, BarsChart)
+    assert isinstance(progress, ProgressChart)
+    # No link on a card, a bar, a job or a row, and no "Click ..." sentence.
+    assert [card.link for card in fitted.kpis] == [None, None, None, None]
+    assert [bar.link for bar in stages.bars] == [None, None, None, None]
+    assert [bar.link for bar in progress.bars] == [None, None, None, None, None]
+    assert stages.how_to_read == "Each bar is the open jobs at that stage."
+    assert progress.how_to_read == (
+        "Each job has two bars: the share of its budget spent, and the share of the work done. "
+        "Where the money runs ahead of the work, look at the job."
+    )
+    assert "/ops/jobs" not in fitted.model_dump_json()
+    assert "Click" not in fitted.model_dump_json()
+    # A row's name opens nothing: neither the job nor its client's page.
+    assert [(row.company.link, row.company.hubspot_id) for row in fitted.do_next] == [
+        (None, "")
+    ] * 8
+    # Everything else is the same: the numbers, the words, the rows and their order.
+    plain = fitted.model_dump(mode="json")
+    for found in (*before["kpis"], *plain["kpis"]):
+        found.pop("link")
+    for chart in (*before["charts"], *plain["charts"]):
+        chart.pop("how_to_read")
+        for bar in chart["bars"]:
+            bar.pop("link")
+    for found in (*before["do_next"], *plain["do_next"]):
+        found["company"].pop("link")
+        found["company"].pop("hubspot_id")
+    assert plain == before
+    # The copy counted for everyone (the 5-minute memory) is not changed.
+    assert dashboard.model_dump(mode="json")["kpis"][0]["link"] == "/ops/jobs?open=true&late=false"
+    assert dashboard.do_next[1].company.hubspot_id == "301"
+
+
+def test_a_report_with_no_way_into_ops_is_left_as_it_is() -> None:
+    empty = build(None)
+    plain = ops.for_reader(empty, opens=False)
+    assert [card.value_text for card in plain.kpis] == [card.value_text for card in empty.kpis]
+    assert (plain.do_next, plain.notices) == ([], empty.notices)
+    # Only an address into Jobs is taken off: another page's link stays.
+    other = empty.model_copy(
+        update={"kpis": [empty.kpis[0].model_copy(update={"link": "/finance/approve?status=sent"})]}
+    )
+    assert ops.for_reader(other, opens=False).kpis[0].link == "/finance/approve?status=sent"
+    assert ops.opens_jobs("/ops/jobs") and ops.opens_jobs("/ops/jobs?job=a")
+    assert not ops.opens_jobs("/ops/jobsheet") and not ops.opens_jobs(None)
 
 
 # --- The answer line, the notices and the whole report -------------------------------------------

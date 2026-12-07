@@ -1,7 +1,8 @@
 """PLAN-V35 T4-4: Ops in the other tabs, on the real app and the test database.
 
 - Reporting's Ops report, counted from real jobs: each number's link lists the same jobs in Ops,
-  someone without the report's tick gets a 404, and the Overview shows its card only with it;
+  someone without the report's tick gets a 404, the Overview shows its card only with it, and
+  only someone who can open Jobs gets the links and the "Click ..." hints;
 - Sales' "Hand over to Ops": only with the Ops tick, and it finds the deal's job or makes it;
 - a deal's job and a company's jobs for the other tabs' pages: empty, never an error, without the
   Ops tick;
@@ -82,19 +83,24 @@ async def test_the_ops_report_counts_the_jobs_and_each_link_lists_the_same(
             "week. 1 variation has waited 14 days or more."
         )
         on_time, over, waiting, month = body["kpis"]
-        assert (on_time["value_text"], on_time["status"], on_time["headline"]) == (
-            "3 of 5",
+        # "3 of 5" is a number and its target, never words to split: the card's own text is
+        # the number alone, as every report's.
+        assert (on_time["value"], on_time["target"], on_time["value_text"]) == ("3", "5", "3")
+        assert (on_time["target_line"], on_time["status"], on_time["headline"]) == (
+            "All 5 open jobs on time",
             "behind",
             True,
         )
-        assert (over["value"], over["status"]) == ("1", "needs_you")
+        assert (over["value"], over["value_text"], over["status"]) == ("1", "1", "needs_you")
         assert (waiting["value"], waiting["value_text"], waiting["status"]) == (
             "7000",
-            "A$7,000 in 1 variation",
+            "A$7,000",
             "needs_you",
         )
-        assert (month["value_text"], month["period"], month["status"]) == (
-            "0 done, 3 due",
+        assert waiting["note"] == "1 variation. The oldest has waited 15 days."
+        assert (month["value"], month["target"], month["value_text"]) == ("0", "3", "0")
+        assert (month["target_line"], month["period"], month["status"]) == (
+            "3 this month: 0 done, 3 due",
             "November 2026",
             None,
         )
@@ -146,11 +152,12 @@ async def test_the_ops_report_counts_the_jobs_and_each_link_lists_the_same(
 
         # Kept for 5 minutes, then counted again: a deleted job leaves the numbers.
         await browser.delete(f"{API}/jobs/{jobs['Sample Freight'].id}?version=1")
-        assert (await browser.get(f"{REPORTS}/ops")).json()["kpis"][0]["value_text"] == "3 of 5"
+        assert (await browser.get(f"{REPORTS}/ops")).json()["kpis"][0]["target"] == "5"
         world.clock.advance(minutes=6)
         again = (await browser.get(f"{REPORTS}/ops")).json()
-        assert again["kpis"][0]["value_text"] == "3 of 4"
-        assert again["kpis"][2]["value_text"] == "None waiting"
+        assert (again["kpis"][0]["value"], again["kpis"][0]["target"]) == ("3", "4")
+        assert (again["kpis"][2]["value"], again["kpis"][2]["value_text"]) == ("0", "A$0")
+        assert again["kpis"][2]["note"] == "No variation is waiting."
         # It is whole team only.
         me = await browser.get(f"{REPORTS}/ops", params={"scope": "me"})
         assert me.status_code == 409
@@ -168,7 +175,7 @@ async def test_the_ops_report_needs_its_own_tick(world: World, boss: User) -> No
             (module,) = listed["modules"]
             assert (module["title"], module["status"], module["amber"]) == ("Ops", "behind", 3)
             # Its headline, for Home's Reporting card.
-            assert (module["headline_name"], module["headline_value"]) == ("Jobs on time", "3 of 5")
+            assert (module["headline_name"], module["headline_value"]) == ("Jobs on time", "3")
             assert (await browser.get(f"{REPORTS}/ops")).status_code == 200, login
     # The Ops tab's own tick isn't the report's: without `dashboards.ops` the report isn't there.
     async with as_person(world, "sally") as browser:
@@ -191,13 +198,10 @@ async def test_the_overview_shows_the_ops_card_only_with_the_tick(world: World, 
     async with as_person(world, "olive") as browser:
         overview = (await browser.get(f"{REPORTS}/overview")).json()
         (card,) = overview["kpis"]
-        assert (card["module"], card["key"], card["value_text"]) == (
-            "ops",
-            "jobs_on_time",
-            "3 of 5",
-        )
+        assert (card["module"], card["key"]) == ("ops", "jobs_on_time")
+        assert (card["value"], card["target"], card["value_text"]) == ("3", "5", "3")
         assert card["why"].startswith("Not yet. 3 of 5 open jobs are on time.")
-        assert card["link"] == "/ops/jobs?open=true&late=false"
+        assert card["link"] is None  # olive can't open Jobs (see the test of the links below)
         assert overview["answer"]["line"].startswith("Not yet. Look first at Ops: 3 of 5 open")
         (row,) = overview["do_next"]
         assert (row["module"], row["kind"], row["company"]["name"]) == (
@@ -211,6 +215,82 @@ async def test_the_overview_shows_the_ops_card_only_with_the_tick(world: World, 
     async with as_person(world, "nolan") as browser:
         overview = (await browser.get(f"{REPORTS}/overview")).json()
         assert (overview["kpis"], overview["do_next"]) == ([], [])
+
+
+STAGES_READ = "Each bar is the open jobs at that stage."
+PROGRESS_READ = (
+    "Each job has two bars: the share of its budget spent, and the share of the work done. "
+    "Where the money runs ahead of the work, look at the job."
+)
+
+
+async def test_only_someone_who_can_open_jobs_gets_the_links_and_the_click_hints(
+    world: World, boss: User
+) -> None:
+    """The report is counted once for everyone, then fitted to the reader: the same numbers,
+    and a way into Ops only with the Ops tick (`ops.jobs`), for a Viewer too."""
+    jobs = await seeded(world)
+    await person(world, "olive", ["dashboards.overview", "dashboards.ops"])
+    await person(world, "opal", ["dashboards.overview", "dashboards.ops", "ops.jobs"])
+    await person(world, "vance", ["dashboards.ops", "ops.jobs"], role="viewer")
+    # Olive has the report and no Ops: asked first, so the others read the copy kept for all.
+    async with as_person(world, "olive") as browser:
+        answer = await browser.get(f"{REPORTS}/ops")
+        assert answer.status_code == 200, answer.text
+        plain = answer.json()
+        assert "/ops/jobs" not in answer.text
+        assert "Click" not in answer.text
+        assert [card["link"] for card in plain["kpis"]] == [None] * 4
+        stages, progress = plain["charts"]
+        assert (stages["how_to_read"], progress["how_to_read"]) == (STAGES_READ, PROGRESS_READ)
+        assert [bar["link"] for bar in (*stages["bars"], *progress["bars"])] == [None] * 7
+        assert len(plain["do_next"]) == 5
+        # A row's name opens nothing: neither the job nor its client's page.
+        assert all(
+            (row["company"]["link"], row["company"]["hubspot_id"]) == (None, "")
+            for row in plain["do_next"]
+        )
+        overview = await browser.get(f"{REPORTS}/overview")
+        assert "/ops/jobs" not in overview.text
+        (card,) = overview.json()["kpis"]
+        (row,) = overview.json()["do_next"]
+        assert (card["module"], card["link"]) == ("ops", None)
+        assert (row["module"], row["company"]["name"]) == ("ops", "Sample Legal")
+        assert (row["company"]["link"], row["company"]["hubspot_id"]) == (None, "")
+    for login in ("opal", "vance"):
+        async with as_person(world, login) as browser:
+            linked = (await browser.get(f"{REPORTS}/ops")).json()
+            assert [card["link"] for card in linked["kpis"]] == [
+                "/ops/jobs?open=true&late=false",
+                "/ops/jobs?open=true&over_budget=true",
+                "/ops/jobs?variations_waiting=true",
+                "/ops/jobs?handover_from=2026-11-01&handover_to=2026-11-30",
+            ], login
+            stages, progress = linked["charts"]
+            assert stages["how_to_read"] == f"{STAGES_READ} Click a bar to see them in Ops."
+            assert progress["how_to_read"] == f"{PROGRESS_READ} Click a job to open it."
+            assert [bar["link"] for bar in stages["bars"]] == [
+                "/ops/jobs?stage=design_approvals",
+                "/ops/jobs?stage=ordering",
+                "/ops/jobs?stage=on_site",
+                "/ops/jobs?stage=handover",
+            ]
+            assert progress["bars"][0]["link"] == f"/ops/jobs?job={jobs['Northwind'].id}"
+            first = linked["do_next"][0]["company"]
+            assert first["link"] == f"/ops/jobs?job={jobs['Sample Legal'].id}"
+            # But for the links, the hints and a row's company id, it is the same report.
+            for card, bare in zip(linked["kpis"], plain["kpis"], strict=True):
+                assert {**card, "link": None} == bare
+            assert [row["line"] for row in linked["do_next"]] == [
+                row["line"] for row in plain["do_next"]
+            ]
+            assert (linked["answer"], linked["notices"]) == (plain["answer"], plain["notices"])
+    async with as_person(world, "opal") as browser:
+        overview = (await browser.get(f"{REPORTS}/overview")).json()
+        assert overview["kpis"][0]["link"] == "/ops/jobs?open=true&late=false"
+        assert overview["do_next"][0]["company"]["link"] == (
+            f"/ops/jobs?job={jobs['Sample Legal'].id}"
+        )
 
 
 # --- Sales' Hand over to Ops ----------------------------------------------------------------------

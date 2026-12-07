@@ -6169,7 +6169,7 @@ export interface components {
             label: string;
             /**
              * Link
-             * @description The page of this app that lists what the bar counts, with the same filter, like the Jobs list at that stage (the Claims and Ops reports, PLAN-V35 T2-5 and T4-4). A click on the bar opens it, and it has no `rows`. Empty: the bar's own click list, or none
+             * @description The page of this app that lists what the bar counts, with the same filter, like the Jobs list at that stage (the Claims and Ops reports, PLAN-V35 T2-5 and T4-4). A click on the bar opens it, and it has no `rows`. Empty: the bar's own click list, or none, or it is the Jobs list and this reader can't open it (no Ops tick)
              * @example /finance/approve?status=sent&status=approved&age=8%2B
              */
             link?: string | null;
@@ -8115,7 +8115,7 @@ export interface components {
             hubspot_url: string | null;
             /**
              * Link
-             * @description Its own page in Contour when it isn't in HubSpot yet, like /leads/<id> for a lead the Lead Finder found: the row's name opens it. On the Ops report's rows: the job's own page, /ops/jobs?job=<id>. Empty for a HubSpot company on any other row
+             * @description Its own page in Contour when it isn't in HubSpot yet, like /leads/<id> for a lead the Lead Finder found: the row's name opens it. On the Ops report's rows: the job's own page, /ops/jobs?job=<id>, for a reader who can open Jobs (anyone else gets no `link` and no `hubspot_id`: the name opens nothing). Empty for a HubSpot company on any other row
              * @example /leads/3f2b9c1d-0000-4000-8000-000000000000
              */
             link?: string | null;
@@ -12290,7 +12290,7 @@ export interface components {
             key: string;
             /**
              * Link
-             * @description The page of this app that lists what the number counts, with the same filter, like Finance's list of claims not paid yet or the Jobs list's late jobs (the Claims and Ops reports, PLAN-V35 T2-5 and T4-4). A click on the number opens it. Empty: no list
+             * @description The page of this app that lists what the number counts, with the same filter, like Finance's list of claims not paid yet or the Jobs list's late jobs (the Claims and Ops reports, PLAN-V35 T2-5 and T4-4). A click on the number opens it. Empty: no list, or it is the Jobs list and this reader can't open it (no Ops tick)
              * @example /finance/approve?status=sent&status=approved
              */
             link?: string | null;
@@ -15733,10 +15733,10 @@ export interface components {
             line: string;
             /**
              * Link
-             * @description The job's own page
+             * @description The job's own page. Empty for a reader who can't open Jobs (no Ops tick)
              * @example /ops/jobs?job=3f2b9c1d
              */
-            link: string;
+            link: string | null;
             /**
              * Over Budget
              * @description Spent is more than the budget with variations

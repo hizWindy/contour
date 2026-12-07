@@ -2,6 +2,10 @@
  * The Ops report's sample (PLAN-V35 T4-4), as the server counts it (`apps/dashboards/ops.py`): six
  * open jobs, four on time, one over budget, four variations waiting. Made-up names only. Kept
  * apart from `fixtures.ts`, which the other reports' tests share.
+ *
+ * A card's `value_text` is its number alone ("4", "A$12K"): "4 of 6" is the number and its target.
+ * `OPS` is the report as someone who can open Jobs gets it; `opsForReader` makes the one the
+ * server sends anyone else (`ops.for_reader`): no address into Ops, and no "Click ..." sentence.
  */
 import type {
   DashboardBar,
@@ -52,7 +56,7 @@ export const JOBS_ON_TIME: DashboardKpi = card({
   meaning: 'Open jobs still expected by their agreed handover date',
   unit: 'count',
   value: '4',
-  value_text: '4 of 6',
+  value_text: '4',
   target: '6',
   target_line: 'All 6 open jobs on time',
   status: 'behind',
@@ -84,22 +88,25 @@ export const VARIATIONS_WAITING: DashboardKpi = card({
   meaning: 'Sent to the client, and not approved or declined yet',
   unit: 'aud',
   value: '12000',
-  value_text: 'A$12K in 4 variations',
+  value_text: 'A$12K',
   status: 'needs_you',
   status_word: 'Needs you',
   amber: true,
-  note: 'The oldest has waited 27 days.',
+  note: '4 variations. The oldest has waited 27 days.',
   link: '/ops/jobs?variations_waiting=true',
 })
 
 export const HANDOVERS_MONTH: DashboardKpi = card({
   key: 'handovers_month',
   name: 'Handovers this month',
-  meaning: 'Jobs handed over this month, and open jobs with a handover date this month',
+  meaning: 'Jobs handed over this month, out of those and the open jobs due this month',
   period: 'December 2026',
   unit: 'count',
   value: '1',
-  value_text: '1 done, 4 due',
+  value_text: '1',
+  // Done, out of done or due this month. It has no status.
+  target: '5',
+  target_line: '5 this month: 1 done, 4 due',
   link: '/ops/jobs?handover_from=2026-12-01&handover_to=2026-12-31',
 })
 
@@ -266,6 +273,11 @@ export const OPS_ROWS: DashboardRow[] = [
   jobRow('variation_waiting:v3', 'Sample Dental', 'Variation waiting 1 day. -A$5,000.', 'e'),
 ]
 
+/** How to read each chart, and how to open what it shows: the second only with the Ops tick. */
+export const STAGES_READ = 'Each bar is the open jobs at that stage.'
+export const PROGRESS_READ =
+  'Each job has two bars: the share of its budget spent, and the share of the work done. Where the money runs ahead of the work, look at the job.'
+
 export const OPS_NOTICE =
   "1 open job has no budget yet, so it can't be over budget and isn't on the budget chart. Add the budget in Ops."
 
@@ -289,7 +301,7 @@ export const OPS: DashboardOut = {
       kind: 'bars',
       key: 'jobs_by_stage',
       title: 'Open jobs by stage',
-      how_to_read: 'Each bar is the open jobs at that stage. Click a bar to see them in Ops.',
+      how_to_read: `${STAGES_READ} Click a bar to see them in Ops.`,
       bars: STAGE_BARS,
       target: null,
       target_line: null,
@@ -299,8 +311,7 @@ export const OPS: DashboardOut = {
       kind: 'progress',
       key: 'budget_against_work',
       title: 'Budget used against work done',
-      how_to_read:
-        'Each job has two bars: the share of its budget spent, and the share of the work done. Where the money runs ahead of the work, look at the job. Click a job to open it.',
+      how_to_read: `${PROGRESS_READ} Click a job to open it.`,
       bars: PROGRESS_BARS,
       more: 0,
     },
@@ -342,13 +353,20 @@ export const OPS_EMPTY: DashboardOut = {
     card({
       ...VARIATIONS_WAITING,
       value: '0',
-      value_text: 'None waiting',
+      value_text: 'A$0',
       status: 'on_track',
       status_word: 'On track',
       amber: false,
-      note: null,
+      note: 'No variation is waiting.',
     }),
-    card({ ...HANDOVERS_MONTH, value: '0', value_text: 'None this month' }),
+    card({
+      ...HANDOVERS_MONTH,
+      value: '0',
+      value_text: '0',
+      target: null,
+      target_line: null,
+      note: 'No handover is done or due this month.',
+    }),
   ],
   charts: OPS.charts.map((chart) => ({ ...chart, bars: [] }) as DashboardOut['charts'][number]),
   do_next: [],
@@ -364,8 +382,57 @@ export const OPS_MODULE: DashboardModule = {
   amber: 3,
   starred: false,
   headline_name: 'Jobs on time',
-  headline_value: '4 of 6',
+  headline_value: '4',
 }
+
+/** True for an address into Ops' Jobs: the list, or one job. */
+function opensJobs(link: string | null | undefined): boolean {
+  return link === '/ops/jobs' || (link?.startsWith('/ops/jobs?') ?? false)
+}
+
+/**
+ * A report as the server sends it to someone who can't open Jobs (no Ops tick; `ops.for_reader`
+ * in `apps/dashboards/ops.py`): the same numbers, with no address into Ops on a card, a bar, a
+ * job or a row (nor the row's company id, so its name opens nothing), and each Ops chart read
+ * without its "Click ..." sentence. It fits the Overview's Ops card and row too.
+ */
+export function opsForReader(dashboard: DashboardOut): DashboardOut {
+  const read: Record<string, string> = {
+    jobs_by_stage: STAGES_READ,
+    budget_against_work: PROGRESS_READ,
+  }
+  return {
+    ...dashboard,
+    kpis: dashboard.kpis.map((kpi) => (opensJobs(kpi.link) ? { ...kpi, link: null } : kpi)),
+    charts: dashboard.charts.map((chart) => {
+      const howToRead = read[chart.key]
+      if (howToRead === undefined) return chart
+      if (chart.kind === 'bars') {
+        return {
+          ...chart,
+          how_to_read: howToRead,
+          bars: chart.bars.map((bar) => ({ ...bar, link: null })),
+        }
+      }
+      if (chart.kind === 'progress') {
+        return {
+          ...chart,
+          how_to_read: howToRead,
+          bars: chart.bars.map((bar) => ({ ...bar, link: null })),
+        }
+      }
+      return chart
+    }),
+    do_next: dashboard.do_next.map((row) =>
+      opensJobs(row.company.link)
+        ? { ...row, company: { ...row.company, link: null, hubspot_id: '' } }
+        : row,
+    ),
+  }
+}
+
+/** The Ops report for someone with its tick and no Ops: what `GET /dashboards/ops` sends them. */
+export const OPS_REPORT_ONLY: DashboardOut = opsForReader(OPS)
 
 /** The Overview for someone with BD, Sales and Ops: one card for each, Ops' as the third. */
 export const OVERVIEW_WITH_OPS: DashboardOut = {

@@ -8,6 +8,7 @@ tests/lead_finder/test_flow.py.
 import os
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -516,13 +517,15 @@ async def test_ops_has_made_up_jobs_and_its_report_counts_them(session: AsyncSes
         cache=DashboardCache(),
     )
     on_time, over, waiting, handovers = ops.kpis
-    assert (on_time.value_text, on_time.status) == ("4 of 6", "behind")
+    assert (on_time.value_text, on_time.target, on_time.status) == ("4", Decimal(6), "behind")
     assert (over.value_text, over.status) == ("1", "needs_you")
     # A$12,000 sent 16 days ago and A$3,500 sent 4 days ago: the older one has waited too long.
-    assert (waiting.value_text, waiting.status) == ("A$15.5K in 2 variations", "needs_you")
+    assert (waiting.value_text, waiting.status) == ("A$15.5K", "needs_you")
+    assert waiting.note == "2 variations. The oldest has waited 16 days."
     # Due in December: Logistics West (4 Dec), Dental (6 Dec) and Property Group (29 Dec). Sample
     # Labs was handed over on 26 Nov, last month.
-    assert handovers.value_text == "0 done, 3 due"
+    assert (handovers.value_text, handovers.target) == ("0", Decimal(3))
+    assert handovers.target_line == "3 this month: 0 done, 3 due"
     assert ops.answer.line == (
         "Not yet. 4 of 6 open jobs are on time. 1 is over budget. 2 handovers are due this week. "
         "1 variation has waited 14 days or more."

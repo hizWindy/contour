@@ -115,13 +115,7 @@ function Value({ kpi, className }: { kpi: Kpi; className?: string }) {
       {kpi.value ? (
         <>
           <DashNumber value={kpi.value} />
-          {kpi.detail ? (
-            // The server's own words after the number: they say "of 6" themselves.
-            <span data-slot="kpi-detail" className="text-ui font-normal text-muted-foreground">
-              {' '}
-              {kpi.detail}
-            </span>
-          ) : anchor ? (
+          {anchor ? (
             <span data-slot="kpi-anchor" className="text-ui font-normal text-muted-foreground">
               {' '}
               {OF} <DashNumber value={anchor} />

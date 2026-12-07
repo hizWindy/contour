@@ -9,7 +9,8 @@
   count fails still shows, with no status and no headline, and the failure is logged.
 - **One dashboard** (`read_dashboard`): 404 for a module that doesn't exist or isn't built yet,
   403 without its tick, then its answer from the 5-minute memory (`cache.py`), with only the
-  buttons this person may use (`actions.for_person`) and their own bar marked on the BD reps
+  buttons this person may use (`actions.for_person`), the links into Ops' Jobs only for someone
+  who can open Jobs (`ops.for_reader`: the Ops tick), and their own bar marked on the BD reps
   chart (`marked_for`: their account's HubSpot user; no owner id is sent for it).
 - **The Overview** (`counted`) gathers the other modules this person may see, each through the
   same memory, so its own memory is kept for each set of modules, with their settings. Its big
@@ -31,7 +32,7 @@ from typing import Final, cast, get_args
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from apps.dashboards import actions
+from apps.dashboards import actions, ops
 from apps.dashboards.bd import REPS_KEY
 from apps.dashboards.cache import DashboardCache
 from apps.dashboards.modules import (
@@ -372,7 +373,10 @@ async def read_dashboard(
         modules=modules,
         projects=projects_of(access.auth, specs),
     )
-    return marked_for(actions.for_person(dashboard, access.auth), my_owner(access))
+    fitted = ops.for_reader(
+        actions.for_person(dashboard, access.auth), opens=can_feature(access.auth, ops.JOBS_TICK)
+    )
+    return marked_for(fitted, my_owner(access))
 
 
 async def save_star(
