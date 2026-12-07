@@ -39,6 +39,10 @@ there.
   with what is left and its due day. It opens that month in Finance. Only someone with Finance's
   "Code the card statement" tick gets the row (`actions.for_person`): the page behind it needs
   that tick.
+- **Who gets the links** (`for_reader`): a card's link, a bar's link and a chart's "Click a bar
+  ..." sentence open Finance's Card coding page, which needs the same tick. Someone with only
+  Reporting's tick gets the same numbers with nothing that opens the page, on the Overview's
+  Card coding card too.
 - **The answer line**: the verdict from Lines left to code (Mostly when it is on track and
   another card needs you), then "November 2026: 37 of 120 lines are left to code. 83 are ready
   to export. 5 receipts are missing. It is due Mon 7 Dec."
@@ -59,6 +63,7 @@ from apps.dashboards.schemas import (
     AnswerOut,
     BarOut,
     BarsChart,
+    Chart,
     CompanyRef,
     DashboardOut,
     KpiOut,
@@ -83,17 +88,25 @@ CENTS: Final = Decimal(100)
 # the two agree). Its query is the line list's own filters.
 CARD_PAGE: Final = "/finance/card"
 
+CODE_TICK: Final = "finance.card_coding"  # who can open Finance's page, and so gets the links
+STATUS_KEY: Final = "lines_by_status"
+SPEND_KEY: Final = "spend_by_account"
+OPEN_HINT: Final = "Click a bar to open its lines in Finance."
+
 STATUS_TITLE: Final = "Lines by step"
-STATUS_HOW: Final = (
+STATUS_READ: Final = (
     "Each bar is the month's card lines at that step. A month is closed when every line is "
-    "exported. Click a bar to open its lines in Finance."
+    "exported."
 )
+STATUS_HOW: Final = f"{STATUS_READ} {OPEN_HINT}"
 SPEND_TITLE: Final = "Spend by account"
-SPEND_HOW: Final = (
+SPEND_READ: Final = (
     "Each bar is what the month's coded lines add up to for an account, spends less refunds, "
-    "beside the month before. A line that isn't coded yet has no account, so it isn't here. "
-    "Click a bar to open its lines in Finance."
+    "beside the month before. A line that isn't coded yet has no account, so it isn't here."
 )
+SPEND_HOW: Final = f"{SPEND_READ} {OPEN_HINT}"
+# How a chart reads for someone who can't open Finance's page: the same, with no "Click ...".
+READ_ONLY_HOW: Final = {STATUS_KEY: STATUS_READ, SPEND_KEY: SPEND_READ}
 NO_READER: Final = "Card coding isn't switched on here, so there is nothing to count."
 NO_STATEMENT: Final = "No card statement is loaded yet. Load one in Finance, under Card coding."
 NO_STATEMENT_VALUE: Final = "No statement"
@@ -357,7 +370,7 @@ def status_chart(month: CardMonthFact | None) -> BarsChart:
         for key, label in STEPS
     ]
     return BarsChart(
-        key="lines_by_status",
+        key=STATUS_KEY,
         title=STATUS_TITLE,
         how_to_read=STATUS_HOW,
         bars=bars,
@@ -403,7 +416,7 @@ def spend_chart(facts: CardFacts, month: CardMonthFact | None) -> BarsChart:
         for code in codes
     ]
     return BarsChart(
-        key="spend_by_account",
+        key=SPEND_KEY,
         title=SPEND_TITLE,
         how_to_read=SPEND_HOW,
         bars=bars[:BARS_MAX],
@@ -462,6 +475,49 @@ def month_row(month: CardMonthFact, today: date, settings: Settings) -> RowOut:
 def do_next(facts: CardFacts, settings: Settings) -> list[RowOut]:
     """The months that aren't closed, the oldest first, 8 at most."""
     return [month_row(month, facts.today, settings) for month in open_months(facts)[:DO_NEXT_MAX]]
+
+
+# --- Who gets the links --------------------------------------------------------------------------
+
+
+def opens_card(link: str | None) -> bool:
+    """This address opens Finance's Card coding page."""
+    return link is not None and (link == CARD_PAGE or link.startswith(f"{CARD_PAGE}?"))
+
+
+def _plain_row(found: RowOut) -> RowOut:
+    """A month's row whose name opens nothing."""
+    if not opens_card(found.company.link):
+        return found
+    return found.model_copy(update={"company": found.company.model_copy(update={"link": None})})
+
+
+def _plain_chart(chart: Chart) -> Chart:
+    """A Card coding chart whose bars open nothing, read without its "Click ..." sentence."""
+    if not isinstance(chart, BarsChart) or chart.key not in READ_ONLY_HOW:
+        return chart
+    bars = [bar.model_copy(update={"link": None}) for bar in chart.bars]
+    return chart.model_copy(update={"bars": bars, "how_to_read": READ_ONLY_HOW[chart.key]})
+
+
+def for_reader(dashboard: DashboardOut, *, opens: bool) -> DashboardOut:
+    """The report as this reader gets it. `opens`: they can open Finance's Card coding page (the
+    `finance.card_coding` tick, or sign-in is off), so everything stays. Anyone else gets the
+    same numbers with nothing that opens the page (see the module text). It fits the Overview
+    too, which shows the Card coding report's headline card. A report with no way into the page
+    comes back as it is."""
+    if opens:
+        return dashboard
+    return dashboard.model_copy(
+        update={
+            "kpis": [
+                card.model_copy(update={"link": None}) if opens_card(card.link) else card
+                for card in dashboard.kpis
+            ],
+            "charts": [_plain_chart(chart) for chart in dashboard.charts],
+            "do_next": [_plain_row(found) for found in dashboard.do_next],
+        }
+    )
 
 
 # --- The answer, the notices, and the whole report ----------------------------------------------

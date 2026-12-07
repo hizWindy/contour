@@ -12,6 +12,7 @@ own tables through core's hook.
 Every shop, account and person is made up.
 """
 
+import json
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -178,8 +179,17 @@ async def test_without_its_tick_the_report_isnt_there(world: World, boss: User) 
         )
         body = (await browser.get(REPORT)).json()
         assert kpi(body, "lines_to_code")["value"] == "3"
-        # No Finance tick: the numbers, and no row into a page this person can't open.
+        # No Finance tick: the numbers, and nothing into a page this person can't open.
         assert body["do_next"] == []
+        assert [card["link"] for card in body["kpis"]] == [None, None, None, None]
+        assert [chart["key"] for chart in body["charts"]] == [
+            "lines_by_status",
+            "spend_by_account",
+        ]
+        for chart in body["charts"]:
+            assert chart["bars"] and {bar["link"] for bar in chart["bars"]} == {None}
+            assert "Click" not in chart["how_to_read"]
+        assert "/finance/card" not in json.dumps(body)
         just_me = await browser.get(REPORT, params={"scope": "me"})
         assert (just_me.status_code, just_me.json()["code"]) == (409, "scope_not_offered")
         assert (await browser.put(f"{API}/star", json={"module": "card_coding"})).status_code == 200
@@ -203,15 +213,17 @@ async def test_the_overview_shows_the_card_coding_card_only_with_its_tick(
     ]
     card = mine["kpis"][0]
     assert (card["value_text"], card["status"], card["headline"]) == ("3 of 5", "on_track", True)
-    assert card["link"] == "/finance/card?month=2026-11&status=to_code"
     assert card["why"].startswith("Mostly. November 2026: 3 of 5 lines are left to code.")
-    assert mine["do_next"] == []  # no Finance tick: no month's row
+    # No Finance tick: the card opens nothing, and there is no month's row.
+    assert card["link"] is None and "/finance/card" not in json.dumps(mine)
+    assert mine["do_next"] == []
     async with as_person(world, "does") as browser:
         theirs = (await browser.get(f"{API}/overview")).json()
     assert [(row["module"], row["kind"]) for row in theirs["do_next"]] == [
         ("card_coding", "card_month")
     ]
     assert theirs["do_next"][0]["company"]["link"] == "/finance/card?month=2026-10"
+    assert theirs["kpis"][0]["link"] == "/finance/card?month=2026-11&status=to_code"
     async with as_person(world, "other") as browser:
         without = (await browser.get(f"{API}/overview")).json()
         modules = (await browser.get(API)).json()["modules"]

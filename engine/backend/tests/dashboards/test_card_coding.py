@@ -307,6 +307,68 @@ def test_with_no_statement_there_is_nothing_to_judge() -> None:
     assert bars(dashboard, 1).bars == []
 
 
+# --- Who gets the links --------------------------------------------------------------------------
+
+
+def test_someone_who_codes_the_card_gets_every_link_and_hint() -> None:
+    found = build()
+    fitted = board.for_reader(found, opens=True)
+    assert fitted is found  # nothing is taken out
+    assert all(board.opens_card(card.link) for card in fitted.kpis)
+    for place in (0, 1):
+        chart = bars(fitted, place)
+        assert chart.how_to_read.endswith("Click a bar to open its lines in Finance.")
+        assert all(bar.link is not None for bar in chart.bars)
+    assert all(row.company.link is not None for row in fitted.do_next)
+
+
+def test_a_reader_who_cant_code_the_card_gets_the_numbers_with_no_way_into_finance() -> None:
+    found = build()
+    before = found.model_dump(mode="json")
+    fitted = board.for_reader(found, opens=False)
+    # No link on a card, a bar or a row, and no "Click ..." sentence.
+    assert [card.link for card in fitted.kpis] == [None, None, None, None]
+    assert [bar.link for bar in bars(fitted, 0).bars] == [None, None, None]
+    assert bars(fitted, 1).bars and {bar.link for bar in bars(fitted, 1).bars} == {None}
+    assert bars(fitted, 0).how_to_read == (
+        "Each bar is the month's card lines at that step. A month is closed when every line is "
+        "exported."
+    )
+    assert bars(fitted, 1).how_to_read == (
+        "Each bar is what the month's coded lines add up to for an account, spends less "
+        "refunds, beside the month before. A line that isn't coded yet has no account, so it "
+        "isn't here."
+    )
+    assert fitted.do_next and {row.company.link for row in fitted.do_next} == {None}
+    assert "/finance/card" not in fitted.model_dump_json()
+    assert "Click" not in fitted.model_dump_json()
+    # Everything else is the same: the numbers, the words, the rows and their order.
+    plain = fitted.model_dump(mode="json")
+    for card in (*before["kpis"], *plain["kpis"]):
+        card.pop("link")
+    for chart in (*before["charts"], *plain["charts"]):
+        chart.pop("how_to_read")
+        for bar in chart["bars"]:
+            bar.pop("link")
+    for row in (*before["do_next"], *plain["do_next"]):
+        row["company"].pop("link")
+    assert plain == before
+    # The copy counted for everyone (the 5-minute memory) is not changed.
+    assert found.kpis[0].link == "/finance/card?month=2026-11&status=to_code"
+    assert bars(found, 0).how_to_read.endswith("in Finance.")
+
+
+def test_only_an_address_into_the_card_coding_page_is_taken_off() -> None:
+    found = build()
+    other = found.model_copy(
+        update={"kpis": [found.kpis[0].model_copy(update={"link": "/finance/approve?claim=1"})]}
+    )
+    assert board.for_reader(other, opens=False).kpis[0].link == "/finance/approve?claim=1"
+    assert board.opens_card("/finance/card")
+    assert board.opens_card("/finance/card?month=2026-11")
+    assert not board.opens_card("/finance/cards") and not board.opens_card(None)
+
+
 def test_with_no_project_that_codes_a_card_statement_it_says_so() -> None:
     dashboard = build(None)
     assert dashboard.notices == [
