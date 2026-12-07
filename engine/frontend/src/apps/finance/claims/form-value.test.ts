@@ -4,7 +4,16 @@
  */
 import { describe, expect, it } from 'vitest'
 import { claim, FORM } from '../fixtures'
-import { checkForm, emptyForm, formOf, NO_JOB, patchOf, type FormValue } from './form-value'
+import {
+  checkForm,
+  clearChanged,
+  emptyForm,
+  formOf,
+  NO_JOB,
+  patchOf,
+  type Errors,
+  type FormValue,
+} from './form-value'
 
 const TODAY = '2026-12-07'
 
@@ -110,5 +119,42 @@ describe('patchOf', () => {
       job_id: '9001',
     })
     expect(patchOf(mine, { ...formOf(mine), job: NO_JOB }, '84.50')).toEqual({ job_kind: 'none' })
+  })
+})
+
+describe('clearChanged', () => {
+  const errors: Errors = {
+    whatFor: 'Say what it was for.',
+    category: 'Pick a category.',
+    amount: 'Enter the amount in dollars and cents, like 84.50.',
+    job: 'Pick the client again.',
+  }
+  const before = filled({ whatFor: '', category: '', amount: '' })
+
+  it('takes the error off the field that was changed, and keeps the others', () => {
+    expect(clearChanged(errors, before, { ...before, whatFor: 'T' })).toEqual({
+      category: errors.category,
+      amount: errors.amount,
+      job: errors.job,
+    })
+    expect(clearChanged(errors, before, { ...before, category: 'travel' })).not.toHaveProperty(
+      'category',
+    )
+  })
+
+  it('takes the amount’s error off for the amount or the GST tick', () => {
+    expect(clearChanged(errors, before, { ...before, amount: '8' })).not.toHaveProperty('amount')
+    expect(clearChanged(errors, before, { ...before, noGst: true })).not.toHaveProperty('amount')
+  })
+
+  it('goes by the job itself, not by a new copy of the same job', () => {
+    expect(clearChanged(errors, before, { ...before, job: { ...NO_JOB } })).toBe(errors)
+    const company = { kind: 'hubspot_company' as const, id: '9001', label: 'Northwind' }
+    expect(clearChanged(errors, before, { ...before, job: company })).not.toHaveProperty('job')
+  })
+
+  it('gives the same errors back when no wrong field changed', () => {
+    expect(clearChanged(errors, before, { ...before, note: 'By taxi' })).toBe(errors)
+    expect(clearChanged({}, before, { ...before, whatFor: 'T' })).toEqual({})
   })
 })

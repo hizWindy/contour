@@ -8,6 +8,7 @@ import { fakePhoto, jpegFile, pdfFile, pngFile } from '../fixtures'
 import {
   kindOf,
   LONG_SIDE_MAX,
+  overSizeWords,
   PHOTO_BYTES,
   previewOf,
   readyReceipt,
@@ -154,6 +155,14 @@ describe('a receipt on screen', () => {
     expect(sizeWords(284 * 1024)).toBe('284 KB')
     expect(sizeWords(2 * 1024 * 1024)).toBe('2 MB')
     expect(sizeWords(1.44 * 1024 * 1024)).toBe('1.4 MB')
+  })
+
+  it('never says a file over the most is the same size as the most', () => {
+    const most = 2 * 1024 * 1024
+    expect(overSizeWords(most + 1, most)).toBe('more than 2 MB')
+    expect(overSizeWords(2.04 * 1024 * 1024, most)).toBe('more than 2 MB')
+    expect(overSizeWords(2.06 * 1024 * 1024, most)).toBe('2.1 MB')
+    expect(overSizeWords(3 * 1024 * 1024, most)).toBe('3 MB')
   })
 
   it('previews a picture as a data address, which the page’s content policy allows', async () => {

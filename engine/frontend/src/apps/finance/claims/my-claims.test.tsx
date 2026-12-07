@@ -3,7 +3,7 @@
  * receipt, a double tap, a file that can't be a receipt, the server's own refusal, a sent-back
  * claim, withdrawing, and the receipt shown through its own route only.
  */
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -13,6 +13,7 @@ import { queryKeys } from '@/api/query'
 import { melbourneDate } from '@/lib/format'
 import { mockApi, type Call } from '@/test/mock-api'
 import { createTestQueryClient, renderWithProviders } from '@/test/render'
+import { asPhone } from '@/test/screen'
 import {
   CLAIM_ID,
   FORM,
@@ -331,6 +332,18 @@ describe('My claims, sending a claim', () => {
     expect(sent(calls, 'POST', LIST)).toHaveLength(0)
   })
 
+  it('says a file just over the most is more than 2 MB, never "2 MB" beside "2 MB at most"', async () => {
+    const { user, calls } = show({ [LIST]: myPage([]) })
+
+    const form = await fill(user)
+    await user.upload(receiptInput(), pdfFile('scan.pdf', 2 * 1024 * 1024 + 20_000))
+
+    expect(await within(form).findByRole('alert')).toHaveTextContent(
+      'That file is more than 2 MB. A receipt can be 2 MB at most. Take a new photo, or choose a smaller file.',
+    )
+    expect(sent(calls, 'POST', LIST)).toHaveLength(0)
+  })
+
   it('says a file of the wrong kind is not a receipt, whatever its name says', async () => {
     const { user, calls } = show({ [LIST]: myPage([]) })
 
@@ -387,6 +400,31 @@ describe('My claims, sending a claim', () => {
     ).toBeInTheDocument()
     expect(within(form).getByLabelText('What was it for?')).toHaveFocus()
     expect(sent(calls, 'POST', LIST)).toHaveLength(0)
+  })
+
+  it('takes a field’s error away as soon as that field is fixed, and keeps the others', async () => {
+    const { user } = show({ [LIST]: myPage([]) })
+
+    await user.click(await screen.findByRole('button', { name: 'New claim' }))
+    const form = await screen.findByRole('dialog', { name: 'New claim' })
+    await user.click(await within(form).findByRole('button', { name: 'Send claim' }))
+    const what = within(form).getByLabelText('What was it for?')
+    expect(what).toBeInvalid()
+
+    await user.type(what, 'T')
+
+    expect(within(form).queryByText('Say what it was for.')).not.toBeInTheDocument()
+    expect(what).not.toBeInvalid()
+    // The fields not touched yet still say what is wrong.
+    expect(within(form).getByText('Pick a category.')).toBeInTheDocument()
+    const amount = within(form).getByLabelText('Amount, GST included')
+    expect(amount).toBeInvalid()
+    await user.type(amount, '8')
+    expect(amount).not.toBeInvalid()
+    expect(
+      within(form).queryByText('Enter the amount in dollars and cents, like 84.50.'),
+    ).not.toBeInTheDocument()
+    expect(within(form).getByText('Pick a category.')).toBeInTheDocument()
   })
 
   it('says an amount over the limit can still be sent', async () => {
@@ -531,6 +569,29 @@ describe('My claims, one claim', () => {
     expect(await within(panel).findByText('A$90.00')).toBeInTheDocument()
   })
 
+  it('takes the error off a changed field when changing a claim too', async () => {
+    const one = claim()
+    const { user, calls } = withClaim(one)
+
+    const panel = await screen.findByRole('dialog', { name: 'Taxi to the Northwind site' })
+    await user.click(await within(panel).findByRole('button', { name: 'Change the claim' }))
+    const amount = within(panel).getByLabelText('Amount, GST included')
+    await user.clear(amount)
+    await user.click(within(panel).getByRole('button', { name: 'Save changes' }))
+    expect(
+      within(panel).getByText('Enter the amount in dollars and cents, like 84.50.'),
+    ).toBeInTheDocument()
+    expect(amount).toHaveFocus()
+
+    await user.type(amount, '9')
+
+    expect(
+      within(panel).queryByText('Enter the amount in dollars and cents, like 84.50.'),
+    ).not.toBeInTheDocument()
+    expect(amount).not.toBeInvalid()
+    expect(sent(calls, 'PATCH', ONE)).toHaveLength(0)
+  })
+
   it('asks before it withdraws a claim', async () => {
     const one = claim()
     const { user, calls } = withClaim(one, {
@@ -577,6 +638,66 @@ describe('My claims, one claim', () => {
       expect(panel.querySelector('[data-slot="receipt-file"]')).toBeNull()
     },
   )
+
+  it('closes only the question on the phone’s Back button, and keeps the claim open', async () => {
+    asPhone()
+    const one = claim()
+    const { user, calls } = withClaim(one)
+    const step = (): unknown =>
+      (window.history.state as Record<string, unknown> | null)?.['contour-sheet']
+
+    const panel = await screen.findByRole('dialog', { name: 'Taxi to the Northwind site' })
+    await waitFor(() => {
+      expect(step()).toBeDefined()
+    })
+    const sheetStep = step()
+    await user.click(within(panel).getByRole('button', { name: 'Withdraw' }))
+    await screen.findByRole('alertdialog', { name: 'Withdraw this claim?' })
+    // The question has a step of its own, on top of the sheet's.
+    await waitFor(() => {
+      expect(step()).not.toBe(sheetStep)
+    })
+
+    act(() => {
+      window.history.back()
+    })
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 30))
+    })
+    expect(screen.getByRole('dialog', { name: 'Taxi to the Northwind site' })).toBeInTheDocument()
+    expect(where()).toBe(`/finance/claims?claim=${CLAIM_ID}`)
+    expect(step()).toBe(sheetStep)
+    expect(sent(calls, 'POST', `${ONE}/withdraw`)).toHaveLength(0)
+
+    // "Keep it" takes the question's step away too, and the claim stays.
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Taxi to the Northwind site' })).getByRole(
+        'button',
+        { name: 'Withdraw' },
+      ),
+    )
+    const ask = await screen.findByRole('alertdialog', { name: 'Withdraw this claim?' })
+    await waitFor(() => {
+      expect(step()).not.toBe(sheetStep)
+    })
+    await user.click(within(ask).getByRole('button', { name: 'Keep it' }))
+    await waitFor(() => {
+      expect(step()).toBe(sheetStep)
+    })
+    expect(screen.getByRole('dialog', { name: 'Taxi to the Northwind site' })).toBeInTheDocument()
+
+    // Back once more closes the claim itself.
+    act(() => {
+      window.history.back()
+    })
+    await waitFor(() => {
+      expect(where()).toBe('/finance/claims')
+    })
+  })
 
   it('swaps the receipt, and shows the server refusing one as it is', async () => {
     const one = claim()

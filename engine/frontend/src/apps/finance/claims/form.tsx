@@ -75,6 +75,7 @@ import {
 import { isOverLimit } from './amount'
 import {
   checkForm,
+  clearChanged,
   formOf,
   NOTE_MAX,
   ORDER,
@@ -392,6 +393,11 @@ export function NewClaimForm({
   const sending = useRef(false)
   const [errors, setErrors] = useState<Errors>({})
   const [reading, setReading] = useState(false)
+  // A changed field loses its error at once: what it said was about the old value.
+  const change = (next: FormValue): void => {
+    setErrors((shown) => clearChanged(shown, value, next))
+    onChange(next)
+  }
 
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
@@ -444,7 +450,7 @@ export function NewClaimForm({
     >
       <Fields
         value={value}
-        onChange={onChange}
+        onChange={change}
         info={info}
         errors={errors}
         disabled={busy}
@@ -518,6 +524,11 @@ export function EditClaimForm({ claim, info, onDone, onCancel }: EditClaimFormPr
   const [value, setValue] = useState<FormValue>(() => formOf(claim))
   const [errors, setErrors] = useState<Errors>({})
   const sentBack = claim.status === 'sent_back'
+  // A changed field loses its error at once: what it said was about the old value.
+  const edit = (next: FormValue): void => {
+    setErrors((shown) => clearChanged(shown, value, next))
+    setValue(next)
+  }
 
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
@@ -567,7 +578,7 @@ export function EditClaimForm({ claim, info, onDone, onCancel }: EditClaimFormPr
       <SentBackNote claim={claim} />
       <Fields
         value={value}
-        onChange={setValue}
+        onChange={edit}
         info={info}
         errors={errors}
         disabled={busy}

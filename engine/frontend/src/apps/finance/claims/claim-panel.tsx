@@ -33,6 +33,7 @@ import {
   type ClaimFormInfo,
   type ClaimSeen,
 } from '@/api/hooks/finance'
+import { useBackStep } from '@/components/bottom-sheet/back-step'
 import { EmptyState } from '@/components/empty-state'
 import { ErrorState } from '@/components/error-state'
 import { Money } from '@/components/money'
@@ -51,6 +52,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatDate } from '@/lib/format'
 import { changeDetail, toastProblem } from '@/lib/problems'
+import { PHONE, useMediaQuery } from '@/lib/use-media-query'
 import {
   APPROVE,
   CATEGORY_LABEL,
@@ -106,6 +108,21 @@ import { receiptHref, sizeWords } from './receipt'
 import { ReceiptPick } from './receipt-field'
 import { PanelShell } from './shell'
 import { useReadyReceipt } from './use-ready-receipt'
+
+/**
+ * A question asked over a claim's panel ("Withdraw this claim?"). On a phone the claim is in a
+ * sheet with its own step in the browser's history, so Back would close the sheet under the
+ * question, and the question with it. The question gets a step of its own while it is open: Back
+ * closes only the question, and the claim stays.
+ */
+function useQuestion(): [boolean, (open: boolean) => void] {
+  const [asking, setAsking] = useState(false)
+  const onPhone = useMediaQuery(PHONE)
+  useBackStep(asking && onPhone, () => {
+    setAsking(false)
+  })
+  return [asking, setAsking]
+}
 
 /**
  * What an approver's page gives the panel: its changes, and the two questions it asks. Each takes
@@ -202,7 +219,7 @@ function ClaimBody({
   decide: PanelDecide | undefined
 }) {
   const [editing, setEditing] = useState(false)
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useQuestion()
   const withdraw = useWithdrawClaim()
   // The form's lists, only once Change is near: my own claim that can still change.
   const mine = view === 'mine' && claim.mine
@@ -426,7 +443,7 @@ function Receipt({
 }) {
   const put = usePutReceipt()
   const remove = useRemoveReceipt()
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useQuestion()
   const ready = useReadyReceipt(info?.file_max_bytes ?? 0, (receipt) => {
     put.mutate(
       { id: claim.id, file: receipt.file },

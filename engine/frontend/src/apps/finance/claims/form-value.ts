@@ -96,6 +96,34 @@ export const ORDER: readonly FieldName[] = [
   'note',
 ]
 
+/** Whether a field's own value differs between two forms. The amount's error is the GST tick's
+ *  too: the server names both `amount`. */
+const CHANGED: Readonly<Record<FieldName, (before: FormValue, after: FormValue) => boolean>> = {
+  receipt: (before, after) => before.receipt !== after.receipt,
+  day: (before, after) => before.day !== after.day,
+  whatFor: (before, after) => before.whatFor !== after.whatFor,
+  category: (before, after) => before.category !== after.category,
+  amount: (before, after) => before.amount !== after.amount || before.noGst !== after.noGst,
+  job: (before, after) => before.job.kind !== after.job.kind || before.job.id !== after.job.id,
+  note: (before, after) => before.note !== after.note,
+}
+
+/**
+ * The errors still to show after a change: a field that was just changed loses its error, since
+ * what it said is about the old value. The other fields keep theirs until the next Send. Nothing
+ * to clear gives the same object back.
+ */
+export function clearChanged(errors: Errors, before: FormValue, after: FormValue): Errors {
+  const kept = ORDER.filter((name) => name in errors && !CHANGED[name](before, after))
+  if (kept.length === Object.keys(errors).length) return errors
+  const left: Errors = {}
+  for (const name of kept) {
+    const words = errors[name]
+    if (words !== undefined) left[name] = words
+  }
+  return left
+}
+
 /** What is wrong with the form, field by field, and the amount as one strict text when it reads. */
 export function checkForm(
   value: FormValue,
