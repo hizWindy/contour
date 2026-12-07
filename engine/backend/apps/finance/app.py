@@ -9,6 +9,7 @@ from apps.finance.activity import ACTIVITY
 from apps.finance.api import router
 from apps.finance.data_tables import DATA_TABLES
 from apps.finance.editables import EDITABLES
+from apps.finance.today import items as today_items
 from core.apps import AppSpec
 
 
@@ -28,4 +29,5 @@ APP = AppSpec(
     data_tables=DATA_TABLES,  # Admin's Data tab: categories, claims, and receipts without files
     editables=EDITABLES,  # the Data tab may rename a category or switch it off
     activity=ACTIVITY,  # a person's Activity page: claims sent, approved and marked paid
+    today_items=today_items,  # Today: claims to approve, and a claim sent back to fix
 )
