@@ -6,6 +6,7 @@
  * state, the suggestions and deleting a statement. Made-up names only.
  */
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import type { UserEvent } from '@testing-library/user-event'
 import { useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -44,6 +45,7 @@ import {
   TAXI_ID,
 } from './fixtures'
 import CardCodingPage from './index'
+import { forgetNoteDrafts } from './note-drafts'
 
 const LINES = '/finance/card/lines'
 const CONFIRM = `${LINES}/confirm`
@@ -56,6 +58,7 @@ const VIEWER: SignIn = signedIn('viewer', ['finance.card_coding'], PAT)
 // Toasts are kept outside the page: one test's would still show in the next.
 afterEach(() => {
   toast.dismiss()
+  forgetNoteDrafts()
 })
 
 function Where() {
@@ -988,22 +991,23 @@ describe("a line's note and receipt", () => {
   })
 })
 
-describe('the export', () => {
-  function watchDownloads(): HTMLAnchorElement[] {
-    class TestURL extends URL {
-      static override createObjectURL = vi.fn(() => 'blob:card-export')
-      static override revokeObjectURL = vi.fn()
-    }
-    vi.stubGlobal('URL', TestURL)
-    const clicked: HTMLAnchorElement[] = []
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-      this: HTMLAnchorElement,
-    ) {
-      clicked.push(this)
-    })
-    return clicked
+/** Catches a file the page downloads, so the test can read its name. */
+function watchDownloads(): HTMLAnchorElement[] {
+  class TestURL extends URL {
+    static override createObjectURL = vi.fn(() => 'blob:card-export')
+    static override revokeObjectURL = vi.fn()
   }
+  vi.stubGlobal('URL', TestURL)
+  const clicked: HTMLAnchorElement[] = []
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    clicked.push(this)
+  })
+  return clicked
+}
 
+describe('the export', () => {
   it("offers Admin's layout first, says what stays behind, and exports the coded lines", async () => {
     const clicked = watchDownloads()
     const { server } = show({ lines: SIX })
@@ -1160,6 +1164,297 @@ describe('the export', () => {
   })
 })
 
+describe('the focus never falls off the page (engine/DESIGN.md, PLAN-V35 T3-6)', () => {
+  /** Nothing a keyboard can use has the focus: the top of the page. */
+  function lost(): boolean {
+    const active = document.activeElement
+    return active === null || active === document.body || !active.isConnected
+  }
+
+  it.each([
+    ['Esc', async (user: UserEvent) => user.keyboard('{Escape}')],
+    [
+      '"Keep it"',
+      async (user: UserEvent) => user.click(screen.getByRole('button', { name: 'Keep it' })),
+    ],
+  ])('gives it back to "Undo export" after %s in "Undo this export?"', async (_name, no) => {
+    watchDownloads()
+    const { user, server } = show({ lines: SIX })
+
+    await rowShown(TAXI_ID)
+    await user.click(await screen.findByRole('button', { name: 'Export for Xero' }))
+    const opener = await screen.findByRole('button', { name: 'Undo export' })
+    await waitFor(() => {
+      expect(opener).toBeEnabled()
+    })
+    opener.focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('alertdialog', { name: 'Undo this export?' })
+    await no(user)
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Undo export' })).toHaveFocus()
+    })
+    expect(sent(server, 'POST', `${EXPORTS}/${server.exports[0]?.id ?? ''}/undo`)).toHaveLength(0)
+  })
+
+  it.each([
+    ['Esc', async (user: UserEvent) => user.keyboard('{Escape}')],
+    [
+      '"Keep it"',
+      async (user: UserEvent) => user.click(screen.getByRole('button', { name: 'Keep it' })),
+    ],
+  ])('gives it back to "Delete" after %s in "Delete this statement?"', async (_name, no) => {
+    const { user, server } = show({ lines: [line(), cafe()] })
+
+    await rowShown(TAXI_ID)
+    const opener = screen.getByRole('button', { name: 'Delete November 2026 card statement' })
+    opener.focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('alertdialog', { name: 'Delete this statement?' })
+    await no(user)
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(opener).toHaveFocus()
+    })
+    expect(sent(server, 'DELETE', `/finance/card/statements/${STATEMENT_ID}`)).toHaveLength(0)
+  })
+
+  it('goes to the statement\'s row when "Suggest codes" leaves while AI works', async () => {
+    const { user } = show({ lines: [hardware(), line()] })
+
+    await rowShown(HARDWARE_ID)
+    const button = screen.getByRole('button', { name: /^Suggest codes for/ })
+    button.focus()
+    await user.keyboard('{Enter}')
+
+    await screen.findByText('Reading the November 2026 card statement')
+    expect(screen.queryByRole('button', { name: /^Suggest codes for/ })).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(slot('card-statement')).toHaveFocus()
+    })
+    expect(lost()).toBe(false)
+  })
+
+  it('goes to the Exports box after an export, when the export buttons leave', async () => {
+    watchDownloads()
+    const { user, server } = show({ lines: [software()] })
+
+    await rowShown(SOFTWARE_ID)
+    const button = await screen.findByRole('button', { name: 'Export for Xero' })
+    button.focus()
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => {
+      expect(server.exports).toHaveLength(1)
+    })
+    // Nothing is left to export: both buttons go.
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /^Export for/ })).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('region', { name: 'Exports' })).toHaveFocus()
+    })
+  })
+
+  it("goes to the Exports box after the export toast's Undo", async () => {
+    watchDownloads()
+    const { user, server } = show({ lines: [software()] })
+
+    await rowShown(SOFTWARE_ID)
+    await user.click(await screen.findByRole('button', { name: 'Export for Xero' }))
+    const undo = await screen.findByRole('button', { name: 'Undo' })
+    const id = server.exports[0]?.id ?? ''
+    undo.focus()
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => {
+      expect(sent(server, 'POST', `${EXPORTS}/${id}/undo`)).toHaveLength(1)
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('region', { name: 'Exports' })).toHaveFocus()
+    })
+    await waitFor(() => {
+      expect(lost()).toBe(false)
+    })
+  })
+
+  it("goes to the line's row after a code toast's Undo", async () => {
+    const { user, server } = show({ lines: SIX })
+
+    const taxi = await rowShown(TAXI_ID)
+    await user.click(
+      within(taxi).getByRole('button', { name: 'Accept 6-1200 Travel for SAMPLE TAXI MELBOURNE' }),
+    )
+    const undo = await screen.findByRole('button', { name: 'Undo' })
+    undo.focus()
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => {
+      expect(sent(server, 'POST', UNCODE)).toHaveLength(1)
+    })
+    await waitFor(() => {
+      expect(
+        within(row(TAXI_ID)).getByRole('link', { name: 'SAMPLE TAXI MELBOURNE' }),
+      ).toHaveFocus()
+    })
+  })
+
+  it("keeps it on the line's row when the notices go, after Undo by Tab from another control", async () => {
+    const { user, server } = show({ lines: SIX })
+
+    const taxi = await rowShown(TAXI_ID)
+    await user.click(
+      within(taxi).getByRole('button', { name: 'Accept 6-1200 Travel for SAMPLE TAXI MELBOURNE' }),
+    )
+    const undo = await screen.findByRole('button', { name: 'Undo' })
+    // The keyboard comes into the notice from another control, as Tab does.
+    const before = within(row(CAFE_ID)).getByRole('link', { name: 'SAMPLE CAFE CARLTON' })
+    before.focus()
+    undo.focus()
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => {
+      expect(sent(server, 'POST', UNCODE)).toHaveLength(1)
+    })
+    const link = (): HTMLElement =>
+      within(row(TAXI_ID)).getByRole('link', { name: 'SAMPLE TAXI MELBOURNE' })
+    await waitFor(() => {
+      expect(link()).toHaveFocus()
+    })
+    // The last notice goes: the notices' library must not take the focus back to where it was
+    // before the notice.
+    toast.dismiss()
+    await waitFor(() => {
+      expect(document.querySelector('[data-sonner-toast]')).toBeNull()
+    })
+    expect(link()).toHaveFocus()
+  })
+
+  it('stays on the note after "Save the note", when Save and Cancel leave', async () => {
+    const { user } = show({ lines: SIX }, `/finance/card?line=${TAXI_ID}`)
+
+    const panel = await screen.findByRole('dialog', { name: 'SAMPLE TAXI MELBOURNE' })
+    const note = await within(panel).findByRole('textbox', { name: 'Note' })
+    await user.type(note, 'Airport run for Northwind')
+    const save = within(panel).getByRole('button', { name: 'Save the note' })
+    save.focus()
+    await user.keyboard('{Enter}')
+
+    expect(await screen.findByText('Note saved.')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(within(panel).queryByRole('button', { name: 'Save the note' })).not.toBeInTheDocument()
+    })
+    await waitFor(() => {
+      expect(within(panel).getByRole('textbox', { name: 'Note' })).toHaveFocus()
+    })
+  })
+})
+
+describe("a line's note is never lost quietly (PLAN-V35 T3-6)", () => {
+  it('shows the note as the server saved it, with nothing left to save', async () => {
+    // The server hides an email address and a card number in a note.
+    const kept = 'Ask [email hidden] about card **** 3333'
+    const made: { server?: CardServer } = {}
+    const { user, server } = show(
+      {
+        lines: SIX,
+        instead: {
+          [`PATCH ${LINES}/${TAXI_ID}`]: () => {
+            made.server?.change(TAXI_ID, { note: kept })
+            return Response.json({ ...line(), version: 2, note: kept })
+          },
+        },
+      },
+      `/finance/card?line=${TAXI_ID}`,
+    )
+    made.server = server
+
+    const panel = await screen.findByRole('dialog', { name: 'SAMPLE TAXI MELBOURNE' })
+    const note = await within(panel).findByRole('textbox', { name: 'Note' })
+    await user.type(note, 'Ask jo@sample.test about card 4000.1111.2222.3333')
+    await user.click(within(panel).getByRole('button', { name: 'Save the note' }))
+
+    await waitFor(() => {
+      expect(note).toHaveValue(kept)
+    })
+    expect(within(panel).queryByRole('button', { name: 'Save the note' })).not.toBeInTheDocument()
+    // And it stays so once the line is read again.
+    await waitFor(() => {
+      expect(row(TAXI_ID)).toHaveTextContent(kept)
+    })
+    expect(note).toHaveValue(kept)
+  })
+
+  it('keeps words typed and not saved when the panel is closed with Esc and opened again', async () => {
+    const { user, server } = show({ lines: SIX }, `/finance/card?line=${TAXI_ID}`)
+
+    const panel = await screen.findByRole('dialog', { name: 'SAMPLE TAXI MELBOURNE' })
+    await user.type(await within(panel).findByRole('textbox', { name: 'Note' }), 'Airport run')
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(sent(server, 'PATCH', `${LINES}/${TAXI_ID}`)).toHaveLength(0)
+
+    // Another line has its own note: nothing is carried over.
+    await user.click(within(row(CAFE_ID)).getByRole('link', { name: 'SAMPLE CAFE CARLTON' }))
+    const other = await screen.findByRole('dialog', { name: 'SAMPLE CAFE CARLTON' })
+    expect(await within(other).findByRole('textbox', { name: 'Note' })).toHaveValue('')
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    await user.click(within(row(TAXI_ID)).getByRole('link', { name: 'SAMPLE TAXI MELBOURNE' }))
+    const again = await screen.findByRole('dialog', { name: 'SAMPLE TAXI MELBOURNE' })
+    expect(await within(again).findByRole('textbox', { name: 'Note' })).toHaveValue('Airport run')
+    expect(within(again).getByText("This note isn't saved yet.")).toBeInTheDocument()
+    // Cancel drops them for good.
+    await user.click(within(again).getByRole('button', { name: 'Cancel' }))
+    expect(within(again).getByRole('textbox', { name: 'Note' })).toHaveValue('')
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    await user.click(within(row(TAXI_ID)).getByRole('link', { name: 'SAMPLE TAXI MELBOURNE' }))
+    const last = await screen.findByRole('dialog', { name: 'SAMPLE TAXI MELBOURNE' })
+    expect(await within(last).findByRole('textbox', { name: 'Note' })).toHaveValue('')
+  })
+})
+
+describe('on a phone (390px), PLAN-V35 T3-6', () => {
+  it("gives a count's link a fingertip's width, even for one digit", async () => {
+    show({ lines: SIX })
+
+    await rowShown(TAXI_ID)
+    const link = await screen.findByRole('link', { name: 'Lines to code: 4. Show them.' })
+    // 44px each way on a touch screen (the real sizes are checked in scripts/card-coding.js).
+    expect(link).toHaveClass('touch:min-h-11', 'touch:min-w-11')
+  })
+
+  it('puts the badges under the description, so only the amount sits beside it', async () => {
+    show({ lines: SIX })
+
+    const taxi = await rowShown(TAXI_ID)
+    const amount = slot('line-amount', taxi)
+    const badges = slot('line-badges', taxi)
+    expect(badges).toHaveTextContent('To code')
+    // On a narrow list the side column is no box of its own: the amount stays on the first
+    // line, and the badges take a line of their own under the description.
+    expect(amount.parentElement).toBe(badges.parentElement)
+    expect(badges.parentElement).toHaveClass('contents', '@3xl/lines:flex')
+    expect(badges).toHaveClass('basis-full', '@3xl/lines:basis-auto')
+    expect(amount).not.toHaveClass('basis-full')
+  })
+})
+
 describe('an exported line is locked', () => {
   it('says why, has no way to change its code or its note, and still takes a receipt', async () => {
     const { user, server } = show({ lines: SIX }, `/finance/card?line=${PARKING_ID}`)
@@ -1222,6 +1517,73 @@ describe('a statement', () => {
     expect(row(HARDWARE_ID)).toHaveTextContent('Suggested by AI')
     expect(screen.queryByText('Reading the November 2026 card statement')).not.toBeInTheDocument()
     expect(await screen.findByText('The suggestions are in.')).toBeInTheDocument()
+  })
+
+  it("doesn't say the suggestions are in when the run failed: the row says why", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user, server } = show({ lines: [hardware()] })
+
+    await rowShown(HARDWARE_ID)
+    await user.click(screen.getByRole('button', { name: /^Suggest codes for/ }))
+    expect(await screen.findByText('Suggesting codes. The lines fill in as they come.')).toBeVisible()
+    server.finishSuggest(STATEMENT_ID, [], {
+      status: 'failed',
+      note: "Our server couldn't reach Claude, so some lines have no suggestion. Code them by hand, or ask again.",
+    })
+    await vi.advanceTimersByTimeAsync(3_500)
+
+    expect(
+      await screen.findByText("Couldn't finish reading the November 2026 card statement"),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Our server couldn't reach Claude/)).toBeInTheDocument()
+    expect(screen.queryByText('The suggestions are in.')).not.toBeInTheDocument()
+  })
+
+  it('says the run\'s own line when it ended with lines left, never "The suggestions are in."', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { user, server } = show({ lines: [hardware()] })
+    const note =
+      'Card coding has reached its AI limit for today, so the lines left have no suggestion. Code them by hand, or ask again tomorrow.'
+
+    await rowShown(HARDWARE_ID)
+    await user.click(screen.getByRole('button', { name: /^Suggest codes for/ }))
+    await screen.findByText('Reading the November 2026 card statement')
+    server.finishSuggest(STATEMENT_ID, [], { note })
+    await vi.advanceTimersByTimeAsync(3_500)
+
+    // Under the statement, and said once as a toast.
+    await waitFor(() => {
+      expect(screen.getAllByText(note)).toHaveLength(2)
+    })
+    expect(slot('suggest-note')).toHaveTextContent(note)
+    expect(screen.queryByText('The suggestions are in.')).not.toBeInTheDocument()
+  })
+
+  it('with AI off, a press never says AI is suggesting: the merchant rule runs, in plain words', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const off =
+      'AI suggestions are switched off, so lines only get the code their merchant got last time. An admin can switch them on in Admin, Settings.'
+    const { user, server } = show({
+      lines: [hardware()],
+      form: { ai_on: false, ai_note: off },
+    })
+
+    await rowShown(HARDWARE_ID)
+    await user.click(screen.getByRole('button', { name: /^Suggest codes for/ }))
+    // While the rule runs: a plain line, and nothing that says AI is at work.
+    expect(
+      await screen.findByText('Filling in the code each merchant got last time…'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Suggesting codes. The lines fill in as they come.')).toBeNull()
+    expect(screen.queryByText('Reading the November 2026 card statement')).toBeNull()
+    expect(screen.queryByText(/We'll tell you when it's done/)).toBeNull()
+
+    server.finishSuggest(STATEMENT_ID, [], { note: off })
+    await vi.advanceTimersByTimeAsync(3_500)
+    await waitFor(() => {
+      expect(slot('suggest-note')).toHaveTextContent(off)
+    })
+    expect(screen.queryByText('The suggestions are in.')).not.toBeInTheDocument()
   })
 
   it('says why in plain words when the suggestions failed, with a way to ask again', async () => {

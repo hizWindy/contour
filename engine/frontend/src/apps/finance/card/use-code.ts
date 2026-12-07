@@ -10,7 +10,8 @@
  * - **A batch answers in two parts:** the lines it changed, and the ones it left as they were,
  *   each with why. The changed ones are said in a toast with Undo; the others stay on the page.
  * - **Undo** takes the same lines back to To code (or codes them again), with the versions the
- *   server just answered with.
+ *   server just answered with. Its button goes with its notice, so the page is told (`undone`)
+ *   and puts the focus on the line's row.
  * - **One change at a time:** a second press while one is on its way does nothing.
  * - **"Confirm 42 codes" with nothing picked** reads the lines that match and have a sure code
  *   (200 at most, the most one go takes) and confirms those.
@@ -75,8 +76,8 @@ export interface Code {
   code: (line: CardLine, account: CardAccount, from?: From, done?: () => void) => void
   /** Takes one coded line back to To code. */
   uncodeOne: (line: CardLine, from?: From) => void
-  /** Saves one line's note. An empty note takes it away. */
-  note: (line: CardLine, note: string, done?: () => void) => void
+  /** Saves one line's note. An empty note takes it away. `done` gets the line as it was saved. */
+  note: (line: CardLine, note: string, done?: (saved: CardLine) => void) => void
   /** Confirms the picked lines' sure codes. `done` runs once the answer is in. */
   confirm: (lines: readonly CardLineRef[], done?: () => void) => void
   /** Confirms the sure codes of every line that matches the filters (200 at most). */
@@ -93,8 +94,15 @@ function refs(lines: readonly CardLine[]): CardLineRef[] {
   return lines.map((line) => ({ id: line.id, version: line.version }))
 }
 
-/** `labelOf` names a line for the "left as it was" list: the page's rows know it. */
-export function useCode(labelOf: (id: string) => string | null): Code {
+/**
+ * `labelOf` names a line for the "left as it was" list: the page's rows know it. `undone` runs
+ * as a notice's Undo is pressed, with the lines it takes back: the button goes with its notice,
+ * so the page says where the keyboard's focus goes next.
+ */
+export function useCode(
+  labelOf: (id: string) => string | null,
+  undone?: (ids: readonly string[]) => void,
+): Code {
   const client = useQueryClient()
   const change = useChangeLine()
   const confirmLines = useConfirmLines()
@@ -116,7 +124,21 @@ export function useCode(labelOf: (id: string) => string | null): Code {
   const report = (batch: CardBatch, words: (count: number) => string, undo?: () => void): void => {
     setSkipped(batch.skipped.map((one) => ({ ...one, label: nameOf(one.id) })))
     if (batch.done.length > 0) {
-      toast(words(batch.done.length), undo ? { action: { label: UNDO, onClick: undo } } : undefined)
+      const ids = batch.done.map((one) => one.id)
+      toast(
+        words(batch.done.length),
+        undo
+          ? {
+              action: {
+                label: UNDO,
+                onClick: () => {
+                  undo()
+                  undone?.(ids)
+                },
+              },
+            }
+          : undefined,
+      )
     } else if (batch.skipped.length === 1 && batch.skipped[0]) {
       // One line, from its own row or panel: its reason is said at once.
       toast.error(skippedTitle(1), { description: skipWords(batch.skipped[0]) })
@@ -278,6 +300,7 @@ export function useCode(labelOf: (id: string) => string | null): Code {
                 } else {
                   uncode(refs([saved]))
                 }
+                undone?.([saved.id])
               },
             },
           })
@@ -317,15 +340,15 @@ export function useCode(labelOf: (id: string) => string | null): Code {
     )
   }
 
-  const note = (line: CardLine, text: string, done?: () => void): void => {
+  const note = (line: CardLine, text: string, done?: (saved: CardLine) => void): void => {
     if (running.current) return
     running.current = true
     change.mutate(
       { id: line.id, version: line.version, note: text.trim() },
       {
-        onSuccess: () => {
+        onSuccess: (saved) => {
           toast(text.trim() === '' ? NOTE_REMOVED : NOTE_SAVED)
-          done?.()
+          done?.(saved)
         },
         onError: (error) => {
           refused(line, 'panel', error)

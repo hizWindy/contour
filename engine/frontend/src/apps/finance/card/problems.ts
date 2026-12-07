@@ -30,6 +30,7 @@ const PROBLEM_WORDS: Readonly<Record<string, string>> = {
   receipt_too_big: 'That file is too big. A receipt can be 2 MB at most.',
   csv_unreadable: "This file can't be read. Save it as a CSV file (comma separated), then load that.",
   csv_columns: 'Say which column is which: the date, the description and the amount each need one.',
+  month_not_started: "A statement's month can't be after this month. Pick this month or an earlier one.",
   no_accounts: 'No account in this file can be read. Check it is the chart of accounts, as CSV.',
   account_not_found: "That account isn't on the account list. Pick one from the list.",
   account_off: 'That account was switched off. Pick another account.',
@@ -42,6 +43,7 @@ const SERVER_SAYS_MORE: ReadonlySet<string> = new Set([
   'csv_unreadable',
   'csv_columns',
   'csv_too_large',
+  'month_not_started',
 ])
 
 /** The plain line for a refusal: ours for a code we know, else the server's own. */
