@@ -40,6 +40,27 @@ STATEMENT = (
 )
 LINES = 5
 
+# Whole (made-up) card numbers written the odd ways the T3-6 review found kept whole: dots,
+# spaced dashes, slashes, underscores, and 20 digits in a row. Each with its last 4 digits.
+ODD_CARDS = (
+    ("4000.1111.2222.3333", "3333"),
+    ("4000 - 1111 - 2222 - 4444", "4444"),
+    ("4000/1111/2222/7777", "7777"),
+    ("4000_1111_2222_8888", "8888"),
+    ("40001111222255556666", "6666"),
+)
+# One line a form, in the description and in the card holder's column.
+ODD_STATEMENT = "Date,Card Number,Narrative,Amount\n" + "".join(
+    f"{day:02d}/11/2026,{card},SAMPLE SHOP {card} MELBOURNE,{day}.00\n"
+    for day, (card, _) in enumerate(ODD_CARDS, start=10)
+)
+
+
+def odd_left(text: str) -> list[str]:
+    """Which of the odd card numbers are still whole in this text, or still have their first
+    digits in it."""
+    return [card for card, _ in ODD_CARDS if card in text or card[:9] in text]
+
 
 def csv_file(text: str | bytes, name: str = "file.csv") -> dict[str, Any]:
     data = text if isinstance(text, bytes) else text.encode()

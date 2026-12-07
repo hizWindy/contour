@@ -142,11 +142,14 @@ def parse_accounts(sheet: Sheet) -> ParsedList:
     for number, cells in sheet.rows:
         if cell(cells, heading_at).lower() in HEADING_WORDS:
             continue  # a MYOB heading: nothing is coded to it
-        code = mask_cards(cell(cells, code_at))
+        written = cell(cells, code_at)
+        code = mask_cards(written)
         name = mask_cards(cell(cells, name_at))
         reason = None
         if not code:
             reason = "The row has no account code."
+        elif code != written:  # never an account under a card number's last 4 digits
+            reason = "The code looks like a card number (13 digits or more), so it isn't loaded."
         elif len(code) > LIMITS["account.code"]:
             reason = f"The code '{code[:30]}' is longer than {LIMITS['account.code']} characters."
         elif not name:

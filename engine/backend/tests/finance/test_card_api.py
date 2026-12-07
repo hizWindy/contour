@@ -19,6 +19,8 @@ Every shop, account and person is made up.
 import asyncio
 import csv
 import io
+import json
+import logging
 from decimal import Decimal
 from typing import Any
 
@@ -33,6 +35,8 @@ from tests.finance.card_helpers import (
     CARD,
     LINES,
     MYOB_ACCOUNTS,
+    ODD_CARDS,
+    ODD_STATEMENT,
     STATEMENT,
     TICK,
     XERO_ACCOUNTS,
@@ -43,6 +47,7 @@ from tests.finance.card_helpers import (
     load,
     load_accounts,
     loaded,
+    odd_left,
     preview,
 )
 from tests.finance.helpers import JPEG, NOW, PAGE, PDF, as_person, person
@@ -321,6 +326,64 @@ async def test_a_statement_loads_and_no_card_number_is_kept(world: World, boss: 
         for table in ("card_lines", "statements", "column_maps"):
             rows = await db.execute(text(f"select row_to_json(t)::text from finance.{table} t"))
             assert all("4111" not in row for (row,) in rows), table
+
+
+async def test_a_card_number_written_an_odd_way_is_cut_everywhere(
+    world: World, boss: User, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The T3-6 review: dots, spaced dashes, slashes, underscores and 20 digits were kept
+    whole. Checked where a card number could pass: the preview, the save, the list, a name, a
+    note, a refusal's words, both export files, Activity, the database and the log."""
+    caplog.set_level(logging.DEBUG)
+    jo = await person(world, "jo", TICK)
+    first, first_last = ODD_CARDS[0]
+    async with as_person(world, "jo") as browser:
+        await load_accounts(browser)
+        seen = await preview(browser, ODD_STATEMENT)
+        assert seen.status_code == 200 and odd_left(seen.text) == []
+        assert [row[1] for row in seen.json()["sample_raw"]] == [
+            f"**** {last}" for _, last in ODD_CARDS
+        ]
+        named = await preview(browser, ODD_STATEMENT, columns=json.dumps({"date": first}))
+        assert f"**** {first_last}" in problem(named, 422, "csv_columns")["detail"]
+        assert odd_left(named.text) == []
+        done = await loaded(browser, ODD_STATEMENT, label=f"Card {first} November")
+        assert done["statement"]["label"] == f"Card **** {first_last} November"
+        found = await lines(browser, month="2026-11")
+        assert [(item["card_holder"], item["description"]) for item in found["items"]] == [
+            (f"**** {last}", f"SAMPLE SHOP **** {last} MELBOURNE") for _, last in ODD_CARDS
+        ]
+        assert found["card_holders"] == sorted(f"**** {last}" for _, last in ODD_CARDS)
+        assert odd_left(str(found) + str(done)) == []
+        for item, (card, last) in zip(found["items"], ODD_CARDS, strict=True):
+            noted = await browser.patch(
+                f"{CARD}/lines/{item['id']}",
+                json={
+                    "version": item["version"],
+                    "account_code": "6-1200",
+                    "note": f"Paid on {card}",
+                },
+            )
+            assert noted.status_code == 200, noted.text
+            assert noted.json()["note"] == f"Paid on **** {last}"
+        for layout in ("xero", "myob"):
+            made = await export(browser, layout=layout)
+            assert made.status_code == 201, made.text
+            file = (await browser.get(made.json()["url"])).content.decode("utf-8-sig")
+            assert odd_left(file) == [] and f"**** {first_last}" in file, layout
+            assert (
+                await browser.post(f"{CARD}/exports/{made.json()['id']}/undo")
+            ).status_code == 200
+    async with as_person(world, "alkhair") as browser:
+        activity = await browser.get(f"/api/v1/people/{jo.id}/activity/sent")
+        assert activity.status_code == 200 and odd_left(activity.text) == []
+        assert f"Card **** {first_last} November" in activity.text
+    async with world.factory() as db:
+        for table in ("card_lines", "statements", "column_maps", "accounts", "card_exports"):
+            rows = await db.execute(text(f"select row_to_json(t)::text from finance.{table} t"))
+            assert all(odd_left(row) == [] for (row,) in rows), table
+    said = "\n".join(f"{record.getMessage()} {record.__dict__}" for record in caplog.records)
+    assert odd_left(said) == []
 
 
 async def test_a_refund_is_kept_below_zero_and_needs_no_receipt(world: World, boss: User) -> None:

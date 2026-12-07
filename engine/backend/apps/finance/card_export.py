@@ -15,6 +15,8 @@
     refund is `27.40`.
   - **MYOB**: Date (dd/mm/yyyy), Memo, Account Number, Debit Amount, Credit Amount. A spend is a
     debit and a refund is a credit, both above zero.
+- **No card number leaves in a file.** A line's words were cut when it was saved; they go
+  through the same mask (`card_csv.mask_cards`) once more here.
 - **Every cell goes through `core/csv_safe.py`.** A description that starts like a formula
   (`=`, `+`, `-`, `@`, a tab or a return) gets a `'` in front, so a spreadsheet shows it as
   text. An amount is a number the code made, written exactly, so `-27.40` stays a number.
@@ -30,6 +32,7 @@ from typing import Final
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.finance import claim_store, export_store, statement_store
+from apps.finance.card_csv import mask_cards
 from apps.finance.card_schemas import (
     CardExportLayout,
     CardExportOut,
@@ -94,9 +97,9 @@ def xero_rows(lines: Sequence[FileLine]) -> list[tuple[Cell, ...]]:
             (
                 day_text(line.spent_on),
                 to_dollars(-line.amount_cents),
-                line.description,
-                line.note or "",
-                line.card_holder or "",
+                mask_cards(line.description),
+                mask_cards(line.note or ""),
+                mask_cards(line.card_holder or ""),
                 line.account_code,
             )
         )
@@ -108,7 +111,8 @@ def myob_rows(lines: Sequence[FileLine]) -> list[tuple[Cell, ...]]:
     rows: list[tuple[Cell, ...]] = [MYOB_HEADER]
     for line in lines:
         spend = line.amount_cents > 0
-        memo = f"{line.description} ({line.note})" if line.note else line.description
+        description, note = mask_cards(line.description), mask_cards(line.note or "")
+        memo = f"{description} ({note})" if note else description
         rows.append(
             (
                 day_text(line.spent_on),

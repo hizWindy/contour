@@ -52,6 +52,8 @@ from tests.core.auth_world import World, make_platform_admin
 from tests.finance.card_helpers import (
     CARD,
     LINES,
+    ODD_CARDS,
+    ODD_STATEMENT,
     STATEMENT,
     TICK,
     by_words,
@@ -59,6 +61,7 @@ from tests.finance.card_helpers import (
     lines,
     load_accounts,
     loaded,
+    odd_left,
 )
 from tests.finance.helpers import NOW, as_person, person
 
@@ -393,6 +396,37 @@ async def test_claude_suggests_sure_codes_and_one_question_and_a_person_confirms
     assert row.job_id == uuid.UUID(done["statement"]["id"])
     assert row.prompt_version == prompt().version
     assert (await statement_row(world, done["statement"]["id"])).suggest_cost_usd == Decimal("0.01")
+
+
+def test_claude_never_gets_a_card_number_written_an_odd_way() -> None:
+    """Even from a line that was saved whole: the request cuts it again."""
+    request = build_request(
+        [
+            a_line(number, f"SAMPLE SHOP {card} MELBOURNE")
+            for number, (card, _) in enumerate(ODD_CARDS, start=1)
+        ],
+        ACCOUNTS,
+    )
+    assert odd_left(request.text) == []
+    assert [line["description"] for line in lines_asked(request.text)] == [
+        f"SAMPLE SHOP **** {last} MELBOURNE" for _, last in ODD_CARDS
+    ]
+
+
+async def test_what_claude_is_asked_from_a_file_with_odd_card_numbers_has_none(
+    world: World, boss: User, claude: FakeClaude
+) -> None:
+    switch(world)
+    await person(world, "jo", TICK)
+    async with as_person(world, "jo") as browser:
+        await load_accounts(browser)
+        await loaded(browser, ODD_STATEMENT)
+        await settled(world)
+    (asked,) = claude.asked
+    assert odd_left(asked["prompt"]) == []
+    assert len(lines_asked(asked["prompt"])) == len(ODD_CARDS)
+    for line in lines_asked(asked["prompt"]):
+        assert line["description"].startswith("SAMPLE SHOP **** ")
 
 
 async def test_what_claude_is_asked_has_no_card_holder_card_number_or_person(
