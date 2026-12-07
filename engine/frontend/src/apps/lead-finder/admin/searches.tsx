@@ -27,6 +27,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { formatDateTime, formatNumber, shortId } from '@/lib/format'
+import { LeadsWorkedLink } from './leads-worked-link'
 
 const PAGE_SIZE = 50
 const help = createColumnHelper<SearchOut>()
@@ -136,6 +137,8 @@ export default function AdminSearchesTab() {
   }
   return (
     <div className="flex flex-col gap-4">
+      {/* What the Lead Finder should look for more, from Leads that worked (PLAN-V35 T5-6). */}
+      <LeadsWorkedLink />
       {/* One row of filters (PLAN-V13 T1-9): the step, the company, and the run when there is one. */}
       <div
         className="flex flex-wrap items-center gap-3"

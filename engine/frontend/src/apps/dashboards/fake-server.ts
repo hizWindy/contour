@@ -80,7 +80,10 @@ export interface ServerOptions {
   modules?: Partial<Record<string, Answer>>
   /** `PUT /dashboards/star`'s answer instead of saving it. */
   star?: Response
-  /** Reads that never answer, to see the page while they are counted: "bd", or "bd:me". */
+  /**
+   * Reads that never answer, to see the page while they are counted: "bd", or "bd:me"; and
+   * "leads-worked" for Leads that worked.
+   */
   stall?: string[]
   /** `POST /ops/jobs/from-deal/{deal_id}`'s answer instead of the deal's job. */
   fromDeal?: Response
@@ -192,6 +195,7 @@ export function dashboardServer(options: ServerOptions = {}): DashboardServer {
       if (path === '/dashboards/ask' || path === '/dashboards/bd/leads-worked') {
         const helpers = options.helpers ?? {}
         if (path.endsWith('/leads-worked')) {
+          if (options.stall?.includes('leads-worked')) return new Promise<Response>(() => undefined)
           const leads = helpers.leadsWorked ?? LEADS_NOT_ENOUGH
           return leads instanceof Response ? leads : Response.json(leads)
         }

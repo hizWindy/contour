@@ -27,6 +27,7 @@ import {
   SALES,
   SALES_MODULE,
 } from './fixtures'
+import { LEADS_WORKED } from './leads-worked-words'
 import { ADMIN, renderAt, shown } from './test-page'
 
 afterEach(() => {
@@ -112,6 +113,7 @@ describe('the BD pipeline on one screen', () => {
     expect(tabs.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
       FUNNEL.title,
       REPS.title,
+      LEADS_WORKED,
     ])
     expect(tabs.getByRole('tab', { name: FUNNEL.title })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('button', { name: /^Called: 8 leads/ })).toBeInTheDocument()

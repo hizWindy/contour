@@ -6,8 +6,11 @@
  */
 import type { ReactNode } from 'react'
 import type { DashboardsOut } from '@/api/types'
+import { LeadsWorkedCard } from './leads-worked'
+import { LEADS_WORKED } from './leads-worked-words'
 import { OpsView } from './ops-view'
 import { OverviewView } from './overview-view'
+import type { ReportChart } from './report-layout'
 import { SalesView } from './sales-view'
 import { StandardView, type ViewProps } from './standard-view'
 
@@ -24,6 +27,15 @@ export interface ModuleView {
   charts: boolean
 }
 
+/** After the BD pipeline's charts: Leads that worked (PLAN-V35 T5-6). */
+const BD_EXTRA: readonly ReportChart[] = [
+  {
+    key: 'leads-worked',
+    title: LEADS_WORKED,
+    draw: (compact) => <LeadsWorkedCard compact={compact} />,
+  },
+]
+
 /** The Overview's cards: one for each other dashboard on the list. */
 function otherModules(list: DashboardsOut | undefined): number {
   return list ? list.modules.filter((module) => module.key !== 'overview').length : 3
@@ -36,7 +48,13 @@ export const VIEWS: Readonly<Record<string, ModuleView>> = {
     cards: otherModules,
     charts: false,
   },
-  bd: { draw: (props) => <StandardView {...props} />, scoped: true, cards: () => 4, charts: true },
+  // The BD pipeline, with Leads that worked after its charts (PLAN-V35 T5-6).
+  bd: {
+    draw: (props) => <StandardView {...props} extra={BD_EXTRA} />,
+    scoped: true,
+    cards: () => 4,
+    charts: true,
+  },
   sales: { draw: (props) => <SalesView {...props} />, scoped: true, cards: () => 4, charts: true },
   // The whole team only: its jobs have a project manager, not a HubSpot owner (`params.ts`).
   ops: { draw: (props) => <OpsView {...props} />, scoped: false, cards: () => 4, charts: true },
