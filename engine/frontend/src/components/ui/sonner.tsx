@@ -17,6 +17,11 @@ import {
   On a phone, toasts sit above the Menu at the bottom and any bar a page pins there, so they never
   cover a button (PLAN-V33 choice 38): `--toast-bottom` (index.css) is set under 640px only, and
   Sonner keeps its own 24px (16px in its phone layout, up to 600px) without it.
+
+  A toast can be tapped while a modal sheet or dialog is open: the modal turns taps off for the
+  whole page (`pointer-events: none` on the body), so the toaster turns them back on for itself.
+  Without it a tap on Undo lands on the sheet underneath. It is set in `style`, not as a class, so
+  nothing between the body and the toast can lose it.
 */
 function subscribeToTheme(onChange: () => void) {
   const observer = new MutationObserver(onChange)
@@ -57,6 +62,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius)",
           fontFamily: "var(--font-sans)",
+          pointerEvents: "auto",
         } as React.CSSProperties
       }
       offset={{ bottom: "var(--toast-bottom, 24px)" }}

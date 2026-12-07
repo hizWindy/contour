@@ -1,6 +1,7 @@
 import { act, screen, waitFor } from '@testing-library/react'
 import { StrictMode, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
+import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAIN_ID } from '@/shell/in-frame'
 import { renderWithProviders } from '@/test/render'
@@ -230,6 +231,28 @@ describe('a sheet from the bottom: what closes it', () => {
     })
     expect(history.back).toHaveBeenCalledTimes(1)
     expect(where()).toHaveTextContent('/')
+  })
+
+  it("lets a toast's button be tapped while it is open, and stays open", async () => {
+    const onUndo = vi.fn()
+    const { user } = renderWithProviders(<Page />)
+    await openSheet(user)
+    // A modal sheet turns taps off for the rest of the page: the toasts turn them back on.
+    expect(document.body.style.pointerEvents).toBe('none')
+
+    toast('Moved to On site.', { action: { label: 'Undo', onClick: onUndo } })
+    const undo = await screen.findByRole('button', { name: 'Undo', hidden: true })
+    expect(undo.closest('[data-sonner-toaster]')).toHaveStyle({ pointerEvents: 'auto' })
+    // The test's finger refuses a tap where taps are off, as a phone's does.
+    await user.click(undo)
+
+    expect(onUndo).toHaveBeenCalledTimes(1)
+    expect(sheet()).toBeInTheDocument()
+    expect(sheetStep()).toBeDefined()
+    // Sonner removes the toast 200 ms later on a timer it never clears: wait for it here.
+    await waitFor(() => {
+      expect(screen.queryByText('Moved to On site.')).not.toBeInTheDocument()
+    })
   })
 
   it('closes with its own close button, and when the page closes it', async () => {
